@@ -3950,12 +3950,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(libVlcReleaseInProgress){
       final long expectedSession=vodSessionGeneration;
       final LinearLayout expectedPanel=currentVodPanel;
-      if(pendingVodStartAfterRelease!=null)libVlcReleaseCallbacks.remove(pendingVodStartAfterRelease);
-      pendingVodStartAfterRelease=()->{
-        pendingVodStartAfterRelease=null;
-        if(request==vodStartRequestGeneration&&activityStarted
-            &&expectedSession==vodSessionGeneration&&currentVodPanel==expectedPanel
-            &&!isAnyPlaybackLockActive())startVodPlayback(item,startPosition);
+      pendingVodStartAfterRelease=new Runnable(){
+        @Override public void run(){
+          if(pendingVodStartAfterRelease!=this)return;
+          pendingVodStartAfterRelease=null;
+          if(request==vodStartRequestGeneration&&activityStarted
+              &&expectedSession==vodSessionGeneration&&currentVodPanel==expectedPanel
+              &&!isAnyPlaybackLockActive())startVodPlayback(item,startPosition);
+        }
       };
       libVlcReleaseCallbacks.add(pendingVodStartAfterRelease);
       return;
