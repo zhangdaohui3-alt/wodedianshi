@@ -2392,10 +2392,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             &&initialCatalogueRequest==vodRequestId)
           loadVodCatalogue("电影",panel,status,results);
       };
-      if(decoderReleaseUnconfirmed)return;
-      if(libVlcEngine!=null)releaseLibVlcEngine(loadAfterRelease);
-      else if(libVlcReleaseInProgress)libVlcReleaseCallbacks.add(loadAfterRelease);
-      else loadAfterRelease.run();
+      releaseLibVlcEngine(loadAfterRelease);
     });
   }
   private void loadVodCatalogue(String category,LinearLayout panel){
@@ -7402,12 +7399,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             startCurrentSource();
         }
       };
-      // If the old engine is already detached, only replace the deferred tune.
-      // Releasing it again would reset health state and touch views unnecessarily.
-      if(libVlcEngine==null&&libVlcReleaseInProgress){
-        if(!decoderReleaseUnconfirmed)libVlcReleaseCallbacks.add(liveVlcReleaseContinuation);
-        else revokePendingLiveTune();
-      }else releaseLibVlcEngine(liveVlcReleaseContinuation);
+      releaseLibVlcEngine(liveVlcReleaseContinuation);
+      if(decoderReleaseUnconfirmed)revokePendingLiveTune();
       return;
     }
     usingLibVlc=false;
@@ -8111,16 +8104,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     reloadDeferredCatalogueIfIdle();
   }
   private void releaseLibVlcEngine(Runnable afterRelease){
+    // A continuation for an already detached engine needs only the release
+    // barrier, not a second cleanup of timers, health state or views.
+    if(afterRelease!=null&&libVlcEngine==null){
+      if(!decoderReleaseUnconfirmed){
+        if(libVlcReleaseInProgress)libVlcReleaseCallbacks.add(afterRelease);
+        else afterRelease.run();
+      }
+      return;
+    }
     cancelLibVlcStartTimeout();cancelLibVlcWatchdog();cancelLibVlcBufferingTimeout();
     LibVlcPlaybackEngine old=libVlcEngine;
     if(old!=null||usingLibVlc){coverLivePicture();pauseStableDiscovery();}
     libVlcEngine=null;usingLibVlc=false;libVlcRebuffering=false;libVlcVideoOutputReady=false;libVlcAudioTrackReady=false;resetLibVlcHealthEvidence();libVlcStableRecorded=false;
     if(vlcVideoLayout!=null)vlcVideoLayout.setVisibility(View.GONE);
-    if(afterRelease!=null&&!decoderReleaseUnconfirmed){
-      if(libVlcReleaseInProgress)libVlcReleaseCallbacks.add(afterRelease);
-      else if(old==null){afterRelease.run();return;}
-      else libVlcReleaseCallbacks.add(afterRelease);
-    }
+    if(afterRelease!=null&&!decoderReleaseUnconfirmed)libVlcReleaseCallbacks.add(afterRelease);
     if(old==null){releaseDecoderOwnershipIfIdle();return;}
     queueVlcTeardown(old::release);
   }
