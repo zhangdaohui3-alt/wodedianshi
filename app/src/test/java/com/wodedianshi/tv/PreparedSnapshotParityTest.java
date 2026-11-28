@@ -315,4 +315,28 @@ public class PreparedSnapshotParityTest {
         assertEquals(0,row.getJSONArray("backupSourceScopes").length());
         assertEquals(0,row.getJSONArray("sourceScopes").length());
     }
+
+    @Test public void rankSnapshotReusesExactArrayAndRestoresSelectedRoute() throws Exception {
+        String a="https://example.invalid/a",b="https://example.invalid/b";
+        org.json.JSONArray sources=new org.json.JSONArray().put(a).put(b);
+        org.json.JSONObject row=new org.json.JSONObject().put("url",a)
+            .put("sources",sources).put("activeSource",1);
+        SourceUpdateWorker.rankCatalogueRow(row,java.util.Comparator.naturalOrder());
+        assertSame(sources,row.getJSONArray("sources"));
+        assertEquals(1,row.getInt("activeSource"));
+        SourceUpdateWorker.rankCatalogueRow(row,java.util.Comparator.reverseOrder());
+        org.json.JSONArray reordered=row.getJSONArray("sources");
+        assertNotSame(sources,reordered);
+        assertEquals(b,reordered.getString(0));
+        assertEquals(a,reordered.getString(1));
+        assertEquals(0,row.getInt("activeSource"));
+        assertEquals(a,row.getString("url"));
+        SourceUpdateWorker.rankCatalogueRow(row,java.util.Comparator.reverseOrder());
+        assertSame(reordered,row.getJSONArray("sources"));
+
+        org.json.JSONObject missing=new org.json.JSONObject().put("url",a).put("activeSource",99);
+        SourceUpdateWorker.rankCatalogueRow(missing,java.util.Comparator.naturalOrder());
+        assertEquals(a,missing.getJSONArray("sources").getString(0));
+        assertEquals(0,missing.getInt("activeSource"));
+    }
 }
