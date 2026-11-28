@@ -3065,17 +3065,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       queueVlcTeardown(old::releaseAndConfirm);
     }else releaseDecoderOwnershipIfIdle();
   }
-  private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,long resumePosition,Runnable onEnded,Runnable onFailure){
+  private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,Runnable onEnded,Runnable onFailure){
     if(isAnyPlaybackLockActive()||!activityStarted||vodHistoryEnded||vodFallbackAttempted||vodPlayerDialog!=dialog||activeVodItem!=item||dialog==null||!dialog.isShowing())return;
     final long session=vodSessionGeneration;final long fallbackStartedAt=android.os.SystemClock.elapsedRealtime();vodFallbackAttempted=true;
     // Stop the Media3 watchdog before releasing its player; no stale tick may race the LibVLC session.
     if(vodPlaybackWatchdog!=null){uiHandler.removeCallbacks(vodPlaybackWatchdog);vodPlaybackWatchdog=null;}
-    saveLiveDiagnostic("VOD_ENGINE_FALLBACK","Media3 -> LibVLC; resumeMs="+Math.max(0L,resumePosition));
-    // Preserve the resume point before the primary engine is discarded.
-    checkpointVodHistory();
-    vodHistoryPendingResumeMs=VodTimelinePolicy.fallbackResumePosition(vodHistoryPendingResumeMs,resumePosition);
-    if(vodHistoryPendingResumeMs>0L)
-      saveVodHistory(item,vodHistoryPendingResumeMs,Math.max(0L,vodDurationMs()));
+    // Capture the primary timeline once, then save exactly one handoff checkpoint.
+    long position=vodPositionMs(),duration=vodDurationMs();
+    vodHistoryPendingResumeMs=VodTimelinePolicy.fallbackResumePosition(vodHistoryPendingResumeMs,position,duration);
+    saveLiveDiagnostic("VOD_ENGINE_FALLBACK","Media3 -> LibVLC; resumeMs="+vodHistoryPendingResumeMs);
+    saveVodHistory(item,vodHistoryPendingResumeMs,duration);
     releaseVodPlayerSafely(media3View);
     if(decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0){
       if(onFailure!=null)onFailure.run();
@@ -4265,7 +4264,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
              endedSubtitle.setText("影片地址暂时不可用，请重试或返回影片列表。");
              return;
            }
-           fallbackVodToLibVlc(d,item,pv,vodVlcView,vodListenerOwner.getCurrentPosition(),showVodFallbackEnded,showVodFallbackFailure);}
+           fallbackVodToLibVlc(d,item,pv,vodVlcView,showVodFallbackEnded,showVodFallbackFailure);}
        });vodPlayer.play();if(!vodHistoryEnded&&vodPlayerDialog==d&&endedPanel.getVisibility()!=View.VISIBLE){vodProgressSaver=new Runnable(){@Override public void run(){if(vodProgressSaver==this&&activityStarted&&!vodHistoryEnded&&vodPlayerDialog==d&&activeVodItem==item&&d.isShowing()&&!isAnyPlaybackLockActive()&&(vodPlayer!=null||vodFallbackBackend!=null)){checkpointVodHistory();uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
       vodPlaybackWatchdog=new Runnable(){
         @Override public void run(){
@@ -4279,14 +4278,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(vodReadySince[0]==0L){vodReadySince[0]=now;vodLastAdvanceAt[0]=now;vodLastPosition[0]=position;}
             if(vodHasVideoTrack[0]&&!vodRenderedFirstFrame[0]&&now-vodReadySince[0]>=25000L){
               saveLiveDiagnostic("VOD_WATCHDOG_NO_FIRST_FRAME","readyMs="+(now-vodReadySince[0]));
-              fallbackVodToLibVlc(d,item,pv,vodVlcView,position,showVodFallbackEnded,showVodFallbackFailure);
+              fallbackVodToLibVlc(d,item,pv,vodVlcView,showVodFallbackEnded,showVodFallbackFailure);
               return;
             }
             if(vodRenderedFirstFrame[0]){
               if(position!=vodLastPosition[0]){vodLastPosition[0]=position;vodLastAdvanceAt[0]=now;}
               else if(now-vodLastAdvanceAt[0]>=20000L){
                 saveLiveDiagnostic("VOD_WATCHDOG_STALLED","positionMs="+position+" stalledMs="+(now-vodLastAdvanceAt[0]));
-                fallbackVodToLibVlc(d,item,pv,vodVlcView,position,showVodFallbackEnded,showVodFallbackFailure);
+                fallbackVodToLibVlc(d,item,pv,vodVlcView,showVodFallbackEnded,showVodFallbackFailure);
                 return;
               }
             }
