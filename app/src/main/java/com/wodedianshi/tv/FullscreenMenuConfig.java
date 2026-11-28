@@ -69,6 +69,17 @@ public final class FullscreenMenuConfig {
         return Collections.unmodifiableList(categories);
     }
 
+    public List<Category> getPlaybackCategories(boolean vodMode) {
+        List<Category> visible = new ArrayList<>();
+        for (Category category : categories)
+            if (vodMode == "vod".equals(category.id)) visible.add(category);
+        return visible;
+    }
+
+    static boolean acceptsAction(String categoryId, String actionId) {
+        return "vod".equals(categoryId) == actionId.startsWith("vod_");
+    }
+
     public Category findCategory(String id) {
         for (Category category : categories) if (category.id.equals(id)) return category;
         return null;
@@ -106,7 +117,8 @@ public final class FullscreenMenuConfig {
     public boolean addItem(String categoryId, String itemId, String title) {
         Category category = findCategory(categoryId);
         if (category == null || category.items.size() >= MAX_ITEMS_PER_CATEGORY
-                || !isText(itemId) || !isText(title) || findItem(itemId.trim()) != null) return false;
+                || !isText(itemId) || !isText(title) || findItem(itemId.trim()) != null
+                || !acceptsAction(categoryId, itemId.trim())) return false;
         category.items.add(new Item(itemId, title));
         return true;
     }
