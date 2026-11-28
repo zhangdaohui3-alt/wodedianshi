@@ -40,6 +40,17 @@ public class PlaybackErrorPolicyTest {
             expect(name,0,false,120000L);
     }
 
+    @Test public void liveEdgeRecoveryRequiresNoStrongerHttpFailureAndRunsOnce() {
+        String name="ERROR_CODE_BEHIND_LIVE_WINDOW";
+        PlaybackErrorPolicy.Disposition ordinary=PlaybackErrorPolicy.classify(name,0);
+        assertTrue(PlaybackErrorPolicy.shouldRecoverLiveWindow(true,false,ordinary));
+        assertFalse(PlaybackErrorPolicy.shouldRecoverLiveWindow(true,true,ordinary));
+        assertFalse(PlaybackErrorPolicy.shouldRecoverLiveWindow(false,false,ordinary));
+        for(int status:new int[]{404,410,429,500,503,599})
+            assertFalse(PlaybackErrorPolicy.shouldRecoverLiveWindow(true,false,
+                    PlaybackErrorPolicy.classify(name,status)));
+    }
+
     @Test public void endedLiveWithPriorAudioVideoOutputSkipsEngineRetry() {
         assertFalse(PlaybackErrorPolicy.shouldTryVlcForEndedLive(true,true));
         assertTrue(PlaybackErrorPolicy.shouldTryVlcForEndedLive(true,false));
