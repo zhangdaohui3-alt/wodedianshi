@@ -1699,7 +1699,7 @@ public class SourceUpdateWorker extends Worker {
           target=new JSONObject();JSONArray sources=new JSONArray();sources.put(e.url);
           target.put("name",canonicalDisplayName(e));target.put("url",e.url);target.put("group",e.group);
           target.put("tvgId",e.tvgId);target.put("tvgName",e.tvgName);target.put("sources",sources);
-          addBackupSourceScope(target,e.url,e.scope);
+          addBackupSourceScope(target,e.url,e.scope,true);
           if(initialDiscoveryChain||manualRefresh)stagedPositions.put(target,saved.length());
           saved.put(target);byIdentity.put(key,target);added++;
         }else{
@@ -1751,7 +1751,7 @@ public class SourceUpdateWorker extends Worker {
             }
           }
           if(!retainedEndpointUrl.isEmpty()){
-            addBackupSourceScope(target,retainedEndpointUrl,e.scope);
+            addBackupSourceScope(target,retainedEndpointUrl,e.scope,true);
           }
         }
         if(initialDiscoveryChain||manualRefresh)touchedStagedRows.add(stagedPositions.get(target));
@@ -3230,7 +3230,7 @@ public class SourceUpdateWorker extends Worker {
     return publish;
   }
 
-  private ArrayList<String> channelSourceUrls(JSONObject row){
+  private static ArrayList<String> channelSourceUrls(JSONObject row){
     ArrayList<String> urls=new ArrayList<>();
     JSONArray sources=row.optJSONArray("sources");
     if(sources!=null)for(int i=0;i<sources.length();i++){
@@ -3242,7 +3242,7 @@ public class SourceUpdateWorker extends Worker {
     return urls;
   }
 
-  private JSONObject mergeNewRoutesIntoSavedChannel(JSONObject old,JSONObject fresh)
+  static JSONObject mergeNewRoutesIntoSavedChannel(JSONObject old,JSONObject fresh)
       throws JSONException {
     ArrayList<String> oldUrls=channelSourceUrls(old);
     ArrayList<String> newUrls=channelSourceUrls(fresh);
@@ -3261,7 +3261,7 @@ public class SourceUpdateWorker extends Worker {
         String keptUrl=keptByEndpoint.get(SourceSelectionPolicy.endpointKey(url));
         if(keptUrl==null)continue;
         for(int j=0;j<oldScopes.length();j++)
-          addBackupSourceScope(old,keptUrl,oldScopes.optString(j,""));
+          addBackupSourceScope(old,keptUrl,oldScopes.optString(j,""),false);
       }
     }
     JSONArray freshOwnership=fresh.optJSONArray("backupSourceScopes");
@@ -3274,7 +3274,7 @@ public class SourceUpdateWorker extends Worker {
         if(retainedUrl==null)continue;
         JSONArray scopes=ownership.optJSONArray("scopes");
         if(scopes!=null)for(int j=0;j<scopes.length();j++)
-          addBackupSourceScope(old,retainedUrl,scopes.optString(j,""));
+          addBackupSourceScope(old,retainedUrl,scopes.optString(j,""),false);
       }
     }else{
       // Older sources may carry only channel-level tags.
@@ -3283,7 +3283,7 @@ public class SourceUpdateWorker extends Worker {
         String retainedUrl=keptByEndpoint.get(SourceSelectionPolicy.endpointKey(newUrl));
         if(retainedUrl==null)continue;
         for(int j=0;j<scopes.length();j++)
-          addBackupSourceScope(old,retainedUrl,scopes.optString(j,""));
+          addBackupSourceScope(old,retainedUrl,scopes.optString(j,""),false);
       }
     }
     // Keep the exact saved name, TVG, group and stable primary identity.
@@ -3385,16 +3385,21 @@ public class SourceUpdateWorker extends Worker {
       if("china".equals(scopes.optString(i)))return true;
     return false;
   }
-  private void addBackupSourceScope(JSONObject channel,String url,String scope)throws JSONException{
+  private static void addBackupSourceScope(JSONObject channel,String url,String scope,
+      boolean updateMembership)throws JSONException{
     if(channel==null||url==null||url.isEmpty())return;
     // Use the same strict scope allowlist as the Room reader. Otherwise a
     // background refresh can silently erase country/state/city ownership.
     if(!ChannelCatalogueScopePolicy.isRetainableScope(scope))return;
-    JSONArray channelScopes=channel.optJSONArray("sourceScopes");
-    if(channelScopes==null){channelScopes=new JSONArray();channel.put("sourceScopes",channelScopes);}
-    boolean channelHasScope=false;
-    for(int i=0;i<channelScopes.length();i++)if(scope.equals(channelScopes.optString(i))){channelHasScope=true;break;}
-    if(!channelHasScope)channelScopes.put(scope);
+    // Discovery uses immediate membership for coverage decisions. Final
+    // snapshot merging derives the union once from retained ownership.
+    if(updateMembership){
+      JSONArray channelScopes=channel.optJSONArray("sourceScopes");
+      if(channelScopes==null){channelScopes=new JSONArray();channel.put("sourceScopes",channelScopes);}
+      boolean channelHasScope=false;
+      for(int i=0;i<channelScopes.length();i++)if(scope.equals(channelScopes.optString(i))){channelHasScope=true;break;}
+      if(!channelHasScope)channelScopes.put(scope);
+    }
     JSONArray ownership=channel.optJSONArray("backupSourceScopes");
     if(ownership==null){ownership=new JSONArray();channel.put("backupSourceScopes",ownership);}
     for(int i=0;i<ownership.length();i++){
