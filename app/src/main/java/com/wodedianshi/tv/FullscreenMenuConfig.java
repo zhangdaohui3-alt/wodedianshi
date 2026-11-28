@@ -66,18 +66,6 @@ public final class FullscreenMenuConfig {
         return config;
     }
 
-    /** One-time upgrade for previously saved custom menus; never reset their
-     * order or put a live operation into a VOD-only category. */
-    public boolean addSingleChannelRefreshForUpgrade(){
-        if(findItem("refresh_channel")!=null)return false;
-        if(addItem("live","refresh_channel","刷新当前频道"))return true;
-        if(addItem("manage","refresh_channel","刷新当前频道"))return true;
-        for(Category category:categories)
-            if(!"vod".equals(category.id)&&addItem(category.id,"refresh_channel","刷新当前频道"))return true;
-        if(addCategory("live","直播操作"))return addItem("live","refresh_channel","刷新当前频道");
-        return false;
-    }
-
     public List<Category> getCategories() {
         return Collections.unmodifiableList(categories);
     }
