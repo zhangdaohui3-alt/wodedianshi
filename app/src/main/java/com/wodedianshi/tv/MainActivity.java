@@ -3943,6 +3943,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
       return;
     }
+    // Complete any remaining VOD fallback teardown before deciding whether
+    // this request must wait. Do not lose the request when release starts here.
+    releaseVodFallback();
+    if(decoderReleaseUnconfirmed){toast("播放器资源未确认释放，请强制停止应用后重开");return;}
     if(libVlcReleaseInProgress){
       final long expectedSession=vodSessionGeneration;
       final LinearLayout expectedPanel=currentVodPanel;
@@ -3955,14 +3959,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               &&!isAnyPlaybackLockActive())startVodPlayback(item,startPosition);
         }
       };
-      libVlcReleaseCallbacks.add(pendingVodStartAfterRelease);
+      releaseLibVlcEngine(pendingVodStartAfterRelease);
+      if(decoderReleaseUnconfirmed)revokePendingVodStart();
       return;
     }
     if(PROCESS_VLC_TEARDOWNS.get()>0){toast("旧播放器仍在释放，请稍后重试");return;}
-    // Both live engines were already revoked above. Do not issue redundant
-    // native pause commands from the UI during the ownership handoff.
-    releaseVodFallback();
-    if(libVlcReleaseInProgress||decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0)return;
     vodSessionGeneration++;vodFallbackAttempted=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
     activeVodItem=item;saveVodHistory(item,startPosition,0);
     Dialog d=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);vodPlayerDialog=d;
