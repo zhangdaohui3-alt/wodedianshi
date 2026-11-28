@@ -443,6 +443,15 @@ public class PreparedSnapshotParityTest {
             assertEquals(before+2,serial.getLong(activity));
             assertEquals(7L,healthEpoch.getLong(activity));
             assertEquals(Collections.singletonList(latest),field(owner,"libVlcReleaseCallbacks").get(activity));
+            // Simulate an already-copied release callback arriving after replacement.
+            ((Runnable)first).run();
+            assertSame(latest,pending.get(activity));
+            assertEquals(before+2,serial.getLong(activity));
+            assertEquals(Collections.singletonList(latest),field(owner,"libVlcReleaseCallbacks").get(activity));
+            method("revokePendingLiveTune").invoke(activity);
+            ((Runnable)latest).run();
+            assertNull(pending.get(activity));
+            assertEquals(before+2,serial.getLong(activity));
         }finally{
             method("revokePendingLiveTune").invoke(activity);
             field(owner,"libVlcReleaseInProgress").setBoolean(activity,false);
