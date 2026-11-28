@@ -5864,16 +5864,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     });
   }
   private FullscreenMenuConfig loadFullscreenMenuConfig(){
-    android.content.SharedPreferences prefs=getSharedPreferences("mytv",0);
-    String saved=prefs.getString("fullscreen_menu_config_v1",null);
-    FullscreenMenuConfig config=saved==null?FullscreenMenuConfig.defaults()
-        :FullscreenMenuConfig.decode(saved);
-    if(!prefs.getBoolean("fullscreen_single_refresh_migrated",false)){
-      config.addSingleChannelRefreshForUpgrade();
-      prefs.edit().putString("fullscreen_menu_config_v1",config.encode())
-          .putBoolean("fullscreen_single_refresh_migrated",true).apply();
-    }else if(saved==null)prefs.edit().putString("fullscreen_menu_config_v1",config.encode()).apply();
-    return config;
+    return FullscreenMenuConfig.decode(getSharedPreferences("mytv",0)
+        .getString("fullscreen_menu_config_v1",null));
   }
   private void saveFullscreenMenuConfig(FullscreenMenuConfig config){
     getSharedPreferences("mytv",0).edit()
