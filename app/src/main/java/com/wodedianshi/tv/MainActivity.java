@@ -7337,7 +7337,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(selected<0||selected>=channels.size())return;
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
+    // The previous attempt no longer owns the accepted request, even while
+    // the new tune waits for asynchronous decoder release.
+    currentMediaId="";
     lastOutputMediaId="";
+    cancelBufferingFallback();
+    cancelPlaybackWatchdog();
+    cancelAudioTrackCheck();
     Channel requested=channels.get(selected);
     saveCriticalEngineStage("TUNE_REQUEST","channel="+requested.name+" index="+selected+" backups="+(requested.backups==null?0:requested.backups.size()));
     try{
@@ -7418,9 +7424,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(next<0){stopFailedLiveSession("本频道没有有效的未屏蔽线路，请在换源菜单中检查");return;}
       c.activeSource=next;
     }
-    cancelBufferingFallback();
-    cancelPlaybackWatchdog();
-    cancelAudioTrackCheck();
     audioTrackPresent=false;audioTrackSupported=false;audioTrackSelected=false;audioPositionAdvancing=false;videoTrackPresent=false;videoTrackSupported=false;videoTrackSelected=false;
     videoTrackSelectedAt=0L;
     watchdogLastPosition=-1L;
