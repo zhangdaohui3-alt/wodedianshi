@@ -118,6 +118,7 @@ public final class SourceUpdateSchedulePolicy {
             java.util.function.Predicate<String> temporarilyDeferred,int limit) {
         java.util.ArrayList<String> selected=new java.util.ArrayList<>();
         limit=Math.max(0,Math.min(PROVISIONAL_RECHECK_CAP,limit));
+        if(limit==0||pending.isEmpty())return selected;
         // Oldest route gets the first opportunity; thereafter take one route
         // per origin per round, preserving FIFO within each origin. A cluster
         // of slow siblings cannot occupy every early slot of the idle budget.
@@ -179,9 +180,13 @@ public final class SourceUpdateSchedulePolicy {
      * that are guaranteed to bypass probing cannot add pending evidence. */
     static <T> boolean permitsProvisionalScreen(int pending,java.util.List<T> positions,
             java.util.function.Predicate<T> eligible){
+        if(pending<0||pending>=PROVISIONAL_RECHECK_CAP)return false;
+        int available=PROVISIONAL_RECHECK_CAP-pending;
         int reserved=0;
-        for(T position:positions)if(eligible.test(position))reserved++;
-        return permitsProvisionalScreen(pending,reserved);
+        for(T position:positions){
+            if(eligible.test(position)&&++reserved>available)return false;
+        }
+        return reserved>0;
     }
 
     /** Bounded insertion-order evidence list; retry attempts can move a key to
