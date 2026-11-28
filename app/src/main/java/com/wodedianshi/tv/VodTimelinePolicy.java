@@ -26,6 +26,12 @@ public final class VodTimelinePolicy {
         return Math.max(pendingResumeMs, currentPositionMs);
     }
 
+    /** Unknown engine duration is not evidence that the same media lost
+     * its known timeline. A different route must establish its own duration. */
+    static long historyDuration(long measured,long previous,boolean sameRoute) {
+        return measured>0L?measured:sameRoute?Math.max(0L,previous):0L;
+    }
+
     public static long clampPosition(long positionMs, long durationMs) {
         if (durationMs <= 0L) return 0L;
         return Math.max(0L, Math.min(durationMs, positionMs));
