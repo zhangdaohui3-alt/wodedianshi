@@ -5926,15 +5926,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int[] selectedCategory={0};
     final ArrayList<Button> leftCategoryButtons=new ArrayList<>();
     final ArrayList<Button> rightActionButtons=new ArrayList<>();
-    Runnable[] renderRight=new Runnable[1];
-    renderRight[0]=()->{
+    List<FullscreenMenuConfig.Category> visibleCategories=new ArrayList<>();
+    for(FullscreenMenuConfig.Category candidate:config.getCategories())
+      if(!vodMode||candidate.id.equals("vod"))visibleCategories.add(candidate);
+    Runnable renderRight=()->{
       right.removeAllViews();rightActionButtons.clear();
-      List<FullscreenMenuConfig.Category> categories=new ArrayList<>();
-      for(FullscreenMenuConfig.Category candidate:config.getCategories())
-        if(!vodMode||candidate.id.equals("vod"))categories.add(candidate);
-      if(categories.isEmpty())return;
-      int index=Math.max(0,Math.min(selectedCategory[0],categories.size()-1));
-      FullscreenMenuConfig.Category category=categories.get(index);
+      if(visibleCategories.isEmpty())return;
+      int index=Math.max(0,Math.min(selectedCategory[0],visibleCategories.size()-1));
+      FullscreenMenuConfig.Category category=visibleCategories.get(index);
       TextView subheading=new TextView(this);subheading.setText(category.title);
       subheading.setTextColor(Color.rgb(255,205,95));subheading.setTextSize(16);
       subheading.setPadding(dp(10),dp(7),dp(6),dp(7));right.addView(subheading);
@@ -5972,9 +5971,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         empty.setTextColor(Color.LTGRAY);empty.setPadding(dp(10),dp(12),dp(6),dp(12));right.addView(empty);
       }
     };
-    List<FullscreenMenuConfig.Category> visibleCategories=new ArrayList<>();
-    for(FullscreenMenuConfig.Category candidate:config.getCategories())
-      if(!vodMode||candidate.id.equals("vod"))visibleCategories.add(candidate);
     for(int i=0;i<visibleCategories.size();i++){
       final int index=i;FullscreenMenuConfig.Category category=visibleCategories.get(i);
       Button button=new Button(this);button.setText(category.title);button.setAllCaps(false);
@@ -5995,11 +5991,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           View child=left.getChildAt(n);
           if(child instanceof Button)styleTvButton((Button)child,n==index?Color.rgb(35,91,145):Color.rgb(18,27,43));
         }
-        renderRight[0].run();
+        renderRight.run();
       });
       left.addView(button,new LinearLayout.LayoutParams(-1,dp(48)));
     }
-    renderRight[0].run();
+    renderRight.run();
     dialog.setContentView(shell);
     Window window=dialog.getWindow();
     if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);
