@@ -459,4 +459,49 @@ public class PreparedSnapshotParityTest {
             method("setSourceUpdatePlaybackActive",boolean.class).invoke(activity,false);
         }
     }
+
+    @Test public void deferredVodStartCannotBeConsumedByRevokedCallback() throws Exception {
+        MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
+        Class<?> owner=MainActivity.class;
+        Class<?> item=Class.forName("com.wodedianshi.tv.MainActivity$VodItem");
+        Constructor<?> constructor=item.getDeclaredConstructor(String.class,String.class,String.class,String.class);
+        constructor.setAccessible(true);
+        android.app.Dialog catalogue=new android.app.Dialog(activity);
+        android.widget.LinearLayout panel=new android.widget.LinearLayout(activity);
+        catalogue.setContentView(panel);
+        catalogue.show();
+        field(owner,"activityStarted").setBoolean(activity,true);
+        field(owner,"currentVodPanel").set(activity,panel);
+        field(owner,"vodCatalogueDialog").set(activity,catalogue);
+        field(owner,"libVlcReleaseInProgress").setBoolean(activity,true);
+        Field pending=field(owner,"pendingVodStartAfterRelease");
+        Field generation=field(owner,"vodStartRequestGeneration");
+        Method start=method("startVodPlayback",item,long.class);
+        long before=generation.getLong(activity);
+        try{
+            start.invoke(activity,constructor.newInstance("First","first","https://example.invalid/first",""),0L);
+            Runnable first=(Runnable)pending.get(activity);
+            assertNotNull(first);
+            start.invoke(activity,constructor.newInstance("Second","second","https://example.invalid/second",""),0L);
+            Runnable latest=(Runnable)pending.get(activity);
+            assertNotNull(latest);
+            assertNotSame(first,latest);
+            first.run();
+            assertSame(latest,pending.get(activity));
+            assertEquals(before+2,generation.getLong(activity));
+            assertEquals(Collections.singletonList(latest),field(owner,"libVlcReleaseCallbacks").get(activity));
+            method("revokePendingVodStart").invoke(activity);
+            latest.run();
+            assertNull(pending.get(activity));
+            assertEquals(before+3,generation.getLong(activity));
+            assertTrue(((List<?>)field(owner,"libVlcReleaseCallbacks").get(activity)).isEmpty());
+        }finally{
+            method("revokePendingVodStart").invoke(activity);
+            field(owner,"libVlcReleaseInProgress").setBoolean(activity,false);
+            field(owner,"activityStarted").setBoolean(activity,false);
+            field(owner,"currentVodPanel").set(activity,null);
+            field(owner,"vodCatalogueDialog").set(activity,null);
+            catalogue.dismiss();
+        }
+    }
 }
