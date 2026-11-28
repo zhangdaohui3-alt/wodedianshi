@@ -4284,12 +4284,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
            fallbackVodToLibVlc(d,item,pv,vodVlcView,showVodFallbackEnded,showVodFallbackFailure);}
        });vodPlayer.play();if(!vodHistoryEnded&&vodPlayerDialog==d&&endedPanel.getVisibility()!=View.VISIBLE){vodProgressSaver=new Runnable(){@Override public void run(){if(vodProgressSaver==this&&activityStarted&&!vodHistoryEnded&&vodPlayerDialog==d&&activeVodItem==item&&d.isShowing()&&!isAnyPlaybackLockActive()&&(vodPlayer!=null||vodFallbackBackend!=null)){checkpointVodHistory();uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
       vodPlaybackWatchdog=new Runnable(){
+        private long bufferingSince;
         @Override public void run(){
           if(vodPlaybackWatchdog!=this||!activityStarted||vodHistoryEnded||vodListenerOwner!=vodPlayer||vodPlayerDialog!=d||activeVodItem!=item||!d.isShowing()||vodFallbackAttempted||vodFallbackBackend!=null)return;
           long now=android.os.SystemClock.elapsedRealtime();
           int state=vodListenerOwner.getPlaybackState();
           long position=Math.max(0L,vodListenerOwner.getCurrentPosition());
-          if(state!=Player.STATE_READY||!vodListenerOwner.getPlayWhenReady()){
+          boolean wantsPlayback=vodListenerOwner.getPlayWhenReady();
+          bufferingSince=TrackHealthPolicy.vodBufferingSince(bufferingSince,
+              wantsPlayback&&state==Player.STATE_BUFFERING,now);
+          if(TrackHealthPolicy.vodBufferingExpired(bufferingSince,now)){
+            saveLiveDiagnostic("VOD_WATCHDOG_BUFFERING_TIMEOUT","bufferingMs="+(now-bufferingSince));
+            fallbackVodToLibVlc(d,item,pv,vodVlcView,showVodFallbackEnded,showVodFallbackFailure);
+            return;
+          }
+          if(state!=Player.STATE_READY||!wantsPlayback){
             vodReadySince[0]=0L;vodLastAdvanceAt[0]=now;vodLastPosition[0]=position;
           }else{
             if(vodReadySince[0]==0L){vodReadySince[0]=now;vodLastAdvanceAt[0]=now;vodLastPosition[0]=position;}
