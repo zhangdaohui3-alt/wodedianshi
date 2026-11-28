@@ -4839,27 +4839,30 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Channel edits replace/append under the catalogue lock; playback actions
         // resolve by stable key, so these references are read-only in this pass.
         ArrayList<Integer> indexes=new ArrayList<>();
-        if(indexEligible&&!geographic&&"地方".equals(categorySnapshot)
-            &&!categorySnapshotIndex.hasLocalIndex(membershipEpoch,sources.size())){
-          SnapshotCategoryIndex.PreparedLocal prebuilt=preparedLocalSnapshot;
-          if(prebuilt!=null&&prebuilt.matches(membershipEpoch,sources.size())){
-            categorySnapshotIndex.putLocalMembership(membershipEpoch,sources.size(),prebuilt.membership);
-          }else{
+        SnapshotCategoryIndex.PreparedLocal prepared=preparedLocalSnapshot;
+        if(exactScope==null&&indexEligible&&!geographic&&!regionOnly&&prepared!=null&&prepared.matches(membershipEpoch,sources.size()))
+          exactScope=prepared.membership.fixedCategory(categorySnapshot);
+        java.util.List<Integer> localCandidates=null;
+        if(exactScope==null&&indexEligible&&!geographic&&"地方".equals(categorySnapshot)){
+          String province=regionOnly?provinceSnapshot:null;
+          localCandidates=categorySnapshotIndex.localCandidates(membershipEpoch,sources.size(),province);
+          if(localCandidates==null){
             SnapshotCategoryIndex.LocalMembership membership;
-            try{
-              membership=buildLocalMembership(sources,()->generation!=catalogueFilterGeneration,false);
-            }catch(SourceProbeTimePolicy.PublicationPausedException superseded){return;}
-            if(generation!=catalogueFilterGeneration)return;
+            if(prepared!=null&&prepared.matches(membershipEpoch,sources.size())){
+              membership=prepared.membership;
+            }else{
+              try{
+                membership=buildLocalMembership(sources,()->generation!=catalogueFilterGeneration,false);
+              }catch(SourceProbeTimePolicy.PublicationPausedException superseded){return;}
+              if(generation!=catalogueFilterGeneration)return;
+            }
             // A changed epoch must reach the existing publication/retry gate.
-            if(membershipEpoch==catalogueMembershipGeneration)
+            if(membershipEpoch==catalogueMembershipGeneration){
               categorySnapshotIndex.putLocalMembership(membershipEpoch,sources.size(),membership);
+              localCandidates=membership.candidates(province);
+            }
           }
         }
-        SnapshotCategoryIndex.PreparedLocal preparedFixed=preparedLocalSnapshot;
-        if(exactScope==null&&indexEligible&&!geographic&&!regionOnly&&preparedFixed!=null&&preparedFixed.matches(membershipEpoch,sources.size()))
-          exactScope=preparedFixed.membership.fixedCategory(categorySnapshot);
-        java.util.List<Integer> localCandidates=indexEligible&&!geographic&&"地方".equals(categorySnapshot)
-            ?categorySnapshotIndex.localCandidates(membershipEpoch,sources.size(),regionOnly?provinceSnapshot:null):null;
         final java.util.List<Integer> cachedScope=exactScope!=null?exactScope:
             (citySnapshot==null?localCandidates:null);
         final java.util.List<Integer> scanPositions=cachedScope!=null?cachedScope:localCandidates;
