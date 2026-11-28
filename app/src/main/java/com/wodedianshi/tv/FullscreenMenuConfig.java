@@ -2,7 +2,6 @@ package com.wodedianshi.tv;
 
 import java.net.URLDecoder;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -183,7 +182,7 @@ public final class FullscreenMenuConfig {
                     current.items.add(new Item(id, unescape(parts[2])));
                 } else return defaults();
             }
-            if (current != null || result.categories.isEmpty()) return defaults();
+            if (current != null) return defaults();
             return result;
         } catch (RuntimeException malformed) {
             return defaults();
