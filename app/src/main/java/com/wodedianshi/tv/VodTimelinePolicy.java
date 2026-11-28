@@ -18,6 +18,12 @@ public final class VodTimelinePolicy {
         return durationMs > 0L && positionMs >= Math.min(pendingResumeMs, durationMs);
     }
 
+    /** Preserve an unfulfilled resume, but never resurrect the original start
+     * position after an explicit seek has cleared that pending checkpoint. */
+    static long fallbackResumePosition(long pendingResumeMs, long currentPositionMs) {
+        return Math.max(0L, Math.max(pendingResumeMs, currentPositionMs));
+    }
+
     public static long clampPosition(long positionMs, long durationMs) {
         if (durationMs <= 0L) return 0L;
         return Math.max(0L, Math.min(durationMs, positionMs));
