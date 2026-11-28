@@ -6042,16 +6042,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }).setNegativeButton("关闭",null).show();
   }
   private void showFullscreenMenuAddChoice(FullscreenMenuConfig config){
-    // TV remotes should choose an existing action rather than open the keyboard
-    // just to add a working fullscreen menu entry.
+    showFullscreenMenuAddChoice(config,null);
+  }
+  private void showFullscreenMenuAddChoice(FullscreenMenuConfig config,String targetCategoryId){
+    // Both menu editors use the same action catalogue and destination rules.
     final String[] names={"收藏当前频道","选择备用播放源","打开频道列表",
         "画面比例","解码与声音设置","频道分类","更新频道目录","刷新当前频道",
-        "播放控制","返回点播目录","新建自定义主项目…"};
+        "播放控制","返回点播目录"};
     final String[] ids={"favorite","sources","channel_list","aspect","decoder",
         "category","refresh","refresh_channel","vod_controls","vod_catalogue"};
+    final ArrayList<String> choices=new ArrayList<>();
+    final ArrayList<Integer> indexes=new ArrayList<>();
+    for(int i=0;i<ids.length;i++){
+      if(targetCategoryId!=null&&ids[i].startsWith("vod_")!=targetCategoryId.equals("vod"))continue;
+      choices.add(names[i]);indexes.add(i);
+    }
+    if(targetCategoryId==null)choices.add("新建自定义主项目…");
     new AlertDialog.Builder(this).setTitle("选择要添加的菜单功能")
-        .setItems(names,(actionDialog,actionIndex)->{
-          if(actionIndex==ids.length){
+        .setItems(choices.toArray(new String[0]),(actionDialog,choiceIndex)->{
+          if(choiceIndex==indexes.size()){
             EditText input=new EditText(this);input.setHint("输入自定义主项目名称");
             new AlertDialog.Builder(this).setTitle("新建自定义主项目").setView(input)
                 .setNegativeButton("取消",null).setPositiveButton("创建",(d,w)->{
@@ -6060,6 +6069,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     saveFullscreenMenuConfig(config);toast("自定义主项目已创建");
                   }else toast("名称无效或主项目数量已达上限");
                 }).show();
+            return;
+          }
+          final int actionIndex=indexes.get(choiceIndex);
+          if(targetCategoryId!=null){
+            addFullscreenMenuAction(config,targetCategoryId,ids[actionIndex],names[actionIndex]);
             return;
           }
           final ArrayList<FullscreenMenuConfig.Category> destinations=new ArrayList<>();
@@ -6076,12 +6090,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new AlertDialog.Builder(this).setTitle("选择放入哪个菜单")
               .setItems(destinationLabels.toArray(new String[0]),(categoryDialog,categoryIndex)->{
                 String categoryId=destinations.get(categoryIndex).id;
-                if(config.addItem(categoryId,ids[actionIndex],names[actionIndex])){
-                  saveFullscreenMenuConfig(config);
-                  toast("已添加："+names[actionIndex]);
-                }else toast("此功能已经添加，或菜单项目已达上限");
+                addFullscreenMenuAction(config,categoryId,ids[actionIndex],names[actionIndex]);
               }).setNegativeButton("取消",null).show();
         }).setNegativeButton("取消",null).show();
+  }
+  private void addFullscreenMenuAction(FullscreenMenuConfig config,String categoryId,String id,String title){
+    if(config.addItem(categoryId,id,title)){
+      saveFullscreenMenuConfig(config);toast("已添加："+title);
+    }else toast("此功能已经添加，或菜单项目已达上限");
   }
   private void showFullscreenMenuCategoryEditor(FullscreenMenuConfig config,String categoryId){
     FullscreenMenuConfig.Category category=config.findCategory(categoryId);if(category==null)return;
@@ -6089,12 +6105,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     new AlertDialog.Builder(this).setTitle(category.title+" · 编辑")
       .setItems(actions,(d,which)->{
         if(which==0){
-          String[] names={"收藏当前频道","选择备用播放源","打开频道列表","画面比例","解码与声音设置","频道分类","更新频道目录","返回点播目录"};
-          String[] actionIds={"favorite","sources","channel_list","aspect","decoder","category","refresh","vod_catalogue"};
-          new AlertDialog.Builder(this).setTitle("添加子项目").setItems(names,(x,n)->{
-            if(config.addItem(categoryId,actionIds[n],names[n])){saveFullscreenMenuConfig(config);toast("子项目已添加");}
-            else toast("添加失败：项目已存在或数量已达上限");
-          }).show();
+          showFullscreenMenuAddChoice(config,categoryId);
         }else if(which==1){
           EditText input=new EditText(this);input.setText(category.title);
           new AlertDialog.Builder(this).setTitle("重命名主项目").setView(input)
