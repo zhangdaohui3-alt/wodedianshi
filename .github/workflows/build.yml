@@ -8,6 +8,12 @@ on:
       - 'fix/**'
       - 'upgrade/**'
       - 'feat/**'
+  pull_request:
+    branches:
+      - main
+      - 'fix/**'
+      - 'upgrade/**'
+      - 'feat/**'
 
 concurrency:
   # Keep builds on separate branches from cancelling each other.
