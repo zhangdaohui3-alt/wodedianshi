@@ -75,9 +75,10 @@ public final class FullscreenMenuConfig {
     }
 
     public boolean addCategory(String id, String title) {
-        if (categories.size() >= MAX_CATEGORIES || findCategory(id) != null) return false;
-        try { categories.add(new Category(id, title)); return true; }
-        catch (IllegalArgumentException invalid) { return false; }
+        if (categories.size() >= MAX_CATEGORIES || !isText(id) || !isText(title)
+                || findCategory(id.trim()) != null) return false;
+        categories.add(new Category(id, title));
+        return true;
     }
 
     public boolean renameCategory(String id, String title) {
@@ -105,9 +106,9 @@ public final class FullscreenMenuConfig {
     public boolean addItem(String categoryId, String itemId, String title) {
         Category category = findCategory(categoryId);
         if (category == null || category.items.size() >= MAX_ITEMS_PER_CATEGORY
-                || findItem(itemId) != null) return false;
-        try { category.items.add(new Item(itemId, title)); return true; }
-        catch (IllegalArgumentException invalid) { return false; }
+                || !isText(itemId) || !isText(title) || findItem(itemId.trim()) != null) return false;
+        category.items.add(new Item(itemId, title));
+        return true;
     }
 
     public boolean renameItem(String categoryId, String itemId, String title) {
@@ -166,20 +167,19 @@ public final class FullscreenMenuConfig {
             String[] lines = encoded.split("\n");
             for (int i = 1; i < lines.length; i++) {
                 String[] parts = lines[i].split("\t", -1);
-                if (parts.length == 1 && "E".equals(parts[0])) { current = null; continue; }
+                if (parts.length == 1 && "E".equals(parts[0])) {
+                    if (current == null) return defaults();
+                    current = null;
+                    continue;
+                }
                 if (parts.length != 3) return defaults();
                 if ("C".equals(parts[0])) {
-                    if (current != null || result.categories.size() >= MAX_CATEGORIES)
+                    if (current != null || !result.addCategory(unescape(parts[1]), unescape(parts[2])))
                         return defaults();
-                    current = new Category(unescape(parts[1]), unescape(parts[2]));
-                    if (result.findCategory(current.id) != null) return defaults();
-                    result.categories.add(current);
+                    current = result.categories.get(result.categories.size() - 1);
                 } else if ("I".equals(parts[0])) {
-                    if (current == null || current.items.size() >= MAX_ITEMS_PER_CATEGORY)
+                    if (current == null || !result.addItem(current.id, unescape(parts[1]), unescape(parts[2])))
                         return defaults();
-                    String id = unescape(parts[1]);
-                    if (result.findItem(id) != null) return defaults();
-                    current.items.add(new Item(id, unescape(parts[2])));
                 } else return defaults();
             }
             if (current != null) return defaults();
