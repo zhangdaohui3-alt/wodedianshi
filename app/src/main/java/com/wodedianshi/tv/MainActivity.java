@@ -2102,6 +2102,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String title,identifier,url,license,posterUrl;
     VodItem(String t,String id,String u,String l){this(t,id,u,l,"");}
     VodItem(String t,String id,String u,String l,String poster){title=t;identifier=id;url=u;license=l;posterUrl=poster==null?"":poster;}
+    boolean hasDirectRoute(){return VodGridNavigationPolicy.isPlayableEntry(identifier,url);}
   }
   private static org.json.JSONObject vodItemJson(VodItem item)throws org.json.JSONException{
     return new org.json.JSONObject().put("title",item.title).put("id",item.identifier)
@@ -2422,7 +2423,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=0;i<a.length();i++){
         org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;
         VodItem item=vodItemFromJson(o);
-        if(!item.title.isEmpty()&&!item.identifier.isEmpty()&&(item.url.startsWith("https://")||item.identifier.startsWith("meta:")))snapshot.items.add(item);
+        if(!item.title.isEmpty()&&!item.identifier.isEmpty()&&(item.hasDirectRoute()||item.identifier.startsWith("meta:")))snapshot.items.add(item);
       }
     }catch(Exception ignored){snapshot.savedAt=0L;}
     return snapshot;
@@ -2436,7 +2437,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
     if(item==null||item.identifier==null||item.identifier.isEmpty()||ids.contains(item.identifier))return false;
     String titleKey=vodTitleIdentity(item.title);
-    boolean incomingPlayable=item.url!=null&&!item.url.trim().isEmpty()&&!item.identifier.startsWith("meta:");
+    boolean incomingPlayable=item.hasDirectRoute();
     // Very short names are common labels rather than reliable film identities.
     if(titleKey.length()>=6&&titles.contains(titleKey)){
       // Provider completion order is nondeterministic. Never let a metadata-only
@@ -2444,8 +2445,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=0;i<items.size();i++){
         VodItem existing=items.get(i);
         if(!titleKey.equals(vodTitleIdentity(existing.title)))continue;
-        boolean existingPlayable=existing.url!=null&&!existing.url.trim().isEmpty()
-            &&!existing.identifier.startsWith("meta:");
+        boolean existingPlayable=existing.hasDirectRoute();
         if(VodResultMergePolicy.shouldReplace(existingPlayable,incomingPlayable)){
           ids.remove(existing.identifier);
           items.set(i,item);
@@ -2753,7 +2753,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       });
       holder.title.setText((favoriteIds.contains(item.identifier)?"★ ":"☆ ")+item.title);
-      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无已验证直播放源":(item.identifier.startsWith("cctv:")?"央视网官方节目 · HLS":"开放授权 · 可尝试播放"));
+      holder.meta.setText(!item.hasDirectRoute()?"影片资料 · 暂无已验证直播放源":(item.identifier.startsWith("cctv:")?"央视网官方节目 · HLS":"开放授权 · 可尝试播放"));
       card.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.poster.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.title.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
@@ -2775,7 +2775,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       holder.title.setOnClickListener(openItem);
       holder.meta.setOnClickListener(openItem);
       card.setOnClickListener(v->{
-        if(item.identifier.startsWith("meta:")){
+        if(!item.hasDirectRoute()){
           new AlertDialog.Builder(MainActivity.this).setTitle(item.title)
               .setMessage("已找到影片资料"+(item.posterUrl.isEmpty()?"，暂时没有取得海报":"和影片缩略图")+"。\n\n目前没有查到可直接播放的公开授权视频源，因此不会把资料页或平台网页冒充成影片播放。你可以查看影片信息，或在已安装的正版电视客户端中搜索片名。")
               .setPositiveButton("知道了",null).show();
@@ -2826,7 +2826,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         });
         return true;
       });
-      card.setOnLongClickListener(v->{if(item.identifier.startsWith("meta:")){toast("这是影片资料结果，暂不能作为播放收藏");return true;}toggleVodFavorite(item);boolean nowFavorite=isVodFavorite(item);if(nowFavorite)favoriteIds.add(item.identifier);else favoriteIds.remove(item.identifier);holder.title.setText((nowFavorite?"★ ":"☆ ")+item.title);toast(nowFavorite?"已加入我的收藏":"已取消收藏");
+      card.setOnLongClickListener(v->{if(!item.hasDirectRoute()){toast("暂时没有可直接播放的地址，不能加入播放收藏");return true;}toggleVodFavorite(item);boolean nowFavorite=isVodFavorite(item);if(nowFavorite)favoriteIds.add(item.identifier);else favoriteIds.remove(item.identifier);holder.title.setText((nowFavorite?"★ ":"☆ ")+item.title);toast(nowFavorite?"已加入我的收藏":"已取消收藏");
         if(!nowFavorite&&"我的收藏".equals(activeVodCategory)&&activeVodQuery.isEmpty()
             &&parent instanceof GridView&&((GridView)parent).getAdapter()==this
             &&currentVodPanel!=null)loadVodFavorites(currentVodPanel);
@@ -2897,7 +2897,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=0;i<a.length();i++){
         org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;
         VodItem item=vodItemFromJson(o);
-        if(!item.identifier.isEmpty()&&!item.identifier.startsWith("meta:")&&item.url.startsWith("https://"))items.add(item);
+        if(item.hasDirectRoute())items.add(item);
       }
     }catch(Exception ignored){}
     return items;
@@ -2908,7 +2908,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return false;
   }
   private void toggleVodFavorite(VodItem item){
-    if(item==null)return;
+    if(item==null||!item.hasDirectRoute())return;
     ArrayList<VodItem> items=readVodFavorites();boolean removed=false;
     org.json.JSONArray out=new org.json.JSONArray();
     try{
@@ -2916,7 +2916,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(item.identifier.equals(saved.identifier)){removed=true;continue;}
         out.put(vodItemJson(saved));
       }
-      if(!removed&&!item.identifier.startsWith("meta:")&&item.url.startsWith("https://"))out.put(vodItemJson(item));
+      if(!removed)out.put(vodItemJson(item));
       saveRoomVodFavorites(out.toString());
     }catch(Exception ignored){}
   }
@@ -3897,6 +3897,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void playVodInside(VodItem item){
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
+    if(item==null||!item.hasDirectRoute()){toast("暂时没有可直接播放的地址");return;}
     long resumeAt=0;for(org.json.JSONObject o:readVodHistory())if(item.identifier.equals(o.optString("id",""))){resumeAt=o.optLong("position",0);break;}
     final long savedPosition=resumeAt;
     if(savedPosition>10000){new AlertDialog.Builder(this).setTitle("继续观看？").setMessage("《"+item.title+"》上次看到 "+formatVodTime(savedPosition)+"，要从上次位置继续吗？").setPositiveButton("继续观看",(x,y)->startVodPlayback(item,savedPosition)).setNegativeButton("从头播放",(x,y)->startVodPlayback(item,0)).setNeutralButton("取消",null).show();return;}
@@ -3914,10 +3915,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         int count=adapter.getCount();
         for(int p=0;p<count;p++){
           if(!current.identifier.equals(adapter.getItem(p).identifier))continue;
-          int next=VodGridNavigationPolicy.nextPlayablePosition(p,count,index->{
-            VodItem candidate=adapter.getItem(index);
-            return VodGridNavigationPolicy.isPlayableEntry(candidate.identifier,candidate.url);
-          });
+          int next=VodGridNavigationPolicy.nextPlayablePosition(p,count,index->adapter.getItem(index).hasDirectRoute());
           return next<0?null:adapter.getItem(next);
         }
       }
@@ -3927,6 +3925,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void startVodPlayback(VodItem item,long startPosition){
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
+    if(item==null||!item.hasDirectRoute()){toast("暂时没有可直接播放的地址");return;}
     if(currentVodPanel==null||vodCatalogueDialog==null||!vodCatalogueDialog.isShowing()
         ||!activityStarted||isFinishing()||isDestroyed())return;
     revokePendingVodStart();
