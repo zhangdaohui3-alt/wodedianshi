@@ -2159,20 +2159,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     clearPendingRemoteZap();
     pauseStableDiscovery();
     cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();
-    cancelLibVlcStartTimeout();cancelLibVlcWatchdog();cancelLibVlcBufferingTimeout();
-    if(player!=null){try{player.setPlayWhenReady(false);}catch(RuntimeException ignored){}}
-    // Revoke live VLC immediately and queue native release on its owner.
-    // No native pause/query is allowed on the UI thread during initialization.
+    // Revoke live VLC immediately, including its timers, before pausing Media3.
+    // Native release stays on its owner; no native pause/query on the UI thread.
     revokePendingLiveTune();
     releaseLibVlcEngine();
+    if(player!=null){try{player.setPlayWhenReady(false);}catch(RuntimeException ignored){}}
     activeVodRegion=getSharedPreferences("mytv",0).getString("vod_search_region","中国");
     if(!"国外".equals(activeVodRegion))activeVodRegion="中国";
     setSourceUpdatePlaybackActive(true);
-    cancelBufferingFallback();
-    cancelPlaybackWatchdog();
-    // Defer decoder teardown until after the VOD dialog is shown. OEM ExoPlayer/
-    // LibVLC release calls can block the UI thread long enough to make the home
-    // screen appear stuck instead of opening the requested VOD window.
+    // Defer the remaining Media3 teardown until the VOD dialog is visible.
+    // OEM decoder release can otherwise delay opening the requested window.
     final java.util.ArrayList<Button> vodCategoryHoverTargets=new java.util.ArrayList<>();
     final GridView[] vodGridHoverTarget=new GridView[1];
     // Track pointer movement at the dialog content root. Some Android 9 TV
