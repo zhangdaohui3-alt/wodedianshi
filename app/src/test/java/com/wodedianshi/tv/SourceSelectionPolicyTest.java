@@ -333,6 +333,37 @@ public class SourceSelectionPolicyTest {
                 new HashSet<>(ranked),key->false));
     }
 
+    @Test public void automaticSelectionObservesEachCoolingEndpointOnlyOnce() {
+        String active="https://active.invalid/live", slow="https://slow.invalid/live";
+        String healthy="https://healthy.invalid/live";
+        java.util.List<String> routes=Arrays.asList(active,slow,
+                "HTTPS://SLOW.invalid:443/live",healthy);
+        java.util.List<String> checked=new java.util.ArrayList<>();
+        assertEquals(3,SourceSelectionPolicy.findNextByEndpoint(routes,0,
+                Collections.emptySet(),Collections.emptySet(),key->{
+                    checked.add(key);return key.equals(slow);
+                }));
+        assertEquals(Arrays.asList(slow,healthy),checked);
+        checked.clear();
+        assertEquals(1,SourceSelectionPolicy.findNextByEndpoint(routes,0,
+                Collections.emptySet(),Collections.emptySet(),key->{
+                    checked.add(key);return true;
+                }));
+        assertEquals(Arrays.asList(slow,healthy),checked);
+        checked.clear();
+        java.util.List<String> ranked=Arrays.asList(slow,"HTTPS://SLOW.invalid:443/live",healthy);
+        assertEquals(2,SourceSelectionPolicy.findInitialSource(ranked,slow,
+                Collections.emptySet(),key->{checked.add(key);return key.equals(slow);}));
+        assertEquals(Arrays.asList(slow,healthy),checked);
+        checked.clear();
+        assertEquals(0,SourceSelectionPolicy.findInitialSource(ranked,slow,
+                Collections.emptySet(),key->{checked.add(key);return true;}));
+        assertEquals(Arrays.asList(slow,healthy),checked);
+        // No observations survive a selection; the same route may now recover.
+        assertEquals(0,SourceSelectionPolicy.findInitialSource(ranked,slow,
+                Collections.emptySet(),key->false));
+    }
+
     @Test public void initialSelectionNeverRevivesBlockedAliasesOrEmptyRoutes() {
         java.util.List<String> ranked=Arrays.asList("HTTP://BLOCKED.example:80/live",
                 "http://blocked.example/live",null," ");
