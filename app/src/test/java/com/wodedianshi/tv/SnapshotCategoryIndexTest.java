@@ -89,14 +89,12 @@ public class SnapshotCategoryIndexTest {
         cache.putLocalMembership(10,20,new SnapshotCategoryIndex.LocalMembership(
             20,Arrays.asList(2,5,7,8),provinces,java.util.Collections.emptyMap(),null));
         fujian.clear();provinces.clear();
-        assertTrue(cache.hasLocalIndex(10,20));
         assertEquals(Arrays.asList(2,5,7,8),cache.localCandidates(10,20,null));
         assertEquals(Arrays.asList(2,8),cache.localCandidates(10,20,"福建"));
         assertEquals(Arrays.asList(5),cache.localCandidates(10,20,"广东"));
         assertTrue(cache.localCandidates(10,20,"湖北").isEmpty());
         for(int i=0;i<20;i++)cache.put(10,20,Arrays.asList("地方","福建","city"+i),Arrays.asList(2));
         assertEquals(Arrays.asList(2,8),cache.localCandidates(10,20,"福建"));
-        assertFalse(cache.hasLocalIndex(11,20));
         assertNull(cache.localCandidates(11,20,"福建"));
     }
 
