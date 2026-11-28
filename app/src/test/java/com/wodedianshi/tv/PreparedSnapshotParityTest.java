@@ -538,4 +538,22 @@ public class PreparedSnapshotParityTest {
             quarantined.setBoolean(activity,false);
         }
     }
+
+    @Test public void vodFallbackReleaseDropsOldSurfaceReference() throws Exception {
+        MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
+        Field layout=field(MainActivity.class,"vodVlcVideoLayout");
+        org.videolan.libvlc.util.VLCVideoLayout old=
+            new org.videolan.libvlc.util.VLCVideoLayout(activity);
+        old.setVisibility(android.view.View.VISIBLE);
+        layout.set(activity,old);
+        Method release=method("releaseVodFallback");
+        release.invoke(activity);
+        assertNull(layout.get(activity));
+        assertEquals(android.view.View.GONE,old.getVisibility());
+        // Repeated cleanup must not touch a view no longer owned by the activity.
+        old.setVisibility(android.view.View.VISIBLE);
+        release.invoke(activity);
+        assertEquals(android.view.View.VISIBLE,old.getVisibility());
+        assertNull(layout.get(activity));
+    }
 }
