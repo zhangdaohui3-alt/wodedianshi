@@ -504,4 +504,38 @@ public class PreparedSnapshotParityTest {
             catalogue.dismiss();
         }
     }
+
+    @Test public void detachedVlcContinuationUsesReleaseBarrierWithoutCleanup() throws Exception {
+        MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
+        Class<?> owner=MainActivity.class;
+        Field epoch=field(owner,"libVlcHealthEpoch");
+        Field releasing=field(owner,"libVlcReleaseInProgress");
+        Field quarantined=field(owner,"decoderReleaseUnconfirmed");
+        @SuppressWarnings("unchecked")
+        List<Runnable> callbacks=(List<Runnable>)field(owner,"libVlcReleaseCallbacks").get(activity);
+        Method release=method("releaseLibVlcEngine",Runnable.class);
+        java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();
+        Runnable continuation=calls::incrementAndGet;
+        epoch.setLong(activity,7L);
+        try{
+            release.invoke(activity,continuation);
+            assertEquals(1,calls.get());
+            assertTrue(callbacks.isEmpty());
+            releasing.setBoolean(activity,true);
+            release.invoke(activity,continuation);
+            assertEquals(1,calls.get());
+            assertEquals(Collections.singletonList(continuation),callbacks);
+            quarantined.setBoolean(activity,true);
+            release.invoke(activity,continuation);
+            assertEquals(Collections.singletonList(continuation),callbacks);
+            releasing.setBoolean(activity,false);
+            release.invoke(activity,continuation);
+            assertEquals(1,calls.get());
+            assertEquals(7L,epoch.getLong(activity));
+        }finally{
+            callbacks.clear();
+            releasing.setBoolean(activity,false);
+            quarantined.setBoolean(activity,false);
+        }
+    }
 }
