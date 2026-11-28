@@ -1718,23 +1718,24 @@ public class SourceUpdateWorker extends Worker {
           // Below capacity no existing route can be replaced. Do not create a
           // ranking cache or scan failure history for a simple append.
           boolean atCapacity=currentUrls.size()>=MAX_SOURCES_PER_CHANNEL;
-          java.util.Comparator<String> bestFirst=atCapacity?rankingComparator(measuredScores,observedQoe):null;
           List<String> retainedUrls;
           if(initialDiscoveryChain){
             retainedUrls=SourceChannelMergePolicy.attachSharedEndpoint(
-                currentUrls,e.url,MAX_SOURCES_PER_CHANNEL,bestFirst,primaryUrl,activeUrl);
+                currentUrls,e.url,MAX_SOURCES_PER_CHANNEL,
+                atCapacity?rankingComparator(measuredScores,observedQoe):null,primaryUrl,activeUrl);
           }else{
-            Set<String> eligibleRetirement=Collections.emptySet();
+            Set<String> eligibleRetirement=null;
             if(atCapacity){
-              eligibleRetirement=new HashSet<>();
               for(String oldUrl:currentUrls){
                 if(probeFailureStreaks.optInt(StableKey.url(oldUrl),0)
-                    >=SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT)
-                  eligibleRetirement.add(SourceSelectionPolicy.endpointKey(oldUrl));
+                    <SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT)continue;
+                if(eligibleRetirement==null)eligibleRetirement=new HashSet<>();
+                eligibleRetirement.add(SourceSelectionPolicy.endpointKey(oldUrl));
               }
             }
             retainedUrls=SourceMaintenanceRetentionPolicy.retainDuringRoutineUpdate(
-                currentUrls,e.url,MAX_SOURCES_PER_CHANNEL,bestFirst,
+                currentUrls,e.url,MAX_SOURCES_PER_CHANNEL,
+                eligibleRetirement==null?null:rankingComparator(measuredScores,observedQoe),
                 primaryUrl,activeUrl,eligibleRetirement);
           }
           if(!currentUrls.equals(retainedUrls)){
