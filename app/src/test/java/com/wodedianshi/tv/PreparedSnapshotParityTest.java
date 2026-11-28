@@ -580,4 +580,24 @@ public class PreparedSnapshotParityTest {
             latest.dismiss();
         }
     }
+
+    @Test public void loadingFullscreenMenuDoesNotWriteOrMigratePreferences() throws Exception {
+        MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
+        android.content.SharedPreferences prefs=activity.getSharedPreferences("mytv",0);
+        Method load=method("loadFullscreenMenuConfig");
+        try{
+            prefs.edit().clear().commit();
+            FullscreenMenuConfig defaults=(FullscreenMenuConfig)load.invoke(activity);
+            assertTrue(defaults.findCategory("live").getItems().stream().anyMatch(i->i.id.equals("refresh_channel")));
+            assertTrue(prefs.getAll().isEmpty());
+            assertTrue(defaults.removeItem("live","refresh_channel"));
+            String saved=defaults.encode();
+            prefs.edit().putString("fullscreen_menu_config_v1",saved).commit();
+            FullscreenMenuConfig restored=(FullscreenMenuConfig)load.invoke(activity);
+            assertEquals(saved,restored.encode());
+            assertEquals(java.util.Collections.singletonMap("fullscreen_menu_config_v1",saved),prefs.getAll());
+        }finally{
+            prefs.edit().clear().commit();
+        }
+    }
 }
