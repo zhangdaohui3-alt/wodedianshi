@@ -3249,12 +3249,9 @@ public class SourceUpdateWorker extends Worker {
     FullRebuildRouteRetentionPolicy.Result retained=FullRebuildRouteRetentionPolicy.merge(
         oldUrls,old.optInt("activeSource",0),old.optString("url",""),
         newUrls,MAX_SOURCES_PER_CHANNEL);
-    JSONArray kept=new JSONArray();
     HashMap<String,String> keptByEndpoint=new HashMap<>();
-    for(String url:retained.urls){
-      kept.put(url);
+    for(String url:retained.urls)
       keptByEndpoint.put(SourceSelectionPolicy.endpointKey(url),url);
-    }
     // Some legacy rows have channel-level geo tags but no per-source provenance.
     // Attach them to their old URLs before recalculating the ownership union.
     JSONArray oldOwnership=old.optJSONArray("backupSourceScopes");
@@ -3291,7 +3288,7 @@ public class SourceUpdateWorker extends Worker {
     }
     // Keep the exact saved name, TVG, group and stable primary identity.
     // Enriching them here could change the Room channel ID and lose favorites.
-    old.put("sources",kept);
+    JSONArray kept=updateStringArray(old,"sources",retained.urls);
     old.put("activeSource",retained.activeIndex);
     retainBackupSourceScopes(old,kept);
     return old;
