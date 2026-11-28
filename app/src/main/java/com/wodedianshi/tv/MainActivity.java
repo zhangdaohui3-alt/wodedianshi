@@ -7397,7 +7397,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             &&selected==expectedChannel&&requestSerial==liveTuneRequestSerial)
           startCurrentSource();
       };
-      releaseLibVlcEngine(liveVlcReleaseContinuation);
+      // If the old engine is already detached, only replace the deferred tune.
+      // Releasing it again would reset health state and touch views unnecessarily.
+      if(libVlcEngine==null&&libVlcReleaseInProgress){
+        if(!decoderReleaseUnconfirmed)libVlcReleaseCallbacks.add(liveVlcReleaseContinuation);
+        else revokePendingLiveTune();
+      }else releaseLibVlcEngine(liveVlcReleaseContinuation);
       return;
     }
     usingLibVlc=false;
