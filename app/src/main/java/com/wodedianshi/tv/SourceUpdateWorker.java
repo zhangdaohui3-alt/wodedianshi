@@ -2555,6 +2555,10 @@ public class SourceUpdateWorker extends Worker {
   static QualityRecheckSlice probeQualityRecheckSlice(List<String> selected,LinkedHashSet<String> pending,
       long stageDeadline,java.util.function.BooleanSupplier paused,Long catalogueVersion,
       java.util.function.Consumer<Map<String,ProbeResult>> checkpoint){
+    if(selected.isEmpty()){
+      SourceProbeTimePolicy.checkPublicationPaused(paused);
+      return new QualityRecheckSlice(Collections.emptyMap(),0,0,0,0L,0L,false,0);
+    }
     LinkedHashMap<String,ProbeResult> completed=new LinkedHashMap<>();
     // Scope positive full evidence to this single idle slice. Exact URL
     // keys still own their queue membership and durable quality records.
