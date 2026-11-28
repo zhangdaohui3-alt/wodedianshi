@@ -2716,7 +2716,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private long navigationGeneration;
     VodGridAdapter(ArrayList<VodItem> data){items=data==null?new ArrayList<>():new ArrayList<>(data);for(VodItem saved:readVodFavorites())favoriteIds.add(saved.identifier);}
     public int getCount(){return items.size();}
-    public Object getItem(int position){return items.get(position);}
+    public VodItem getItem(int position){return items.get(position);}
     public long getItemId(int position){return position;}
     public View getView(int position,View convertView,android.view.ViewGroup parent){
       VodItem item=items.get(position);LinearLayout card;VodCardHolder holder;
@@ -3907,12 +3907,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     for(int i=0;i<currentVodResults.getChildCount();i++){
       View child=currentVodResults.getChildAt(i);
       if(child instanceof GridView){
-        android.widget.ListAdapter adapter=((GridView)child).getAdapter();
-        if(adapter==null)return null;
-        for(int p=0;p<adapter.getCount();p++){
-          Object value=adapter.getItem(p);
-          if(value instanceof VodItem&&current.identifier.equals(((VodItem)value).identifier))
-            return p+1<adapter.getCount()&&adapter.getItem(p+1) instanceof VodItem?(VodItem)adapter.getItem(p+1):null;
+        android.widget.ListAdapter owner=((GridView)child).getAdapter();
+        // History is ordered by most recent viewing, not a playback queue.
+        if(!(owner instanceof VodGridAdapter))return null;
+        VodGridAdapter adapter=(VodGridAdapter)owner;
+        int count=adapter.getCount();
+        for(int p=0;p<count;p++){
+          if(!current.identifier.equals(adapter.getItem(p).identifier))continue;
+          int next=VodGridNavigationPolicy.nextPlayablePosition(p,count,index->{
+            VodItem candidate=adapter.getItem(index);
+            return VodGridNavigationPolicy.isPlayableEntry(candidate.identifier,candidate.url);
+          });
+          return next<0?null:adapter.getItem(next);
         }
       }
     }
@@ -4113,7 +4119,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     endedPanel.addView(endedTitle,new LinearLayout.LayoutParams(-1,-2));endedPanel.addView(endedSubtitle,new LinearLayout.LayoutParams(-1,-2));endedPanel.addView(endedActions,new LinearLayout.LayoutParams(-1,-2));
     FrameLayout.LayoutParams endedParams=new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER);endedParams.leftMargin=dp(24);endedParams.rightMargin=dp(24);stage.addView(endedPanel,endedParams);
     replayEnded.setOnClickListener(v->{if(vodPlayerDialog!=d||!d.isShowing()||!activityStarted||isAnyPlaybackLockActive())return;startVodPlayback(item,0);});
-    nextEnded.setOnClickListener(v->{if(vodPlayerDialog!=d||!d.isShowing()||!activityStarted||isAnyPlaybackLockActive())return;VodItem next=findNextVodItem(item);if(next==null){toast("当前列表没有下一部影片");return;}startVodPlayback(next,0);});
+    nextEnded.setOnClickListener(v->{if(vodPlayerDialog!=d||!d.isShowing()||!activityStarted||isAnyPlaybackLockActive())return;VodItem next=findNextVodItem(item);if(next==null){nextEnded.setVisibility(View.GONE);replayEnded.requestFocus();return;}startVodPlayback(next,0);});
     backEnded.setOnClickListener(v->d.dismiss());
     LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.HORIZONTAL);controls.setGravity(Gravity.CENTER_VERTICAL);controls.setPadding(dp(10),dp(4),dp(10),dp(4));controls.setBackgroundColor(0xDD101820);
     TextView playPauseIndicator=new TextView(this);playPauseIndicator.setText("Ⅱ");playPauseIndicator.setTextColor(Color.WHITE);playPauseIndicator.setTextSize(15);playPauseIndicator.setGravity(Gravity.CENTER);playPauseIndicator.setPadding(0,0,0,0);android.graphics.drawable.GradientDrawable playPauseCircle=new android.graphics.drawable.GradientDrawable();playPauseCircle.setShape(android.graphics.drawable.GradientDrawable.OVAL);playPauseCircle.setColor(0xCC263746);playPauseCircle.setStroke(dp(1),0xFF8FA7BA);playPauseIndicator.setBackground(playPauseCircle);playPauseIndicator.setFocusable(false);playPauseIndicator.setClickable(true);Runnable toggleVodPlayback=()->{if(vodIsPlaying())vodPause();else vodResume();playPauseIndicator.setText(vodIsPlaying()?"Ⅱ":"▶");};
@@ -4180,6 +4186,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     hideVodSeekTask[0]=()->{hideVodControls.run();stage.requestFocus();};
     stage.postDelayed(hideVodSeekTask[0],2500);
     Runnable showVodTerminalPanel=()->{
+      nextEnded.setVisibility(findNextVodItem(item)==null?View.GONE:View.VISIBLE);
       endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();
       if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);
       hideVodControls.run();
