@@ -26,6 +26,32 @@ public class FullRebuildRouteRetentionPolicyTest {
         assertEquals(2,r.activeIndex);
     }
 
+    @Test public void fullSavedChannelDoesNotReadDiscoveredCandidates() {
+        List<String> old=Arrays.asList("https://old.example/primary","https://old.example/selected");
+        List<String> discovered=new java.util.AbstractList<String>(){
+            @Override public int size(){return 100;}
+            @Override public String get(int i){throw new AssertionError("No capacity for discovered routes");}
+        };
+        FullRebuildRouteRetentionPolicy.Result r=FullRebuildRouteRetentionPolicy.merge(old,1,old.get(0),discovered,2);
+        assertEquals(old,r.urls);
+        assertEquals(1,r.activeIndex);
+    }
+
+    @Test public void discoveryStopsImmediatelyAfterFillingAvailableSlot() {
+        List<String> old=Collections.singletonList("https://old.example/primary");
+        List<String> discovered=new java.util.AbstractList<String>(){
+            @Override public int size(){return 100;}
+            @Override public String get(int i){
+                if(i==0)return "https://OLD.example:443/primary";
+                if(i==1)return "https://new.example/backup";
+                throw new AssertionError("Capacity already filled");
+            }
+        };
+        FullRebuildRouteRetentionPolicy.Result r=FullRebuildRouteRetentionPolicy.merge(old,0,old.get(0),discovered,2);
+        assertEquals(Arrays.asList(old.get(0),"https://new.example/backup"),r.urls);
+        assertEquals(0,r.activeIndex);
+    }
+
     @Test public void preservesExactPreviouslySelectedAlias() {
         List<String> old=Arrays.asList("https://CDN.example:443/stream",
                 "https://cdn.example/stream","https://old.example/b");
