@@ -83,11 +83,6 @@ final class SnapshotCategoryIndex {
         }
     }
 
-    boolean hasLocalIndex(long mutation,int count){
-        ensureVersion(mutation,count);
-        return localMembership!=null;
-    }
-
     void putLocalMembership(long mutation,int count,LocalMembership membership){
         ensureVersion(mutation,count);
         if(membership.count!=count)throw new IllegalArgumentException("Local index size mismatch");
