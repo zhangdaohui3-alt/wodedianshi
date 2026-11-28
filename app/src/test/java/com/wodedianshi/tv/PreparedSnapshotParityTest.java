@@ -339,4 +339,26 @@ public class PreparedSnapshotParityTest {
         assertEquals(a,missing.getJSONArray("sources").getString(0));
         assertEquals(0,missing.getInt("activeSource"));
     }
+
+    @Test public void singlePrimarySnapshotKeepsExactRouteAndRevalidatesOwnership() throws Exception {
+        String primary="https://example.invalid/live",removed="https://example.invalid/removed";
+        org.json.JSONArray routes=new org.json.JSONArray().put(primary);
+        org.json.JSONArray ownership=new org.json.JSONArray()
+            .put(new org.json.JSONObject().put("url",primary).put("scopes",new org.json.JSONArray().put("china")))
+            .put(new org.json.JSONObject().put("url",removed).put("scopes",new org.json.JSONArray().put("global")));
+        org.json.JSONObject row=new org.json.JSONObject().put("url",primary)
+            .put("sources",routes).put("activeSource",42).put("backupSourceScopes",ownership);
+        SourceUpdateWorker.rankCatalogueRow(row,(a,b)->{throw new AssertionError("Single route needs no comparison");});
+        assertSame(routes,row.getJSONArray("sources"));
+        assertEquals(0,row.getInt("activeSource"));
+        assertEquals(1,row.getJSONArray("backupSourceScopes").length());
+        assertEquals("[\"china\"]",row.getJSONArray("sourceScopes").toString());
+        // A single listed route is not necessarily the stable primary.
+        org.json.JSONObject distinct=new org.json.JSONObject().put("url",primary)
+            .put("sources",new org.json.JSONArray().put(removed)).put("activeSource",0);
+        SourceUpdateWorker.rankCatalogueRow(distinct,java.util.Comparator.naturalOrder());
+        assertEquals(2,distinct.getJSONArray("sources").length());
+        assertEquals(removed,distinct.getJSONArray("sources").getString(distinct.getInt("activeSource")));
+        assertEquals(primary,distinct.getString("url"));
+    }
 }
