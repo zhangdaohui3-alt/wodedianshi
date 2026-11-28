@@ -3088,9 +3088,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final boolean[] fallbackPlaying={false},fallbackVideoOutput={false};
       final Runnable restoreResume=()->{
         if(resumeSeekRequested[0]||session!=vodSessionGeneration||vodPlayerDialog!=dialog
-            ||activeVodItem!=item||vodFallbackBackend!=backend||vodHistoryPendingResumeMs<=0L
-            ||backend.getDurationMs()<=0L)return;
-        long target=VodTimelinePolicy.clampPosition(vodHistoryPendingResumeMs,backend.getDurationMs());
+            ||activeVodItem!=item||vodFallbackBackend!=backend||vodHistoryPendingResumeMs<=0L)return;
+        long duration=backend.getDurationMs();
+        if(duration<=0L)return;
+        long target=VodTimelinePolicy.clampPosition(vodHistoryPendingResumeMs,duration);
         if(backend.seekToMs(target)){
           resumeSeekRequested[0]=true;
           saveLiveDiagnostic("VOD_FALLBACK_RESUME","requestedMs="+target);
