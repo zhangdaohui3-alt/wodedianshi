@@ -3073,7 +3073,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     saveLiveDiagnostic("VOD_ENGINE_FALLBACK","Media3 -> LibVLC; resumeMs="+Math.max(0L,resumePosition));
     // Preserve the resume point before the primary engine is discarded.
     checkpointVodHistory();
-    vodHistoryPendingResumeMs=Math.max(vodHistoryPendingResumeMs,Math.max(0L,resumePosition));
+    vodHistoryPendingResumeMs=VodTimelinePolicy.fallbackResumePosition(vodHistoryPendingResumeMs,resumePosition);
     if(vodHistoryPendingResumeMs>0L)
       saveVodHistory(item,vodHistoryPendingResumeMs,Math.max(0L,vodDurationMs()));
     releaseVodPlayerSafely(media3View);
@@ -4265,7 +4265,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
              endedSubtitle.setText("影片地址暂时不可用，请重试或返回影片列表。");
              return;
            }
-           long resume=vodListenerOwner.getCurrentPosition();if(resume<=0L)resume=startPosition;fallbackVodToLibVlc(d,item,pv,vodVlcView,resume,showVodFallbackEnded,showVodFallbackFailure);}
+           fallbackVodToLibVlc(d,item,pv,vodVlcView,vodListenerOwner.getCurrentPosition(),showVodFallbackEnded,showVodFallbackFailure);}
        });vodPlayer.play();if(!vodHistoryEnded&&vodPlayerDialog==d&&endedPanel.getVisibility()!=View.VISIBLE){vodProgressSaver=new Runnable(){@Override public void run(){if(vodProgressSaver==this&&activityStarted&&!vodHistoryEnded&&vodPlayerDialog==d&&activeVodItem==item&&d.isShowing()&&!isAnyPlaybackLockActive()&&(vodPlayer!=null||vodFallbackBackend!=null)){checkpointVodHistory();uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
       vodPlaybackWatchdog=new Runnable(){
         @Override public void run(){
@@ -4279,14 +4279,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(vodReadySince[0]==0L){vodReadySince[0]=now;vodLastAdvanceAt[0]=now;vodLastPosition[0]=position;}
             if(vodHasVideoTrack[0]&&!vodRenderedFirstFrame[0]&&now-vodReadySince[0]>=25000L){
               saveLiveDiagnostic("VOD_WATCHDOG_NO_FIRST_FRAME","readyMs="+(now-vodReadySince[0]));
-              fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),showVodFallbackEnded,showVodFallbackFailure);
+              fallbackVodToLibVlc(d,item,pv,vodVlcView,position,showVodFallbackEnded,showVodFallbackFailure);
               return;
             }
             if(vodRenderedFirstFrame[0]){
               if(position!=vodLastPosition[0]){vodLastPosition[0]=position;vodLastAdvanceAt[0]=now;}
               else if(now-vodLastAdvanceAt[0]>=20000L){
                 saveLiveDiagnostic("VOD_WATCHDOG_STALLED","positionMs="+position+" stalledMs="+(now-vodLastAdvanceAt[0]));
-                fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),showVodFallbackEnded,showVodFallbackFailure);
+                fallbackVodToLibVlc(d,item,pv,vodVlcView,position,showVodFallbackEnded,showVodFallbackFailure);
                 return;
               }
             }
