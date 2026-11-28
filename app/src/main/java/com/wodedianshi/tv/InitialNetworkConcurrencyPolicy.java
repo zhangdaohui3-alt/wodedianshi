@@ -18,7 +18,9 @@ final class InitialNetworkConcurrencyPolicy {
         next=(next+1)%WINDOW;size=Math.min(WINDOW,size+1);
     }
     int limit(int existingCeiling,long now){
-        if(existingCeiling<=2)return existingCeiling;
+        // This policy can only reduce a ceiling above four, and needs at
+        // least eight observations. Avoid scanning history on the other paths.
+        if(existingCeiling<=4||size<8)return existingCeiling;
         int count=0,bad=0;
         HashSet<String> badOrigins=new HashSet<>();
         for(int i=0;i<size;i++){
@@ -29,7 +31,7 @@ final class InitialNetworkConcurrencyPolicy {
         // Reduce only on broad, sustained first-request trouble. Rolling
         // observations age out naturally, restoring the existing ceiling.
         if(count>=8&&bad*4>=count*3&&badOrigins.size()>=3)
-            return Math.min(existingCeiling,4);
+            return 4;
         return existingCeiling;
     }
 }
