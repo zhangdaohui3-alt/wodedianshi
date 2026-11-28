@@ -48,6 +48,21 @@ public class SourceMaintenanceRetentionPolicyTest {
                 null,old.get(0),old.get(0),null));
     }
 
+    @Test public void routineReplacementUsesOnlyEligibleEndpointsAndStableTieOrder(){
+        String primary="https://primary.test/live",weak="https://weak.test/live";
+        String first="https://eligible-first.test/live",second="https://eligible-second.test/live";
+        String candidate="https://new.test/live";
+        List<String> old=Arrays.asList(primary,weak,first,second);
+        Set<String> eligible=new HashSet<>(Arrays.asList(
+            SourceSelectionPolicy.endpointKey(first),SourceSelectionPolicy.endpointKey(second)));
+        assertEquals(Arrays.asList(primary,weak,candidate,second),
+            SourceMaintenanceRetentionPolicy.retainDuringRoutineUpdate(
+                old,candidate,4,BEST_FIRST,primary,primary,eligible));
+        assertEquals(Arrays.asList(primary,weak,first,second),old);
+        assertEquals(old,SourceMaintenanceRetentionPolicy.retainDuringRoutineUpdate(
+            old,candidate,4,(a,b)->0,primary,primary,eligible));
+    }
+
     @Test public void successfulCandidateCanRetireBackupAfterThreeFailures(){
         List<String> old=Arrays.asList("https://primary.test/live","https://weak.test/live");
         Set<String> eligible=Collections.singleton(SourceSelectionPolicy.endpointKey(old.get(1)));
