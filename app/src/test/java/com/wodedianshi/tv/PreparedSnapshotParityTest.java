@@ -361,4 +361,42 @@ public class PreparedSnapshotParityTest {
         assertEquals(removed,distinct.getJSONArray("sources").getString(distinct.getInt("activeSource")));
         assertEquals(primary,distinct.getString("url"));
     }
+
+    @Test public void automaticFailoverClaimsEachPlaybackAttemptOnlyOnce() throws Exception {
+        MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
+        Class<?> owner=MainActivity.class;
+        Class<?> channel=Class.forName("com.wodedianshi.tv.MainActivity$Channel");
+        Constructor<?> constructor=channel.getDeclaredConstructor(String.class,String.class,String.class);
+        constructor.setAccessible(true);
+        String first="https://example.invalid/first",second="https://example.invalid/second";
+        @SuppressWarnings("unchecked")
+        List<Object> rows=(List<Object>)field(owner,"channels").get(activity);
+        rows.add(constructor.newInstance("First",first,"local"));
+        rows.add(constructor.newInstance("Second",second,"local"));
+        field(owner,"activityStarted").setBoolean(activity,true);
+        field(owner,"selected").setInt(activity,0);
+        Field media=field(owner,"currentMediaId");
+        Field claimed=field(owner,"lastAutoFailoverMediaId");
+        Field serial=field(owner,"liveTuneRequestSerial");
+        @SuppressWarnings("unchecked")
+        Set<String> failed=(Set<String>)field(owner,"failedEndpointsThisPass").get(activity);
+        Method failover=method("advanceToNextSourceAutomatically",String.class);
+        long before=serial.getLong(activity);
+        // No published remote order and no backup: recovery must stop without starting a player.
+        media.set(activity,"1:0:0");
+        failover.invoke(activity,"first failure");
+        assertEquals("1:0:0",claimed.get(activity));
+        assertEquals(Collections.singleton(first),failed);
+        assertEquals(before+1,serial.getLong(activity));
+        failover.invoke(activity,"duplicate failure");
+        assertEquals(before+1,serial.getLong(activity));
+        assertEquals(Collections.singleton(first),failed);
+        // A new playback attempt can still fail and be recorded.
+        field(owner,"selected").setInt(activity,1);
+        media.set(activity,"2:1:0");
+        failover.invoke(activity,"new attempt failure");
+        assertEquals("2:1:0",claimed.get(activity));
+        assertEquals(new java.util.HashSet<>(Arrays.asList(first,second)),failed);
+        assertEquals(before+2,serial.getLong(activity));
+    }
 }
