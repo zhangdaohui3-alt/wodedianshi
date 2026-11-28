@@ -60,6 +60,25 @@ public final class SourceQualityScorer {
             +SourceQoeScoringPolicy.recentSuccessBonus(m.optLong("lastFirstFrame",0L),m.optLong("lastStable",0L),now);
     }
 
+    /** Score each distinct URL once per pass. A descending list needs no
+     * copy or sort; null signals that the existing order is already correct. */
+    static java.util.ArrayList<String> reorderIfNeeded(java.util.List<String> urls,
+            java.util.function.ToDoubleFunction<String> scoreOf) {
+        if(urls==null||urls.size()<2)return null;
+        java.util.Map<String,Double> scores=new java.util.HashMap<>();
+        double previous=Double.NaN;
+        boolean needsSort=false;
+        for(String url:urls){
+            double score=scores.computeIfAbsent(url,key->scoreOf.applyAsDouble(key));
+            if(Double.compare(previous,score)<0)needsSort=true;
+            previous=score;
+        }
+        if(!needsSort)return null;
+        java.util.ArrayList<String> ordered=new java.util.ArrayList<>(urls);
+        ordered.sort((a,b)->Double.compare(scores.get(b),scores.get(a)));
+        return ordered;
+    }
+
     public static int labelScore(String source) {
         if (source == null) return 0;
         String u = source.toLowerCase(Locale.ROOT);
