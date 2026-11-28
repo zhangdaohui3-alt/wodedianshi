@@ -83,6 +83,17 @@ public final class TrackHealthPolicy {
         void reset(){previous=-1L;proven=false;stationary=0;}
     }
 
+    /** Continuous requested buffering, independent of READY stall detection.
+     * A pause or a state change starts a new observation epoch. */
+    static long vodBufferingSince(long previous,boolean buffering,long now){
+        if(!buffering||now<=0L)return 0L;
+        return previous>0L&&previous<=now?previous:now;
+    }
+
+    static boolean vodBufferingExpired(long since,long now){
+        return since>0L&&now>=since&&now-since>=45000L;
+    }
+
     /** A Playing event alone must not dismiss the video startup deadline.
      * Vout is still only an engine signal, not a rendered-frame guarantee. */
     static boolean vlcVodStartupConfirmed(boolean playing,boolean videoOutput) {
