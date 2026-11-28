@@ -6282,14 +6282,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(steps==0){clearPendingRemoteChannel();return;}
     pendingRemoteZapSteps=steps;
     pendingRemoteZapGeneration=generation;
-    RemoteChannelOrder order=currentRemoteChannelOrder();
-    if(order==null){
+    // An existing dispatch revalidates the current order at execution.
+    // Additional steps in the same burst need no directory lookup.
+    if(pendingRemoteZapDispatch!=null)return;
+    if(currentRemoteChannelOrder()==null){
       prewarmRemoteChannelOrder();
       android.util.Log.i("MyTVZap","channel_order_cache_miss_async total_ms="
           +(android.os.SystemClock.elapsedRealtime()-started));
       return;
     }
-    if(pendingRemoteZapDispatch!=null)return;
     pendingRemoteZapDispatch=()->{
       pendingRemoteZapDispatch=null;
       if(!canApplyRemoteZap()||!RemoteChannelOrderPolicy.canDispatchQueuedZap(false,
