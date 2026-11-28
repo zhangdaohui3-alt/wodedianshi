@@ -2384,15 +2384,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Pause happened before construction; now that the VOD window is visible,
       // release both live decoder backends before starting catalogue work.
       releaseLivePlayerSafely();
-      // LibVLC release runs off the UI thread because some Android 9 TV
-      // firmware blocks during decoder teardown. Do not expose playable VOD
-      // cards until the live backend has actually released its audio session.
-      releaseLibVlcEngine(()->{
+      // Live VLC was already detached at entry. Wait for its native release
+      // without repeating cleanup or touching the old surface again.
+      Runnable loadAfterRelease=()->{
         if(activityStarted&&!isFinishing()&&!isDestroyed()&&dialog.isShowing()
             &&currentVodPanel==panel&&!isAnyPlaybackLockActive()
             &&initialCatalogueRequest==vodRequestId)
           loadVodCatalogue("电影",panel,status,results);
-      });
+      };
+      if(decoderReleaseUnconfirmed)return;
+      if(libVlcEngine!=null)releaseLibVlcEngine(loadAfterRelease);
+      else if(libVlcReleaseInProgress)libVlcReleaseCallbacks.add(loadAfterRelease);
+      else loadAfterRelease.run();
     });
   }
   private void loadVodCatalogue(String category,LinearLayout panel){
