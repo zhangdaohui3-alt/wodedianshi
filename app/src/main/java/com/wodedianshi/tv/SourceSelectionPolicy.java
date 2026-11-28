@@ -36,7 +36,7 @@ public final class SourceSelectionPolicy {
         int size = sources.size();
         int start = wrapIndex(currentIndex, size);
         return findEligible(sources,(start+1)%size,size-1,endpointKey(sources.get(start)),
-                endpointKeys(blocked),failedEndpoints,coolingDown);
+                endpointKeys(blocked),failedEndpoints,coolingDown,null);
     }
 
     /** Prefer proven playback memory; otherwise start at the best ranked healthy route. */
@@ -44,21 +44,26 @@ public final class SourceSelectionPolicy {
             java.util.function.Predicate<String> coolingDown) {
         if(ranked==null||ranked.isEmpty())return -1;
         Set<String> blockedKeys=endpointKeys(blocked);
+        Set<String> cooled=null;
         if(hasSourceAddress(remembered)){
             String key=endpointKey(remembered);
             // A blocked remembered endpoint cannot win; skip its list lookup.
             if(!blockedKeys.contains(key)){
                 int preferred=findEndpoint(ranked,key);
-                if(preferred>=0&&!coolingDown.test(key))return preferred;
+                if(preferred>=0){
+                    if(!coolingDown.test(key))return preferred;
+                    cooled=new HashSet<>();
+                    cooled.add(key);
+                }
             }
         }
         return findEligible(ranked,0,ranked.size(),null,blockedKeys,
-                Collections.emptySet(),coolingDown);
+                Collections.emptySet(),coolingDown,cooled);
     }
 
     private static int findEligible(List<String> sources,int start,int count,String activeKey,
             Set<String> blockedKeys,Set<String> failedEndpoints,
-            java.util.function.Predicate<String> coolingDown) {
+            java.util.function.Predicate<String> coolingDown,Set<String> cooled) {
         int fallback=-1;
         int size=sources.size();
         for(int step=0;step<count;step++){
@@ -68,7 +73,11 @@ public final class SourceSelectionPolicy {
             String key = endpointKey(url);
             if (key.equals(activeKey) || blockedKeys.contains(key) || failedEndpoints.contains(key)) continue;
             if (fallback < 0) fallback = index;
-            if (!coolingDown.test(key)) return index;
+            // One observation per distinct endpoint for this selection only.
+            if(cooled!=null&&cooled.contains(key))continue;
+            if(!coolingDown.test(key))return index;
+            if(cooled==null)cooled=new HashSet<>();
+            cooled.add(key);
         }
         return fallback;
     }
