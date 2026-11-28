@@ -2,7 +2,6 @@ package com.wodedianshi.tv;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -28,18 +27,18 @@ public final class SourceMaintenanceRetentionPolicy {
         // Normalize once; null comparator permits append but never replacement.
         List<String> old = SourceChannelMergePolicy.attachSharedEndpoint(
                 existing, verifiedCandidate, maxSources, null, primary, active);
-        if (old.size() < maxSources || bestFirst==null || verifiedCandidate==null
+        if (old.size() < maxSources || bestFirst==null || repeatedlyFailed==null
+                || repeatedlyFailed.isEmpty() || verifiedCandidate==null
                 || !(verifiedCandidate.startsWith("https://")
                       || verifiedCandidate.startsWith("http://"))) return old;
         String candidateKey=SourceSelectionPolicy.endpointKey(verifiedCandidate);
         for (String url:old)
             if (SourceSelectionPolicy.endpointKey(url).equals(candidateKey)) return old;
-        Set<String> permittedToEvict = repeatedlyFailed==null?Collections.emptySet():repeatedlyFailed;
-        // If the channel is already full, replace only a backup that has
+         // If the channel is already full, replace only a backup that has
         // independently failed at least three probes and only if the newly
         // preflighted candidate actually ranks better. The pinned source and
         // stable primary are never retired automatically.
-        int retireIndex=retirementIndex(old,bestFirst,primary,active,permittedToEvict);
+        int retireIndex=retirementIndex(old,bestFirst,primary,active,repeatedlyFailed);
         if (retireIndex<0 || bestFirst.compare(verifiedCandidate,old.get(retireIndex))>=0) return old;
         ArrayList<String> updated=new ArrayList<>(old);
         updated.set(retireIndex,verifiedCandidate);
