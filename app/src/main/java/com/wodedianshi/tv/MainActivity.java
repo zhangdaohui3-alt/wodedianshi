@@ -2957,10 +2957,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       ArrayList<org.json.JSONObject> old=readVodHistory();org.json.JSONArray out=new org.json.JSONArray();
       org.json.JSONObject entry=vodItemJson(item);
-      if(item.posterUrl.isEmpty())for(org.json.JSONObject previous:old){
-        if(item.identifier.equals(previous.optString("id",""))&&!previous.optString("poster","").isEmpty()){
-          entry.put("poster",previous.optString("poster",""));break;
-        }
+      for(org.json.JSONObject previous:old){
+        if(!item.identifier.equals(previous.optString("id","")))continue;
+        if(item.posterUrl.isEmpty()&&!previous.optString("poster","").isEmpty())
+          entry.put("poster",previous.optString("poster",""));
+        duration=VodTimelinePolicy.historyDuration(duration,previous.optLong("duration",0L),
+            item.url.equals(previous.optString("url","")));
+        break;
       }
       entry.put("position",Math.max(0,position));entry.put("duration",Math.max(0,duration));entry.put("watchedAt",System.currentTimeMillis());out.put(entry);
       for(org.json.JSONObject o:old){if(!item.identifier.equals(o.optString("id","")))out.put(o);if(out.length()>=100)break;}
