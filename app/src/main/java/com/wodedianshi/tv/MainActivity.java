@@ -8215,24 +8215,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void recordSourceMetric(String url,String event,long readyMs){
     SourceMemoryStore.recordMetric(getApplicationContext(),url,event,readyMs);
   }
-  private HashMap<String,Double> observedSourceScores(List<String> urls){
-    HashMap<String,Double> scores=new HashMap<>();
-    if(urls==null||urls.isEmpty())return scores;
-    org.json.JSONObject measured=cachedProbeScoreJson;
-    long now=System.currentTimeMillis();
-    for(String url:urls){
-      try{scores.put(url,SourceMemoryStore.rankedScore(url,measured,now));}
-      catch(Exception malformedUrl){scores.put(url,SourceQualityScorer.labelScore(url)*0.01);}
-    }
-    return scores;
-  }
   private void sortSourcesByObservedQuality(Channel c){
     if(c==null||c.backups==null||c.backups.size()<2)return;
+    org.json.JSONObject measured=cachedProbeScoreJson;
+    long now=System.currentTimeMillis();
+    ArrayList<String> ordered=SourceQualityScorer.reorderIfNeeded(c.backups,url->{
+      try{return SourceMemoryStore.rankedScore(url,measured,now);}
+      catch(Exception malformedUrl){return SourceQualityScorer.labelScore(url)*0.01;}
+    });
+    if(ordered==null)return;
     String active=c.activeSource>=0&&c.activeSource<c.backups.size()?c.backups.get(c.activeSource):c.url;
-    ArrayList<String> ordered=new ArrayList<>(c.backups);
-    HashMap<String,Double> scores=observedSourceScores(ordered);
-    ordered.sort((a,b)->Double.compare(scores.get(b),scores.get(a)));
-    if(ordered.equals(c.backups))return;
     c.backups.clear();c.backups.addAll(ordered);
     int ix=c.backups.indexOf(active);c.activeSource=ix>=0?ix:0;
     // Quality re-ranking is a transient playback preference, not a channel
