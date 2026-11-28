@@ -1775,7 +1775,6 @@ public class SourceUpdateWorker extends Worker {
         if(!awaitRetiringProbePool())throw timeout;
         SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
       }
-      idleWave.close();
       final long probesFinishedAt=android.os.SystemClock.elapsedRealtime();
       if(initialDiscoveryChain)android.util.Log.i("MyTVSourceDiscovery","network_probes="+checked+" reused_recent="+reusedPreflights+" retained_duplicate="+retainedDuplicates+" inconclusive_total="+initialTimeouts+" socket_timeout="+uncertainSocket+" transport="+uncertainTransport+" address_budget="+uncertainBudget+" media_uncertain="+uncertainMedia+" paced_uncertain="+uncertainPaced+" origin_deferred="+originDeferred+" provisional_accepted="+provisionalAccepted+" consumed_sample_requests="+consumedSampleRequests+" consumed_sample_bytes="+consumedSampleBytes+" wave_timeout="+idleWaveTimedOut+" network_ceiling="+INITIAL_NETWORK.limit(IdleProbeWavePolicy.MAX_CONCURRENT,probesFinishedAt)+" preparation_ms="+(probeStartedAt-sliceStartedAt)+" probe_and_merge_ms="+(probesFinishedAt-probeStartedAt)+" viewing="+slowPlayback+" scanned_candidates="+discoveryScanned+" parallel_launched="+idleWave.launched);
       // Keep each channel's best distinct sources together, ranked by measured
@@ -3651,9 +3650,10 @@ public class SourceUpdateWorker extends Worker {
         throw new java.util.concurrent.TimeoutException("Unconsumed probe wave still running");
       retainCompletedSuccesses();
       pending.clear();
-      if(executor!=null)executor.shutdown();
+      close();
     }
     void close(){
+      rollingEntries=null;rollingMeasured=null;rollingVisited=null;
       java.util.concurrent.ExecutorService owned=executor;
       if(owned==null)return;
       executor=null; // owner-confined; finally may close again safely
