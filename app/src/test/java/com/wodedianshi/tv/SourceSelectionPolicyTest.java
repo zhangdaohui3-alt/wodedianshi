@@ -257,6 +257,15 @@ public class SourceSelectionPolicyTest {
         assertEquals(-1, ChannelFailoverPolicy.nextChannelIndex(3, -1, 0));
     }
 
+    @Test public void emptyBlockRecordsDoNotReadSourceList() {
+        java.util.List<String> routes=new java.util.AbstractList<String>(){
+            @Override public int size(){return 100;}
+            @Override public String get(int index){throw new AssertionError("No block records require a source read");}
+        };
+        assertTrue(SourceSelectionPolicy.blockedUrls(Collections.emptySet(),"station",routes).isEmpty());
+        assertTrue(SourceSelectionPolicy.blockedUrls(null,"station",routes).isEmpty());
+    }
+
     @Test public void bulkBlockMatchingPreservesSingleSourceSemantics() {
         String url="https://example.org/live?token=A";
         String alias="https://EXAMPLE.org:443/live?token=A";
