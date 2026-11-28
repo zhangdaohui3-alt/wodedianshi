@@ -3554,6 +3554,9 @@ public class SourceUpdateWorker extends Worker {
       SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
       long now=android.os.SystemClock.elapsedRealtime();
       int ceiling=INITIAL_NETWORK.limit(SourceUpdateActivityPolicy.idleProbeConcurrency(now,true),now);
+      // Even with zero active calls, a full result window or a serial
+      // pressure ceiling cannot admit another parallel probe.
+      if(IdleProbeWavePolicy.rollingAdmissionSlots(ceiling,0,pending.size(),rollingRemaining)==0)return;
       IdleProbeWavePolicy active=new IdleProbeWavePolicy(ceiling);
       int running=0;
       for(Map.Entry<String,java.util.concurrent.Future<TimedProbe>> task:pending.entrySet()){
