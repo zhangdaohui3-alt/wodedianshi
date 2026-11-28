@@ -38,6 +38,16 @@ public class VodTimelinePolicyTest {
         assertTrue(VodTimelinePolicy.shouldSaveHistory(false,true,0L,0L,100000L));
     }
 
+    @Test public void fallbackPreservesOnlyOutstandingResumeOrCurrentPosition() {
+        assertEquals(60000L, VodTimelinePolicy.fallbackResumePosition(60000L, 0L));
+        assertEquals(60000L, VodTimelinePolicy.fallbackResumePosition(60000L, 30000L));
+        assertEquals(70000L, VodTimelinePolicy.fallbackResumePosition(60000L, 70000L));
+        // A user seek clears pending resume even when seeking to the beginning.
+        assertEquals(10000L, VodTimelinePolicy.fallbackResumePosition(0L, 10000L));
+        assertEquals(0L, VodTimelinePolicy.fallbackResumePosition(0L, 0L));
+        assertEquals(0L, VodTimelinePolicy.fallbackResumePosition(0L, -1L));
+    }
+
     @Test public void handlesVeryLargeDurations() {
         long duration = Long.MAX_VALUE;
         assertEquals(1000, VodTimelinePolicy.toProgress(duration, duration));
