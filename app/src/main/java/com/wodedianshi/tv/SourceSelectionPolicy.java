@@ -151,11 +151,15 @@ public final class SourceSelectionPolicy {
     }
 
     static Set<String> blockedUrls(Set<String> records,String identity,List<String> sources) {
-        Set<String> result=new java.util.HashSet<>();
-        if(records==null||records.isEmpty()||sources==null||sources.isEmpty())return result;
+        if(records==null||records.isEmpty()||sources==null||sources.isEmpty())return Collections.emptySet();
         String prefix=channelBlockPrefix(identity);
-        for(String url:sources)if(matchesBlock(records,prefix,url))result.add(url);
-        return result;
+        Set<String> result=null;
+        for(String url:sources){
+            if(!matchesBlock(records,prefix,url))continue;
+            if(result==null)result=new HashSet<>();
+            result.add(url);
+        }
+        return result==null?Collections.emptySet():result;
     }
 
     /** Manual navigation uses exact user blocks, not automatic cooldown or alias exclusion. */
