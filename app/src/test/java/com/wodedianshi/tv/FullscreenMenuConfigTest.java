@@ -59,6 +59,14 @@ public class FullscreenMenuConfigTest {
                 restored.findCategory("custom").getItems().get(0).title);
     }
 
+    @Test public void explicitlyEmptyMenuSurvivesRoundTrip() {
+        FullscreenMenuConfig config = FullscreenMenuConfig.defaults();
+        for (String id : new String[]{"live", "picture", "manage", "vod"}) {
+            assertTrue(config.removeCategory(id));
+        }
+        assertTrue(FullscreenMenuConfig.decode(config.encode()).getCategories().isEmpty());
+    }
+
     @Test public void malformedOrUnknownVersionFallsBackToDefaults() {
         assertEquals("live", FullscreenMenuConfig.decode("bad").getCategories().get(0).id);
         assertEquals("live", FullscreenMenuConfig.decode(
