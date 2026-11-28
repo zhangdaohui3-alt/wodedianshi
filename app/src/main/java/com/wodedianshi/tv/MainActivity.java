@@ -3972,6 +3972,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final View[] vodTopControls=new View[4];
     final View[] vodTerminalPanel={null};
     final Runnable hideVodControls=()->{
+      if(vodPlayerDialog==d&&vodUiUpdater!=null)uiHandler.removeCallbacks(vodUiUpdater);
       if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);
       if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);
       for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);
@@ -3990,7 +3991,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           removeCallbacks(hideVodSeekTask[0]);
           postDelayed(hideVodSeekTask[0],3500);
         }
-        if(controlsWereHidden&&vodSeekHolder[0]!=null)vodSeekHolder[0].requestFocus();
+        if(controlsWereHidden){
+          if(vodPlayerDialog==d&&vodUiUpdater!=null){
+            uiHandler.removeCallbacks(vodUiUpdater);
+            vodUiUpdater.run();
+          }
+          if(vodSeekHolder[0]!=null)vodSeekHolder[0].requestFocus();
+        }
       }
       private final int[] topFocusOrder={3,1,2};
       @Override public boolean dispatchKeyEvent(KeyEvent event){
@@ -4182,7 +4189,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       public void onProgressChanged(SeekBar bar,int progress,boolean fromUser){if(!fromUser)return;long duration=vodDurationMs();if(duration>0)vodPositionLabel.setText(formatVodTime(VodTimelinePolicy.fromProgress(progress,duration)));}
     });
     vodUiUpdater=new Runnable(){public void run(){
-      if(vodUiUpdater!=this||!activityStarted||vodHistoryEnded||(vodPlayer==null&&vodFallbackBackend==null)||vodPlayerDialog!=d||!d.isShowing())return;
+      if(vodUiUpdater!=this||!activityStarted||vodHistoryEnded||(vodPlayer==null&&vodFallbackBackend==null)||vodPlayerDialog!=d||!d.isShowing()||controls.getVisibility()!=View.VISIBLE)return;
       long duration=vodDurationMs(),position=vodPositionMs();
       if(duration>0){vodDurationLabel.setText(formatVodTime(duration));if(!vodSeekBar.isPressed())vodSeekBar.setProgress(VodTimelinePolicy.toProgress(position,duration));}else{vodDurationLabel.setText("--:--");vodSeekBar.setProgress(0);}
       if(!vodSeekBar.isPressed())vodPositionLabel.setText(formatVodTime(position));
