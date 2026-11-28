@@ -159,14 +159,17 @@ public final class SourceSelectionPolicy {
     }
 
     /** Manual navigation uses exact user blocks, not automatic cooldown or alias exclusion. */
-    static int findNextManualSource(List<String> sources,int from,int direction,Set<String> blocked) {
+    static int findNextManualSource(List<String> sources,int from,int direction,
+            Set<String> records,String identity) {
         if(sources==null||sources.size()<2)return -1;
         int size=sources.size(),start=wrapIndex(from,size);
         int delta=direction<0?-1:1;
+        boolean hasBlocks=records!=null&&!records.isEmpty();
+        String prefix=hasBlocks?channelBlockPrefix(identity):"";
         for(int step=1;step<size;step++){
             int index=wrapIndex(start+delta*step,size);
             String url=sources.get(index);
-            if(hasSourceAddress(url)&&(blocked==null||!blocked.contains(url)))return index;
+            if(hasSourceAddress(url)&&(!hasBlocks||!matchesBlock(records,prefix,url)))return index;
         }
         return -1;
     }
