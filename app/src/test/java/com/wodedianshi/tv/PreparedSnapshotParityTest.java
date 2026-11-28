@@ -542,8 +542,9 @@ public class PreparedSnapshotParityTest {
     @Test public void vodFallbackReleaseDropsOldSurfaceReference() throws Exception {
         MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
         Field layout=field(MainActivity.class,"vodVlcVideoLayout");
-        org.videolan.libvlc.util.VLCVideoLayout old=
-            new org.videolan.libvlc.util.VLCVideoLayout(activity);
+        // Cleanup only owns a View's visibility and reference; no VLC resources
+        // or native backend are required to exercise this actual Activity path.
+        android.view.View old=new android.view.View(activity);
         old.setVisibility(android.view.View.VISIBLE);
         layout.set(activity,old);
         Method release=method("releaseVodFallback");
