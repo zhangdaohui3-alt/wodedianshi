@@ -3059,7 +3059,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(vodFallbackStartupWatchdog!=null){uiHandler.removeCallbacks(vodFallbackStartupWatchdog);vodFallbackStartupWatchdog=null;}
     LibVlcVodBackend old=vodFallbackBackend;
     vodFallbackBackend=null;
-    if(vodVlcVideoLayout!=null)vodVlcVideoLayout.setVisibility(View.GONE);
+    VLCVideoLayout oldLayout=vodVlcVideoLayout;
+    vodVlcVideoLayout=null;
+    if(oldLayout!=null)oldLayout.setVisibility(View.GONE);
     if(old!=null){
       old.revoke();
       queueVlcTeardown(old::releaseAndConfirm);
