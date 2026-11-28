@@ -464,6 +464,24 @@ public class HlsWorkerProbeIntegrationTest {
         }finally{serverThread.shutdownNow();}
     }
 
+    @Test public void unchangedRankedRoutesAndScopeArraysAreReused()throws Exception{
+        String first="https://example.invalid/one",second="https://example.invalid/two";
+        org.json.JSONArray routes=new org.json.JSONArray().put(first).put(second);
+        org.json.JSONArray scopes=new org.json.JSONArray().put("china").put("global");
+        org.json.JSONObject row=new org.json.JSONObject().put("url",first)
+            .put("sources",routes).put("activeSource",0).put("sourceScopes",scopes)
+            .put("backupSourceScopes",new org.json.JSONArray()
+                .put(new org.json.JSONObject().put("url",first).put("scopes",new org.json.JSONArray().put("china")))
+                .put(new org.json.JSONObject().put("url",second).put("scopes",new org.json.JSONArray().put("global"))));
+        SourceUpdateWorker.rankCatalogueRow(row,(a,b)->0);
+        assertSame(routes,row.getJSONArray("sources"));
+        assertSame(scopes,row.getJSONArray("sourceScopes"));
+        SourceUpdateWorker.retainBackupSourceScopes(row,new org.json.JSONArray().put(first));
+        assertNotSame(scopes,row.getJSONArray("sourceScopes"));
+        assertEquals(1,row.getJSONArray("sourceScopes").length());
+        assertEquals("china",row.getJSONArray("sourceScopes").getString(0));
+    }
+
     @Test public void fullyRetainedPendingRoutesNeedNoPruneButStillCheckPause()throws Exception{
         String primary="https://example.invalid/primary", backup="https://example.invalid/backup";
         org.json.JSONArray rows=new org.json.JSONArray().put(new org.json.JSONObject()
