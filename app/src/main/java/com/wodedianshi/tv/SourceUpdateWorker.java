@@ -2797,17 +2797,7 @@ public class SourceUpdateWorker extends Worker {
     ordered=SourceRankingRetentionPolicy.rankRequiredAndBest(
         ordered,primary,previousActiveUrl,MAX_SOURCES_PER_CHANNEL,bestFirst);
     if(ordered.isEmpty())return;
-    // An unchanged, exact string array is already the desired snapshot data.
-    boolean unchanged=existing!=null&&existing.length()==ordered.size();
-    if(unchanged)for(int j=0;j<ordered.size();j++){
-      if(!ordered.get(j).equals(existing.opt(j))){unchanged=false;break;}
-    }
-    JSONArray ranked=existing;
-    if(!unchanged){
-      ranked=new JSONArray();
-      for(String url:ordered)ranked.put(url);
-      channel.put("sources",ranked);
-    }
+    JSONArray ranked=updateStringArray(channel,"sources",ordered);
     channel.put("activeSource",SourceRankingRetentionPolicy.restoreSelectedIndex(ordered,previousActiveUrl));
     retainBackupSourceScopes(channel,ranked);
   }
@@ -3451,9 +3441,21 @@ public class SourceUpdateWorker extends Worker {
         if(ChannelCatalogueScopePolicy.isRetainableScope(scope))sortedScopes.add(scope);
       }
     }
-    JSONArray channelScopes=new JSONArray();
-    for(String scope:sortedScopes)channelScopes.put(scope);
-    channel.put("sourceScopes",channelScopes);
+    updateStringArray(channel,"sourceScopes",sortedScopes);
+  }
+  /** Preserve an existing exact array, including its order and object identity. */
+  private static JSONArray updateStringArray(JSONObject row,String key,Collection<String> values)throws JSONException{
+    JSONArray existing=row.optJSONArray(key);
+    if(existing!=null&&existing.length()==values.size()){
+      int index=0;
+      boolean same=true;
+      for(String value:values)if(!value.equals(existing.opt(index++))){same=false;break;}
+      if(same)return existing;
+    }
+    JSONArray replacement=new JSONArray();
+    for(String value:values)replacement.put(value);
+    row.put(key,replacement);
+    return replacement;
   }
   // Only the source owner reads/writes this map and all persisted/cache state.
   // Network tasks return a result, never merge a channel or advance a cursor.
