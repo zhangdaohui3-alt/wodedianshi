@@ -6584,7 +6584,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private int findNextUnblockedSource(Channel c,int from,int direction){
     if(c==null||c.backups==null||c.backups.size()<2)return -1;
-    return SourceSelectionPolicy.findNextManualSource(c.backups,from,direction,blockedSourceUrls(c));
+    return SourceSelectionPolicy.findNextManualSource(c.backups,from,direction,sourceBlockRecords(),identity(c));
   }
   private int findNextAutomaticSource(Channel c,int from){
     if(c==null||c.backups==null||c.backups.size()<2)return -1;
