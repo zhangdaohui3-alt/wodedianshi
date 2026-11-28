@@ -5926,9 +5926,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int[] selectedCategory={0};
     final ArrayList<Button> leftCategoryButtons=new ArrayList<>();
     final ArrayList<Button> rightActionButtons=new ArrayList<>();
-    List<FullscreenMenuConfig.Category> visibleCategories=new ArrayList<>();
-    for(FullscreenMenuConfig.Category candidate:config.getCategories())
-      if(!vodMode||candidate.id.equals("vod"))visibleCategories.add(candidate);
+    List<FullscreenMenuConfig.Category> visibleCategories=config.getPlaybackCategories(vodMode);
     Runnable renderRight=()->{
       right.removeAllViews();rightActionButtons.clear();
       if(visibleCategories.isEmpty())return;
@@ -5953,14 +5951,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         action.setOnClickListener(v->{
           String id=item.id;dialog.dismiss();
           if(vodMode&&(menuVodPlayer==null||vodPlayerDialog!=menuVodPlayer||!menuVodPlayer.isShowing()))return;
-          if("favorite".equals(id)){if(vodMode)toast("收藏频道请返回直播后操作");else toggleCurrentLiveFavorite();}
-          else if("sources".equals(id)){if(vodMode)toast("备用直播源请返回直播后操作");else showSourcePicker();}
-          else if("channel_list".equals(id)||"category".equals(id)){if(vodMode)vodDialog();else showFullscreenChannelMenu();}
-          else if("aspect".equals(id)){if(vodMode)toast("画面比例设置请在直播菜单中调整");else showAspectRatioDialog(video,"live_aspect_mode");}
+          if("favorite".equals(id))toggleCurrentLiveFavorite();
+          else if("sources".equals(id))showSourcePicker();
+          else if("channel_list".equals(id)||"category".equals(id))showFullscreenChannelMenu();
+          else if("aspect".equals(id))showAspectRatioDialog(video,"live_aspect_mode");
           else if("decoder".equals(id))decoderSettingsDialog();
-          else if("refresh_channel".equals(id)){if(!vodMode)requestSingleChannelRefresh();}
+          else if("refresh_channel".equals(id))requestSingleChannelRefresh();
           else if("refresh".equals(id))startManualSourceUpdate();
-          else if("vod_catalogue".equals(id)){if(vodMode)returnToVodCatalogue(menuVodPlayer);else vodDialog();}
+          else if("vod_catalogue".equals(id))returnToVodCatalogue(menuVodPlayer);
           else if("vod_controls".equals(id)){if(revealVodControls!=null)revealVodControls.run();else toast("点播控制暂不可用");}
           else toast("此快捷项目尚未绑定操作："+item.title);
         });
@@ -6042,7 +6040,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final ArrayList<String> choices=new ArrayList<>();
     final ArrayList<Integer> indexes=new ArrayList<>();
     for(int i=0;i<ids.length;i++){
-      if(targetCategoryId!=null&&ids[i].startsWith("vod_")!=targetCategoryId.equals("vod"))continue;
+      if(targetCategoryId!=null&&!FullscreenMenuConfig.acceptsAction(targetCategoryId,ids[i]))continue;
       choices.add(names[i]);indexes.add(i);
     }
     if(targetCategoryId==null)choices.add("新建自定义主项目…");
@@ -6069,8 +6067,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           for(FullscreenMenuConfig.Category category:config.getCategories()){
             // Point VOD controls to the VOD section and live functions to a
             // live section, to avoid adding an invisible or unusable action.
-            boolean vodAction=ids[actionIndex].startsWith("vod_");
-            if(vodAction!=category.id.equals("vod"))continue;
+            if(!FullscreenMenuConfig.acceptsAction(category.id,ids[actionIndex]))continue;
             destinations.add(category);
             destinationLabels.add(category.title);
           }
