@@ -69,11 +69,10 @@ public class SourceUpdateSchedulePolicyTest {
 
     @Test public void retriedPredecessorReusesExistingUnfinishedSuccessor() {
         java.util.UUID current=java.util.UUID.randomUUID(),next=java.util.UUID.randomUUID();
-        assertFalse(SourceUpdateSchedulePolicy.hasOtherUnfinishedWork(current,java.util.Collections.emptyList()));
-        assertFalse(SourceUpdateSchedulePolicy.hasOtherUnfinishedWork(current,java.util.Collections.singletonList(current)));
-        assertTrue(SourceUpdateSchedulePolicy.hasOtherUnfinishedWork(current,java.util.Arrays.asList(current,next)));
-        assertTrue(SourceUpdateSchedulePolicy.hasOtherUnfinishedWork(current,java.util.Collections.singletonList(next)));
-        assertFalse(SourceUpdateSchedulePolicy.hasOtherUnfinishedWork(current,java.util.Arrays.asList(current,null)));
+        assertFalse(SourceUpdateSchedulePolicy.isOtherUnfinishedWork(current,current,false));
+        assertTrue(SourceUpdateSchedulePolicy.isOtherUnfinishedWork(current,next,false));
+        assertFalse(SourceUpdateSchedulePolicy.isOtherUnfinishedWork(current,next,true));
+        assertFalse(SourceUpdateSchedulePolicy.isOtherUnfinishedWork(current,null,false));
     }
 
     @Test public void manualCompletionRequiresBothDirectoryAndSavedPoolCoverage() {
