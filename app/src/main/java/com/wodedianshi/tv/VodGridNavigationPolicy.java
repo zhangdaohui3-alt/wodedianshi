@@ -11,6 +11,20 @@ public final class VodGridNavigationPolicy {
 
     private VodGridNavigationPolicy() {}
 
+    static boolean isPlayableEntry(String identifier,String url) {
+        return identifier!=null&&!identifier.isEmpty()&&!identifier.startsWith("meta:")
+                &&url!=null&&url.startsWith("https://")&&url.length()>8;
+    }
+
+    /** A terminal action advances only to a direct-play entry, never a
+     * metadata card or an absent address. Do not wrap the catalogue. */
+    static int nextPlayablePosition(int current,int count,java.util.function.IntPredicate playable) {
+        if(current<0||current>=count)return -1;
+        for(int index=current+1;index<count;index++)
+            if(playable.test(index))return index;
+        return -1;
+    }
+
     /**
      * Returns a concrete adapter position, or a sentinel to delegate edge
      * movement to Android's native focus/scroll behavior.
