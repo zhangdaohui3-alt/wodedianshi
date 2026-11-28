@@ -4,6 +4,20 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class VodGridNavigationPolicyTest {
+    @Test public void nextPlaybackSkipsMetadataAndMissingAddressesWithoutWrapping() {
+        String[] ids={"current","meta:info","missing","next","last"};
+        String[] urls={"https://example.invalid/current","https://example.invalid/info","",
+            "https://example.invalid/next","https://"};
+        java.util.function.IntPredicate playable=i->VodGridNavigationPolicy.isPlayableEntry(ids[i],urls[i]);
+        assertEquals(3,VodGridNavigationPolicy.nextPlayablePosition(0,ids.length,playable));
+        assertEquals(-1,VodGridNavigationPolicy.nextPlayablePosition(3,ids.length,playable));
+        assertEquals(-1,VodGridNavigationPolicy.nextPlayablePosition(4,ids.length,playable));
+        assertEquals(-1,VodGridNavigationPolicy.nextPlayablePosition(-1,ids.length,playable));
+        assertFalse(VodGridNavigationPolicy.isPlayableEntry("meta:info",urls[0]));
+        assertFalse(VodGridNavigationPolicy.isPlayableEntry("missing",null));
+        assertTrue(VodGridNavigationPolicy.isPlayableEntry("cctv:episode",urls[0]));
+    }
+
     @Test public void verticalMovementKeepsColumn() {
         assertEquals(5, VodGridNavigationPolicy.targetPosition(2, 20, 3, VodGridNavigationPolicy.DOWN));
         assertEquals(2, VodGridNavigationPolicy.targetPosition(5, 20, 3, VodGridNavigationPolicy.UP));
