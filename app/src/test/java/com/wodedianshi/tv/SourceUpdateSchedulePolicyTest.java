@@ -652,6 +652,22 @@ public class SourceUpdateSchedulePolicyTest {
         assertTrue(SourceUpdateSchedulePolicy.permitsProvisionalScreen(pending.size(),1));
     }
 
+    @Test public void exhaustedProvisionalBudgetDoesNotInspectMoreCandidates(){
+        java.util.List<String> positions=java.util.Arrays.asList("a","b","c","d");
+        assertFalse(SourceUpdateSchedulePolicy.permitsProvisionalScreen(2048,positions,row->{
+            fail("Full queue must not inspect positions");return true;
+        }));
+        java.util.concurrent.atomic.AtomicInteger inspected=new java.util.concurrent.atomic.AtomicInteger();
+        assertFalse(SourceUpdateSchedulePolicy.permitsProvisionalScreen(2047,positions,row->{
+            inspected.incrementAndGet();return true;
+        }));
+        assertEquals(2,inspected.get());
+        assertTrue(SourceUpdateSchedulePolicy.provisionalRecheckOrder(
+                java.util.Collections.singleton("a"),
+                java.util.Collections.singletonMap("a","https://example.invalid/a"),
+                row->{fail("Zero quota must not inspect pending evidence");return false;},0).isEmpty());
+    }
+
     @Test public void provisionalAdmissionExcludesOnlyGuaranteedSkippedPositions(){
         java.util.List<String> positions=java.util.Arrays.asList("skip","reuse","alias","alias","new");
         java.util.function.Predicate<String> eligible=row->!row.equals("skip")&&!row.equals("reuse");
