@@ -5930,8 +5930,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Runnable renderRight=()->{
       right.removeAllViews();rightActionButtons.clear();
       if(visibleCategories.isEmpty())return;
-      int index=Math.max(0,Math.min(selectedCategory[0],visibleCategories.size()-1));
-      FullscreenMenuConfig.Category category=visibleCategories.get(index);
+      FullscreenMenuConfig.Category category=visibleCategories.get(selectedCategory[0]);
       TextView subheading=new TextView(this);subheading.setText(category.title);
       subheading.setTextColor(Color.rgb(255,205,95));subheading.setTextSize(16);
       subheading.setPadding(dp(10),dp(7),dp(6),dp(7));right.addView(subheading);
@@ -5941,9 +5940,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         action.setPadding(dp(12),0,dp(8),0);styleTvButton(action,Color.rgb(20,34,54));
         action.setOnKeyListener((view,keyCode,event)->{
           if(event.getAction()==KeyEvent.ACTION_DOWN&&keyCode==KeyEvent.KEYCODE_DPAD_LEFT){
-            int leftIndex=Math.max(0,Math.min(selectedCategory[0],leftCategoryButtons.size()-1));
-            if(leftIndex<leftCategoryButtons.size())leftCategoryButtons.get(leftIndex).requestFocus();
-            return true;
+            return leftCategoryButtons.get(selectedCategory[0]).requestFocus();
           }
           return false;
         });
@@ -5975,21 +5972,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       button.setTextColor(Color.WHITE);button.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
       button.setPadding(dp(8),0,dp(4),0);
       styleTvButton(button,i==0?Color.rgb(35,91,145):Color.rgb(18,27,43));
+      leftCategoryButtons.add(button);
+      Runnable selectCategory=()->{
+        int previous=selectedCategory[0];
+        if(previous==index)return;
+        selectedCategory[0]=index;
+        styleTvButton(leftCategoryButtons.get(previous),Color.rgb(18,27,43));
+        styleTvButton(button,Color.rgb(35,91,145));
+        renderRight.run();
+      };
+      button.setOnClickListener(v->selectCategory.run());
       button.setOnKeyListener((view,keyCode,event)->{
         if(event.getAction()==KeyEvent.ACTION_DOWN&&keyCode==KeyEvent.KEYCODE_DPAD_RIGHT){
-          if(!rightActionButtons.isEmpty())rightActionButtons.get(0).requestFocus();
-          return true;
+          selectCategory.run();
+          return !rightActionButtons.isEmpty()&&rightActionButtons.get(0).requestFocus();
         }
         return false;
-      });
-      leftCategoryButtons.add(button);
-      button.setOnClickListener(v->{
-        selectedCategory[0]=index;
-        for(int n=0;n<left.getChildCount();n++){
-          View child=left.getChildAt(n);
-          if(child instanceof Button)styleTvButton((Button)child,n==index?Color.rgb(35,91,145):Color.rgb(18,27,43));
-        }
-        renderRight.run();
       });
       left.addView(button,new LinearLayout.LayoutParams(-1,dp(48)));
     }
