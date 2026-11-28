@@ -10,15 +10,14 @@ public class FullscreenMenuConfigTest {
         assertEquals("favorite", config.findCategory("live").getItems().get(0).id);
     }
 
-    @Test public void singleRefreshUpgradePreservesCustomMenuAndDoesNotDuplicate(){
+    @Test public void newDefaultsIncludeRefreshButSavedRemovalIsRespected(){
         FullscreenMenuConfig config=FullscreenMenuConfig.defaults();
-        assertFalse(config.addSingleChannelRefreshForUpgrade());
+        assertTrue(config.findCategory("live").getItems().stream().anyMatch(i->i.id.equals("refresh_channel")));
         assertTrue(config.removeItem("live","refresh_channel"));
         assertTrue(config.renameCategory("live","常用"));
-        assertTrue(config.addSingleChannelRefreshForUpgrade());
-        assertFalse(config.addSingleChannelRefreshForUpgrade());
-        assertEquals("常用",config.findCategory("live").title);
-        assertTrue(config.findCategory("live").getItems().stream().anyMatch(i->i.id.equals("refresh_channel")));
+        FullscreenMenuConfig restored=FullscreenMenuConfig.decode(config.encode());
+        assertEquals("常用",restored.findCategory("live").title);
+        assertFalse(restored.findCategory("live").getItems().stream().anyMatch(i->i.id.equals("refresh_channel")));
     }
 
     @Test public void addRemoveRenameAndReorderCategories() {
