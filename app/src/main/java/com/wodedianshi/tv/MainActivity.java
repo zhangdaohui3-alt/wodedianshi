@@ -6340,9 +6340,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       this.station=station;this.url=url;this.label=label;this.departedAt=departedAt;
     }
   }
-  private void rememberDepartedLiveSource(Channel c){
+  private void rememberDepartedLiveSource(Channel c,String url){
     if(currentMediaId.isEmpty()||!currentMediaId.equals(lastOutputMediaId))return;
-    String url=currentSourceUrl(),station=identity(c);
+    String station=identity(c);
     if(SourceSelectionPolicy.channelBlockKey(station,url).isEmpty())return;
     recentDepartedLiveSource=new DepartedLiveSource(station,url,
         displayChannelName(c)+" · 第 "+(c.activeSource+1)+" 源",
@@ -6953,7 +6953,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean sourceStableRecorded=false;
   private volatile boolean sourceFirstFrameRecorded=false;
   private volatile boolean sourceFirstLoadCompleted=false;
-  private boolean sourceFailureRecorded=false;
   // Per-attempt cooldown chosen from the final Media3 error; non-error failovers use the conservative default.
   private long sourceFailureCooldownMs=120000L;
   private boolean sourceWasBuffering=false;
@@ -7214,18 +7213,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(selected<0||selected>=channels.size())return;
     String failedMediaId=currentMediaId;
     if(failedMediaId.isEmpty()||failedMediaId.equals(lastAutoFailoverMediaId))return;
-    rememberDepartedLiveSource(channels.get(selected));
-    // Every automatic failover path (buffer timeout, silent freeze, ended stream,
-    // track failure or player error) must update the same failure memory. Some
-    // paths arrive here without passing through onPlayerError.
-    failedEndpointsThisPass.add(SourceSelectionPolicy.endpointKey(currentSourceUrl()));
-    recordCurrentSourceFailure();
+    // Claim this playback attempt before recording any failure side effects.
     lastAutoFailoverMediaId=failedMediaId;
+    Channel c=channels.get(selected);
+    String failedUrl=currentSourceUrl();
+    rememberDepartedLiveSource(c,failedUrl);
+    // All automatic failover causes share the same attempt and route identity.
+    failedEndpointsThisPass.add(SourceSelectionPolicy.endpointKey(failedUrl));
+    recordSourceMetric(failedUrl,"failure",0L);
+    SourceMemoryStore.coolDown(this,failedUrl,sourceFailureCooldownMs);
     cancelBufferingFallback();
     cancelPlaybackWatchdog();
     cancelAudioTrackCheck();
-    if(selected<0||selected>=channels.size())return;
-    Channel c=channels.get(selected);
     if(c.backups.size()<2){
       advanceToNextChannelAutomatically(reason+"；本频道没有可用备用源");
       return;
@@ -7436,7 +7435,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     sourceStableRecorded=false;
     sourceFirstFrameRecorded=false;
     sourceFirstLoadCompleted=false;
-    sourceFailureRecorded=false;
     sourceFailureCooldownMs=120000L;
     liveWindowRecoveryAttempted=false;
     sourceWasBuffering=false;
@@ -8172,14 +8170,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     }
     return 0;
-  }
-  private void recordCurrentSourceFailure(){
-    if(sourceFailureRecorded)return;
-    sourceFailureRecorded=true;
-    String failedUrl=currentSourceUrl();
-    recordSourceMetric(failedUrl,"failure",0L);
-    // Temporarily cool down a failed endpoint to prevent repeated dead-source loops.
-    SourceMemoryStore.coolDown(this,failedUrl,sourceFailureCooldownMs);
   }
   private boolean prepareAutomaticChannelSource(Channel c){
     // Empty catalogues retain the bounded next-channel recovery in startCurrentSource.
