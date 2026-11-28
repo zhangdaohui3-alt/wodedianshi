@@ -46,6 +46,12 @@ public final class PlaybackErrorPolicy {
         }
     }
 
+    /** A single live-edge seek is useful only without stronger HTTP failure evidence. */
+    static boolean shouldRecoverLiveWindow(boolean behindLiveWindow, boolean attempted,
+                                           Disposition disposition) {
+        return behindLiveWindow && !attempted && disposition == Disposition.ENDPOINT_FAILURE;
+    }
+
     /** A live stream that already rendered video and advanced audio is not
      * initially codec-incompatible merely because its stream ended. */
     public static boolean shouldTryVlcForEndedLive(boolean renderedVideo, boolean advancedAudio) {
