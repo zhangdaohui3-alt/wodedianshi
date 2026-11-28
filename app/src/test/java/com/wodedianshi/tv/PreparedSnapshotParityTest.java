@@ -399,4 +399,51 @@ public class PreparedSnapshotParityTest {
         assertEquals(new java.util.HashSet<>(Arrays.asList(first,second)),failed);
         assertEquals(before+2,serial.getLong(activity));
     }
+
+    @Test public void acceptedTuneInvalidatesPreviousAttemptBeforeDecoderRelease() throws Exception {
+        MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
+        Class<?> owner=MainActivity.class;
+        Class<?> channel=Class.forName("com.wodedianshi.tv.MainActivity$Channel");
+        Constructor<?> constructor=channel.getDeclaredConstructor(String.class,String.class,String.class);
+        constructor.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<Object> rows=(List<Object>)field(owner,"channels").get(activity);
+        rows.add(constructor.newInstance("First","https://example.invalid/first","local"));
+        rows.add(constructor.newInstance("Second","https://example.invalid/second","local"));
+        field(owner,"activityStarted").setBoolean(activity,true);
+        field(owner,"selected").setInt(activity,0);
+        field(owner,"libVlcReleaseInProgress").setBoolean(activity,true);
+        Field media=field(owner,"currentMediaId");
+        Field output=field(owner,"lastOutputMediaId");
+        Field pending=field(owner,"liveVlcReleaseContinuation");
+        Field serial=field(owner,"liveTuneRequestSerial");
+        media.set(activity,"1:0:0");
+        output.set(activity,"1:0:0");
+        for(String name:Arrays.asList("bufferingFallback","playbackWatchdog","audioTrackCheck"))
+            field(owner,name).set(activity,(Runnable)()->{throw new AssertionError("Old timer");});
+        Method start=method("startCurrentSource");
+        long before=serial.getLong(activity);
+        try{
+            start.invoke(activity);
+            assertEquals("",media.get(activity));
+            assertEquals("",output.get(activity));
+            for(String name:Arrays.asList("bufferingFallback","playbackWatchdog","audioTrackCheck"))
+                assertNull(field(owner,name).get(activity));
+            assertEquals(before+1,serial.getLong(activity));
+            Object first=pending.get(activity);
+            assertNotNull(first);
+            field(owner,"selected").setInt(activity,1);
+            start.invoke(activity);
+            Object latest=pending.get(activity);
+            assertNotNull(latest);
+            assertNotSame(first,latest);
+            assertEquals(before+2,serial.getLong(activity));
+            assertEquals(Collections.singletonList(latest),field(owner,"libVlcReleaseCallbacks").get(activity));
+        }finally{
+            method("revokePendingLiveTune").invoke(activity);
+            field(owner,"libVlcReleaseInProgress").setBoolean(activity,false);
+            field(owner,"activityStarted").setBoolean(activity,false);
+            method("setSourceUpdatePlaybackActive",boolean.class).invoke(activity,false);
+        }
+    }
 }
