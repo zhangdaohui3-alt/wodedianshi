@@ -464,6 +464,31 @@ public class HlsWorkerProbeIntegrationTest {
         }finally{serverThread.shutdownNow();}
     }
 
+    @Test public void snapshotMergeDerivesMembershipFromRetainedRoutesOnly()throws Exception{
+        String primary="https://old.invalid/primary",backup="https://new.invalid/backup";
+        org.json.JSONArray oldScopes=new org.json.JSONArray().put("china");
+        org.json.JSONObject old=new org.json.JSONObject().put("name","Saved station")
+            .put("url",primary).put("sources",new org.json.JSONArray().put(primary))
+            .put("activeSource",0).put("sourceScopes",oldScopes);
+        org.json.JSONObject fresh=new org.json.JSONObject().put("url",backup)
+            .put("sources",new org.json.JSONArray().put(backup))
+            .put("backupSourceScopes",new org.json.JSONArray()
+                .put(new org.json.JSONObject().put("url",backup).put("scopes",new org.json.JSONArray().put("global")))
+                .put(new org.json.JSONObject().put("url","https://unused.invalid/route")
+                    .put("scopes",new org.json.JSONArray().put("geo:countries:us"))));
+        org.json.JSONObject merged=SourceUpdateWorker.mergeNewRoutesIntoSavedChannel(old,fresh);
+        assertSame(old,merged);
+        assertEquals("Saved station",merged.getString("name"));
+        assertEquals(primary,merged.getString("url"));
+        assertEquals(0,merged.getInt("activeSource"));
+        assertEquals(2,merged.getJSONArray("sources").length());
+        assertEquals(2,merged.getJSONArray("backupSourceScopes").length());
+        assertEquals(1,oldScopes.length());
+        assertEquals("china",merged.getJSONArray("sourceScopes").getString(0));
+        assertEquals("global",merged.getJSONArray("sourceScopes").getString(1));
+        assertEquals(2,merged.getJSONArray("sourceScopes").length());
+    }
+
     @Test public void unchangedRankedRoutesAndScopeArraysAreReused()throws Exception{
         String first="https://example.invalid/one",second="https://example.invalid/two";
         org.json.JSONArray routes=new org.json.JSONArray().put(first).put(second);
