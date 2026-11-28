@@ -2751,36 +2751,44 @@ public class SourceUpdateWorker extends Worker {
           url->SourceQualityScorer.rankScore(url,measuredScores,observedQoe::get,rankingTime),1024);
       for(int i:rankingRows){
         SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
-        JSONObject channel=saved.optJSONObject(i);if(channel==null)continue;
-        JSONArray sourceArray=channel.optJSONArray("sources");
-        if(sourceArray==null||sourceArray.length()==0){String primary=channel.optString("url","");if(primary.isEmpty())continue;sourceArray=new JSONArray();sourceArray.put(primary);}
-        // Preserve the user's last selected source across background re-ranking.
-        // Ranking may change the preferred primary URL, but must not silently
-        // replace the source that the user explicitly selected for this channel.
-        int previousActiveIndex=Math.max(0,channel.optInt("activeSource",0));
-        String previousActiveUrl=previousActiveIndex<sourceArray.length()?sourceArray.optString(previousActiveIndex,""):channel.optString("url","");
-        ArrayList<String> ordered=new ArrayList<>();
-        HashSet<String> orderedEndpoints=new HashSet<>();
-        for(int j=0;j<sourceArray.length();j++){
-          String u=sourceArray.optString(j,"");
-          if((u.startsWith("http://")||u.startsWith("https://"))
-              &&orderedEndpoints.add(SourceSelectionPolicy.endpointKey(u)))ordered.add(u);
-        }
-        String stablePrimaryUrl=channel.optString("url","");
-        // Preserve both the stable channel identity and the user's last selected
-        // source even when the ranked list is trimmed to the eight-source cap.
-        ordered=SourceRankingRetentionPolicy.rankRequiredAndBest(
-            ordered,stablePrimaryUrl,previousActiveUrl,MAX_SOURCES_PER_CHANNEL,bestFirst);
-        JSONArray ranked=new JSONArray();
-        for(String url:ordered)ranked.put(url);
-        int restoredActiveIndex=SourceRankingRetentionPolicy.restoreSelectedIndex(ordered,previousActiveUrl);
-        if(ranked.length()>0){
-          // Keep url as the stable channel identity. The ranked source list and
-          // activeSource carry playback preference independently.
-          channel.put("sources",ranked);channel.put("activeSource",restoredActiveIndex);
-          retainBackupSourceScopes(channel,ranked);
-        }
+        JSONObject channel=saved.optJSONObject(i);
+        if(channel!=null)rankCatalogueRow(channel,bestFirst);
       }
+  }
+  static void rankCatalogueRow(JSONObject channel,java.util.Comparator<String> bestFirst)throws JSONException{
+    JSONArray existing=channel.optJSONArray("sources");
+    JSONArray sourceArray=existing;
+    if(sourceArray==null||sourceArray.length()==0){
+      String primary=channel.optString("url","");
+      if(primary.isEmpty())return;
+      sourceArray=new JSONArray().put(primary);
+    }
+    // The stable channel identity and selected source survive ranking and trimming.
+    int previousActiveIndex=Math.max(0,channel.optInt("activeSource",0));
+    String previousActiveUrl=previousActiveIndex<sourceArray.length()?sourceArray.optString(previousActiveIndex,""):channel.optString("url","");
+    ArrayList<String> ordered=new ArrayList<>();
+    HashSet<String> orderedEndpoints=new HashSet<>();
+    for(int j=0;j<sourceArray.length();j++){
+      String u=sourceArray.optString(j,"");
+      if((u.startsWith("http://")||u.startsWith("https://"))
+          &&orderedEndpoints.add(SourceSelectionPolicy.endpointKey(u)))ordered.add(u);
+    }
+    ordered=SourceRankingRetentionPolicy.rankRequiredAndBest(
+        ordered,channel.optString("url",""),previousActiveUrl,MAX_SOURCES_PER_CHANNEL,bestFirst);
+    if(ordered.isEmpty())return;
+    // An unchanged, exact string array is already the desired snapshot data.
+    boolean unchanged=existing!=null&&existing.length()==ordered.size();
+    if(unchanged)for(int j=0;j<ordered.size();j++){
+      if(!ordered.get(j).equals(existing.opt(j))){unchanged=false;break;}
+    }
+    JSONArray ranked=existing;
+    if(!unchanged){
+      ranked=new JSONArray();
+      for(String url:ordered)ranked.put(url);
+      channel.put("sources",ranked);
+    }
+    channel.put("activeSource",SourceRankingRetentionPolicy.restoreSelectedIndex(ordered,previousActiveUrl));
+    retainBackupSourceScopes(channel,ranked);
   }
   private String manualRowIdentity(JSONObject row){
     return com.wodedianshi.tv.db.LegacyChannelIdPolicy.stableIdentityKey(row.optString("name"),row.optString("url"),
