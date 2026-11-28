@@ -2125,7 +2125,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String currentVodRenderedCategory="";
   private ExoPlayer vodPlayer;
   private LibVlcVodBackend vodFallbackBackend;
-  private VLCVideoLayout vodVlcVideoLayout;
+  private View vodVlcVideoLayout;
   private boolean vodFallbackAttempted=false;
   private long vodSessionGeneration=0L;
   private boolean vodHistoryEnded;
@@ -3059,7 +3059,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(vodFallbackStartupWatchdog!=null){uiHandler.removeCallbacks(vodFallbackStartupWatchdog);vodFallbackStartupWatchdog=null;}
     LibVlcVodBackend old=vodFallbackBackend;
     vodFallbackBackend=null;
-    VLCVideoLayout oldLayout=vodVlcVideoLayout;
+    View oldLayout=vodVlcVideoLayout;
     vodVlcVideoLayout=null;
     if(oldLayout!=null)oldLayout.setVisibility(View.GONE);
     if(old!=null){
