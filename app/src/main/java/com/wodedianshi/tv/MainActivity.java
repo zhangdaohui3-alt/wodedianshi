@@ -7593,10 +7593,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(!isCurrent())return;
           pauseStableDiscovery();
           saveLiveDiagnostic("PLAYER_ERROR","code="+e.errorCode+" name="+e.getErrorCodeName()+" cause="+(e.getCause()==null?"":e.getCause().getClass().getSimpleName()+": "+e.getCause().getMessage()));
-          // HLS live playback can fail only because its playback position fell
-          // behind the sliding live window. Re-seek to the live edge once before
-          // marking this URL failed; switching sources immediately would be wasteful.
-          if(e.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW&&!liveWindowRecoveryAttempted){
+          String errorName=e.getErrorCodeName();
+          int httpStatus=extractHttpStatusCode(e.getCause());
+          PlaybackErrorPolicy.Disposition disposition=PlaybackErrorPolicy.classify(errorName,httpStatus);
+          // Seek to the live edge once, unless stronger HTTP evidence already
+          // proves that the current endpoint is unavailable or rate limited.
+          if(PlaybackErrorPolicy.shouldRecoverLiveWindow(
+              e.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW,
+              liveWindowRecoveryAttempted,disposition)){
             liveWindowRecoveryAttempted=true;
             cancelBufferingFallback();
             cancelPlaybackWatchdog();
@@ -7607,9 +7611,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             player.play();
             return;
           }
-          String errorName=e.getErrorCodeName();
-          int httpStatus=extractHttpStatusCode(e.getCause());
-          PlaybackErrorPolicy.Disposition disposition=PlaybackErrorPolicy.classify(errorName,httpStatus);
           sourceFailureCooldownMs=disposition.cooldownMs;
           if(disposition.skipSameUrlVlcRetry){
             // A failed connection/timeout is endpoint availability, not a codec
