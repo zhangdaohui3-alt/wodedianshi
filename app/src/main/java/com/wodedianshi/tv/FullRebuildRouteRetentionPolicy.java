@@ -47,6 +47,7 @@ public final class FullRebuildRouteRetentionPolicy {
         if (existing != null) oldInOrder.addAll(existing);
         if (http(active) && !oldInOrder.contains(active)) oldInOrder.add(active);
         for (String old : oldInOrder) {
+            if (urls.size() >= maximum) break;
             if (!http(old)) continue;
             boolean required = old.equals(stablePrimary) || old.equals(active);
             if (required) {
@@ -62,8 +63,11 @@ public final class FullRebuildRouteRetentionPolicy {
                 addBackup(urls, endpointKeys, old, maximum);
             }
         }
-        if (discovered != null) {
-            for (String url : discovered) addBackup(urls, endpointKeys, url, maximum);
+        if (discovered != null && urls.size() < maximum) {
+            for (String url : discovered) {
+                addBackup(urls, endpointKeys, url, maximum);
+                if (urls.size() >= maximum) break;
+            }
         }
         int activeIndex = urls.indexOf(active);
         if (activeIndex < 0 && active != null) {
