@@ -4,6 +4,27 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SourceQualityScorerTest {
+    @Test public void alreadyRankedRoutesNeedNoCopyAndEqualScoresStayStable() {
+        java.util.List<String> routes=java.util.Arrays.asList("high","sameA","sameB","low");
+        java.util.function.ToDoubleFunction<String> score=url->url.equals("high")?3:url.equals("low")?1:2;
+        assertNull(SourceQualityScorer.reorderIfNeeded(routes,score));
+        assertEquals(java.util.Arrays.asList("high","sameB","sameA","low"),
+                SourceQualityScorer.reorderIfNeeded(java.util.Arrays.asList("sameB","low","high","sameA"),score));
+        assertNull(SourceQualityScorer.reorderIfNeeded(java.util.Collections.singletonList("high"),
+                url->{throw new AssertionError("Single route does not require ranking");}));
+    }
+
+    @Test public void qualityOrderScoresEachDistinctAddressOnceAndPreservesInput() {
+        java.util.List<String> routes=java.util.Arrays.asList("low","high","low","high");
+        java.util.List<String> reads=new java.util.ArrayList<>();
+        assertEquals(java.util.Arrays.asList("high","high","low","low"),
+            SourceQualityScorer.reorderIfNeeded(routes,url->{reads.add(url);return url.equals("high")?2:1;}));
+        assertEquals(java.util.Arrays.asList("low","high"),reads);
+        assertEquals(java.util.Arrays.asList("low","high","low","high"),routes);
+        assertNull(SourceQualityScorer.reorderIfNeeded(java.util.Arrays.asList("nan","finite"),
+            url->url.equals("nan")?Double.NaN:1));
+    }
+
     @Test public void ranksResolutionLabelsAsSmallHintsNotPlaybackProof() {
         assertTrue(SourceQualityScorer.labelScore("https://cdn.example/live_1080p.m3u8")
                 > SourceQualityScorer.labelScore("https://cdn.example/live_720p.m3u8"));
