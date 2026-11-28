@@ -2973,16 +2973,19 @@ public class SourceUpdateWorker extends Worker {
     androidx.work.WorkManager manager=androidx.work.WorkManager.getInstance(getApplicationContext());
     List<androidx.work.WorkInfo> infos=manager.getWorkInfosForUniqueWork(uniqueName)
         .get(10L,java.util.concurrent.TimeUnit.SECONDS);
-    boolean currentRunning=false;
-    ArrayList<java.util.UUID> unfinished=new ArrayList<>();
+    final java.util.UUID currentId=getId();
+    boolean currentRunning=false,otherUnfinished=false;
     for(androidx.work.WorkInfo info:infos){
-      if(info.getId().equals(getId()))
+      if(info.getId().equals(currentId))
         currentRunning=info.getState()==androidx.work.WorkInfo.State.RUNNING;
-      if(!info.getState().isFinished())unfinished.add(info.getId());
+      else if(!otherUnfinished&&SourceUpdateSchedulePolicy.isOtherUnfinishedWork(
+          currentId,info.getId(),info.getState().isFinished()))
+        otherUnfinished=true;
+      if(currentRunning&&otherUnfinished)break;
     }
     if(!currentRunning||isStopped()||Thread.currentThread().isInterrupted())
       throw new InterruptedException("Source work no longer running");
-    if(SourceUpdateSchedulePolicy.hasOtherUnfinishedWork(getId(),unfinished)){
+    if(otherUnfinished){
       android.util.Log.i("MyTVSourceDiscovery","continuation_reused chain="+uniqueName
           +" scheduling_ms="+(android.os.SystemClock.elapsedRealtime()-schedulingStartedAt));
       return;
