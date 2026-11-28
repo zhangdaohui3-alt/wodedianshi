@@ -1156,13 +1156,16 @@ public class SourceUpdateWorker extends Worker {
           &&areAllDiscoveryFeedsComplete(initialAdmission.completed,feedBatches);
       final boolean initialIndexEligible=initialDiscoveryChain&&FullDiscoveryProgressPolicy.mayUseIndexedInitialRows(
           previousStagedSize,initialCoreMask,allFeedsInspectedThisSlice);
-      if(initialIndexEligible&&!slowPlayback&&!com.wodedianshi.tv.db.RoomCatalogueBuildStore.initialIndexReady(
-          getApplicationContext(),previousStagedSize,initialRevision))
-        com.wodedianshi.tv.db.RoomCatalogueBuildStore.backfillInitialIndex(
-            getApplicationContext(),previousStagedSize,initialRevision,pauseRequested);
-      final boolean initialIndexed=initialIndexEligible
+      boolean indexReady=initialIndexEligible
           &&com.wodedianshi.tv.db.RoomCatalogueBuildStore.initialIndexReady(
               getApplicationContext(),previousStagedSize,initialRevision);
+      if(initialIndexEligible&&!indexReady&&!slowPlayback){
+        com.wodedianshi.tv.db.RoomCatalogueBuildStore.backfillInitialIndex(
+            getApplicationContext(),previousStagedSize,initialRevision,pauseRequested);
+        indexReady=com.wodedianshi.tv.db.RoomCatalogueBuildStore.initialIndexReady(
+            getApplicationContext(),previousStagedSize,initialRevision);
+      }
+      final boolean initialIndexed=indexReady;
       if(initialDiscoveryChain){
         saved=initialIndexed?new JSONArray():takeCommittedStaging();
         if(!initialIndexed&&saved.length()!=previousStagedSize)
