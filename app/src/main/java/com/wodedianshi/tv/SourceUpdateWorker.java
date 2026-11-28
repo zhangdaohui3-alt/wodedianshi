@@ -2757,15 +2757,29 @@ public class SourceUpdateWorker extends Worker {
   }
   static void rankCatalogueRow(JSONObject channel,java.util.Comparator<String> bestFirst)throws JSONException{
     JSONArray existing=channel.optJSONArray("sources");
+    String primary=channel.optString("url","");
+    boolean missing=existing==null||existing.length()==0;
+    // A single exact primary needs neither endpoint deduplication nor ranking.
+    if((primary.startsWith("http://")||primary.startsWith("https://"))
+        &&primary.equals(primary.trim())
+        &&(missing||(existing.length()==1&&primary.equals(existing.opt(0))))){
+      JSONArray ranked=existing;
+      if(missing){
+        ranked=new JSONArray().put(primary);
+        channel.put("sources",ranked);
+      }
+      channel.put("activeSource",0);
+      retainBackupSourceScopes(channel,ranked);
+      return;
+    }
     JSONArray sourceArray=existing;
-    if(sourceArray==null||sourceArray.length()==0){
-      String primary=channel.optString("url","");
+    if(missing){
       if(primary.isEmpty())return;
       sourceArray=new JSONArray().put(primary);
     }
     // The stable channel identity and selected source survive ranking and trimming.
     int previousActiveIndex=Math.max(0,channel.optInt("activeSource",0));
-    String previousActiveUrl=previousActiveIndex<sourceArray.length()?sourceArray.optString(previousActiveIndex,""):channel.optString("url","");
+    String previousActiveUrl=previousActiveIndex<sourceArray.length()?sourceArray.optString(previousActiveIndex,""):primary;
     ArrayList<String> ordered=new ArrayList<>();
     HashSet<String> orderedEndpoints=new HashSet<>();
     for(int j=0;j<sourceArray.length();j++){
@@ -2774,7 +2788,7 @@ public class SourceUpdateWorker extends Worker {
           &&orderedEndpoints.add(SourceSelectionPolicy.endpointKey(u)))ordered.add(u);
     }
     ordered=SourceRankingRetentionPolicy.rankRequiredAndBest(
-        ordered,channel.optString("url",""),previousActiveUrl,MAX_SOURCES_PER_CHANNEL,bestFirst);
+        ordered,primary,previousActiveUrl,MAX_SOURCES_PER_CHANNEL,bestFirst);
     if(ordered.isEmpty())return;
     // An unchanged, exact string array is already the desired snapshot data.
     boolean unchanged=existing!=null&&existing.length()==ordered.size();
