@@ -16,8 +16,11 @@ public class InitialNetworkConcurrencyPolicyTest {
         for(int i=0;i<8;i++)p.observe("origin"+(i%3),1000+i,true,false);
         assertEquals(4,p.limit(6,2000));
         assertEquals(4,p.limit(4,2000));
+        assertEquals(3,p.limit(3,2000));
+        assertEquals(4,p.limit(5,2000));
         assertEquals(1,p.limit(1,2000));
         assertEquals(6,p.limit(6,62000));
+        assertEquals(5,p.limit(5,62000));
     }
 
     @Test public void recoveryAndInsufficientEvidenceRestoreBaseline() {
