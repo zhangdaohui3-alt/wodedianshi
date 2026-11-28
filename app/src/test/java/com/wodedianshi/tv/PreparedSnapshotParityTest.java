@@ -417,6 +417,8 @@ public class PreparedSnapshotParityTest {
         Field output=field(owner,"lastOutputMediaId");
         Field pending=field(owner,"liveVlcReleaseContinuation");
         Field serial=field(owner,"liveTuneRequestSerial");
+        Field healthEpoch=field(owner,"libVlcHealthEpoch");
+        healthEpoch.setLong(activity,7L);
         media.set(activity,"1:0:0");
         output.set(activity,"1:0:0");
         for(String name:Arrays.asList("bufferingFallback","playbackWatchdog","audioTrackCheck"))
@@ -430,6 +432,7 @@ public class PreparedSnapshotParityTest {
             for(String name:Arrays.asList("bufferingFallback","playbackWatchdog","audioTrackCheck"))
                 assertNull(field(owner,name).get(activity));
             assertEquals(before+1,serial.getLong(activity));
+            assertEquals(7L,healthEpoch.getLong(activity));
             Object first=pending.get(activity);
             assertNotNull(first);
             field(owner,"selected").setInt(activity,1);
@@ -438,6 +441,7 @@ public class PreparedSnapshotParityTest {
             assertNotNull(latest);
             assertNotSame(first,latest);
             assertEquals(before+2,serial.getLong(activity));
+            assertEquals(7L,healthEpoch.getLong(activity));
             assertEquals(Collections.singletonList(latest),field(owner,"libVlcReleaseCallbacks").get(activity));
         }finally{
             method("revokePendingLiveTune").invoke(activity);
