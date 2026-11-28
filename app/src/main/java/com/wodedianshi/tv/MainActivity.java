@@ -188,7 +188,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean fullscreenControlsVisible=false;
   private boolean fullscreenControlGesture;
   private long lastChannelZapKeyAt=0L;
-  private Runnable revealVodControlsAction;
   private TextView channelZapOverlay;
   private TextView networkSpeedOverlay;
   private Runnable networkSpeedUpdater;
@@ -3999,8 +3998,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(terminalPanelVisible())return super.dispatchKeyEvent(event);
         if(event.getKeyCode()==KeyEvent.KEYCODE_MENU||event.getKeyCode()==KeyEvent.KEYCODE_SETTINGS){
           if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
-            revealVodControlsAction=()->revealVodSeekBar();
-            showVodPlaybackActions();
+            if(vodPlayerDialog==d)showFullscreenRemoteMenu(true,this::revealVodSeekBar);
           }
           return true;
         }
@@ -4209,7 +4207,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Do not resume live playback here: the VOD catalogue dialog is still
       // visible. Its own dismiss handler restores the channel after the whole
       // nested VOD session has closed.
-      vodSessionGeneration++;activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);vodPlayerDialog=null;revealVodControlsAction=null;
+      vodSessionGeneration++;activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);vodPlayerDialog=null;
     };
     d.setOnDismissListener(x->cleanupVodSession.run());
     try{
@@ -5881,12 +5879,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     getSharedPreferences("mytv",0).edit()
         .putString("fullscreen_menu_config_v1",config.encode()).apply();
   }
-  private void showLivePlaybackActions(){showFullscreenRemoteMenu(false);}
-  private void showVodPlaybackActions(){showFullscreenRemoteMenu(true);}
+  private void showLivePlaybackActions(){showFullscreenRemoteMenu(false,null);}
   private void returnToVodCatalogue(Dialog expected){
     if(expected!=null&&vodPlayerDialog==expected&&expected.isShowing())expected.dismiss();
   }
-  private void showFullscreenRemoteMenu(boolean vodMode){
+  private void showFullscreenRemoteMenu(boolean vodMode,Runnable revealVodControls){
     if(!vodMode&&(selected<0||selected>=channels.size())){toast("请先选择频道");return;}
     final Dialog menuVodPlayer=vodMode?vodPlayerDialog:null;
     final Channel menuChannel=vodMode?null:channels.get(selected);
@@ -5964,6 +5961,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         rightActionButtons.add(action);
         action.setOnClickListener(v->{
           String id=item.id;dialog.dismiss();
+          if(vodMode&&(menuVodPlayer==null||vodPlayerDialog!=menuVodPlayer||!menuVodPlayer.isShowing()))return;
           if("favorite".equals(id)){if(vodMode)toast("收藏频道请返回直播后操作");else toggleCurrentLiveFavorite();}
           else if("sources".equals(id)){if(vodMode)toast("备用直播源请返回直播后操作");else showSourcePicker();}
           else if("channel_list".equals(id)||"category".equals(id)){if(vodMode)vodDialog();else showFullscreenChannelMenu();}
@@ -5972,7 +5970,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           else if("refresh_channel".equals(id)){if(!vodMode)requestSingleChannelRefresh();}
           else if("refresh".equals(id))startManualSourceUpdate();
           else if("vod_catalogue".equals(id)){if(vodMode)returnToVodCatalogue(menuVodPlayer);else vodDialog();}
-          else if("vod_controls".equals(id)){if(revealVodControlsAction!=null)revealVodControlsAction.run();else toast("点播控制暂不可用");}
+          else if("vod_controls".equals(id)){if(revealVodControls!=null)revealVodControls.run();else toast("点播控制暂不可用");}
           else toast("此快捷项目尚未绑定操作："+item.title);
         });
         right.addView(action,new LinearLayout.LayoutParams(-1,dp(48)));
