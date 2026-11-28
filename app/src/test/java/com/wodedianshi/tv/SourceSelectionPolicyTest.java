@@ -378,12 +378,31 @@ public class SourceSelectionPolicyTest {
         java.util.List<String> routes=Arrays.asList("active",null," ","HTTP://EXAMPLE.invalid:80/live",
                 "http://example.invalid/live","last");
         java.util.Set<String> blocked=Collections.singleton("HTTP://EXAMPLE.invalid:80/live");
-        assertEquals(4,SourceSelectionPolicy.findNextManualSource(routes,0,1,blocked));
-        assertEquals(5,SourceSelectionPolicy.findNextManualSource(routes,0,-1,blocked));
-        assertEquals(4,SourceSelectionPolicy.findNextManualSource(routes,5,-1,blocked));
+        assertEquals(4,SourceSelectionPolicy.findNextManualSource(routes,0,1,blocked,"station"));
+        assertEquals(5,SourceSelectionPolicy.findNextManualSource(routes,0,-1,blocked,"station"));
+        assertEquals(4,SourceSelectionPolicy.findNextManualSource(routes,5,-1,blocked,"station"));
         assertEquals(-1,SourceSelectionPolicy.findNextManualSource(
-                Arrays.asList("active",null," ","blocked"),0,1,Collections.singleton("blocked")));
-        assertEquals(-1,SourceSelectionPolicy.findNextManualSource(Collections.singletonList("active"),0,1,blocked));
+                Arrays.asList("active",null," ","blocked"),0,1,Collections.singleton("blocked"),"station"));
+        assertEquals(-1,SourceSelectionPolicy.findNextManualSource(Collections.singletonList("active"),0,1,blocked,"station"));
+    }
+
+    @Test public void manualNavigationChecksOnlyCandidatesBeforeFirstEligibleRoute() {
+        String station="CCTV-1|cctv";
+        java.util.List<String> visited=new java.util.ArrayList<>();
+        java.util.List<String> routes=new java.util.AbstractList<String>(){
+            @Override public int size(){return 4;}
+            @Override public String get(int index){
+                String url=Arrays.asList("active","HTTP://EXAMPLE.invalid:80/live","healthy","unvisited").get(index);
+                visited.add(url);return url;
+            }
+        };
+        java.util.Set<String> records=Collections.singleton(SourceSelectionPolicy.channelBlockKey(
+                station,"http://example.invalid/live"));
+        assertEquals(2,SourceSelectionPolicy.findNextManualSource(routes,0,1,records,station));
+        assertEquals(Arrays.asList("HTTP://EXAMPLE.invalid:80/live","healthy"),visited);
+        visited.clear();
+        assertEquals(1,SourceSelectionPolicy.findNextManualSource(routes,0,1,records,"CCTV-2|cctv"));
+        assertEquals(Collections.singletonList("HTTP://EXAMPLE.invalid:80/live"),visited);
     }
 
     @Test public void capturedAdBlockDoesNotFollowAutomaticSourceOrChannelChanges() {
