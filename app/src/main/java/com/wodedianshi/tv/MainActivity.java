@@ -6324,10 +6324,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return getSharedPreferences("mytv",0).getStringSet("blocked_ad_sources",Collections.emptySet());
   }
   private boolean isSourceBlocked(Channel channel,String url){
-    return SourceSelectionPolicy.isUserBlocked(sourceBlockRecords(),identity(channel),url);
+    Set<String> records=sourceBlockRecords();
+    return !records.isEmpty()&&SourceSelectionPolicy.isUserBlocked(records,identity(channel),url);
   }
   private Set<String> blockedSourceUrls(Channel channel){
-    return SourceSelectionPolicy.blockedUrls(sourceBlockRecords(),identity(channel),channel.backups);
+    Set<String> records=sourceBlockRecords();
+    return records.isEmpty()?Collections.emptySet():
+        SourceSelectionPolicy.blockedUrls(records,identity(channel),channel.backups);
   }
   private void setSourceBlocked(String stationIdentity,String url,boolean blocked){
     String key=SourceSelectionPolicy.channelBlockKey(stationIdentity,url);
@@ -6550,7 +6553,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(departed!=null)labels.add("屏蔽刚跳过的源 · "+departed.label);
     final int sourceOffset=labels.size();
     ArrayList<String> displayedUrls=new ArrayList<>();
-    Set<String> blockedUrls=blockedSourceUrls(c);
+    Set<String> blockedUrls=SourceSelectionPolicy.blockedUrls(sourceBlockRecords(),displayedStation,c.backups);
     for(int i=0;i<c.backups.size();i++){
       String url=c.backups.get(i);
       boolean blocked=blockedUrls.contains(url);
@@ -6584,7 +6587,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private int findNextUnblockedSource(Channel c,int from,int direction){
     if(c==null||c.backups==null||c.backups.size()<2)return -1;
-    return SourceSelectionPolicy.findNextManualSource(c.backups,from,direction,sourceBlockRecords(),identity(c));
+    Set<String> records=sourceBlockRecords();
+    return SourceSelectionPolicy.findNextManualSource(c.backups,from,direction,records,records.isEmpty()?"":identity(c));
   }
   private int findNextAutomaticSource(Channel c,int from){
     if(c==null||c.backups==null||c.backups.size()<2)return -1;
@@ -8196,8 +8200,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Empty catalogues retain the bounded next-channel recovery in startCurrentSource.
     if(c==null||c.backups==null||c.backups.isEmpty())return true;
     sortSourcesByObservedQuality(c);
-    String remembered=SourceMemoryStore.getLastGood(this,SourceMemoryStore.channelIdentityKey(identity(c)));
-    int index=SourceSelectionPolicy.findInitialSource(c.backups,remembered,blockedSourceUrls(c),
+    String station=identity(c);
+    String remembered=SourceMemoryStore.getLastGood(this,SourceMemoryStore.channelIdentityKey(station));
+    int index=SourceSelectionPolicy.findInitialSource(c.backups,remembered,
+        SourceSelectionPolicy.blockedUrls(sourceBlockRecords(),station,c.backups),
         SourceMemoryStore::isEndpointCoolingDown);
     if(index<0){
       stopFailedLiveSession("本频道没有可自动播放的未屏蔽线路，请在换源菜单中检查");
