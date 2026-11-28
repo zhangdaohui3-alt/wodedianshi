@@ -464,6 +464,27 @@ public class HlsWorkerProbeIntegrationTest {
         }finally{serverThread.shutdownNow();}
     }
 
+    @Test public void fullyRetainedPendingRoutesNeedNoPruneButStillCheckPause()throws Exception{
+        String primary="https://example.invalid/primary", backup="https://example.invalid/backup";
+        org.json.JSONArray rows=new org.json.JSONArray().put(new org.json.JSONObject()
+                .put("url",primary).put("sources",new org.json.JSONArray().put(backup)));
+        List<String> original=Arrays.asList(StableKey.url(backup),StableKey.url(primary));
+        LinkedHashSet<String> pending=new LinkedHashSet<String>(original){
+            @Override public boolean retainAll(java.util.Collection<?> retained){
+                throw new AssertionError("All pending routes are already proven retained");
+            }
+        };
+        assertEquals(0,SourceUpdateWorker.prunePendingForCompletePublication(pending,rows,()->false));
+        assertEquals(original,new ArrayList<>(pending));
+        java.util.concurrent.atomic.AtomicInteger checks=new java.util.concurrent.atomic.AtomicInteger();
+        try{
+            SourceUpdateWorker.prunePendingForCompletePublication(pending,rows,()->checks.incrementAndGet()==3);
+            fail("Final publication pause check must remain");
+        }catch(SourceProbeTimePolicy.PublicationPausedException expected){
+            assertEquals(original,new ArrayList<>(pending));
+        }
+    }
+
     @Test public void publicationPruneYieldsInsideBackupScanWithoutChangingPending()throws Exception{
         String primary="https://example.invalid/primary", backup="https://example.invalid/backup";
         String removed="https://example.invalid/removed";
