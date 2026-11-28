@@ -661,8 +661,7 @@ public class SourceUpdateWorker extends Worker {
         int pendingCoreMask=FullDiscoveryProgressPolicy.nextPreviewCoreMask(oldCoreMask,
             stateInt(previewState,FullDiscoveryProgressPolicy.STAGED_CORE_MASK_KEY,0),chinaValidated);
         if((pendingPreview>oldPreview||pendingMilestone>oldMilestone||pendingCoreMask!=oldCoreMask)
-            &&FullDiscoveryProgressPolicy.canPublishPreview(slowPlayback,stagedCount,
-                com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext()).channelDao().countChannels())){
+            &&canPrepareInitialPreview(stagedCount)){
           JSONArray ready=takeCommittedStaging();
           if(ready.length()==stagedCount&&publishInitialPreview(ready,pendingPreview,pendingMilestone,pendingCoreMask))
             return continueAfterAcquisition();
@@ -2262,8 +2261,7 @@ public class SourceUpdateWorker extends Worker {
         if(previewLevel>previousPreviewLevel||previewMilestone>previousPreviewMilestone
             ||previewCoreMask!=previousPreviewCoreMask){
           if(!initialIndexed)publishInitialPreview(saved,previewLevel,previewMilestone,previewCoreMask);
-          else if(FullDiscoveryProgressPolicy.canPublishPreview(slowPlayback,stagedSizeAfterProbe,
-              com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext()).channelDao().countChannels())){
+          else if(canPrepareInitialPreview(stagedSizeAfterProbe)){
             JSONArray completePreview=takeCommittedStaging();
             if(completePreview.length()!=stagedSizeAfterProbe)
               throw new IllegalStateException("Indexed preview count mismatch");
@@ -2886,9 +2884,16 @@ public class SourceUpdateWorker extends Worker {
       throw new IllegalStateException("Converted Room catalogue count mismatch");
     return snapshot;
   }
+  /** Idle publication has no viewing row cap. Reject oversized staging
+   * before reading the live count; the versioned snapshot is checked again. */
+  private boolean canPrepareInitialPreview(int stagedRows){
+    if(!slowPlayback)return true;
+    if(!FullDiscoveryProgressPolicy.canPublishPreview(true,stagedRows,0))return false;
+    return FullDiscoveryProgressPolicy.canPublishPreview(true,stagedRows,
+        com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext()).channelDao().countChannels());
+  }
   private boolean publishInitialPreview(JSONArray saved,int level,int milestone,int coreMask)throws Exception{
-    if(saved.length()==0||!FullDiscoveryProgressPolicy.canPublishPreview(slowPlayback,saved.length(),
-        com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext()).channelDao().countChannels()))return false;
+    if(saved.length()==0||!canPrepareInitialPreview(saved.length()))return false;
     noteInitialStage("正在发布阶段性已预检频道");
     JSONArray priorRows=new JSONArray();
     com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot base=readPublishedForInitialCommit(priorRows);
