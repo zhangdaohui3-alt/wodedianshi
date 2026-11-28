@@ -1,6 +1,5 @@
 package com.wodedianshi.tv;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -24,25 +23,9 @@ public final class SourceMaintenanceRetentionPolicy {
     public static List<String> retainDuringRoutineUpdate(List<String> existing,
             String verifiedCandidate, int maxSources, Comparator<String> bestFirst,
             String primary, String active, Set<String> repeatedlyFailed) {
-        // Normalize once; null comparator permits append but never replacement.
-        List<String> old = SourceChannelMergePolicy.attachSharedEndpoint(
-                existing, verifiedCandidate, maxSources, null, primary, active);
-        if (old.size() < maxSources || bestFirst==null || repeatedlyFailed==null
-                || repeatedlyFailed.isEmpty() || verifiedCandidate==null
-                || !(verifiedCandidate.startsWith("https://")
-                      || verifiedCandidate.startsWith("http://"))) return old;
-        String candidateKey=SourceSelectionPolicy.endpointKey(verifiedCandidate);
-        for (String url:old)
-            if (SourceSelectionPolicy.endpointKey(url).equals(candidateKey)) return old;
-         // If the channel is already full, replace only a backup that has
-        // independently failed at least three probes and only if the newly
-        // preflighted candidate actually ranks better. The pinned source and
-        // stable primary are never retired automatically.
-        int retireIndex=retirementIndex(old,bestFirst,primary,active,repeatedlyFailed);
-        if (retireIndex<0 || bestFirst.compare(verifiedCandidate,old.get(retireIndex))>=0) return old;
-        ArrayList<String> updated=new ArrayList<>(old);
-        updated.set(retireIndex,verifiedCandidate);
-        return updated;
+        return SourceChannelMergePolicy.attachSharedEndpoint(existing,verifiedCandidate,
+                maxSources,bestFirst,primary,active,
+                repeatedlyFailed==null?java.util.Collections.emptySet():repeatedlyFailed);
     }
     /** Shared selection of the worst eligible backup; callers own the commit
      * and can preserve additional protected endpoints by excluding them. */
