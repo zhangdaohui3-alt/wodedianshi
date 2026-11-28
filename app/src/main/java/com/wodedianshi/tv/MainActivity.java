@@ -7391,11 +7391,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final int expectedChannel=selected;
       setSourceUpdatePlaybackActive(true);
       revokePendingLiveTune();
-      liveVlcReleaseContinuation=()->{
-        liveVlcReleaseContinuation=null;
-        if(activityStarted&&!isFinishing()&&!isDestroyed()&&currentVodPanel==null
-            &&selected==expectedChannel&&requestSerial==liveTuneRequestSerial)
-          startCurrentSource();
+      liveVlcReleaseContinuation=new Runnable(){
+        @Override public void run(){
+          // A callback copied before revocation must not clear a newer request.
+          if(liveVlcReleaseContinuation!=this)return;
+          liveVlcReleaseContinuation=null;
+          if(activityStarted&&!isFinishing()&&!isDestroyed()&&currentVodPanel==null
+              &&selected==expectedChannel&&requestSerial==liveTuneRequestSerial)
+            startCurrentSource();
+        }
       };
       // If the old engine is already detached, only replace the deferred tune.
       // Releasing it again would reset health state and touch views unnecessarily.
