@@ -4,6 +4,19 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class TrackHealthPolicyTest {
+    @Test public void continuousVodBufferingHasBoundedRecoveryAndPauseResetsIt(){
+        long started=TrackHealthPolicy.vodBufferingSince(0L,true,1000L);
+        assertEquals(1000L,started);
+        assertEquals(started,TrackHealthPolicy.vodBufferingSince(started,true,45999L));
+        assertFalse(TrackHealthPolicy.vodBufferingExpired(started,45999L));
+        assertTrue(TrackHealthPolicy.vodBufferingExpired(started,46000L));
+        assertEquals(0L,TrackHealthPolicy.vodBufferingSince(started,false,46000L));
+        assertFalse(TrackHealthPolicy.vodBufferingExpired(0L,90000L));
+        assertEquals(47000L,TrackHealthPolicy.vodBufferingSince(0L,true,47000L));
+        assertEquals(500L,TrackHealthPolicy.vodBufferingSince(started,true,500L));
+        assertFalse(TrackHealthPolicy.vodBufferingExpired(started,500L));
+    }
+
     @org.junit.Test public void vodVlcStartupRequiresBothEventsRegardlessOfOrder() {
         org.junit.Assert.assertFalse(TrackHealthPolicy.vlcVodStartupConfirmed(false,false));
         org.junit.Assert.assertFalse(TrackHealthPolicy.vlcVodStartupConfirmed(true,false));
