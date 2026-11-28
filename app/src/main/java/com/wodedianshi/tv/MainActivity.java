@@ -3089,9 +3089,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final Runnable restoreResume=()->{
         if(resumeSeekRequested[0]||session!=vodSessionGeneration||vodPlayerDialog!=dialog
             ||activeVodItem!=item||vodFallbackBackend!=backend||vodHistoryPendingResumeMs<=0L)return;
-        long duration=backend.getDurationMs();
-        if(duration<=0L)return;
-        long target=VodTimelinePolicy.clampPosition(vodHistoryPendingResumeMs,duration);
+        long backendDuration=backend.getDurationMs();
+        if(backendDuration<=0L)return;
+        long target=VodTimelinePolicy.clampPosition(vodHistoryPendingResumeMs,backendDuration);
         if(backend.seekToMs(target)){
           resumeSeekRequested[0]=true;
           saveLiveDiagnostic("VOD_FALLBACK_RESUME","requestedMs="+target);
