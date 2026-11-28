@@ -47,6 +47,25 @@ public class FullscreenMenuConfigTest {
         assertFalse(config.renameCategory("live", "  "));
     }
 
+    @Test public void duplicateIdsAreCheckedAfterTrimming() {
+        FullscreenMenuConfig config = FullscreenMenuConfig.defaults();
+        assertFalse(config.addCategory(" live ", "重复"));
+        assertFalse(config.addItem("manage", " favorite ", "重复"));
+        assertTrue(config.addCategory(" custom ", " 自定义 "));
+        assertTrue(config.addItem("custom", " custom_action ", " 操作 "));
+        assertEquals(config.encode(), FullscreenMenuConfig.decode(config.encode()).encode());
+    }
+
+    @Test public void malformedRecordsUseDefaultsRatherThanPartialOrEmptyMenu() {
+        String header = "MYTV_FULLSCREEN_MENU_V1\n";
+        String defaults = FullscreenMenuConfig.defaults().encode();
+        assertEquals(defaults, FullscreenMenuConfig.decode(header + "E\n").encode());
+        assertEquals(defaults, FullscreenMenuConfig.decode(header
+                + "C\tx\tX\nI\ta\tA\nI\t+a+\tB\nE\n").encode());
+        assertEquals(defaults, FullscreenMenuConfig.decode(header
+                + "C\tx\tX\nE\nC\t+x+\tY\nE\n").encode());
+    }
+
     @Test public void roundTripPreservesOrderAndChineseLabels() {
         FullscreenMenuConfig config = FullscreenMenuConfig.defaults();
         config.addCategory("custom", "我的菜单");
