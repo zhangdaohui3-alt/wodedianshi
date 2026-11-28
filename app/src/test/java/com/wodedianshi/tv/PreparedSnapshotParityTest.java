@@ -557,4 +557,27 @@ public class PreparedSnapshotParityTest {
         assertEquals(android.view.View.VISIBLE,old.getVisibility());
         assertNull(layout.get(activity));
     }
+
+    @Test public void returnToVodCatalogueClosesOnlyOwnedPlaybackDialog() throws Exception {
+        MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
+        Field current=field(MainActivity.class,"vodPlayerDialog");
+        android.app.Dialog previous=new android.app.Dialog(activity);
+        android.app.Dialog latest=new android.app.Dialog(activity);
+        previous.show();
+        latest.show();
+        current.set(activity,latest);
+        Method back=method("returnToVodCatalogue",android.app.Dialog.class);
+        try{
+            back.invoke(activity,previous);
+            assertTrue(previous.isShowing());
+            assertTrue(latest.isShowing());
+            back.invoke(activity,latest);
+            assertFalse(latest.isShowing());
+            assertTrue(previous.isShowing());
+        }finally{
+            current.set(activity,null);
+            previous.dismiss();
+            latest.dismiss();
+        }
+    }
 }
