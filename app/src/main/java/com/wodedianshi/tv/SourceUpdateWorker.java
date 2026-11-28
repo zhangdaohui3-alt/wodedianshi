@@ -2417,7 +2417,9 @@ public class SourceUpdateWorker extends Worker {
     }
     // A partial membership scan must never remove unvisited keys.
     SourceProbeTimePolicy.checkPublicationPaused(paused);
-    return SourceUpdateSchedulePolicy.pruneUnretainedProvisional(pending,found,true);
+    // Every found key belongs to pending, so equal counts prove full retention.
+    return found.size()==pending.size()?0:
+        SourceUpdateSchedulePolicy.pruneUnretainedProvisional(pending,found,true);
   }
   /** Reuse the existing daily worker/ownership gate, but never download feeds
    * or rewrite the catalogue just to upgrade provisional quality evidence. */
@@ -2437,7 +2439,8 @@ public class SourceUpdateWorker extends Worker {
     },pauseRequested);
     if(catalogueVersion==null)return Result.retry();
     // Only discard missing keys after a complete, version-consistent read.
-    SourceUpdateSchedulePolicy.pruneUnretainedProvisional(pending,current.keySet(),true);
+    if(current.size()<pending.size())
+      SourceUpdateSchedulePolicy.pruneUnretainedProvisional(pending,current.keySet(),true);
     long membershipMs=android.os.SystemClock.elapsedRealtime()-membershipStart;
     if(pending.isEmpty()){
       // The version-consistent scan proved that no queued route survives.
