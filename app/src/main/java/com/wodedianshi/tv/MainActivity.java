@@ -189,7 +189,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean fullscreenControlGesture;
   private long lastChannelZapKeyAt=0L;
   private Runnable revealVodControlsAction;
-  private Runnable backVodToCatalogueAction;
   private TextView channelZapOverlay;
   private TextView networkSpeedOverlay;
   private Runnable networkSpeedUpdater;
@@ -4210,7 +4209,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Do not resume live playback here: the VOD catalogue dialog is still
       // visible. Its own dismiss handler restores the channel after the whole
       // nested VOD session has closed.
-      vodSessionGeneration++;activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(vodPlayerDialog==d)vodPlayerDialog=null;if(backVodToCatalogueAction!=null)backVodToCatalogueAction=null;if(revealVodControlsAction!=null)revealVodControlsAction=null;
+      vodSessionGeneration++;activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);vodPlayerDialog=null;revealVodControlsAction=null;
     };
     d.setOnDismissListener(x->cleanupVodSession.run());
     try{
@@ -5884,8 +5883,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void showLivePlaybackActions(){showFullscreenRemoteMenu(false);}
   private void showVodPlaybackActions(){showFullscreenRemoteMenu(true);}
+  private void returnToVodCatalogue(Dialog expected){
+    if(expected!=null&&vodPlayerDialog==expected&&expected.isShowing())expected.dismiss();
+  }
   private void showFullscreenRemoteMenu(boolean vodMode){
     if(!vodMode&&(selected<0||selected>=channels.size())){toast("请先选择频道");return;}
+    final Dialog menuVodPlayer=vodMode?vodPlayerDialog:null;
     final Channel menuChannel=vodMode?null:channels.get(selected);
     final String menuStation=menuChannel==null?"":identity(menuChannel);
     final String menuUrl=menuChannel==null?"":currentSourceUrl();
@@ -5968,7 +5971,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           else if("decoder".equals(id))decoderSettingsDialog();
           else if("refresh_channel".equals(id)){if(!vodMode)requestSingleChannelRefresh();}
           else if("refresh".equals(id))startManualSourceUpdate();
-          else if("vod_catalogue".equals(id)){if(vodMode&&backVodToCatalogueAction!=null)backVodToCatalogueAction.run();else vodDialog();}
+          else if("vod_catalogue".equals(id)){if(vodMode)returnToVodCatalogue(menuVodPlayer);else vodDialog();}
           else if("vod_controls".equals(id)){if(revealVodControlsAction!=null)revealVodControlsAction.run();else toast("点播控制暂不可用");}
           else toast("此快捷项目尚未绑定操作："+item.title);
         });
