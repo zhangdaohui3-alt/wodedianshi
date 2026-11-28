@@ -3457,9 +3457,17 @@ public class SourceUpdateWorker extends Worker {
     try{return new URL(url).getHost().toLowerCase(Locale.ROOT);}
     catch(Exception invalid){return "";}
   }
+  /** The task carries the same host used at admission, without a separate
+   * host map or reparsing the endpoint key during rolling refills. */
+  private static final class PendingProbe extends java.util.concurrent.FutureTask<TimedProbe>{
+    final String host;
+    PendingProbe(String host,java.util.concurrent.Callable<TimedProbe> call){
+      super(call);this.host=host;
+    }
+  }
   private final class IdleProbeWave {
     private java.util.concurrent.ExecutorService executor;
-    private final Map<String,java.util.concurrent.Future<TimedProbe>> pending=new HashMap<>();
+    private final Map<String,PendingProbe> pending=new HashMap<>();
     int launched,serialProbes;
     final java.util.concurrent.atomic.AtomicInteger activeProbes=new java.util.concurrent.atomic.AtomicInteger();
     final java.util.concurrent.atomic.AtomicInteger peakProbes=new java.util.concurrent.atomic.AtomicInteger();
@@ -3539,21 +3547,23 @@ public class SourceUpdateWorker extends Worker {
       SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
       final String url=entry.url;
       final String endpoint=entry.endpoint();
-      pending.put(endpoint,executor.submit(()->{
+      PendingProbe task=new PendingProbe(entry.host(),()->{
         int active=activeProbes.incrementAndGet();
         peakProbes.accumulateAndGet(active,Math::max);
         try{
           ProbeResult result=probe(url,deadline);
           return new TimedProbe(result,deadline,android.os.SystemClock.elapsedRealtime());
         }finally{activeProbes.decrementAndGet();}
-      }));
+      });
+      executor.execute(task);
+      pending.put(endpoint,task);
       launched++;
     }
     /** Refill freed network slots while the ordered owner waits for a slow
      * result. Do not change candidate order or commit a speculative suffix.
      * Only cross rows already proved not to require another network request. */
     private void refillRolling(){
-      if(rollingEntries==null||rollingRemaining<=0)return;
+      if(rollingEntries==null||rollingRemaining<=0||rollingNext>=rollingEntries.size())return;
       SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
       long now=android.os.SystemClock.elapsedRealtime();
       int ceiling=INITIAL_NETWORK.limit(SourceUpdateActivityPolicy.idleProbeConcurrency(now,true),now);
@@ -3562,10 +3572,10 @@ public class SourceUpdateWorker extends Worker {
       if(IdleProbeWavePolicy.rollingAdmissionSlots(ceiling,0,pending.size(),rollingRemaining)==0)return;
       IdleProbeWavePolicy active=new IdleProbeWavePolicy(ceiling);
       int running=0;
-      for(Map.Entry<String,java.util.concurrent.Future<TimedProbe>> task:pending.entrySet()){
+      for(Map.Entry<String,PendingProbe> task:pending.entrySet()){
         if(task.getValue().isDone())continue;
         running++;
-        String endpoint=task.getKey(),host=probeHost(endpoint);
+        String endpoint=task.getKey(),host=task.getValue().host;
         if(!active.canAdd(endpoint,host))return;
         active.add(endpoint,host);
       }
@@ -3620,7 +3630,7 @@ public class SourceUpdateWorker extends Worker {
     // next owner must consume the exact candidate again.
     private void retainCompletedSuccesses(){
       if(!retainWaveEvidence)return;
-      for(Map.Entry<String,java.util.concurrent.Future<TimedProbe>> entry:pending.entrySet()){
+      for(Map.Entry<String,PendingProbe> entry:pending.entrySet()){
         java.util.concurrent.Future<TimedProbe> task=entry.getValue();
         if(!task.isDone()||task.isCancelled())continue;
         try{
