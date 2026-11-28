@@ -35,6 +35,19 @@ public class SourceMaintenanceRetentionPolicyTest {
             "https://new.test/live",2,BEST_FIRST,old.get(0),old.get(0),Collections.emptySet()));
     }
 
+    @Test public void absentRetirementEvidenceNeedsNoQualityComparison(){
+        List<String> old=Arrays.asList("https://primary.test/live","https://weak.test/live");
+        Comparator<String> unused=(a,b)->{throw new AssertionError("No eligible failed backup");};
+        assertEquals(old,SourceMaintenanceRetentionPolicy.retainDuringRoutineUpdate(old,
+            "https://new.test/live",2,unused,old.get(0),old.get(0),null));
+        assertEquals(old,SourceMaintenanceRetentionPolicy.retainDuringRoutineUpdate(old,
+            "https://new.test/live",2,unused,old.get(0),old.get(0),Collections.emptySet()));
+        assertEquals(Arrays.asList(old.get(0),"https://new.test/live"),
+            SourceMaintenanceRetentionPolicy.retainDuringRoutineUpdate(
+                Collections.singletonList(old.get(0)),"https://new.test/live",2,
+                null,old.get(0),old.get(0),null));
+    }
+
     @Test public void successfulCandidateCanRetireBackupAfterThreeFailures(){
         List<String> old=Arrays.asList("https://primary.test/live","https://weak.test/live");
         Set<String> eligible=Collections.singleton(SourceSelectionPolicy.endpointKey(old.get(1)));
