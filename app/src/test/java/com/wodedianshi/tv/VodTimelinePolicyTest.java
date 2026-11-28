@@ -51,6 +51,15 @@ public class VodTimelinePolicyTest {
         assertEquals(0L, VodTimelinePolicy.fallbackResumePosition(0L, -1L, 0L));
     }
 
+    @Test public void unknownHistoryDurationKeepsOnlySameRouteKnownDuration() {
+        assertEquals(7200000L,VodTimelinePolicy.historyDuration(0L,7200000L,true));
+        assertEquals(7200000L,VodTimelinePolicy.historyDuration(-1L,7200000L,true));
+        assertEquals(3600000L,VodTimelinePolicy.historyDuration(3600000L,7200000L,true));
+        assertEquals(0L,VodTimelinePolicy.historyDuration(0L,7200000L,false));
+        assertEquals(0L,VodTimelinePolicy.historyDuration(0L,-1L,true));
+        assertEquals(3600000L,VodTimelinePolicy.historyDuration(3600000L,7200000L,false));
+    }
+
     @Test public void handlesVeryLargeDurations() {
         long duration = Long.MAX_VALUE;
         assertEquals(1000, VodTimelinePolicy.toProgress(duration, duration));
