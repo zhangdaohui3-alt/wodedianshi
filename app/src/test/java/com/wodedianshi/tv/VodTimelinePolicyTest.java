@@ -39,13 +39,16 @@ public class VodTimelinePolicyTest {
     }
 
     @Test public void fallbackPreservesOnlyOutstandingResumeOrCurrentPosition() {
-        assertEquals(60000L, VodTimelinePolicy.fallbackResumePosition(60000L, 0L));
-        assertEquals(60000L, VodTimelinePolicy.fallbackResumePosition(60000L, 30000L));
-        assertEquals(70000L, VodTimelinePolicy.fallbackResumePosition(60000L, 70000L));
+        assertEquals(60000L, VodTimelinePolicy.fallbackResumePosition(60000L, 0L, 100000L));
+        assertEquals(60000L, VodTimelinePolicy.fallbackResumePosition(60000L, 30000L, 100000L));
+        assertEquals(70000L, VodTimelinePolicy.fallbackResumePosition(60000L, 70000L, 100000L));
+        // A shorter known duration can satisfy the outstanding resume.
+        assertEquals(50000L, VodTimelinePolicy.fallbackResumePosition(60000L, 50000L, 50000L));
+        assertEquals(60000L, VodTimelinePolicy.fallbackResumePosition(60000L, 50000L, 0L));
         // A user seek clears pending resume even when seeking to the beginning.
-        assertEquals(10000L, VodTimelinePolicy.fallbackResumePosition(0L, 10000L));
-        assertEquals(0L, VodTimelinePolicy.fallbackResumePosition(0L, 0L));
-        assertEquals(0L, VodTimelinePolicy.fallbackResumePosition(0L, -1L));
+        assertEquals(10000L, VodTimelinePolicy.fallbackResumePosition(0L, 10000L, 100000L));
+        assertEquals(0L, VodTimelinePolicy.fallbackResumePosition(0L, 0L, 100000L));
+        assertEquals(0L, VodTimelinePolicy.fallbackResumePosition(0L, -1L, 0L));
     }
 
     @Test public void handlesVeryLargeDurations() {
