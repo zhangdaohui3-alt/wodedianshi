@@ -20,9 +20,17 @@ public final class SourceChannelMergePolicy {
 
     public static List<String> attachSharedEndpoint(List<String> current, String candidate,
             int limit, Comparator<String> bestFirst, String primaryUrl, String activeUrl) {
+        return attachSharedEndpoint(current,candidate,limit,bestFirst,primaryUrl,activeUrl,null);
+    }
+
+    /** Null eligibility permits initial discovery ranking; an explicit set
+     * restricts replacement to independently failed maintenance endpoints. */
+    static List<String> attachSharedEndpoint(List<String> current,String candidate,
+            int limit,Comparator<String> bestFirst,String primaryUrl,String activeUrl,
+            java.util.Set<String> eligibleReplacement) {
         ArrayList<String> result = new ArrayList<>();
         if (limit <= 0) return result;
-        java.util.HashMap<String, Integer> endpointIndexes = new java.util.HashMap<>();
+        java.util.LinkedHashMap<String, Integer> endpointIndexes = new java.util.LinkedHashMap<>();
         if (current != null) {
             for (String url : current) {
                 if (!isHttpUrl(url)) continue;
@@ -46,12 +54,17 @@ public final class SourceChannelMergePolicy {
             result.add(candidate);
             return result;
         }
-        if (bestFirst == null || result.isEmpty()) return result;
-        Integer primaryIndex = endpointIndexes.get(SourceSelectionPolicy.endpointKey(primaryUrl));
-        Integer activeIndex = endpointIndexes.get(SourceSelectionPolicy.endpointKey(activeUrl));
+        if (bestFirst == null || result.isEmpty()
+                || (eligibleReplacement!=null&&eligibleReplacement.isEmpty())) return result;
+        String primaryKey=SourceSelectionPolicy.endpointKey(primaryUrl);
+        String activeKey=SourceSelectionPolicy.endpointKey(activeUrl);
         int worstIndex = -1;
-        for (int i = 0; i < result.size(); i++) {
-            if (java.util.Objects.equals(primaryIndex,i)||java.util.Objects.equals(activeIndex,i)) continue;
+        // Insertion order matches the normalized list, preserving stable ties.
+        for (java.util.Map.Entry<String,Integer> entry:endpointIndexes.entrySet()) {
+            String key=entry.getKey();
+            if(key.equals(primaryKey)||key.equals(activeKey)
+                    ||(eligibleReplacement!=null&&!eligibleReplacement.contains(key)))continue;
+            int i=entry.getValue();
             if (worstIndex < 0
                     || bestFirst.compare(result.get(i), result.get(worstIndex)) > 0) {
                 worstIndex = i;
