@@ -49,6 +49,9 @@ public class SourceUpdateSchedulePolicyTest {
         assertFalse(SourceUpdateSchedulePolicy.initialFeedInspected(false,false,19952,48,20000,48));
         assertFalse(SourceUpdateSchedulePolicy.initialFeedInspected(false,false,0,0,-1,48));
         assertFalse(SourceUpdateSchedulePolicy.initialFeedInspected(false,true,0,0,-1,48));
+        assertTrue(SourceUpdateSchedulePolicy.shouldKeepInitialFeedPending(true,false));
+        assertFalse(SourceUpdateSchedulePolicy.shouldKeepInitialFeedPending(true,true));
+        assertFalse(SourceUpdateSchedulePolicy.shouldKeepInitialFeedPending(false,false));
         assertFalse(SourceUpdateSchedulePolicy.initialFeedInspected(true,false,19904,48,20000,48));
         assertTrue(SourceUpdateSchedulePolicy.initialFeedInspected(true,false,19952,48,20000,48));
         assertTrue(SourceUpdateSchedulePolicy.initialFeedInspected(true,true,19904,48,20000,48));
