@@ -5418,7 +5418,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     synchronized(channels){
       if(name.isEmpty())name="频道 "+(channels.size()+1);
       // Global master indexes can include HMT stations; route them into China by metadata.
-      String channelScope=RegionCategoryPolicy.catalogueScope(name,entry.group,sourceScope);
+      String channelScope=RegionCategoryPolicy.catalogueScope(name,entry.group,entry.tvgName,entry.tvgId,sourceScope);
       if(!channelsByUrl.containsKey(line)){
         // The URL index already proved this source is new. Compute identity
         // directly from metadata instead of allocating a temporary Channel for
