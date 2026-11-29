@@ -31,7 +31,9 @@ public class ProvinceDiscoveryFunnelTest {
 
     @Test public void epgOnlyProvinceMetadataIsCountedAndAmbiguousEvidenceIsNotAssigned() {
         ProvinceDiscoveryFunnel funnel = new ProvinceDiscoveryFunnel();
-        funnel.candidate("Regional News", "Local", "Fuzhou News", "FJ.FUZHOU.NEWS");
+        // EPG-only Chinese metadata resolves the province without relying on
+        // an ambiguous English city spelling such as "Fuzhou".
+        funnel.candidate("Regional News", "News", "福建福州新闻综合", "");
         funnel.preflightPassed("Regional News", "Local", "福建福州新闻综合", "");
         funnel.reusedPreflight("Regional News", "Local", "福建福州新闻综合", "");
         funnel.catalogueRow("Regional News", "Local", "福建福州新闻综合", "");
