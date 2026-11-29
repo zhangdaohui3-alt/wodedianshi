@@ -403,6 +403,12 @@ public final class SourceUpdateSchedulePolicy {
         return acceptedOutcome&&(unavailable||manualFeedFinished(cursor,parsed,indexedEntries,pageSize));
     }
 
+    /** A failed or incomplete initial-feed attempt must never retain a stale done flag. */
+    static boolean shouldKeepInitialFeedPending(boolean initialDiscoveryChain,
+            boolean inspected) {
+        return initialDiscoveryChain && !inspected;
+    }
+
     /** Manual refresh advances only at EOF, never just because a page was processed. */
     public static boolean manualFeedFinished(int cursor, int parsed, int indexedEntries,
             int pageSize) {
