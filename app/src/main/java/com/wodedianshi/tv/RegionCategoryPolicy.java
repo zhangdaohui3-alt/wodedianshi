@@ -58,6 +58,11 @@ final class RegionCategoryPolicy {
     }
 
     /** Returns a dedicated child category, or 港澳台 when metadata is only generic. */
+    static String subcategory(String name, String group,
+            String tvgName, String tvgId) {
+        return subcategory(metadataName(name, tvgName, tvgId), group);
+    }
+
     static String subcategory(String name, String group) {
         String n = normalize(name);
         String g = normalize(group);
