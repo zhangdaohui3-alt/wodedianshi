@@ -8,6 +8,8 @@ final class RegionCategoryPolicy {
     private static final Pattern HK = Pattern.compile("(^|[^a-z])hk([^a-z]|$)");
     private static final Pattern MO = Pattern.compile("(^|[^a-z])mo([^a-z]|$)");
     private static final Pattern TW = Pattern.compile("(^|[^a-z])tw([^a-z]|$)");
+    private static final Pattern TAIWAN = Pattern.compile("(^|[^a-z])taiwan([^a-z]|$)");
+    private static final Pattern CTI = Pattern.compile("(^|[^a-z])cti([^a-z]|$)");
 
     // Some feeds qualify the country-suffixed EPG identifier with a known
     // stream quality tag. Accept only the exact identifier format, not URLs,
@@ -20,9 +22,7 @@ final class RegionCategoryPolicy {
     /** Keeps Chinese regional and national channels in China when found in global indexes. */
     static String catalogueScope(String name, String group, String tvgName,
                                  String tvgId, String requestedScope) {
-        String combinedName = (name == null ? "" : name) + " "
-                + (tvgName == null ? "" : tvgName) + " "
-                + (tvgId == null ? "" : tvgId);
+        String combinedName = metadataName(name, tvgName, tvgId);
         String scope=catalogueScope(combinedName, group, requestedScope);
         // Country-qualified EPG IDs are metadata, not playback URLs.
         if("global".equals(scope)&&tvgId!=null
@@ -53,7 +53,18 @@ final class RegionCategoryPolicy {
         return !subcategory(name, group).isEmpty();
     }
 
+    /** Region classification must use the same EPG identity fields as catalogue scope. */
+    static boolean isHongKongMacauTaiwan(String name, String group,
+            String tvgName, String tvgId) {
+        return isHongKongMacauTaiwan(metadataName(name, tvgName, tvgId), group);
+    }
+
     /** Returns a dedicated child category, or 港澳台 when metadata is only generic. */
+    static String subcategory(String name, String group,
+            String tvgName, String tvgId) {
+        return subcategory(metadataName(name, tvgName, tvgId), group);
+    }
+
     static String subcategory(String name, String group) {
         String n = normalize(name);
         String g = normalize(group);
@@ -63,11 +74,23 @@ final class RegionCategoryPolicy {
         if (n.contains("澳门") || g.contains("澳门") || n.equals("macau") || n.equals("macao")
                 || g.equals("macau") || g.equals("macao")
                 || MO.matcher(n).find() || MO.matcher(g).find()) return "澳门";
-        if (n.contains("台湾") || g.contains("台湾") || n.equals("taiwan") || g.equals("taiwan")
-                || TW.matcher(n).find() || TW.matcher(g).find()) return "台湾";
+        // 中天/CTi is a Taiwan broadcaster. Some aggregated feeds expose only
+        // the station name or EPG identity and label the group generically (for
+        // example, "News" or a platform bucket), so region cannot depend on group.
+        if (n.contains("台湾") || g.contains("台湾") || n.contains("中天") || g.contains("中天")
+                || TAIWAN.matcher(n).find() || TAIWAN.matcher(g).find()
+                || TW.matcher(n).find() || TW.matcher(g).find()
+                || CTI.matcher(n).find() || CTI.matcher(g).find())
+            return "台湾";
         if (n.contains("港澳台") || g.contains("港澳台") || n.contains("港澳") || g.contains("港澳")
                 || n.contains("港台") || g.contains("港台")) return "港澳台";
         return "";
+    }
+
+    private static String metadataName(String name, String tvgName, String tvgId) {
+        return (name == null ? "" : name) + " "
+                + (tvgName == null ? "" : tvgName) + " "
+                + (tvgId == null ? "" : tvgId);
     }
 
     private static String normalize(String value) {

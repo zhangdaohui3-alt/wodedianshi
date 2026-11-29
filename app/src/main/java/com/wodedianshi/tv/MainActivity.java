@@ -4527,7 +4527,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String name=c.name,group=c.group,tvgName=c.tvgName,tvgId=c.tvgId;
     String metadata=regionalMetadata(c);
     boolean excluded=isSatelliteChannel(c,metadata)||isCctvChannel(c)
-        ||RegionCategoryPolicy.isHongKongMacauTaiwan(c.name,c.group);
+        ||RegionCategoryPolicy.isHongKongMacauTaiwan(c.name,c.group,c.tvgName,c.tvgId);
     String province=excluded?"":ChannelNamePolicy.provinceForLocalChannel(metadata);
     boolean local=!excluded&&(!province.isEmpty()
         ||(china&&(metadata.contains("地方")||metadata.contains("local"))));
@@ -4613,12 +4613,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return hasRegionalToken(metadata,city);
     }
     // Province labels are checked only after the fixed categories below.
-    if(cat.equals("中国"))return (ChannelCatalogueScopePolicy.matches(c.sourceScopes,"china")||x.contains("cctv")||x.contains("央视")||x.contains("中央电视台")||canonicalChannelName(c.name).startsWith("CCTV-")||isSatelliteChannel(c)||isLocalChannel(c))&&!RegionCategoryPolicy.isHongKongMacauTaiwan(c.name,c.group);
+    if(cat.equals("中国"))return (ChannelCatalogueScopePolicy.matches(c.sourceScopes,"china")||x.contains("cctv")||x.contains("央视")||x.contains("中央电视台")||canonicalChannelName(c.name).startsWith("CCTV-")||isSatelliteChannel(c)||isLocalChannel(c))&&!RegionCategoryPolicy.isHongKongMacauTaiwan(c.name,c.group,c.tvgName,c.tvgId);
     if(cat.equals("全球频道"))return ChannelCatalogueScopePolicy.matches(c.sourceScopes,"global");
     if(cat.equals("娱乐频道"))return g.contains("entertainment")||g.contains("comedy")||g.contains("music")||g.contains("lifestyle")||g.contains("movies")||g.contains("animation")||g.contains("series")||g.contains("culture")||g.contains("family")||g.contains("kids")||g.contains("children")||g.contains("documentary")||g.contains("cartoon")||g.contains("娱乐")||g.contains("综艺")||g.contains("音乐")||g.contains("电影")||g.contains("喜剧")||g.contains("生活")||g.contains("少儿")||g.contains("动画")||g.contains("纪录");
     if(cat.equals("央视"))return x.contains("cctv")||x.contains("央视")||x.contains("中央电视台")||canonicalChannelName(c.name).startsWith("CCTV-")||g.equals("cctv");
-    if(cat.equals("港澳台"))return RegionCategoryPolicy.isHongKongMacauTaiwan(c.name,c.group);
-    if(cat.equals("香港")||cat.equals("澳门")||cat.equals("台湾"))return cat.equals(RegionCategoryPolicy.subcategory(c.name,c.group));
+    if(cat.equals("港澳台"))return RegionCategoryPolicy.isHongKongMacauTaiwan(c.name,c.group,c.tvgName,c.tvgId);
+    if(cat.equals("香港")||cat.equals("澳门")||cat.equals("台湾"))return cat.equals(RegionCategoryPolicy.subcategory(c.name,c.group,c.tvgName,c.tvgId));
     if(cat.equals("国际新闻"))return g.contains("international news")||g.contains("国际新闻")||x.contains("al jazeera")||x.contains("france 24")||x.contains("dw ")||x.contains("abc news");
     if(cat.equals("体育"))return g.contains("sports")||g.contains("体育");
     if(cat.equals("天气"))return g.contains("weather")||g.contains("天气")||x.contains("气象");
