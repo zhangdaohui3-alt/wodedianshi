@@ -54,7 +54,7 @@ public final class ChannelIdentityPolicy {
     public static String localStationIdentity(String name, String tvgName, String tvgId) {
         String displayName = name == null ? "" : name.trim();
         String guideName = tvgName == null ? "" : tvgName.trim();
-        String idMetadata = tvgId == null ? "" : tvgId.trim();
+        String idMetadata = tvgId == null ? "" : tvgId.trim().replaceAll("[._:/\\\\-]+", " ");
         String metadata = (displayName + " " + guideName + " " + idMetadata).trim();
         String province = ChannelNamePolicy.provinceForLocalChannel(metadata);
         String city = ChannelNamePolicy.localCityForChannel(metadata);
