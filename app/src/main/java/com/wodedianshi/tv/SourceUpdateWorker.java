@@ -1903,8 +1903,8 @@ public class SourceUpdateWorker extends Worker {
       }
       if(feedBatchComplete){
         for(FeedBatch batch:feedBatches){
-          if(!batch.success)continue;
-          if(initialDiscoveryChain)update.remove(DiscoveryBatchPolicy.initialIdleRecheckKey(batch.index))
+          if(!SourceUpdateSchedulePolicy.shouldProcessInitialFeedBatch(initialDiscoveryChain,batch.success))continue;
+          if(initialDiscoveryChain&&batch.success)update.remove(DiscoveryBatchPolicy.initialIdleRecheckKey(batch.index))
               .remove(DiscoveryBatchPolicy.initialTransientRecheckKey(batch.index))
               .remove(DiscoveryBatchPolicy.initialReplayMaskKey(batch.index))
               .remove(DiscoveryBatchPolicy.initialTransientRecheckAtKey(batch.index));
@@ -1921,7 +1921,7 @@ public class SourceUpdateWorker extends Worker {
             String failedPrefix=DiscoveryBatchPolicy.initialBatchPrefix(batch.index);
             update.putBoolean(initialFeedUnavailableKey(batch.index),true)
                 .remove(failedPrefix+"fingerprint").remove(failedPrefix+"scanned").remove(failedPrefix+"coverage_order");
-          }else if(initialDiscoveryChain){
+          }else if(initialDiscoveryChain&&batch.success){
             update.remove(initialFeedUnavailableKey(batch.index))
                 .remove(initialFeedFailureCountKey(batch.index))
                 .remove(initialFeedFailureReasonKey(batch.index))
@@ -1929,8 +1929,10 @@ public class SourceUpdateWorker extends Worker {
           }
           String cursorKey=initialDiscoveryChain?feedCursorKey(batch.index):
               manualRefresh?manualFeedCursorKey(batch.index):routineFeedCursorKey(batch.index);
-          if(initialDiscoveryChain&&SourceUpdateSchedulePolicy.initialFeedInspected(
-              batch.success,batch.unavailable,batch.cursor,batch.parsed,batch.indexedEntries,MAX_INITIAL_DISCOVERY_PER_FEED)){
+          boolean initialFeedInspected=initialDiscoveryChain
+              &&SourceUpdateSchedulePolicy.initialFeedInspected(batch.success,batch.unavailable,
+                  batch.cursor,batch.parsed,batch.indexedEntries,MAX_INITIAL_DISCOVERY_PER_FEED);
+          if(initialFeedInspected){
             update.putBoolean(initialFeedDoneKey(batch.index),true)
                 .remove(cursorKey).remove(cursorKey+"_version");
           }else if(batch.parsed>0){
@@ -1938,9 +1940,11 @@ public class SourceUpdateWorker extends Worker {
               update.remove(cursorKey).remove(cursorKey+"_version");
             else update.putInt(cursorKey,batch.cursor+batch.parsed)
                 .putString(cursorKey+"_version",batch.version);
-          }else if(initialDiscoveryChain){
-            update.putBoolean(initialFeedDoneKey(batch.index),true)
-                .remove(cursorKey).remove(cursorKey+"_version");
+          }else if(SourceUpdateSchedulePolicy.shouldKeepInitialFeedPending(
+              initialDiscoveryChain,initialFeedInspected)){
+            // A transient failure or incomplete empty page is not EOF. Clear
+            // any stale done marker and preserve the existing cursor for retry.
+            update.putBoolean(initialFeedDoneKey(batch.index),false);
           }else{
             update.remove(cursorKey).remove(cursorKey+"_version");
           }
