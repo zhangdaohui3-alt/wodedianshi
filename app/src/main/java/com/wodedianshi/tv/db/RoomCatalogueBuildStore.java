@@ -25,6 +25,7 @@ public final class RoomCatalogueBuildStore {
     public static final String MANUAL_READY_KEY="source_manual_staging_ready";
     private static final String MANUAL_QUEUE_KEY="source_manual_queue_owner_v1";
     private static final String MANUAL_IDENTITY_KEY="source_manual_identity_index_owner_v2";
+    private static final String LEGACY_MANUAL_IDENTITY_KEY="source_manual_identity_index_owner_v1";
     public static final String MANUAL_BASE_COUNT_KEY="source_manual_staging_base_count";
 
     public static String currentStructureVersion(Context context){
@@ -83,6 +84,7 @@ public final class RoomCatalogueBuildStore {
         db.appStateDao().remove(MANUAL_READY_KEY);
         db.appStateDao().remove(MANUAL_QUEUE_KEY);
         db.appStateDao().remove(MANUAL_IDENTITY_KEY);
+        db.appStateDao().remove(LEGACY_MANUAL_IDENTITY_KEY);
         db.appStateDao().remove(MANUAL_BASE_COUNT_KEY);
         db.appStateDao().remove(MANUAL_SCORES_KEY);
         db.appStateDao().remove(MANUAL_STREAKS_KEY);
@@ -158,6 +160,7 @@ public final class RoomCatalogueBuildStore {
                     throw new IllegalStateException("Staging identity backfill row missing");
             }
             db.appStateDao().put(new AppStateEntity(MANUAL_IDENTITY_KEY,owner,System.currentTimeMillis()));
+            db.appStateDao().remove(LEGACY_MANUAL_IDENTITY_KEY);
             checkPause(paused);
         });
     }
@@ -476,6 +479,7 @@ public final class RoomCatalogueBuildStore {
                 db.appStateDao().put(new AppStateEntity(MANUAL_BASE_STRUCTURE_KEY,Long.toString(structure),now));
                 seedQueueInTransaction(db,manualOwner,snapshot,paused);
                 db.appStateDao().put(new AppStateEntity(MANUAL_IDENTITY_KEY,manualOwner,now));
+                db.appStateDao().remove(LEGACY_MANUAL_IDENTITY_KEY);
             }
             checkPause(paused);
         });
