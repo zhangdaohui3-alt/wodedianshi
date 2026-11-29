@@ -4527,7 +4527,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String name=c.name,group=c.group,tvgName=c.tvgName,tvgId=c.tvgId;
     String metadata=regionalMetadata(c);
     boolean excluded=isSatelliteChannel(c,metadata)||isCctvChannel(c)
-        ||RegionCategoryPolicy.isHongKongMacauTaiwan(c.name,c.group);
+        ||RegionCategoryPolicy.isHongKongMacauTaiwan(c.name,c.group,c.tvgName,c.tvgId);
     String province=excluded?"":ChannelNamePolicy.provinceForLocalChannel(metadata);
     boolean local=!excluded&&(!province.isEmpty()
         ||(china&&(metadata.contains("地方")||metadata.contains("local"))));
