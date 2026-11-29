@@ -57,8 +57,8 @@ public final class ChannelIdentityPolicy {
         String idMetadata = tvgId == null ? "" : tvgId.trim().replaceAll("[._:/-]+", " ");
         String metadata = (displayName + " " + guideName + " " + idMetadata).trim();
         String province = ChannelNamePolicy.provinceForLocalChannel(metadata);
-        String city = ChannelNamePolicy.localCityForChannel(metadata);
-        if (province.isEmpty() || city.isEmpty()) return "";
+        String city = ChannelNamePolicy.localCityEvidence(metadata, province);
+        if (province.isEmpty() || city == null || city.isEmpty()) return "";
 
         String label;
         if (hasChinese(displayName) && hasMeaningfulStationLabel(displayName)) {
