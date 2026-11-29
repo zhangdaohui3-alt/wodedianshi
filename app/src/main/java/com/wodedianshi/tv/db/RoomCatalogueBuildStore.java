@@ -87,6 +87,7 @@ public final class RoomCatalogueBuildStore {
         db.appStateDao().remove(MANUAL_QUEUE_KEY);
         db.appStateDao().remove(MANUAL_IDENTITY_KEY);
         db.appStateDao().remove(LEGACY_MANUAL_IDENTITY_KEY);
+        db.appStateDao().remove(MANUAL_IDENTITY_CURSOR_KEY);
         db.appStateDao().remove(MANUAL_BASE_COUNT_KEY);
         db.appStateDao().remove(MANUAL_SCORES_KEY);
         db.appStateDao().remove(MANUAL_STREAKS_KEY);
@@ -171,7 +172,7 @@ public final class RoomCatalogueBuildStore {
         }
         while(true){
             checkPause(paused);
-            String[] parts=cursor.split("\\\\|",-1);
+            String[] parts=cursor.split("\\|",-1);
             if(parts.length!=5)throw new IllegalStateException("Invalid identity rebuild cursor");
             int afterSort=Integer.parseInt(parts[2]);
             String afterRow=parts[3];
