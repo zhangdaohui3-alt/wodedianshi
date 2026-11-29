@@ -700,6 +700,7 @@ public class SourceUpdateWorker extends Worker {
       final int indexedBaseCount=manualIndexed?com.wodedianshi.tv.db.RoomCatalogueBuildStore.manualStagingCount(getApplicationContext(),manualId):0;
       final ArrayList<Integer> indexedPositions=new ArrayList<>();
       ArrayList<Entry> rawCandidates=new ArrayList<>();
+      final ProvinceDiscoveryFunnel provinceFunnel=new ProvinceDiscoveryFunnel();
       // Include the user's already-saved backup URLs in the rotating health-check
       // pool. Previously only URLs rediscovered in public playlists were probed,
       // so a saved backup could silently die without ever losing its old score.
@@ -1020,6 +1021,7 @@ public class SourceUpdateWorker extends Worker {
           int localMetadataCandidates=0;
           int provinceResolvedCandidates=0;
           for(Entry candidate:feedCandidates){
+            provinceFunnel.candidate(candidate.name,candidate.group,candidate.tvgName,candidate.tvgId);
             // Count the same metadata used by catalogueScope, including EPG
             // aliases. Otherwise diagnostics can report zero local stations
             // even when tvg-name/tvg-id identifies their province.
@@ -1473,7 +1475,11 @@ public class SourceUpdateWorker extends Worker {
         boolean priorityRecheck=priorityRechecks.contains(e);
         if(e.savedSource){if(!priorityRecheck)savedScanned++;}else discoveryScanned++;
         if(e.skipReplay)continue;
-        if(e.alreadyStaged){retainedDuplicates++;continue;}
+        if(e.alreadyStaged){
+          retainedDuplicates++;
+          provinceFunnel.reusedPreflight(e.name,e.group,e.tvgName,e.tvgId);
+          continue;
+        }
         if(!e.url.startsWith("http://")&&!e.url.startsWith("https://"))continue;
         String endpoint=e.endpoint();
         ProbeResult measured=measuredByEndpoint.get(endpoint);
@@ -1673,6 +1679,7 @@ public class SourceUpdateWorker extends Worker {
         // checks update its score/streak but cannot resurrect it as a discovery.
         if(manualRefresh&&e.savedSource)continue;
         if(measured.valid&&(!e.savedSource||initialDiscoveryChain)){
+          provinceFunnel.preflightPassed(e.name,e.group,e.tvgName,e.tvgId);
           discoveryProbesValid++;
           if(measured.provisional)provisionalAccepted++;
           if(initialDiscoveryChain&&ChinaDiscoveryCandidatePolicy.isClearlyMainland(
@@ -1684,7 +1691,8 @@ public class SourceUpdateWorker extends Worker {
         // remain protected by the independent Room retention policy above.
         if(!SourceDiscoveryAcceptancePolicy.mayPromoteNewCandidate(measured.valid))
           continue;
-        String key=e.mergeIdentity();JSONObject target=byIdentity.get(key);
+        String key=e.mergeIdentity();
+        provinceFunnel.accepted(e.name,e.group,e.tvgName,e.tvgId,key);JSONObject target=byIdentity.get(key);
         if(target!=null){
           String canonical=ChannelNamePolicy.canonicalBroadcasterName(
               e.name,e.tvgName,e.tvgId,e.group);
@@ -1866,6 +1874,14 @@ public class SourceUpdateWorker extends Worker {
       }
       // Prepare the full publication and all progress before opening a write transaction.
       int publishedChannelCount=initialIndexed?stagedSizeAfterProbe:publication.length();
+      for(int rowIndex=0;rowIndex<publication.length();rowIndex++){
+        JSONObject row=publication.optJSONObject(rowIndex);
+        if(row!=null)provinceFunnel.catalogueRow(row.optString("name"),row.optString("group"),
+            row.optString("tvgName"),row.optString("tvgId"));
+      }
+      android.util.Log.i("MyTVSourceDiscovery",provinceFunnel.summary()
+          +" snapshot="+(initialDiscoveryComplete?"publication":"staging_or_current")
+          +" scope=metadata-resolved-mainland-provinces");
       if(initialDiscoveryComplete&&saved.length()==0)
         throw new IllegalStateException("Full rebuild has no validated channels");
       if(pauseRequested.getAsBoolean())
