@@ -1903,8 +1903,8 @@ public class SourceUpdateWorker extends Worker {
       }
       if(feedBatchComplete){
         for(FeedBatch batch:feedBatches){
-          if(!batch.success)continue;
-          if(initialDiscoveryChain)update.remove(DiscoveryBatchPolicy.initialIdleRecheckKey(batch.index))
+          if(!SourceUpdateSchedulePolicy.shouldProcessInitialFeedBatch(initialDiscoveryChain,batch.success))continue;
+          if(initialDiscoveryChain&&batch.success)update.remove(DiscoveryBatchPolicy.initialIdleRecheckKey(batch.index))
               .remove(DiscoveryBatchPolicy.initialTransientRecheckKey(batch.index))
               .remove(DiscoveryBatchPolicy.initialReplayMaskKey(batch.index))
               .remove(DiscoveryBatchPolicy.initialTransientRecheckAtKey(batch.index));
@@ -1921,7 +1921,7 @@ public class SourceUpdateWorker extends Worker {
             String failedPrefix=DiscoveryBatchPolicy.initialBatchPrefix(batch.index);
             update.putBoolean(initialFeedUnavailableKey(batch.index),true)
                 .remove(failedPrefix+"fingerprint").remove(failedPrefix+"scanned").remove(failedPrefix+"coverage_order");
-          }else if(initialDiscoveryChain){
+          }else if(initialDiscoveryChain&&batch.success){
             update.remove(initialFeedUnavailableKey(batch.index))
                 .remove(initialFeedFailureCountKey(batch.index))
                 .remove(initialFeedFailureReasonKey(batch.index))
