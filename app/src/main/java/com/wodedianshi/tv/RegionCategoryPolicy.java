@@ -9,6 +9,7 @@ final class RegionCategoryPolicy {
     private static final Pattern MO = Pattern.compile("(^|[^a-z])mo([^a-z]|$)");
     private static final Pattern TW = Pattern.compile("(^|[^a-z])tw([^a-z]|$)");
     private static final Pattern TAIWAN = Pattern.compile("(^|[^a-z])taiwan([^a-z]|$)");
+    private static final Pattern CTI = Pattern.compile("(^|[^a-z])cti([^a-z]|$)");
 
     // Some feeds qualify the country-suffixed EPG identifier with a known
     // stream quality tag. Accept only the exact identifier format, not URLs,
@@ -73,8 +74,13 @@ final class RegionCategoryPolicy {
         if (n.contains("澳门") || g.contains("澳门") || n.equals("macau") || n.equals("macao")
                 || g.equals("macau") || g.equals("macao")
                 || MO.matcher(n).find() || MO.matcher(g).find()) return "澳门";
-        if (n.contains("台湾") || g.contains("台湾") || TAIWAN.matcher(n).find()
-                || TAIWAN.matcher(g).find() || TW.matcher(n).find() || TW.matcher(g).find())
+        // 中天/CTi is a Taiwan broadcaster. Some aggregated feeds expose only
+        // the station name or EPG identity and label the group generically (for
+        // example, "News" or a platform bucket), so region cannot depend on group.
+        if (n.contains("台湾") || g.contains("台湾") || n.contains("中天") || g.contains("中天")
+                || TAIWAN.matcher(n).find() || TAIWAN.matcher(g).find()
+                || TW.matcher(n).find() || TW.matcher(g).find()
+                || CTI.matcher(n).find() || CTI.matcher(g).find())
             return "台湾";
         if (n.contains("港澳台") || g.contains("港澳台") || n.contains("港澳") || g.contains("港澳")
                 || n.contains("港台") || g.contains("港台")) return "港澳台";
