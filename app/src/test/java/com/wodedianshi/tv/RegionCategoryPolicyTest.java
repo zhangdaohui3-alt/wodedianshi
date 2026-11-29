@@ -101,6 +101,18 @@ public class RegionCategoryPolicyTest {
                 "Fuzhou TV", "Fujian Local", "", "fuzhou.cn"));
     }
 
+
+    @Test public void epgOnlyRegionalMetadataIsExcludedFromMainlandLocalDirectory() {
+        assertTrue(RegionCategoryPolicy.isHongKongMacauTaiwan(
+                "Regional News", "News", "香港公共電視", ""));
+        assertTrue(RegionCategoryPolicy.isHongKongMacauTaiwan(
+                "Regional News", "News", "", "TDM.MO"));
+        assertTrue(RegionCategoryPolicy.isHongKongMacauTaiwan(
+                "Regional News", "News", "台灣公共電視", ""));
+        assertFalse(RegionCategoryPolicy.isHongKongMacauTaiwan(
+                "福州新闻综合", "福建地方", "", ""));
+    }
+
     @Test public void separatesHongKongMacauAndTaiwanSubcategories() {
         assertEquals("香港", RegionCategoryPolicy.subcategory("RTHK", "Hong Kong"));
         assertEquals("澳门", RegionCategoryPolicy.subcategory("TDM", "MO"));
