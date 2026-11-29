@@ -34,7 +34,7 @@ public final class SourceDiscoveryIdentityPolicy {
     // parsing for every repeated national or satellite backup.
     String known=ChannelIdentityPolicy.broadcasterIdentity(v);
     if(!known.isEmpty())return known;
-    String localIdentity=ChannelIdentityPolicy.localStationIdentity(name,tvgName);
+    String localIdentity=ChannelIdentityPolicy.localStationIdentity(name,tvgName,tvgId);
     String confirmed=ChannelIdentityPolicy.identity(v,tvgId,"",localIdentity);
     if(!confirmed.isEmpty())return confirmed;
     String base=v.toLowerCase(Locale.ROOT)+"|"+(group==null?"":group.trim().toLowerCase(Locale.ROOT));
