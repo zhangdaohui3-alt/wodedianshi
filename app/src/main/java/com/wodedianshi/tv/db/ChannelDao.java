@@ -266,8 +266,8 @@ public interface ChannelDao {
     @Query("SELECT * FROM catalogue_build_rows ORDER BY sortOrder, rowId")
     List<CatalogueBuildRowEntity> getCatalogueBuildRows();
 
-    @Query("SELECT * FROM catalogue_build_rows WHERE sortOrder > :afterSortOrder ORDER BY sortOrder, rowId LIMIT :limit")
-    List<CatalogueBuildRowEntity> getCatalogueBuildRowsAfterSortOrder(int afterSortOrder, int limit);
+    @Query("SELECT * FROM catalogue_build_rows WHERE sortOrder > :afterSortOrder OR (sortOrder = :afterSortOrder AND rowId > :afterRowId) ORDER BY sortOrder, rowId LIMIT :limit")
+    List<CatalogueBuildRowEntity> getCatalogueBuildRowsAfterPosition(int afterSortOrder, String afterRowId, int limit);
 
     @Query("SELECT * FROM catalogue_build_rows WHERE mergeIdentity IN (:identities) ORDER BY sortOrder,rowId")
     List<CatalogueBuildRowEntity> getCatalogueBuildRowsByIdentity(List<String> identities);
