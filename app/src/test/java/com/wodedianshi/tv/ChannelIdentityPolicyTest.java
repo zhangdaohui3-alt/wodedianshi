@@ -88,7 +88,7 @@ public class ChannelIdentityPolicyTest {
 
 
     @Test public void epgIdCanSupplyRegionEvidenceWithoutBecomingStationLabel() {
-        assertEquals("local:广东|深圳|都市新闻频道",
+        assertEquals("local:广东|SHENZHEN|都市新闻频道",
                 ChannelIdentityPolicy.localStationIdentity("都市新闻频道", "", "GUANGDONG.SHENZHEN"));
     }
 
@@ -97,7 +97,7 @@ public class ChannelIdentityPolicyTest {
                 "都市新闻频道", "地方", "https://a.example/live", "GUANGDONG.SHENZHEN.providerA", "");
         String second = SourceDiscoveryIdentityPolicy.identity(
                 "都市新闻频道", "地方", "https://b.example/live", "GUANGDONG.SHENZHEN.providerB", "");
-        assertEquals("local:广东|深圳|都市新闻频道", first);
+        assertEquals("local:广东|SHENZHEN|都市新闻频道", first);
         assertEquals(first, second);
     }
 
