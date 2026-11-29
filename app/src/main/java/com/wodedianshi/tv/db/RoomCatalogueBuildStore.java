@@ -237,8 +237,8 @@ public final class RoomCatalogueBuildStore {
         return ready[0];
     }
 
-    // The existing index is populated transactionally for every new/touched
-    // initial row. Legacy blank identities can be repaired in bounded batches.
+    // The identity-policy version gates indexed reads. A policy upgrade must
+    // rebuild all persisted keys before the sparse index can be used.
     public static boolean initialIndexReady(Context context,int count,String revision){
         AppDatabase db=RoomDatabaseProvider.get(context);
         return db.appStateDao().getValue(MANUAL_OWNER_KEY)==null
