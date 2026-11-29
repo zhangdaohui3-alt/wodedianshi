@@ -84,6 +84,23 @@ public class RegionCategoryPolicyTest {
             "County News","Local","","CountyNews.cn@HD"));
     }
 
+    @Test public void recognizesRegionalIdentityFromEpgMetadataAlone() {
+        assertTrue(RegionCategoryPolicy.isHongKongMacauTaiwan(
+                "Regional News", "News", "Taiwan Public Television", ""));
+        assertEquals("台湾", RegionCategoryPolicy.subcategory(
+                "Regional News", "News", "Taiwan Public Television", ""));
+        assertTrue(RegionCategoryPolicy.isHongKongMacauTaiwan(
+                "Regional News", "News", "", "rthk.hk"));
+        assertEquals("香港", RegionCategoryPolicy.subcategory(
+                "Regional News", "News", "", "rthk.hk"));
+        assertTrue(RegionCategoryPolicy.isHongKongMacauTaiwan(
+                "Regional News", "News", "", "tdm.mo"));
+        assertEquals("澳门", RegionCategoryPolicy.subcategory(
+                "Regional News", "News", "", "tdm.mo"));
+        assertFalse(RegionCategoryPolicy.isHongKongMacauTaiwan(
+                "Fuzhou TV", "Fujian Local", "", "fuzhou.cn"));
+    }
+
     @Test public void separatesHongKongMacauAndTaiwanSubcategories() {
         assertEquals("香港", RegionCategoryPolicy.subcategory("RTHK", "Hong Kong"));
         assertEquals("澳门", RegionCategoryPolicy.subcategory("TDM", "MO"));
