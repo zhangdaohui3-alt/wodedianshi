@@ -113,6 +113,17 @@ public class RegionCategoryPolicyTest {
                 "福州新闻综合", "福建地方", "", ""));
     }
 
+    @Test public void recognizesCtiChannelsFromNameOrEpgMetadata() {
+        assertEquals("台湾", RegionCategoryPolicy.subcategory("中天新闻", "News"));
+        assertEquals("台湾", RegionCategoryPolicy.subcategory(
+                "Regional News", "YouTube Platform", "中天新闻", ""));
+        assertEquals("台湾", RegionCategoryPolicy.subcategory("CTi News", "Entertainment"));
+        assertEquals("台湾", RegionCategoryPolicy.subcategory(
+                "CTi Variety", "Entertainment", "", "CTiVariety.tw@SD"));
+        assertEquals("china", RegionCategoryPolicy.catalogueScope(
+                "Regional News", "News", "中天新闻", "", "global"));
+    }
+
     @Test public void separatesHongKongMacauAndTaiwanSubcategories() {
         assertEquals("香港", RegionCategoryPolicy.subcategory("RTHK", "Hong Kong"));
         assertEquals("澳门", RegionCategoryPolicy.subcategory("TDM", "MO"));
