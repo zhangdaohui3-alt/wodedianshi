@@ -20,9 +20,7 @@ final class RegionCategoryPolicy {
     /** Keeps Chinese regional and national channels in China when found in global indexes. */
     static String catalogueScope(String name, String group, String tvgName,
                                  String tvgId, String requestedScope) {
-        String combinedName = (name == null ? "" : name) + " "
-                + (tvgName == null ? "" : tvgName) + " "
-                + (tvgId == null ? "" : tvgId);
+        String combinedName = metadataName(name, tvgName, tvgId);
         String scope=catalogueScope(combinedName, group, requestedScope);
         // Country-qualified EPG IDs are metadata, not playback URLs.
         if("global".equals(scope)&&tvgId!=null
@@ -53,6 +51,12 @@ final class RegionCategoryPolicy {
         return !subcategory(name, group).isEmpty();
     }
 
+    /** Region classification must use the same EPG identity fields as catalogue scope. */
+    static boolean isHongKongMacauTaiwan(String name, String group,
+            String tvgName, String tvgId) {
+        return isHongKongMacauTaiwan(metadataName(name, tvgName, tvgId), group);
+    }
+
     /** Returns a dedicated child category, or 港澳台 when metadata is only generic. */
     static String subcategory(String name, String group) {
         String n = normalize(name);
@@ -68,6 +72,12 @@ final class RegionCategoryPolicy {
         if (n.contains("港澳台") || g.contains("港澳台") || n.contains("港澳") || g.contains("港澳")
                 || n.contains("港台") || g.contains("港台")) return "港澳台";
         return "";
+    }
+
+    private static String metadataName(String name, String tvgName, String tvgId) {
+        return (name == null ? "" : name) + " "
+                + (tvgName == null ? "" : tvgName) + " "
+                + (tvgId == null ? "" : tvgId);
     }
 
     private static String normalize(String value) {
