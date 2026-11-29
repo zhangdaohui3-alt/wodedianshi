@@ -17,12 +17,17 @@ import java.util.List;
 public final class RoomCatalogueBuildStore {
     private RoomCatalogueBuildStore() {}
     public static final String STAGING_REVISION_KEY="source_initial_staging_revision";
+    private static final String INITIAL_IDENTITY_VERSION_KEY="source_initial_identity_index_version";
+    private static final String INITIAL_IDENTITY_CURSOR_KEY="source_initial_identity_index_cursor";
+    private static final String MANUAL_IDENTITY_CURSOR_KEY="source_manual_identity_index_cursor";
+    private static final String IDENTITY_POLICY_VERSION="2";
     public static final String MANUAL_OWNER_KEY="source_manual_staging_owner";
     public static final String MANUAL_BASE_VERSION_KEY="source_manual_staging_base_version";
     public static final String MANUAL_BASE_STRUCTURE_KEY="source_manual_staging_base_structure";
     public static final String MANUAL_READY_KEY="source_manual_staging_ready";
     private static final String MANUAL_QUEUE_KEY="source_manual_queue_owner_v1";
-    private static final String MANUAL_IDENTITY_KEY="source_manual_identity_index_owner_v1";
+    private static final String MANUAL_IDENTITY_KEY="source_manual_identity_index_owner_v2";
+    private static final String LEGACY_MANUAL_IDENTITY_KEY="source_manual_identity_index_owner_v1";
     public static final String MANUAL_BASE_COUNT_KEY="source_manual_staging_base_count";
 
     public static String currentStructureVersion(Context context){
@@ -81,6 +86,8 @@ public final class RoomCatalogueBuildStore {
         db.appStateDao().remove(MANUAL_READY_KEY);
         db.appStateDao().remove(MANUAL_QUEUE_KEY);
         db.appStateDao().remove(MANUAL_IDENTITY_KEY);
+        db.appStateDao().remove(LEGACY_MANUAL_IDENTITY_KEY);
+        db.appStateDao().remove(MANUAL_IDENTITY_CURSOR_KEY);
         db.appStateDao().remove(MANUAL_BASE_COUNT_KEY);
         db.appStateDao().remove(MANUAL_SCORES_KEY);
         db.appStateDao().remove(MANUAL_STREAKS_KEY);
@@ -137,27 +144,99 @@ public final class RoomCatalogueBuildStore {
     public static void ensureManualIdentityIndex(Context context,String owner,BooleanSupplier paused)throws JSONException{
         AppDatabase db=RoomDatabaseProvider.get(context);
         requireMatchingOwner(owner,db.appStateDao().getValue(MANUAL_OWNER_KEY));
-        if(owner.equals(db.appStateDao().getValue(MANUAL_IDENTITY_KEY)))return;
-        // Prepare outside the write transaction, retaining only row ID and identity.
-        java.util.LinkedHashMap<String,String> keys=new java.util.LinkedHashMap<>();
-        for(CatalogueBuildRowEntity row:db.channelDao().getCatalogueBuildRows()){
-            checkPause(paused);
-            keys.put(row.rowId,mergeIdentity(new JSONObject(row.recordJson)));
-        }
-        db.runInTransaction(()->{
-            checkPause(paused);
-            requireManualOwner(db,owner);
-            if(owner.equals(db.appStateDao().getValue(MANUAL_IDENTITY_KEY)))return;
-            if(db.channelDao().countCatalogueBuildRows()!=keys.size())
-                throw new IllegalStateException("Staging identity backfill count changed");
-            for(java.util.Map.Entry<String,String> key:keys.entrySet()){
+        rebuildIdentityIndex(db,db.channelDao().countCatalogueBuildRows(),owner,null,
+                MANUAL_IDENTITY_KEY,owner,MANUAL_IDENTITY_CURSOR_KEY,paused);
+    }
+
+    /**
+     * Rebuild persisted identities in bounded, resumable pages. A policy-version
+     * marker is written only after every row is recomputed; an interrupted worker
+     * resumes from its last committed composite sort cursor.
+     */
+    private static void rebuildIdentityIndex(AppDatabase db,int count,String manualOwner,
+            String revision,String markerKey,String markerValue,String cursorKey,
+            BooleanSupplier paused)throws JSONException{
+        AppStateDao state=db.appStateDao();
+        if(markerValue.equals(state.getValue(markerKey)))return;
+        String guard=manualOwner==null?revision:manualOwner;
+        String prefix=guard+"|"+count+"|";
+        String cursor=state.getValue(cursorKey);
+        if(cursor==null||!cursor.startsWith(prefix)){
+            cursor=prefix+"-1||0";
+            final String initialCursor=cursor;
+            db.runInTransaction(()->{
                 checkPause(paused);
-                if(db.channelDao().setCatalogueBuildIdentity(key.getKey(),key.getValue())!=1)
-                    throw new IllegalStateException("Staging identity backfill row missing");
-            }
-            db.appStateDao().put(new AppStateEntity(MANUAL_IDENTITY_KEY,owner,System.currentTimeMillis()));
+                requireIdentityRebuildGuard(db,count,manualOwner,revision);
+                db.appStateDao().put(new AppStateEntity(cursorKey,initialCursor,System.currentTimeMillis()));
+            });
+        }
+        while(true){
             checkPause(paused);
-        });
+            String[] parts=cursor.split("\\|",-1);
+            if(parts.length!=5)throw new IllegalStateException("Invalid identity rebuild cursor");
+            int afterSort=Integer.parseInt(parts[2]);
+            String afterRow=parts[3];
+            int processed=Integer.parseInt(parts[4]);
+            List<CatalogueBuildRowEntity> page=db.channelDao()
+                    .getCatalogueBuildRowsAfterPosition(afterSort,afterRow,256);
+            if(page.isEmpty()){
+                if(processed!=count)throw new IllegalStateException("Identity rebuild ended before all staging rows");
+                final String completedCursor=cursor;
+                db.runInTransaction(()->{
+                    checkPause(paused);
+                    requireIdentityRebuildGuard(db,count,manualOwner,revision);
+                    if(!java.util.Objects.equals(completedCursor,db.appStateDao().getValue(cursorKey)))
+                        throw new IllegalStateException("Identity rebuild cursor changed");
+                    db.appStateDao().put(new AppStateEntity(markerKey,markerValue,System.currentTimeMillis()));
+                    db.appStateDao().remove(cursorKey);
+                    if(manualOwner!=null)db.appStateDao().remove(LEGACY_MANUAL_IDENTITY_KEY);
+                    checkPause(paused);
+                });
+                return;
+            }
+            if(processed+page.size()>count)throw new IllegalStateException("Identity rebuild exceeded staging count");
+            java.util.LinkedHashMap<String,String> keys=new java.util.LinkedHashMap<>();
+            for(CatalogueBuildRowEntity row:page){
+                checkPause(paused);
+                keys.put(row.rowId,mergeIdentity(new JSONObject(row.recordJson)));
+            }
+            CatalogueBuildRowEntity last=page.get(page.size()-1);
+            int nextProcessed=processed+page.size();
+            String nextCursor=prefix+last.sortOrder+"|"+last.rowId+"|"+nextProcessed;
+            final String expectedCursor=cursor;
+            final String committedCursor=nextCursor;
+            db.runInTransaction(()->{
+                checkPause(paused);
+                requireIdentityRebuildGuard(db,count,manualOwner,revision);
+                if(!java.util.Objects.equals(expectedCursor,db.appStateDao().getValue(cursorKey)))
+                    throw new IllegalStateException("Identity rebuild cursor changed");
+                for(java.util.Map.Entry<String,String> key:keys.entrySet()){
+                    checkPause(paused);
+                    if(db.channelDao().setCatalogueBuildIdentity(key.getKey(),key.getValue())!=1)
+                        throw new IllegalStateException("Identity rebuild row missing");
+                }
+                if(nextProcessed==count){
+                    db.appStateDao().put(new AppStateEntity(markerKey,markerValue,System.currentTimeMillis()));
+                    db.appStateDao().remove(cursorKey);
+                    if(manualOwner!=null)db.appStateDao().remove(LEGACY_MANUAL_IDENTITY_KEY);
+                }else{
+                    db.appStateDao().put(new AppStateEntity(cursorKey,committedCursor,System.currentTimeMillis()));
+                }
+                checkPause(paused);
+            });
+            if(nextProcessed==count)return;
+            cursor=nextCursor;
+        }
+    }
+
+    private static void requireIdentityRebuildGuard(AppDatabase db,int count,String manualOwner,
+            String revision){
+        if(manualOwner!=null)requireManualOwner(db,manualOwner);
+        else if(db.appStateDao().getValue(MANUAL_OWNER_KEY)!=null
+                ||!java.util.Objects.equals(revision,db.appStateDao().getValue(STAGING_REVISION_KEY)))
+            throw new IllegalStateException("Initial staging changed during identity rebuild");
+        if(db.channelDao().countCatalogueBuildRows()!=count)
+            throw new IllegalStateException("Staging identity rebuild count changed");
     }
 
     public static boolean canRunManualIndexed(Context context,String owner){
@@ -235,12 +314,13 @@ public final class RoomCatalogueBuildStore {
         return ready[0];
     }
 
-    // The existing index is populated transactionally for every new/touched
-    // initial row. Legacy blank identities can be repaired in bounded batches.
+    // The identity-policy version gates indexed reads. A policy upgrade must
+    // rebuild all persisted keys before the sparse index can be used.
     public static boolean initialIndexReady(Context context,int count,String revision){
         AppDatabase db=RoomDatabaseProvider.get(context);
         return db.appStateDao().getValue(MANUAL_OWNER_KEY)==null
             &&java.util.Objects.equals(revision,db.appStateDao().getValue(STAGING_REVISION_KEY))
+            &&IDENTITY_POLICY_VERSION.equals(db.appStateDao().getValue(INITIAL_IDENTITY_VERSION_KEY))
             &&db.channelDao().countCatalogueBuildRows()==count
             &&db.channelDao().countUnindexedCatalogueBuildRows()==0;
     }
@@ -248,25 +328,8 @@ public final class RoomCatalogueBuildStore {
     public static void backfillInitialIndex(Context context,int count,String revision,
             BooleanSupplier paused)throws JSONException{
         AppDatabase db=RoomDatabaseProvider.get(context);
-        java.util.LinkedHashMap<String,String> keys=new java.util.LinkedHashMap<>();
-        for(CatalogueBuildRowEntity row:db.channelDao().getUnindexedCatalogueBuildRows(256)){
-            checkPause(paused);
-            keys.put(row.rowId,mergeIdentity(new JSONObject(row.recordJson)));
-        }
-        if(keys.isEmpty())return;
-        db.runInTransaction(()->{
-            checkPause(paused);
-            if(db.appStateDao().getValue(MANUAL_OWNER_KEY)!=null
-                    ||!java.util.Objects.equals(revision,db.appStateDao().getValue(STAGING_REVISION_KEY))
-                    ||db.channelDao().countCatalogueBuildRows()!=count)
-                throw new IllegalStateException("Initial staging changed during identity backfill");
-            for(java.util.Map.Entry<String,String> key:keys.entrySet()){
-                checkPause(paused);
-                if(db.channelDao().setCatalogueBuildIdentity(key.getKey(),key.getValue())!=1)
-                    throw new IllegalStateException("Missing staging identity row");
-            }
-            checkPause(paused);
-        });
+        rebuildIdentityIndex(db,count,null,revision,INITIAL_IDENTITY_VERSION_KEY,
+                IDENTITY_POLICY_VERSION,INITIAL_IDENTITY_CURSOR_KEY,paused);
     }
 
     public static List<CatalogueBuildRowEntity> readInitialByIdentity(Context context,int count,
@@ -470,6 +533,7 @@ public final class RoomCatalogueBuildStore {
                 db.appStateDao().put(new AppStateEntity(MANUAL_BASE_STRUCTURE_KEY,Long.toString(structure),now));
                 seedQueueInTransaction(db,manualOwner,snapshot,paused);
                 db.appStateDao().put(new AppStateEntity(MANUAL_IDENTITY_KEY,manualOwner,now));
+                db.appStateDao().remove(LEGACY_MANUAL_IDENTITY_KEY);
             }
             checkPause(paused);
         });
@@ -659,6 +723,8 @@ public final class RoomCatalogueBuildStore {
             ManualProbeQualityStore.clearInitialInTransaction(db);
             if(progress!=null)progress.applyInTransaction(db);
             db.appStateDao().remove(STAGING_REVISION_KEY);
+            db.appStateDao().remove(INITIAL_IDENTITY_VERSION_KEY);
+            db.appStateDao().remove(INITIAL_IDENTITY_CURSOR_KEY);
             checkPause(paused);
         });
     }

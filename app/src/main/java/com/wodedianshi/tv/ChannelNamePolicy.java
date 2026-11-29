@@ -383,9 +383,9 @@ final class ChannelNamePolicy {
         return englishMatches.size() == 1 ? englishMatches.iterator().next() : "";
     }
 
-    /** Strict refresh evidence only. Do not change persisted catalogue identity keys.
+    /** Strict, canonical city evidence shared by refresh and versioned identity policies.
      * Null means conflicting cities; empty means no specific city. Explicitly paired
-     * English aliases are normalized to their Chinese city for comparison. */
+     * English aliases are normalized to their Chinese city for stable cross-feed keys. */
     static String localCityEvidence(String metadata, String province) {
         if (province == null || province.isEmpty()) return "";
         String normalized = normalize(metadata);

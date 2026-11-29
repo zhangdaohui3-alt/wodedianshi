@@ -85,4 +85,31 @@ public class ChannelIdentityPolicyTest {
         assertEquals("", ChannelIdentityPolicy.normalizeTvgId("123"));
         assertEquals("", ChannelIdentityPolicy.normalizeTvgId("abc"));
     }
+
+
+    @Test public void epgIdCanSupplyRegionEvidenceWithoutBecomingStationLabel() {
+        assertEquals("local:广东|深圳|都市新闻频道",
+                ChannelIdentityPolicy.localStationIdentity("都市新闻频道", "", "GUANGDONG.SHENZHEN"));
+    }
+
+    @Test public void epgRegionEvidenceMergesProviderSpecificIdsForSameCityStation() {
+        String first = SourceDiscoveryIdentityPolicy.identity(
+                "都市新闻频道", "地方", "https://a.example/live", "GUANGDONG.SHENZHEN.providerA", "");
+        String second = SourceDiscoveryIdentityPolicy.identity(
+                "都市新闻频道", "地方", "https://b.example/live", "GUANGDONG.SHENZHEN.providerB", "");
+        assertEquals("local:广东|深圳|都市新闻频道", first);
+        assertEquals(first, second);
+    }
+
+    @Test public void conflictingNameAndEpgRegionDoesNotCreateLocalIdentity() {
+        assertEquals("", ChannelIdentityPolicy.localStationIdentity(
+                "深圳都市频道", "", "ZHEJIANG.HANGZHOU"));
+    }
+
+    @Test public void genericLabelAndAmbiguousCityIdCannotCreateLocalIdentity() {
+        assertEquals("", ChannelIdentityPolicy.localStationIdentity(
+                "新闻综合", "", "GUANGDONG.SHENZHEN"));
+        assertEquals("", ChannelIdentityPolicy.localStationIdentity(
+                "苏州新闻频道", "", "SUZHOU"));
+    }
 }
