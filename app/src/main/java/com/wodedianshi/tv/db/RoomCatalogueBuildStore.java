@@ -17,12 +17,14 @@ import java.util.List;
 public final class RoomCatalogueBuildStore {
     private RoomCatalogueBuildStore() {}
     public static final String STAGING_REVISION_KEY="source_initial_staging_revision";
+    private static final String INITIAL_IDENTITY_VERSION_KEY="source_initial_identity_index_version";
+    private static final String IDENTITY_POLICY_VERSION="2";
     public static final String MANUAL_OWNER_KEY="source_manual_staging_owner";
     public static final String MANUAL_BASE_VERSION_KEY="source_manual_staging_base_version";
     public static final String MANUAL_BASE_STRUCTURE_KEY="source_manual_staging_base_structure";
     public static final String MANUAL_READY_KEY="source_manual_staging_ready";
     private static final String MANUAL_QUEUE_KEY="source_manual_queue_owner_v1";
-    private static final String MANUAL_IDENTITY_KEY="source_manual_identity_index_owner_v1";
+    private static final String MANUAL_IDENTITY_KEY="source_manual_identity_index_owner_v2";
     public static final String MANUAL_BASE_COUNT_KEY="source_manual_staging_base_count";
 
     public static String currentStructureVersion(Context context){
@@ -241,6 +243,7 @@ public final class RoomCatalogueBuildStore {
         AppDatabase db=RoomDatabaseProvider.get(context);
         return db.appStateDao().getValue(MANUAL_OWNER_KEY)==null
             &&java.util.Objects.equals(revision,db.appStateDao().getValue(STAGING_REVISION_KEY))
+            &&IDENTITY_POLICY_VERSION.equals(db.appStateDao().getValue(INITIAL_IDENTITY_VERSION_KEY))
             &&db.channelDao().countCatalogueBuildRows()==count
             &&db.channelDao().countUnindexedCatalogueBuildRows()==0;
     }
@@ -248,23 +251,26 @@ public final class RoomCatalogueBuildStore {
     public static void backfillInitialIndex(Context context,int count,String revision,
             BooleanSupplier paused)throws JSONException{
         AppDatabase db=RoomDatabaseProvider.get(context);
+        // Rebuild every key, including non-empty legacy keys from the old policy.
         java.util.LinkedHashMap<String,String> keys=new java.util.LinkedHashMap<>();
-        for(CatalogueBuildRowEntity row:db.channelDao().getUnindexedCatalogueBuildRows(256)){
+        for(CatalogueBuildRowEntity row:db.channelDao().getCatalogueBuildRows()){
             checkPause(paused);
             keys.put(row.rowId,mergeIdentity(new JSONObject(row.recordJson)));
         }
-        if(keys.isEmpty())return;
+        if(keys.size()!=count)throw new IllegalStateException("Initial staging count changed before identity rebuild");
         db.runInTransaction(()->{
             checkPause(paused);
             if(db.appStateDao().getValue(MANUAL_OWNER_KEY)!=null
                     ||!java.util.Objects.equals(revision,db.appStateDao().getValue(STAGING_REVISION_KEY))
                     ||db.channelDao().countCatalogueBuildRows()!=count)
-                throw new IllegalStateException("Initial staging changed during identity backfill");
+                throw new IllegalStateException("Initial staging changed during identity rebuild");
             for(java.util.Map.Entry<String,String> key:keys.entrySet()){
                 checkPause(paused);
                 if(db.channelDao().setCatalogueBuildIdentity(key.getKey(),key.getValue())!=1)
                     throw new IllegalStateException("Missing staging identity row");
             }
+            db.appStateDao().put(new AppStateEntity(INITIAL_IDENTITY_VERSION_KEY,
+                    IDENTITY_POLICY_VERSION,System.currentTimeMillis()));
             checkPause(paused);
         });
     }
@@ -659,6 +665,7 @@ public final class RoomCatalogueBuildStore {
             ManualProbeQualityStore.clearInitialInTransaction(db);
             if(progress!=null)progress.applyInTransaction(db);
             db.appStateDao().remove(STAGING_REVISION_KEY);
+            db.appStateDao().remove(INITIAL_IDENTITY_VERSION_KEY);
             checkPause(paused);
         });
     }
