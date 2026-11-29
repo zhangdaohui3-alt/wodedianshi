@@ -120,6 +120,14 @@ public class RegionCategoryPolicyTest {
         assertEquals("台湾", RegionCategoryPolicy.subcategory("CTi News", "Entertainment"));
         assertEquals("台湾", RegionCategoryPolicy.subcategory(
                 "CTi Variety", "Entertainment", "", "CTiVariety.tw@SD"));
+        // Exercise the EPG ID as the sole Taiwan-broadcaster evidence. The
+        // display name and group are deliberately generic.
+        assertEquals("台湾", RegionCategoryPolicy.subcategory(
+                "Regional News", "News", "", "cti.news.tw@HD"));
+        assertEquals("台湾", RegionCategoryPolicy.subcategory(
+                "Regional News", "News", "CTi News", ""));
+        assertEquals("", RegionCategoryPolicy.subcategory(
+                "Action News", "Entertainment", "", ""));
         assertEquals("china", RegionCategoryPolicy.catalogueScope(
                 "Regional News", "News", "中天新闻", "", "global"));
     }
