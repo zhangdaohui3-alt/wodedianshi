@@ -43,9 +43,19 @@ public final class ChannelIdentityPolicy {
     }
 
     public static String localStationIdentity(String name, String tvgName) {
+        return localStationIdentity(name, tvgName, "");
+    }
+
+    /**
+     * EPG ID is geographic evidence only. It must never become the visible
+     * station label: provider IDs are often opaque and may be reused.
+     * Combining all evidence also preserves fail-closed handling of conflicts.
+     */
+    public static String localStationIdentity(String name, String tvgName, String tvgId) {
         String displayName = name == null ? "" : name.trim();
         String guideName = tvgName == null ? "" : tvgName.trim();
-        String metadata = (displayName + " " + guideName).trim();
+        String idMetadata = tvgId == null ? "" : tvgId.trim();
+        String metadata = (displayName + " " + guideName + " " + idMetadata).trim();
         String province = ChannelNamePolicy.provinceForLocalChannel(metadata);
         String city = ChannelNamePolicy.localCityForChannel(metadata);
         if (province.isEmpty() || city.isEmpty()) return "";
