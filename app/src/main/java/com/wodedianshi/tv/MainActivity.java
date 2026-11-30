@@ -3935,7 +3935,9 @@ public class MainActivity extends Activity {
       });
       player.addListener(new Player.Listener(){
         public void onTracksChanged(Tracks tracks){
-          if(listenerOwner!=MainActivity.this.player)return;
+          // The same ExoPlayer instance is reused across live source switches.
+          // Ignore delayed track callbacks from the previous MediaItem generation.
+          if(!isCurrent())return;
           boolean audioPresent=false,audioSupported=false,audioSelected=false,videoPresent=false,videoSupported=false,videoSelected=false;
           for(Tracks.Group group:tracks.getGroups()){
             if(group.getType()==C.TRACK_TYPE_AUDIO){
