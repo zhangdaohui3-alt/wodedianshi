@@ -120,7 +120,7 @@ public final class SourceMemoryStore {
                     String key = it.next();
                     if (cooldowns.optLong(key, 0L) <= now) it.remove();
                 }
-                cooldowns.put(StableKey.url(SourceSelectionPolicy.endpointKey(url)), now + durationMs);
+                cooldowns.put(StableKey.url(SourceSelectionPolicy.endpointKey(url)), SourceCooldownPolicy.expirationTime(now, durationMs));
                 trimOldest(cooldowns);
                 scheduleMemoryFlush(context, COOLDOWNS);
             } catch (Exception ignored) { return; }
@@ -172,22 +172,22 @@ public final class SourceMemoryStore {
                     JSONObject old = qoe.get(key);
                     // Only copy one endpoint, never the entire history on a tune.
                     JSONObject m = old == null ? new JSONObject() : new JSONObject(old.toString());
-                    if ("attempt".equals(event)) m.put("attempts", m.optInt("attempts",0)+1);
-                    else if ("failure".equals(event)) m.put("failures",m.optInt("failures",0)+1);
-                    else if ("buffer".equals(event)) m.put("buffers",m.optInt("buffers",0)+1);
-                    else if ("audioCodecError".equals(event)) m.put("audioCodecErrors",m.optInt("audioCodecErrors",0)+1);
-                    else if ("audioSinkError".equals(event)) m.put("audioSinkErrors",m.optInt("audioSinkErrors",0)+1);
-                    else if ("videoCodecError".equals(event)) m.put("videoCodecErrors",m.optInt("videoCodecErrors",0)+1);
+                    if ("attempt".equals(event)) m.put("attempts", SourceQoeMetricPolicy.increment(m.optInt("attempts",0)));
+                    else if ("failure".equals(event)) m.put("failures",SourceQoeMetricPolicy.increment(m.optInt("failures",0)));
+                    else if ("buffer".equals(event)) m.put("buffers",SourceQoeMetricPolicy.increment(m.optInt("buffers",0)));
+                    else if ("audioCodecError".equals(event)) m.put("audioCodecErrors",SourceQoeMetricPolicy.increment(m.optInt("audioCodecErrors",0)));
+                    else if ("audioSinkError".equals(event)) m.put("audioSinkErrors",SourceQoeMetricPolicy.increment(m.optInt("audioSinkErrors",0)));
+                    else if ("videoCodecError".equals(event)) m.put("videoCodecErrors",SourceQoeMetricPolicy.increment(m.optInt("videoCodecErrors",0)));
                     else if ("ready".equals(event)) {
                         int count=m.optInt("ready",0); long avg=m.optLong("avgReadyMs",0L);
-                        m.put("ready",count+1); m.put("avgReadyMs",count==0?readyMs:((avg*count)+readyMs)/(count+1));
+                        m.put("ready",SourceQoeMetricPolicy.increment(count)); m.put("avgReadyMs",SourceQoeMetricPolicy.updatedAverage(avg,count,readyMs));
                         m.put("lastReady",at);
                     } else if ("firstFrame".equals(event)) {
                         int count=m.optInt("firstFrames",0); long avg=m.optLong("avgFirstFrameMs",0L);
-                        m.put("firstFrames",count+1); m.put("avgFirstFrameMs",count==0?readyMs:((avg*count)+readyMs)/(count+1));
+                        m.put("firstFrames",SourceQoeMetricPolicy.increment(count)); m.put("avgFirstFrameMs",SourceQoeMetricPolicy.updatedAverage(avg,count,readyMs));
                         m.put("lastFirstFrame",at);
                     } else if ("stable".equals(event)) {
-                        m.put("stablePlays",m.optInt("stablePlays",0)+1); m.put("lastStable",at);
+                        m.put("stablePlays",SourceQoeMetricPolicy.increment(m.optInt("stablePlays",0))); m.put("lastStable",at);
                     } else return;
                     m.put("updated",at);
                     // Explicitly record the last event; timestamp equality alone
