@@ -87,6 +87,8 @@ jobs:
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -x "$AAPT"
           VERSION="$("$AAPT" dump badging "$APK" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n 1)"
           test -n "$VERSION"
           mkdir -p deliverable
