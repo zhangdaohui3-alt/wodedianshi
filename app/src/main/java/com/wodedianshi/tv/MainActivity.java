@@ -3209,18 +3209,49 @@ public class MainActivity extends Activity {
       if(fullScreenPlayback&&isTouchDevice())showFullscreenControls();
     });
   }
+  private void startCurrentChannelSourceRefresh(){
+    if(selected<0||selected>=channels.size()){toast("请先选择频道");return;}
+    Channel channel=channels.get(selected);
+    String channelName=channel.name,channelGroup=channel.group,channelUrl=channel.url;
+    String uniqueName="mytv_current_channel_refresh_"+Integer.toHexString((channelName+"|"+channelGroup).hashCode());
+    Constraints constraints=new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
+    OneTimeWorkRequest request=new OneTimeWorkRequest.Builder(CurrentChannelSourceRefreshWorker.class)
+      .setConstraints(constraints)
+      .setInputData(new Data.Builder().putString("channel_name",channelName)
+        .putString("channel_group",channelGroup).putString("channel_url",channelUrl).build())
+      .build();
+    WorkManager manager=WorkManager.getInstance(this);
+    manager.enqueueUniqueWork(uniqueName,ExistingWorkPolicy.KEEP,request);
+    toast("已立即开始刷新「"+channelName+"」的备用线路；不会等待退出全屏");
+    manager.getWorkInfoById(request.getId()).addListener(()->{
+      try{
+        WorkInfo result=manager.getWorkInfoById(request.getId()).get();
+        if(result!=null&&(result.getState()==WorkInfo.State.SUCCEEDED||result.getState()==WorkInfo.State.FAILED)){
+          runOnUiThread(()->{
+            if(isFinishing())return;
+            String status=getSharedPreferences("mytv",0).getString("current_channel_refresh_result","本频道刷新已结束");
+            if(selected>=0&&selected<channels.size()&&channelName.equals(channels.get(selected).name)){
+              reloadChannelsAfterSourceUpdate();
+              toast(status);
+            }
+          });
+        }
+      }catch(Exception ignored){}
+    },worker);
+  }
   private void showLivePlaybackActions(){
     if(selected<0||selected>=channels.size()){toast("请先选择频道");return;}
     Channel c=channels.get(selected);
     boolean saved=favorites.contains(c.key());
-    String[] actions={saved?"取消收藏当前频道":"收藏当前频道","选择播放源","打开频道列表"};
+    String[] actions={saved?"取消收藏当前频道":"收藏当前频道","选择播放源","立即刷新本频道源","打开频道列表"};
     AlertDialog dialog=new AlertDialog.Builder(this).setTitle(c.name+" · 播放操作")
       .setItems(actions,(d,which)->{
         d.dismiss();
         uiHandler.post(()->{
           if(which==0)toggleCurrentLiveFavorite();
           else if(which==1)showSourcePicker();
-          else if(which==2)showFullscreenChannelMenu();
+          else if(which==2)startCurrentChannelSourceRefresh();
+          else if(which==3)showFullscreenChannelMenu();
         });
       }).setNegativeButton("关闭",null).create();
     fullscreenRemoteDialogOpen=true;
