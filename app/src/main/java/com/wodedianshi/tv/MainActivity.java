@@ -7695,8 +7695,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
   private boolean tryStartLibVlcFallback(String reason){
-    if(isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return false;
-    if(libVlcAttemptedForSource||selected<0||selected>=channels.size()||currentSourceUrl().isEmpty())return false;
+    if(!PlaybackFallbackAdmissionPolicy.canBegin(
+        isAnyPlaybackLockActive(),currentVodPanel!=null,activityStarted,
+        libVlcAttemptedForSource,selected>=0&&selected<channels.size(),
+        !currentSourceUrl().isEmpty()))return false;
     coverLivePicture();
     libVlcAttemptedForSource=true;
     libVlcVideoOutputReady=false;
@@ -7707,7 +7709,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final String url=currentSourceUrl();
     cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();
     releaseLivePlayerSafely();
-    if(decoderReleaseUnconfirmed||libVlcReleaseInProgress||PROCESS_VLC_TEARDOWNS.get()>0){
+    if(!PlaybackFallbackAdmissionPolicy.canAcquireAfterRelease(
+        decoderReleaseUnconfirmed,libVlcReleaseInProgress,PROCESS_VLC_TEARDOWNS.get())){
       if(info!=null)info.setText("旧播放器资源未确认释放，已停止自动回退");
       return true;
     }
