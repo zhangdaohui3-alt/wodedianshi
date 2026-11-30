@@ -3868,8 +3868,14 @@ public class MainActivity extends Activity {
       // watchdog below monitors the player timeline without touching codec callbacks.
       final ExoPlayer listenerOwner=player;
       player.addAnalyticsListener(new AnalyticsListener(){
+        // The player object is reused between MediaItems. Listener ownership alone
+        // cannot identify delayed analytics events from the previous source.
+        private boolean isCurrentEvent(AnalyticsListener.EventTime eventTime){
+          return listenerOwner==MainActivity.this.player&&eventTime!=null&&eventTime.mediaItem!=null
+              &&currentMediaId.equals(eventTime.mediaItem.mediaId);
+        }
         @Override public void onLoadError(AnalyticsListener.EventTime eventTime,LoadEventInfo loadEventInfo,MediaLoadData mediaLoadData,IOException error,boolean wasCanceled){
-          if(listenerOwner!=MainActivity.this.player)return;
+          if(!isCurrentEvent(eventTime))return;
           String detail="uriHost="+(loadEventInfo==null||loadEventInfo.uri==null?"?":String.valueOf(loadEventInfo.uri.getHost()))
               +" bytes="+(loadEventInfo==null?0:loadEventInfo.bytesLoaded)
               +" canceled="+wasCanceled+" exception="+error.getClass().getSimpleName()+": "+error.getMessage();
@@ -3880,16 +3886,16 @@ public class MainActivity extends Activity {
           saveLiveDiagnostic("LOAD_ERROR",detail);
         }
         @Override public void onLoadCompleted(AnalyticsListener.EventTime eventTime,LoadEventInfo loadEventInfo,MediaLoadData mediaLoadData){
-          if(listenerOwner==MainActivity.this.player&&loadEventInfo!=null&&!sourceFirstLoadCompleted){
+          if(isCurrentEvent(eventTime)&&loadEventInfo!=null&&!sourceFirstLoadCompleted){
             sourceFirstLoadCompleted=true;
             saveLiveDiagnostic("LOAD_FIRST_OK","uriHost="+(loadEventInfo.uri==null?"?":String.valueOf(loadEventInfo.uri.getHost()))+" bytes="+loadEventInfo.bytesLoaded);
           }
         }
         @Override public void onAudioPositionAdvancing(AnalyticsListener.EventTime eventTime,long playoutStartSystemTimeMs){
-          if(listenerOwner==MainActivity.this.player)audioPositionAdvancing=true;
+          if(isCurrentEvent(eventTime))audioPositionAdvancing=true;
         }
         @Override public void onRenderedFirstFrame(AnalyticsListener.EventTime eventTime,Object output,long renderTimeMs){
-          if(listenerOwner!=MainActivity.this.player||sourceFirstFrameRecorded)return;
+          if(!isCurrentEvent(eventTime)||sourceFirstFrameRecorded)return;
           MediaItem renderedItem=listenerOwner.getCurrentMediaItem();
           if(renderedItem==null||!currentMediaId.equals(renderedItem.mediaId))return;
           // Only count a frame after Media3 confirms it was rendered to the output.
@@ -3908,17 +3914,17 @@ public class MainActivity extends Activity {
         @Override public void onAudioCodecError(AnalyticsListener.EventTime eventTime,Exception error){
           // Codec callbacks can be recoverable. Record diagnostics, but let Player.Listener
           // and the sustained-output watchdog decide whether the source actually failed.
-          if(listenerOwner==MainActivity.this.player)
+          if(isCurrentEvent(eventTime))
             recordSourceMetric(currentSourceUrl(),"audioCodecError",0L);
         }
         @Override public void onAudioSinkError(AnalyticsListener.EventTime eventTime,Exception error){
           // A single sink warning is not proof of a dead stream; avoid premature failover.
-          if(listenerOwner==MainActivity.this.player)
+          if(isCurrentEvent(eventTime))
             recordSourceMetric(currentSourceUrl(),"audioSinkError",0L);
         }
         @Override public void onVideoCodecError(AnalyticsListener.EventTime eventTime,Exception error){
           // Keep video decoder diagnostics separate from confirmed source failures.
-          if(listenerOwner==MainActivity.this.player)
+          if(isCurrentEvent(eventTime))
             recordSourceMetric(currentSourceUrl(),"videoCodecError",0L);
         }
       });
