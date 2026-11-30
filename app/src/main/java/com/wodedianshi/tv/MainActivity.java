@@ -3223,10 +3223,10 @@ public class MainActivity extends Activity {
     WorkManager manager=WorkManager.getInstance(this);
     manager.enqueueUniqueWork(uniqueName,ExistingWorkPolicy.KEEP,request);
     toast("已立即开始刷新「"+channelName+"」的备用线路；不会等待退出全屏");
-    watchCurrentChannelSourceRefresh(uniqueName,channelName,channelUrl,0);
+    watchCurrentChannelSourceRefresh(uniqueName,channelName,channelGroup,channelUrl,0);
 
   }
-  private void watchCurrentChannelSourceRefresh(String uniqueName,String channelName,String channelUrl,int attempt){
+  private void watchCurrentChannelSourceRefresh(String uniqueName,String channelName,String channelGroup,String channelUrl,int attempt){
     if(isFinishing()||attempt>=180)return;
     worker.execute(()->{
       java.util.List<WorkInfo> observed=null;
@@ -3245,33 +3245,33 @@ public class MainActivity extends Activity {
       runOnUiThread(()->{
         if(isFinishing())return;
         if(finalResult==null){
-          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,channelName,channelUrl,attempt+1),1000L);
+          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,channelName,channelGroup,channelUrl,attempt+1),1000L);
           return;
         }
         WorkInfo.State state=finalResult.getState();
         if(state==WorkInfo.State.SUCCEEDED||state==WorkInfo.State.FAILED||state==WorkInfo.State.CANCELLED){
           if(state!=WorkInfo.State.CANCELLED&&selected>=0&&selected<channels.size()
-              &&channelName.equals(channels.get(selected).name)&&channelUrl.equals(channels.get(selected).url)){
-            reloadCurrentChannelBackups(channelName,channelUrl);
+              &&channelName.equals(channels.get(selected).name)&&channelGroup.equals(channels.get(selected).group)&&channelUrl.equals(channels.get(selected).url)){
+            reloadCurrentChannelBackups(channelName,channelGroup,channelUrl);
             String status=getSharedPreferences("mytv",0).getString("current_channel_refresh_result","本频道刷新已结束");
             toast(status);
           }
         }else{
-          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,channelName,channelUrl,attempt+1),1000L);
+          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,channelName,channelGroup,channelUrl,attempt+1),1000L);
         }
       });
     });
   }
-  private void reloadCurrentChannelBackups(String channelName,String channelUrl){
+  private void reloadCurrentChannelBackups(String channelName,String channelGroup,String channelUrl){
     if(selected<0||selected>=channels.size())return;
     Channel current=channels.get(selected);
-    if(!channelName.equals(current.name)||!channelUrl.equals(current.url))return;
+    if(!channelName.equals(current.name)||!channelGroup.equals(current.group)||!channelUrl.equals(current.url))return;
     String playingUrl=currentSourceUrl();
     try{
       org.json.JSONArray saved=new org.json.JSONArray(getSharedPreferences("mytv",0).getString("channels","[]"));
       for(int i=0;i<saved.length();i++){
         org.json.JSONObject item=saved.optJSONObject(i);
-        if(item==null||!channelName.equals(item.optString("name"))||!channelUrl.equals(item.optString("url")))continue;
+        if(item==null||!channelName.equals(item.optString("name"))||!channelGroup.equals(item.optString("group",""))||!channelUrl.equals(item.optString("url")))continue;
         org.json.JSONArray sources=item.optJSONArray("sources");
         if(sources==null||sources.length()==0)return;
         ArrayList<String> refreshed=new ArrayList<>();
