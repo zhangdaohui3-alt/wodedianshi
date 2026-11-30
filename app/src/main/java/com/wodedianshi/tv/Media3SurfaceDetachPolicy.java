@@ -8,6 +8,10 @@ package com.wodedianshi.tv;
  * not be admitted merely because ExoPlayer.release() subsequently returns.
  */
 final class Media3SurfaceDetachPolicy {
+    // One source of truth for both player construction and handoff quarantine.
+    static final long DETACH_TIMEOUT_MS =
+            androidx.media3.exoplayer.ExoPlayer.Builder.DEFAULT_DETACH_SURFACE_TIMEOUT_MS;
+
     private Media3SurfaceDetachPolicy() {}
 
     static boolean isUnconfirmed(long elapsedMs, long timeoutMs, boolean failed) {
