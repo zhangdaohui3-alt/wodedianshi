@@ -26,6 +26,6 @@ public class PlaybackFallbackAdmissionPolicyTest {
         assertFalse(PlaybackFallbackAdmissionPolicy.canAcquireAfterRelease(true, false, 0));
         assertFalse(PlaybackFallbackAdmissionPolicy.canAcquireAfterRelease(false, true, 0));
         assertFalse(PlaybackFallbackAdmissionPolicy.canAcquireAfterRelease(false, false, 1));
-        assertFalse(PlaybackFallbackAdmissionPolicy.canAcquireAfterRelease(false, false, -1) == false);
+        assertFalse(PlaybackFallbackAdmissionPolicy.canAcquireAfterRelease(false, false, -1));
     }
 }
