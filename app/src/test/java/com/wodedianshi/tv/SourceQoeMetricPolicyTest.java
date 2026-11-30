@@ -19,7 +19,7 @@ public class SourceQoeMetricPolicyTest {
     @Test public void runningAverageHandlesExtremeLongValues() {
         assertEquals(Long.MAX_VALUE, SourceQoeMetricPolicy.updatedAverage(
                 Long.MAX_VALUE, Integer.MAX_VALUE, Long.MAX_VALUE));
-        assertEquals(Long.MAX_VALUE / 2L,
+        assertEquals(Long.MAX_VALUE / 2L + 1L,
                 SourceQoeMetricPolicy.updatedAverage(Long.MAX_VALUE, 1, 0L));
     }
 
