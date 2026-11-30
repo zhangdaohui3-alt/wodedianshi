@@ -19,6 +19,12 @@ public final class PlaybackStateMachine {
 
     public synchronized boolean dispatch(long callbackSessionId, Event event) {
         if (callbackSessionId != sessionId || event == null) return false;
+        if (event == Event.RELEASE) {
+            // Invalidate this session before any asynchronous release callbacks can arrive.
+            sessionId++;
+            state = State.IDLE;
+            return true;
+        }
         State next = transition(state, event);
         if (next == state) return false;
         state = next;
@@ -31,8 +37,9 @@ public final class PlaybackStateMachine {
     private State transition(State current, Event event) {
         switch (event) {
             case PREPARE:
-                return current == State.IDLE || current == State.STOPPED
-                        || current == State.FAILED ? State.PREPARING : current;
+                // STOPPED is terminal for its session; only a new beginSession may restart playback.
+                return current == State.IDLE || current == State.FAILED
+                        ? State.PREPARING : current;
             case READY:
                 return current == State.PREPARING || current == State.BUFFERING
                         || current == State.SWITCHING ? State.PLAYING : current;
