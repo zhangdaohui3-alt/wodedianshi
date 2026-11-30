@@ -3223,21 +3223,31 @@ public class MainActivity extends Activity {
     WorkManager manager=WorkManager.getInstance(this);
     manager.enqueueUniqueWork(uniqueName,ExistingWorkPolicy.KEEP,request);
     toast("已立即开始刷新「"+channelName+"」的备用线路；不会等待退出全屏");
-    manager.getWorkInfoById(request.getId()).addListener(()->{
-      try{
-        WorkInfo result=manager.getWorkInfoById(request.getId()).get();
-        if(result!=null&&(result.getState()==WorkInfo.State.SUCCEEDED||result.getState()==WorkInfo.State.FAILED)){
-          runOnUiThread(()->{
-            if(isFinishing())return;
+    watchCurrentChannelSourceRefresh(request.getId(),channelName,channelUrl,0);
+
+  }
+  private void watchCurrentChannelSourceRefresh(java.util.UUID workId,String channelName,String channelUrl,int attempt){
+    if(isFinishing()||attempt>=180)return;
+    worker.execute(()->{
+      WorkInfo observed=null;
+      try{observed=WorkManager.getInstance(this).getWorkInfoById(workId).get(2,TimeUnit.SECONDS);}
+      catch(Exception ignored){}
+      WorkInfo result=observed;
+      runOnUiThread(()->{
+        if(isFinishing()||result==null)return;
+        WorkInfo.State state=result.getState();
+        if(state==WorkInfo.State.SUCCEEDED||state==WorkInfo.State.FAILED||state==WorkInfo.State.CANCELLED){
+          if(state!=WorkInfo.State.CANCELLED&&selected>=0&&selected<channels.size()
+              &&channelName.equals(channels.get(selected).name)&&channelUrl.equals(channels.get(selected).url)){
+            reloadCurrentChannelBackups(channelName,channelUrl);
             String status=getSharedPreferences("mytv",0).getString("current_channel_refresh_result","本频道刷新已结束");
-            if(selected>=0&&selected<channels.size()&&channelName.equals(channels.get(selected).name)){
-              reloadCurrentChannelBackups(channelName,channelUrl);
-              toast(status);
-            }
-          });
+            toast(status);
+          }
+        }else{
+          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(workId,channelName,channelUrl,attempt+1),1000L);
         }
-      }catch(Exception ignored){}
-    },worker);
+      });
+    });
   }
   private void reloadCurrentChannelBackups(String channelName,String channelUrl){
     if(selected<0||selected>=channels.size())return;
