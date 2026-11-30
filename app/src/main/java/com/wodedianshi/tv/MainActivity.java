@@ -3086,7 +3086,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     saveLiveDiagnostic("VOD_ENGINE_FALLBACK","Media3 -> LibVLC; resumeMs="+vodHistoryPendingResumeMs);
     saveVodHistory(item,vodHistoryPendingResumeMs,duration);
     releaseVodPlayerSafely(media3View);
-    if(decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0){
+    if(Media3SurfaceDetachPolicy.isFallbackBlocked(
+        decoderReleaseUnconfirmed,PROCESS_VLC_TEARDOWNS.get())){
       if(onFailure!=null)onFailure.run();
       toast("旧播放器资源尚未确认释放，暂不能启动备用播放器");return;
     }
