@@ -6390,8 +6390,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(!hasWindowFocus()||fullscreenControlsVisible||fullscreenRemoteDialogOpen
         ||(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing())
-        ||(SourceUpdateActivityPolicy.isPlaybackActive()
-            &&!SourceUpdateActivityPolicy.permitsInitialPlaybackWork(now))){
+        ||!SingleChannelRefreshPolicy.mayProbeDuringPlayback(true,
+            SourceUpdateActivityPolicy.isPlaybackActive(),
+            SourceUpdateActivityPolicy.permitsInitialPlaybackWork(now))){
       uiHandler.postDelayed(()->pollSingleChannelRefresh(request),2000L);return;
     }
     final long admittedPressure=SourceUpdateActivityPolicy.pressureGeneration();
