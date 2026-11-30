@@ -6355,6 +6355,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void cancelSingleChannelRefresh(){
     PendingSingleChannelRefresh request=pendingSingleChannelRefresh;
     if(request!=null){request.cancelled=true;pendingSingleChannelRefresh=null;}
+    SourceUpdateWorker.clearSingleChannelRefreshPriority();
   }
   private boolean singleChannelRequestCurrent(PendingSingleChannelRefresh request){
     return pendingSingleChannelRefresh==request&&!request.cancelled&&activityStarted
@@ -6376,7 +6377,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     PendingSingleChannelRefresh request=new PendingSingleChannelRefresh(target,active,
         liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+90000L);
     pendingSingleChannelRefresh=request;
-    toast("正在刷新本频道备用源，当前播放不会中断");
+    // Ask the sole background source owner to stop at its existing safe
+    // checkpoints, drain its probe pool, and then release the owner gate.
+    SourceUpdateWorker.requestSingleChannelRefreshPriority();
+    toast("正在优先刷新本频道备用源，当前播放不会中断");
     uiHandler.postDelayed(()->pollSingleChannelRefresh(request),250L);
   }
   private void pollSingleChannelRefresh(PendingSingleChannelRefresh request){
@@ -6429,7 +6433,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(outcome!=null&&(outcome.status==SourceUpdateWorker.SingleRefreshResult.Status.BUSY
         ||outcome.status==SourceUpdateWorker.SingleRefreshResult.Status.DEFERRED)){
-      uiHandler.postDelayed(()->pollSingleChannelRefresh(request),2000L);return;
+      // Poll gently while the previous HTTP probe pool is confirmed terminated.
+      uiHandler.postDelayed(()->pollSingleChannelRefresh(request),500L);return;
     }
     cancelSingleChannelRefresh();
     if(error!=null){
