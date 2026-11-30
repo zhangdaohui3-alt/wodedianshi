@@ -16,6 +16,12 @@ public class SourceUpdateWorker extends Worker {
   // task in this process under one nonblocking ownership gate.
   private static final java.util.concurrent.atomic.AtomicBoolean SOURCE_WORK_ACTIVE=
       new java.util.concurrent.atomic.AtomicBoolean();
+  static void requestSingleChannelRefreshPriority(){
+    SourceWorkPriorityPolicy.requestSingleChannelRefresh();
+  }
+  static void clearSingleChannelRefreshPriority(){
+    SourceWorkPriorityPolicy.clearSingleChannelRefresh();
+  }
   // Transient, same-process status only; durable progress stays in Room.
   private static volatile String initialLiveStage="";
   // A cancelled HTTP call may not honor interruption immediately. No later
@@ -254,6 +260,9 @@ public class SourceUpdateWorker extends Worker {
 
   public SourceUpdateWorker(@NonNull Context context,@NonNull WorkerParameters params){super(context,params);}
   @NonNull @Override public Result doWork(){
+    // A visible-channel refresh has priority over newly admitted background
+    // work. Existing owners observe the same signal at their pause checkpoints.
+    if(SourceWorkPriorityPolicy.shouldYieldBackgroundWork())return Result.retry();
     if(!SOURCE_WORK_ACTIVE.compareAndSet(false,true)){
       return SourceUpdateSchedulePolicy.shouldRetryWhenBusy(
           getInputData().getBoolean("manual",false),
@@ -371,6 +380,7 @@ public class SourceUpdateWorker extends Worker {
         true,manual,initialDiscoveryChain,publishedAtStart);
     idleWavePressureGeneration=-1L;
     pauseRequested=SourceProbeTimePolicy.latchPause(()->isStopped()
+        ||SourceWorkPriorityPolicy.shouldYieldBackgroundWork()
         ||observeInitialSliceExpiry(initialDiscoveryChain,sliceStartedAt)
         ||SourceUpdateActivityPolicy.idleWavePressureChanged(idleWavePressureGeneration)
         ||SourceUpdateActivityPolicy.playbackStartGeneration()!=playbackStart
