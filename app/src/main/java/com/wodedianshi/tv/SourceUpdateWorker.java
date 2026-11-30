@@ -58,6 +58,14 @@ public class SourceUpdateWorker extends Worker {
      };
     try{
       JSONArray saved=new JSONArray(prefs.getString("channels","[]"));
+      // Keep immutable identities from the original snapshot; the ranking pass below
+      // may replace each channel's primary URL before the final commit.
+      ArrayList<String> originalChannelIdentities=new ArrayList<>();
+      for(int i=0;i<saved.length();i++){
+        JSONObject original=saved.optJSONObject(i);
+        originalChannelIdentities.add(original==null?"":channelCommitIdentity(
+            original.optString("name",""),original.optString("group",""),original.optString("url","")));
+      }
       LinkedHashMap<String,JSONObject> byIdentity=new LinkedHashMap<>();
       HashSet<String> knownUrls=new HashSet<>();
       JSONObject measuredScores=new JSONObject(prefs.getString("source_probe_scores_v1","{}"));
@@ -221,8 +229,9 @@ public class SourceUpdateWorker extends Worker {
         JSONObject refreshVersions=new JSONObject(prefs.getString("current_channel_refresh_versions","{}"));
         for(int i=0;i<saved.length();i++){
           JSONObject scannedChannel=saved.optJSONObject(i);if(scannedChannel==null)continue;
-          String identity=channelCommitIdentity(scannedChannel.optString("name",""),
-              scannedChannel.optString("group",""),scannedChannel.optString("url",""));
+          String identity=i<originalChannelIdentities.size()?originalChannelIdentities.get(i):
+              channelCommitIdentity(scannedChannel.optString("name",""),
+                  scannedChannel.optString("group",""),scannedChannel.optString("url",""));
           if(refreshVersions.optLong(identity,0L)<scanStartedAt)continue;
           for(int j=0;j<latestChannels.length();j++){
             JSONObject latestChannel=latestChannels.optJSONObject(j);if(latestChannel==null)continue;
