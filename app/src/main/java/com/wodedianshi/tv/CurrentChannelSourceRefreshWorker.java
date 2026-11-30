@@ -97,11 +97,13 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
 
       int checked = 0;
       int added = 0;
+      ArrayList<String> verifiedCandidates = new ArrayList<>();
       for (String candidate : candidates) {
         if (isStopped() || checked >= MAX_PROBES) break;
         checked++;
         if (probe(candidate)) {
           existing.add(candidate);
+          verifiedCandidates.add(candidate);
           added++;
         }
       }
@@ -117,26 +119,38 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
       JSONObject latestTarget = latest.getJSONObject(latestIndex);
       LinkedHashSet<String> merged = new LinkedHashSet<>();
       JSONArray latestSources = latestTarget.optJSONArray("sources");
-      if (latestSources != null) for (int i = 0; i < latestSources.length(); i++) {
-        String u = latestSources.optString(i, "");
-        if (isHttp(u)) merged.add(u);
-      }
       String latestPrimary = latestTarget.optString("url", "");
+      String activeUrl = "";
+      int previousActive = latestTarget.optInt("activeSource", 0);
+      if (latestSources != null && previousActive >= 0 && previousActive < latestSources.length()) {
+        activeUrl = latestSources.optString(previousActive, "");
+      }
       if (isHttp(latestPrimary)) merged.add(latestPrimary);
-      // Keep existing order (including the active/primary source); append only
-      // newly verified backups. No failed refresh can erase a working source.
-      for (String u : existing) {
+      if (isHttp(activeUrl)) merged.add(activeUrl);
+      // Keep the primary and currently playing backup first. Freshly verified
+      // sources get priority over stale backups when a channel already has five.
+      for (String u : verifiedCandidates) {
         if (merged.size() >= MAX_SOURCES) break;
         merged.add(u);
       }
+      if (latestSources != null) for (int i = 0; i < latestSources.length(); i++) {
+        if (merged.size() >= MAX_SOURCES) break;
+        String u = latestSources.optString(i, "");
+        if (isHttp(u)) merged.add(u);
+      }
       JSONArray output = new JSONArray();
+      int newActiveIndex = 0;
+      int index = 0;
       for (String u : merged) {
-        if (output.length() >= MAX_SOURCES) break;
+        if (index >= MAX_SOURCES) break;
         output.put(u);
+        if (u.equals(activeUrl)) newActiveIndex = index;
+        index++;
       }
       if (output.length() > 0) {
         latestTarget.put("sources", output);
-        // Keep url and activeSource untouched: a refresh is not a channel switch.
+        latestTarget.put("activeSource", newActiveIndex);
+        // Keep url untouched; the current source remains selected at its new index.
         prefs.edit().putString("channels", latest.toString()).apply();
       }
       saveResult(prefs, "已刷新 " + requestedName + "：检测 " + checked + " 条候选线路，新增 " + added
