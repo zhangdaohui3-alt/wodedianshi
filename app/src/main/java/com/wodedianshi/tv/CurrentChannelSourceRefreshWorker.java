@@ -1,0 +1,259 @@
+package com.wodedianshi.tv;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import androidx.annotation.NonNull;
+import androidx.work.Worker;
+import androidx.work.WorkerParameters;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Urgent, channel-scoped source refresh. Unlike the catalogue worker this task
+ * deliberately runs during playback, but it is bounded to a few regional feeds
+ * and a small number of probes. It never changes the currently selected source.
+ */
+public final class CurrentChannelSourceRefreshWorker extends Worker {
+  private static final int MAX_FEED_BYTES = 5 * 1024 * 1024;
+  private static final int MAX_CANDIDATES = 36;
+  private static final int MAX_PROBES = 10;
+  private static final int MAX_SOURCES = 5;
+
+  public CurrentChannelSourceRefreshWorker(@NonNull Context context, @NonNull WorkerParameters params) {
+    super(context, params);
+  }
+
+  @NonNull @Override public Result doWork() {
+    SharedPreferences prefs = getApplicationContext().getSharedPreferences("mytv", 0);
+    String requestedName = getInputData().getString("channel_name");
+    String requestedGroup = getInputData().getString("channel_group");
+    String requestedUrl = getInputData().getString("channel_url");
+    if (requestedName == null || requestedName.trim().isEmpty()) return Result.failure();
+
+    try {
+      JSONArray saved = new JSONArray(prefs.getString("channels", "[]"));
+      int targetIndex = findTarget(saved, requestedName, requestedGroup, requestedUrl);
+      if (targetIndex < 0) {
+        saveResult(prefs, "单频道刷新已取消：频道已变更或不在列表中");
+        return Result.success();
+      }
+      JSONObject target = saved.getJSONObject(targetIndex);
+      LinkedHashSet<String> existing = new LinkedHashSet<>();
+      JSONArray oldSources = target.optJSONArray("sources");
+      if (oldSources != null) for (int i = 0; i < oldSources.length(); i++) {
+        String u = oldSources.optString(i, "");
+        if (isHttp(u)) existing.add(u);
+      }
+      String primary = target.optString("url", "");
+      if (isHttp(primary)) existing.add(primary);
+
+      String[] feeds = {
+        "https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_cctv.m3u8",
+        "https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_province.m3u8",
+        "https://iptv-org.github.io/iptv/countries/cn.m3u",
+        "https://iptv-org.github.io/iptv/countries/hk.m3u",
+        "https://iptv-org.github.io/iptv/countries/mo.m3u",
+        "https://iptv-org.github.io/iptv/countries/tw.m3u"
+      };
+      ArrayList<String> candidates = new ArrayList<>();
+      String wanted = canonicalName(requestedName);
+      for (String feed : feeds) {
+        if (isStopped() || candidates.size() >= MAX_CANDIDATES) break;
+        HttpURLConnection connection = null;
+        try {
+          connection = (HttpURLConnection) new URL(feed).openConnection();
+          connection.setConnectTimeout(3500);
+          connection.setReadTimeout(5000);
+          connection.setInstanceFollowRedirects(true);
+          connection.setRequestProperty("User-Agent", "MyTV/3.0 Android TV");
+          int code = connection.getResponseCode();
+          if (code < 200 || code >= 300) continue;
+          String playlist;
+          try (InputStream in = connection.getInputStream()) {
+            playlist = read(in, MAX_FEED_BYTES);
+          }
+          if (!playlist.replace("\uFEFF", "").trim().startsWith("#EXTM3U")) continue;
+          for (PlaylistParser.ChannelSource entry : PlaylistParser.parse(playlist, MAX_CANDIDATES)) {
+            if (wanted.equals(canonicalName(entry.name)) && isHttp(entry.url)
+                && !existing.contains(entry.url) && !candidates.contains(entry.url)) {
+              candidates.add(entry.url);
+              if (candidates.size() >= MAX_CANDIDATES) break;
+            }
+          }
+        } catch (Exception ignored) {
+          // One unavailable directory must not prevent checking the others.
+        } finally {
+          if (connection != null) connection.disconnect();
+        }
+      }
+
+      int checked = 0;
+      int added = 0;
+      for (String candidate : candidates) {
+        if (isStopped() || checked >= MAX_PROBES) break;
+        checked++;
+        if (probe(candidate)) {
+          existing.add(candidate);
+          added++;
+        }
+      }
+
+      // Re-read immediately before writing. A channel edit/import made while the
+      // network task was running must not be overwritten by this stale snapshot.
+      JSONArray latest = new JSONArray(prefs.getString("channels", "[]"));
+      int latestIndex = findTarget(latest, requestedName, requestedGroup, requestedUrl);
+      if (latestIndex < 0) {
+        saveResult(prefs, "单频道刷新结果已丢弃：频道在刷新期间发生变化");
+        return Result.success();
+      }
+      JSONObject latestTarget = latest.getJSONObject(latestIndex);
+      LinkedHashSet<String> merged = new LinkedHashSet<>();
+      JSONArray latestSources = latestTarget.optJSONArray("sources");
+      if (latestSources != null) for (int i = 0; i < latestSources.length(); i++) {
+        String u = latestSources.optString(i, "");
+        if (isHttp(u)) merged.add(u);
+      }
+      String latestPrimary = latestTarget.optString("url", "");
+      if (isHttp(latestPrimary)) merged.add(latestPrimary);
+      // Keep existing order (including the active/primary source); append only
+      // newly verified backups. No failed refresh can erase a working source.
+      for (String u : existing) {
+        if (merged.size() >= MAX_SOURCES) break;
+        merged.add(u);
+      }
+      JSONArray output = new JSONArray();
+      for (String u : merged) {
+        if (output.length() >= MAX_SOURCES) break;
+        output.put(u);
+      }
+      if (output.length() > 0) {
+        latestTarget.put("sources", output);
+        // Keep url and activeSource untouched: a refresh is not a channel switch.
+        prefs.edit().putString("channels", latest.toString()).apply();
+      }
+      saveResult(prefs, "已刷新 " + requestedName + "：检测 " + checked + " 条候选线路，新增 " + added
+          + " 条通过预检的备用线路。当前播放未被主动打断；预检通过不代表设备端画面和声音已验证。");
+      return Result.success();
+    } catch (Exception e) {
+      saveResult(prefs, "单频道刷新失败，原有线路已保留：" + e.getClass().getSimpleName());
+      return Result.retry();
+    }
+  }
+
+  private int findTarget(JSONArray channels, String name, String group, String url) throws Exception {
+    String wanted = canonicalName(name);
+    for (int i = 0; i < channels.length(); i++) {
+      JSONObject c = channels.optJSONObject(i);
+      if (c == null) continue;
+      if (!url.isEmpty() && (url.equals(c.optString("url")) || contains(c.optJSONArray("sources"), url))) return i;
+      if (wanted.equals(canonicalName(c.optString("name")))
+          && (group == null || group.isEmpty() || group.equals(c.optString("group", "")))) return i;
+    }
+    return -1;
+  }
+
+  private boolean contains(JSONArray values, String value) {
+    if (values == null) return false;
+    for (int i = 0; i < values.length(); i++) if (value.equals(values.optString(i))) return true;
+    return false;
+  }
+
+  private boolean probe(String address) {
+    try {
+      byte[] first = fetch(address, 65536);
+      if (first == null || first.length == 0) return false;
+      String text = new String(first, "UTF-8").replace("\uFEFF", "");
+      if (text.trim().startsWith("#EXTM3U")) {
+        String segment = null;
+        String[] lines = text.replace("\r", "").split("\n");
+        for (String line : lines) {
+          String candidate = line.trim();
+          if (!candidate.isEmpty() && !candidate.startsWith("#")) { segment = candidate; break; }
+        }
+        if (segment == null) return false;
+        String segmentUrl = new URL(new URL(address), segment).toString();
+        byte[] payload = fetch(segmentUrl, 32768);
+        return payload != null && MediaPayloadValidator.looksLikeHlsSegment(payload);
+      }
+      return MediaPayloadValidator.looksLikeMediaPayload(first);
+    } catch (Exception ignored) {
+      return false;
+    }
+  }
+
+  private byte[] fetch(String address, int limit) throws Exception {
+    HttpURLConnection c = null;
+    try {
+      c = (HttpURLConnection) new URL(address).openConnection();
+      c.setConnectTimeout(2500);
+      c.setReadTimeout(3000);
+      c.setInstanceFollowRedirects(true);
+      c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) MyTV/3.0");
+      c.setRequestProperty("Range", "bytes=0-" + (limit - 1));
+      int code = c.getResponseCode();
+      if (code < 200 || code >= 400) return null;
+      String type = c.getContentType();
+      if (type != null && type.toLowerCase(Locale.ROOT).contains("text/html")) return null;
+      try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        byte[] buffer = new byte[4096];
+        int count, total = 0;
+        while ((count = in.read(buffer)) != -1 && total < limit) {
+          int take = Math.min(count, limit - total);
+          out.write(buffer, 0, take);
+          total += take;
+          if (total >= limit) break;
+        }
+        return out.toByteArray();
+      }
+    } finally {
+      if (c != null) c.disconnect();
+    }
+  }
+
+  private String read(InputStream in, int limit) throws Exception {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    byte[] buffer = new byte[8192];
+    int count, total = 0;
+    while ((count = in.read(buffer)) != -1) {
+      total += count;
+      if (total > limit) throw new java.io.IOException("playlist too large");
+      out.write(buffer, 0, count);
+    }
+    return out.toString("UTF-8");
+  }
+
+  private boolean isHttp(String value) {
+    return value != null && (value.startsWith("http://") || value.startsWith("https://"));
+  }
+
+  private String canonicalName(String name) {
+    String value = name == null ? "" : name.trim().toUpperCase(Locale.ROOT)
+        .replaceAll("[\\s_—–·•]", "");
+    java.util.regex.Matcher matcher = java.util.regex.Pattern
+        .compile("(?:CCTV|中央电视台|央视)-?(\\d{1,2}\\+?|NEWS|4K|8K)").matcher(value);
+    if (matcher.find()) return "CCTV-" + matcher.group(1);
+    value = value.replace("超高清", "").replace("高清", "").replace("超清", "")
+        .replace("1080P", "").replace("720P", "").replace("HD", "")
+        .replace("FHD", "").replace("直播", "");
+    if (value.endsWith("湖南台")) return "湖南卫视";
+    if (value.endsWith("浙江台")) return "浙江卫视";
+    if (value.endsWith("江苏台")) return "江苏卫视";
+    if (value.endsWith("东方台")) return "东方卫视";
+    if (value.endsWith("北京台")) return "北京卫视";
+    if (value.endsWith("广东台")) return "广东卫视";
+    return value;
+  }
+
+  private void saveResult(SharedPreferences prefs, String result) {
+    prefs.edit().putString("current_channel_refresh_result", result)
+        .putString("current_channel_refresh_time", String.valueOf(System.currentTimeMillis())).apply();
+  }
+}
