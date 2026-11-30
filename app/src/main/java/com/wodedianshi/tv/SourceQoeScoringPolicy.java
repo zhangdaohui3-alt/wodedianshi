@@ -34,6 +34,12 @@ public final class SourceQoeScoringPolicy {
         return Math.max(0.12d, Math.pow(0.5d, ageMs / halfLifeMs));
     }
 
+    /** Adds persisted warning counters without allowing integer overflow or negative history. */
+    static int nonNegativeSaturatingSum(int first, int second, int third) {
+        long total = (long) Math.max(0, first) + Math.max(0, second) + Math.max(0, third);
+        return total >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) total;
+    }
+
     /** Returns the shared foreground/background QoE adjustment. */
     public static double adjustment(int attempts, int ready, int firstFrames,
                                     int stablePlays, int failures, int buffers,
