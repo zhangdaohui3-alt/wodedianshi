@@ -22,6 +22,7 @@ public class SourceUpdateWorker extends Worker {
   public SourceUpdateWorker(@NonNull Context context,@NonNull WorkerParameters params){super(context,params);}
   @NonNull @Override public Result doWork(){
     SharedPreferences prefs=getApplicationContext().getSharedPreferences("mytv",0);
+    final long scanStartedAt=System.currentTimeMillis();
     if(!getInputData().getBoolean("manual",false)&&!prefs.getBoolean("auto_source_update",true))return Result.success();
     if(prefs.getBoolean("source_update_playback_active",false)){
       saveStatus(prefs,"正在播放节目，暂缓抓源检测以避免占用带宽；退出播放后自动重试",0);
@@ -213,6 +214,27 @@ public class SourceUpdateWorker extends Worker {
           saveStatus(prefs,"检测到节目正在播放，已放弃本轮全局目录提交，避免覆盖单频道刷新",0);
           return Result.retry();
         }
+        // A lock prevents simultaneous writes, but this worker scanned an older
+        // snapshot. Restore every channel refreshed after this scan began before
+        // committing, otherwise a late global commit could erase urgent discoveries.
+        JSONArray latestChannels=new JSONArray(prefs.getString("channels","[]"));
+        JSONObject refreshVersions=new JSONObject(prefs.getString("current_channel_refresh_versions","{}"));
+        for(int i=0;i<saved.length();i++){
+          JSONObject scannedChannel=saved.optJSONObject(i);if(scannedChannel==null)continue;
+          String identity=channelCommitIdentity(scannedChannel.optString("name",""),
+              scannedChannel.optString("group",""),scannedChannel.optString("url",""));
+          if(refreshVersions.optLong(identity,0L)<scanStartedAt)continue;
+          for(int j=0;j<latestChannels.length();j++){
+            JSONObject latestChannel=latestChannels.optJSONObject(j);if(latestChannel==null)continue;
+            String latestIdentity=channelCommitIdentity(latestChannel.optString("name",""),
+                latestChannel.optString("group",""),latestChannel.optString("url",""));
+            if(!identity.equals(latestIdentity))continue;
+            if(latestChannel.has("sources"))scannedChannel.put("sources",latestChannel.getJSONArray("sources"));
+            scannedChannel.put("activeSource",latestChannel.optInt("activeSource",0));
+            scannedChannel.put("url",latestChannel.optString("url",scannedChannel.optString("url","")));
+            break;
+          }
+        }
         prefs.edit().putInt("source_scan_cursor",candidates.isEmpty()?0:(discoveryScanStart+discoveryScanned)%candidates.size())
             .putInt("source_saved_scan_cursor",savedPool.isEmpty()?0:(savedScanStart+savedScanned)%savedPool.size())
             .putString("source_scan_after_key",discoveryScanned>0?SourceSelectionPolicy.lastScannedKey(discoveryScanUrls,discoveryScanStart,discoveryScanned):prefs.getString("source_scan_after_key",""))
@@ -224,6 +246,9 @@ public class SourceUpdateWorker extends Worker {
       }
       return discoveryUnavailable?Result.retry():Result.success();
     }catch(Exception e){saveStatus(prefs,"更新异常："+e.getMessage()+"（原频道源保留）",0);return Result.retry();}
+  }
+  private static String channelCommitIdentity(String name,String group,String url){
+    return name.length()+":"+name+group.length()+":"+group+url.length()+":"+url;
   }
   private static class Entry{
     String name,url,group;boolean savedSource;
