@@ -82,10 +82,27 @@ jobs:
           echo "$BADGING" | grep -F "application-icon"
           echo "APK archive, package ID, SDK, dual-engine native libraries and brand assets passed."
 
-      - name: Upload APK
+      - name: Stamp and checksum deliverable
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
+          VERSION="$("$AAPT" dump badging "$APK" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          test -n "$VERSION"
+          mkdir -p deliverable
+          OUTPUT="My-TV-${VERSION}-${GITHUB_SHA::7}-universal.apk"
+          cp "$APK" "deliverable/$OUTPUT"
+          (
+            cd deliverable
+            sha256sum "$OUTPUT" > "$OUTPUT.sha256"
+            printf 'version=%s\\ncommit=%s\\nbranch=%s\\n' "$VERSION" "$GITHUB_SHA" "$GITHUB_REF_NAME" > BUILD-INFO.txt
+            test "$(stat -c%s "$OUTPUT")" -gt 50000000
+          )
+
+      - name: Upload verified deliverable
         uses: actions/upload-artifact@v4
         with:
-          name: My-TV-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: My-TV-3.0-${{ github.sha }}
+          path: deliverable/*
 
 # Build the latest committed source for the current release.
