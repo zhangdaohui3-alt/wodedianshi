@@ -161,21 +161,21 @@ public class MainActivity extends Activity {
     });
     uiHandler.postDelayed(()->{
       if(!isFinishing())worker.execute(()->{
-        loadBundledHdBackups();
-        runOnUiThread(()->{if(!isFinishing()){persist();refresh();}});
+        boolean bundledChannelsChanged=loadBundledHdBackups();
+        if(bundledChannelsChanged)runOnUiThread(()->{if(!isFinishing()){persist();refresh();}});
       });
     },900L);
     uiHandler.postDelayed(()->{if(!isFinishing())scheduleAutomaticSourceUpdates();},1600L);
   }
   // Apply newly bundled, explicitly identified 1080p sources once on upgrade,
   // including for users whose channel list was already saved by an older build.
-  private void loadBundledHdBackups(){
+  private boolean loadBundledHdBackups(){
     android.content.SharedPreferences prefs=getSharedPreferences("mytv",0);
     // The bundled playlist is an upgrade migration, not startup work. The old
     // implementation reparsed the entire M3U and resorted every channel on
     // every launch, making app entry progressively slower as the list grew.
     final int bundledVersion=3;
-    if(prefs.getInt("bundled_channels_version",0)>=bundledVersion)return;
+    if(prefs.getInt("bundled_channels_version",0)>=bundledVersion)return false;
     boolean loaded=false;
     try(InputStream in=getAssets().open("default_channels.m3u")){
       parse(read(in));
@@ -198,6 +198,7 @@ public class MainActivity extends Activity {
     }
     if(changed)persist();
     if(loaded)prefs.edit().putBoolean("source_quality_order_v2",true).putInt("bundled_channels_version",bundledVersion).apply();
+    return loaded||changed;
   }
   private int sourceQualityScore(String source){
     return SourceQualityScorer.labelScore(source);
@@ -2721,6 +2722,30 @@ public class MainActivity extends Activity {
       }
     }
     return count;
+  }
+  private void showLivePagePicker(){
+    int total=getCurrentLiveMatchCount();
+    int pages=Math.max(1,(total+59)/60);
+    if(pages<=1){toast("当前分类只有 1 页");return;}
+    android.widget.NumberPicker picker=new android.widget.NumberPicker(this);
+    picker.setMinValue(1);
+    picker.setMaxValue(pages);
+    picker.setValue(Math.min(pages,livePageIndex+1));
+    picker.setWrapSelectorWheel(false);
+    picker.setDescendantFocusability(android.widget.NumberPicker.FOCUS_AFTER_DESCENDANTS);
+    int padding=dp(24);
+    LinearLayout container=new LinearLayout(this);
+    container.setGravity(Gravity.CENTER);
+    container.setPadding(padding,dp(8),padding,dp(8));
+    container.addView(picker,new LinearLayout.LayoutParams(dp(120),dp(150)));
+    new AlertDialog.Builder(this).setTitle("跳转到频道页（共 "+pages+" 页）")
+      .setView(container)
+      .setNegativeButton("取消",null)
+      .setPositiveButton("跳转",(dialog,which)->{
+        livePageIndex=picker.getValue()-1;
+        refresh();
+        if(channelScroll!=null)channelScroll.post(()->channelScroll.scrollTo(0,0));
+      }).show();
   }
   private void updateLivePaging(int total){
     int pages=Math.max(1,(total+59)/60);
