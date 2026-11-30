@@ -165,8 +165,9 @@ public class SourceUpdateWorker extends Worker {
       java.util.function.BooleanSupplier paused=SourceProbeTimePolicy.latchPause(()->cancelled.getAsBoolean()
           ||SourceUpdateActivityPolicy.pressureGeneration()!=pressure
           ||SourceUpdateActivityPolicy.playbackStartGeneration()!=playbackStart
-          ||(viewing?!SourceUpdateActivityPolicy.permitsInitialPlaybackWork(
-              android.os.SystemClock.elapsedRealtime(),stableGeneration):SourceUpdateActivityPolicy.isPlaybackActive()));
+          ||!SingleChannelRefreshPolicy.mayProbeDuringPlayback(true,viewing,
+              SourceUpdateActivityPolicy.permitsInitialPlaybackWork(
+                  android.os.SystemClock.elapsedRealtime(),stableGeneration)));
       if(paused.getAsBoolean())
         return new SingleRefreshResult(SingleRefreshResult.Status.DEFERRED,0,0,0,0,expectedVersion,false);
       com.wodedianshi.tv.db.ChannelDao dao=com.wodedianshi.tv.db.RoomDatabaseProvider
