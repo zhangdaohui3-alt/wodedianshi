@@ -668,7 +668,9 @@ public class MainActivity extends Activity {
   private void vodDialog(){
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     // 点播期间暂停直播，避免目录和电影播放时主频道仍在后台发声/占用解码器。
-    resumeLiveAfterVod=player!=null&&player.isPlaying();
+    // Treat an actively requested live session as resumable even while it is buffering;
+    // isPlaying() is false during startup and would otherwise leave the viewer at a dead screen.
+    resumeLiveAfterVod=player!=null&&player.getPlayWhenReady();
     // A VOD catalogue session owns the screen; explicitly revoke live audio before
     // releasing the decoder so OEM TV firmware cannot keep a stale audio session.
     if(player!=null){try{player.setPlayWhenReady(false);player.pause();}catch(RuntimeException ignored){}}
@@ -837,12 +839,15 @@ public class MainActivity extends Activity {
     loadVodCatalogue("电影",panel,status,results);
     dialog.setOnDismissListener(d->{
       cancelActiveVodCatalogue();
+      // Clear the VOD playback gate before resuming. startCurrentSource() sets it
+      // back to true synchronously; do not overwrite that state with isPlaying(),
+      // which is still false while ExoPlayer is preparing the live stream.
+      setSourceUpdatePlaybackActive(false);
       if(resumeLiveAfterVod&&selected>=0&&selected<channels.size()&&!isChildLockCurrentlyActive()){
         // Recreate the live player only after VOD releases its decoder resources.
         startCurrentSource();
       }
       resumeLiveAfterVod=false;
-      setSourceUpdatePlaybackActive(player!=null&&player.isPlaying());
       if(currentVodPanel==panel){currentVodPanel=null;currentVodStatus=null;currentVodResults=null;}
     });
     dialog.setOnShowListener(d->{
