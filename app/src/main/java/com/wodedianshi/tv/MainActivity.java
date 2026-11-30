@@ -3052,7 +3052,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
       long detachMs=android.os.SystemClock.elapsedRealtime()-detachStarted;
       if(Media3SurfaceDetachPolicy.isUnconfirmed(detachMs,
-          androidx.media3.exoplayer.ExoPlayer.Builder.DEFAULT_DETACH_SURFACE_TIMEOUT_MS,detachFailed))
+          androidx.media3.exoplayer.ExoPlayer.Builder.DETACH_TIMEOUT_MS,detachFailed))
         quarantineMedia3Release("VOD surface detach unconfirmed; elapsedMs="+detachMs);
     }
     if(old==null){releaseDecoderOwnershipIfIdle();return;}
@@ -7179,7 +7179,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }}
       long detachMs=android.os.SystemClock.elapsedRealtime()-begun;
       if(Media3SurfaceDetachPolicy.isUnconfirmed(detachMs,
-          androidx.media3.exoplayer.ExoPlayer.Builder.DEFAULT_DETACH_SURFACE_TIMEOUT_MS,detachFailed))
+          androidx.media3.exoplayer.ExoPlayer.Builder.DETACH_TIMEOUT_MS,detachFailed))
         quarantineMedia3Release("LIVE orphan surface detach unconfirmed; elapsedMs="+detachMs);
       if(detachMs>=150L){
         android.util.Log.w("MyTVPlayback","media3_empty_detach_ms="+detachMs
@@ -7204,7 +7204,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }}
     long detachMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
     if(Media3SurfaceDetachPolicy.isUnconfirmed(detachMs,
-        androidx.media3.exoplayer.ExoPlayer.Builder.DEFAULT_DETACH_SURFACE_TIMEOUT_MS,detachFailed))
+        androidx.media3.exoplayer.ExoPlayer.Builder.DETACH_TIMEOUT_MS,detachFailed))
       quarantineMedia3Release("LIVE surface detach unconfirmed; elapsedMs="+detachMs);
     // Share the stop/recovery path with VOD. Normal stop does not need a
     // separate playlist clear before the final decoder release.
