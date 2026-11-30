@@ -3212,7 +3212,7 @@ public class MainActivity extends Activity {
   private void startCurrentChannelSourceRefresh(){
     if(selected<0||selected>=channels.size()){toast("请先选择频道");return;}
     Channel channel=channels.get(selected);
-    String channelName=channel.name,channelGroup=channel.group,channelUrl=channel.url;
+    String channelName=channel.name,channelGroup=channel.group==null?"":channel.group,channelUrl=channel.url;
     String uniqueName="mytv_current_channel_refresh_"+Integer.toHexString((channelName+"|"+channelGroup).hashCode());
     Constraints constraints=new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
     OneTimeWorkRequest request=new OneTimeWorkRequest.Builder(CurrentChannelSourceRefreshWorker.class)
@@ -3251,7 +3251,7 @@ public class MainActivity extends Activity {
         WorkInfo.State state=finalResult.getState();
         if(state==WorkInfo.State.SUCCEEDED||state==WorkInfo.State.FAILED||state==WorkInfo.State.CANCELLED){
           if(state!=WorkInfo.State.CANCELLED&&selected>=0&&selected<channels.size()
-              &&channelName.equals(channels.get(selected).name)&&channelGroup.equals(channels.get(selected).group)&&channelUrl.equals(channels.get(selected).url)){
+              &&channelName.equals(channels.get(selected).name)&&channelGroup.equals(channels.get(selected).group==null?"":channels.get(selected).group)&&channelUrl.equals(channels.get(selected).url)){
             reloadCurrentChannelBackups(channelName,channelGroup,channelUrl);
             String status=getSharedPreferences("mytv",0).getString("current_channel_refresh_result","本频道刷新已结束");
             toast(status);
@@ -3265,7 +3265,7 @@ public class MainActivity extends Activity {
   private void reloadCurrentChannelBackups(String channelName,String channelGroup,String channelUrl){
     if(selected<0||selected>=channels.size())return;
     Channel current=channels.get(selected);
-    if(!channelName.equals(current.name)||!channelGroup.equals(current.group)||!channelUrl.equals(current.url))return;
+    if(!channelName.equals(current.name)||!channelGroup.equals(current.group==null?"":current.group)||!channelUrl.equals(current.url))return;
     String playingUrl=currentSourceUrl();
     try{
       org.json.JSONArray saved=new org.json.JSONArray(getSharedPreferences("mytv",0).getString("channels","[]"));
