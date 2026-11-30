@@ -52,7 +52,9 @@ public final class SourceQualityScorer {
         org.json.JSONObject m=history.apply(key);
         if(m==null||m.optInt("attempts",0)<2)return score;
         int attempts=Math.max(1,m.optInt("attempts",0));
-        int warnings=m.optInt("audioCodecErrors",0)+m.optInt("audioSinkErrors",0)+m.optInt("videoCodecErrors",0);
+        int warnings=SourceQoeScoringPolicy.nonNegativeSaturatingSum(
+            m.optInt("audioCodecErrors",0),m.optInt("audioSinkErrors",0),
+            m.optInt("videoCodecErrors",0));
         double adjustment=SourceQoeScoringPolicy.adjustment(attempts,m.optInt("ready",0),
             m.optInt("firstFrames",0),m.optInt("stablePlays",0),m.optInt("failures",0),
             m.optInt("buffers",0),m.optLong("avgReadyMs",0L),m.optLong("avgFirstFrameMs",0L),warnings);
