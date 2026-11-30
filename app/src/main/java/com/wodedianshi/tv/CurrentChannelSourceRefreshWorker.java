@@ -155,8 +155,14 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
         // Keep url untouched; the current source remains selected at its new index.
         JSONObject refreshVersions = new JSONObject(prefs.getString("current_channel_refresh_versions", "{}"));
         long refreshedAt = System.currentTimeMillis();
-        refreshVersions.put(channelCommitIdentity(requestedName, requestedGroup == null ? "" : requestedGroup,
-            requestedUrl == null ? "" : requestedUrl), refreshedAt);
+        String requestedIdentity = channelCommitIdentity(requestedName,
+            requestedGroup == null ? "" : requestedGroup, requestedUrl == null ? "" : requestedUrl);
+        String currentIdentity = channelCommitIdentity(latestTarget.optString("name",""),
+            latestTarget.optString("group",""), latestTarget.optString("url",""));
+        // Cover both the identity captured by the initiating UI and the latest
+        // primary URL, which may have been reranked while this task was probing.
+        refreshVersions.put(requestedIdentity, refreshedAt);
+        refreshVersions.put(currentIdentity, refreshedAt);
         prefs.edit().putString("channels", latest.toString())
             .putString("current_channel_refresh_versions", refreshVersions.toString())
             .putLong("current_channel_refresh_time_ms", refreshedAt)
