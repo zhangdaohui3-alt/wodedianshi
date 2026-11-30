@@ -103,6 +103,7 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
         }
       }
 
+      int actuallyAdded = 0;
       // Serialize the read/merge/write transaction with the global catalogue worker.
       // Re-read inside the lock so neither worker can commit a stale channels snapshot.
       synchronized (ChannelCatalogCommitLock.LOCK) {
@@ -143,7 +144,6 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
         if (u.equals(activeUrl)) newActiveIndex = index;
         index++;
       }
-      int actuallyAdded = 0;
       for (String candidate : verifiedCandidates) {
         if (latestSources == null || !contains(latestSources, candidate)) {
           if (contains(output, candidate)) actuallyAdded++;
