@@ -23,6 +23,6 @@ public final class PlaybackFallbackAdmissionPolicy {
      */
     public static boolean canAcquireAfterRelease(boolean releaseUnconfirmed,
             boolean releaseInProgress, int pendingTeardowns) {
-        return !releaseUnconfirmed && !releaseInProgress && pendingTeardowns <= 0;
+        return !releaseUnconfirmed && !releaseInProgress && pendingTeardowns == 0;
     }
 }
