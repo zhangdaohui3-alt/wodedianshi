@@ -3044,9 +3044,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     watchMedia3Release(old);
     if(view!=null){
       try{view.setKeepScreenOn(false);}catch(RuntimeException ignored){}
+      long detachStarted=android.os.SystemClock.elapsedRealtime();
+      boolean detachFailed=false;
       try{if(view.getPlayer()!=null){noteUiDecoderStage("VOD surface detach begin");view.setPlayer(null);}}catch(RuntimeException error){
+        detachFailed=true;
         saveLiveDiagnostic("VOD_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
       }
+      long detachMs=android.os.SystemClock.elapsedRealtime()-detachStarted;
+      if(Media3SurfaceDetachPolicy.isUnconfirmed(detachMs,
+          Media3SurfaceDetachPolicy.DETACH_TIMEOUT_MS,detachFailed))
+        quarantineMedia3Release("VOD surface detach unconfirmed; elapsedMs="+detachMs);
     }
     if(old==null){releaseDecoderOwnershipIfIdle();return;}
     try{old.setPlayWhenReady(false);}catch(RuntimeException error){
@@ -3079,7 +3086,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     saveLiveDiagnostic("VOD_ENGINE_FALLBACK","Media3 -> LibVLC; resumeMs="+vodHistoryPendingResumeMs);
     saveVodHistory(item,vodHistoryPendingResumeMs,duration);
     releaseVodPlayerSafely(media3View);
-    if(decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0){
+    if(Media3SurfaceDetachPolicy.isFallbackBlocked(
+        decoderReleaseUnconfirmed,PROCESS_VLC_TEARDOWNS.get())){
       if(onFailure!=null)onFailure.run();
       toast("旧播放器资源尚未确认释放，暂不能启动备用播放器");return;
     }
@@ -7165,10 +7173,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final long begun=android.os.SystemClock.elapsedRealtime();
     final boolean onUiThread=android.os.Looper.myLooper()==android.os.Looper.getMainLooper();
     if(old==null){
+      boolean detachFailed=false;
       if(video!=null&&video.getPlayer()!=null){try{noteUiDecoderStage("live orphan view detach");video.setPlayer(null);}catch(RuntimeException error){
+        detachFailed=true;
         saveLiveDiagnostic("LIVE_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
       }}
       long detachMs=android.os.SystemClock.elapsedRealtime()-begun;
+      if(Media3SurfaceDetachPolicy.isUnconfirmed(detachMs,
+          Media3SurfaceDetachPolicy.DETACH_TIMEOUT_MS,detachFailed))
+        quarantineMedia3Release("LIVE orphan surface detach unconfirmed; elapsedMs="+detachMs);
       if(detachMs>=150L){
         android.util.Log.w("MyTVPlayback","media3_empty_detach_ms="+detachMs
             +" uiThread="+onUiThread);
@@ -7185,10 +7198,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     long disableMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
     // pause() is equivalent to setPlayWhenReady(false); do not issue it twice.
     checkpoint=android.os.SystemClock.elapsedRealtime();
+    boolean detachFailed=false;
     if(video!=null&&video.getPlayer()!=null){try{noteUiDecoderStage("live surface detach begin");video.setPlayer(null);}catch(RuntimeException error){
+      detachFailed=true;
       saveLiveDiagnostic("LIVE_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
     }}
     long detachMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
+    if(Media3SurfaceDetachPolicy.isUnconfirmed(detachMs,
+        Media3SurfaceDetachPolicy.DETACH_TIMEOUT_MS,detachFailed))
+      quarantineMedia3Release("LIVE surface detach unconfirmed; elapsedMs="+detachMs);
     // Share the stop/recovery path with VOD. Normal stop does not need a
     // separate playlist clear before the final decoder release.
     checkpoint=android.os.SystemClock.elapsedRealtime();

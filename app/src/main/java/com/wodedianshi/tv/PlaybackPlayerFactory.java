@@ -52,6 +52,7 @@ public final class PlaybackPlayerFactory {
                 .build();
 
         return new ExoPlayer.Builder(context, renderers(context, decoderFallback))
+                .setDetachSurfaceTimeoutMs(Media3SurfaceDetachPolicy.DETACH_TIMEOUT_MS)
                 .setLoadControl(loadControl)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(context)
                         .setDataSourceFactory(httpFactory))
@@ -66,6 +67,7 @@ public final class PlaybackPlayerFactory {
                 .setReadTimeoutMs(30000);
 
         return new ExoPlayer.Builder(context, renderers(context, decoderFallback))
+                .setDetachSurfaceTimeoutMs(Media3SurfaceDetachPolicy.DETACH_TIMEOUT_MS)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(context)
                         .setDataSourceFactory(httpFactory))
                 .build();
