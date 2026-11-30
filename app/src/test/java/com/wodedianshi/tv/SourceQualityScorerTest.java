@@ -12,6 +12,18 @@ public class SourceQualityScorerTest {
         assertEquals(0, SourceQualityScorer.labelScore("https://cdn.example/live.m3u8"));
     }
 
+    @Test public void warningCounterAggregationCannotWrapOrRewardCorruptHistory() {
+        assertEquals(6,SourceQoeScoringPolicy.nonNegativeSaturatingSum(1,2,3));
+        assertEquals(1,SourceQoeScoringPolicy.nonNegativeSaturatingSum(-9,0,1));
+        assertEquals(Integer.MAX_VALUE,SourceQoeScoringPolicy.nonNegativeSaturatingSum(
+                Integer.MAX_VALUE,Integer.MAX_VALUE,Integer.MAX_VALUE));
+        double clean=SourceQoeScoringPolicy.adjustment(4,4,4,2,0,0,1000L,500L,0);
+        double saturatedWarnings=SourceQoeScoringPolicy.adjustment(4,4,4,2,0,0,1000L,500L,
+                SourceQoeScoringPolicy.nonNegativeSaturatingSum(
+                        Integer.MAX_VALUE,Integer.MAX_VALUE,Integer.MAX_VALUE));
+        assertTrue(clean>saturatedWarnings);
+    }
+
     @Test public void pacedValidationDoesNotPretendToMeasureNetworkSpeed() {
         assertEquals(150,SourceQualityScorer.preflightSpeedBonus(true,32768,20L));
         assertEquals(150,SourceQualityScorer.preflightSpeedBonus(true,32768,5000L));
