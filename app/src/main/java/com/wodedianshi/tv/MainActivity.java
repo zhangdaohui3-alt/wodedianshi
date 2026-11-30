@@ -3871,8 +3871,11 @@ public class MainActivity extends Activity {
         // The player object is reused between MediaItems. Listener ownership alone
         // cannot identify delayed analytics events from the previous source.
         private boolean isCurrentEvent(AnalyticsListener.EventTime eventTime){
-          return listenerOwner==MainActivity.this.player&&eventTime!=null&&eventTime.mediaItem!=null
-              &&currentMediaId.equals(eventTime.mediaItem.mediaId);
+          if(listenerOwner!=MainActivity.this.player||eventTime==null||eventTime.timeline==null
+              ||eventTime.timeline.isEmpty()||eventTime.windowIndex<0
+              ||eventTime.windowIndex>=eventTime.timeline.getWindowCount())return false;
+          Timeline.Window eventWindow=eventTime.timeline.getWindow(eventTime.windowIndex,new Timeline.Window());
+          return eventWindow.mediaItem!=null&&currentMediaId.equals(eventWindow.mediaItem.mediaId);
         }
         @Override public void onLoadError(AnalyticsListener.EventTime eventTime,LoadEventInfo loadEventInfo,MediaLoadData mediaLoadData,IOException error,boolean wasCanceled){
           if(!isCurrentEvent(eventTime))return;
