@@ -63,4 +63,17 @@ public class SourceQoeScoringPolicyTest {
         assertTrue(clean > extreme);
     }
 
+
+    @Test public void firstFrameEvidenceAndStableEvidenceAreMonotonic() {
+        double firstFrame = SourceQoeScoringPolicy.adjustment(8, 8, 4, 0, 0, 0, 0L, 0L, 0);
+        double stable = SourceQoeScoringPolicy.adjustment(8, 8, 8, 4, 0, 0, 0L, 0L, 0);
+        assertTrue(stable > firstFrame);
+    }
+
+    @Test public void lowerLatencyCannotLowerScoreWithSameSuccessEvidence() {
+        double fast = SourceQoeScoringPolicy.adjustment(6, 6, 6, 6, 0, 0, 1000L, 1000L, 0);
+        double slower = SourceQoeScoringPolicy.adjustment(6, 6, 6, 6, 0, 0, 4000L, 4000L, 0);
+        assertTrue(fast > slower);
+    }
+
 }
