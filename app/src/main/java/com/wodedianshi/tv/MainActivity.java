@@ -3267,7 +3267,7 @@ public class MainActivity extends Activity {
             toast(status);
           }
         }else{
-          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,channelName,channelGroup,channelUrl,attempt+1),1000L);
+          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,requestId,channelName,channelGroup,channelUrl,attempt+1),1000L);
         }
       });
     });
