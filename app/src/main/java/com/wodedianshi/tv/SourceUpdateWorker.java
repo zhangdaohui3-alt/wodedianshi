@@ -19,8 +19,18 @@ public class SourceUpdateWorker extends Worker {
   // Give every configured directory its own quota so an early large playlist
   // cannot consume the entire discovery budget and starve later regions/categories.
   private static final int MAX_DISCOVERY_PER_FEED = 1200;
+  private static final java.util.concurrent.atomic.AtomicBoolean GLOBAL_RUN_ACTIVE =
+      new java.util.concurrent.atomic.AtomicBoolean(false);
   public SourceUpdateWorker(@NonNull Context context,@NonNull WorkerParameters params){super(context,params);}
   @NonNull @Override public Result doWork(){
+    // Periodic and manual catalogue jobs use different WorkManager names and can
+    // overlap. Serialize only global scans; urgent channel refresh has its own
+    // short commit lock and is never held behind this network scan.
+    if(!GLOBAL_RUN_ACTIVE.compareAndSet(false,true))return Result.retry();
+    try{return doWorkInternal();}
+    finally{GLOBAL_RUN_ACTIVE.set(false);}
+  }
+  private Result doWorkInternal(){
     SharedPreferences prefs=getApplicationContext().getSharedPreferences("mytv",0);
     final long scanStartedAt=System.currentTimeMillis();
     if(!getInputData().getBoolean("manual",false)&&!prefs.getBoolean("auto_source_update",true))return Result.success();
