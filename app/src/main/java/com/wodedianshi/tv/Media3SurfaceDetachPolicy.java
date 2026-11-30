@@ -17,4 +17,9 @@ final class Media3SurfaceDetachPolicy {
     static boolean isUnconfirmed(long elapsedMs, long timeoutMs, boolean failed) {
         return failed || elapsedMs >= timeoutMs;
     }
+
+    // A fallback engine is admitted only after teardown has no unresolved work.
+    static boolean isFallbackBlocked(boolean releaseUnconfirmed, int pendingTeardowns) {
+        return releaseUnconfirmed || pendingTeardowns > 0;
+    }
 }
