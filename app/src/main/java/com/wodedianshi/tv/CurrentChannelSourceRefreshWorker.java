@@ -56,14 +56,7 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
       String primary = target.optString("url", "");
       if (isHttp(primary)) existing.add(primary);
 
-      String[] feeds = {
-        "https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_cctv.m3u8",
-        "https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_province.m3u8",
-        "https://iptv-org.github.io/iptv/countries/cn.m3u",
-        "https://iptv-org.github.io/iptv/countries/hk.m3u",
-        "https://iptv-org.github.io/iptv/countries/mo.m3u",
-        "https://iptv-org.github.io/iptv/countries/tw.m3u"
-      };
+      String[] feeds = feedsForChannel(requestedName, requestedGroup);
       ArrayList<String> candidates = new ArrayList<>();
       Set<String> blocked = prefs.getStringSet("blocked_ad_sources", java.util.Collections.emptySet());
       String wanted = canonicalName(requestedName);
@@ -166,6 +159,36 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
     }
   }
 
+  private String[] feedsForChannel(String name, String group) {
+    String identity = ((name == null ? "" : name) + " " + (group == null ? "" : group))
+        .toLowerCase(Locale.ROOT);
+    String cctv = "https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_cctv.m3u8";
+    String province = "https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_province.m3u8";
+    String cn = "https://iptv-org.github.io/iptv/countries/cn.m3u";
+    String hk = "https://iptv-org.github.io/iptv/countries/hk.m3u";
+    String mo = "https://iptv-org.github.io/iptv/countries/mo.m3u";
+    String tw = "https://iptv-org.github.io/iptv/countries/tw.m3u";
+    if (identity.contains("台湾") || identity.contains("台灣") || identity.contains("中天")
+        || identity.contains("民视") || identity.contains("民視") || identity.contains("三立")) {
+      return new String[] {tw, cn};
+    }
+    if (identity.contains("澳门") || identity.contains("澳門") || identity.contains("macau")) {
+      return new String[] {mo, cn};
+    }
+    if (identity.contains("香港") || identity.contains("hong kong") || identity.contains("tvb")
+        || identity.contains("凤凰") || identity.contains("鳳凰") || identity.contains("翡翠")) {
+      return new String[] {hk, cn};
+    }
+    String normalized = canonicalName(name);
+    if (normalized.startsWith("CCTV-") || normalized.startsWith("中央电视台")) {
+      return new String[] {cctv, cn};
+    }
+    if (normalized.contains("卫视") || identity.contains("地方") || identity.contains("省台")) {
+      return new String[] {province, cn};
+    }
+    return new String[] {cctv, province, cn, hk, mo, tw};
+  }
+
   private int findTarget(JSONArray channels, String name, String group, String url) throws Exception {
     String wanted = canonicalName(name);
     int nameMatch = -1;
@@ -173,7 +196,7 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
       JSONObject c = channels.optJSONObject(i);
       if (c == null || !wanted.equals(canonicalName(c.optString("name")))) continue;
       if (group != null && !group.isEmpty() && !group.equals(c.optString("group", ""))) continue;
-      if (!url.isEmpty() && (url.equals(c.optString("url")) || contains(c.optJSONArray("sources"), url))) return i;
+      if (url != null && !url.isEmpty() && (url.equals(c.optString("url")) || contains(c.optJSONArray("sources"), url))) return i;
       if (nameMatch < 0) nameMatch = i;
     }
     // Match by channel identity first. A shared stream URL must never cause this
