@@ -192,11 +192,11 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
     if (depth > 2) return false;
     byte[] first = fetch(address, 65536);
     if (first == null || first.length == 0) return false;
-    String text = new String(first, "UTF-8").replace("\\uFEFF", "");
+    String text = new String(first, "UTF-8").replace("\uFEFF", "");
     if (!text.trim().startsWith("#EXTM3U")) {
       return MediaPayloadValidator.looksLikeMediaPayload(first);
     }
-    String[] lines = text.replace("\\r", "").split("\\n");
+    String[] lines = text.replace("\r", "").split("\\n");
     String nextResource = null;
     boolean master = false;
     for (int i = 0; i < lines.length; i++) {
