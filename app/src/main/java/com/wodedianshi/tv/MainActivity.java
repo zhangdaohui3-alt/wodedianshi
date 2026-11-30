@@ -575,6 +575,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       runOnUiThread(()->{
         if(isFinishing()||isDestroyed())return;
         startupDataReady=true;
+        // Do not expose the first-run progress panel until Room has restored
+        // the durable completion marker and the committed catalogue.
+        startInitialDiscoveryProgressTicker();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(search!=null)search.setEnabled(true);
         if(categoryMenuItems!=null)for(int i=0;i<categoryMenuItems.getChildCount();i++)categoryMenuItems.getChildAt(i).setEnabled(true);
@@ -1442,6 +1445,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // blocking TV remote focus. This panel stays hidden after a completed build.
     initialDiscoveryProgressPanel=new LinearLayout(this);
     initialDiscoveryProgressPanel.setOrientation(1);
+    // Hidden until the asynchronous Room restore determines whether a first build is needed.
+    initialDiscoveryProgressPanel.setVisibility(View.GONE);
     initialDiscoveryProgressPanel.setPadding(dp(6),dp(3),dp(6),dp(3));
     initialDiscoveryProgressPanel.setBackground(makeButtonBg(Color.rgb(25,40,64),false));
     initialDiscoveryProgressTitle=new TextView(this);
@@ -1728,6 +1733,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void startInitialDiscoveryProgressTicker(){
     stopInitialDiscoveryProgressTicker();
     if(initialDiscoveryProgressPanel==null)return;
+    if(!InitialDiscoveryProgressVisibilityPolicy.shouldShow(
+        startupDataReady,roomFullRebuildCompletedAt,initialFinalCataloguePending)){
+      initialDiscoveryProgressPanel.setVisibility(View.GONE);
+      return;
+    }
     if(roomFullRebuildCompletedAt>0L&&!initialFinalCataloguePending){
       initialDiscoveryProgressPanel.setVisibility(View.GONE);
       return;
