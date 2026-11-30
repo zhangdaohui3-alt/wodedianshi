@@ -110,8 +110,9 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
         }
       }
 
-      // Re-read immediately before writing. A channel edit/import made while the
-      // network task was running must not be overwritten by this stale snapshot.
+      // Serialize the read/merge/write transaction with the global catalogue worker.
+      // Re-read inside the lock so neither worker can commit a stale channels snapshot.
+      synchronized (ChannelCatalogCommitLock.LOCK) {
       JSONArray latest = new JSONArray(prefs.getString("channels", "[]"));
       int latestIndex = findTarget(latest, requestedName, requestedGroup, requestedUrl);
       if (latestIndex < 0) {
@@ -154,6 +155,7 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
         latestTarget.put("activeSource", newActiveIndex);
         // Keep url untouched; the current source remains selected at its new index.
         prefs.edit().putString("channels", latest.toString()).apply();
+      }
       }
       saveResult(prefs, "已刷新 " + requestedName + "：检测 " + checked + " 条候选线路，新增 " + added
           + " 条通过预检的备用线路。当前播放未被主动打断；预检通过不代表设备端画面和声音已验证。");
