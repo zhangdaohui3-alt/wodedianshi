@@ -143,6 +143,12 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
         if (u.equals(activeUrl)) newActiveIndex = index;
         index++;
       }
+      int actuallyAdded = 0;
+      for (String candidate : verifiedCandidates) {
+        if (latestSources == null || !contains(latestSources, candidate)) {
+          if (contains(output, candidate)) actuallyAdded++;
+        }
+      }
       if (output.length() > 0) {
         latestTarget.put("sources", output);
         latestTarget.put("activeSource", newActiveIndex);
@@ -157,7 +163,7 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
             .apply();
       }
       }
-      saveResult(prefs, "已刷新 " + requestedName + "：检测 " + checked + " 条候选线路，新增 " + added
+      saveResult(prefs, "已刷新 " + requestedName + "：检测 " + checked + " 条候选线路，实际加入 " + actuallyAdded
           + " 条通过预检的备用线路。当前播放未被主动打断；预检通过不代表设备端画面和声音已验证。");
       return Result.success();
     } catch (Exception e) {
