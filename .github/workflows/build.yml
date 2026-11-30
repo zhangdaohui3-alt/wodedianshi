@@ -65,6 +65,12 @@ jobs:
           test -n "$APK"
           test "$(stat -c%s "$APK")" -gt 1000000
           unzip -t "$APK" >/dev/null
+          APK_ENTRIES="$(unzip -Z1 "$APK")"
+          echo "$APK_ENTRIES" | grep -F "lib/arm64-v8a/libvlc.so"
+          echo "$APK_ENTRIES" | grep -F "lib/armeabi-v7a/libvlc.so"
+          echo "$APK_ENTRIES" | grep -F "lib/arm64-v8a/libvlcjni.so"
+          echo "$APK_ENTRIES" | grep -F "lib/armeabi-v7a/libvlcjni.so"
+          test "$(stat -c%s "$APK")" -gt 50000000
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           test -x "$AAPT"
           BADGING="$("$AAPT" dump badging "$APK")"
