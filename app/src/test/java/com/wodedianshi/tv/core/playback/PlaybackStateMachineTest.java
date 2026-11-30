@@ -25,4 +25,29 @@ public class PlaybackStateMachineTest {
         assertEquals(PlaybackStateMachine.State.FAILED, machine.state());
         assertFalse(machine.dispatch(session, PlaybackStateMachine.Event.READY));
     }
+
+    @Test public void stoppedSessionCannotBeRestartedByLatePrepareCallback() {
+        PlaybackStateMachine machine = new PlaybackStateMachine();
+        long session = machine.beginSession();
+        assertTrue(machine.dispatch(session, PlaybackStateMachine.Event.STOP));
+        assertEquals(PlaybackStateMachine.State.STOPPED, machine.state());
+        assertFalse(machine.dispatch(session, PlaybackStateMachine.Event.PREPARE));
+        assertFalse(machine.dispatch(session, PlaybackStateMachine.Event.READY));
+        assertEquals(PlaybackStateMachine.State.STOPPED, machine.state());
+    }
+
+    @Test public void releaseInvalidatesEveryCallbackFromReleasedSession() {
+        PlaybackStateMachine machine = new PlaybackStateMachine();
+        long released = machine.beginSession();
+        assertTrue(machine.dispatch(released, PlaybackStateMachine.Event.RELEASE));
+        assertEquals(PlaybackStateMachine.State.IDLE, machine.state());
+        assertTrue(machine.sessionId() > released);
+        assertFalse(machine.dispatch(released, PlaybackStateMachine.Event.READY));
+        assertFalse(machine.dispatch(released, PlaybackStateMachine.Event.ERROR));
+
+        long next = machine.beginSession();
+        assertTrue(next > released);
+        assertTrue(machine.dispatch(next, PlaybackStateMachine.Event.READY));
+        assertEquals(PlaybackStateMachine.State.PLAYING, machine.state());
+    }
 }
