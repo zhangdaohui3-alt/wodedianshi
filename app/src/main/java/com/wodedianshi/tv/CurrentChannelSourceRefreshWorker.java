@@ -164,14 +164,17 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
 
   private int findTarget(JSONArray channels, String name, String group, String url) throws Exception {
     String wanted = canonicalName(name);
+    int nameMatch = -1;
     for (int i = 0; i < channels.length(); i++) {
       JSONObject c = channels.optJSONObject(i);
-      if (c == null) continue;
+      if (c == null || !wanted.equals(canonicalName(c.optString("name")))) continue;
+      if (group != null && !group.isEmpty() && !group.equals(c.optString("group", ""))) continue;
       if (!url.isEmpty() && (url.equals(c.optString("url")) || contains(c.optJSONArray("sources"), url))) return i;
-      if (wanted.equals(canonicalName(c.optString("name")))
-          && (group == null || group.isEmpty() || group.equals(c.optString("group", "")))) return i;
+      if (nameMatch < 0) nameMatch = i;
     }
-    return -1;
+    // Match by channel identity first. A shared stream URL must never cause this
+    // task to refresh a different channel that happens to reuse that endpoint.
+    return nameMatch;
   }
 
   private boolean contains(JSONArray values, String value) {
@@ -281,6 +284,17 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
     java.util.regex.Matcher matcher = java.util.regex.Pattern
         .compile("(?:CCTV|中央电视台|央视)-?(\\d{1,2}\\+?|NEWS|4K|8K)").matcher(value);
     if (matcher.find()) return "CCTV-" + matcher.group(1);
+    String[] chineseNumbers = {"", "一", "二", "三", "四", "五", "六", "七", "八", "九",
+        "十", "十一", "十二", "十三", "十四", "十五", "十六", "十七"};
+    for (int i = 1; i < chineseNumbers.length; i++) {
+      if (value.matches(".*中央(?:电视台)?" + chineseNumbers[i] + "套.*")) return "CCTV-" + i;
+    }
+    if (value.contains("中央电视台综合频道")) return "CCTV-1";
+    if (value.contains("中央电视台财经频道")) return "CCTV-2";
+    if (value.contains("中央电视台综艺频道")) return "CCTV-3";
+    if (value.contains("中央电视台中文国际频道")) return "CCTV-4";
+    if (value.contains("中央电视台体育频道")) return "CCTV-5";
+    if (value.contains("中央电视台电影频道")) return "CCTV-6";
     value = value.replace("超高清", "").replace("高清", "").replace("超清", "")
         .replace("1080P", "").replace("720P", "").replace("HD", "")
         .replace("FHD", "").replace("直播", "");
