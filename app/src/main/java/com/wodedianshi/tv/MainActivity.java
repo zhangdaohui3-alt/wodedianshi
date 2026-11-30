@@ -6376,8 +6376,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     PendingSingleChannelRefresh request=new PendingSingleChannelRefresh(target,active,
         liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+90000L);
     pendingSingleChannelRefresh=request;
-    toast("已申请刷新："+displayChannelName(target)+"，保持当前播放，待安全时检测");
-    uiHandler.postDelayed(()->pollSingleChannelRefresh(request),1000L);
+    toast("正在刷新本频道备用源，当前播放不会中断");
+    uiHandler.postDelayed(()->pollSingleChannelRefresh(request),250L);
   }
   private void pollSingleChannelRefresh(PendingSingleChannelRefresh request){
     if(!singleChannelRequestCurrent(request)){
