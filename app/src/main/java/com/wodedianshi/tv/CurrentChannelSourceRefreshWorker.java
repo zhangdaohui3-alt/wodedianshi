@@ -207,7 +207,12 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
       JSONObject c = channels.optJSONObject(i);
       if (c == null || !wanted.equals(canonicalName(c.optString("name")))) continue;
       if (group != null && !group.isEmpty() && !group.equals(c.optString("group", ""))) continue;
-      if (url != null && !url.isEmpty() && (url.equals(c.optString("url")) || contains(c.optJSONArray("sources"), url))) return i;
+      if (url != null && !url.isEmpty()) {
+        if (url.equals(c.optString("url")) || contains(c.optJSONArray("sources"), url)) return i;
+        // The original primary endpoint is no longer part of this channel: treat
+        // the request as stale instead of falling back to another same-name entry.
+        continue;
+      }
       if (nameMatch < 0) nameMatch = i;
     }
     // Match by channel identity first. A shared stream URL must never cause this
