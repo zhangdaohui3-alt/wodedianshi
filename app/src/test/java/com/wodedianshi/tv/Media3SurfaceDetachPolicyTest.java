@@ -20,4 +20,16 @@ public class Media3SurfaceDetachPolicyTest {
         assertTrue(Media3SurfaceDetachPolicy.isUnconfirmed(
                 5L, Media3SurfaceDetachPolicy.DETACH_TIMEOUT_MS, true));
     }
+
+    @Test public void fallbackBlockedWhileReleaseIsUnconfirmed() {
+        assertTrue(Media3SurfaceDetachPolicy.isFallbackBlocked(true, 0));
+    }
+
+    @Test public void fallbackBlockedWhileTeardownIsPending() {
+        assertTrue(Media3SurfaceDetachPolicy.isFallbackBlocked(false, 1));
+    }
+
+    @Test public void fallbackAdmittedOnlyWhenTeardownIsConfirmedAndIdle() {
+        assertFalse(Media3SurfaceDetachPolicy.isFallbackBlocked(false, 0));
+    }
 }
