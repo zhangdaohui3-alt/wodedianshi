@@ -3223,10 +3223,10 @@ public class MainActivity extends Activity {
     WorkManager manager=WorkManager.getInstance(this);
     manager.enqueueUniqueWork(uniqueName,ExistingWorkPolicy.KEEP,request);
     toast("已立即开始刷新「"+channelName+"」的备用线路；不会等待退出全屏");
-    watchCurrentChannelSourceRefresh(uniqueName,channelName,channelGroup,channelUrl,0);
+    watchCurrentChannelSourceRefresh(uniqueName,request.getId(),channelName,channelGroup,channelUrl,0);
 
   }
-  private void watchCurrentChannelSourceRefresh(String uniqueName,String channelName,String channelGroup,String channelUrl,int attempt){
+  private void watchCurrentChannelSourceRefresh(String uniqueName,java.util.UUID requestId,String channelName,String channelGroup,String channelUrl,int attempt){
     if(isFinishing()||attempt>=180)return;
     worker.execute(()->{
       java.util.List<WorkInfo> observed=null;
@@ -3237,15 +3237,20 @@ public class MainActivity extends Activity {
         // KEEP may ignore a duplicate request ID. Observe the unique work chain
         // instead, preferring its unfinished item so repeated taps still get a result.
         for(WorkInfo candidate:observed){
-          if(candidate!=null&&!candidate.getState().isFinished()){result=candidate;break;}
+          if(candidate!=null&&requestId.equals(candidate.getId())){result=candidate;break;}
         }
-        if(result==null&&!observed.isEmpty())result=observed.get(observed.size()-1);
+        if(result==null){
+          for(WorkInfo candidate:observed){
+            if(candidate!=null&&!candidate.getState().isFinished()){result=candidate;break;}
+          }
+        }
+        if(result==null&&attempt>=5&&!observed.isEmpty())result=observed.get(observed.size()-1);
       }
       WorkInfo finalResult=result;
       runOnUiThread(()->{
         if(isFinishing())return;
         if(finalResult==null){
-          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,channelName,channelGroup,channelUrl,attempt+1),1000L);
+          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,requestId,channelName,channelGroup,channelUrl,attempt+1),1000L);
           return;
         }
         WorkInfo.State state=finalResult.getState();
