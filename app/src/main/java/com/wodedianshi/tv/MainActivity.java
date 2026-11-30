@@ -3223,19 +3223,32 @@ public class MainActivity extends Activity {
     WorkManager manager=WorkManager.getInstance(this);
     manager.enqueueUniqueWork(uniqueName,ExistingWorkPolicy.KEEP,request);
     toast("已立即开始刷新「"+channelName+"」的备用线路；不会等待退出全屏");
-    watchCurrentChannelSourceRefresh(request.getId(),channelName,channelUrl,0);
+    watchCurrentChannelSourceRefresh(uniqueName,channelName,channelUrl,0);
 
   }
-  private void watchCurrentChannelSourceRefresh(java.util.UUID workId,String channelName,String channelUrl,int attempt){
+  private void watchCurrentChannelSourceRefresh(String uniqueName,String channelName,String channelUrl,int attempt){
     if(isFinishing()||attempt>=180)return;
     worker.execute(()->{
-      WorkInfo observed=null;
-      try{observed=WorkManager.getInstance(this).getWorkInfoById(workId).get(2,TimeUnit.SECONDS);}
+      java.util.List<WorkInfo> observed=null;
+      try{observed=WorkManager.getInstance(this).getWorkInfosForUniqueWork(uniqueName).get(2,TimeUnit.SECONDS);}
       catch(Exception ignored){}
-      WorkInfo result=observed;
+      WorkInfo result=null;
+      if(observed!=null){
+        // KEEP may ignore a duplicate request ID. Observe the unique work chain
+        // instead, preferring its unfinished item so repeated taps still get a result.
+        for(WorkInfo candidate:observed){
+          if(candidate!=null&&!candidate.getState().isFinished()){result=candidate;break;}
+        }
+        if(result==null&&!observed.isEmpty())result=observed.get(observed.size()-1);
+      }
+      WorkInfo finalResult=result;
       runOnUiThread(()->{
-        if(isFinishing()||result==null)return;
-        WorkInfo.State state=result.getState();
+        if(isFinishing())return;
+        if(finalResult==null){
+          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,channelName,channelUrl,attempt+1),1000L);
+          return;
+        }
+        WorkInfo.State state=finalResult.getState();
         if(state==WorkInfo.State.SUCCEEDED||state==WorkInfo.State.FAILED||state==WorkInfo.State.CANCELLED){
           if(state!=WorkInfo.State.CANCELLED&&selected>=0&&selected<channels.size()
               &&channelName.equals(channels.get(selected).name)&&channelUrl.equals(channels.get(selected).url)){
@@ -3244,7 +3257,7 @@ public class MainActivity extends Activity {
             toast(status);
           }
         }else{
-          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(workId,channelName,channelUrl,attempt+1),1000L);
+          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,channelName,channelUrl,attempt+1),1000L);
         }
       });
     });
