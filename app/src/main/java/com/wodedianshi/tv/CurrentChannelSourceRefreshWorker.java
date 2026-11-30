@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -64,6 +65,7 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
         "https://iptv-org.github.io/iptv/countries/tw.m3u"
       };
       ArrayList<String> candidates = new ArrayList<>();
+      Set<String> blocked = prefs.getStringSet("blocked_ad_sources", java.util.Collections.emptySet());
       String wanted = canonicalName(requestedName);
       for (String feed : feeds) {
         if (isStopped() || candidates.size() >= MAX_CANDIDATES) break;
@@ -83,7 +85,7 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
           if (!playlist.replace("\uFEFF", "").trim().startsWith("#EXTM3U")) continue;
           for (PlaylistParser.ChannelSource entry : PlaylistParser.parse(playlist, 20000)) {
             if (wanted.equals(canonicalName(entry.name)) && isHttp(entry.url)
-                && !existing.contains(entry.url) && !candidates.contains(entry.url)) {
+                && !blocked.contains(entry.url) && !existing.contains(entry.url) && !candidates.contains(entry.url)) {
               candidates.add(entry.url);
               if (candidates.size() >= MAX_CANDIDATES) break;
             }
