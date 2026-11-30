@@ -3231,13 +3231,40 @@ public class MainActivity extends Activity {
             if(isFinishing())return;
             String status=getSharedPreferences("mytv",0).getString("current_channel_refresh_result","本频道刷新已结束");
             if(selected>=0&&selected<channels.size()&&channelName.equals(channels.get(selected).name)){
-              reloadChannelsAfterSourceUpdate();
+              reloadCurrentChannelBackups(channelName,channelUrl);
               toast(status);
             }
           });
         }
       }catch(Exception ignored){}
     },worker);
+  }
+  private void reloadCurrentChannelBackups(String channelName,String channelUrl){
+    if(selected<0||selected>=channels.size())return;
+    Channel current=channels.get(selected);
+    if(!channelName.equals(current.name)||!channelUrl.equals(current.url))return;
+    String playingUrl=currentSourceUrl();
+    try{
+      org.json.JSONArray saved=new org.json.JSONArray(getSharedPreferences("mytv",0).getString("channels","[]"));
+      for(int i=0;i<saved.length();i++){
+        org.json.JSONObject item=saved.optJSONObject(i);
+        if(item==null||!channelName.equals(item.optString("name"))||!channelUrl.equals(item.optString("url")))continue;
+        org.json.JSONArray sources=item.optJSONArray("sources");
+        if(sources==null||sources.length()==0)return;
+        ArrayList<String> refreshed=new ArrayList<>();
+        for(int j=0;j<sources.length();j++){
+          String url=sources.optString(j,"");
+          if((url.startsWith("http://")||url.startsWith("https://"))&&!refreshed.contains(url))refreshed.add(url);
+        }
+        if(refreshed.isEmpty())return;
+        current.backups.clear();
+        current.backups.addAll(refreshed);
+        int active=refreshed.indexOf(playingUrl);
+        current.activeSource=active>=0?active:Math.max(0,Math.min(item.optInt("activeSource",0),refreshed.size()-1));
+        refresh();
+        return;
+      }
+    }catch(Exception ignored){}
   }
   private void showLivePlaybackActions(){
     if(selected<0||selected>=channels.size()){toast("请先选择频道");return;}
