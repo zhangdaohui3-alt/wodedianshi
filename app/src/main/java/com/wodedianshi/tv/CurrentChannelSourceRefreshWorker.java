@@ -81,7 +81,7 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
             playlist = read(in, MAX_FEED_BYTES);
           }
           if (!playlist.replace("\uFEFF", "").trim().startsWith("#EXTM3U")) continue;
-          for (PlaylistParser.ChannelSource entry : PlaylistParser.parse(playlist, MAX_CANDIDATES)) {
+          for (PlaylistParser.ChannelSource entry : PlaylistParser.parse(playlist, 20000)) {
             if (wanted.equals(canonicalName(entry.name)) && isHttp(entry.url)
                 && !existing.contains(entry.url) && !candidates.contains(entry.url)) {
               candidates.add(entry.url);
@@ -168,25 +168,52 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
 
   private boolean probe(String address) {
     try {
-      byte[] first = fetch(address, 65536);
-      if (first == null || first.length == 0) return false;
-      String text = new String(first, "UTF-8").replace("\uFEFF", "");
-      if (text.trim().startsWith("#EXTM3U")) {
-        String segment = null;
-        String[] lines = text.replace("\r", "").split("\n");
-        for (String line : lines) {
-          String candidate = line.trim();
-          if (!candidate.isEmpty() && !candidate.startsWith("#")) { segment = candidate; break; }
-        }
-        if (segment == null) return false;
-        String segmentUrl = new URL(new URL(address), segment).toString();
-        byte[] payload = fetch(segmentUrl, 32768);
-        return payload != null && MediaPayloadValidator.looksLikeHlsSegment(payload);
-      }
-      return MediaPayloadValidator.looksLikeMediaPayload(first);
+      return probeManifestOrMedia(address, 0);
     } catch (Exception ignored) {
       return false;
     }
+  }
+
+  private boolean probeManifestOrMedia(String address, int depth) throws Exception {
+    if (depth > 2) return false;
+    byte[] first = fetch(address, 65536);
+    if (first == null || first.length == 0) return false;
+    String text = new String(first, "UTF-8").replace("\\uFEFF", "");
+    if (!text.trim().startsWith("#EXTM3U")) {
+      return MediaPayloadValidator.looksLikeMediaPayload(first);
+    }
+    String[] lines = text.replace("\\r", "").split("\\n");
+    String nextResource = null;
+    boolean master = false;
+    for (int i = 0; i < lines.length; i++) {
+      String line = lines[i].trim();
+      if (line.startsWith("#EXT-X-STREAM-INF:")) {
+        master = true;
+        for (int j = i + 1; j < lines.length; j++) {
+          String candidate = lines[j].trim();
+          if (!candidate.isEmpty() && !candidate.startsWith("#")) {
+            nextResource = candidate;
+            break;
+          }
+        }
+        if (nextResource != null) break;
+      }
+      if (line.startsWith("#EXTINF:")) {
+        for (int j = i + 1; j < lines.length; j++) {
+          String candidate = lines[j].trim();
+          if (!candidate.isEmpty() && !candidate.startsWith("#")) {
+            nextResource = candidate;
+            break;
+          }
+        }
+        if (nextResource != null) break;
+      }
+    }
+    if (nextResource == null) return false;
+    String resolved = new URL(new URL(address), nextResource).toString();
+    if (master) return probeManifestOrMedia(resolved, depth + 1);
+    byte[] payload = fetch(resolved, 32768);
+    return payload != null && MediaPayloadValidator.looksLikeHlsSegment(payload);
   }
 
   private byte[] fetch(String address, int limit) throws Exception {
