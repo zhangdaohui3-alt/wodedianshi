@@ -10,6 +10,13 @@ public final class SingleChannelRefreshPolicy {
     private SingleChannelRefreshPolicy(){}
     /** The same request deadline applies to queue wait, search, probe and commit. */
     static boolean requestExpired(long now,long deadline){return now>=deadline;}
+    /** Explicit current-channel refresh is user-requested work, not background discovery.
+     * It may run during unstable playback with the existing small, paced viewing budget.
+     * Non-interactive discovery still requires a stable playback lease. */
+    static boolean mayProbeDuringPlayback(boolean explicitCurrentChannelRequest,
+            boolean playbackActive, boolean stablePlaybackLease) {
+        return !playbackActive || stablePlaybackLease || explicitCurrentChannelRequest;
+    }
     static boolean shouldCancelRequest(boolean cancelled,long admittedPressure,long currentPressure,
             long now,long deadline){
         return cancelled||admittedPressure!=currentPressure||requestExpired(now,deadline);
