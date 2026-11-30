@@ -3377,7 +3377,7 @@ public class MainActivity extends Activity {
   private void showSourcePicker(){
     if(selected<0||selected>=channels.size()){toast("请先选择频道");return;}
     Channel c=channels.get(selected);
-    if(c.backups==null||c.backups.isEmpty()){toast("当前频道没有可用播放源");return;}
+    if(c.backups==null)c.backups=new ArrayList<>();
     // Re-rank whenever the picker opens so the latest playback results are reflected.
     // The sorter preserves the currently playing URL and only persists a real order change.
     sortSourcesByObservedQuality(c);
@@ -3390,8 +3390,13 @@ public class MainActivity extends Activity {
       indexes.add(i);
     }
     labels.add("屏蔽当前播放源（广告、错台或异常内容）");
+    labels.add("立即刷新本频道源");
     AlertDialog dialog=new AlertDialog.Builder(this).setTitle(c.name+" · 选择播放源")
       .setItems(labels.toArray(new String[0]),(d,which)->{
+        if(which==indexes.size()+1){
+          startCurrentChannelSourceRefresh();
+          return;
+        }
         if(which==indexes.size()){
           String bad=currentSourceUrl();
           if(bad.isEmpty()){toast("当前播放源地址为空");return;}
