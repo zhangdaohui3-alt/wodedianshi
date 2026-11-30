@@ -16,6 +16,15 @@ public class SingleChannelRefreshPolicyTest {
         org.junit.Assert.assertTrue(SingleChannelRefreshPolicy.shouldCancelRequest(false,7,8,1000L,90000L));
     }
 
+    @Test public void explicitCurrentChannelRefreshMayRunDuringUnstablePlayback(){
+        assertTrue(SingleChannelRefreshPolicy.mayProbeDuringPlayback(true,true,false));
+        assertTrue(SingleChannelRefreshPolicy.mayProbeDuringPlayback(true,true,true));
+        assertTrue(SingleChannelRefreshPolicy.mayProbeDuringPlayback(true,false,false));
+        assertFalse(SingleChannelRefreshPolicy.mayProbeDuringPlayback(false,true,false));
+        assertTrue(SingleChannelRefreshPolicy.mayProbeDuringPlayback(false,true,true));
+        assertTrue(SingleChannelRefreshPolicy.mayProbeDuringPlayback(false,false,false));
+    }
+
     private boolean match(String n,String g,String id,String guide,String n2,String g2,String id2,String guide2){
         return SingleChannelRefreshPolicy.matchesStation(n,g,id,guide,n2,g2,id2,guide2);
     }
