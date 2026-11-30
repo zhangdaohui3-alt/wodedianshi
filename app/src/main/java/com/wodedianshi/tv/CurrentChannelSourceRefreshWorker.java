@@ -147,7 +147,14 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
         latestTarget.put("sources", output);
         latestTarget.put("activeSource", newActiveIndex);
         // Keep url untouched; the current source remains selected at its new index.
-        prefs.edit().putString("channels", latest.toString()).apply();
+        JSONObject refreshVersions = new JSONObject(prefs.getString("current_channel_refresh_versions", "{}"));
+        long refreshedAt = System.currentTimeMillis();
+        refreshVersions.put(channelCommitIdentity(requestedName, requestedGroup == null ? "" : requestedGroup,
+            requestedUrl == null ? "" : requestedUrl), refreshedAt);
+        prefs.edit().putString("channels", latest.toString())
+            .putString("current_channel_refresh_versions", refreshVersions.toString())
+            .putLong("current_channel_refresh_time_ms", refreshedAt)
+            .apply();
       }
       }
       saveResult(prefs, "已刷新 " + requestedName + "：检测 " + checked + " 条候选线路，新增 " + added
@@ -187,6 +194,10 @@ public final class CurrentChannelSourceRefreshWorker extends Worker {
       return new String[] {province, cn};
     }
     return new String[] {cctv, province, cn, hk, mo, tw};
+  }
+
+  private String channelCommitIdentity(String name,String group,String url) {
+    return name.length()+":"+name+group.length()+":"+group+url.length()+":"+url;
   }
 
   private int findTarget(JSONArray channels, String name, String group, String url) throws Exception {
