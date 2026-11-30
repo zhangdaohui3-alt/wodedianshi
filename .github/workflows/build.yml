@@ -8,6 +8,7 @@ on:
       - 'fix/**'
       - 'upgrade/**'
       - 'feat/**'
+      - 'architecture/**'
 
 concurrency:
   # Keep builds on separate branches from cancelling each other.
@@ -57,27 +58,29 @@ jobs:
       - name: Build universal APK
         run: gradle assembleDebug --stacktrace
 
-      - name: Validate APK package and archive
+      - name: Validate APK package, assets and native engines
         shell: bash
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
           test -n "$APK"
-          test "$(stat -c%s "$APK")" -gt 1000000
+          test "$(stat -c%s "$APK")" -gt 50000000
           unzip -t "$APK" >/dev/null
           APK_ENTRIES="$(unzip -Z1 "$APK")"
           echo "$APK_ENTRIES" | grep -F "lib/arm64-v8a/libvlc.so"
           echo "$APK_ENTRIES" | grep -F "lib/armeabi-v7a/libvlc.so"
           echo "$APK_ENTRIES" | grep -F "lib/arm64-v8a/libvlcjni.so"
           echo "$APK_ENTRIES" | grep -F "lib/armeabi-v7a/libvlcjni.so"
-          test "$(stat -c%s "$APK")" -gt 50000000
+          echo "$APK_ENTRIES" | grep -E '^res/drawable-nodpi-v4/mytv_launcher\.webp$'
+          echo "$APK_ENTRIES" | grep -E '^res/drawable-nodpi-v4/mytv_banner\.webp$'
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           test -x "$AAPT"
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv'"
           echo "$BADGING" | grep -F "sdkVersion:'23'"
           echo "$BADGING" | grep -F "targetSdkVersion:'28'"
-          echo "APK archive, package ID, minSdk and targetSdk checks passed."
+          echo "$BADGING" | grep -F "application-icon"
+          echo "APK archive, package ID, SDK, dual-engine native libraries and brand assets passed."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
