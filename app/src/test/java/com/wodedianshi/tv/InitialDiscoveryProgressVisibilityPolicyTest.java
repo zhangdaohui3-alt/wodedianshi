@@ -12,13 +12,14 @@ public class InitialDiscoveryProgressVisibilityPolicyTest {
 
     @Test public void showsProgressForAnIncompleteFirstBuildAfterRestore() {
         assertTrue(InitialDiscoveryProgressVisibilityPolicy.shouldShow(true, 0L, false));
+        assertTrue(InitialDiscoveryProgressVisibilityPolicy.shouldShow(true, 0L, true));
     }
 
     @Test public void keepsCompletedBuildHiddenAfterRestore() {
         assertFalse(InitialDiscoveryProgressVisibilityPolicy.shouldShow(true, 123L, false));
     }
 
-    @Test public void permitsOnlyTheFinalCatalogueLoadWaitState() {
-        assertTrue(InitialDiscoveryProgressVisibilityPolicy.shouldShow(true, 123L, true));
+    @Test public void keepsCompletedBuildHiddenWhileFinalCatalogueReloadIsPending() {
+        assertFalse(InitialDiscoveryProgressVisibilityPolicy.shouldShow(true, 123L, true));
     }
 }
