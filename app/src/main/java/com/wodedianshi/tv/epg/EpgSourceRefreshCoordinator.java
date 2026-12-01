@@ -78,15 +78,22 @@ public final class EpgSourceRefreshCoordinator {
                                 if (stop.getAsBoolean() || Thread.currentThread().isInterrupted()) {
                                     throw new CancellationException("EPG refresh cancelled");
                                 }
-                                EpgXmlTvImportService.ImportReport report = importService.importFeed(
-                                        new EpgSourceInputFactory(context, source, stop),
-                                        safeDefinitions,
-                                        channelCatalog.loadManualOverrides(source.sourceId),
-                                        System.currentTimeMillis());
-                                if (stop.getAsBoolean() || Thread.currentThread().isInterrupted()) {
-                                    throw new CancellationException("EPG refresh cancelled");
+                                try {
+                                    EpgXmlTvImportService.ImportReport report = importService.importFeed(
+                                            new EpgSourceInputFactory(context, source, stop),
+                                            safeDefinitions,
+                                            channelCatalog.loadManualOverrides(source.sourceId),
+                                            System.currentTimeMillis());
+                                    if (stop.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+                                        throw new CancellationException("EPG refresh cancelled");
+                                    }
+                                    return report;
+                                } catch (java.io.IOException failure) {
+                                    if (stop.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+                                        throw new CancellationException("EPG refresh cancelled");
+                                    }
+                                    throw failure;
                                 }
-                                return report;
                             },
                             report -> report != null);
 
