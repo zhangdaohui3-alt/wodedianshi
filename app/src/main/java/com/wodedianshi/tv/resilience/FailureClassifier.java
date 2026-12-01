@@ -21,8 +21,9 @@ public final class FailureClassifier {
             if (current instanceof CancellationException || current instanceof InterruptedException) {
                 return Kind.CANCELLED;
             }
-            if (current instanceof InterruptedIOException) return Kind.CANCELLED;
+            // SocketTimeoutException extends InterruptedIOException, so classify it first.
             if (current instanceof SocketTimeoutException) return Kind.TIMEOUT;
+            if (current instanceof InterruptedIOException) return Kind.CANCELLED;
             String name = current.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
             String message = current.getMessage() == null ? "" : current.getMessage().toLowerCase(java.util.Locale.ROOT);
             // Check HTTP status before IOException: most HTTP response exceptions extend IOException.
