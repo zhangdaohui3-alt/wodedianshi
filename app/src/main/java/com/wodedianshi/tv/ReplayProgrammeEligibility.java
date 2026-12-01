@@ -14,7 +14,7 @@ public final class ReplayProgrammeEligibility {
         public final String providerId,resolverId,channelId,programmeId;
         public final long programmeStartMillis,programmeEndMillis,replayStartMillis,replayEndMillis,retentionMillis;
         private Eligible(ReplayCapabilityPolicy.Capability c,EpgProgrammePolicy.Programme p,ReplayWindowPolicy.Window w){
-            providerId=c.providerId;resolverId=c.resolverId;channelId=p.channelId;programmeId=p.providerProgrammeId;
+            providerId=c.providerId;resolverId=c.resolverId;channelId=p.channelId;programmeId=p.providerProgrammeIdFor(c.providerId);
             programmeStartMillis=p.startMillis;programmeEndMillis=p.endMillis;
             replayStartMillis=w.startMillis;replayEndMillis=w.endMillis;retentionMillis=c.retentionMillis;
         }
@@ -30,7 +30,7 @@ public final class ReplayProgrammeEligibility {
         if(capability==null)return result(Status.MISSING_CAPABILITY,null);
         if(!capability.isEnabled())return result(Status.CAPABILITY_DISABLED,null);
         if(!clean(programme.channelId).equals(capability.channelId))return result(Status.CHANNEL_MISMATCH,null);
-        if(clean(programme.providerProgrammeId).isEmpty())return result(Status.MISSING_PROVIDER_PROGRAMME_ID,null);
+        String providerProgrammeId=programme.providerProgrammeIdFor(capability.providerId);\n        if(providerProgrammeId.isEmpty())return result(Status.MISSING_PROVIDER_PROGRAMME_ID,null);
         ReplayWindowPolicy.Window window=ReplayWindowPolicy.resolve(nowMillis,programme.startMillis,
                 programme.endMillis,capability.retentionMillis,true);
         if(!window.isAvailable())return result(Status.WINDOW_UNAVAILABLE,null);
