@@ -41,7 +41,7 @@ public final class VodMultiSourceSearchCoordinator {
         public final int releaseYear;
         public final VodCatalogIdentityPolicy.MediaType mediaType;
         public final List<SourceResult> sources;
-        Movie(TvBoxCmsApiAdapter.VodItem item, VodSourceDefinitionParser.Source source,
+        Movie(TvBoxCmsApiAdapter.VodItem item,
               VodCatalogIdentityPolicy.MediaType type, List<SourceResult> sourceResults) {
             title=item.name; releaseYear=parseYear(item.year); mediaType=type;
             this.sources=Collections.unmodifiableList(new ArrayList<>(sourceResults));
@@ -143,25 +143,6 @@ public final class VodMultiSourceSearchCoordinator {
             }
             executor.shutdownNow();
         }
-        for (VodSourceDefinitionParser.Source source:eligible) {
-            boolean already=false;
-            for(SourceFailure failure:failures) if(source.id.equals(failure.sourceId)) {already=true;break;}
-            if(!already) {
-                boolean completed=false;
-                // A cancelled task may have been cancelled before its callable began.
-                for(Future<Completed> future:futures) if(future.isDone() && !future.isCancelled()) {
-                    try { if(future.get().source.id.equals(source.id)) {completed=true;break;} }
-                    catch(Exception ignored) {}
-                }
-                if(!completed) {
-                    boolean present=false;
-                    for(Movie movie:movies) for(SourceResult sr:movie.sources)
-                        if(source.id.equals(sr.sourceId)) {present=true;break;}
-                    // A successful source may legitimately return zero results.
-                    // Do not misreport it as a failure; only count cancelled work as timeout.
-                }
-            }
-        }
         return new SearchResult(movies,failures,received,timedOut);
     }
 
@@ -177,13 +158,11 @@ public final class VodMultiSourceSearchCoordinator {
                 boolean duplicate=false;
                 for(SourceResult sr:merged) if(source.id.equals(sr.sourceId)) duplicate=true;
                 if(!duplicate) merged.add(new SourceResult(source,item));
-                movies.set(i,new Movie(existing.sources.get(0).item,
-                        existing.sources.get(0).item==null?source:existing.sources.get(0).item==item?source:source,
-                        existing.mediaType,merged));
+                movies.set(i,new Movie(existing.sources.get(0).item, existing.mediaType, merged));
                 return;
             }
         }
-        movies.add(new Movie(item,source,type,Collections.singletonList(new SourceResult(source,item))));
+        movies.add(new Movie(item,type,Collections.singletonList(new SourceResult(source,item))));
     }
 
     private static VodCatalogIdentityPolicy.Candidate candidate(TvBoxCmsApiAdapter.VodItem item,
