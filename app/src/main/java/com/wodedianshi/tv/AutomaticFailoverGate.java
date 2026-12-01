@@ -1,19 +1,34 @@
 package com.wodedianshi.tv;
 
 /**
- * Atomically permits at most one automatic failover for a playback session.
+ * Atomically permits at most one automatic failover for a playback generation.
  *
- * A new playback session has a new media id, so a later tune can fail over
- * independently while duplicate callbacks from the previous tune are ignored.
+ * Media ids are formed as "<generation>:<channel>:<source>". Generations are
+ * monotonically increasing within MainActivity. Remembering the highest
+ * admitted generation prevents a delayed callback from an older session from
+ * becoming eligible again after a newer session has already failed over.
  */
 final class AutomaticFailoverGate {
-    private String claimedMediaId = "";
+    private long highestClaimedGeneration = -1L;
 
     synchronized boolean claim(String mediaId) {
-        if (mediaId == null || mediaId.isEmpty() || mediaId.equals(claimedMediaId)) {
+        if (mediaId == null || mediaId.isEmpty()) {
             return false;
         }
-        claimedMediaId = mediaId;
+        int separator = mediaId.indexOf(':');
+        if (separator <= 0) {
+            return false;
+        }
+        final long generation;
+        try {
+            generation = Long.parseLong(mediaId.substring(0, separator));
+        } catch (NumberFormatException malformedIdentity) {
+            return false;
+        }
+        if (generation < 0L || generation <= highestClaimedGeneration) {
+            return false;
+        }
+        highestClaimedGeneration = generation;
         return true;
     }
 }
