@@ -13,6 +13,54 @@ import java.util.Locale;
 public final class ChannelIdentityPolicy {
     private ChannelIdentityPolicy() {}
 
+    static String canonicalName(String name) {
+        String value = name == null ? "" : name.trim().toUpperCase(Locale.ROOT)
+                .replaceAll("[\\s_—–·•]", "");
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?:CCTV|中央电视台|央视)[-]?(\\d{1,2}\\+?|NEWS|4K|8K)").matcher(value);
+        if (m.find()) return "CCTV-" + m.group(1);
+        String[] chinese = {"", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三", "十四", "十五", "十六", "十七"};
+        for (int i=1;i<chinese.length;i++) if (value.matches(".*中央(?:电视台)?"+chinese[i]+"套.*")) return "CCTV-"+i;
+        if (value.contains("中央电视台综合频道")) return "CCTV-1";
+        if (value.contains("中央电视台财经频道")) return "CCTV-2";
+        if (value.contains("中央电视台综艺频道")) return "CCTV-3";
+        if (value.contains("中央电视台中文国际频道")) return "CCTV-4";
+        if (value.contains("中央电视台体育频道")) return "CCTV-5";
+        if (value.contains("中央电视台电影频道")) return "CCTV-6";
+        java.util.regex.Matcher e = java.util.regex.Pattern
+                .compile("(?:CETV|中国教育电视台|教育电视台)[-]?(\\d)").matcher(value);
+        if (e.find()) return "CETV-" + e.group(1);
+        value=value.replace("超高清","").replace("高清","").replace("超清","")
+                .replace("1080P","").replace("720P","").replace("4K高清","")
+                .replace("HD","").replace("FHD","").replace("直播","").replace("频道直播","");
+        if(value.endsWith("湖南台"))return "湖南卫视";
+        if(value.endsWith("浙江台"))return "浙江卫视";
+        if(value.endsWith("江苏台"))return "江苏卫视";
+        if(value.endsWith("东方台"))return "东方卫视";
+        if(value.endsWith("北京台"))return "北京卫视";
+        if(value.endsWith("广东台"))return "广东卫视";
+        return value;
+    }
+
+    static String channelIdentity(String name, String group) {
+        return channelIdentity(name, group, null);
+    }
+
+    static String channelIdentity(String name, String group, String url) {
+        String canonical = canonicalName(name);
+        String known = broadcasterIdentity(canonical);
+        if (!known.isEmpty()) return known;
+        String base = canonical.toLowerCase(Locale.ROOT) + "|"
+                + (group == null ? "" : group.trim().toLowerCase(Locale.ROOT));
+        try {
+            java.net.URI uri = java.net.URI.create(url == null ? "" : url);
+            String host = uri.getHost();
+            if (host != null && !host.isEmpty()) return base + "|host:" + host.toLowerCase(Locale.ROOT);
+        } catch (RuntimeException ignored) {
+        }
+        return base + "|url:" + (url == null ? "" : url.trim());
+    }
+
     static String identity(String broadcaster, String tvgId, String fallbackIdentity) {
         return identity(broadcaster, tvgId, fallbackIdentity, "");
     }
@@ -38,6 +86,7 @@ public final class ChannelIdentityPolicy {
     static String broadcasterIdentity(String broadcaster) {
         String canonical = broadcaster == null ? "" : broadcaster.trim();
         if (canonical.startsWith("CCTV-")) return canonical + "|cctv";
+        if (canonical.startsWith("CETV-")) return canonical + "|cetv";
         if (canonical.endsWith("卫视")) return canonical.toLowerCase(Locale.ROOT) + "|satellite";
         return "";
     }

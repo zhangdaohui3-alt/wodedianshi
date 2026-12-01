@@ -1133,30 +1133,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return group.isEmpty()?"":" · "+group;
   }
   private String canonicalChannelName(String name){
-    String satellite=ChannelNamePolicy.canonicalSatelliteName(name);
-    if(!satellite.isEmpty())return satellite;
-    String value=name==null?"":name.trim().toUpperCase(Locale.ROOT).replaceAll("[\\s_—–·•]","");
-    java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?:CCTV|中央电视台|央视)[-]?(\\d{1,2}\\+?|NEWS|4K|8K)").matcher(value);
-    if(m.find())return "CCTV-"+m.group(1);
-    String[] chinese={"","一","二","三","四","五","六","七","八","九","十","十一","十二","十三","十四","十五","十六","十七"};
-    // All these patterns require the literal 中央; avoid compiling seventeen
-    // regexes for every unrelated local or international station.
-    if(value.contains("中央"))for(int i=1;i<chinese.length;i++)if(value.matches(".*中央(?:电视台)?"+chinese[i]+"套.*"))return "CCTV-"+i;
-    if(value.contains("中央电视台综合频道"))return "CCTV-1";
-    if(value.contains("中央电视台财经频道"))return "CCTV-2";
-    if(value.contains("中央电视台综艺频道"))return "CCTV-3";
-    if(value.contains("中央电视台中文国际频道"))return "CCTV-4";
-    if(value.contains("中央电视台体育频道"))return "CCTV-5";
-    if(value.contains("中央电视台电影频道"))return "CCTV-6";
-    // Strip quality/live suffixes before matching the same satellite channel across hosts.
-    value=value.replace("超高清","").replace("高清","").replace("超清","").replace("1080P","").replace("720P","").replace("4K高清","").replace("HD","").replace("FHD","").replace("直播","").replace("频道直播","");
-    if(value.endsWith("湖南台"))return "湖南卫视";
-    if(value.endsWith("浙江台"))return "浙江卫视";
-    if(value.endsWith("江苏台"))return "江苏卫视";
-    if(value.endsWith("东方台"))return "东方卫视";
-    if(value.endsWith("北京台"))return "北京卫视";
-    if(value.endsWith("广东台"))return "广东卫视";
-    return value;
+    return ChannelIdentityPolicy.canonicalName(name);
   }
   private boolean isCctvChannel(Channel c){
     return (c!=null&&ChannelNamePolicy.canonicalBroadcasterName(
@@ -1200,28 +1177,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return key;
   }
   private String identity(String name,String group){
-    String canonical=canonicalChannelName(name);
-    if(canonical.startsWith("CCTV-"))return canonical+"|cctv";
-    return canonical.toLowerCase(Locale.ROOT)+"|"+(group==null?"":group.trim().toLowerCase(Locale.ROOT));
+    return ChannelIdentityPolicy.channelIdentity(name,group,null);
   }
-  // Satellite channels have a stable canonical identity across different source hosts.
-  // Generic/local names retain host separation to avoid merging unrelated "News" channels.
+  // Preserve the complete Channel-based identity contract used by playback,
+  // favorites, source memory, resume and discovery call sites.
   private String identity(Channel channel){
     if(channel==null)return "";
     return identity(channel.name,channel.group,channel.url,channel.tvgName,channel.tvgId);
   }
+  private String identity(String name,String group,String url){
+    return ChannelIdentityPolicy.channelIdentity(name,group,url);
+  }
   private String identity(String name,String group,String url,String tvgName,String tvgId){
     String broadcaster=ChannelNamePolicy.canonicalBroadcasterName(name,tvgName,tvgId,group);
-    return ChannelIdentityPolicy.identity(broadcaster,tvgId,identity(name,group,url));
-  }
-  private String identity(String name,String group,String url){
-    String canonical=canonicalChannelName(name);
-    if(canonical.startsWith("CCTV-"))return canonical+"|cctv";
-    if(canonical.contains("卫视"))return canonical.toLowerCase(Locale.ROOT)+"|satellite";
-    String base=canonical.toLowerCase(Locale.ROOT)+"|"+(group==null?"":group.trim().toLowerCase(Locale.ROOT));
-    try{java.net.URI u=java.net.URI.create(url==null?"":url);String host=u.getHost();if(host!=null&&!host.isEmpty())return base+"|host:"+host.toLowerCase(Locale.ROOT);}
-    catch(Exception ignored){}
-    return base+"|url:"+(url==null?"":url.trim());
+    String fallback=ChannelIdentityPolicy.channelIdentity(name,group,url);
+    String local=ChannelIdentityPolicy.localStationIdentity(name,tvgName);
+    return ChannelIdentityPolicy.identity(broadcaster,tvgId,fallback,local);
   }
   private void saveLastChannel(){
     if(selected<0||selected>=channels.size())return;
@@ -2295,7 +2266,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
-    String[] categories={"我的收藏","播放记录","电影","电视剧","综艺","纪录片","动漫","正版平台"};
+    // Official platform navigation is already available from Settings;
+    // keep the catalogue strip focused on actual VOD browsing categories.
+    String[] categories={"我的收藏","播放记录","电影","电视剧","综艺","纪录片","动漫"};
     // Hover is tracked by the dialog root so leaving the strip is observable.
     HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
     categoryScroll.setHorizontalScrollBarEnabled(false);categoryScroll.addView(filters);
@@ -2314,9 +2287,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Resolve the clicked view at click time; never reuse a stale hover/focus row.
         Button clicked=(Button)v;String chosen=clicked.getText().toString();
         setVodCategoryHover(null);
-        // Platform navigation is not a catalogue category: do not overwrite the
-        // active film category or let the refresh button search for "正版平台".
-        if("正版平台".equals(chosen)){openOfficialVodPlatforms();return;}
         activeVodCategory=chosen;activeVodQuery="";query.setText("");
         vodCategoryFocusTarget=clicked;
         updateVodCategoryHighlight(categoryButtons,chosen);
@@ -2702,17 +2672,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         button.setScaleX(1f);button.setScaleY(1f);button.setElevation(0f);
       }
     });
-    button.setOnHoverListener((v,event)->{
-      int action=event.getActionMasked();
-      if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
-        setVodCategoryHover(button);
-      }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT&&hoveredVodCategoryButton==button){
-        setVodCategoryHover(null);
-      }
-      // Do not consume pointer events: some Android TV firmware only updates
-      // the parent hover target when the child allows normal event propagation.
-      return false;
-    });
+    // The dialog root is the single owner of mouse hover state. A child
+    // ACTION_HOVER_EXIT can arrive after the next category has already been
+    // hit-tested by the parent; letting each child clear the shared state
+    // causes the highlight to disappear while the pointer is still on the row.
     button.setOnTouchListener((v,event)->{
       if(event.getActionMasked()==android.view.MotionEvent.ACTION_DOWN){
         setVodCategoryHover(button);
@@ -4375,10 +4338,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
 
-  // Official VOD navigation is isolated in its own UI module.
-  private void openOfficialVodPlatforms(){
-    OfficialMovieNavigation.show(this);
-  }
+  // Official movie-platform navigation was removed from the app UI.
   private void officialDialog(){
     String[] categories={"央视频道（CCTV）","省级卫视","各省市地方频道","港澳台频道","国内影视与节目"};
     new AlertDialog.Builder(this).setTitle("国内直播频道分类")
