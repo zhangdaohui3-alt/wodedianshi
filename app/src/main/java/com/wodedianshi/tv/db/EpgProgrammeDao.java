@@ -5,13 +5,22 @@ import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
 import androidx.room.Transaction;
-import java.util.Collections;
 import java.util.List;
 
 @Dao
 public interface EpgProgrammeDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    void upsertProgrammes(List<EpgProgrammeEntity> programmes);
+    /** IGNORE is intentional: REPLACE would delete the parent row and cascade away other providers. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    void insertProgrammesIfAbsent(List<EpgProgrammeEntity> programmes);
+
+    @Query("UPDATE epg_programmes SET "
+            + "title = CASE WHEN length(:title) > length(title) THEN :title ELSE title END, "
+            + "description = CASE WHEN length(:description) > length(description) THEN :description ELSE description END, "
+            + "endMillis = MAX(endMillis, :endMillis), "
+            + "updatedAtMillis = MAX(updatedAtMillis, :updatedAtMillis) "
+            + "WHERE channelId = :channelId AND startMillis = :startMillis AND titleKey = :titleKey")
+    void mergeProgrammeMetadata(String channelId, long startMillis, String titleKey,
+            String title, String description, long endMillis, long updatedAtMillis);
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void upsertProviderIds(List<EpgProviderProgrammeIdEntity> providerIds);
@@ -20,7 +29,14 @@ public interface EpgProgrammeDao {
     @Transaction
     default void upsertBatch(List<EpgProgrammeEntity> programmes,
             List<EpgProviderProgrammeIdEntity> providerIds) {
-        if (programmes != null && !programmes.isEmpty()) upsertProgrammes(programmes);
+        if (programmes != null && !programmes.isEmpty()) {
+            insertProgrammesIfAbsent(programmes);
+            for (EpgProgrammeEntity programme : programmes) {
+                mergeProgrammeMetadata(programme.channelId, programme.startMillis,
+                        programme.titleKey, programme.title, programme.description,
+                        programme.endMillis, programme.updatedAtMillis);
+            }
+        }
         if (providerIds != null && !providerIds.isEmpty()) upsertProviderIds(providerIds);
     }
 
