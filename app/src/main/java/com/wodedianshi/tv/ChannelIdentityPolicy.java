@@ -43,26 +43,9 @@ public final class ChannelIdentityPolicy {
     }
 
     public static String localStationIdentity(String name, String tvgName) {
-        String displayName = name == null ? "" : name.trim();
-        String guideName = tvgName == null ? "" : tvgName.trim();
-        String metadata = (displayName + " " + guideName).trim();
-        String province = ChannelNamePolicy.provinceForLocalChannel(metadata);
-        String city = ChannelNamePolicy.localCityForChannel(metadata);
-        if (province.isEmpty() || city.isEmpty()) return "";
-
-        String label;
-        if (hasChinese(displayName) && hasMeaningfulStationLabel(displayName)) {
-            label = displayName;
-        } else if (hasChinese(guideName) && hasMeaningfulStationLabel(guideName)) {
-            // Prefer the Chinese guide label when a feed exposes an English
-            // display title for the same station.
-            label = guideName;
-        } else {
-            label = hasMeaningfulStationLabel(displayName) ? displayName : guideName;
-        }
-        String normalizedLabel = normalizeLocalStationLabel(label);
-        if (normalizedLabel.length() < 4) return "";
-        return "local:" + province + "|" + city + "|" + normalizedLabel;
+        // Keep the established public API while delegating local-station
+        // identity to the independently testable directory policy.
+        return LocalStationDirectoryPolicy.identity(name, tvgName, "", "");
     }
 
     private static boolean hasChinese(String value) {
