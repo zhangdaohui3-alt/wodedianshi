@@ -1,11 +1,17 @@
 package com.wodedianshi.tv;
 
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 import java.util.List;
 import static org.junit.Assert.*;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=28)
 public class InternetArchiveCatalogProviderTest {
     @Test public void uploaderPublicDomainTextIsOnlyAClaim() {
         assertEquals(InternetArchiveCatalogProvider.RightsStatus.RIGHTS_CLAIMED_PUBLIC,
