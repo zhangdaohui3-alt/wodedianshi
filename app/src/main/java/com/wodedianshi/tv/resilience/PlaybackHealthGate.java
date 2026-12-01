@@ -132,6 +132,18 @@ public final class PlaybackHealthGate {
         return current != null && current.equals(session);
     }
 
+    /** Non-blocking health query for an existing watchdog or state reducer. */
+    public synchronized boolean isHealthyFor(SessionKey session, long stableWindowMillis) {
+        if (stableWindowMillis < 0L) {
+            throw new IllegalArgumentException("stable window must not be negative");
+        }
+        if (!isCurrent(session)) return false;
+        long now = System.nanoTime();
+        refreshHealthWindow(now);
+        return isHealthy(now)
+                && now - healthySinceNanos >= stableWindowMillis * 1_000_000L;
+    }
+
     private boolean isHealthy(long nowNanos) {
         return firstFrame && clockAdvanced
                 && lastClockAdvanceNanos > 0L
