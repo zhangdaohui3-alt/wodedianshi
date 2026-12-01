@@ -204,11 +204,11 @@ public final class XmlTvIngestionParser {
         }
 
         ParseResult result() {
-            return new ParseResult(programmes, unmapped, invalid);
+            return new ParseResult(programmes, unmapped, invalid, channelDisplayNames);
         }
     }
 
-    private static final class ProgrammeBuilder {
+    private static final class ChannelBuilder {\n        final String xmlId;\n        final StringBuilder displayName = new StringBuilder();\n        ChannelBuilder(String xmlId) { this.xmlId = xmlId; }\n    }\n\n    private static final class ProgrammeBuilder {
         final String xmlChannelId;
         final String start;
         final String stop;
