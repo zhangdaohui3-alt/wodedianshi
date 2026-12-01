@@ -28,6 +28,13 @@ public final class VodCatalogRepository {
             VodSourceHealthTracker healthTracker) {
         if(sourceStore==null || client==null) throw new IllegalArgumentException("source store and client are required");
         this.sourceStore=sourceStore; this.client=client; this.healthTracker=healthTracker;
+        if(this.healthTracker!=null) {
+            for(VodSourceEntity row:this.sourceStore.getAll()) {
+                this.healthTracker.restorePersisted(row.sourceId,row.consecutiveFailures,
+                        row.lastSuccessAtMillis,row.lastAttemptAtMillis,row.cooldownUntilMillis,
+                        row.lastError);
+            }
+        }
     }
 
     public ImportReport importTvBoxConfig(String rawConfig,long nowMillis) {
@@ -41,8 +48,25 @@ public final class VodCatalogRepository {
     public VodMultiSourceSearchCoordinator.SearchResult search(
             String keyword,int page,int pageSize,long timeoutMs) {
         List<VodSourceDefinitionParser.Source> sources=enabledCmsSources();
-        return VodMultiSourceSearchCoordinator.search(sources,keyword,page,pageSize,timeoutMs,
-                client::search,healthTracker);
+        VodMultiSourceSearchCoordinator.SearchResult result=
+                VodMultiSourceSearchCoordinator.search(sources,keyword,page,pageSize,timeoutMs,
+                        client::search,healthTracker);
+        persistHealthSnapshots();
+        return result;
+    }
+
+    private void persistHealthSnapshots() {
+        if(healthTracker==null) return;
+        long now=System.currentTimeMillis();
+        for(VodSourceEntity row:sourceStore.getEnabled()) {
+            if(!"TVBOX_API".equals(row.sourceKind)) continue;
+            VodSourceHealthTracker.Snapshot snapshot=healthTracker.snapshot(row.sourceId);
+            long attemptedAt=Math.max(snapshot.lastFailureAtMillis,snapshot.lastSuccessAtMillis);
+            if(attemptedAt<=0L) attemptedAt=now;
+            sourceStore.recordHealth(row.sourceId,attemptedAt,snapshot.lastSuccessAtMillis,
+                    snapshot.consecutiveFailures,snapshot.cooldownUntilMillis,
+                    snapshot.lastFailure,now);
+        }
     }
 
     public static final class SearchAndPersistResult {
