@@ -133,6 +133,26 @@ public final class VodSourceDefinitionParser {
                 bounded(item.optString("categories", ""), ""), playUrl);
     }
 
+    /** Rehydrates only parser-issued stable identities from the local Room store. */
+    public static Source restorePersisted(String id, String name, String key, String endpoint,
+            String kindName, boolean searchable, boolean quickSearch, boolean filterable,
+            String categories, String playUrl) {
+        String cleanId=safe(id), cleanName=bounded(name,""), cleanKey=bounded(key,"");
+        String cleanEndpoint=bounded(endpoint,""), cleanKind=bounded(kindName,"").toUpperCase(Locale.ROOT);
+        final Kind kind;
+        try { kind=Kind.valueOf(cleanKind); }
+        catch(RuntimeException invalid) { throw new IllegalArgumentException("未知影视来源类型"); }
+        if(cleanName.isEmpty() || cleanKey.isEmpty() || !isHttpEndpoint(cleanEndpoint))
+            throw new IllegalArgumentException("本地影视来源记录无效");
+        String cleanPlayUrl=bounded(playUrl,"");
+        if(!cleanPlayUrl.isEmpty() && !isHttpEndpoint(cleanPlayUrl)) cleanPlayUrl="";
+        Source restored=create(cleanName,cleanKey,cleanEndpoint,kind,searchable,quickSearch,
+                filterable,bounded(categories,""),cleanPlayUrl);
+        if(cleanId.isEmpty() || !cleanId.equals(restored.id))
+            throw new IllegalArgumentException("影视来源身份校验失败");
+        return restored;
+    }
+
     private static Source create(String name, String key, String endpoint, Kind kind,
                                  boolean searchable, boolean quickSearch, boolean filterable,
                                  String categories, String playUrl) {
