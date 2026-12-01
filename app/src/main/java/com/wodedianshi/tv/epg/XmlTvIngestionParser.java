@@ -208,7 +208,13 @@ public final class XmlTvIngestionParser {
         }
     }
 
-    private static final class ChannelBuilder {\n        final String xmlId;\n        final StringBuilder displayName = new StringBuilder();\n        ChannelBuilder(String xmlId) { this.xmlId = xmlId; }\n    }\n\n    private static final class ProgrammeBuilder {
+    private static final class ChannelBuilder {
+        final String xmlId;
+        final StringBuilder displayName = new StringBuilder();
+        ChannelBuilder(String xmlId) { this.xmlId = xmlId; }
+    }
+
+    private static final class ProgrammeBuilder {
         final String xmlChannelId;
         final String start;
         final String stop;
