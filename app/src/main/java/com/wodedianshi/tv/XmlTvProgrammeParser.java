@@ -180,17 +180,6 @@ public final class XmlTvProgrammeParser {
                     current.title, start, end, current.description, ""));
         }
 
-        @Override public void startDTD(String name, String publicId, String systemId)
-                throws SAXException { throw new SAXException("DOCTYPE is forbidden"); }
-        @Override public void endDTD() {}
-        @Override public void startEntity(String name) throws SAXException {
-            if (!"[dtd]".equals(name)) throw new SAXException("XML entities are forbidden");
-        }
-        @Override public void endEntity(String name) {}
-        @Override public void startCDATA() {}
-        @Override public void endCDATA() {}
-        @Override public void comment(char[] ch, int start, int length) {}
-
     }
 
     private static final class ProgrammeBuilder {
