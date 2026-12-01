@@ -24,6 +24,29 @@ public class PlaybackHealthGateTest {
         assertTrue(gate.awaitHealthy(key, 0, 100));
     }
 
+    @Test public void clockMustKeepAdvancingThroughoutStableWindow() throws Exception {
+        PlaybackHealthGate gate = new PlaybackHealthGate();
+        PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(8, "frozen");
+        gate.begin(key, false, 25);
+        gate.onFirstFrame(key);
+        gate.onPlaybackPosition(key, 100);
+        gate.onPlaybackPosition(key, 200);
+        // Earlier frame/clock evidence must expire if the clock stops moving.
+        assertFalse(gate.awaitHealthy(key, 60, 120));
+    }
+
+    @Test public void freshClockProgressCanRestoreHealthAfterAStall() throws Exception {
+        PlaybackHealthGate gate = new PlaybackHealthGate();
+        PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(9, "recovered");
+        gate.begin(key, false, 25);
+        gate.onFirstFrame(key);
+        gate.onPlaybackPosition(key, 100);
+        gate.onPlaybackPosition(key, 200);
+        assertFalse(gate.awaitHealthy(key, 0, 80));
+        gate.onPlaybackPosition(key, 300);
+        assertTrue(gate.awaitHealthy(key, 0, 20));
+    }
+
     @Test public void staleCallbacksCannotContaminateNewSession() throws Exception {
         PlaybackHealthGate gate = new PlaybackHealthGate();
         PlaybackHealthGate.SessionKey oldKey = new PlaybackHealthGate.SessionKey(3, "old");
