@@ -47,7 +47,12 @@ public final class EpgProgrammePolicy {
         return new Programme(a.channelId,better(a.title,b.title),a.startMillis,Math.max(a.endMillis,b.endMillis),
                 better(a.description,b.description),mergeProviderId(a.providerProgrammeId,b.providerProgrammeId));
     }
-    private static String mergeProviderId(String a,String b){\n        if(a==null||a.isEmpty())return b==null?"":b;\n        if(b==null||b.isEmpty())return a;\n        return a.equals(b)?a:"";\n    }\n    private static String better(String a,String b){
+    private static String mergeProviderId(String a,String b){
+        if(a==null||a.isEmpty())return b==null?"":b;
+        if(b==null||b.isEmpty())return a;
+        return a.equals(b)?a:"";
+    }
+    private static String better(String a,String b){
         if(a==null||a.isEmpty())return b==null?"":b;if(b==null||b.isEmpty())return a;
         if(b.length()!=a.length())return b.length()>a.length()?b:a;return a.compareTo(b)<=0?a:b;
     }
