@@ -96,7 +96,6 @@ public final class XmlTvProgrammeParser {
             reader.setFeature("http://xml.org/sax/features/external-general-entities", false);
             reader.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
             reader.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            reader.setProperty("http://xml.org/sax/properties/lexical-handler", handler);
             reader.setEntityResolver((publicId, systemId) -> {
                 throw new SAXException("External XML entities are not allowed");
             });
@@ -112,8 +111,7 @@ public final class XmlTvProgrammeParser {
         }
     }
 
-    private final class Handler extends DefaultHandler
-            implements org.xml.sax.ext.LexicalHandler {
+    private final class Handler extends DefaultHandler {
         final List<EpgProgrammePolicy.Programme> programmes = new ArrayList<>();
         int rawCount;
         int malformedCount;
