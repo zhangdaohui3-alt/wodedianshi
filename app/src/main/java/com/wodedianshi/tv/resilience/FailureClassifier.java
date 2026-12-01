@@ -1,6 +1,7 @@
 package com.wodedianshi.tv.resilience;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
 import java.util.concurrent.CancellationException;
 
@@ -20,6 +21,7 @@ public final class FailureClassifier {
             if (current instanceof CancellationException || current instanceof InterruptedException) {
                 return Kind.CANCELLED;
             }
+            if (current instanceof InterruptedIOException) return Kind.CANCELLED;
             if (current instanceof SocketTimeoutException) return Kind.TIMEOUT;
             String name = current.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
             String message = current.getMessage() == null ? "" : current.getMessage().toLowerCase(java.util.Locale.ROOT);
