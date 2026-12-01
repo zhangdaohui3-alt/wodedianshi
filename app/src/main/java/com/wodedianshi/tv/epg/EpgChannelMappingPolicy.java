@@ -44,12 +44,13 @@ public final class EpgChannelMappingPolicy {
     public static MappingResult resolve(List<ChannelDefinition> definitions,
             Map<String, String> manualOverrides, Map<String, String> xmltvIdToDisplayName) {
         Map<String, String> exactIds = new HashMap<String, String>();
+        java.util.Set<String> conflictingIds = new java.util.HashSet<String>();
         Map<String, List<String>> aliasCandidates = new HashMap<String, List<String>>();
         if (definitions != null) {
             for (ChannelDefinition definition : definitions) {
                 if (definition == null || definition.canonicalChannelId.isEmpty()) continue;
                 for (String id : definition.xmltvIds) {
-                    if (!id.isEmpty()) putUnique(exactIds, id, definition.canonicalChannelId);
+                    if (!id.isEmpty()) putUnique(exactIds, conflictingIds, id, definition.canonicalChannelId);
                 }
                 for (String alias : definition.aliases) {
                     String key = normalizeAlias(alias);
@@ -70,7 +71,7 @@ public final class EpgChannelMappingPolicy {
                     mapping.put(xmlId, selected);
                     continue;
                 }
-                String exact = exactIds.get(xmlId);
+                String exact = conflictingIds.contains(xmlId) ? null : exactIds.get(xmlId);
                 if (exact != null) {
                     mapping.put(xmlId, exact);
                     continue;
