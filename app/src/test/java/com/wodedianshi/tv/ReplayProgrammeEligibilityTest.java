@@ -33,7 +33,7 @@ public class ReplayProgrammeEligibilityTest {
     @Test public void rejectsOutsideRetentionAndFutureProgramme(){
         assertEquals(ReplayProgrammeEligibility.Status.WINDOW_UNAVAILABLE,
                 ReplayProgrammeEligibility.evaluate(programme("cctv1","id"),capability("cctv1",true),20000L).status);
-        EpgProgrammePolicy.Programme future=new EpgProgrammePolicy.Programme("cctv1","新闻",5000L,9000L,"","id");
+        EpgProgrammePolicy.Programme future=new EpgProgrammePolicy.Programme("cctv1","新闻",5000L,9000L,"","provider-a","id");
         assertEquals(ReplayProgrammeEligibility.Status.WINDOW_UNAVAILABLE,
                 ReplayProgrammeEligibility.evaluate(future,capability("cctv1",true),4000L).status);
     }
