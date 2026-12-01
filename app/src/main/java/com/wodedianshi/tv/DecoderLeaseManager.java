@@ -1,18 +1,26 @@
 package com.wodedianshi.tv;
 
 /**
- * Process-local, instance-level decoder lease state machine.
+ * Process-wide, instance-level decoder lease state machine.
  *
- * A lease token represents one concrete player lifetime, not an Activity.
- * Callers must create a fresh token for each Media3/LibVLC player instance.
- * This class intentionally owns no Android objects and retains no Activity.
+ * Production code must use process(); the package-private constructor exists
+ * only so unit tests can create isolated state machines. A lease token
+ * represents one concrete player lifetime, never an Activity or View.
  *
- * This is an isolated foundation: production call sites must not be migrated
- * until every acquire/release path has been mapped to the same process-wide
- * manager and its release confirmations have been audited.
+ * This remains an isolated foundation until every production acquire/release
+ * path has been migrated and audited.
  */
 final class DecoderLeaseManager {
     enum State { IDLE, OWNED, RELEASING, QUARANTINED }
+
+    private static final DecoderLeaseManager PROCESS = new DecoderLeaseManager();
+
+    static DecoderLeaseManager process() {
+        return PROCESS;
+    }
+
+    // Keep package-private for deterministic, isolated unit tests only.
+    DecoderLeaseManager() { }
 
     private State state = State.IDLE;
     private Object ownerLease;
