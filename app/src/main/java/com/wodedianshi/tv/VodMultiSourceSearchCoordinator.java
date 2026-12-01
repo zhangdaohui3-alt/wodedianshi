@@ -129,6 +129,7 @@ public final class VodMultiSourceSearchCoordinator {
                 if(future==null) break;
                 received++;
                 Completed done=future.get();
+                completedSourceIds.add(done.source.id);
                 if(done.error!=null) {
                     failures.add(new SourceFailure(done.source.id,done.source.name,
                             safeReason(done.error)));
@@ -141,8 +142,26 @@ public final class VodMultiSourceSearchCoordinator {
         } catch (Exception unexpected) {
             failures.add(new SourceFailure("","搜索协调器","结果收集失败"));
         } finally {
-            for(Future<Completed> future:futures) if(!future.isDone()) {
-                if(future.cancel(true)) timedOut++;
+            for(int i=0;i<futures.size();i++) {
+                Future<Completed> future=futures.get(i);
+                VodSourceDefinitionParser.Source source=eligible.get(i);
+                if(completedSourceIds.contains(source.id)) continue;
+                if(future.isDone() && !future.isCancelled()) {
+                    try {
+                        Completed done=future.get();
+                        completedSourceIds.add(done.source.id);
+                        if(done.error!=null) failures.add(new SourceFailure(
+                                done.source.id,done.source.name,safeReason(done.error)));
+                        else for(TvBoxCmsApiAdapter.VodItem item:done.items)
+                            addOrMerge(movies,done.source,item);
+                    } catch(Exception error) {
+                        failures.add(new SourceFailure(source.id,source.name,safeReason(error)));
+                    }
+                } else {
+                    future.cancel(true);
+                    timedOut++;
+                    failures.add(new SourceFailure(source.id,source.name,"请求超时或被取消"));
+                }
             }
             executor.shutdownNow();
         }
