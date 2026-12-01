@@ -49,21 +49,8 @@ public final class VodCatalogStore {
                         source.sourceId,sourceItemId,safe(item.name),nowMillis);
                 ArrayList<VodPlaybackLineEntity> lines=new ArrayList<>();
                 ArrayList<VodPlaybackEpisodeEntity> episodes=new ArrayList<>();
-                int lineOrder=0;
-                for(TvBoxCmsApiAdapter.PlayLine line:item.playLines) {
-                    if(line==null || line.episodes==null || line.episodes.isEmpty()) continue;
-                    String lineId=hash(catalogId+"|"+source.sourceId+"|"+sourceItemId+"|"
-                            +line.sourceName+"|"+lineOrder);
-                    lines.add(new VodPlaybackLineEntity(lineId,catalogId,source.sourceId,
-                            sourceItemId,safe(line.sourceName),lineOrder++,nowMillis));
-                    int episodeOrder=0;
-                    for(TvBoxCmsApiAdapter.Episode episode:line.episodes) {
-                        if(episode==null || !isSafePlaybackUrl(episode.url)) continue;
-                        String episodeId=hash(lineId+"|"+episodeOrder+"|"+episode.url);
-                        episodes.add(new VodPlaybackEpisodeEntity(episodeId,lineId,
-                                safe(episode.name),episode.url,episodeOrder++,nowMillis));
-                    }
-                }
+                appendPlayableLines(catalogId,source.sourceId,sourceItemId,
+                        item.playLines,nowMillis,lines,episodes);
                 dao.saveSourceSnapshot(canonical,link,lines,episodes);
                 saved++;
             }
@@ -81,6 +68,16 @@ public final class VodCatalogStore {
 
     public List<VodPlaybackLineEntity> lines(String catalogId) {
         return Collections.unmodifiableList(dao.getLines(catalogId));
+    }
+
+    public List<VodPlaybackLineEntity> linesForSourceItem(
+            String catalogId,String sourceId,String sourceItemId) {
+        ArrayList<VodPlaybackLineEntity> result=new ArrayList<>();
+        for(VodPlaybackLineEntity line:dao.getLines(catalogId)) {
+            if(sourceId.equals(line.sourceId)&&sourceItemId.equals(line.sourceItemId))
+                result.add(line);
+        }
+        return Collections.unmodifiableList(result);
     }
 
     public List<VodPlaybackEpisodeEntity> episodes(String lineId) {
@@ -109,24 +106,39 @@ public final class VodCatalogStore {
         if(sourceLink==null) return 0;
         ArrayList<VodPlaybackLineEntity> lines=new ArrayList<>();
         ArrayList<VodPlaybackEpisodeEntity> episodes=new ArrayList<>();
-        int lineOrder=0;
-        for(TvBoxCmsApiAdapter.PlayLine line:detail.playLines) {
-            if(line==null || line.episodes==null || line.episodes.isEmpty()) continue;
-            String lineId=hash(catalogId+"|"+sourceId+"|"+sourceItemId+"|"
-                    +line.sourceName+"|"+lineOrder);
-            lines.add(new VodPlaybackLineEntity(lineId,catalogId,sourceId,
-                    sourceItemId,safe(line.sourceName),lineOrder++,nowMillis));
-            int episodeOrder=0;
+        appendPlayableLines(catalogId,sourceId,sourceItemId,
+                detail.playLines,nowMillis,lines,episodes);
+        if(lines.isEmpty()) return 0;
+        dao.saveSourceSnapshot(item,sourceLink,lines,episodes);
+        return episodes.size();
+    }
+
+    private static void appendPlayableLines(String catalogId,String sourceId,
+            String sourceItemId,List<TvBoxCmsApiAdapter.PlayLine> sourceLines,long nowMillis,
+            ArrayList<VodPlaybackLineEntity> lines,
+            ArrayList<VodPlaybackEpisodeEntity> episodes) {
+        if(sourceLines==null)return;
+        for(TvBoxCmsApiAdapter.PlayLine line:sourceLines) {
+            if(line==null||line.episodes==null||line.episodes.isEmpty())continue;
+            ArrayList<TvBoxCmsApiAdapter.Episode> validEpisodes=new ArrayList<>();
             for(TvBoxCmsApiAdapter.Episode episode:line.episodes) {
-                if(episode==null || !isSafePlaybackUrl(episode.url)) continue;
+                if(episode!=null&&isSafePlaybackUrl(episode.url))validEpisodes.add(episode);
+            }
+            // Never persist an empty line: it would replace a previously useful route
+            // set while giving the UI a selectable route with no playable episodes.
+            if(validEpisodes.isEmpty())continue;
+            int lineOrder=lines.size();
+            String lineId=hash(catalogId+"|"+sourceId+"|"+sourceItemId+"|"
+                    +safe(line.sourceName)+"|"+lineOrder);
+            lines.add(new VodPlaybackLineEntity(lineId,catalogId,sourceId,
+                    sourceItemId,safe(line.sourceName),lineOrder,nowMillis));
+            int episodeOrder=0;
+            for(TvBoxCmsApiAdapter.Episode episode:validEpisodes) {
                 String episodeId=hash(lineId+"|"+episodeOrder+"|"+episode.url);
                 episodes.add(new VodPlaybackEpisodeEntity(episodeId,lineId,
                         safe(episode.name),episode.url,episodeOrder++,nowMillis));
             }
         }
-        if(lines.isEmpty()) return 0;
-        dao.saveSourceSnapshot(item,sourceLink,lines,episodes);
-        return episodes.size();
     }
 
     private static VodMultiSourceSearchCoordinator.SourceResult firstValidSource(
