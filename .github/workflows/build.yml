@@ -87,7 +87,8 @@ jobs:
           test "${#EXPECTED_CERT}" -eq 64
           for APK in "$UNIVERSAL" "$ARM64" "$ARMV7"; do
             BADGING="$("$AAPT" dump badging "$APK")"
-            echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv'"
+            # Debug preview variant must remain installable beside stable 3.03.
+            echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv.preview'"
             echo "$BADGING" | grep -F "sdkVersion:'23'"
             echo "$BADGING" | grep -F "targetSdkVersion:'28'"
             # Check the packaged branding, not just the source manifest.
