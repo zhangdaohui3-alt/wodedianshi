@@ -11,7 +11,6 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
-import java.util.Locale;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -82,7 +81,9 @@ public final class EpgSourceInputFactory implements EpgXmlTvImportService.InputS
                 }
                 if (status < 200 || status >= 300)
                     throw new IOException("节目单服务器返回HTTP " + status);
-                long length = connection.getContentLengthLong();
+                long length = -1L;
+                try { length = Long.parseLong(connection.getHeaderField("Content-Length")); }
+                catch (NumberFormatException ignored) { /* Unknown length is bounded by the parser stream. */ }
                 if (length > MAX_FEED_BYTES)
                     throw new IOException("节目单文件超过32MB限制");
                 InputStream input = connection.getInputStream();
