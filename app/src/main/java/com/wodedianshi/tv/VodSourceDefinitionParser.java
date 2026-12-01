@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 /**
  * Bounded, non-executable importer for common TVBox-style source definitions.
@@ -119,7 +121,7 @@ public final class VodSourceDefinitionParser {
         String type = bounded(item.optString("type", "1"), "1").toLowerCase(Locale.ROOT);
         // "1" is the common CMS API convention. Unknown types are rejected
         // rather than guessed, and remote jar/spider execution is not supported.
-        if (!("1".equals(type) || "0".equals(type) || "cms".equals(type)
+        if (!("1".equals(type) || "cms".equals(type)
                 || "json".equals(type))) return null;
 
         String playUrl = bounded(item.optString("playUrl", ""), "");
@@ -135,9 +137,21 @@ public final class VodSourceDefinitionParser {
                                  boolean searchable, boolean quickSearch, boolean filterable,
                                  String categories, String playUrl) {
         String identity = kind.name().toLowerCase(Locale.ROOT) + "|" + key + "|" + endpoint;
-        String id = "vodsrc-" + Integer.toHexString(identity.hashCode());
+        String id = "vodsrc-" + sha256(identity);
         return new Source(id, name, key, endpoint, kind, searchable,
                 quickSearch, filterable, categories, playUrl);
+    }
+
+    private static String sha256(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte b : digest) hex.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+            return hex.toString();
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
+        }
     }
 
     private static boolean booleanValue(JSONObject item, String field, boolean fallback) {
