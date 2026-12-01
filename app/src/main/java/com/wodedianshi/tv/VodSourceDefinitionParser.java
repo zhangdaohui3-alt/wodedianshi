@@ -78,7 +78,7 @@ public final class VodSourceDefinitionParser {
         final JSONObject root;
         try {
             root = new JSONObject(raw);
-        } catch (RuntimeException malformed) {
+        } catch (org.json.JSONException | RuntimeException malformed) {
             return failure("不是有效的 JSON 配置");
         }
         JSONArray sites = root.optJSONArray("sites");
