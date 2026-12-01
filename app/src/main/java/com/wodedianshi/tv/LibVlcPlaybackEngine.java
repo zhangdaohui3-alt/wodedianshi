@@ -392,7 +392,6 @@ public final class LibVlcPlaybackEngine {
         }
 
         MediaPlayer player = mediaPlayer;
-        mediaPlayer = null;
         if (player != null) {
             // Never let a failed stop prevent detach/release. Vendor VLC builds can
             // throw from one teardown call while still requiring the remaining cleanup.
@@ -413,12 +412,19 @@ public final class LibVlcPlaybackEngine {
             } catch (RuntimeException | LinkageError error) {
                 nativeReleaseSucceeded = false;
                 recordNativeStage("VLC_DETACH_FAILED_" + error.getClass().getSimpleName());
+                // A thrown detach is not proof that the native surface was
+                // disconnected. Retain both Java wrappers and quarantine the
+                // decoder rather than freeing a player that may still own a View.
+                releaseConfirmation.finishRelease(false);
+                recordNativeStage("VLC_DETACH_NOT_CONFIRMED");
+                return false;
             }
             if (viewOperationUnconfirmed) {
                 releaseConfirmation.finishRelease(false);
                 recordNativeStage("VLC_DETACH_OPERATION_UNCONFIRMED");
                 return false;
             }
+            mediaPlayer = null;
             try {
                 player.setEventListener(null);
             } catch (RuntimeException | LinkageError error) {
