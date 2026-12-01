@@ -2,13 +2,15 @@ package com.wodedianshi.tv.resilience;
 
 /**
  * Event-driven playback health gate. READY alone is deliberately insufficient:
- * a session must render a frame and advance its playback clock, and may require
- * audio output when the media is expected to contain audio.
+ * a session must render a frame, keep advancing its playback clock, and may
+ * require audio output when the media is expected to contain audio.
  *
  * All events are scoped to an immutable session key so late callbacks from an
  * obsolete player cannot make a newer session appear healthy.
  */
 public final class PlaybackHealthGate {
+    private static final long DEFAULT_CLOCK_SILENCE_TIMEOUT_MS = 10_000L;
+
     public static final class SessionKey {
         public final long generation;
         public final String mediaId;
@@ -39,13 +41,28 @@ public final class PlaybackHealthGate {
     private boolean audioRequired;
     private boolean audioOutput;
     private long lastClockPosition = Long.MIN_VALUE;
+    private long lastClockAdvanceNanos;
+    private long maxClockSilenceNanos;
     private long healthySinceNanos;
 
-    /** Starts a fresh evidence window. Old-session callbacks are ignored. */
+    /** Starts a fresh evidence window with a conservative default clock timeout. */
     public synchronized void begin(SessionKey session, boolean requireAudio) {
+        begin(session, requireAudio, DEFAULT_CLOCK_SILENCE_TIMEOUT_MS);
+    }
+
+    /**
+     * Starts a fresh evidence window. A clock that stops advancing for longer
+     * than maxClockSilenceMillis invalidates health even if earlier evidence exists.
+     */
+    public synchronized void begin(SessionKey session, boolean requireAudio,
+            long maxClockSilenceMillis) {
         if (session == null) throw new IllegalArgumentException("session is required");
+        if (maxClockSilenceMillis <= 0L) {
+            throw new IllegalArgumentException("clock silence timeout must be positive");
+        }
         current = session;
         audioRequired = requireAudio;
+        maxClockSilenceNanos = maxClockSilenceMillis * 1_000_000L;
         resetEvidence();
         notifyAll();
     }
@@ -58,14 +75,13 @@ public final class PlaybackHealthGate {
         return true;
     }
 
-    /** A second distinct clock position is required; READY without progression fails. */
+    /** A distinct, increasing clock position is required and refreshes its liveness deadline. */
     public synchronized boolean onPlaybackPosition(SessionKey session, long positionMillis) {
         if (!isCurrent(session)) return false;
-        if (lastClockPosition != Long.MIN_VALUE && positionMillis > lastClockPosition) {
-            clockAdvanced = true;
-        }
         if (lastClockPosition == Long.MIN_VALUE || positionMillis > lastClockPosition) {
+            if (lastClockPosition != Long.MIN_VALUE) clockAdvanced = true;
             lastClockPosition = positionMillis;
+            lastClockAdvanceNanos = System.nanoTime();
         }
         refreshHealthWindow();
         notifyAll();
@@ -87,21 +103,24 @@ public final class PlaybackHealthGate {
             throw new IllegalArgumentException("wait durations must not be negative");
         }
         if (!isCurrent(session)) return false;
+        final long stableWindowNanos = stableWindowMillis * 1_000_000L;
         final long deadline = System.nanoTime() + timeoutMillis * 1_000_000L;
         for (;;) {
             if (!isCurrent(session)) return false;
-            refreshHealthWindow();
-            if (isHealthy()) {
-                long stableFor = System.nanoTime() - healthySinceNanos;
-                if (stableFor >= stableWindowMillis * 1_000_000L) return true;
+            long now = System.nanoTime();
+            refreshHealthWindow(now);
+            if (isHealthy(now)) {
+                long stableFor = now - healthySinceNanos;
+                if (stableFor >= stableWindowNanos) return true;
             }
-            long remaining = deadline - System.nanoTime();
+            long remaining = deadline - now;
             if (remaining <= 0L) return false;
             long waitNanos = remaining;
-            if (isHealthy()) {
-                long stableRemaining = stableWindowMillis * 1_000_000L
-                        - (System.nanoTime() - healthySinceNanos);
+            if (isHealthy(now)) {
+                long stableRemaining = stableWindowNanos - (now - healthySinceNanos);
                 waitNanos = Math.min(waitNanos, Math.max(1L, stableRemaining));
+                long clockRemaining = maxClockSilenceNanos - (now - lastClockAdvanceNanos);
+                waitNanos = Math.min(waitNanos, Math.max(1L, clockRemaining));
             }
             long millis = waitNanos / 1_000_000L;
             int nanos = (int) (waitNanos % 1_000_000L);
@@ -113,13 +132,20 @@ public final class PlaybackHealthGate {
         return current != null && current.equals(session);
     }
 
-    private boolean isHealthy() {
-        return firstFrame && clockAdvanced && (!audioRequired || audioOutput);
+    private boolean isHealthy(long nowNanos) {
+        return firstFrame && clockAdvanced
+                && lastClockAdvanceNanos > 0L
+                && nowNanos - lastClockAdvanceNanos <= maxClockSilenceNanos
+                && (!audioRequired || audioOutput);
     }
 
     private void refreshHealthWindow() {
-        if (isHealthy()) {
-            if (healthySinceNanos == 0L) healthySinceNanos = System.nanoTime();
+        refreshHealthWindow(System.nanoTime());
+    }
+
+    private void refreshHealthWindow(long nowNanos) {
+        if (isHealthy(nowNanos)) {
+            if (healthySinceNanos == 0L) healthySinceNanos = nowNanos;
         } else {
             healthySinceNanos = 0L;
         }
@@ -130,6 +156,7 @@ public final class PlaybackHealthGate {
         clockAdvanced = false;
         audioOutput = false;
         lastClockPosition = Long.MIN_VALUE;
+        lastClockAdvanceNanos = 0L;
         healthySinceNanos = 0L;
     }
 }
