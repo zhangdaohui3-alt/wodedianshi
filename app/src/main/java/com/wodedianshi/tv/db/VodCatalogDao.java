@@ -49,6 +49,18 @@ public abstract class VodCatalogDao {
     public abstract int countLines();
 
     @Transaction
+    public void saveSourceSnapshot(VodCatalogItemEntity item,
+            VodCatalogSourceItemEntity sourceItem,
+            List<VodPlaybackLineEntity> lines,
+            List<VodPlaybackEpisodeEntity> episodes) {
+        upsertCatalogItems(java.util.Collections.singletonList(item));
+        upsertSourceItems(java.util.Collections.singletonList(sourceItem));
+        deleteLinesForSourceItem(sourceItem.sourceId,sourceItem.sourceItemId);
+        if(lines!=null && !lines.isEmpty()) upsertLines(lines);
+        if(episodes!=null && !episodes.isEmpty()) upsertEpisodes(episodes);
+    }
+
+    @Transaction
     public void saveSearchResults(List<VodCatalogItemEntity> items,
             List<VodCatalogSourceItemEntity> sourceItems,
             List<VodPlaybackLineEntity> lines,
