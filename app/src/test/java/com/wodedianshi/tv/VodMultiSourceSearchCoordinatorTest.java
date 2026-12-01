@@ -1,0 +1,75 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import static org.junit.Assert.*;
+
+public class VodMultiSourceSearchCoordinatorTest {
+    private VodSourceDefinitionParser.Source source(String key,String name,String endpoint) {
+        return VodSourceDefinitionParser.parseTvBoxConfig("{\"sites\":[{\"key\":\""+key
+                +"\",\"name\":\""+name+"\",\"api\":\""+endpoint+"\"}]}").sources.get(0);
+    }
+
+    private TvBoxCmsApiAdapter.VodItem item(String id,String name,String year,String category) {
+        String json="{\"list\":[{\"vod_id\":\""+id+"\",\"vod_name\":\""+name
+                +"\",\"vod_year\":\""+year+"\",\"type_name\":\""+category+"\"}]}";
+        return TvBoxCmsApiAdapter.parseResponse(json).get(0);
+    }
+
+    @Test public void mergesSameFilmFromDifferentSourcesAndPreservesBothLines() {
+        VodSourceDefinitionParser.Source a=source("a","站点A","https://a.example/api");
+        VodSourceDefinitionParser.Source b=source("b","站点B","https://b.example/api");
+        VodMultiSourceSearchCoordinator.SearchResult result=VodMultiSourceSearchCoordinator.search(
+                Arrays.asList(a,b),"霸王别姬",1,20,2000,(s,q,p,z)->Collections.singletonList(
+                        item(s==a?"1":"88","霸王别姬","1993","电影")));
+        assertEquals(1,result.movies.size());
+        assertEquals(2,result.movies.get(0).sources.size());
+        assertEquals(2,result.searchedSources);
+    }
+
+    @Test public void differentYearsAndUnknownCategoriesAreNotFuzzyMerged() {
+        VodSourceDefinitionParser.Source a=source("a","A","https://a.example/api");
+        VodSourceDefinitionParser.Source b=source("b","B","https://b.example/api");
+        VodMultiSourceSearchCoordinator.SearchResult result=VodMultiSourceSearchCoordinator.search(
+                Arrays.asList(a,b),"Dune",1,20,2000,(s,q,p,z)->Collections.singletonList(
+                        item("1","Dune",s==a?"1984":"2021",s==a?"电影":"电影")));
+        assertEquals(2,result.movies.size());
+        VodMultiSourceSearchCoordinator.SearchResult unknown=VodMultiSourceSearchCoordinator.search(
+                Arrays.asList(a,b),"同名",1,20,2000,(s,q,p,z)->Collections.singletonList(
+                        item("1","同名","2020","")));
+        assertEquals(2,unknown.movies.size());
+    }
+
+    @Test public void oneSourceFailureDoesNotBlockAnother() {
+        VodSourceDefinitionParser.Source a=source("a","故障源","https://a.example/api");
+        VodSourceDefinitionParser.Source b=source("b","正常源","https://b.example/api");
+        VodMultiSourceSearchCoordinator.SearchResult result=VodMultiSourceSearchCoordinator.search(
+                Arrays.asList(a,b),"电影",1,20,2000,(s,q,p,z)->{
+                    if(s==a) throw new java.io.IOException("模拟超时");
+                    return Collections.singletonList(item("2","电影B","2022","电影"));
+                });
+        assertEquals(1,result.movies.size());
+        assertEquals(1,result.failures.size());
+        assertEquals("故障源",result.failures.get(0).sourceName);
+    }
+
+    @Test public void skipsM3uAndNonSearchableSources() {
+        VodSourceDefinitionParser.Source a=source("a","CMS","https://a.example/api");
+        VodSourceDefinitionParser.Source m3u=VodSourceDefinitionParser.parseM3uUrl(
+                "https://m.example/list.m3u","M3U").sources.get(0);
+        VodMultiSourceSearchCoordinator.SearchResult result=VodMultiSourceSearchCoordinator.search(
+                Arrays.asList(a,m3u),"film",1,20,2000,(s,q,p,z)->Collections.singletonList(
+                        item("1","Film","2020","电影")));
+        assertEquals(1,result.searchedSources);
+    }
+
+    @Test public void rejectsEmptyQuery() {
+        try {
+            VodMultiSourceSearchCoordinator.search(Collections.emptyList()," ",1,20,1000,
+                    (s,q,p,z)->Collections.emptyList());
+            fail();
+        } catch(IllegalArgumentException expected) {}
+    }
+}
