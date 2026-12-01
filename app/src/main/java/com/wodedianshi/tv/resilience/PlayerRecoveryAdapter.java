@@ -1,6 +1,7 @@
 package com.wodedianshi.tv.resilience;
 
-import java.util.concurrent.CancellationException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -8,7 +9,7 @@ import java.util.concurrent.Future;
 /**
  * Bridges asynchronous player sessions to the synchronous, bounded recovery core.
  * The adapter owns cancellation and execution context; engine implementations own
- * the actual stop/release operation and register it with the cancellation token.
+ * the actual stop/release operation and register non-blocking cancellation dispatchers.
  */
 public final class PlayerRecoveryAdapter implements AutoCloseable {
     public interface RecoveryTask<T> {
@@ -18,6 +19,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
     public interface Cancellation {
         boolean isCancelled();
         void throwIfCancelled() throws InterruptedException;
+        /** Register a fast, non-blocking dispatcher for engine cancellation. */
         void onCancel(Runnable engineCancellation);
     }
 
@@ -41,7 +43,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
     private static final class Token implements Cancellation {
         private boolean cancelled;
-        private Runnable engineCancellation;
+        private final List<Runnable> engineCancellations = new ArrayList<Runnable>();
 
         @Override public synchronized boolean isCancelled() { return cancelled; }
 
@@ -56,26 +58,26 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
             boolean runNow;
             synchronized (this) {
                 runNow = cancelled;
-                if (!cancelled) engineCancellation = action;
+                if (!cancelled) engineCancellations.add(action);
             }
             if (runNow) runSafely(action);
         }
 
         void cancel() {
-            Runnable action;
+            List<Runnable> actions;
             synchronized (this) {
                 if (cancelled) return;
                 cancelled = true;
-                action = engineCancellation;
-                engineCancellation = null;
+                actions = new ArrayList<Runnable>(engineCancellations);
+                engineCancellations.clear();
                 notifyAll();
             }
-            if (action != null) runSafely(action);
+            for (Runnable action : actions) runSafely(action);
         }
 
         private static void runSafely(Runnable action) {
             try { action.run(); } catch (RuntimeException ignored) {
-                // Cancellation must continue even if an engine's stop hook fails.
+                // One broken engine hook must not prevent other cancellation hooks.
             }
         }
     }
@@ -113,7 +115,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
     /**
      * Makes a user-selected session authoritative. Switching session invalidates
-     * the old task and invokes its registered engine cancellation hook immediately.
+     * the old task and dispatches all registered engine cancellations immediately.
      */
     public synchronized void activateSession(PlaybackHealthGate.SessionKey session) {
         if (closed) throw new IllegalStateException("adapter is closed");
