@@ -117,6 +117,59 @@ public class ReplayResolutionCoordinatorTest {
         assertTrue(r.attempts.isEmpty());
     }
 
+    @Test public void eligibleResolutionUsesEachProvidersOwnProgrammeId() {
+        final AtomicLong now = new AtomicLong(100_000L);
+        final java.util.List<String> seenIds = new java.util.ArrayList<String>();
+        ReplayResolutionCoordinator c = coordinator(Arrays.asList(
+                new ReplayProviderResolverRegistry.ProviderResolver() {
+                    @Override public String providerId() { return "provider-a"; }
+                    @Override public String resolve(ReplayRequestPolicy.Request request) {
+                        seenIds.add(request.programmeId);
+                        return "";
+                    }
+                },
+                new ReplayProviderResolverRegistry.ProviderResolver() {
+                    @Override public String providerId() { return "provider-b"; }
+                    @Override public String resolve(ReplayRequestPolicy.Request request) {
+                        seenIds.add(request.programmeId);
+                        return "https://b.example/replay.m3u8";
+                    }
+                }), now);
+        EpgProgrammePolicy.Programme programme = new EpgProgrammePolicy.Programme(
+                "cctv1", "新闻联播", 80_000L, 95_000L, "",
+                "provider-a", "provider-a-row-17");
+        // Same programme, independent upstream identity for provider B.
+        EpgProgrammePolicy.Programme providerBRow = new EpgProgrammePolicy.Programme(
+                "cctv1", "新闻联播", 80_000L, 95_000L, "",
+                "provider-b", "provider-b-row-92");
+        EpgProgrammePolicy.Programme merged = EpgProgrammePolicy.normalizeAndMerge(
+                Arrays.asList(programme, providerBRow)).get(0);
+        ReplayProgrammeEligibility.Eligible a = ReplayProgrammeEligibility.evaluate(
+                merged, ReplayCapabilityPolicy.resolve("provider-a", "cctv1", "resolver-a", 60_000L, true),
+                now.get()).eligible;
+        ReplayProgrammeEligibility.Eligible b = ReplayProgrammeEligibility.evaluate(
+                merged, ReplayCapabilityPolicy.resolve("provider-b", "cctv1", "resolver-b", 60_000L, true),
+                now.get()).eligible;
+        ReplayResolutionCoordinator.Result result = c.resolveEligible(Arrays.asList(a, b), Arrays.asList(
+                candidate("provider-a", 1), candidate("provider-b", 2)),
+                null, 3, 5_000L, null);
+        assertEquals(ReplayResolutionCoordinator.Status.RESOLVED, result.status);
+        assertEquals("provider-b", result.providerId);
+        assertEquals(Arrays.asList("provider-a-row-17", "provider-b-row-92"), seenIds);
+    }
+
+    @Test public void eligibleResolutionSkipsProvidersWithoutExplicitCapability() {
+        AtomicLong now = new AtomicLong(100_000L);
+        ReplayResolutionCoordinator c = coordinator(Collections.singletonList(
+                resolver("provider-a", "https://a.example/replay.m3u8", null)), now);
+        ReplayResolutionCoordinator.Result result = c.resolveEligible(
+                Collections.<ReplayProgrammeEligibility.Eligible>emptyList(),
+                Collections.singletonList(candidate("provider-a", 1)),
+                null, 3, 5_000L, null);
+        assertEquals(ReplayResolutionCoordinator.Status.NO_ELIGIBLE_PROVIDER, result.status);
+        assertTrue(result.attempts.isEmpty());
+    }
+
     @Test public void rejectsUnboundedBudget() {
         AtomicLong now = new AtomicLong(100_000L);
         ReplayResolutionCoordinator c = coordinator(Collections.<ReplayProviderResolverRegistry.ProviderResolver>emptyList(), now);
