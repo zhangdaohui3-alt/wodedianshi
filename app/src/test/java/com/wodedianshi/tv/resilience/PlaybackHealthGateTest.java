@@ -24,6 +24,18 @@ public class PlaybackHealthGateTest {
         assertTrue(gate.awaitHealthy(key, 0, 100));
     }
 
+    @Test public void nonBlockingHealthQueryExpiresWhenClockStops() throws Exception {
+        PlaybackHealthGate gate = new PlaybackHealthGate();
+        PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(10, "clock-stop");
+        gate.begin(key, false, 25);
+        gate.onFirstFrame(key);
+        gate.onPlaybackPosition(key, 100);
+        gate.onPlaybackPosition(key, 200);
+        assertTrue(gate.isHealthyFor(key, 0));
+        Thread.sleep(40);
+        assertFalse(gate.isHealthyFor(key, 0));
+    }
+
     @Test public void clockMustKeepAdvancingThroughoutStableWindow() throws Exception {
         PlaybackHealthGate gate = new PlaybackHealthGate();
         PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(8, "frozen");
