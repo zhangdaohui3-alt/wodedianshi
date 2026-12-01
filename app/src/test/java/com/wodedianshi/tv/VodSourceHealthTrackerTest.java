@@ -44,6 +44,20 @@ public class VodSourceHealthTrackerTest {
         assertTrue(tracker.tryAcquire("source-c"));
     }
 
+    @Test public void verifiedPlaybackSuccessClearsPreviousFailureState() {
+        AtomicLong now=new AtomicLong(1000L);
+        VodSourceHealthTracker tracker=new VodSourceHealthTracker(3,100L,1000L,now::get);
+        tracker.recordFailure("source-success",VodSourceHealthTracker.FailureKind.TIMEOUT);
+        assertEquals(1,tracker.snapshot("source-success").consecutiveFailures);
+        now.addAndGet(50L);
+        tracker.recordPlaybackSuccess("source-success",200L);
+        VodSourceHealthTracker.Snapshot snapshot=tracker.snapshot("source-success");
+        assertEquals(0,snapshot.consecutiveFailures);
+        assertEquals(0L,snapshot.lastFailureAtMillis);
+        assertEquals("",snapshot.lastFailure);
+        assertEquals(VodSourceHealthTracker.Availability.HEALTHY,snapshot.availability);
+    }
+
     @Test public void cooldownGrowsAndIsCapped() {
         AtomicLong now=new AtomicLong(0L);
         VodSourceHealthTracker tracker=new VodSourceHealthTracker(1,10L,25L,now::get);
