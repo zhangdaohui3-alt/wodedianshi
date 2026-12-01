@@ -1177,10 +1177,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return key;
   }
   private String identity(String name,String group){
-    return ChannelIdentityPolicy.identity(name,group,null);
+    return ChannelIdentityPolicy.channelIdentity(name,group,null);
   }
   private String identity(String name,String group,String url){
-    return ChannelIdentityPolicy.identity(name,group,url);
+    return ChannelIdentityPolicy.channelIdentity(name,group,url);
   }
   private void saveLastChannel(){
     if(selected<0||selected>=channels.size())return;
