@@ -42,7 +42,10 @@ public class EpgProgrammeStoreTest {
         EpgProgrammePolicy.Programme providerB = new EpgProgrammePolicy.Programme(
                 "cctv1", "晚间新闻", start, start + 1800_000L, "央视新闻", "provider-b", "b-987");
 
-        assertEquals(1, store.save(Arrays.asList(providerA, providerB), start + 10L));
+        // Different feeds commonly arrive in separate refreshes. Enriching the
+        // same programme later must not erase the first provider's replay ID.
+        assertEquals(1, store.save(Collections.singletonList(providerA), start + 10L));
+        assertEquals(1, store.save(Collections.singletonList(providerB), start + 20L));
         List<EpgProgrammeEntity> rows = store.getWindow("cctv1", start, start + 3600_000L);
         assertEquals(1, rows.size());
         assertEquals("晚间新闻", rows.get(0).title);
