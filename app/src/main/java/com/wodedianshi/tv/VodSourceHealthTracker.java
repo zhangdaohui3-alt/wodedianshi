@@ -170,6 +170,8 @@ public final class VodSourceHealthTracker {
         state.openUntil=0L;
         state.probeInFlight=false;
         state.lastSuccessAtMillis=now;
+        state.lastFailureAtMillis=0L;
+        state.lastFailure="";
         state.lastLatencyMillis=latency;
         state.totalLatencyMillis+=latency;
         state.latencySamples++;
