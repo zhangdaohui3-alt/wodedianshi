@@ -87,6 +87,48 @@ public final class VodCatalogStore {
         return Collections.unmodifiableList(dao.getEpisodes(lineId));
     }
 
+    /**
+     * Enriches a search/list hit with its full CMS detail response. Search APIs
+     * commonly omit play URLs; this updates only the selected provider's routes
+     * and preserves previously saved routes when the detail response is sparse.
+     */
+    public int persistDetail(String catalogId,String sourceId,String sourceItemId,
+            TvBoxCmsApiAdapter.VodItem detail,long nowMillis) {
+        if(catalogId==null || sourceId==null || sourceItemId==null || detail==null
+                || nowMillis<=0L) return 0;
+        VodCatalogItemEntity item=dao.getItem(catalogId);
+        if(item==null) return 0;
+        VodCatalogSourceItemEntity sourceLink=null;
+        for(VodCatalogSourceItemEntity candidate:dao.getSourceItems(catalogId)) {
+            if(sourceId.equals(candidate.sourceId)
+                    && sourceItemId.equals(candidate.sourceItemId)) {
+                sourceLink=candidate;
+                break;
+            }
+        }
+        if(sourceLink==null) return 0;
+        ArrayList<VodPlaybackLineEntity> lines=new ArrayList<>();
+        ArrayList<VodPlaybackEpisodeEntity> episodes=new ArrayList<>();
+        int lineOrder=0;
+        for(TvBoxCmsApiAdapter.PlayLine line:detail.playLines) {
+            if(line==null || line.episodes==null || line.episodes.isEmpty()) continue;
+            String lineId=hash(catalogId+"|"+sourceId+"|"+sourceItemId+"|"
+                    +line.sourceName+"|"+lineOrder);
+            lines.add(new VodPlaybackLineEntity(lineId,catalogId,sourceId,
+                    sourceItemId,safe(line.sourceName),lineOrder++,nowMillis));
+            int episodeOrder=0;
+            for(TvBoxCmsApiAdapter.Episode episode:line.episodes) {
+                if(episode==null || !isSafePlaybackUrl(episode.url)) continue;
+                String episodeId=hash(lineId+"|"+episodeOrder+"|"+episode.url);
+                episodes.add(new VodPlaybackEpisodeEntity(episodeId,lineId,
+                        safe(episode.name),episode.url,episodeOrder++,nowMillis));
+            }
+        }
+        if(lines.isEmpty()) return 0;
+        dao.saveSourceSnapshot(item,sourceLink,lines,episodes);
+        return episodes.size();
+    }
+
     private static VodMultiSourceSearchCoordinator.SourceResult firstValidSource(
             List<VodMultiSourceSearchCoordinator.SourceResult> sources) {
         for(VodMultiSourceSearchCoordinator.SourceResult source:sources) {
