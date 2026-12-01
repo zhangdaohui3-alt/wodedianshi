@@ -16,8 +16,12 @@ import androidx.room.RoomDatabase;
     EpgProgrammeEntity.class,
     EpgProviderProgrammeIdEntity.class,
     EpgSourceEntity.class,
-    VodSourceEntity.class
-}, version = 14, exportSchema = true)
+    VodSourceEntity.class,
+    VodCatalogItemEntity.class,
+    VodCatalogSourceItemEntity.class,
+    VodPlaybackLineEntity.class,
+    VodPlaybackEpisodeEntity.class
+}, version = 15, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
     public abstract ChannelDao channelDao();
     public abstract AppStateDao appStateDao();
@@ -26,4 +30,5 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract EpgProgrammeDao epgProgrammeDao();
     public abstract EpgSourceDao epgSourceDao();
     public abstract VodSourceDao vodSourceDao();
+    public abstract VodCatalogDao vodCatalogDao();
 }
