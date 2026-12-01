@@ -27,7 +27,9 @@ public final class VodCatalogStore {
             if(movie==null || movie.sources==null || movie.sources.isEmpty()) continue;
             TvBoxCmsApiAdapter.VodItem best=bestItem(movie.sources);
             if(best==null) continue;
-            String catalogId=catalogId(movie,best,movie.sources.get(0));
+            VodMultiSourceSearchCoordinator.SourceResult identitySource=firstValidSource(movie.sources);
+            if(identitySource==null) continue;
+            String catalogId=catalogId(movie,best,identitySource);
             VodCatalogItemEntity old=dao.getItem(catalogId);
             VodCatalogItemEntity canonical=new VodCatalogItemEntity(catalogId,
                     choose(best.name,movie.title),VodCatalogIdentityPolicy.normalizeTitle(movie.title),
@@ -83,6 +85,15 @@ public final class VodCatalogStore {
 
     public List<VodPlaybackEpisodeEntity> episodes(String lineId) {
         return Collections.unmodifiableList(dao.getEpisodes(lineId));
+    }
+
+    private static VodMultiSourceSearchCoordinator.SourceResult firstValidSource(
+            List<VodMultiSourceSearchCoordinator.SourceResult> sources) {
+        for(VodMultiSourceSearchCoordinator.SourceResult source:sources) {
+            if(source!=null && source.item!=null && !safe(source.sourceId).isEmpty()
+                    && !safe(source.item.id).isEmpty()) return source;
+        }
+        return null;
     }
 
     private static TvBoxCmsApiAdapter.VodItem bestItem(
