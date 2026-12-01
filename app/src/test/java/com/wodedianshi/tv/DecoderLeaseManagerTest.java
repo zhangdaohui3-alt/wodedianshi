@@ -4,6 +4,10 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class DecoderLeaseManagerTest {
+    @Test public void productionAccessorReturnsOneProcessManager() {
+        assertSame(DecoderLeaseManager.process(), DecoderLeaseManager.process());
+    }
+
     @Test public void rejectsDuplicateClaimBySamePlayerInstance() {
         DecoderLeaseManager manager = new DecoderLeaseManager();
         Object playerLease = new Object();
