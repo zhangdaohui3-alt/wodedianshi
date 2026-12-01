@@ -65,8 +65,7 @@ public class ReplayResolutionCoordinatorTest {
         assertEquals(ReplayProviderResolverRegistry.Status.INVALID_ENDPOINT, r.attempts.get(0).status);
         assertEquals(ReplayProviderResolverRegistry.Status.UNSUPPORTED_PROVIDER, r.attempts.get(1).status);
         try {
-            r.attempts.add(new ReplayResolutionCoordinator.Attempt("x",
-                    ReplayProviderResolverRegistry.Status.PROVIDER_FAILURE));
+            r.attempts.add(null);
             fail("attempt trace must be immutable");
         } catch (UnsupportedOperationException expected) { }
     }
