@@ -586,11 +586,11 @@ public class RoomPublicationIntegrationTest {
             RoomCatalogueWriter.initializeEmptyCatalogue(context);
             long empty=RoomCatalogueReader.read(context).catalogueVersion;
             JSONArray rows=new JSONArray();
-            for(int i=0;i<401;i++){
+            for(int i=0;i<513;i++){
                 rows.put(channel("Audit test channel "+i,"https://example.invalid/station/"+i)
                         .put("group","自建频道"));
             }
-            assertEquals(401,RoomCatalogueWriter.writeSnapshotWithProgress(context,rows,empty,false,
+            assertEquals(513,RoomCatalogueWriter.writeSnapshotWithProgress(context,rows,empty,false,
                     ()->false,new AppStateEditor(context)));
             long version=RoomCatalogueReader.read(context).catalogueVersion;
             java.util.concurrent.atomic.AtomicLong generation=new java.util.concurrent.atomic.AtomicLong(1);
@@ -602,15 +602,15 @@ public class RoomPublicationIntegrationTest {
                 },()->generation.get()!=1L);
                 fail("superseded request must not return a complete snapshot");
             }catch(SourceProbeTimePolicy.PublicationPausedException expected){}
-            assertEquals(200,privateStaging.size());
+            assertEquals(512,privateStaging.size());
             List<RoomCatalogueReader.ChannelRecord> replacement=new ArrayList<>();
             RoomCatalogueReader.Snapshot complete=RoomCatalogueReader.read(context,
                     replacement::addAll,()->generation.get()!=2L);
             assertNotNull(complete);
             assertEquals(version,complete.catalogueVersion);
-            assertEquals(401,complete.channelCount);
-            assertEquals(401,replacement.size());
-            assertEquals(401,RoomCatalogueReader.read(context).channelCount);
+            assertEquals(513,complete.channelCount);
+            assertEquals(513,replacement.size());
+            assertEquals(513,RoomCatalogueReader.read(context).channelCount);
         });
     }
 
