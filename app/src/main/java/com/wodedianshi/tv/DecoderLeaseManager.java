@@ -33,6 +33,17 @@ final class DecoderLeaseManager {
         return true;
     }
 
+    /**
+     * Roll back a reservation only when player construction failed before a
+     * native/player instance was created. Never use this for an uncertain release.
+     */
+    synchronized boolean cancelUnstarted(Object lease) {
+        if (lease == null || lease != ownerLease || state != State.OWNED) return false;
+        ownerLease = null;
+        state = State.IDLE;
+        return true;
+    }
+
     /** Only the current lease may begin its one release transition. */
     synchronized boolean beginRelease(Object lease) {
         if (lease == null || lease != ownerLease || state != State.OWNED) return false;
