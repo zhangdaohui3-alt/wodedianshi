@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionService;
 import java.util.concurrent.ExecutorCompletionService;
@@ -93,9 +94,13 @@ public final class VodMultiSourceSearchCoordinator {
                 Collections.<Movie>emptyList(),Collections.<SourceFailure>emptyList(),0,0);
         long timeout=Math.max(250L,Math.min(30000L,timeoutMs));
         ArrayList<VodSourceDefinitionParser.Source> eligible=new ArrayList<>();
+        Set<String> seenSourceIds=new LinkedHashSet<>();
         for (VodSourceDefinitionParser.Source source:input) {
             if (source!=null && source.kind==VodSourceDefinitionParser.Kind.TVBOX_API
-                    && source.searchable && eligible.size()<MAX_INPUT_SOURCES) eligible.add(source);
+                    && source.searchable && !source.id.isEmpty()
+                    && seenSourceIds.add(source.id) && eligible.size()<MAX_INPUT_SOURCES) {
+                eligible.add(source);
+            }
         }
         if (eligible.isEmpty()) return new SearchResult(Collections.<Movie>emptyList(),
                 Collections.<SourceFailure>emptyList(),0,0);
@@ -165,7 +170,7 @@ public final class VodMultiSourceSearchCoordinator {
             }
             executor.shutdownNow();
         }
-        return new SearchResult(movies,failures,received,timedOut);
+        return new SearchResult(movies,failures,completedSourceIds.size(),timedOut);
     }
 
     private static void addOrMerge(List<Movie> movies, VodSourceDefinitionParser.Source source,
