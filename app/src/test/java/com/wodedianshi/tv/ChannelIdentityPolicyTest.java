@@ -89,10 +89,10 @@ public class ChannelIdentityPolicyTest {
         assertEquals("CETV-1", ChannelIdentityPolicy.canonicalName("CETV1"));
         assertEquals("CETV-1", ChannelIdentityPolicy.canonicalName("中国教育电视台1高清"));
         assertEquals("CETV-3", ChannelIdentityPolicy.canonicalName("教育电视台-3 HD"));
-        assertEquals(ChannelIdentityPolicy.identity("CETV-1", "教育", "https://one.example/live"),
-                ChannelIdentityPolicy.identity("CETV1 HD", "其他", "https://two.example/live"));
-        assertEquals(ChannelIdentityPolicy.identity("CETV-3", "教育", "https://one.example/live"),
-                ChannelIdentityPolicy.identity("教育电视台3", "其他", "https://two.example/live"));
+        assertEquals(ChannelIdentityPolicy.channelIdentity("CETV-1", "教育", "https://one.example/live"),
+                ChannelIdentityPolicy.channelIdentity("CETV1 HD", "其他", "https://two.example/live"));
+        assertEquals(ChannelIdentityPolicy.channelIdentity("CETV-3", "教育", "https://one.example/live"),
+                ChannelIdentityPolicy.channelIdentity("教育电视台3", "其他", "https://two.example/live"));
     }
 
 }
