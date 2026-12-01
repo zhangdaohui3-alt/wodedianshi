@@ -3154,7 +3154,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       old.revoke();
       queueVlcTeardown(old::releaseAndConfirm,releaseLease);
     }else{
-      if(releaseLease!=null)quarantineMedia3Release("VOD VLC lease exists without a backend instance");
+      if(releaseLease!=null){
+        if(DecoderLeaseManager.process().beginRelease(releaseLease))
+          DecoderLeaseManager.process().failRelease(releaseLease);
+        quarantineMedia3Release("VOD VLC lease exists without a backend instance");
+      }
       releaseDecoderOwnershipIfIdle();
     }
   }
@@ -8223,7 +8227,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       else libVlcReleaseCallbacks.add(afterRelease);
     }
     if(old==null){
-      if(releaseLease!=null)quarantineMedia3Release("live VLC lease exists without an engine instance");
+      if(releaseLease!=null){
+        if(DecoderLeaseManager.process().beginRelease(releaseLease))
+          DecoderLeaseManager.process().failRelease(releaseLease);
+        quarantineMedia3Release("live VLC lease exists without an engine instance");
+      }
       releaseDecoderOwnershipIfIdle();
       return;
     }
@@ -8283,6 +8291,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       saveLiveDiagnostic("VLC_RELEASE_QUEUE_ERROR",rejected.getClass().getSimpleName());
       // Never bypass the serial native queue: an earlier JNI operation may
       // still be running. Mark the rejected operation terminal, not pending.
+      if(leaseReleaseStarted)leaseManager.failRelease(releaseLease);
       decoderReleaseUnconfirmed=true;
       DECODER_OWNERSHIP.quarantine(decoderOwnerToken);
       PROCESS_VLC_TEARDOWNS.decrementAndGet();
