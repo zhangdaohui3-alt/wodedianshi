@@ -49,6 +49,23 @@ public class VodSourceStoreTest {
         assertEquals("站点A新版",updated.displayName);
     }
 
+    @Test public void explicitReEnableClearsStaleCircuitBreakerState() {
+        VodSourceDefinitionParser.Result parsed=VodSourceDefinitionParser.parseTvBoxConfig(
+                "{\"sites\":[{\"key\":\"alpha\",\"name\":\"站点A\","
+                +"\"api\":\"https://a.example/api\"}]}");
+        store.importParsed(parsed,1000L);
+        String id=store.getAll().get(0).sourceId;
+        assertTrue(store.recordHealth(id,1500L,1000L,3,9000L,"INVALID_CONFIG",1600L));
+        assertTrue(store.setEnabled(id,true,2000L));
+        VodSourceEntity restored=store.getAll().get(0);
+        assertTrue(restored.enabled);
+        assertEquals(0,restored.consecutiveFailures);
+        assertEquals(0L,restored.cooldownUntilMillis);
+        assertEquals(0L,restored.lastAttemptAtMillis);
+        assertEquals("",restored.lastError);
+        assertEquals(1000L,restored.lastSuccessAtMillis);
+    }
+
     @Test public void enableDisableAndDeleteArePersisted() {
         VodSourceDefinitionParser.Result parsed=VodSourceDefinitionParser.parseTvBoxConfig(
                 "{\"sites\":[{\"key\":\"alpha\",\"name\":\"站点A\","
