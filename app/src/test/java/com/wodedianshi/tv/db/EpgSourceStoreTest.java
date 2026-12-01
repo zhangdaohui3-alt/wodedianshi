@@ -2,7 +2,7 @@ package com.wodedianshi.tv.db;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
-import import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertTrue;
 import android.content.Context;
 import androidx.room.Room;
 import org.junit.After;
