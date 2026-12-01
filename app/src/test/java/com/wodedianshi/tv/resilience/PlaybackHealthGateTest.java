@@ -48,13 +48,16 @@ public class PlaybackHealthGateTest {
     }
 
     @Test public void freshClockProgressCanRestoreHealthAfterAStall() throws Exception {
-        PlaybackHealthGate gate = new PlaybackHealthGate();
+        java.util.concurrent.atomic.AtomicLong clock =
+                new java.util.concurrent.atomic.AtomicLong(1_000_000L);
+        PlaybackHealthGate gate = new PlaybackHealthGate(clock::get);
         PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(9, "recovered");
         gate.begin(key, false, 25);
         gate.onFirstFrame(key);
         gate.onPlaybackPosition(key, 100);
         gate.onPlaybackPosition(key, 200);
-        Thread.sleep(40);
+        assertTrue(gate.isHealthyFor(key, 0));
+        clock.addAndGet(26_000_000L);
         assertFalse(gate.isHealthyFor(key, 0));
         gate.onPlaybackPosition(key, 300);
         assertTrue(gate.isHealthyFor(key, 0));
