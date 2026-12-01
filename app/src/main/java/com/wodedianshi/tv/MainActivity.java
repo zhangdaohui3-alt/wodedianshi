@@ -7205,6 +7205,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     long checkpoint=begun;
+    if(releaseLease==null)
+      quarantineMedia3Release("live Media3 player has no instance decoder lease");
     try{old.setPlayWhenReady(false);}catch(RuntimeException error){
       saveLiveDiagnostic("LIVE_DISABLE_PLAY_ERROR",error.getClass().getSimpleName());
     }
