@@ -40,7 +40,9 @@ public final class SourceDiscoveryIdentityPolicy {
       String host=u.getHost();
       if(host!=null&&!host.isEmpty())fallback=base+"|host:"+host.toLowerCase(Locale.ROOT);
     }catch(Exception ignored){fallback=base+"|url:"+(url==null?"":url.trim());}
-    String localIdentity=ChannelIdentityPolicy.localStationIdentity(name,tvgName);
+    // Preserve every parsed field: tvg-id and group-title can carry the only
+    // unambiguous city/province evidence in international or abbreviated feeds.
+    String localIdentity=ChannelIdentityPolicy.localStationIdentity(name,tvgName,tvgId,group);
     return ChannelIdentityPolicy.identity(v,tvgId,fallback,localIdentity);
   }
 }
