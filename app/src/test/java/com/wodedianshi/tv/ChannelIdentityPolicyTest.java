@@ -22,6 +22,12 @@ public class ChannelIdentityPolicyTest {
                 "测试频道", "地方", "https://a.example/live", "", ""));
     }
 
+    @Test public void parsedTvgIdAndGroupParticipateInLocalStationIdentity() {
+        assertEquals("local:广东|深圳|METRONEWSCHANNEL",
+                SourceDiscoveryIdentityPolicy.identity("Metro News Channel", "广东",
+                        "https://a.example/live", "FJTV.SHENZHEN.METRO", ""));
+    }
+
     @Test public void stableTvgIdGroupsSameLocalChannelAcrossDifferentHosts() {
         String first = ChannelIdentityPolicy.identity("", "FJTV.FUZHOU", "福建综合|地方|host:a.example");
         String second = ChannelIdentityPolicy.identity("", " fjtv.fuzhou ", "福建综合|地方|host:b.example");
