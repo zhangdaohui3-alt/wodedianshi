@@ -3191,7 +3191,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(current())saveLiveDiagnostic("VOD_VLC_AUDIO_TRACK_CHECK",
               "tracks="+count+" selected="+selected+"; speaker output requires device validation");
         }
-        @Override public void onFailure(String reason){if(current()){saveLiveDiagnostic("VOD_LIBVLC_FAILURE","reason="+safeDiagnosticDetail(reason));checkpointVodHistory();releaseVodFallback();if(onFailure!=null)onFailure.run();toast("备用播放器也无法播放："+reason);}}
+        @Override public void onFailure(String reason){if(current()){
+          saveLiveDiagnostic("VOD_LIBVLC_FAILURE","reason="+safeDiagnosticDetail(reason));
+          if(item.sourcePlaybackRequest!=null)saveLiveDiagnostic("VOD_SOURCE_BOTH_ENGINES_FAILED",
+              "sourceId="+item.sourcePlaybackRequest.sourceId+" lineId="+item.sourcePlaybackRequest.lineId
+              +" reason="+safeDiagnosticDetail(reason));
+          checkpointVodHistory();releaseVodFallback();if(onFailure!=null)onFailure.run();toast("备用播放器也无法播放："+reason);
+        }}
         @Override public void onEnded(){
           if(!current())return;
           // Capture duration/history via the terminal callback before release
@@ -4345,6 +4351,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
          private void showEnded(){if(!isCurrent())return;markVodHistoryEnded(item,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}
          @Override public void onPlaybackStateChanged(int state){if(isCurrent()&&state==Player.STATE_ENDED)showEnded();}
          @Override public void onPlayerError(PlaybackException error){if(!isCurrent()||vodFallbackAttempted)return;
+           if(item.sourcePlaybackRequest!=null)saveLiveDiagnostic("VOD_SOURCE_MEDIA3_FAILURE",
+               "sourceId="+item.sourcePlaybackRequest.sourceId+" lineId="+item.sourcePlaybackRequest.lineId
+               +" code="+error.getErrorCodeName());
            if(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry(error.getErrorCodeName(),extractHttpStatusCode(error.getCause()))){
              vodFallbackAttempted=true;
              if(vodPlaybackWatchdog!=null){uiHandler.removeCallbacks(vodPlaybackWatchdog);vodPlaybackWatchdog=null;}
