@@ -3,12 +3,13 @@ package com.wodedianshi.tv.db;
 import androidx.annotation.NonNull;
 import androidx.room.Entity;
 import androidx.room.Index;
+import androidx.room.PrimaryKey;
 
 /** User-configured EPG feed. A source is configuration, never an implicit replay provider. */
 @Entity(tableName = "epg_sources",
     indices = {@Index(value = {"sourceUri"}, unique = true), @Index(value = {"enabled", "priority"})})
 public class EpgSourceEntity {
-    @NonNull public String sourceId;
+    @PrimaryKey @NonNull public String sourceId;
     @NonNull public String displayName;
     @NonNull public String sourceType;
     @NonNull public String sourceUri;
