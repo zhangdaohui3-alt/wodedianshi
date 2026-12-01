@@ -65,6 +65,18 @@ public class VodMultiSourceSearchCoordinatorTest {
         assertEquals(1,result.searchedSources);
     }
 
+    @Test public void duplicateSourceEntriesAreOnlyQueriedOnce() {
+        VodSourceDefinitionParser.Source a=source("a","A","https://a.example/api");
+        final java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();
+        VodMultiSourceSearchCoordinator.SearchResult result=VodMultiSourceSearchCoordinator.search(
+                Arrays.asList(a,a),"film",1,20,2000,(s,q,p,z)->{
+                    calls.incrementAndGet();
+                    return Collections.singletonList(item("1","Film","2020","电影"));
+                });
+        assertEquals(1,calls.get());
+        assertEquals(1,result.searchedSources);
+    }
+
     @Test public void rejectsEmptyQuery() {
         try {
             VodMultiSourceSearchCoordinator.search(Collections.emptyList()," ",1,20,1000,
