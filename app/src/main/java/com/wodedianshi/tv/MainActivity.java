@@ -46,6 +46,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private FrameLayout liveStage;
   private View livePictureCover;
   private final LivePictureGate livePictureGate=new LivePictureGate();
+  // The health gate supplements, rather than replaces, the existing track and
+  // rendered-counter policies. It prevents a once-advancing clock from granting
+  // stable-source/discovery privileges after the stream has frozen.
+  private final com.wodedianshi.tv.resilience.PlaybackHealthGate livePlaybackHealthGate=
+      new com.wodedianshi.tv.resilience.PlaybackHealthGate();
+  private volatile com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey livePlaybackHealthSession;
+  private boolean isLivePlaybackHealthStable(){
+    com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey session=livePlaybackHealthSession;
+    return session!=null&&session.mediaId.equals(currentMediaId)
+        &&livePlaybackHealthGate.isHealthyFor(session,5000L);
+  }
   private VLCVideoLayout vlcVideoLayout;
   private volatile LibVlcPlaybackEngine libVlcEngine;
   // Serialize every new live tune behind asynchronous LibVLC teardown. The
@@ -7017,6 +7028,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         return;
       }
       long position=player.getCurrentPosition();
+      com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey healthSession=livePlaybackHealthSession;
+      if(player.isPlaying()&&healthSession!=null&&healthSession.mediaId.equals(currentMediaId))
+        livePlaybackHealthGate.onPlaybackPosition(healthSession,position);
       if(watchdogLastPosition<0||position>watchdogLastPosition+250){
         watchdogLastPosition=position;
         watchdogLastAdvanceAt=now;
@@ -7041,7 +7055,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           audioTrackSupported,audioTrackSelected,audioPositionAdvancing,videoTrackPresent,
            videoTrackSupported,videoTrackSelected,sourceFirstFrameRecorded)
            &&TrackHealthPolicy.recentRenderedCounter(liveRenderedAdvanceAt,now)
-           &&TrackHealthPolicy.audioWarningQuiet(lastLiveAudioWarningAt,now);
+           &&TrackHealthPolicy.audioWarningQuiet(lastLiveAudioWarningAt,now)
+           &&isLivePlaybackHealthStable();
       if(TrackHealthPolicy.canGrantStableDiscovery(confirmedOutput,sourceReadyAt,
           lastStableDiscoveryInteraction,watchdogLastAdvanceAt,lastVideoPipelineActivityAt,now)
           &&player.isPlaying()&&canGrantStableDiscoveryUi()){
@@ -7433,6 +7448,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     saveLastChannel();
     final long generation=++playbackGeneration;
     currentMediaId=generation+":"+selected+":"+c.activeSource;
+    livePlaybackHealthSession=new com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey(
+        generation,currentMediaId);
+    // TV live channels are expected to render video; audio-track/output health
+    // remains independently enforced by TrackHealthPolicy and its grace window.
+    livePlaybackHealthGate.begin(livePlaybackHealthSession,false,15000L);
     info.setText("正在尝试："+displayChannelName(c)+"（源 "+(c.activeSource+1)+"/"+c.backups.size()+"）");
     updateLiveChannelSelection(selected);
     saveLiveDiagnostic("SOURCE_START","channel="+c.name+" sourceIndex="+(c.activeSource+1)+" total="+c.backups.size()+" route="+StableKey.url(SourceSelectionPolicy.endpointKey(c.backups.get(c.activeSource))).substring(0,19));
@@ -7482,6 +7502,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // predates this media assignment; delivery can be delayed on the UI queue.
           if(!revealLivePicture(listenerOwner,currentMediaId,renderTimeMs))return;
           sourceFirstFrameRecorded=true;
+          com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey healthSession=livePlaybackHealthSession;
+          if(healthSession!=null&&healthSession.mediaId.equals(currentMediaId))
+            livePlaybackHealthGate.onFirstFrame(healthSession);
           long firstFrameAt=android.os.SystemClock.elapsedRealtime();
           lastVideoPipelineActivityAt=firstFrameAt;
           String renderedUrl=currentSourceUrl();
