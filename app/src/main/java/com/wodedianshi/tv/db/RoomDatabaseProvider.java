@@ -60,6 +60,29 @@ public final class RoomDatabaseProvider {
         }
     };
 
+    private static final Migration MIGRATION_11_12 = new Migration(11, 12) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS epg_programmes ("
+                + "channelId TEXT NOT NULL, startMillis INTEGER NOT NULL, titleKey TEXT NOT NULL, "
+                + "title TEXT NOT NULL, description TEXT NOT NULL, endMillis INTEGER NOT NULL, "
+                + "updatedAtMillis INTEGER NOT NULL, PRIMARY KEY(channelId,startMillis,titleKey))");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_epg_programmes_channelId_startMillis_endMillis "
+                + "ON epg_programmes(channelId,startMillis,endMillis)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_epg_programmes_endMillis "
+                + "ON epg_programmes(endMillis)");
+            database.execSQL("CREATE TABLE IF NOT EXISTS epg_provider_programme_ids ("
+                + "providerId TEXT NOT NULL, channelId TEXT NOT NULL, startMillis INTEGER NOT NULL, "
+                + "titleKey TEXT NOT NULL, programmeId TEXT NOT NULL, "
+                + "PRIMARY KEY(providerId,channelId,startMillis,titleKey), "
+                + "FOREIGN KEY(channelId,startMillis,titleKey) REFERENCES epg_programmes(channelId,startMillis,titleKey) "
+                + "ON UPDATE NO ACTION ON DELETE CASCADE)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_epg_provider_programme_ids_channelId_startMillis_titleKey "
+                + "ON epg_provider_programme_ids(channelId,startMillis,titleKey)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_epg_provider_programme_ids_providerId_programmeId "
+                + "ON epg_provider_programme_ids(providerId,programmeId)");
+        }
+    };
+
     private RoomDatabaseProvider() {}
 
     public static AppDatabase get(Context context) {
@@ -72,7 +95,7 @@ public final class RoomDatabaseProvider {
                             context.getApplicationContext(),
                             AppDatabase.class,
                             "mytv_catalogue_clean_v1.db"
-                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11).build();
+                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12).build();
                     instance = local;
                 }
             }
