@@ -7087,7 +7087,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   // A given live stream may report error, buffering timeout and ENDED almost together.
   // Only allow one automatic failover for each playback generation.
-  private String lastAutoFailoverMediaId="";
+  private final AutomaticFailoverGate automaticFailoverGate=new AutomaticFailoverGate();
   private void coverLivePicture(){
     livePictureGate.cover();
     if(livePictureCover!=null)livePictureCover.setVisibility(View.VISIBLE);
@@ -7184,13 +7184,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return;
     if(selected<0||selected>=channels.size())return;
     String failedMediaId=currentMediaId;
-    if(failedMediaId.isEmpty()||failedMediaId.equals(lastAutoFailoverMediaId))return;
+    if(!automaticFailoverGate.claim(failedMediaId))return;
     // Every automatic failover path (buffer timeout, silent freeze, ended stream,
     // track failure or player error) must update the same failure memory. Some
     // paths arrive here without passing through onPlayerError.
     failedEndpointsThisPass.add(SourceSelectionPolicy.endpointKey(currentSourceUrl()));
     recordCurrentSourceFailure();
-    lastAutoFailoverMediaId=failedMediaId;
     cancelBufferingFallback();
     cancelPlaybackWatchdog();
     cancelAudioTrackCheck();
