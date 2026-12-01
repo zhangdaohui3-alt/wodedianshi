@@ -31,6 +31,13 @@ public interface VodSourceDao {
                 source.priority, source.updatedAtMillis);
     }
 
+    /** A configuration import is one transaction: interrupted imports cannot leave half a source list. */
+    @Transaction
+    default void upsertAll(List<VodSourceEntity> sources) {
+        if(sources==null || sources.isEmpty()) return;
+        for(VodSourceEntity source:sources) upsert(source);
+    }
+
     @Query("SELECT * FROM vod_sources ORDER BY priority DESC, displayName COLLATE NOCASE, sourceId")
     List<VodSourceEntity> getAll();
 
