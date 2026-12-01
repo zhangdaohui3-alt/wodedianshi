@@ -171,7 +171,7 @@ public final class InternetArchiveCatalogProvider {
         RightsStatus status = classifyRights(rights, license, restricted);
 
         ArrayList<String> collections = strings(metadata.opt("collection"));
-        ArrayList<PlaybackCandidate> candidates = selectPlaybackCandidates(
+        List<PlaybackCandidate> candidates = selectPlaybackCandidates(
                 identifier, root.optJSONArray("files"));
         return new ItemRecord(identifier, title, creator, date, description, language,
                 rights, license, status, collections, candidates);
