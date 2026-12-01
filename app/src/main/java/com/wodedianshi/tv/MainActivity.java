@@ -3482,6 +3482,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               fallbackPlaying[0],fallbackVideoOutput[0]))return;
           uiHandler.removeCallbacks(vodFallbackStartupWatchdog);vodFallbackStartupWatchdog=null;
           saveLiveDiagnostic("VOD_LIBVLC_START_CONFIRMED","playing and video output events received; real picture/audio unverified");
+          if(item.sourcePlaybackRequest!=null)
+            com.wodedianshi.tv.VodPlaybackHealthReporter.reportPlaybackStartup(
+                getApplicationContext(),item.sourcePlaybackRequest.sourceId);
         }
         @Override public void onReady(){if(current()){fallbackPlaying[0]=true;saveLiveDiagnostic("VOD_LIBVLC_PLAYING","playing_event=true");confirmStartup();restorePosition();}}
         @Override public void onVideoOutput(boolean available){if(current()){fallbackVideoOutput[0]=available;saveLiveDiagnostic("VOD_LIBVLC_VIDEO_OUTPUT","available="+available);confirmStartup();if(available)restorePosition();}}
