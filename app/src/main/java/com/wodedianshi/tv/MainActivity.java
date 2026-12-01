@@ -117,16 +117,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return android.os.SystemClock.elapsedRealtime()-started;
   }
   private void releaseMedia3Confirmed(ExoPlayer old){
-    long start=android.os.SystemClock.elapsedRealtime();
     try{
       noteUiDecoderStage("Media3 release begin");
       old.release();
+      // A normal return is the synchronous release completion signal. Elapsed
+      // wall-clock time is a performance observation, not proof of failed
+      // release; slow devices must not be permanently quarantined for being slow.
       noteUiDecoderStage("Media3 release returned");
-      // The default release timeout is 500ms. A callback may be queued rather
-      // than delivered synchronously; treat reaching that bound conservatively.
-      if(android.os.SystemClock.elapsedRealtime()-start>=
-          androidx.media3.exoplayer.ExoPlayer.Builder.DEFAULT_RELEASE_TIMEOUT_MS)
-        quarantineMedia3Release("release reached timeout budget");
     }catch(RuntimeException|LinkageError failure){
       quarantineMedia3Release(failure.getClass().getSimpleName());
     }finally{releaseDecoderOwnershipIfIdle();}
