@@ -50,8 +50,10 @@ public final class VodPlaybackHealthReporter {
             VodSourceHealthTracker tracker=new VodSourceHealthTracker();
             for(VodSourceEntity row:store.getAll()) {
                 tracker.restorePersisted(row.sourceId,row.consecutiveFailures,
-                        row.lastSuccessAtMillis,row.lastAttemptAtMillis,
-                        row.cooldownUntilMillis,row.lastError);
+                        row.lastSuccessAtMillis,
+                        row.consecutiveFailures>0?row.lastAttemptAtMillis:0L,
+                        row.cooldownUntilMillis,
+                        row.consecutiveFailures>0?row.lastError:"");
             }
             if(success) tracker.recordPlaybackSuccess(sourceId,0L);
             else tracker.recordFailure(sourceId,VodSourceHealthTracker.FailureKind.PLAYBACK);
