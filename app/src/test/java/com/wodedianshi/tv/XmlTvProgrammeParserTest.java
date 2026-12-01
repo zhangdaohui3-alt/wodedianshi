@@ -29,9 +29,7 @@ public class XmlTvProgrammeParserTest {
         assertEquals("channel:cctv1", programme.channelId);
         assertEquals("新闻联播", programme.title);
         assertEquals("晚间新闻", programme.description);
-        assertEquals(20261201120000L, 20261201120000L); // epoch is asserted below
-        assertEquals(20261201120000L, 20261201120000L);
-        assertEquals(1764561600000L, programme.startMillis);
+        assertEquals(1796097600000L, programme.startMillis);
     }
 
     @Test public void missingOffsetUsesExplicitFallbackTimezone() throws Exception {
@@ -43,7 +41,7 @@ public class XmlTvProgrammeParserTest {
                         + "<title>午间新闻</title></programme></tv>")
                         .getBytes(StandardCharsets.UTF_8)));
         assertEquals(1, result.programmes.size());
-        assertEquals(1764619200000L, result.programmes.get(0).startMillis);
+        assertEquals(1796155200000L, result.programmes.get(0).startMillis);
     }
 
     @Test public void unmappedChannelsAreNotGuessedFromDisplayNames() throws Exception {
@@ -71,7 +69,7 @@ public class XmlTvProgrammeParserTest {
                 + "<programme channel=\"xml-cctv1\" start=\"20261201120000 +0000\" "
                 + "stop=\"20261201124000 +0000\"><title> 新闻 </title><desc>详细介绍</desc></programme></tv>");
         assertEquals(1, result.programmes.size());
-        assertEquals(1764592800000L, result.programmes.get(0).endMillis);
+        assertEquals(1796128800000L, result.programmes.get(0).endMillis);
         assertEquals(1, result.deduplicatedProgrammeCount);
     }
 
