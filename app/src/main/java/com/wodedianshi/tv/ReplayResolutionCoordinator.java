@@ -115,6 +115,68 @@ public final class ReplayResolutionCoordinator {
         return result(Status.EXHAUSTED, "", "", attempts);
     }
 
+    /**
+     * Resolves using provider-specific EPG programme identities and eligibility.
+     * The caller evaluates capabilities against the selected programme and passes
+     * only successful eligibility records; each provider receives its own programme ID.
+     */
+    public Result resolveEligible(List<ReplayProgrammeEligibility.Eligible> eligibleProviders,
+                          List<ReplayProviderFailoverPlan.Candidate> candidates,
+                          Set<String> alreadyAttempted, int maxAttempts,
+                          long budgetMillis, Cancellation cancellation) {
+        if (clock.nowMillis() <= 0L || budgetMillis <= 0L || budgetMillis > MAX_BUDGET_MILLIS) {
+            return result(Status.INVALID_INPUT, "", "", Collections.<Attempt>emptyList());
+        }
+        final long deadline = saturatingAdd(clock.nowMillis(), budgetMillis);
+        java.util.Map<String, ReplayProgrammeEligibility.Eligible> eligibleByProvider =
+                new java.util.LinkedHashMap<String, ReplayProgrammeEligibility.Eligible>();
+        if (eligibleProviders != null) {
+            for (ReplayProgrammeEligibility.Eligible eligible : eligibleProviders) {
+                if (eligible == null || clean(eligible.providerId).isEmpty()
+                        || clean(eligible.programmeId).isEmpty()) continue;
+                if (!eligibleByProvider.containsKey(eligible.providerId)) {
+                    eligibleByProvider.put(eligible.providerId, eligible);
+                }
+            }
+        }
+        List<ReplayProviderFailoverPlan.Candidate> eligibleCandidates =
+                new ArrayList<ReplayProviderFailoverPlan.Candidate>();
+        if (candidates != null) {
+            for (ReplayProviderFailoverPlan.Candidate candidate : candidates) {
+                if (candidate != null && eligibleByProvider.containsKey(candidate.providerId)
+                        && candidate.enabled) eligibleCandidates.add(candidate);
+            }
+        }
+        ReplayProviderFailoverPlan.Plan plan = ReplayProviderFailoverPlan.create(
+                eligibleCandidates, clock.nowMillis(), alreadyAttempted, maxAttempts);
+        if (plan.isEmpty()) {
+            return result(Status.NO_ELIGIBLE_PROVIDER, "", "", Collections.<Attempt>emptyList());
+        }
+        List<Attempt> attempts = new ArrayList<Attempt>();
+        for (String providerId : plan.providerIds) {
+            if (isCancelled(cancellation)) return result(Status.CANCELLED, "", "", attempts);
+            long now = clock.nowMillis();
+            if (now >= deadline) return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
+            ReplayProgrammeEligibility.Eligible eligible = eligibleByProvider.get(providerId);
+            ReplayRequestPolicy.Request request = ReplayRequestPolicy.create(
+                    eligible.providerId, eligible.channelId, eligible.programmeId,
+                    eligible.replayStartMillis, eligible.replayEndMillis,
+                    now, eligible.retentionMillis);
+            if (!request.isReady()) {
+                return result(Status.INVALID_INPUT, providerId, "", attempts);
+            }
+            ReplayProviderResolverRegistry.Result resolved = registry.resolve(request);
+            if (clock.nowMillis() >= deadline) {
+                return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
+            }
+            attempts.add(new Attempt(providerId, resolved.status));
+            if (resolved.isResolved()) return result(Status.RESOLVED, providerId, resolved.endpoint, attempts);
+        }
+        if (isCancelled(cancellation)) return result(Status.CANCELLED, "", "", attempts);
+        if (clock.nowMillis() >= deadline) return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
+        return result(Status.EXHAUSTED, "", "", attempts);
+    }
+
     private static boolean isCancelled(Cancellation cancellation) {
         return cancellation != null && cancellation.isCancelled();
     }
