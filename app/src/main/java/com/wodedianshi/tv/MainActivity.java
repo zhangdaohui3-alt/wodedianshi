@@ -4271,6 +4271,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final ExoPlayer vodListenerOwner=vodPlayer;
       final boolean[] vodHasVideoTrack={false},vodRenderedFirstFrame={false};
       final long[] vodReadySince={0L},vodLastAdvanceAt={0L},vodLastPosition={0L};
+      final String[] lastMeasuredVodQuality={""};
       vodPlayer.addAnalyticsListener(new AnalyticsListener(){
         private boolean isCurrentVod(){return vodListenerOwner==MainActivity.this.vodPlayer;}
         @Override public void onVideoDecoderInitialized(AnalyticsListener.EventTime eventTime,String decoderName,long initializedTimestampMs,long initializationDurationMs){
@@ -4280,7 +4281,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(isCurrentVod())saveLiveDiagnostic("VOD_AUDIO_DECODER","name="+safeDiagnosticDetail(decoderName)+" initMs="+initializationDurationMs);
         }
         @Override public void onVideoInputFormatChanged(AnalyticsListener.EventTime eventTime,Format format,androidx.media3.exoplayer.DecoderReuseEvaluation evaluation){
-          if(isCurrentVod()&&format!=null){vodHasVideoTrack[0]=true;saveLiveDiagnostic("VOD_VIDEO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" size="+format.width+"x"+format.height+" fps="+format.frameRate);}
+          if(!isCurrentVod()||format==null)return;
+          vodHasVideoTrack[0]=true;
+          String codec=format.codecs==null||format.codecs.isEmpty()?format.sampleMimeType:format.codecs;
+          int transfer=format.colorInfo==null?0:format.colorInfo.colorTransfer;
+          VodVideoQualityPolicy.Profile measured=VodPlaybackQualityMonitor.fromMeasuredFormat(
+              format.width,format.height,transfer,codec,format.frameRate,
+              format.averageBitrate,format.peakBitrate);
+          String quality=VodPlaybackQualityMonitor.describe(measured);
+          // Format callbacks can repeat during adaptive playback; keep diagnostics useful.
+          if(!quality.equals(lastMeasuredVodQuality[0])){
+            lastMeasuredVodQuality[0]=quality;
+            saveLiveDiagnostic("VOD_MEASURED_QUALITY",quality+" transfer="+transfer);
+          }
+          saveLiveDiagnostic("VOD_VIDEO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(codec)+" size="+format.width+"x"+format.height+" fps="+format.frameRate);
         }
         @Override public void onAudioInputFormatChanged(AnalyticsListener.EventTime eventTime,Format format,androidx.media3.exoplayer.DecoderReuseEvaluation evaluation){
           if(isCurrentVod()&&format!=null)saveLiveDiagnostic("VOD_AUDIO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" sampleRate="+format.sampleRate+" channels="+format.channelCount);
