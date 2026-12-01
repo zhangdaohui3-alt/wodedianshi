@@ -73,4 +73,24 @@ public class VodCatalogRepositoryTest {
         assertEquals(0,result.searchedSources);
         assertTrue(result.movies.isEmpty());
     }
+    @Test public void searchAndPersistStoresCanonicalWorkAndPlayableEpisodes() {
+        repository.importTvBoxConfig("{\\"sites\\":[{\\"key\\":\\"alpha\\","
+                +"\\"name\\":\\"站点A\\",\\"api\\":\\"https://a.example/api\\"}]}",1000L);
+        com.wodedianshi.tv.db.VodCatalogStore catalogStore=
+                new com.wodedianshi.tv.db.VodCatalogStore(database.vodCatalogDao());
+        VodCatalogRepository.SearchAndPersistResult snapshot=
+                repository.searchAndPersist("测试电影",1,20,2000L,catalogStore,3000L);
+        assertEquals(1,snapshot.searchResult.movies.size());
+        assertEquals(1,snapshot.persistedSourceItems);
+        assertEquals(1,database.vodCatalogDao().countItems());
+        assertEquals(1,database.vodCatalogDao().countLines());
+        java.util.List<com.wodedianshi.tv.db.VodCatalogItemEntity> recent=catalogStore.recent(10);
+        assertEquals("测试电影",recent.get(0).title);
+        assertEquals(1,catalogStore.sources(recent.get(0).catalogId).size());
+        java.util.List<com.wodedianshi.tv.db.VodPlaybackLineEntity> lines=
+                catalogStore.lines(recent.get(0).catalogId);
+        assertEquals(1,lines.size());
+        assertEquals(1,catalogStore.episodes(lines.get(0).lineId).size());
+    }
+
 }
