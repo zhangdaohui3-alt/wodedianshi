@@ -92,7 +92,7 @@ public final class VodCatalogStore {
     public int persistDetail(String catalogId,String sourceId,String sourceItemId,
             TvBoxCmsApiAdapter.VodItem detail,long nowMillis) {
         if(catalogId==null || sourceId==null || sourceItemId==null || detail==null
-                || nowMillis<=0L) return 0;
+                || nowMillis<=0L || !sourceItemId.equals(safe(detail.id))) return 0;
         VodCatalogItemEntity item=dao.getItem(catalogId);
         if(item==null) return 0;
         VodCatalogSourceItemEntity sourceLink=null;
