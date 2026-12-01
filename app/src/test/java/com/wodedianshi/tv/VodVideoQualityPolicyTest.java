@@ -9,6 +9,8 @@ public class VodVideoQualityPolicyTest {
                 VodVideoQualityPolicy.classifyResolution(3840, 2160));
         assertEquals(VodVideoQualityPolicy.Resolution.UHD_4K,
                 VodVideoQualityPolicy.classifyResolution(2160, 3840));
+        assertEquals(VodVideoQualityPolicy.Resolution.UHD_4K,
+                VodVideoQualityPolicy.classifyResolution(3840, 1600));
         assertEquals(VodVideoQualityPolicy.Resolution.FULL_HD,
                 VodVideoQualityPolicy.classifyResolution(1920, 1080));
         assertEquals(VodVideoQualityPolicy.Resolution.HD,
