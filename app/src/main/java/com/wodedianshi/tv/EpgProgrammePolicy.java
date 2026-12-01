@@ -89,7 +89,8 @@ public final class EpgProgrammePolicy {
         long end = Math.max(left.endMillis, right.endMillis);
         String description = betterText(left.description, right.description);
         String providerId = betterText(left.providerProgrammeId, right.providerProgrammeId);
-        return new Programme(left.channelId, left.title, left.startMillis,
+        String title = betterText(left.title, right.title);
+        return new Programme(left.channelId, title, left.startMillis,
                 end, description, providerId);
     }
 
