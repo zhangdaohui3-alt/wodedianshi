@@ -7568,10 +7568,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // not only after the first frame arrives; this catches black/no-frame streams.
         }
         private boolean isCurrent(){
-          if(listenerOwner!=MainActivity.this.player||currentMediaId.isEmpty()
-              ||currentVodPanel!=null||!activityStarted)return false;
           MediaItem item=listenerOwner.getCurrentMediaItem();
-          return item!=null&&currentMediaId.equals(item.mediaId);
+          return PlaybackSessionPolicy.isCurrent(
+              listenerOwner,MainActivity.this.player,currentMediaId,
+              item==null?null:item.mediaId,currentVodPanel==null,activityStarted);
         }
         public void onPlayerError(PlaybackException e){
           if(!isCurrent())return;
