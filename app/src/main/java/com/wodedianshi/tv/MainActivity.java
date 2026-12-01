@@ -41,6 +41,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static final int LIVE_PAGE_SIZE=48;
   // Read by Media3's playback-thread frame callback as well as the UI thread.
   private volatile ExoPlayer player;
+  // One process-wide decoder lease belongs to this concrete live Media3 player instance.
+  private Object liveMedia3DecoderLease;
   private boolean decoderInventoryRecorded=false;
   private PlayerView video;
   private FrameLayout liveStage;
@@ -48,6 +50,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final LivePictureGate livePictureGate=new LivePictureGate();
   private VLCVideoLayout vlcVideoLayout;
   private volatile LibVlcPlaybackEngine libVlcEngine;
+  // Lease belongs to this concrete live LibVLC engine lifetime.
+  private Object liveVlcDecoderLease;
   // Serialize every new live tune behind asynchronous LibVLC teardown. The
   // callbacks are UI-thread owned; stale tune generations self-discard.
   private boolean libVlcReleaseInProgress=false;
@@ -116,20 +120,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     return android.os.SystemClock.elapsedRealtime()-started;
   }
-  private void releaseMedia3Confirmed(ExoPlayer old){
-    long start=android.os.SystemClock.elapsedRealtime();
+  private boolean releaseMedia3Confirmed(ExoPlayer old){
+    boolean confirmed=false;
     try{
       noteUiDecoderStage("Media3 release begin");
       old.release();
+      // A normal return is the synchronous release completion signal. Elapsed
+      // wall-clock time is a performance observation, not proof of failed
+      // release; slow devices must not be permanently quarantined for being slow.
       noteUiDecoderStage("Media3 release returned");
-      // The default release timeout is 500ms. A callback may be queued rather
-      // than delivered synchronously; treat reaching that bound conservatively.
-      if(android.os.SystemClock.elapsedRealtime()-start>=
-          androidx.media3.exoplayer.ExoPlayer.Builder.DEFAULT_RELEASE_TIMEOUT_MS)
-        quarantineMedia3Release("release reached timeout budget");
+      confirmed=true;
     }catch(RuntimeException|LinkageError failure){
       quarantineMedia3Release(failure.getClass().getSimpleName());
     }finally{releaseDecoderOwnershipIfIdle();}
+    return confirmed;
   }
   private Runnable pendingVodStartAfterRelease;
   private long vodStartRequestGeneration;
@@ -2178,7 +2182,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Keep the user scroll position when the same category finishes background refresh.
   private String currentVodRenderedCategory="";
   private ExoPlayer vodPlayer;
+  // One process-wide decoder lease belongs to this concrete VOD Media3 player instance.
+  private Object vodMedia3DecoderLease;
   private LibVlcVodBackend vodFallbackBackend;
+  // Lease belongs to this concrete VOD LibVLC backend lifetime.
+  private Object vodVlcDecoderLease;
   private VLCVideoLayout vodVlcVideoLayout;
   private boolean vodUsingLibVlc=false, vodFallbackAttempted=false;
   private long vodSessionGeneration=0L;
@@ -3098,6 +3106,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void releaseVodPlayerSafely(PlayerView view){
     ExoPlayer old=vodPlayer;
     vodPlayer=null;
+    final Object releaseLease=vodMedia3DecoderLease;
+    vodMedia3DecoderLease=null;
+    final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+    final boolean leaseReleaseStarted=releaseLease!=null&&leaseManager.beginRelease(releaseLease);
+    if(releaseLease!=null&&!leaseReleaseStarted)
+      quarantineMedia3Release("VOD decoder lease did not enter RELEASING");
     watchMedia3Release(old);
     if(view!=null){
       try{view.setKeepScreenOn(false);}catch(RuntimeException ignored){}
@@ -3105,23 +3119,48 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         saveLiveDiagnostic("VOD_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
       }
     }
-    if(old==null){releaseDecoderOwnershipIfIdle();return;}
+    if(old==null){
+      if(releaseLease!=null){
+        if(!leaseManager.cancelUnstarted(releaseLease))
+          quarantineMedia3Release("VOD lease exists without a player and cannot be cancelled");
+      }
+      releaseDecoderOwnershipIfIdle();
+      return;
+    }
     try{old.setPlayWhenReady(false);}catch(RuntimeException error){
       saveLiveDiagnostic("VOD_DISABLE_PLAY_ERROR",error.getClass().getSimpleName());
     }
     stopMedia3BeforeRelease(old,"VOD");
-    releaseMedia3Confirmed(old);
+    boolean releaseConfirmed=releaseMedia3Confirmed(old);
+    if(releaseLease==null){
+      quarantineMedia3Release("VOD Media3 player has no instance decoder lease");
+    }else if(leaseReleaseStarted&&releaseConfirmed&&!decoderReleaseUnconfirmed){
+      if(!leaseManager.confirmRelease(releaseLease))
+        quarantineMedia3Release("VOD decoder lease confirmation rejected");
+    }else if(leaseReleaseStarted){
+      leaseManager.failRelease(releaseLease);
+      quarantineMedia3Release("VOD Media3 release was not confirmed");
+    }
   }
   private void releaseVodFallback(){
     if(vodPendingSeekTask!=null){uiHandler.removeCallbacks(vodPendingSeekTask);vodPendingSeekTask=null;}
     if(vodFallbackStartupWatchdog!=null){uiHandler.removeCallbacks(vodFallbackStartupWatchdog);vodFallbackStartupWatchdog=null;}
     LibVlcVodBackend old=vodFallbackBackend;
     vodFallbackBackend=null;vodUsingLibVlc=false;
+    final Object releaseLease=vodVlcDecoderLease;
+    vodVlcDecoderLease=null;
     if(vodVlcVideoLayout!=null)vodVlcVideoLayout.setVisibility(View.GONE);
     if(old!=null){
       old.revoke();
-      queueVlcTeardown(old::releaseAndConfirm);
-    }else releaseDecoderOwnershipIfIdle();
+      queueVlcTeardown(old::releaseAndConfirm,releaseLease);
+    }else{
+      if(releaseLease!=null){
+        if(DecoderLeaseManager.process().beginRelease(releaseLease))
+          DecoderLeaseManager.process().failRelease(releaseLease);
+        quarantineMedia3Release("VOD VLC lease exists without a backend instance");
+      }
+      releaseDecoderOwnershipIfIdle();
+    }
   }
   private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,long resumePosition,Runnable onEnded,Runnable onFailure){
     if(isAnyPlaybackLockActive()||!activityStarted||vodHistoryEnded||vodFallbackAttempted||vodPlayerDialog!=dialog||activeVodItem!=item||dialog==null||!dialog.isShowing())return;
@@ -3141,8 +3180,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     media3View.setVisibility(View.GONE);vlcLayout.setVisibility(View.VISIBLE);
     try{
-      if(!acquireDecoderOwnership()){if(onFailure!=null)onFailure.run();return;}
-      final LibVlcVodBackend backend=new LibVlcVodBackend(this,vlcLayout,libVlcWorker);vodFallbackBackend=backend;vodUsingLibVlc=true;
+      final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+      final Object playerLease=new Object();
+      if(!leaseManager.tryAcquire(playerLease)){
+        if(onFailure!=null)onFailure.run();
+        return;
+      }
+      if(!acquireDecoderOwnership()){
+        leaseManager.cancelUnstarted(playerLease);
+        if(onFailure!=null)onFailure.run();
+        return;
+      }
+      final LibVlcVodBackend backend;
+      try{
+        backend=new LibVlcVodBackend(this,vlcLayout,libVlcWorker);
+        vodVlcDecoderLease=playerLease;
+      }catch(RuntimeException|LinkageError constructionFailure){
+        leaseManager.cancelUnstarted(playerLease);
+        releaseDecoderOwnershipIfIdle();
+        throw constructionFailure;
+      }
+      vodFallbackBackend=backend;vodUsingLibVlc=true;
       final boolean[] resumeSeekRequested={false};
       final boolean[] fallbackPlaying={false},fallbackVideoOutput={false};
       final Runnable restoreResume=()->{
@@ -4255,8 +4313,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     d.setOnDismissListener(x->cleanupVodSession.run());
     try{
       recordDecoderInventoryOnce();
-      if(!acquireDecoderOwnership())throw new IllegalStateException("旧播放器仍在使用资源");
-      vodPlayer=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled());
+      final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+      final Object playerLease=new Object();
+      if(!leaseManager.tryAcquire(playerLease))
+        throw new IllegalStateException("process decoder lease unavailable");
+      if(!acquireDecoderOwnership()){
+        leaseManager.cancelUnstarted(playerLease);
+        throw new IllegalStateException("旧播放器仍在使用资源");
+      }
+      try{
+        vodPlayer=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled());
+        if(vodPlayer==null)throw new IllegalStateException("VOD Media3 factory returned null");
+        vodMedia3DecoderLease=playerLease;
+      }catch(RuntimeException|LinkageError constructionFailure){
+        leaseManager.cancelUnstarted(playerLease);
+        releaseDecoderOwnershipIfIdle();
+        throw constructionFailure;
+      }
       final ExoPlayer vodListenerOwner=vodPlayer;
       final boolean[] vodHasVideoTrack={false},vodRenderedFirstFrame={false};
       final long[] vodReadySince={0L},vodLastAdvanceAt={0L},vodLastPosition={0L};
@@ -7087,7 +7160,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   // A given live stream may report error, buffering timeout and ENDED almost together.
   // Only allow one automatic failover for each playback generation.
-  private String lastAutoFailoverMediaId="";
+  private final AutomaticFailoverGate automaticFailoverGate=new AutomaticFailoverGate();
   private void coverLivePicture(){
     livePictureGate.cover();
     if(livePictureCover!=null)livePictureCover.setVisibility(View.VISIBLE);
@@ -7104,6 +7177,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Invalidate callbacks first. Preserve independent cleanup stages even when
     // a vendor codec call fails; stage timing is diagnostic, not a new teardown path.
     player=null;
+    final Object releaseLease=liveMedia3DecoderLease;
+    liveMedia3DecoderLease=null;
+    final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+    final boolean leaseReleaseStarted=releaseLease==null||leaseManager.beginRelease(releaseLease);
+    if(releaseLease!=null&&!leaseReleaseStarted)
+      quarantineMedia3Release("live decoder lease did not enter RELEASING");
     watchMedia3Release(old);
     final long begun=android.os.SystemClock.elapsedRealtime();
     final boolean onUiThread=android.os.Looper.myLooper()==android.os.Looper.getMainLooper();
@@ -7118,10 +7197,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(detachMs>=500L)saveLiveDiagnostic("MEDIA3_DETACH_SLOW",
             "emptyPlayerDetachMs="+detachMs+" uiThread="+onUiThread);
       }
+      if(releaseLease!=null){
+        if(!leaseManager.cancelUnstarted(releaseLease))
+          quarantineMedia3Release("live player missing while decoder lease remained active");
+      }
       releaseDecoderOwnershipIfIdle();
       return;
     }
     long checkpoint=begun;
+    if(releaseLease==null)
+      quarantineMedia3Release("live Media3 player has no instance decoder lease");
     try{old.setPlayWhenReady(false);}catch(RuntimeException error){
       saveLiveDiagnostic("LIVE_DISABLE_PLAY_ERROR",error.getClass().getSimpleName());
     }
@@ -7138,7 +7223,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     long clearMs=stopMedia3BeforeRelease(old,"LIVE");
     long stopMs=Math.max(0L,android.os.SystemClock.elapsedRealtime()-checkpoint-clearMs);
     checkpoint=android.os.SystemClock.elapsedRealtime();
-    releaseMedia3Confirmed(old);
+    boolean media3ReleaseConfirmed=releaseMedia3Confirmed(old);
+    if(releaseLease!=null){
+      if(leaseReleaseStarted&&media3ReleaseConfirmed&&!decoderReleaseUnconfirmed){
+        if(!leaseManager.confirmRelease(releaseLease))
+          quarantineMedia3Release("live decoder lease confirmation rejected");
+      }else if(leaseReleaseStarted){
+        leaseManager.failRelease(releaseLease);
+        quarantineMedia3Release("live Media3 release was not confirmed");
+      }
+    }
     long releaseMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
     long totalMs=android.os.SystemClock.elapsedRealtime()-begun;
     // Healthy teardown produces no diagnostic writes. Capture a single
@@ -7184,13 +7278,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return;
     if(selected<0||selected>=channels.size())return;
     String failedMediaId=currentMediaId;
-    if(failedMediaId.isEmpty()||failedMediaId.equals(lastAutoFailoverMediaId))return;
+    if(!automaticFailoverGate.claim(failedMediaId))return;
     // Every automatic failover path (buffer timeout, silent freeze, ended stream,
     // track failure or player error) must update the same failure memory. Some
     // paths arrive here without passing through onPlayerError.
     failedEndpointsThisPass.add(SourceSelectionPolicy.endpointKey(currentSourceUrl()));
     recordCurrentSourceFailure();
-    lastAutoFailoverMediaId=failedMediaId;
     cancelBufferingFallback();
     cancelPlaybackWatchdog();
     cancelAudioTrackCheck();
@@ -7440,8 +7533,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(player==null){
       recordDecoderInventoryOnce();
       saveCriticalEngineStage("TUNE_STAGE","Media3 player construction begin");
-      if(!acquireDecoderOwnership())throw new IllegalStateException("decoder owner unavailable");
-      player=PlaybackPlayerFactory.createLivePlayer(this,isDecoderFallbackEnabled());
+      final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+      final Object playerLease=new Object();
+      if(!leaseManager.tryAcquire(playerLease))
+        throw new IllegalStateException("process decoder lease unavailable");
+      if(!acquireDecoderOwnership()){
+        leaseManager.cancelUnstarted(playerLease);
+        throw new IllegalStateException("decoder owner unavailable");
+      }
+      try{
+        player=PlaybackPlayerFactory.createLivePlayer(this,isDecoderFallbackEnabled());
+        if(player==null)throw new IllegalStateException("live Media3 factory returned null");
+        liveMedia3DecoderLease=playerLease;
+      }catch(RuntimeException|LinkageError constructionFailure){
+        leaseManager.cancelUnstarted(playerLease);
+        releaseDecoderOwnershipIfIdle();
+        throw constructionFailure;
+      }
       saveCriticalEngineStage("TUNE_STAGE","Media3 player constructed");
       saveCriticalEngineStage("TUNE_STAGE","Media3 PlayerView attach begin");
       video.setPlayer(player);normalizeFrameLayoutChildren(liveStage);
@@ -7568,10 +7676,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // not only after the first frame arrives; this catches black/no-frame streams.
         }
         private boolean isCurrent(){
-          if(listenerOwner!=MainActivity.this.player||currentMediaId.isEmpty()
-              ||currentVodPanel!=null||!activityStarted)return false;
+          // Do not query a retired/released ExoPlayer: owner identity is the
+          // cheapest first gate and preserves the pre-policy short-circuit.
+          if(listenerOwner!=MainActivity.this.player)return false;
           MediaItem item=listenerOwner.getCurrentMediaItem();
-          return item!=null&&currentMediaId.equals(item.mediaId);
+          return PlaybackSessionPolicy.isCurrent(
+              listenerOwner,MainActivity.this.player,currentMediaId,
+              item==null?null:item.mediaId,currentVodPanel==null,activityStarted);
         }
         public void onPlayerError(PlaybackException e){
           if(!isCurrent())return;
@@ -7718,17 +7829,34 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     info.setText(reason+"，正在切换独立 VLC 播放器…");
     saveLiveDiagnostic("ENGINE_FALLBACK","Media3 -> LibVLC; "+reason);
     try{
-      if(!acquireDecoderOwnership())return false;
-      final LibVlcPlaybackEngine engine=new LibVlcPlaybackEngine(this,vlcVideoLayout);
+      final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+      final Object playerLease=new Object();
+      if(!leaseManager.tryAcquire(playerLease))return false;
+      if(!acquireDecoderOwnership()){
+        leaseManager.cancelUnstarted(playerLease);
+        return false;
+      }
+      final LibVlcPlaybackEngine engine;
+      try{
+        engine=new LibVlcPlaybackEngine(this,vlcVideoLayout);
+        liveVlcDecoderLease=playerLease;
+      }catch(RuntimeException|LinkageError constructionFailure){
+        leaseManager.cancelUnstarted(playerLease);
+        releaseDecoderOwnershipIfIdle();
+        throw constructionFailure;
+      }
       libVlcEngine=engine;
       livePictureGate.arm(engine,expectedMediaId);
       engine.setListener(new LibVlcPlaybackEngine.Listener(){
         // Native VLC events may already be queued on the UI thread when an engine is
         // released. Match both the channel generation and the exact engine instance so
         // a late callback from an old native player cannot revive or fail over a new tune.
-        private boolean isCurrent(){return libVlcEngine==engine&&selected==expectedChannel
-            &&expectedMediaId.equals(currentMediaId)&&libVlcAttemptedForSource
-            &&activityStarted&&currentVodPanel==null&&!isAnyPlaybackLockActive();}
+        private boolean isCurrent(){
+          return PlaybackSessionPolicy.isCurrent(engine,libVlcEngine,
+              expectedMediaId,currentMediaId,currentVodPanel==null,activityStarted)
+              &&selected==expectedChannel&&libVlcAttemptedForSource
+              &&!isAnyPlaybackLockActive();
+        }
         public void onPlaying(){uiHandler.post(()->{
           if(!isCurrent())return;
           if(!libVlcVideoOutputReady)info.setText("VLC 已进入播放状态，正在确认视频输出…");
@@ -8090,6 +8218,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void releaseLibVlcEngine(Runnable afterRelease){
     cancelLibVlcStartTimeout();cancelLibVlcWatchdog();cancelLibVlcBufferingTimeout();
     LibVlcPlaybackEngine old=libVlcEngine;
+    final Object releaseLease=liveVlcDecoderLease;
+    liveVlcDecoderLease=null;
     if(old!=null||usingLibVlc){coverLivePicture();pauseStableDiscovery();}
     libVlcEngine=null;usingLibVlc=false;libVlcRebuffering=false;libVlcVideoOutputReady=false;libVlcAudioTrackReady=false;resetLibVlcHealthEvidence();libVlcStableRecorded=false;
     if(vlcVideoLayout!=null)vlcVideoLayout.setVisibility(View.GONE);
@@ -8098,11 +8228,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       else if(old==null){afterRelease.run();return;}
       else libVlcReleaseCallbacks.add(afterRelease);
     }
-    if(old==null){releaseDecoderOwnershipIfIdle();return;}
-    queueVlcTeardown(old::release);
+    if(old==null){
+      if(releaseLease!=null){
+        if(DecoderLeaseManager.process().beginRelease(releaseLease))
+          DecoderLeaseManager.process().failRelease(releaseLease);
+        quarantineMedia3Release("live VLC lease exists without an engine instance");
+      }
+      releaseDecoderOwnershipIfIdle();
+      return;
+    }
+    queueVlcTeardown(old::release,releaseLease);
   }
   /** In-flight accounting is separate from terminal decoder quarantine. */
-  private void queueVlcTeardown(java.util.function.BooleanSupplier release){
+  private void queueVlcTeardown(java.util.function.BooleanSupplier release,Object releaseLease){
+    final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+    final boolean leaseReleaseStarted=releaseLease!=null&&leaseManager.beginRelease(releaseLease);
+    if(releaseLease!=null&&!leaseReleaseStarted)
+      quarantineMedia3Release("VLC decoder lease did not enter RELEASING");
     ++pendingVlcTeardowns;
     PROCESS_VLC_TEARDOWNS.incrementAndGet();
     libVlcReleaseInProgress=true;
@@ -8123,6 +8265,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }catch(Throwable failure){
         saveLiveDiagnostic("VLC_ASYNC_RELEASE_ERROR",failure.getClass().getSimpleName());
       }
+      if(releaseLease==null){
+        released=false;
+        saveLiveDiagnostic("VLC_RELEASE_BARRIER_RETAINED","VLC engine has no instance decoder lease");
+      }else if(leaseReleaseStarted&&released&&!decoderReleaseUnconfirmed){
+        if(!leaseManager.confirmRelease(releaseLease)){
+          released=false;
+          saveLiveDiagnostic("VLC_RELEASE_BARRIER_RETAINED","VLC decoder lease confirmation rejected");
+        }
+      }else if(leaseReleaseStarted){
+        leaseManager.failRelease(releaseLease);
+        released=false;
+      }
       if(!released){
         // Publish terminal quarantine before removing the in-flight count.
         // Native state is unknown: no new decoder even after Activity recreation.
@@ -8139,10 +8293,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       saveLiveDiagnostic("VLC_RELEASE_QUEUE_ERROR",rejected.getClass().getSimpleName());
       // Never bypass the serial native queue: an earlier JNI operation may
       // still be running. Mark the rejected operation terminal, not pending.
+      if(leaseReleaseStarted)leaseManager.failRelease(releaseLease);
       decoderReleaseUnconfirmed=true;
       DECODER_OWNERSHIP.quarantine(decoderOwnerToken);
       PROCESS_VLC_TEARDOWNS.decrementAndGet();
-      finishLibVlcRelease(false);
+      // The rejection path may be reached from any caller thread. All Activity,
+      // View, toast, and pending-callback cleanup stays on the main thread.
+      uiHandler.post(()->finishLibVlcRelease(false));
     }
   }
   private String currentSourceUrl(){

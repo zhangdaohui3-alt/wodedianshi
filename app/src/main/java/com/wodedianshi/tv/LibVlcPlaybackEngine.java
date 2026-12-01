@@ -103,11 +103,15 @@ public final class LibVlcPlaybackEngine {
         return !released && libVlc != null && mediaPlayer != null;
     }
 
+    // Native lifecycle and player operations share this engine monitor. The Activity
+    // also serializes calls on its VLC worker; this second boundary prevents any
+    // accidental caller from interleaving play/attach/stop/release on the wrapper.
+
     public void setListener(Listener value) {
         listener = value;
     }
 
-    public void initialize() {
+    public synchronized void initialize() {
         recordNativeStage("VLC_INIT_BEGIN");
         // Each adapter owns one native lifetime. A retired or uncertain
         // adapter must never allocate another decoder.
@@ -178,7 +182,7 @@ public final class LibVlcPlaybackEngine {
         }
     }
 
-    public void play(String url) {
+    public synchronized void play(String url) {
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://")
                 || url.startsWith("rtsp://"))) {
             if (listener != null) listener.onFailure("不支持的播放地址");
@@ -221,11 +225,11 @@ public final class LibVlcPlaybackEngine {
         }
     }
 
-    public void pause() {
+    public synchronized void pause() {
         if (isInitialized()) mediaPlayer.pause();
     }
 
-    public void resume() {
+    public synchronized void resume() {
         if (isInitialized()) mediaPlayer.play();
     }
 
@@ -233,7 +237,7 @@ public final class LibVlcPlaybackEngine {
      * Inspect and, when necessary, select the first available audio track.
      * Call from the serialized LibVLC worker, never from the Android UI thread.
      */
-    public void inspectAudioTrack() {
+    public synchronized void inspectAudioTrack() {
         MediaPlayer current = mediaPlayer;
         Listener callback = listener;
         if (released || current == null || callback == null) return;
@@ -264,7 +268,7 @@ public final class LibVlcPlaybackEngine {
     /** Read-only health sample on the existing serialized native worker.
      * Track selection and timeline movement are not proof of audible PCM or
      * rendered pixels. Unknown native values must not authorize discovery. */
-    boolean hasSelectedAudioTrack() {
+    synchronized boolean hasSelectedAudioTrack() {
         MediaPlayer current=mediaPlayer;
         if(released||current==null)return false;
         try {
@@ -276,7 +280,7 @@ public final class LibVlcPlaybackEngine {
 
     /** Snapshot only on the existing serialized native worker. The retained
      * Media returned by getMedia must be released on every path. */
-    long[] outputCounters() {
+    synchronized long[] outputCounters() {
         MediaPlayer current=mediaPlayer;
         if(released||current==null)return null;
         org.videolan.libvlc.interfaces.IMedia media=current.getMedia();
@@ -290,7 +294,7 @@ public final class LibVlcPlaybackEngine {
         }
     }
 
-    public boolean isPlaying() {
+    public synchronized boolean isPlaying() {
         return isInitialized() && mediaPlayer.isPlaying();
     }
 
@@ -298,7 +302,7 @@ public final class LibVlcPlaybackEngine {
      * Current playback position in milliseconds. Returns zero when the engine
      * is not ready or the native player has no valid timeline.
      */
-    public long getTimeMs() {
+    public synchronized long getTimeMs() {
         if (!isInitialized()) return 0L;
         try {
             long value = mediaPlayer.getTime();
@@ -312,7 +316,7 @@ public final class LibVlcPlaybackEngine {
      * Media duration in milliseconds. Live streams and unprepared media may
      * report zero or a negative value; callers must not treat that as seekable.
      */
-    public long getLengthMs() {
+    public synchronized long getLengthMs() {
         if (!isInitialized()) return 0L;
         try {
             long value = mediaPlayer.getLength();
@@ -323,7 +327,7 @@ public final class LibVlcPlaybackEngine {
     }
 
     /** Seek only when the native engine exposes a positive duration. */
-    public boolean seekToMs(long positionMs) {
+    public synchronized boolean seekToMs(long positionMs) {
         if (!isInitialized()) return false;
         long duration = getLengthMs();
         if (duration <= 0L) return false;
@@ -337,7 +341,7 @@ public final class LibVlcPlaybackEngine {
     }
 
     /** 0=best fit, 1=fit screen/crop, 2=fill. */
-    public void setVideoScaleMode(int mode) {
+    public synchronized void setVideoScaleMode(int mode) {
         if (!isInitialized()) return;
         try {
             MediaPlayer.ScaleType type = mode == 1
@@ -349,12 +353,12 @@ public final class LibVlcPlaybackEngine {
         } catch (Exception ignored) { }
     }
 
-    public void stop() {
+    public synchronized void stop() {
         if (isInitialized()) mediaPlayer.stop();
     }
 
     /** Detach native video surfaces before hiding/removing the VLC view. */
-    public void detachViews() {
+    public synchronized void detachViews() {
         if (isInitialized() && mediaPlayer.getVLCVout().areViewsAttached()) {
             mediaPlayer.detachViews();
         }
@@ -362,7 +366,7 @@ public final class LibVlcPlaybackEngine {
     }
 
     /** Reattach only after the VLC layout is attached to the visible window. */
-    public void attachViews() {
+    public synchronized void attachViews() {
         if (!isInitialized()) return;
         runViewOperationOnMain(() -> {
             videoLayout.setVisibility(View.VISIBLE);
@@ -372,7 +376,7 @@ public final class LibVlcPlaybackEngine {
         });
     }
 
-    public boolean release() {
+    public synchronized boolean release() {
         // Only the first caller owns teardown. In-flight and failed releases
         // are never reported as success by a second, empty release.
         if (!releaseConfirmation.beginRelease()) return releaseConfirmation.isConfirmed();
@@ -392,7 +396,6 @@ public final class LibVlcPlaybackEngine {
         }
 
         MediaPlayer player = mediaPlayer;
-        mediaPlayer = null;
         if (player != null) {
             // Never let a failed stop prevent detach/release. Vendor VLC builds can
             // throw from one teardown call while still requiring the remaining cleanup.
@@ -413,6 +416,12 @@ public final class LibVlcPlaybackEngine {
             } catch (RuntimeException | LinkageError error) {
                 nativeReleaseSucceeded = false;
                 recordNativeStage("VLC_DETACH_FAILED_" + error.getClass().getSimpleName());
+                // A thrown detach is not proof that the native surface was
+                // disconnected. Retain both Java wrappers and quarantine the
+                // decoder rather than freeing a player that may still own a View.
+                releaseConfirmation.finishRelease(false);
+                recordNativeStage("VLC_DETACH_NOT_CONFIRMED");
+                return false;
             }
             if (viewOperationUnconfirmed) {
                 releaseConfirmation.finishRelease(false);
@@ -422,26 +431,40 @@ public final class LibVlcPlaybackEngine {
             try {
                 player.setEventListener(null);
             } catch (RuntimeException | LinkageError error) {
+                // Listener detachment is best-effort after the video surface has
+                // been confirmed detached. Player release remains the decisive
+                // ownership boundary below.
                 recordNativeStage("VLC_CLEAR_LISTENER_FAILED_" + error.getClass().getSimpleName());
             }
             try {
                 recordNativeStage("VLC_MEDIAPLAYER_RELEASE_BEGIN");
                 player.release();
+                // Drop the child reference only after release returns normally.
+                mediaPlayer = null;
             } catch (RuntimeException | LinkageError error) {
                 nativeReleaseSucceeded = false;
                 recordNativeStage("VLC_MEDIAPLAYER_RELEASE_FAILED_" + error.getClass().getSimpleName());
+                // MediaPlayer is the child native owner. If its release is
+                // uncertain, retain BOTH wrappers and never release the parent
+                // LibVLC instance underneath it.
+                releaseConfirmation.finishRelease(false);
+                recordNativeStage("VLC_PARENT_RELEASE_BLOCKED");
+                return false;
             }
         }
 
         LibVLC instance = libVlc;
-        libVlc = null;
         if (instance != null) {
             try {
                 recordNativeStage("VLC_LIBVLC_RELEASE_BEGIN");
                 instance.release();
+                // Drop the parent reference only after native release succeeds.
+                libVlc = null;
             } catch (RuntimeException | LinkageError error) {
                 nativeReleaseSucceeded = false;
                 recordNativeStage("VLC_LIBVLC_RELEASE_FAILED_" + error.getClass().getSimpleName());
+                // Preserve the wrapper for diagnostics/quarantine; do not claim
+                // that the native lifetime has been cleanly retired.
             }
         }
         try {
