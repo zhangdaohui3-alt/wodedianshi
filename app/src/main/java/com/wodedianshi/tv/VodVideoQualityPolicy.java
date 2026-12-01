@@ -90,7 +90,7 @@ public final class VodVideoQualityPolicy {
         if (value.contains("hdr10+") || value.contains("smpte2094")) return DynamicRange.HDR10_PLUS;
         if (value.contains("smpte2084") || value.contains("pq") || value.contains("hdr10"))
             return DynamicRange.HDR10;
-        if (value.contains("arib-std-b67") || value.contains("hlg")) return DynamicRange.HLG;
+        if (value.contains("aribstdb67") || value.contains("hlg")) return DynamicRange.HLG;
         if (value.isEmpty() || value.contains("unknown")) return DynamicRange.UNKNOWN;
         return DynamicRange.SDR;
     }
