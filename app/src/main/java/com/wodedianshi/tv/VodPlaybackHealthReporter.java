@@ -24,26 +24,34 @@ public final class VodPlaybackHealthReporter {
 
     private VodPlaybackHealthReporter() {}
 
+    private static final int OUTCOME_STARTUP=0;
+    private static final int OUTCOME_PLAYBACK_SUCCESS=1;
+    private static final int OUTCOME_FAILURE=2;
+
+    public static void reportPlaybackStartup(Context context,String sourceId) {
+        submit(context,sourceId,OUTCOME_STARTUP);
+    }
+
     public static void reportPlaybackSuccess(Context context,String sourceId) {
-        submit(context,sourceId,true);
+        submit(context,sourceId,OUTCOME_PLAYBACK_SUCCESS);
     }
 
     public static void reportPlaybackFailure(Context context,String sourceId) {
-        submit(context,sourceId,false);
+        submit(context,sourceId,OUTCOME_FAILURE);
     }
 
-    private static void submit(Context context,String sourceId,boolean success) {
+    private static void submit(Context context,String sourceId,int outcome) {
         if(context==null || sourceId==null || sourceId.trim().isEmpty()) return;
         final Context app=context.getApplicationContext();
         final String id=sourceId.trim();
         try {
-            IO.execute(() -> persist(app,id,success));
+            IO.execute(() -> persist(app,id,outcome));
         } catch(RuntimeException rejected) {
             Log.w(TAG,"Playback health update was not queued: "+rejected.getClass().getSimpleName());
         }
     }
 
-    private static void persist(Context context,String sourceId,boolean success) {
+    private static void persist(Context context,String sourceId,int outcome) {
         try {
             AppDatabase database=RoomDatabaseProvider.get(context);
             VodSourceStore store=new VodSourceStore(database.vodSourceDao());
@@ -55,7 +63,8 @@ public final class VodPlaybackHealthReporter {
                         row.cooldownUntilMillis,
                         row.consecutiveFailures>0?row.lastError:"");
             }
-            if(success) tracker.recordPlaybackSuccess(sourceId,0L);
+            if(outcome==OUTCOME_PLAYBACK_SUCCESS) tracker.recordPlaybackSuccess(sourceId,0L);
+            else if(outcome==OUTCOME_STARTUP) tracker.recordProbeSuccess(sourceId,0L);
             else tracker.recordFailure(sourceId,VodSourceHealthTracker.FailureKind.PLAYBACK);
             VodSourceHealthTracker.Snapshot snapshot=tracker.snapshot(sourceId);
             long now=System.currentTimeMillis();
