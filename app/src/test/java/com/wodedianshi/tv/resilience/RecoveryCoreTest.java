@@ -11,19 +11,30 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.Test;
 
 public class RecoveryCoreTest {
+    private static final class Http429Exception extends IOException {
+        Http429Exception() { super("HTTP 429 rate limit"); }
+    }
+
     private static RecoveryPolicy policy(int attempts, int threshold) {
         return new RecoveryPolicy(attempts, 0L, 0L, 2.0d, threshold, 1_000L);
     }
 
-    @Test public void classifiesNetworkPermanentAndCancellationFailures() {
+    @Test public void classifiesNetworkPermanentRateLimitAndCancellationFailures() {
         assertEquals(FailureClassifier.Kind.TIMEOUT,
                 FailureClassifier.classify(new SocketTimeoutException("late")));
         assertEquals(FailureClassifier.Kind.NETWORK,
                 FailureClassifier.classify(new IOException("offline")));
+        assertEquals(FailureClassifier.Kind.RATE_LIMITED,
+                FailureClassifier.classify(new Http429Exception()));
         assertEquals(FailureClassifier.Kind.PERMANENT,
                 FailureClassifier.classify(new IllegalArgumentException("bad config")));
+        assertEquals(FailureClassifier.Kind.PERMANENT,
+                FailureClassifier.classify(new org.xml.sax.SAXException("malformed feed")));
+        assertEquals(FailureClassifier.Kind.UNKNOWN,
+                FailureClassifier.classify(new NullPointerException("bug")));
         assertFalse(FailureClassifier.isRetryable(FailureClassifier.Kind.PERMANENT));
         assertFalse(FailureClassifier.isRetryable(FailureClassifier.Kind.CANCELLED));
+        assertFalse(FailureClassifier.isRetryable(FailureClassifier.Kind.UNKNOWN));
     }
 
     @Test public void circuitBreakerOpensAndAllowsOnlyOneHalfOpenProbe() {
@@ -62,16 +73,24 @@ public class RecoveryCoreTest {
         assertEquals(CircuitBreaker.State.CLOSED, coordinator.breakerState("epg-source:one"));
     }
 
-    @Test public void coordinatorDoesNotRetryPermanentFailure() {
+    @Test public void coordinatorDoesNotRetryPermanentOrUnknownFailure() {
         RecoveryCoordinator coordinator = new RecoveryCoordinator(millis -> {});
         AtomicInteger calls = new AtomicInteger();
-        RecoveryCoordinator.Result<String> result = coordinator.recover(
+        RecoveryCoordinator.Result<String> permanent = coordinator.recover(
                 "channel-catalogue", policy(5, 2),
                 () -> { calls.incrementAndGet(); throw new IllegalArgumentException("invalid mapping"); },
                 value -> true);
-        assertEquals(RecoveryCoordinator.Status.FAILED, result.status);
-        assertEquals(FailureClassifier.Kind.PERMANENT, result.failureKind);
+        assertEquals(RecoveryCoordinator.Status.FAILED, permanent.status);
+        assertEquals(FailureClassifier.Kind.PERMANENT, permanent.failureKind);
         assertEquals(1, calls.get());
+
+        RecoveryCoordinator.Result<String> unknown = coordinator.recover(
+                "ui-renderer", policy(5, 2),
+                () -> { calls.incrementAndGet(); throw new NullPointerException("programming defect"); },
+                value -> true);
+        assertEquals(RecoveryCoordinator.Status.FAILED, unknown.status);
+        assertEquals(FailureClassifier.Kind.UNKNOWN, unknown.failureKind);
+        assertEquals(2, calls.get());
         assertEquals(CircuitBreaker.State.CLOSED, coordinator.breakerState("channel-catalogue"));
     }
 
