@@ -3,6 +3,7 @@ package com.wodedianshi.tv.resilience;
 import static org.junit.Assert.*;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -24,6 +25,8 @@ public class RecoveryCoreTest {
                 FailureClassifier.classify(new SocketTimeoutException("late")));
         assertEquals(FailureClassifier.Kind.NETWORK,
                 FailureClassifier.classify(new IOException("offline")));
+        assertEquals(FailureClassifier.Kind.CANCELLED,
+                FailureClassifier.classify(new InterruptedIOException("cancelled")));
         assertEquals(FailureClassifier.Kind.RATE_LIMITED,
                 FailureClassifier.classify(new Http429Exception()));
         assertEquals(FailureClassifier.Kind.PERMANENT,
