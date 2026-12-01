@@ -6,7 +6,7 @@ import static org.junit.Assert.assertNull;
 
 import android.content.Context;
 import androidx.room.Room;
-import androidx.test.core.app.ApplicationProvider;
+import org.robolectric.RuntimeEnvironment;
 import com.wodedianshi.tv.EpgProgrammePolicy;
 import java.util.Arrays;
 import java.util.Collections;
@@ -25,7 +25,7 @@ public class EpgProgrammeStoreTest {
     private EpgProgrammeStore store;
 
     @Before public void setUp() {
-        Context context = ApplicationProvider.getApplicationContext();
+        Context context = RuntimeEnvironment.getApplication();
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries().build();
         store = new EpgProgrammeStore(database.epgProgrammeDao());
