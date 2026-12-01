@@ -2395,8 +2395,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             java.util.List<com.wodedianshi.tv.TvBoxCmsApiAdapter.VodItem> detail=
                 repository.detail(sourceItem.sourceId,sourceItem.sourceItemId);
             for(com.wodedianshi.tv.TvBoxCmsApiAdapter.VodItem candidate:detail){
-              if(candidate!=null)catalog.persistDetail(item.catalogId,sourceItem.sourceId,
-                  sourceItem.sourceItemId,candidate,System.currentTimeMillis());
+              // CMS detail responses should identify the requested vod_id. Never let
+              // an unrelated/malformed row overwrite this provider item's saved routes.
+              if(candidate!=null&&sourceItem.sourceItemId.equals(candidate.id)){
+                catalog.persistDetail(item.catalogId,sourceItem.sourceId,
+                    sourceItem.sourceItemId,candidate,System.currentTimeMillis());
+                break;
+              }
             }
           }catch(Exception ignored){}
         }
