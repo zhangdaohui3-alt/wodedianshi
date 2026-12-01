@@ -52,4 +52,18 @@ public class InternetArchiveCatalogProviderTest {
         assertEquals("Film", hit.title);
         assertEquals("", hit.licenseUrl);
     }
+    @Test public void adapterUsesSharedSearchPlanAndSupportsIndependentQueries() {
+        String first = InternetArchiveCatalogProvider.plannedExpression("霸王别姬", "中国", 0);
+        String fallback = InternetArchiveCatalogProvider.plannedExpression("霸王别姬", "中国", 1);
+        assertTrue(first.startsWith("mediatype:movies AND"));
+        assertTrue(first.contains("language:Chinese"));
+        assertTrue(fallback.startsWith("mediatype:movies AND"));
+        assertFalse(fallback.contains("language:Chinese"));
+        assertEquals("", InternetArchiveCatalogProvider.plannedExpression("霸王别姬", "中国", 99));
+    }
+
+    @Test public void blankSearchDoesNotCreateAnUnboundedArchiveQuery() {
+        assertEquals("", InternetArchiveCatalogProvider.plannedExpression("   ", "全部", 0));
+    }
+
 }
