@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionService;
 import java.util.concurrent.ExecutorCompletionService;
@@ -118,6 +120,7 @@ public final class VodMultiSourceSearchCoordinator {
         ArrayList<SourceFailure> failures=new ArrayList<>();
         ArrayList<Movie> movies=new ArrayList<>();
         int received=0, timedOut=0;
+        Set<String> completedSourceIds=new HashSet<>();
         try {
             while(received<eligible.size()) {
                 long remaining=deadline-System.nanoTime();
