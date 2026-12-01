@@ -55,9 +55,13 @@ public abstract class VodCatalogDao {
             List<VodPlaybackEpisodeEntity> episodes) {
         upsertCatalogItems(java.util.Collections.singletonList(item));
         upsertSourceItems(java.util.Collections.singletonList(sourceItem));
-        deleteLinesForSourceItem(sourceItem.sourceId,sourceItem.sourceItemId);
-        if(lines!=null && !lines.isEmpty()) upsertLines(lines);
-        if(episodes!=null && !episodes.isEmpty()) upsertEpisodes(episodes);
+        // Sparse catalogue/list responses often omit play URLs; never erase a previously
+        // discovered route set unless this response actually supplies replacement routes.
+        if(lines!=null && !lines.isEmpty()) {
+            deleteLinesForSourceItem(sourceItem.sourceId,sourceItem.sourceItemId);
+            upsertLines(lines);
+            if(episodes!=null && !episodes.isEmpty()) upsertEpisodes(episodes);
+        }
     }
 
     @Transaction
