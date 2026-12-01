@@ -44,6 +44,7 @@ public final class PlaybackHealthGate {
     private long lastClockAdvanceNanos;
     private long maxClockSilenceNanos;
     private long healthySinceNanos;
+    private boolean healthyWindowStarted;
 
     /** Starts a fresh evidence window with a conservative default clock timeout. */
     public synchronized void begin(SessionKey session, boolean requireAudio) {
@@ -146,7 +147,6 @@ public final class PlaybackHealthGate {
 
     private boolean isHealthy(long nowNanos) {
         return firstFrame && clockAdvanced
-                && lastClockAdvanceNanos > 0L
                 && nowNanos - lastClockAdvanceNanos <= maxClockSilenceNanos
                 && (!audioRequired || audioOutput);
     }
@@ -157,9 +157,12 @@ public final class PlaybackHealthGate {
 
     private void refreshHealthWindow(long nowNanos) {
         if (isHealthy(nowNanos)) {
-            if (healthySinceNanos == 0L) healthySinceNanos = nowNanos;
+            if (!healthyWindowStarted) {
+                healthySinceNanos = nowNanos;
+                healthyWindowStarted = true;
+            }
         } else {
-            healthySinceNanos = 0L;
+            healthyWindowStarted = false;
         }
     }
 
@@ -170,5 +173,6 @@ public final class PlaybackHealthGate {
         lastClockPosition = Long.MIN_VALUE;
         lastClockAdvanceNanos = 0L;
         healthySinceNanos = 0L;
+        healthyWindowStarted = false;
     }
 }
