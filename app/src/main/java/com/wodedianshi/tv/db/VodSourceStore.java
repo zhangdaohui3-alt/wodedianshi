@@ -60,8 +60,9 @@ public final class VodSourceStore {
     }
 
     public boolean setEnabled(String sourceId,boolean enabled,long nowMillis) {
-        return sourceId!=null && !sourceId.trim().isEmpty() && nowMillis>0
-                && dao.setEnabled(sourceId.trim(),enabled,nowMillis)>0;
+        if(sourceId==null || sourceId.trim().isEmpty() || nowMillis<=0) return false;
+        String id=sourceId.trim();
+        return (enabled?dao.enableAndResetHealth(id,nowMillis):dao.setEnabled(id,false,nowMillis))>0;
     }
 
     public boolean recordHealth(String sourceId,long attemptAt,long successAt,
