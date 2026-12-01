@@ -87,6 +87,13 @@ public final class VodMultiSourceSearchCoordinator {
     public static SearchResult search(List<VodSourceDefinitionParser.Source> input,
                                       String keyword, int page, int pageSize,
                                       long timeoutMs, Searcher searcher) {
+        return search(input,keyword,page,pageSize,timeoutMs,searcher,null);
+    }
+
+    public static SearchResult search(List<VodSourceDefinitionParser.Source> input,
+                                      String keyword, int page, int pageSize,
+                                      long timeoutMs, Searcher searcher,
+                                      VodSourceHealthTracker healthTracker) {
         if (searcher==null) throw new IllegalArgumentException("searcher is required");
         String query=keyword==null?"":keyword.trim();
         if (query.isEmpty()) throw new IllegalArgumentException("搜索关键词不能为空");
@@ -99,6 +106,9 @@ public final class VodMultiSourceSearchCoordinator {
             if (source!=null && source.kind==VodSourceDefinitionParser.Kind.TVBOX_API
                     && source.searchable && !source.id.isEmpty()
                     && seenSourceIds.add(source.id) && eligible.size()<MAX_INPUT_SOURCES) {
+                if(healthTracker!=null && !healthTracker.tryAcquire(source.id)) {
+                    continue;
+                }
                 eligible.add(source);
             }
         }
@@ -114,10 +124,16 @@ public final class VodMultiSourceSearchCoordinator {
             futures.add(completion.submit(new Callable<Completed>() {
                 @Override public Completed call() {
                     try {
+                        long started=System.nanoTime();
                         List<TvBoxCmsApiAdapter.VodItem> items=searcher.search(source,query,
                                 Math.max(1,page),Math.max(1,Math.min(100,pageSize)));
+                        if(healthTracker!=null) healthTracker.recordProbeSuccess(source.id,
+                                TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started));
                         return new Completed(source,items==null?Collections.<TvBoxCmsApiAdapter.VodItem>emptyList():items,null);
-                    } catch (Exception error) { return new Completed(source,Collections.<TvBoxCmsApiAdapter.VodItem>emptyList(),error); }
+                    } catch (Exception error) {
+                        if(healthTracker!=null) healthTracker.recordFailure(source.id,classifyFailure(error));
+                        return new Completed(source,Collections.<TvBoxCmsApiAdapter.VodItem>emptyList(),error);
+                    }
                 }
             }));
         }
@@ -164,6 +180,8 @@ public final class VodMultiSourceSearchCoordinator {
                     }
                 } else {
                     future.cancel(true);
+                    if(healthTracker!=null) healthTracker.recordFailure(
+                            source.id,VodSourceHealthTracker.FailureKind.TIMEOUT);
                     timedOut++;
                     failures.add(new SourceFailure(source.id,source.name,"请求超时或被取消"));
                 }
@@ -199,6 +217,18 @@ public final class VodMultiSourceSearchCoordinator {
             }
         }
         movies.add(new Movie(item,type,Collections.singletonList(new SourceResult(source,item))));
+    }
+
+    private static VodSourceHealthTracker.FailureKind classifyFailure(Exception error) {
+        if(error instanceof java.net.SocketTimeoutException
+                || error instanceof java.util.concurrent.TimeoutException)
+            return VodSourceHealthTracker.FailureKind.TIMEOUT;
+        String message=error.getMessage()==null?"":error.getMessage().toLowerCase(java.util.Locale.ROOT);
+        if(message.contains("429") || message.contains("rate limit"))
+            return VodSourceHealthTracker.FailureKind.RATE_LIMIT;
+        if(error instanceof IllegalArgumentException)
+            return VodSourceHealthTracker.FailureKind.INVALID_CONFIG;
+        return VodSourceHealthTracker.FailureKind.NETWORK;
     }
 
     private static TvBoxCmsApiAdapter.VodItem mergeItems(
