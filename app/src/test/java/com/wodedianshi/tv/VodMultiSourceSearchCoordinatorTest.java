@@ -103,4 +103,35 @@ public class VodMultiSourceSearchCoordinatorTest {
         assertEquals(2,result.movies.get(0).sources.get(0).item.playLines.size());
         assertEquals(VodCatalogIdentityPolicy.MediaType.MOVIE,result.movies.get(0).mediaType);
     }
+
+    @Test public void coordinatorUsesSourceHealthCooldownAndDoesNotClaimPlaybackVerified() {
+        final java.util.concurrent.atomic.AtomicLong now=
+                new java.util.concurrent.atomic.AtomicLong(1000L);
+        VodSourceHealthTracker health=new VodSourceHealthTracker(1,100L,1000L,now::get);
+        VodSourceDefinitionParser.Source a=source("health","健康检测源","https://health.example/api");
+        final java.util.concurrent.atomic.AtomicInteger calls=
+                new java.util.concurrent.atomic.AtomicInteger();
+        VodMultiSourceSearchCoordinator.SearchResult failed=
+                VodMultiSourceSearchCoordinator.search(Collections.singletonList(a),"电影",1,20,1000,
+                        (s,q,p,z)->{
+                            calls.incrementAndGet();
+                            throw new java.net.SocketTimeoutException("timeout");
+                        },health);
+        assertEquals(1,failed.failures.size());
+        assertFalse(health.tryAcquire(a.id));
+        VodMultiSourceSearchCoordinator.SearchResult skipped=
+                VodMultiSourceSearchCoordinator.search(Collections.singletonList(a),"电影",1,20,1000,
+                        (s,q,p,z)->{
+                            calls.incrementAndGet();
+                            return Collections.singletonList(item("1","电影","2024","电影"));
+                        },health);
+        assertEquals(0,skipped.searchedSources);
+        assertEquals(1,calls.get());
+        now.addAndGet(100L);
+        VodMultiSourceSearchCoordinator.SearchResult recovered=
+                VodMultiSourceSearchCoordinator.search(Collections.singletonList(a),"电影",1,20,1000,
+                        (s,q,p,z)->Collections.singletonList(item("1","电影","2024","电影")),health);
+        assertEquals(1,recovered.searchedSources);
+        assertFalse(health.snapshot(a.id).playbackVerified);
+    }
 }
