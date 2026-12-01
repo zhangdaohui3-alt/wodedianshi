@@ -1,0 +1,86 @@
+package com.wodedianshi.tv.resilience;
+
+import org.junit.Test;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import static org.junit.Assert.*;
+
+public class PlayerRecoveryAdapterTest {
+    private RecoveryPolicy policy() {
+        return new RecoveryPolicy(1, 0, 2, 1000);
+    }
+
+    @Test public void recoveryRunsOffCallerThread() throws Exception {
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
+        try {
+            PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(1, "live-1");
+            adapter.activateSession(key);
+            String caller = Thread.currentThread().getName();
+            AtomicReference<String> worker = new AtomicReference<>();
+            PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
+                    key, "playback", policy(), cancellation -> {
+                        worker.set(Thread.currentThread().getName());
+                        return "started";
+                    }, value -> true);
+            assertTrue(request.future.get(2, TimeUnit.SECONDS).recovered());
+            assertNotEquals(caller, worker.get());
+            assertEquals("player-recovery", worker.get());
+        } finally {
+            adapter.close();
+        }
+    }
+
+    @Test public void switchingSessionCancelsWorkerAndUnderlyingEngineAttempt() throws Exception {
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch engineCancelled = new CountDownLatch(1);
+        try {
+            PlaybackHealthGate.SessionKey first = new PlaybackHealthGate.SessionKey(2, "old");
+            PlaybackHealthGate.SessionKey second = new PlaybackHealthGate.SessionKey(3, "new");
+            adapter.activateSession(first);
+            PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
+                    first, "playback", policy(), cancellation -> {
+                        cancellation.onCancel(engineCancelled::countDown);
+                        started.countDown();
+                        new CountDownLatch(1).await();
+                        return "late";
+                    }, value -> true);
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            adapter.activateSession(second);
+            assertTrue(engineCancelled.await(2, TimeUnit.SECONDS));
+            assertTrue(request.future.isCancelled());
+        } finally {
+            adapter.close();
+        }
+    }
+
+    @Test public void duplicateRecoveryForSameSessionIsDeduplicated() throws Exception {
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(4, "same");
+            adapter.activateSession(key);
+            PlayerRecoveryAdapter.RecoveryTask<String> task = cancellation -> {
+                started.countDown();
+                release.await();
+                return "ok";
+            };
+            PlayerRecoveryAdapter.Request<String> one = adapter.requestRecovery(
+                    key, "playback", policy(), task, value -> true);
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            PlayerRecoveryAdapter.Request<String> two = adapter.requestRecovery(
+                    key, "playback", policy(), task, value -> true);
+            assertSame(one, two);
+            release.countDown();
+            assertTrue(one.future.get(2, TimeUnit.SECONDS).recovered());
+        } finally {
+            release.countDown();
+            adapter.close();
+        }
+    }
+}
