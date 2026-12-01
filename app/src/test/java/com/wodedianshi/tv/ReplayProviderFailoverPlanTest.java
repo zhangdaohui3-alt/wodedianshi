@@ -5,6 +5,8 @@ import static org.junit.Assert.*;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Collections;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ReplayProviderFailoverPlanTest {
     private ReplayProviderFailoverPlan.Candidate c(String id, int priority, boolean enabled, long cooldown) {
@@ -31,12 +33,10 @@ public class ReplayProviderFailoverPlanTest {
         assertEquals(1, p.skippedDuplicate);
     }
     @Test public void enforcesFiniteAttemptLimit() {
-        ReplayProviderFailoverPlan.Plan p = ReplayProviderFailoverPlan.create(Arrays.asList(
-                c("a", 0, true, 0), c("b", 1, true, 0), c("c", 2, true, 0)),
-                100L, null, 999);
-        assertEquals(ReplayProviderFailoverPlan.MAX_ATTEMPTS, Math.min(p.providerIds.size(),
-                ReplayProviderFailoverPlan.MAX_ATTEMPTS));
-        assertEquals(3, p.providerIds.size());
+        List<ReplayProviderFailoverPlan.Candidate> candidates = new ArrayList<ReplayProviderFailoverPlan.Candidate>();
+        for (int i = 0; i < 10; i++) candidates.add(c("p" + i, i, true, 0));
+        ReplayProviderFailoverPlan.Plan p = ReplayProviderFailoverPlan.create(candidates, 100L, null, 999);
+        assertEquals(ReplayProviderFailoverPlan.MAX_ATTEMPTS, p.providerIds.size());
     }
     @Test public void returnsEmptyWhenEveryProviderIsExcluded() {
         ReplayProviderFailoverPlan.Plan p = ReplayProviderFailoverPlan.create(Arrays.asList(
