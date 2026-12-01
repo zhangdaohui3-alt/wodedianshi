@@ -44,6 +44,19 @@ public class VodSourceHealthTrackerTest {
         assertTrue(tracker.tryAcquire("source-c"));
     }
 
+    @Test public void startupProbeRecoversReachabilityWithoutClaimingPlaybackVerification() {
+        AtomicLong now=new AtomicLong(1000L);
+        VodSourceHealthTracker tracker=new VodSourceHealthTracker(3,100L,1000L,now::get);
+        tracker.recordFailure("source-startup",VodSourceHealthTracker.FailureKind.PLAYBACK);
+        now.addAndGet(50L);
+        tracker.recordProbeSuccess("source-startup",0L);
+        VodSourceHealthTracker.Snapshot snapshot=tracker.snapshot("source-startup");
+        assertEquals(0,snapshot.consecutiveFailures);
+        assertEquals(VodSourceHealthTracker.Availability.HEALTHY,snapshot.availability);
+        assertFalse(snapshot.playbackVerified);
+        assertTrue(snapshot.probeSucceeded);
+    }
+
     @Test public void verifiedPlaybackSuccessClearsPreviousFailureState() {
         AtomicLong now=new AtomicLong(1000L);
         VodSourceHealthTracker tracker=new VodSourceHealthTracker(3,100L,1000L,now::get);
