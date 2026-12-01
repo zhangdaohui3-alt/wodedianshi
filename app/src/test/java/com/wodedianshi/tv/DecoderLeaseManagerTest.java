@@ -126,6 +126,57 @@ public class DecoderLeaseManagerTest {
         assertTrue(manager.isOwnedBy(first) || manager.isOwnedBy(second));
     }
 
+    @Test public void confirmationAndFailureAreMutuallyExclusive() {
+        DecoderLeaseManager manager = new DecoderLeaseManager();
+        Object confirmedLease = new Object();
+        assertTrue(manager.tryAcquire(confirmedLease));
+        assertTrue(manager.beginRelease(confirmedLease));
+        assertTrue(manager.confirmRelease(confirmedLease));
+        assertFalse(manager.failRelease(confirmedLease));
+        assertEquals(DecoderLeaseManager.State.IDLE, manager.state());
+
+        Object failedLease = new Object();
+        assertTrue(manager.tryAcquire(failedLease));
+        assertTrue(manager.beginRelease(failedLease));
+        assertTrue(manager.failRelease(failedLease));
+        assertFalse(manager.confirmRelease(failedLease));
+        assertFalse(manager.failRelease(failedLease));
+        assertEquals(DecoderLeaseManager.State.QUARANTINED, manager.state());
+    }
+
+    @Test public void rejectsRepeatedReleaseStart() {
+        DecoderLeaseManager manager = new DecoderLeaseManager();
+        Object lease = new Object();
+        assertTrue(manager.tryAcquire(lease));
+        assertTrue(manager.beginRelease(lease));
+        assertFalse(manager.beginRelease(lease));
+        assertEquals(DecoderLeaseManager.State.RELEASING, manager.state());
+    }
+
+    @Test public void rejectsNullLeaseForEveryTransition() {
+        DecoderLeaseManager manager = new DecoderLeaseManager();
+        assertFalse(manager.tryAcquire(null));
+        assertFalse(manager.cancelUnstarted(null));
+        assertFalse(manager.beginRelease(null));
+        assertFalse(manager.confirmRelease(null));
+        assertFalse(manager.failRelease(null));
+        assertFalse(manager.isOwnedBy(null));
+        assertEquals(DecoderLeaseManager.State.IDLE, manager.state());
+    }
+
+    @Test public void confirmedReleaseAllowsExactlyOneNextOwner() {
+        DecoderLeaseManager manager = new DecoderLeaseManager();
+        Object oldLease = new Object();
+        Object nextLease = new Object();
+        Object competingLease = new Object();
+        assertTrue(manager.tryAcquire(oldLease));
+        assertTrue(manager.beginRelease(oldLease));
+        assertTrue(manager.confirmRelease(oldLease));
+        assertTrue(manager.tryAcquire(nextLease));
+        assertFalse(manager.tryAcquire(competingLease));
+        assertTrue(manager.isOwnedBy(nextLease));
+    }
+
     private static void await(java.util.concurrent.CountDownLatch latch) {
         try {
             latch.await();
