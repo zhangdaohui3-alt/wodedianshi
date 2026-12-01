@@ -67,7 +67,7 @@ public final class VodSourceStore {
             int consecutiveFailures,long cooldownUntil,String error,long updatedAt) {
         String safeError=error==null?"":error.trim();
         if(sourceId==null || sourceId.trim().isEmpty() || attemptAt<=0 || updatedAt<=0
-                || successAt<0 || (successAt>0 && successAt<attemptAt)
+                || successAt<0
                 || consecutiveFailures<0 || cooldownUntil<0 || safeError.length()>500) return false;
         return dao.recordHealth(sourceId.trim(),attemptAt,successAt,consecutiveFailures,
                 cooldownUntil,safeError,updatedAt)>0;
