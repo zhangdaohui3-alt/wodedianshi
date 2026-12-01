@@ -428,30 +428,43 @@ public final class LibVlcPlaybackEngine {
                 recordNativeStage("VLC_DETACH_OPERATION_UNCONFIRMED");
                 return false;
             }
-            mediaPlayer = null;
             try {
                 player.setEventListener(null);
             } catch (RuntimeException | LinkageError error) {
+                // Listener detachment is best-effort after the video surface has
+                // been confirmed detached. Player release remains the decisive
+                // ownership boundary below.
                 recordNativeStage("VLC_CLEAR_LISTENER_FAILED_" + error.getClass().getSimpleName());
             }
             try {
                 recordNativeStage("VLC_MEDIAPLAYER_RELEASE_BEGIN");
                 player.release();
+                // Drop the child reference only after release returns normally.
+                mediaPlayer = null;
             } catch (RuntimeException | LinkageError error) {
                 nativeReleaseSucceeded = false;
                 recordNativeStage("VLC_MEDIAPLAYER_RELEASE_FAILED_" + error.getClass().getSimpleName());
+                // MediaPlayer is the child native owner. If its release is
+                // uncertain, retain BOTH wrappers and never release the parent
+                // LibVLC instance underneath it.
+                releaseConfirmation.finishRelease(false);
+                recordNativeStage("VLC_PARENT_RELEASE_BLOCKED");
+                return false;
             }
         }
 
         LibVLC instance = libVlc;
-        libVlc = null;
         if (instance != null) {
             try {
                 recordNativeStage("VLC_LIBVLC_RELEASE_BEGIN");
                 instance.release();
+                // Drop the parent reference only after native release succeeds.
+                libVlc = null;
             } catch (RuntimeException | LinkageError error) {
                 nativeReleaseSucceeded = false;
                 recordNativeStage("VLC_LIBVLC_RELEASE_FAILED_" + error.getClass().getSimpleName());
+                // Preserve the wrapper for diagnostics/quarantine; do not claim
+                // that the native lifetime has been cleanly retired.
             }
         }
         try {
