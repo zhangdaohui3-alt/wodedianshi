@@ -59,7 +59,7 @@ public final class EpgSourceStore {
         String id = clean(sourceId);
         String safeError = error == null ? "" : error.trim();
         if (id.isEmpty() || attemptAtMillis <= 0L || updatedAtMillis <= 0L
-                || successAtMillis < 0L || successAtMillis > attemptAtMillis
+                || successAtMillis < 0L || (successAtMillis > 0L && successAtMillis < attemptAtMillis)
                 || safeError.length() > 500) return false;
         return dao.recordRefresh(id, attemptAtMillis, successAtMillis,
                 safeError, updatedAtMillis) > 0;
