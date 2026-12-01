@@ -75,8 +75,9 @@ public final class VodVideoQualityPolicy {
         if (width <= 0 || height <= 0) return Resolution.UNKNOWN;
         int longEdge = Math.max(width, height);
         int shortEdge = Math.min(width, height);
-        if (longEdge >= 7680 && shortEdge >= 4000) return Resolution.UHD_8K;
-        if (longEdge >= 3840 && shortEdge >= 2000) return Resolution.UHD_4K;
+        if (longEdge >= 7680 && shortEdge >= 3200) return Resolution.UHD_8K;
+        // Include common ultrawide / DCI 4K masters, not only 16:9 UHD.
+        if (longEdge >= 3840 && shortEdge >= 1500) return Resolution.UHD_4K;
         if (longEdge >= 1920 && shortEdge >= 1000) return Resolution.FULL_HD;
         if (longEdge >= 1280 && shortEdge >= 700) return Resolution.HD;
         return Resolution.SD;
