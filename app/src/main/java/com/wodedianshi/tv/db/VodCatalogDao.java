@@ -5,12 +5,25 @@ import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
 import androidx.room.Transaction;
+import androidx.room.Update;
 import java.util.List;
 
 @Dao
 public abstract class VodCatalogDao {
-    @Insert(onConflict=OnConflictStrategy.REPLACE)
-    public abstract void upsertCatalogItems(List<VodCatalogItemEntity> items);
+    // REPLACE deletes and reinserts the parent row in SQLite. With ON DELETE CASCADE
+    // that silently removes every saved playback line during a metadata-only refresh.
+    @Insert(onConflict=OnConflictStrategy.IGNORE)
+    public abstract void insertCatalogItems(List<VodCatalogItemEntity> items);
+
+    @Update
+    public abstract void updateCatalogItems(List<VodCatalogItemEntity> items);
+
+    @Transaction
+    public void upsertCatalogItems(List<VodCatalogItemEntity> items) {
+        if(items==null || items.isEmpty()) return;
+        insertCatalogItems(items);
+        updateCatalogItems(items);
+    }
 
     @Insert(onConflict=OnConflictStrategy.REPLACE)
     public abstract void upsertSourceItems(List<VodCatalogSourceItemEntity> items);
