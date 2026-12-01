@@ -52,10 +52,10 @@ public class XmlTvIngestionParserTest {
         assertTrue(result.programmes.isEmpty());
     }
 
-    @Test public void parsesOffsetAndOffsetFreeTimesDeterministicallyAsUtc() throws Exception {
+    @Test public void parsesOffsetAndOffsetFreeTimesAsBeijingLocalTime() throws Exception {
         String xml = "<tv>"
                 + "<programme channel='a' start='20261201190000 +0800' stop='20261201193000 +0800'><title>A</title></programme>"
-                + "<programme channel='a' start='20261201110000' stop='20261201113000'><title>B</title></programme>"
+                + "<programme channel='a' start='20261201190000' stop='20261201193000'><title>B</title></programme>"
                 + "</tv>";
         XmlTvIngestionParser.ParseResult result = new XmlTvIngestionParser().parse(
                 stream(xml), Collections.singletonMap("a", "channel-a"));
