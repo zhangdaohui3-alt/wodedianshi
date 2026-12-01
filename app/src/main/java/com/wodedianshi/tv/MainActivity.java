@@ -2385,21 +2385,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           sourceNames.put(source.sourceId,source.displayName);
           knownSources.put(source.sourceId,source.sourceKind);
         }
-        // Resolve detail only when search/list metadata did not carry usable routes.
-        if(catalog.lines(item.catalogId).isEmpty()){
-          for(com.wodedianshi.tv.db.VodCatalogSourceItemEntity sourceItem:sourceItems){
-            if(!"TVBOX_API".equals(knownSources.get(sourceItem.sourceId)))continue;
-            try{
-              java.util.List<com.wodedianshi.tv.TvBoxCmsApiAdapter.VodItem> detail=
-                  repository.detail(sourceItem.sourceId,sourceItem.sourceItemId);
-              for(com.wodedianshi.tv.TvBoxCmsApiAdapter.VodItem candidate:detail){
-                if(candidate!=null){
-                  catalog.persistDetail(item.catalogId,sourceItem.sourceId,
-                      sourceItem.sourceItemId,candidate,System.currentTimeMillis());
-                }
-              }
-            }catch(Exception ignored){}
-          }
+        // Resolve each provider's detail independently. A source with search URLs
+        // must not prevent other merged sources from contributing their own routes.
+        for(com.wodedianshi.tv.db.VodCatalogSourceItemEntity sourceItem:sourceItems){
+          if(!"TVBOX_API".equals(knownSources.get(sourceItem.sourceId))
+              ||!catalog.linesForSourceItem(item.catalogId,sourceItem.sourceId,
+                  sourceItem.sourceItemId).isEmpty())continue;
+          try{
+            java.util.List<com.wodedianshi.tv.TvBoxCmsApiAdapter.VodItem> detail=
+                repository.detail(sourceItem.sourceId,sourceItem.sourceItemId);
+            for(com.wodedianshi.tv.TvBoxCmsApiAdapter.VodItem candidate:detail){
+              if(candidate!=null)catalog.persistDetail(item.catalogId,sourceItem.sourceId,
+                  sourceItem.sourceItemId,candidate,System.currentTimeMillis());
+            }
+          }catch(Exception ignored){}
         }
         lines.addAll(catalog.lines(item.catalogId));
       }catch(Exception failure){error=failure.getMessage()==null?"数据库读取失败":failure.getMessage();}
