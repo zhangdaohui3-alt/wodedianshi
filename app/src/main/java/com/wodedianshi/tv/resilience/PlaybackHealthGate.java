@@ -1,5 +1,7 @@
 package com.wodedianshi.tv.resilience;
 
+import java.util.function.LongSupplier;
+
 /**
  * Event-driven playback health gate. READY alone is deliberately insufficient:
  * a session must render a frame, keep advancing its playback clock, and may
@@ -35,6 +37,7 @@ public final class PlaybackHealthGate {
         }
     }
 
+    private final LongSupplier nanoTime;
     private SessionKey current;
     private boolean firstFrame;
     private boolean clockAdvanced;
@@ -45,6 +48,16 @@ public final class PlaybackHealthGate {
     private long maxClockSilenceNanos;
     private long healthySinceNanos;
     private boolean healthyWindowStarted;
+
+    public PlaybackHealthGate() {
+        this(System::nanoTime);
+    }
+
+    /** Injectable monotonic clock keeps timeout behavior deterministic in JVM tests. */
+    public PlaybackHealthGate(LongSupplier nanoTime) {
+        if (nanoTime == null) throw new IllegalArgumentException("nanoTime is required");
+        this.nanoTime = nanoTime;
+    }
 
     /** Starts a fresh evidence window with a conservative default clock timeout. */
     public synchronized void begin(SessionKey session, boolean requireAudio) {
@@ -82,7 +95,7 @@ public final class PlaybackHealthGate {
         if (lastClockPosition == Long.MIN_VALUE || positionMillis > lastClockPosition) {
             if (lastClockPosition != Long.MIN_VALUE) clockAdvanced = true;
             lastClockPosition = positionMillis;
-            lastClockAdvanceNanos = System.nanoTime();
+            lastClockAdvanceNanos = nanoTime.getAsLong();
         }
         refreshHealthWindow();
         notifyAll();
