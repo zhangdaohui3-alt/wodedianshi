@@ -49,23 +49,26 @@ public class VodSourceStoreTest {
         assertEquals("站点A新版",updated.displayName);
     }
 
-    @Test public void changedEndpointResetsOldSourceHealth() {
+    @Test public void changedEndpointCreatesIndependentCleanSourceIdentity() {
         VodSourceDefinitionParser.Result first=VodSourceDefinitionParser.parseTvBoxConfig(
                 "{\"sites\":[{\"key\":\"alpha\",\"name\":\"站点A\","
                 +"\"api\":\"https://a.example/api\"}]}");
         store.importParsed(first,1000L);
-        String id=store.getAll().get(0).sourceId;
-        assertTrue(store.recordHealth(id,1500L,1200L,3,9000L,"TIMEOUT",1600L));
+        VodSourceEntity original=store.getAll().get(0);
+        assertTrue(store.recordHealth(original.sourceId,1500L,1200L,3,9000L,"TIMEOUT",1600L));
         VodSourceDefinitionParser.Result changed=VodSourceDefinitionParser.parseTvBoxConfig(
                 "{\"sites\":[{\"key\":\"alpha\",\"name\":\"站点A\","
                 +"\"api\":\"https://b.example/api\"}]}");
         assertEquals(1,store.importParsed(changed,2000L));
-        VodSourceEntity updated=store.getAll().get(0);
-        assertEquals(0,updated.consecutiveFailures);
-        assertEquals(0L,updated.cooldownUntilMillis);
-        assertEquals(0L,updated.lastAttemptAtMillis);
-        assertEquals(0L,updated.lastSuccessAtMillis);
-        assertEquals("",updated.lastError);
+        assertEquals(2,store.getAll().size());
+        VodSourceEntity originalAfter=database.vodSourceDao().getById(original.sourceId);
+        assertEquals(3,originalAfter.consecutiveFailures);
+        VodSourceEntity added=null;
+        for(VodSourceEntity row:store.getAll())if(row.endpoint.equals("https://b.example/api"))added=row;
+        assertNotNull(added);
+        assertEquals(0,added.consecutiveFailures);
+        assertEquals(0L,added.cooldownUntilMillis);
+        assertEquals("",added.lastError);
     }
 
     @Test public void explicitReEnableClearsStaleCircuitBreakerState() {
