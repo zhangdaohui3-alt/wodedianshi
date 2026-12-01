@@ -8297,7 +8297,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       decoderReleaseUnconfirmed=true;
       DECODER_OWNERSHIP.quarantine(decoderOwnerToken);
       PROCESS_VLC_TEARDOWNS.decrementAndGet();
-      finishLibVlcRelease(false);
+      // The rejection path may be reached from any caller thread. All Activity,
+      // View, toast, and pending-callback cleanup stays on the main thread.
+      uiHandler.post(()->finishLibVlcRelease(false));
     }
   }
   private String currentSourceUrl(){
