@@ -86,14 +86,15 @@ public final class VodCatalogStore {
 
     private static TvBoxCmsApiAdapter.VodItem bestItem(
             List<VodMultiSourceSearchCoordinator.SourceResult> sources) {
-        TvBoxCmsApiAdapter.VodItem best=sources.get(0).item;
-        int bestScore=score(best);
+        TvBoxCmsApiAdapter.VodItem best=null;
+        int bestScore=-1;
         for(VodMultiSourceSearchCoordinator.SourceResult source:sources) {
             if(source==null || source.item==null) continue;
-            int score=score(source.item);
-            if(score>bestScore) { best=source.item; bestScore=score; }
+            int candidateScore=score(source.item);
+            if(candidateScore>bestScore) { best=source.item; bestScore=candidateScore; }
         }
-        return best;
+        return best==null?new TvBoxCmsApiAdapter.VodItem("","","","","","","","",
+                Collections.<TvBoxCmsApiAdapter.PlayLine>emptyList()):best;
     }
 
     private static int score(TvBoxCmsApiAdapter.VodItem item) {
