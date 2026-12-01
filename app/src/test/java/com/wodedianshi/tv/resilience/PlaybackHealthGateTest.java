@@ -54,9 +54,10 @@ public class PlaybackHealthGateTest {
         gate.onFirstFrame(key);
         gate.onPlaybackPosition(key, 100);
         gate.onPlaybackPosition(key, 200);
-        assertFalse(gate.awaitHealthy(key, 0, 80));
+        Thread.sleep(40);
+        assertFalse(gate.isHealthyFor(key, 0));
         gate.onPlaybackPosition(key, 300);
-        assertTrue(gate.awaitHealthy(key, 0, 20));
+        assertTrue(gate.isHealthyFor(key, 0));
     }
 
     @Test public void staleCallbacksCannotContaminateNewSession() throws Exception {
