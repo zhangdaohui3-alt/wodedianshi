@@ -97,6 +97,24 @@ public final class RoomDatabaseProvider {
         }
     };
 
+    private static final Migration MIGRATION_13_14 = new Migration(13, 14) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS vod_sources ("
+                + "sourceId TEXT NOT NULL, displayName TEXT NOT NULL, sourceKind TEXT NOT NULL, "
+                + "endpoint TEXT NOT NULL, sourceKey TEXT NOT NULL, enabled INTEGER NOT NULL, "
+                + "searchable INTEGER NOT NULL, quickSearch INTEGER NOT NULL, filterable INTEGER NOT NULL, "
+                + "categories TEXT NOT NULL, playUrl TEXT NOT NULL, priority INTEGER NOT NULL, "
+                + "createdAtMillis INTEGER NOT NULL, updatedAtMillis INTEGER NOT NULL, "
+                + "lastAttemptAtMillis INTEGER NOT NULL, lastSuccessAtMillis INTEGER NOT NULL, "
+                + "consecutiveFailures INTEGER NOT NULL, cooldownUntilMillis INTEGER NOT NULL, "
+                + "lastError TEXT NOT NULL, PRIMARY KEY(sourceId))");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_sources_enabled_priority_displayName "
+                + "ON vod_sources(enabled,priority,displayName)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_sources_sourceKind_enabled "
+                + "ON vod_sources(sourceKind,enabled)");
+        }
+    };
+
     private RoomDatabaseProvider() {}
 
     public static AppDatabase get(Context context) {
@@ -109,7 +127,7 @@ public final class RoomDatabaseProvider {
                             context.getApplicationContext(),
                             AppDatabase.class,
                             "mytv_catalogue_clean_v1.db"
-                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12,MIGRATION_12_13).build();
+                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12,MIGRATION_12_13,MIGRATION_13_14).build();
                     instance = local;
                 }
             }
