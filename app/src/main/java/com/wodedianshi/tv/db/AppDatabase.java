@@ -15,8 +15,9 @@ import androidx.room.RoomDatabase;
     ManualProbeQualityEntity.class,
     EpgProgrammeEntity.class,
     EpgProviderProgrammeIdEntity.class,
-    EpgSourceEntity.class
-}, version = 13, exportSchema = true)
+    EpgSourceEntity.class,
+    VodSourceEntity.class
+}, version = 14, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
     public abstract ChannelDao channelDao();
     public abstract AppStateDao appStateDao();
@@ -24,4 +25,5 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract ManualProbeQualityDao manualProbeQualityDao();
     public abstract EpgProgrammeDao epgProgrammeDao();
     public abstract EpgSourceDao epgSourceDao();
+    public abstract VodSourceDao vodSourceDao();
 }
