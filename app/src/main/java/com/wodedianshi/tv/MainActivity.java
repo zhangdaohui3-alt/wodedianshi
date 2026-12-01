@@ -2180,6 +2180,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Keep the user scroll position when the same category finishes background refresh.
   private String currentVodRenderedCategory="";
   private ExoPlayer vodPlayer;
+  // One process-wide decoder lease belongs to this concrete VOD Media3 player instance.
+  private Object vodMedia3DecoderLease;
   private LibVlcVodBackend vodFallbackBackend;
   private VLCVideoLayout vodVlcVideoLayout;
   private boolean vodUsingLibVlc=false, vodFallbackAttempted=false;
@@ -3100,6 +3102,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void releaseVodPlayerSafely(PlayerView view){
     ExoPlayer old=vodPlayer;
     vodPlayer=null;
+    final Object releaseLease=vodMedia3DecoderLease;
+    vodMedia3DecoderLease=null;
+    final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+    final boolean leaseReleaseStarted=releaseLease!=null&&leaseManager.beginRelease(releaseLease);
+    if(releaseLease!=null&&!leaseReleaseStarted)
+      quarantineMedia3Release("VOD decoder lease did not enter RELEASING");
     watchMedia3Release(old);
     if(view!=null){
       try{view.setKeepScreenOn(false);}catch(RuntimeException ignored){}
@@ -3107,12 +3115,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         saveLiveDiagnostic("VOD_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
       }
     }
-    if(old==null){releaseDecoderOwnershipIfIdle();return;}
+    if(old==null){
+      if(releaseLease!=null){
+        if(!leaseManager.cancelUnstarted(releaseLease))
+          quarantineMedia3Release("VOD lease exists without a player and cannot be cancelled");
+      }
+      releaseDecoderOwnershipIfIdle();
+      return;
+    }
     try{old.setPlayWhenReady(false);}catch(RuntimeException error){
       saveLiveDiagnostic("VOD_DISABLE_PLAY_ERROR",error.getClass().getSimpleName());
     }
     stopMedia3BeforeRelease(old,"VOD");
-    releaseMedia3Confirmed(old);
+    boolean releaseConfirmed=releaseMedia3Confirmed(old);
+    if(releaseLease==null){
+      quarantineMedia3Release("VOD Media3 player has no instance decoder lease");
+    }else if(leaseReleaseStarted&&releaseConfirmed&&!decoderReleaseUnconfirmed){
+      if(!leaseManager.confirmRelease(releaseLease))
+        quarantineMedia3Release("VOD decoder lease confirmation rejected");
+    }else if(leaseReleaseStarted){
+      leaseManager.failRelease(releaseLease);
+      quarantineMedia3Release("VOD Media3 release was not confirmed");
+    }
   }
   private void releaseVodFallback(){
     if(vodPendingSeekTask!=null){uiHandler.removeCallbacks(vodPendingSeekTask);vodPendingSeekTask=null;}
@@ -4257,8 +4281,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     d.setOnDismissListener(x->cleanupVodSession.run());
     try{
       recordDecoderInventoryOnce();
-      if(!acquireDecoderOwnership())throw new IllegalStateException("旧播放器仍在使用资源");
-      vodPlayer=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled());
+      final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+      final Object playerLease=new Object();
+      if(!leaseManager.tryAcquire(playerLease))
+        throw new IllegalStateException("process decoder lease unavailable");
+      if(!acquireDecoderOwnership()){
+        leaseManager.cancelUnstarted(playerLease);
+        throw new IllegalStateException("旧播放器仍在使用资源");
+      }
+      try{
+        vodPlayer=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled());
+        if(vodPlayer==null)throw new IllegalStateException("VOD Media3 factory returned null");
+        vodMedia3DecoderLease=playerLease;
+      }catch(RuntimeException|LinkageError constructionFailure){
+        leaseManager.cancelUnstarted(playerLease);
+        releaseDecoderOwnershipIfIdle();
+        throw constructionFailure;
+      }
       final ExoPlayer vodListenerOwner=vodPlayer;
       final boolean[] vodHasVideoTrack={false},vodRenderedFirstFrame={false};
       final long[] vodReadySince={0L},vodLastAdvanceAt={0L},vodLastPosition={0L};
