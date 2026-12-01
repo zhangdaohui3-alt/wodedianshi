@@ -91,6 +91,11 @@ public class VodCatalogRepositoryTest {
                 catalogStore.lines(recent.get(0).catalogId);
         assertEquals(1,lines.size());
         assertEquals(1,catalogStore.episodes(lines.get(0).lineId).size());
+        database.vodCatalogDao().saveSourceSnapshot(recent.get(0),
+                catalogStore.sources(recent.get(0).catalogId).get(0),
+                java.util.Collections.emptyList(),java.util.Collections.emptyList());
+        assertEquals("Sparse refresh must not erase known playback lines",1,
+                catalogStore.lines(recent.get(0).catalogId).size());
     }
 
 }
