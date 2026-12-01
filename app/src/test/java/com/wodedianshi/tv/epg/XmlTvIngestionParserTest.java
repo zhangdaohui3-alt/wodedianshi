@@ -8,7 +8,7 @@ import com.wodedianshi.tv.EpgProgrammePolicy;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
+import java.util.Collections;\nimport java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.Test;
@@ -37,6 +37,18 @@ public class XmlTvIngestionParserTest {
         assertEquals("晚间新闻节目", programme.description);
         assertEquals(1, result.unmappedProgrammeCount);
         assertEquals("", programme.providerProgrammeIdFor("any-replay-provider"));
+    }
+
+    @Test public void capturesMultipleDisplayNamesForMappingWithoutGuessing() throws Exception {
+        String xml = "<tv><channel id='xml-c1'><display-name>CCTV-1</display-name>"
+                + "<display-name>中央一套</display-name></channel>"
+                + "<programme channel='xml-c1' start='20261201190000 +0800' stop='20261201193000 +0800'>"
+                + "<title>节目</title></programme></tv>";
+        XmlTvIngestionParser.ParseResult result = new XmlTvIngestionParser().parse(
+                stream(xml), Collections.<String,String>emptyMap());
+        assertEquals(Arrays.asList("CCTV-1", "中央一套"), result.channelDisplayNames.get("xml-c1"));
+        assertEquals(1, result.unmappedProgrammeCount);
+        assertTrue(result.programmes.isEmpty());
     }
 
     @Test public void parsesOffsetAndOffsetFreeTimesDeterministicallyAsUtc() throws Exception {
