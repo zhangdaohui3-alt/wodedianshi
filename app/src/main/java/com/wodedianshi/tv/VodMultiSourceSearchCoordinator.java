@@ -182,14 +182,76 @@ public final class VodMultiSourceSearchCoordinator {
             if(VodCatalogIdentityPolicy.canMerge(candidate,
                     candidate(existing.sources.get(0).item,existing.mediaType))) {
                 ArrayList<SourceResult> merged=new ArrayList<>(existing.sources);
-                boolean duplicate=false;
-                for(SourceResult sr:merged) if(source.id.equals(sr.sourceId)) duplicate=true;
-                if(!duplicate) merged.add(new SourceResult(source,item));
-                movies.set(i,new Movie(existing.sources.get(0).item, existing.mediaType, merged));
+                boolean sourceMerged=false;
+                for(int j=0;j<merged.size();j++) {
+                    SourceResult sr=merged.get(j);
+                    if(source.id.equals(sr.sourceId)) {
+                        merged.set(j,new SourceResult(source,mergeItems(sr.item,item)));
+                        sourceMerged=true;
+                        break;
+                    }
+                }
+                if(!sourceMerged) merged.add(new SourceResult(source,item));
+                TvBoxCmsApiAdapter.VodItem representative=bestMetadata(
+                        existing.sources.get(0).item,item);
+                movies.set(i,new Movie(representative, existing.mediaType, merged));
                 return;
             }
         }
         movies.add(new Movie(item,type,Collections.singletonList(new SourceResult(source,item))));
+    }
+
+    private static TvBoxCmsApiAdapter.VodItem mergeItems(
+            TvBoxCmsApiAdapter.VodItem first, TvBoxCmsApiAdapter.VodItem second) {
+        ArrayList<TvBoxCmsApiAdapter.PlayLine> lines =
+                new ArrayList<>(first.playLines);
+        for(TvBoxCmsApiAdapter.PlayLine incoming:second.playLines) {
+            int match=-1;
+            for(int i=0;i<lines.size();i++) {
+                if(lines.get(i).sourceName.equalsIgnoreCase(incoming.sourceName)) {
+                    match=i; break;
+                }
+            }
+            if(match<0) {
+                lines.add(incoming);
+                continue;
+            }
+            ArrayList<TvBoxCmsApiAdapter.Episode> episodes =
+                    new ArrayList<>(lines.get(match).episodes);
+            Set<String> urls=new HashSet<>();
+            for(TvBoxCmsApiAdapter.Episode episode:episodes) urls.add(episode.url);
+            for(TvBoxCmsApiAdapter.Episode episode:incoming.episodes) {
+                if(urls.add(episode.url)) episodes.add(episode);
+            }
+            lines.set(match,new TvBoxCmsApiAdapter.PlayLine(
+                    lines.get(match).sourceName,episodes));
+        }
+        TvBoxCmsApiAdapter.VodItem metadata=bestMetadata(first,second);
+        return new TvBoxCmsApiAdapter.VodItem(
+                first.id, metadata.name, metadata.poster, metadata.remarks,
+                metadata.year, metadata.area, metadata.category, metadata.content, lines);
+    }
+
+    private static TvBoxCmsApiAdapter.VodItem bestMetadata(
+            TvBoxCmsApiAdapter.VodItem first, TvBoxCmsApiAdapter.VodItem second) {
+        return metadataScore(second)>metadataScore(first)?second:first;
+    }
+
+    private static int metadataScore(TvBoxCmsApiAdapter.VodItem item) {
+        int score=0;
+        if(!isBlank(item.name)) score+=2;
+        if(!isBlank(item.poster)) score+=3;
+        if(!isBlank(item.remarks)) score++;
+        if(!isBlank(item.year)) score+=2;
+        if(!isBlank(item.area)) score++;
+        if(!isBlank(item.category)) score++;
+        if(!isBlank(item.content)) score+=2;
+        if(!item.playLines.isEmpty()) score+=2;
+        return score;
+    }
+
+    private static boolean isBlank(String value) {
+        return value==null || value.trim().isEmpty();
     }
 
     private static VodCatalogIdentityPolicy.Candidate candidate(TvBoxCmsApiAdapter.VodItem item,
@@ -201,11 +263,18 @@ public final class VodMultiSourceSearchCoordinator {
 
     private static VodCatalogIdentityPolicy.MediaType mediaType(String category) {
         String value=category==null?"":category.toLowerCase(java.util.Locale.ROOT);
-        if(contains(value,"电影","movie","film")) return VodCatalogIdentityPolicy.MediaType.MOVIE;
-        if(contains(value,"电视剧","连续剧","series","剧集")) return VodCatalogIdentityPolicy.MediaType.SERIES;
-        if(contains(value,"纪录","documentary")) return VodCatalogIdentityPolicy.MediaType.DOCUMENTARY;
-        if(contains(value,"动漫","动画","anime","animation")) return VodCatalogIdentityPolicy.MediaType.ANIMATION;
-        if(contains(value,"综艺","variety")) return VodCatalogIdentityPolicy.MediaType.VARIETY;
+        if(contains(value,"电视剧","连续剧","国产剧","港台剧","日韩剧","欧美剧","series","剧集","tv series"))
+            return VodCatalogIdentityPolicy.MediaType.SERIES;
+        if(contains(value,"纪录","documentary"))
+            return VodCatalogIdentityPolicy.MediaType.DOCUMENTARY;
+        if(contains(value,"动漫","动画","anime","animation"))
+            return VodCatalogIdentityPolicy.MediaType.ANIMATION;
+        if(contains(value,"综艺","variety","真人秀"))
+            return VodCatalogIdentityPolicy.MediaType.VARIETY;
+        if(contains(value,"电影","movie","film","动作片","喜剧片","爱情片","科幻片",
+                "恐怖片","战争片","犯罪片","悬疑片","剧情片","冒险片","奇幻片",
+                "惊悚片","动画电影","纪录片电影"))
+            return VodCatalogIdentityPolicy.MediaType.MOVIE;
         return VodCatalogIdentityPolicy.MediaType.UNKNOWN;
     }
 
