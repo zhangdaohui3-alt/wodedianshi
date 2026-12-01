@@ -25,6 +25,7 @@ public final class VodSourceHealthTracker {
         public final int failureCount;
         public final long lastSuccessAtMillis;
         public final long lastFailureAtMillis;
+        public final long cooldownUntilMillis;
         public final long lastLatencyMillis;
         public final long averageLatencyMillis;
         public final boolean playbackVerified;
@@ -42,6 +43,7 @@ public final class VodSourceHealthTracker {
             this.failureCount=state.failureCount;
             this.lastSuccessAtMillis=state.lastSuccessAtMillis;
             this.lastFailureAtMillis=state.lastFailureAtMillis;
+            this.cooldownUntilMillis=state.openUntil;
             this.lastLatencyMillis=state.lastLatencyMillis;
             this.averageLatencyMillis=state.latencySamples==0?0:
                     state.totalLatencyMillis/state.latencySamples;
@@ -137,6 +139,22 @@ public final class VodSourceHealthTracker {
 
     public synchronized Snapshot snapshot(String sourceId) {
         return new Snapshot(sourceId,states.getOrDefault(requireId(sourceId),new State()));
+    }
+
+    /** Rehydrates the minimal circuit-breaker state stored in the local catalogue database. */
+    public synchronized void restorePersisted(String sourceId,int consecutiveFailures,
+            long lastSuccessAtMillis,long lastFailureAtMillis,long cooldownUntilMillis,
+            String lastFailure) {
+        String id=requireId(sourceId);
+        State state=states.get(id);
+        if(state==null) { state=new State(); states.put(id,state); }
+        state.consecutiveFailures=Math.max(0,consecutiveFailures);
+        state.lastSuccessAtMillis=Math.max(0,lastSuccessAtMillis);
+        state.lastFailureAtMillis=Math.max(0,lastFailureAtMillis);
+        state.openUntil=Math.max(0,cooldownUntilMillis);
+        state.lastFailure=lastFailure==null?"":lastFailure.trim();
+        state.disabled=FailureKind.INVALID_CONFIG.name().equals(state.lastFailure)
+                || FailureKind.INVALID_RESPONSE.name().equals(state.lastFailure);
     }
 
     /** Explicit user re-enable after correcting a source configuration. */
