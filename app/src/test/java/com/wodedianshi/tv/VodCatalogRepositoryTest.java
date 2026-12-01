@@ -98,4 +98,36 @@ public class VodCatalogRepositoryTest {
                 catalogStore.lines(recent.get(0).catalogId).size());
     }
 
+    @Test public void persistedSourceCooldownIsRestoredByNewRepositoryInstance() {
+        VodSourceStore store=new VodSourceStore(database.vodSourceDao());
+        java.util.concurrent.atomic.AtomicInteger requests=new java.util.concurrent.atomic.AtomicInteger();
+        VodSourceHealthTracker firstTracker=new VodSourceHealthTracker(1,60000L,60000L,
+                System::currentTimeMillis);
+        TvBoxCmsSourceClient failingClient=new TvBoxCmsSourceClient(url -> {
+            requests.incrementAndGet();
+            throw new java.io.IOException("offline");
+        });
+        VodCatalogRepository first=new VodCatalogRepository(store,failingClient,firstTracker);
+        first.importTvBoxConfig("{\"sites\":[{\"key\":\"cooldown\","
+                +"\"name\":\"冷却源\",\"api\":\"https://cooldown.example/api\"}]}",
+                System.currentTimeMillis());
+        VodMultiSourceSearchCoordinator.SearchResult failed=
+                first.search("测试电影",1,20,2000L);
+        assertEquals(1,failed.failures.size());
+        assertEquals(1,requests.get());
+
+        VodSourceHealthTracker restoredTracker=new VodSourceHealthTracker(1,60000L,60000L,
+                System::currentTimeMillis);
+        TvBoxCmsSourceClient shouldNotRun=new TvBoxCmsSourceClient(url -> {
+            requests.incrementAndGet();
+            throw new AssertionError("cooldown source must not be queried after restart");
+        });
+        VodCatalogRepository restored=new VodCatalogRepository(store,shouldNotRun,restoredTracker);
+        VodMultiSourceSearchCoordinator.SearchResult skipped=
+                restored.search("测试电影",1,20,2000L);
+        assertEquals(1,skipped.failures.size());
+        assertTrue(skipped.failures.get(0).reason.contains("冷却"));
+        assertEquals(1,requests.get());
+    }
+
 }
