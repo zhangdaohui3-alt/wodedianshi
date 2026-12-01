@@ -7568,6 +7568,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // not only after the first frame arrives; this catches black/no-frame streams.
         }
         private boolean isCurrent(){
+          // Do not query a retired/released ExoPlayer: owner identity is the
+          // cheapest first gate and preserves the pre-policy short-circuit.
+          if(listenerOwner!=MainActivity.this.player)return false;
           MediaItem item=listenerOwner.getCurrentMediaItem();
           return PlaybackSessionPolicy.isCurrent(
               listenerOwner,MainActivity.this.player,currentMediaId,
