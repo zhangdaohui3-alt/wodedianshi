@@ -62,6 +62,11 @@ public final class CircuitBreaker {
         }
     }
 
+    /** Release a half-open probe after cancellation or a non-retryable error. */
+    public synchronized void release() {
+        probeInFlight = false;
+    }
+
     public synchronized State state() { return state; }
     public synchronized int consecutiveFailures() { return consecutiveFailures; }
 }
