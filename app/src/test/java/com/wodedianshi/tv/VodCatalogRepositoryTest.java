@@ -74,8 +74,8 @@ public class VodCatalogRepositoryTest {
         assertTrue(result.movies.isEmpty());
     }
     @Test public void searchAndPersistStoresCanonicalWorkAndPlayableEpisodes() {
-        repository.importTvBoxConfig("{\\"sites\\":[{\\"key\\":\\"alpha\\","
-                +"\\"name\\":\\"站点A\\",\\"api\\":\\"https://a.example/api\\"}]}",1000L);
+        repository.importTvBoxConfig("{\"sites\":[{\"key\":\"alpha\","
+                +"\"name\":\"站点A\",\"api\":\"https://a.example/api\"}]}",1000L);
         com.wodedianshi.tv.db.VodCatalogStore catalogStore=
                 new com.wodedianshi.tv.db.VodCatalogStore(database.vodCatalogDao());
         VodCatalogRepository.SearchAndPersistResult snapshot=
