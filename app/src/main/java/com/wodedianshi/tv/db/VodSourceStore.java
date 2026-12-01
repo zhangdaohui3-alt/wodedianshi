@@ -27,20 +27,16 @@ public final class VodSourceStore {
                 validate(source.name,source.endpoint,nowMillis);
                 VodSourceEntity previous=dao.getById(source.id);
                 long created=previous==null?nowMillis:previous.createdAtMillis;
-                boolean endpointChanged=previous!=null
-                        &&(!source.endpoint.equals(previous.endpoint)
-                        ||!source.kind.name().equals(previous.sourceKind)
-                        ||!source.key.equals(previous.sourceKey));
                 VodSourceEntity row=new VodSourceEntity(source.id,source.name,
                         source.kind.name(),source.endpoint,source.key,
                         previous==null || previous.enabled,source.searchable,source.quickSearch,
                         source.filterable,source.categories,source.playUrl,
                         previous==null?0:previous.priority,created,nowMillis,
-                        previous==null||endpointChanged?0:previous.lastAttemptAtMillis,
-                        previous==null||endpointChanged?0:previous.lastSuccessAtMillis,
-                        previous==null||endpointChanged?0:previous.consecutiveFailures,
-                        previous==null||endpointChanged?0:previous.cooldownUntilMillis,
-                        previous==null||endpointChanged?"":previous.lastError);
+                        previous==null?0:previous.lastAttemptAtMillis,
+                        previous==null?0:previous.lastSuccessAtMillis,
+                        previous==null?0:previous.consecutiveFailures,
+                        previous==null?0:previous.cooldownUntilMillis,
+                        previous==null?"":previous.lastError);
                 pending.add(row);
             } catch(IllegalArgumentException invalid) {
                 // Defensive boundary: a parser change cannot silently bypass persistence validation.
