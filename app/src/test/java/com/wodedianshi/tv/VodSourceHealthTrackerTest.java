@@ -60,4 +60,20 @@ public class VodSourceHealthTrackerTest {
         now.addAndGet(25L);
         assertTrue(tracker.tryAcquire("source-d"));
     }
+    @Test public void persistedCooldownAndDisabledStateSurviveTrackerRecreation() {
+        AtomicLong now=new AtomicLong(5000L);
+        VodSourceHealthTracker restored=new VodSourceHealthTracker(2,100L,1000L,now::get);
+        restored.restorePersisted("source-persisted",2,3000L,4900L,5100L,"TIMEOUT");
+        assertEquals(VodSourceHealthTracker.Availability.OPEN,
+                restored.snapshot("source-persisted").availability);
+        assertFalse(restored.tryAcquire("source-persisted"));
+        now.set(5100L);
+        assertTrue(restored.tryAcquire("source-persisted"));
+
+        restored.restorePersisted("source-disabled",1,0L,4000L,0L,"INVALID_CONFIG");
+        assertEquals(VodSourceHealthTracker.Availability.DISABLED,
+                restored.snapshot("source-disabled").availability);
+        assertFalse(restored.tryAcquire("source-disabled"));
+    }
+
 }
