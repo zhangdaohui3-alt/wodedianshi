@@ -26,6 +26,7 @@ public final class VodCatalogStore {
         for(VodMultiSourceSearchCoordinator.Movie movie:result.movies) {
             if(movie==null || movie.sources==null || movie.sources.isEmpty()) continue;
             TvBoxCmsApiAdapter.VodItem best=bestItem(movie.sources);
+            if(best==null) continue;
             String catalogId=catalogId(movie,best,movie.sources.get(0));
             VodCatalogItemEntity old=dao.getItem(catalogId);
             VodCatalogItemEntity canonical=new VodCatalogItemEntity(catalogId,
@@ -93,8 +94,7 @@ public final class VodCatalogStore {
             int candidateScore=score(source.item);
             if(candidateScore>bestScore) { best=source.item; bestScore=candidateScore; }
         }
-        return best==null?new TvBoxCmsApiAdapter.VodItem("","","","","","","","",
-                Collections.<TvBoxCmsApiAdapter.PlayLine>emptyList()):best;
+        return best;
     }
 
     private static int score(TvBoxCmsApiAdapter.VodItem item) {
