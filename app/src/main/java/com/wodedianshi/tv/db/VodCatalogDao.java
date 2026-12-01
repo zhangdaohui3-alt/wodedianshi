@@ -1,0 +1,61 @@
+package com.wodedianshi.tv.db;
+
+import androidx.room.Dao;
+import androidx.room.Insert;
+import androidx.room.OnConflictStrategy;
+import androidx.room.Query;
+import androidx.room.Transaction;
+import java.util.List;
+
+@Dao
+public abstract class VodCatalogDao {
+    @Insert(onConflict=OnConflictStrategy.REPLACE)
+    public abstract void upsertCatalogItems(List<VodCatalogItemEntity> items);
+
+    @Insert(onConflict=OnConflictStrategy.REPLACE)
+    public abstract void upsertSourceItems(List<VodCatalogSourceItemEntity> items);
+
+    @Insert(onConflict=OnConflictStrategy.REPLACE)
+    public abstract void upsertLines(List<VodPlaybackLineEntity> lines);
+
+    @Insert(onConflict=OnConflictStrategy.REPLACE)
+    public abstract void upsertEpisodes(List<VodPlaybackEpisodeEntity> episodes);
+
+    @Query("SELECT * FROM vod_catalog_items WHERE catalogId=:catalogId LIMIT 1")
+    public abstract VodCatalogItemEntity getItem(String catalogId);
+
+    @Query("SELECT * FROM vod_catalog_items ORDER BY lastSeenAtMillis DESC, title COLLATE NOCASE LIMIT :limit")
+    public abstract List<VodCatalogItemEntity> getRecent(int limit);
+
+    @Query("SELECT * FROM vod_catalog_source_items WHERE catalogId=:catalogId")
+    public abstract List<VodCatalogSourceItemEntity> getSourceItems(String catalogId);
+
+    @Query("SELECT * FROM vod_playback_lines WHERE catalogId=:catalogId ORDER BY lineOrder,lineId")
+    public abstract List<VodPlaybackLineEntity> getLines(String catalogId);
+
+    @Query("SELECT * FROM vod_playback_episodes WHERE lineId=:lineId ORDER BY episodeOrder,episodeId")
+    public abstract List<VodPlaybackEpisodeEntity> getEpisodes(String lineId);
+
+    @Query("DELETE FROM vod_playback_lines WHERE sourceId=:sourceId AND sourceItemId=:sourceItemId")
+    public abstract void deleteLinesForSourceItem(String sourceId,String sourceItemId);
+
+    @Query("DELETE FROM vod_catalog_source_items WHERE sourceId=:sourceId AND sourceItemId=:sourceItemId")
+    public abstract void deleteSourceItem(String sourceId,String sourceItemId);
+
+    @Query("SELECT COUNT(*) FROM vod_catalog_items")
+    public abstract int countItems();
+
+    @Query("SELECT COUNT(*) FROM vod_playback_lines")
+    public abstract int countLines();
+
+    @Transaction
+    public void saveSearchResults(List<VodCatalogItemEntity> items,
+            List<VodCatalogSourceItemEntity> sourceItems,
+            List<VodPlaybackLineEntity> lines,
+            List<VodPlaybackEpisodeEntity> episodes) {
+        if(items!=null && !items.isEmpty()) upsertCatalogItems(items);
+        if(sourceItems!=null && !sourceItems.isEmpty()) upsertSourceItems(sourceItems);
+        if(lines!=null && !lines.isEmpty()) upsertLines(lines);
+        if(episodes!=null && !episodes.isEmpty()) upsertEpisodes(episodes);
+    }
+}
