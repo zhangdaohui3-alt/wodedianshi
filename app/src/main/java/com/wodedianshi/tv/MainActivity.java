@@ -2396,7 +2396,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 if(candidate!=null){
                   catalog.persistDetail(item.catalogId,sourceItem.sourceId,
                       sourceItem.sourceItemId,candidate,System.currentTimeMillis());
-                  if(!catalog.lines(item.catalogId).isEmpty())break;
                 }
               }
             }catch(Exception ignored){}
