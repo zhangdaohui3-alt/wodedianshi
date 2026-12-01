@@ -11,7 +11,9 @@ import java.util.Set;
 
 /** Reads the single validated Room catalogue for application startup. */
 public final class RoomCatalogueReader {
-    private static final int PAGE_SIZE = 200;
+    // Keep Room relation batches below SQLite's bind-parameter ceiling while
+    // reducing per-page transaction/DAO overhead on large saved directories.
+    private static final int PAGE_SIZE = 512;
 
     /** A concurrent Room write invalidated a paged read, not a broken database.
      * The caller may retry after outstanding user mutations finish, but must

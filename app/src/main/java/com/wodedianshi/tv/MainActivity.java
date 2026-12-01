@@ -618,6 +618,37 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         android.util.Log.i("MyTVStartup","restore_ms="+restoreElapsed+" channels="+channels.size());
       });
+      // First render is now queued before optional derived work. Keep this work
+      // on the startup worker so neither the Room reader nor JSON score restore
+      // can delay the main thread's first channel-list publication.
+      if(restoreSucceeded&&!isFinishing()&&!isDestroyed()){
+        long derivedStarted=android.os.SystemClock.elapsedRealtime();
+        long memoryStarted=android.os.SystemClock.elapsedRealtime();
+        try{
+          SourceMemoryStore.initialize(getApplicationContext());
+        }catch(RuntimeException memoryFailure){
+          android.util.Log.w("MyTVStartup","Source memory warm-up deferred; first render remains available",memoryFailure);
+        }
+        android.util.Log.i("MyTVStartup","source_memory_init_ms="
+            +(android.os.SystemClock.elapsedRealtime()-memoryStarted));
+        prepareStartupLocalSnapshot();
+        try{
+          long catalogueVersion=loadedRoomCatalogueVersion;
+          String qualityRevision=readQualityOnlyRevision();
+          org.json.JSONObject indexed=readIndexedPlaybackScores(channels,catalogueVersion,
+              ()->isFinishing()||isDestroyed());
+          if(indexed!=null&&catalogueVersion==loadedRoomCatalogueVersion
+              &&qualityRevision.equals(readQualityOnlyRevision())){
+            cachedProbeScoreJson=indexed;indexedPlaybackScoreVersion=catalogueVersion;
+            indexedPlaybackQualityRevision=qualityRevision;
+          }
+        }catch(Exception qualityFailure){
+          android.util.Log.w("MyTVStartup","Indexed quality restore deferred; startup continues with available evidence",qualityFailure);
+        }
+        int sourceCount=countChannelSources();
+        logCatalogueMemory("room_restore_background_ready",channels.size(),sourceCount,
+            android.os.SystemClock.elapsedRealtime()-derivedStarted);
+      }
     });
   }
   // Replay only while foreground and unlocked, without posting a second
@@ -804,8 +835,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     synchronized(channels){channels.clear();}
     synchronized(favorites){favorites.clear();}
     try{
+      long roomReadStarted=android.os.SystemClock.elapsedRealtime();
       com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot roomSnapshot=
           readRoomCatalogueWithStartupRetry();
+      android.util.Log.i("MyTVStartup","room_read_ms="
+          +(android.os.SystemClock.elapsedRealtime()-roomReadStarted)
+          +" channels="+(roomSnapshot==null?0:roomSnapshot.channelCount));
       if(roomSnapshot==null){
         // A first install starts with a valid empty Room checkpoint, not a tiny
         // bundled playlist masquerading as the completed channel catalogue.
@@ -821,24 +856,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         favorites.clear();
         favorites.addAll(roomSnapshot.favorites);
       }
+      long roomIndexStarted=android.os.SystemClock.elapsedRealtime();
       rebuildChannelIndexes();
-      prepareStartupLocalSnapshot();
+      android.util.Log.i("MyTVStartup","room_index_ms="
+          +(android.os.SystemClock.elapsedRealtime()-roomIndexStarted)
+          +" channels="+roomSnapshot.channelCount);
       loadedRoomCatalogueVersion=roomSnapshot.catalogueVersion;
       catalogueSnapshotTrusted=true;
-      // Restore the complete score cache from the same validated catalogue
-      // on the startup worker. A quality read failure must not block TV startup.
-      try{
-        String qualityRevision=readQualityOnlyRevision();
-        org.json.JSONObject indexed=readIndexedPlaybackScores(channels,roomSnapshot.catalogueVersion,()->isFinishing()||isDestroyed());
-        if(indexed!=null&&qualityRevision.equals(readQualityOnlyRevision())){
-          cachedProbeScoreJson=indexed;indexedPlaybackScoreVersion=roomSnapshot.catalogueVersion;
-          indexedPlaybackQualityRevision=qualityRevision;
-        }
-      }catch(Exception qualityFailure){android.util.Log.w("MyTVStartup","Indexed quality restore deferred; startup continues with available evidence",qualityFailure);}
-      int sourceCount=countChannelSources();
-      logCatalogueMemory("room_restore_ready",roomSnapshot.channelCount,sourceCount,
-          android.os.SystemClock.elapsedRealtime()-restoreStarted);
-      android.util.Log.i("MyTVRoom","Room-only restore complete channels="
+      // Do not build derived category indexes or restore the optional playback
+      // score cache before the first directory render. The committed Room rows
+      // are already authoritative; these accelerators can be prepared after the
+      // UI has been told that the saved catalogue is ready.
+      android.util.Log.i("MyTVRoom","Room-only restore ready for first render channels="
           +roomSnapshot.channelCount+" favorites="+roomSnapshot.favorites.size());
     }catch(Throwable failure){
       synchronized(channels){channels.clear();}
@@ -926,7 +955,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     roomChinaDirectoryCommitted=Boolean.parseBoolean(com.wodedianshi.tv.db.AppStateStore.get(
         getApplicationContext(),"china_directory_room_committed","false"));
     roomGlobalSupplementLastSuccess=parseRoomLong("global_supplement_last_success",0L);
-    SourceMemoryStore.initialize(getApplicationContext());
+    // SourceMemoryStore loads and parses up to 4096 playback-history rows; defer it until after first render.
   }
 
   private long parseRoomLong(String key,long fallback){
