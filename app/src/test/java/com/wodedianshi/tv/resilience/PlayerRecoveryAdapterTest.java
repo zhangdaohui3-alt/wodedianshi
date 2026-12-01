@@ -5,7 +5,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
 
@@ -52,6 +52,34 @@ public class PlayerRecoveryAdapterTest {
             assertTrue(started.await(2, TimeUnit.SECONDS));
             adapter.activateSession(second);
             assertTrue(engineCancelled.await(2, TimeUnit.SECONDS));
+            assertTrue(request.future.isCancelled());
+        } finally {
+            adapter.close();
+        }
+    }
+
+    @Test public void cancellationRunsEveryEngineHookEvenIfOneFails() throws Exception {
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
+        CountDownLatch started = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        try {
+            PlaybackHealthGate.SessionKey first = new PlaybackHealthGate.SessionKey(6, "old");
+            PlaybackHealthGate.SessionKey second = new PlaybackHealthGate.SessionKey(7, "new");
+            adapter.activateSession(first);
+            PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
+                    first, "playback", policy(), cancellation -> {
+                        cancellation.onCancel(() -> {
+                            calls.incrementAndGet();
+                            throw new IllegalStateException("native stop dispatch failed");
+                        });
+                        cancellation.onCancel(calls::incrementAndGet);
+                        started.countDown();
+                        new CountDownLatch(1).await();
+                        return "late";
+                    }, value -> true);
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            adapter.activateSession(second);
+            assertEquals(2, calls.get());
             assertTrue(request.future.isCancelled());
         } finally {
             adapter.close();
