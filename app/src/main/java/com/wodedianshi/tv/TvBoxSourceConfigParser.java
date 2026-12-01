@@ -59,11 +59,15 @@ public final class TvBoxSourceConfigParser {
      * This is the Stage-A parser; later extension engines use separate adapters.
      */
     public static Result parse(String json) {
-        if (json == null || json.trim().isEmpty()) {
+        if (json == null) {
             return new Result(Collections.emptyList(), 0);
         }
+        // Enforce the size boundary before treating whitespace-only input as empty.
         if (json.length() > MAX_CONFIG_CHARS) {
             throw new IllegalArgumentException("影视源配置超过 2 MB 限制");
+        }
+        if (json.trim().isEmpty()) {
+            return new Result(Collections.emptyList(), 0);
         }
 
         final JSONObject root;
