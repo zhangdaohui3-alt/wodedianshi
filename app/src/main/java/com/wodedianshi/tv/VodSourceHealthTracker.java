@@ -34,8 +34,8 @@ public final class VodSourceHealthTracker {
         private Snapshot(String sourceId, State state) {
             this.sourceId=sourceId;
             this.availability=state.disabled?Availability.DISABLED:
-                    state.openUntil>0?Availability.OPEN:
                     state.probeInFlight?Availability.HALF_OPEN:
+                    state.openUntil>0?Availability.OPEN:
                     state.consecutiveFailures>0?Availability.DEGRADED:Availability.HEALTHY;
             this.consecutiveFailures=state.consecutiveFailures;
             this.successCount=state.successCount;
