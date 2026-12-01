@@ -112,7 +112,7 @@ public final class XmlTvIngestionParser {
                 : matcher.group(1) + " " + matcher.group(2);
         SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.US);
         format.setLenient(false);
-        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        format.setTimeZone(TimeZone.getTimeZone(matcher.group(2) == null ? "Asia/Shanghai" : "UTC"));
         ParsePosition position = new ParsePosition(0);
         Date parsed = format.parse(input, position);
         return parsed != null && position.getIndex() == input.length()
