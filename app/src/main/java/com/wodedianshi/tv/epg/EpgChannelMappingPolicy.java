@@ -101,10 +101,16 @@ public final class EpgChannelMappingPolicy {
         return out.toString();
     }
 
-    private static void putUnique(Map<String, String> map, String key, String value) {
+    private static void putUnique(Map<String, String> map, java.util.Set<String> conflicts,
+            String key, String value) {
+        if (conflicts.contains(key)) return;
         String previous = map.get(key);
-        if (previous == null) map.put(key, value);
-        else if (!previous.equals(value)) map.remove(key); // conflicts are not guessed
+        if (previous == null) {
+            map.put(key, value);
+        } else if (!previous.equals(value)) {
+            map.remove(key);
+            conflicts.add(key);
+        }
     }
 
     private static void addCandidate(Map<String, List<String>> map, String key, String value) {
