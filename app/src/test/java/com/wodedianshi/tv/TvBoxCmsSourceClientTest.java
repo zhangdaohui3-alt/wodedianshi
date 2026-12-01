@@ -1,9 +1,15 @@
 package com.wodedianshi.tv;
 
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
 import org.junit.Test;
 import java.util.List;
 import static org.junit.Assert.*;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=28)
 public class TvBoxCmsSourceClientTest {
     private VodSourceDefinitionParser.Source source() {
         return VodSourceDefinitionParser.parseTvBoxConfig(
