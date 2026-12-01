@@ -126,6 +126,8 @@ public class VodMultiSourceSearchCoordinatorTest {
                             return Collections.singletonList(item("1","电影","2024","电影"));
                         },health);
         assertEquals(0,skipped.searchedSources);
+        assertEquals(1,skipped.failures.size());
+        assertEquals("来源处于冷却或停用状态",skipped.failures.get(0).reason);
         assertEquals(1,calls.get());
         now.addAndGet(100L);
         VodMultiSourceSearchCoordinator.SearchResult recovered=
