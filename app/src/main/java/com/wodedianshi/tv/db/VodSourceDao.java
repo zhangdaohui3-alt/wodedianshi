@@ -16,11 +16,15 @@ public interface VodSourceDao {
             + "endpoint=:endpoint, sourceKey=:sourceKey, enabled=:enabled, "
             + "searchable=:searchable, quickSearch=:quickSearch, filterable=:filterable, "
             + "categories=:categories, playUrl=:playUrl, priority=:priority, "
-            + "updatedAtMillis=:updatedAtMillis WHERE sourceId=:sourceId")
+            + "lastAttemptAtMillis=:lastAttemptAtMillis, lastSuccessAtMillis=:lastSuccessAtMillis, "
+            + "consecutiveFailures=:consecutiveFailures, cooldownUntilMillis=:cooldownUntilMillis, "
+            + "lastError=:lastError, updatedAtMillis=:updatedAtMillis WHERE sourceId=:sourceId")
     int updateConfiguration(String sourceId, String displayName, String sourceKind,
             String endpoint, String sourceKey, boolean enabled, boolean searchable,
             boolean quickSearch, boolean filterable, String categories, String playUrl,
-            int priority, long updatedAtMillis);
+            int priority, long lastAttemptAtMillis, long lastSuccessAtMillis,
+            int consecutiveFailures, long cooldownUntilMillis, String lastError,
+            long updatedAtMillis);
 
     @Transaction
     default void upsert(VodSourceEntity source) {
@@ -28,7 +32,9 @@ public interface VodSourceDao {
         updateConfiguration(source.sourceId, source.displayName, source.sourceKind,
                 source.endpoint, source.sourceKey, source.enabled, source.searchable,
                 source.quickSearch, source.filterable, source.categories, source.playUrl,
-                source.priority, source.updatedAtMillis);
+                source.priority, source.lastAttemptAtMillis,source.lastSuccessAtMillis,
+                source.consecutiveFailures,source.cooldownUntilMillis,source.lastError,
+                source.updatedAtMillis);
     }
 
     /** A configuration import is one transaction: interrupted imports cannot leave half a source list. */
