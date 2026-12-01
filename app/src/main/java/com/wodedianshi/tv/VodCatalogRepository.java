@@ -31,8 +31,10 @@ public final class VodCatalogRepository {
         if(this.healthTracker!=null) {
             for(VodSourceEntity row:this.sourceStore.getAll()) {
                 this.healthTracker.restorePersisted(row.sourceId,row.consecutiveFailures,
-                        row.lastSuccessAtMillis,row.lastAttemptAtMillis,row.cooldownUntilMillis,
-                        row.lastError);
+                        row.lastSuccessAtMillis,
+                        row.consecutiveFailures>0?row.lastAttemptAtMillis:0L,
+                        row.cooldownUntilMillis,
+                        row.consecutiveFailures>0?row.lastError:"");
             }
         }
     }
