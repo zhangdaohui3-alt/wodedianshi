@@ -50,6 +50,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final LivePictureGate livePictureGate=new LivePictureGate();
   private VLCVideoLayout vlcVideoLayout;
   private volatile LibVlcPlaybackEngine libVlcEngine;
+  // Lease belongs to this concrete live LibVLC engine lifetime.
+  private Object liveVlcDecoderLease;
   // Serialize every new live tune behind asynchronous LibVLC teardown. The
   // callbacks are UI-thread owned; stale tune generations self-discard.
   private boolean libVlcReleaseInProgress=false;
@@ -2183,6 +2185,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // One process-wide decoder lease belongs to this concrete VOD Media3 player instance.
   private Object vodMedia3DecoderLease;
   private LibVlcVodBackend vodFallbackBackend;
+  // Lease belongs to this concrete VOD LibVLC backend lifetime.
+  private Object vodVlcDecoderLease;
   private VLCVideoLayout vodVlcVideoLayout;
   private boolean vodUsingLibVlc=false, vodFallbackAttempted=false;
   private long vodSessionGeneration=0L;
@@ -3143,11 +3147,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(vodFallbackStartupWatchdog!=null){uiHandler.removeCallbacks(vodFallbackStartupWatchdog);vodFallbackStartupWatchdog=null;}
     LibVlcVodBackend old=vodFallbackBackend;
     vodFallbackBackend=null;vodUsingLibVlc=false;
+    final Object releaseLease=vodVlcDecoderLease;
+    vodVlcDecoderLease=null;
     if(vodVlcVideoLayout!=null)vodVlcVideoLayout.setVisibility(View.GONE);
     if(old!=null){
       old.revoke();
-      queueVlcTeardown(old::releaseAndConfirm);
-    }else releaseDecoderOwnershipIfIdle();
+      queueVlcTeardown(old::releaseAndConfirm,releaseLease);
+    }else{
+      if(releaseLease!=null)quarantineMedia3Release("VOD VLC lease exists without a backend instance");
+      releaseDecoderOwnershipIfIdle();
+    }
   }
   private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,long resumePosition,Runnable onEnded,Runnable onFailure){
     if(isAnyPlaybackLockActive()||!activityStarted||vodHistoryEnded||vodFallbackAttempted||vodPlayerDialog!=dialog||activeVodItem!=item||dialog==null||!dialog.isShowing())return;
@@ -3167,8 +3176,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     media3View.setVisibility(View.GONE);vlcLayout.setVisibility(View.VISIBLE);
     try{
-      if(!acquireDecoderOwnership()){if(onFailure!=null)onFailure.run();return;}
-      final LibVlcVodBackend backend=new LibVlcVodBackend(this,vlcLayout,libVlcWorker);vodFallbackBackend=backend;vodUsingLibVlc=true;
+      final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+      final Object playerLease=new Object();
+      if(!leaseManager.tryAcquire(playerLease)){
+        if(onFailure!=null)onFailure.run();
+        return;
+      }
+      if(!acquireDecoderOwnership()){
+        leaseManager.cancelUnstarted(playerLease);
+        if(onFailure!=null)onFailure.run();
+        return;
+      }
+      final LibVlcVodBackend backend;
+      try{
+        backend=new LibVlcVodBackend(this,vlcLayout,libVlcWorker);
+        vodVlcDecoderLease=playerLease;
+      }catch(RuntimeException|LinkageError constructionFailure){
+        leaseManager.cancelUnstarted(playerLease);
+        releaseDecoderOwnershipIfIdle();
+        throw constructionFailure;
+      }
+      vodFallbackBackend=backend;vodUsingLibVlc=true;
       final boolean[] resumeSeekRequested={false};
       final boolean[] fallbackPlaying={false},fallbackVideoOutput={false};
       final Runnable restoreResume=()->{
@@ -7795,8 +7823,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     info.setText(reason+"，正在切换独立 VLC 播放器…");
     saveLiveDiagnostic("ENGINE_FALLBACK","Media3 -> LibVLC; "+reason);
     try{
-      if(!acquireDecoderOwnership())return false;
-      final LibVlcPlaybackEngine engine=new LibVlcPlaybackEngine(this,vlcVideoLayout);
+      final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+      final Object playerLease=new Object();
+      if(!leaseManager.tryAcquire(playerLease))return false;
+      if(!acquireDecoderOwnership()){
+        leaseManager.cancelUnstarted(playerLease);
+        return false;
+      }
+      final LibVlcPlaybackEngine engine;
+      try{
+        engine=new LibVlcPlaybackEngine(this,vlcVideoLayout);
+        liveVlcDecoderLease=playerLease;
+      }catch(RuntimeException|LinkageError constructionFailure){
+        leaseManager.cancelUnstarted(playerLease);
+        releaseDecoderOwnershipIfIdle();
+        throw constructionFailure;
+      }
       libVlcEngine=engine;
       livePictureGate.arm(engine,expectedMediaId);
       engine.setListener(new LibVlcPlaybackEngine.Listener(){
@@ -8170,6 +8212,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void releaseLibVlcEngine(Runnable afterRelease){
     cancelLibVlcStartTimeout();cancelLibVlcWatchdog();cancelLibVlcBufferingTimeout();
     LibVlcPlaybackEngine old=libVlcEngine;
+    final Object releaseLease=liveVlcDecoderLease;
+    liveVlcDecoderLease=null;
     if(old!=null||usingLibVlc){coverLivePicture();pauseStableDiscovery();}
     libVlcEngine=null;usingLibVlc=false;libVlcRebuffering=false;libVlcVideoOutputReady=false;libVlcAudioTrackReady=false;resetLibVlcHealthEvidence();libVlcStableRecorded=false;
     if(vlcVideoLayout!=null)vlcVideoLayout.setVisibility(View.GONE);
@@ -8178,11 +8222,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       else if(old==null){afterRelease.run();return;}
       else libVlcReleaseCallbacks.add(afterRelease);
     }
-    if(old==null){releaseDecoderOwnershipIfIdle();return;}
-    queueVlcTeardown(old::release);
+    if(old==null){
+      if(releaseLease!=null)quarantineMedia3Release("live VLC lease exists without an engine instance");
+      releaseDecoderOwnershipIfIdle();
+      return;
+    }
+    queueVlcTeardown(old::release,releaseLease);
   }
   /** In-flight accounting is separate from terminal decoder quarantine. */
-  private void queueVlcTeardown(java.util.function.BooleanSupplier release){
+  private void queueVlcTeardown(java.util.function.BooleanSupplier release,Object releaseLease){
+    final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+    final boolean leaseReleaseStarted=releaseLease!=null&&leaseManager.beginRelease(releaseLease);
+    if(releaseLease!=null&&!leaseReleaseStarted)
+      quarantineMedia3Release("VLC decoder lease did not enter RELEASING");
     ++pendingVlcTeardowns;
     PROCESS_VLC_TEARDOWNS.incrementAndGet();
     libVlcReleaseInProgress=true;
@@ -8202,6 +8254,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         released=release.getAsBoolean();
       }catch(Throwable failure){
         saveLiveDiagnostic("VLC_ASYNC_RELEASE_ERROR",failure.getClass().getSimpleName());
+      }
+      if(releaseLease==null){
+        released=false;
+        saveLiveDiagnostic("VLC_RELEASE_BARRIER_RETAINED","VLC engine has no instance decoder lease");
+      }else if(leaseReleaseStarted&&released&&!decoderReleaseUnconfirmed){
+        if(!leaseManager.confirmRelease(releaseLease)){
+          released=false;
+          saveLiveDiagnostic("VLC_RELEASE_BARRIER_RETAINED","VLC decoder lease confirmation rejected");
+        }
+      }else if(leaseReleaseStarted){
+        leaseManager.failRelease(releaseLease);
+        released=false;
       }
       if(!released){
         // Publish terminal quarantine before removing the in-flight count.
