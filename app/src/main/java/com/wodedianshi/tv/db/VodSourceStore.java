@@ -20,7 +20,7 @@ public final class VodSourceStore {
     /** Imports accepted parser rows atomically at the per-source level; rejected rows never reach Room. */
     public int importParsed(VodSourceDefinitionParser.Result result, long nowMillis) {
         if(result==null || nowMillis<=0L) return 0;
-        int saved=0;
+        List<VodSourceEntity> pending=new ArrayList<>();
         for(VodSourceDefinitionParser.Source source:result.sources) {
             if(source==null) continue;
             try {
@@ -37,12 +37,13 @@ public final class VodSourceStore {
                         previous==null?0:previous.consecutiveFailures,
                         previous==null?0:previous.cooldownUntilMillis,
                         previous==null?"":previous.lastError);
-                dao.upsert(row);
-                saved++;
+                pending.add(row);
             } catch(IllegalArgumentException invalid) {
                 // Defensive boundary: a parser change cannot silently bypass persistence validation.
             }
         }
+        dao.upsertAll(pending);
+        int saved=pending.size();
         return saved;
     }
 
