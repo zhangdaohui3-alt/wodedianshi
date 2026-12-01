@@ -5,7 +5,7 @@ import static org.junit.Assert.*;
 
 public class ReplayProgrammeEligibilityTest {
     private EpgProgrammePolicy.Programme programme(String channel,String providerId){
-        return new EpgProgrammePolicy.Programme(channel,"新闻联播",1000L,5000L,"","epg-row-7");
+        return new EpgProgrammePolicy.Programme(channel,"新闻联播",1000L,5000L,"","provider-a",providerId);
     }
     private ReplayCapabilityPolicy.Capability capability(String channel,boolean enabled){
         return ReplayCapabilityPolicy.resolve("provider-a",channel,"resolver-a",10000L,enabled);
