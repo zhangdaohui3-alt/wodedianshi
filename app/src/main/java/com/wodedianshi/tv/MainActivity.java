@@ -623,6 +623,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // can delay the main thread's first channel-list publication.
       if(restoreSucceeded&&!isFinishing()&&!isDestroyed()){
         long derivedStarted=android.os.SystemClock.elapsedRealtime();
+        long memoryStarted=android.os.SystemClock.elapsedRealtime();
+        try{
+          SourceMemoryStore.initialize(getApplicationContext());
+        }catch(RuntimeException memoryFailure){
+          android.util.Log.w("MyTVStartup","Source memory warm-up deferred; first render remains available",memoryFailure);
+        }
+        android.util.Log.i("MyTVStartup","source_memory_init_ms="
+            +(android.os.SystemClock.elapsedRealtime()-memoryStarted));
         prepareStartupLocalSnapshot();
         try{
           long catalogueVersion=loadedRoomCatalogueVersion;
@@ -947,7 +955,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     roomChinaDirectoryCommitted=Boolean.parseBoolean(com.wodedianshi.tv.db.AppStateStore.get(
         getApplicationContext(),"china_directory_room_committed","false"));
     roomGlobalSupplementLastSuccess=parseRoomLong("global_supplement_last_success",0L);
-    SourceMemoryStore.initialize(getApplicationContext());
+    // SourceMemoryStore loads and parses up to 4096 playback-history rows; defer it until after first render.
   }
 
   private long parseRoomLong(String key,long fallback){
