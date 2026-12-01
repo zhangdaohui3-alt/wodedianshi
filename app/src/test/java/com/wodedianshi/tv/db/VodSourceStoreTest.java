@@ -34,7 +34,7 @@ public class VodSourceStoreTest {
         assertEquals(1,store.importParsed(parsed,1000L));
         VodSourceEntity first=store.getAll().get(0);
         assertEquals(1000L,first.createdAtMillis);
-        assertTrue(store.recordHealth(first.sourceId,1100L,0L,2,5000L,"TIMEOUT",1200L));
+        assertTrue(store.recordHealth(first.sourceId,1100L,1000L,2,5000L,"TIMEOUT",1200L));
 
         VodSourceDefinitionParser.Result renamed=VodSourceDefinitionParser.parseTvBoxConfig(
                 "{\"sites\":[{\"key\":\"alpha\",\"name\":\"站点A新版\","
@@ -44,6 +44,7 @@ public class VodSourceStoreTest {
         assertEquals(first.sourceId,updated.sourceId);
         assertEquals(1000L,updated.createdAtMillis);
         assertEquals(2,updated.consecutiveFailures);
+        assertEquals(1000L,updated.lastSuccessAtMillis);
         assertEquals(5000L,updated.cooldownUntilMillis);
         assertEquals("站点A新版",updated.displayName);
     }
