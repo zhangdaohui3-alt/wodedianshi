@@ -12,7 +12,9 @@
   timezone, never the device default.
 - Invalid intervals and missing titles are counted and rejected. Unmapped channel
   rows are counted separately.
-- Programme count is bounded. Parsed rows flow through EpgProgrammePolicy for
+- Programme count is bounded to 100,000 by default; the input stream is capped at 64 MiB.
+- Individual titles and descriptions are capped at 4,096 and 16,384 characters respectively; oversized fields fail closed instead of growing memory without limit.
+- Parsed rows flow through EpgProgrammePolicy for
   deterministic normalization and duplicate reconciliation.
 
 ## Deliberate boundaries
