@@ -2167,8 +2167,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
+    VodCatalogPlaybackBridge.PlaybackRequest sourcePlaybackRequest;
     VodItem(String t,String id,String u,String l){this(t,id,u,l,"");}
-    VodItem(String t,String id,String u,String l,String poster){title=t;identifier=id;url=u;license=l;posterUrl=poster==null?"":poster;}
+    VodItem(String t,String id,String u,String l,String poster){title=t;identifier=id;url=u;license=l;posterUrl=poster==null?"":poster;sourcePlaybackRequest=null;}
+    VodItem(VodCatalogPlaybackBridge.PlaybackRequest request){
+      this(request==null?"":request.title,
+          request==null?"":"vod-catalog:"+request.episodeId,
+          request==null?"":request.playbackUrl,
+          request==null?"":"影视资源 · "+request.lineName,
+          request==null?"":request.poster);
+      sourcePlaybackRequest=request;
+    }
   }
   private static org.json.JSONObject vodItemJson(VodItem item)throws org.json.JSONException{
     return new org.json.JSONObject().put("title",item.title).put("id",item.identifier)
@@ -3984,6 +3993,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     return null;
   }
+  // Stored CMS routes enter the same guarded Media3/VLC session as every existing VOD item.
+  // No second player, surface, decoder owner, or independent fallback path is created.
+  private void startVodPlayback(VodCatalogPlaybackBridge.PlaybackRequest request,long startPosition){
+    if(request==null){toast("影视资源线路信息无效");return;}
+    startVodPlayback(new VodItem(request),startPosition);
+  }
   private void startVodPlayback(VodItem item,long startPosition){
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
@@ -4300,7 +4315,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(isCurrentVod()&&format!=null)saveLiveDiagnostic("VOD_AUDIO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" sampleRate="+format.sampleRate+" channels="+format.channelCount);
         }
         @Override public void onRenderedFirstFrame(AnalyticsListener.EventTime eventTime,Object output,long renderTimeMs){
-          if(isCurrentVod()){vodRenderedFirstFrame[0]=true;vodLastAdvanceAt[0]=android.os.SystemClock.elapsedRealtime();vodLastPosition[0]=Math.max(0L,vodListenerOwner.getCurrentPosition());saveLiveDiagnostic("VOD_FIRST_FRAME","renderTimeMs="+renderTimeMs);}
+          if(isCurrentVod()){
+            vodRenderedFirstFrame[0]=true;vodLastAdvanceAt[0]=android.os.SystemClock.elapsedRealtime();
+            vodLastPosition[0]=Math.max(0L,vodListenerOwner.getCurrentPosition());
+            saveLiveDiagnostic("VOD_FIRST_FRAME","renderTimeMs="+renderTimeMs);
+            if(item.sourcePlaybackRequest!=null)saveLiveDiagnostic("VOD_SOURCE_FIRST_FRAME",
+                "sourceId="+item.sourcePlaybackRequest.sourceId+" lineId="+item.sourcePlaybackRequest.lineId
+                +" episodeId="+item.sourcePlaybackRequest.episodeId);
+          }
         }
         private long lastDropLogAt;
         private long pendingDroppedFrames;
