@@ -11,10 +11,11 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Reads the safe, HTTP API subset of TVBox-style JSON source configurations.
+ * Stage-A importer for the native CMS subset of TVBox-style JSON configurations.
  *
- * This class only imports source metadata. It does not execute jars, scripts,
- * spider code, XPath rules, or arbitrary configuration extensions.
+ * Extension execution belongs to separate, replaceable engines. This parser
+ * only normalizes source metadata; it is not a policy decision to omit future
+ * JavaScript, XPath, spider, or isolated JAR compatibility.
  */
 public final class TvBoxSourceConfigParser {
     public static final int MAX_CONFIG_CHARS = 2 * 1024 * 1024;
@@ -54,8 +55,8 @@ public final class TvBoxSourceConfigParser {
     }
 
     /**
-     * Imports only type-0 CMS-style sources with an absolute HTTP(S) API URL.
-     * App jars and executable/spider-based providers are deliberately excluded.
+     * Imports type-0 CMS-style sources with an absolute HTTP(S) API URL.
+     * This is the Stage-A parser; later extension engines use separate adapters.
      */
     public static Result parse(String json) {
         if (json == null || json.trim().isEmpty()) {
