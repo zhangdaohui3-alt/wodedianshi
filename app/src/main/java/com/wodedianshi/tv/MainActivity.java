@@ -41,6 +41,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static final int LIVE_PAGE_SIZE=48;
   // Read by Media3's playback-thread frame callback as well as the UI thread.
   private volatile ExoPlayer player;
+  // One process-wide decoder lease belongs to this concrete live Media3 player instance.
+  private Object liveMedia3DecoderLease;
   private boolean decoderInventoryRecorded=false;
   private PlayerView video;
   private FrameLayout liveStage;
@@ -116,7 +118,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     return android.os.SystemClock.elapsedRealtime()-started;
   }
-  private void releaseMedia3Confirmed(ExoPlayer old){
+  private boolean releaseMedia3Confirmed(ExoPlayer old){
+    boolean confirmed=false;
     try{
       noteUiDecoderStage("Media3 release begin");
       old.release();
@@ -124,9 +127,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // wall-clock time is a performance observation, not proof of failed
       // release; slow devices must not be permanently quarantined for being slow.
       noteUiDecoderStage("Media3 release returned");
+      confirmed=true;
     }catch(RuntimeException|LinkageError failure){
       quarantineMedia3Release(failure.getClass().getSimpleName());
     }finally{releaseDecoderOwnershipIfIdle();}
+    return confirmed;
   }
   private Runnable pendingVodStartAfterRelease;
   private long vodStartRequestGeneration;
@@ -7101,6 +7106,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Invalidate callbacks first. Preserve independent cleanup stages even when
     // a vendor codec call fails; stage timing is diagnostic, not a new teardown path.
     player=null;
+    final Object releaseLease=liveMedia3DecoderLease;
+    liveMedia3DecoderLease=null;
+    final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+    final boolean leaseReleaseStarted=releaseLease==null||leaseManager.beginRelease(releaseLease);
+    if(releaseLease!=null&&!leaseReleaseStarted)
+      quarantineMedia3Release("live decoder lease did not enter RELEASING");
     watchMedia3Release(old);
     final long begun=android.os.SystemClock.elapsedRealtime();
     final boolean onUiThread=android.os.Looper.myLooper()==android.os.Looper.getMainLooper();
@@ -7114,6 +7125,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             +" uiThread="+onUiThread);
         if(detachMs>=500L)saveLiveDiagnostic("MEDIA3_DETACH_SLOW",
             "emptyPlayerDetachMs="+detachMs+" uiThread="+onUiThread);
+      }
+      if(releaseLease!=null){
+        if(!leaseManager.cancelUnstarted(releaseLease))
+          quarantineMedia3Release("live player missing while decoder lease remained active");
       }
       releaseDecoderOwnershipIfIdle();
       return;
@@ -7135,7 +7150,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     long clearMs=stopMedia3BeforeRelease(old,"LIVE");
     long stopMs=Math.max(0L,android.os.SystemClock.elapsedRealtime()-checkpoint-clearMs);
     checkpoint=android.os.SystemClock.elapsedRealtime();
-    releaseMedia3Confirmed(old);
+    boolean media3ReleaseConfirmed=releaseMedia3Confirmed(old);
+    if(releaseLease!=null){
+      if(leaseReleaseStarted&&media3ReleaseConfirmed&&!decoderReleaseUnconfirmed){
+        if(!leaseManager.confirmRelease(releaseLease))
+          quarantineMedia3Release("live decoder lease confirmation rejected");
+      }else if(leaseReleaseStarted){
+        leaseManager.failRelease(releaseLease);
+        quarantineMedia3Release("live Media3 release was not confirmed");
+      }
+    }
     long releaseMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
     long totalMs=android.os.SystemClock.elapsedRealtime()-begun;
     // Healthy teardown produces no diagnostic writes. Capture a single
@@ -7436,8 +7460,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(player==null){
       recordDecoderInventoryOnce();
       saveCriticalEngineStage("TUNE_STAGE","Media3 player construction begin");
-      if(!acquireDecoderOwnership())throw new IllegalStateException("decoder owner unavailable");
-      player=PlaybackPlayerFactory.createLivePlayer(this,isDecoderFallbackEnabled());
+      final DecoderLeaseManager leaseManager=DecoderLeaseManager.process();
+      final Object playerLease=new Object();
+      if(!leaseManager.tryAcquire(playerLease))
+        throw new IllegalStateException("process decoder lease unavailable");
+      if(!acquireDecoderOwnership()){
+        leaseManager.cancelUnstarted(playerLease);
+        throw new IllegalStateException("decoder owner unavailable");
+      }
+      try{
+        player=PlaybackPlayerFactory.createLivePlayer(this,isDecoderFallbackEnabled());
+        if(player==null)throw new IllegalStateException("live Media3 factory returned null");
+        liveMedia3DecoderLease=playerLease;
+      }catch(RuntimeException|LinkageError constructionFailure){
+        leaseManager.cancelUnstarted(playerLease);
+        releaseDecoderOwnershipIfIdle();
+        throw constructionFailure;
+      }
       saveCriticalEngineStage("TUNE_STAGE","Media3 player constructed");
       saveCriticalEngineStage("TUNE_STAGE","Media3 PlayerView attach begin");
       video.setPlayer(player);normalizeFrameLayoutChildren(liveStage);
