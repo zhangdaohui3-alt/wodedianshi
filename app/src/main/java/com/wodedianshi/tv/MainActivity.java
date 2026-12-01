@@ -1179,8 +1179,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String identity(String name,String group){
     return ChannelIdentityPolicy.channelIdentity(name,group,null);
   }
+  // Preserve the complete Channel-based identity contract used by playback,
+  // favorites, source memory, resume and discovery call sites.
+  private String identity(Channel channel){
+    if(channel==null)return "";
+    return identity(channel.name,channel.group,channel.url,channel.tvgName,channel.tvgId);
+  }
   private String identity(String name,String group,String url){
     return ChannelIdentityPolicy.channelIdentity(name,group,url);
+  }
+  private String identity(String name,String group,String url,String tvgName,String tvgId){
+    String broadcaster=ChannelNamePolicy.canonicalBroadcasterName(name,tvgName,tvgId,group);
+    String fallback=ChannelIdentityPolicy.channelIdentity(name,group,url);
+    String local=ChannelIdentityPolicy.localStationIdentity(name,tvgName);
+    return ChannelIdentityPolicy.identity(broadcaster,tvgId,fallback,local);
   }
   private void saveLastChannel(){
     if(selected<0||selected>=channels.size())return;
