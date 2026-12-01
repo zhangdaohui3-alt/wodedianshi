@@ -42,11 +42,11 @@ public final class ChannelIdentityPolicy {
         return value;
     }
 
-    static String identity(String name, String group) {
-        return identity(name, group, null);
+    static String channelIdentity(String name, String group) {
+        return channelIdentity(name, group, null);
     }
 
-    static String identity(String name, String group, String url) {
+    static String channelIdentity(String name, String group, String url) {
         String canonical = canonicalName(name);
         String known = broadcasterIdentity(canonical);
         if (!known.isEmpty()) return known;
