@@ -51,6 +51,12 @@ public interface VodSourceDao {
             + "WHERE sourceId=:sourceId")
     int setEnabled(String sourceId, boolean enabled, long updatedAt);
 
+    /** Explicit re-enable clears stale circuit-breaker state after a source is corrected. */
+    @Query("UPDATE vod_sources SET enabled=1, lastAttemptAtMillis=0, "
+            + "consecutiveFailures=0, cooldownUntilMillis=0, lastError='', "
+            + "updatedAtMillis=:updatedAt WHERE sourceId=:sourceId")
+    int enableAndResetHealth(String sourceId, long updatedAt);
+
     @Query("UPDATE vod_sources SET lastAttemptAtMillis=:attemptAt, "
             + "lastSuccessAtMillis=:successAt, consecutiveFailures=:failures, "
             + "cooldownUntilMillis=:cooldownUntil, lastError=:error, updatedAtMillis=:updatedAt "
