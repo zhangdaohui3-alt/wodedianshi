@@ -23,7 +23,7 @@ public class ChannelIdentityPolicyTest {
     }
 
     @Test public void parsedTvgIdAndGroupParticipateInLocalStationIdentity() {
-        assertEquals("local:广东|深圳|METRONEWSCHANNEL",
+        assertEquals("local:广东|SHENZHEN|METRONEWSCHANNEL",
                 SourceDiscoveryIdentityPolicy.identity("Metro News Channel", "广东",
                         "https://a.example/live", "FJTV.SHENZHEN.METRO", ""));
     }
