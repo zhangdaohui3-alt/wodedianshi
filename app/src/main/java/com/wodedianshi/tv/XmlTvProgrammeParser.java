@@ -142,7 +142,7 @@ public final class XmlTvProgrammeParser {
             }
         }
 
-        @Override public void characters(char[] chars, int start, int length) {
+        @Override public void characters(char[] chars, int start, int length) throws SAXException {
             if (current != null && text != null && length > 0) {
                 int limit = "title".equals(activeField) ? MAX_TITLE_CHARS : MAX_DESCRIPTION_CHARS;
                 if ((long) text.length() + length > limit) {
