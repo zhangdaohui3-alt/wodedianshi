@@ -45,6 +45,23 @@ public final class VodCatalogRepository {
                 client::search,healthTracker);
     }
 
+    public static final class SearchAndPersistResult {
+        public final VodMultiSourceSearchCoordinator.SearchResult searchResult;
+        public final int persistedSourceItems;
+        SearchAndPersistResult(VodMultiSourceSearchCoordinator.SearchResult result,int count) {
+            searchResult=result; persistedSourceItems=count;
+        }
+    }
+
+    /** Search first, then persist the successful partial results without hiding source failures. */
+    public SearchAndPersistResult searchAndPersist(String keyword,int page,int pageSize,
+            long timeoutMs,com.wodedianshi.tv.db.VodCatalogStore catalogStore,long nowMillis) {
+        if(catalogStore==null) throw new IllegalArgumentException("catalogue store is required");
+        VodMultiSourceSearchCoordinator.SearchResult result=search(keyword,page,pageSize,timeoutMs);
+        int saved=catalogStore.persist(result,nowMillis);
+        return new SearchAndPersistResult(result,saved);
+    }
+
     public List<TvBoxCmsApiAdapter.VodItem> list(String sourceId,int page,int pageSize)
             throws Exception {
         VodSourceDefinitionParser.Source source=requireEnabledCmsSource(sourceId);
