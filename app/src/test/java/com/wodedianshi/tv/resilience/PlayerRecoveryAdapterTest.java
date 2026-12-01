@@ -11,7 +11,7 @@ import static org.junit.Assert.*;
 
 public class PlayerRecoveryAdapterTest {
     private RecoveryPolicy policy() {
-        return new RecoveryPolicy(1, 0, 2, 1000);
+        return new RecoveryPolicy(1, 0, 0, 1.0d, 2, 1000);
     }
 
     @Test public void recoveryRunsOffCallerThread() throws Exception {
