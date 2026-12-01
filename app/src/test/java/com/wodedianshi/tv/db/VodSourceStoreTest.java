@@ -1,0 +1,75 @@
+package com.wodedianshi.tv.db;
+
+import static org.junit.Assert.*;
+import android.content.Context;
+import androidx.room.Room;
+import com.wodedianshi.tv.VodSourceDefinitionParser;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=28)
+public class VodSourceStoreTest {
+    private AppDatabase database;
+    private VodSourceStore store;
+
+    @Before public void setUp() {
+        Context context=RuntimeEnvironment.getApplication();
+        database=Room.inMemoryDatabaseBuilder(context,AppDatabase.class)
+                .allowMainThreadQueries().build();
+        store=new VodSourceStore(database.vodSourceDao());
+    }
+
+    @After public void tearDown() { if(database!=null) database.close(); }
+
+    @Test public void importsAndUpdatesSourceWithoutErasingHealthOrCreationTime() {
+        VodSourceDefinitionParser.Result parsed=VodSourceDefinitionParser.parseTvBoxConfig(
+                "{\"sites\":[{\"key\":\"alpha\",\"name\":\"站点A\","
+                +"\"api\":\"https://a.example/api\",\"type\":\"1\"}]}");
+        assertEquals(1,store.importParsed(parsed,1000L));
+        VodSourceEntity first=store.getAll().get(0);
+        assertEquals(1000L,first.createdAtMillis);
+        assertTrue(store.recordHealth(first.sourceId,1100L,0L,2,5000L,"TIMEOUT",1200L));
+
+        VodSourceDefinitionParser.Result renamed=VodSourceDefinitionParser.parseTvBoxConfig(
+                "{\"sites\":[{\"key\":\"alpha\",\"name\":\"站点A新版\","
+                +"\"api\":\"https://a.example/api\",\"type\":\"1\"}]}");
+        assertEquals(1,store.importParsed(renamed,2000L));
+        VodSourceEntity updated=store.getAll().get(0);
+        assertEquals(first.sourceId,updated.sourceId);
+        assertEquals(1000L,updated.createdAtMillis);
+        assertEquals(2,updated.consecutiveFailures);
+        assertEquals(5000L,updated.cooldownUntilMillis);
+        assertEquals("站点A新版",updated.displayName);
+    }
+
+    @Test public void enableDisableAndDeleteArePersisted() {
+        VodSourceDefinitionParser.Result parsed=VodSourceDefinitionParser.parseTvBoxConfig(
+                "{\"sites\":[{\"key\":\"alpha\",\"name\":\"站点A\","
+                +"\"api\":\"https://a.example/api\"}]}");
+        store.importParsed(parsed,1000L);
+        String id=store.getAll().get(0).sourceId;
+        assertTrue(store.setEnabled(id,false,2000L));
+        assertTrue(store.getEnabled().isEmpty());
+        assertTrue(store.delete(id));
+        assertEquals(0,database.vodSourceDao().count());
+    }
+
+    @Test public void rejectsCredentialsAndUnsafeSchemesAtPersistenceBoundary() {
+        assertInvalid("https://user:pass@example.com/api");
+        assertInvalid("file:///data/private.json");
+        assertInvalid("javascript:alert(1)");
+    }
+
+    private static void assertInvalid(String endpoint) {
+        boolean rejected=false;
+        try { VodSourceStore.validate("测试源",endpoint,1000L); }
+        catch(IllegalArgumentException expected) { rejected=true; }
+        assertTrue(rejected);
+    }
+}
