@@ -54,6 +54,17 @@ public final class EpgSourceStore {
         return !clean(sourceId).isEmpty() && dao.setEnabled(sourceId, enabled, nowMillis) > 0;
     }
 
+    public boolean recordRefresh(String sourceId, long attemptAtMillis,
+            long successAtMillis, String error, long updatedAtMillis) {
+        String id = clean(sourceId);
+        String safeError = error == null ? "" : error.trim();
+        if (id.isEmpty() || attemptAtMillis <= 0L || updatedAtMillis <= 0L
+                || successAtMillis < 0L || successAtMillis > attemptAtMillis
+                || safeError.length() > 500) return false;
+        return dao.recordRefresh(id, attemptAtMillis, successAtMillis,
+                safeError, updatedAtMillis) > 0;
+    }
+
     public boolean delete(String sourceId) {
         return !clean(sourceId).isEmpty() && dao.deleteById(sourceId) > 0;
     }
