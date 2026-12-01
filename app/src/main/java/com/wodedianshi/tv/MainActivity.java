@@ -2672,17 +2672,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         button.setScaleX(1f);button.setScaleY(1f);button.setElevation(0f);
       }
     });
-    button.setOnHoverListener((v,event)->{
-      int action=event.getActionMasked();
-      if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
-        setVodCategoryHover(button);
-      }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT&&hoveredVodCategoryButton==button){
-        setVodCategoryHover(null);
-      }
-      // Do not consume pointer events: some Android TV firmware only updates
-      // the parent hover target when the child allows normal event propagation.
-      return false;
-    });
+    // The dialog root is the single owner of mouse hover state. A child
+    // ACTION_HOVER_EXIT can arrive after the next category has already been
+    // hit-tested by the parent; letting each child clear the shared state
+    // causes the highlight to disappear while the pointer is still on the row.
     button.setOnTouchListener((v,event)->{
       if(event.getActionMasked()==android.view.MotionEvent.ACTION_DOWN){
         setVodCategoryHover(button);
@@ -4345,10 +4338,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
 
-  // Official VOD navigation is isolated in its own UI module.
-  private void openOfficialVodPlatforms(){
-    OfficialMovieNavigation.show(this);
-  }
+  // Official movie-platform navigation was removed from the app UI.
   private void officialDialog(){
     String[] categories={"央视频道（CCTV）","省级卫视","各省市地方频道","港澳台频道","国内影视与节目"};
     new AlertDialog.Builder(this).setTitle("国内直播频道分类")
