@@ -2329,7 +2329,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         for(com.wodedianshi.tv.db.VodCatalogItemEntity item:catalog.recent(500)){
           if(item.lastSeenAtMillis>=started-2000L
-              &&titles.contains(com.wodedianshi.tv.VodCatalogIdentityPolicy.normalizeTitle(item.title)))
+              &&titles.contains(com.wodedianshi.tv.VodCatalogIdentityPolicy.normalizeTitle(item.normalizedTitle)))
             hits.add(item);
         }
       }catch(Exception failure){
@@ -2376,10 +2376,33 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
         com.wodedianshi.tv.db.VodCatalogStore catalog=
             new com.wodedianshi.tv.db.VodCatalogStore(db.vodCatalogDao());
-        lines.addAll(catalog.lines(item.catalogId));
+        com.wodedianshi.tv.VodCatalogRepository repository=createVodResourceRepository(db);
+        java.util.List<com.wodedianshi.tv.db.VodCatalogSourceItemEntity> sourceItems=
+            catalog.sources(item.catalogId);
+        java.util.HashMap<String,String> knownSources=new java.util.HashMap<>();
         for(com.wodedianshi.tv.db.VodSourceEntity source:
-            new com.wodedianshi.tv.db.VodSourceStore(db.vodSourceDao()).getAll())
+            new com.wodedianshi.tv.db.VodSourceStore(db.vodSourceDao()).getAll()){
           sourceNames.put(source.sourceId,source.displayName);
+          knownSources.put(source.sourceId,source.sourceKind);
+        }
+        // Resolve detail only when search/list metadata did not carry usable routes.
+        if(catalog.lines(item.catalogId).isEmpty()){
+          for(com.wodedianshi.tv.db.VodCatalogSourceItemEntity sourceItem:sourceItems){
+            if(!"TVBOX_API".equals(knownSources.get(sourceItem.sourceId)))continue;
+            try{
+              java.util.List<com.wodedianshi.tv.TvBoxCmsApiAdapter.VodItem> detail=
+                  repository.detail(sourceItem.sourceId,sourceItem.sourceItemId);
+              for(com.wodedianshi.tv.TvBoxCmsApiAdapter.VodItem candidate:detail){
+                if(candidate!=null){
+                  catalog.persistDetail(item.catalogId,sourceItem.sourceId,
+                      sourceItem.sourceItemId,candidate,System.currentTimeMillis());
+                  if(!catalog.lines(item.catalogId).isEmpty())break;
+                }
+              }
+            }catch(Exception ignored){}
+          }
+        }
+        lines.addAll(catalog.lines(item.catalogId));
       }catch(Exception failure){error=failure.getMessage()==null?"数据库读取失败":failure.getMessage();}
       final String failure=error;
       uiHandler.post(()->{
