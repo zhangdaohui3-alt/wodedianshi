@@ -2214,6 +2214,277 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private Runnable vodProgressSaver;
   private boolean resumeLiveAfterVod=false;
   private View vodCategoryFocusTarget;
+  /**
+   * TVBox-compatible resource hub. It imports only bounded CMS JSON definitions,
+   * searches sources in parallel, persists a canonical work, and hands selected
+   * episodes to the existing Media3 -> LibVLC playback session.
+   */
+  private void openVodResourceHub(LinearLayout ownerPanel,TextView status,LinearLayout results){
+    if(ownerPanel==null||ownerPanel!=currentVodPanel||vodCatalogueDialog==null
+        ||!vodCatalogueDialog.isShowing())return;
+    final String[] actions={"导入影视源配置","搜索影视资源","管理已导入来源"};
+    new AlertDialog.Builder(this).setTitle("影视资源")
+        .setItems(actions,(dialog,which)->{
+          if(which==0)promptImportVodSources(ownerPanel,status);
+          else if(which==1)promptVodResourceSearch(ownerPanel,status,results);
+          else showVodResourceSources(ownerPanel,status);
+        }).setNegativeButton("返回",null).show();
+  }
+
+  private com.wodedianshi.tv.VodCatalogRepository createVodResourceRepository(
+      com.wodedianshi.tv.db.AppDatabase database){
+    com.wodedianshi.tv.db.VodSourceStore sources=
+        new com.wodedianshi.tv.db.VodSourceStore(database.vodSourceDao());
+    return new com.wodedianshi.tv.VodCatalogRepository(sources,
+        new com.wodedianshi.tv.TvBoxCmsSourceClient(),
+        new com.wodedianshi.tv.VodSourceHealthTracker());
+  }
+
+  private void promptImportVodSources(LinearLayout ownerPanel,TextView status){
+    EditText config=new EditText(this);
+    config.setTextColor(Color.WHITE);config.setHintTextColor(Color.LTGRAY);
+    config.setHint("粘贴 TVBox JSON 配置内容");
+    config.setGravity(Gravity.TOP|Gravity.LEFT);config.setMinLines(5);config.setMaxLines(12);
+    config.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+        |android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        |android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    new AlertDialog.Builder(this).setTitle("导入影视源")
+        .setMessage("仅解析常见 CMS JSON API；不会执行远程 JAR、Spider 或脚本。")
+        .setView(config).setPositiveButton("导入", (d,w)->{
+          String raw=config.getText().toString();
+          if(raw.trim().isEmpty()){toast("请先粘贴影视源配置");return;}
+          if(status!=null)status.setText("正在安全解析并保存影视源…");
+          vodSourceWorker.execute(()->{
+            com.wodedianshi.tv.VodCatalogRepository.ImportReport report;
+            try{
+              com.wodedianshi.tv.db.AppDatabase db=
+                  com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+              report=createVodResourceRepository(db).importTvBoxConfig(raw,System.currentTimeMillis());
+            }catch(Exception error){
+              report=null;
+            }
+            final com.wodedianshi.tv.VodCatalogRepository.ImportReport result=report;
+            uiHandler.post(()->{
+              if(!ownsVodResourcePanel(ownerPanel))return;
+              if(result==null){status.setText("影视源导入失败，请检查配置或数据库状态");toast("影视源导入失败");return;}
+              status.setText("导入完成 · 成功 "+result.saved+" 个 · 拒绝 "+result.rejected+" 个");
+              toast(result.saved>0?"已导入 "+result.saved+" 个影视来源":result.error);
+            });
+          });
+        }).setNegativeButton("取消",null).show();
+  }
+
+  private void promptVodResourceSearch(LinearLayout ownerPanel,TextView status,LinearLayout results){
+    EditText keyword=new EditText(this);
+    keyword.setSingleLine(true);keyword.setTextColor(Color.WHITE);
+    keyword.setHintTextColor(Color.LTGRAY);keyword.setHint("输入电影、电视剧或动漫名称");
+    keyword.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("搜索影视资源")
+        .setMessage("将并行检索已启用的 CMS 来源，并合并重复影片。")
+        .setView(keyword).setPositiveButton("搜索",null)
+        .setNegativeButton("取消",null).create();
+    dialog.setOnShowListener(v->{
+      dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
+        String query=keyword.getText().toString().trim();
+        if(query.isEmpty()){keyword.setError("请输入影片名称");return;}
+        dialog.dismiss();
+        runVodResourceSearch(ownerPanel,status,results,query);
+      });
+    });
+    dialog.show();
+    dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+    keyword.requestFocus();
+  }
+
+  private boolean ownsVodResourcePanel(LinearLayout ownerPanel){
+    return activityStarted&&!isFinishing()&&!isDestroyed()
+        &&ownerPanel!=null&&ownerPanel==currentVodPanel
+        &&vodCatalogueDialog!=null&&vodCatalogueDialog.isShowing();
+  }
+
+  private void runVodResourceSearch(LinearLayout ownerPanel,TextView status,
+      LinearLayout results,String query){
+    if(!ownsVodResourcePanel(ownerPanel))return;
+    status.setText("正在检索影视来源…");
+    vodSourceWorker.execute(()->{
+      final ArrayList<com.wodedianshi.tv.db.VodCatalogItemEntity> hits=new ArrayList<>();
+      final int[] counts=new int[]{0,0,0};
+      String error="";
+      try{
+        com.wodedianshi.tv.db.AppDatabase db=
+            com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        com.wodedianshi.tv.VodCatalogRepository repository=createVodResourceRepository(db);
+        com.wodedianshi.tv.db.VodCatalogStore catalog=
+            new com.wodedianshi.tv.db.VodCatalogStore(db.vodCatalogDao());
+        long started=System.currentTimeMillis();
+        com.wodedianshi.tv.VodCatalogRepository.SearchAndPersistResult result=
+            repository.searchAndPersist(query,1,50,6500L,catalog,started);
+        counts[0]=result.searchResult.searchedSources;
+        counts[1]=result.searchResult.failures.size();
+        counts[2]=result.persistedSourceItems;
+        java.util.HashSet<String> titles=new java.util.HashSet<>();
+        for(com.wodedianshi.tv.VodMultiSourceSearchCoordinator.Movie movie:result.searchResult.movies){
+          String normalized=com.wodedianshi.tv.VodCatalogIdentityPolicy.normalizeTitle(movie.title);
+          if(!normalized.isEmpty())titles.add(normalized);
+        }
+        for(com.wodedianshi.tv.db.VodCatalogItemEntity item:catalog.recent(500)){
+          if(item.lastSeenAtMillis>=started-2000L
+              &&titles.contains(com.wodedianshi.tv.VodCatalogIdentityPolicy.normalizeTitle(item.title)))
+            hits.add(item);
+        }
+      }catch(Exception failure){
+        error=failure.getMessage()==null?failure.getClass().getSimpleName():failure.getMessage();
+      }
+      final String failure=error;
+      uiHandler.post(()->{
+        if(!ownsVodResourcePanel(ownerPanel))return;
+        if(!failure.isEmpty()){status.setText("搜索失败："+failure);toast("影视资源搜索失败");return;}
+        if(hits.isEmpty()){
+          status.setText("搜索结束 · 检索来源 "+counts[0]+" 个 · 来源异常 "+counts[1]+" 个 · 暂无匹配影片");
+          toast("没有找到可用影视资源");
+          return;
+        }
+        status.setText("搜索完成 · "+hits.size()+" 部影片 · 来源异常 "+counts[1]+" 个");
+        showVodResourceResults(ownerPanel,status,hits);
+      });
+    });
+  }
+
+  private void showVodResourceResults(LinearLayout ownerPanel,TextView status,
+      ArrayList<com.wodedianshi.tv.db.VodCatalogItemEntity> hits){
+    String[] labels=new String[hits.size()];
+    for(int i=0;i<hits.size();i++){
+      com.wodedianshi.tv.db.VodCatalogItemEntity item=hits.get(i);
+      labels[i]=item.title+(item.releaseYear>0?"（"+item.releaseYear+"）":"")
+          +(item.remarks.isEmpty()?"":" · "+item.remarks);
+    }
+    new AlertDialog.Builder(this).setTitle("影视资源 · "+hits.size()+" 条结果")
+        .setItems(labels,(d,which)->openVodResourceLines(ownerPanel,status,hits.get(which)))
+        .setNegativeButton("返回",null).show();
+  }
+
+  private void openVodResourceLines(LinearLayout ownerPanel,TextView status,
+      com.wodedianshi.tv.db.VodCatalogItemEntity item){
+    if(!ownsVodResourcePanel(ownerPanel))return;
+    status.setText("正在读取 "+item.title+" 的播放线路…");
+    vodSourceWorker.execute(()->{
+      final ArrayList<com.wodedianshi.tv.db.VodPlaybackLineEntity> lines=new ArrayList<>();
+      final java.util.HashMap<String,String> sourceNames=new java.util.HashMap<>();
+      String error="";
+      try{
+        com.wodedianshi.tv.db.AppDatabase db=
+            com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        com.wodedianshi.tv.db.VodCatalogStore catalog=
+            new com.wodedianshi.tv.db.VodCatalogStore(db.vodCatalogDao());
+        lines.addAll(catalog.lines(item.catalogId));
+        for(com.wodedianshi.tv.db.VodSourceEntity source:
+            new com.wodedianshi.tv.db.VodSourceStore(db.vodSourceDao()).getAll())
+          sourceNames.put(source.sourceId,source.displayName);
+      }catch(Exception failure){error=failure.getMessage()==null?"数据库读取失败":failure.getMessage();}
+      final String failure=error;
+      uiHandler.post(()->{
+        if(!ownsVodResourcePanel(ownerPanel))return;
+        if(!failure.isEmpty()){status.setText("线路读取失败："+failure);return;}
+        if(lines.isEmpty()){status.setText("该影片暂未取得可播放线路");toast("没有可播放线路");return;}
+        String[] labels=new String[lines.size()];
+        for(int i=0;i<lines.size();i++){
+          com.wodedianshi.tv.db.VodPlaybackLineEntity line=lines.get(i);
+          String source=sourceNames.get(line.sourceId);
+          labels[i]=(source==null?line.sourceId:source)+" · "+line.lineName;
+        }
+        new AlertDialog.Builder(this).setTitle(item.title+" · 选择线路")
+            .setItems(labels,(d,which)->openVodResourceEpisodes(ownerPanel,status,item,lines.get(which)))
+            .setNegativeButton("返回",null).show();
+      });
+    });
+  }
+
+  private void openVodResourceEpisodes(LinearLayout ownerPanel,TextView status,
+      com.wodedianshi.tv.db.VodCatalogItemEntity item,
+      com.wodedianshi.tv.db.VodPlaybackLineEntity line){
+    if(!ownsVodResourcePanel(ownerPanel))return;
+    status.setText("正在读取剧集…");
+    vodSourceWorker.execute(()->{
+      final ArrayList<com.wodedianshi.tv.db.VodPlaybackEpisodeEntity> episodes=new ArrayList<>();
+      try{
+        com.wodedianshi.tv.db.AppDatabase db=
+            com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        episodes.addAll(new com.wodedianshi.tv.db.VodCatalogStore(db.vodCatalogDao()).episodes(line.lineId));
+      }catch(Exception ignored){}
+      uiHandler.post(()->{
+        if(!ownsVodResourcePanel(ownerPanel))return;
+        if(episodes.isEmpty()){status.setText("该线路没有有效剧集或播放地址");toast("没有可播放剧集");return;}
+        String[] labels=new String[episodes.size()];
+        for(int i=0;i<episodes.size();i++){
+          com.wodedianshi.tv.db.VodPlaybackEpisodeEntity episode=episodes.get(i);
+          labels[i]=episode.episodeName.isEmpty()?"第 "+(i+1)+" 集":episode.episodeName;
+        }
+        if(episodes.size()==1){
+          startVodCatalogEpisode(item,line,episodes.get(0));
+          return;
+        }
+        new AlertDialog.Builder(this).setTitle(item.title+" · 选择剧集")
+            .setItems(labels,(d,which)->startVodCatalogEpisode(item,line,episodes.get(which)))
+            .setNegativeButton("返回",null).show();
+      });
+    });
+  }
+
+  private void startVodCatalogEpisode(
+      com.wodedianshi.tv.db.VodCatalogItemEntity item,
+      com.wodedianshi.tv.db.VodPlaybackLineEntity line,
+      com.wodedianshi.tv.db.VodPlaybackEpisodeEntity episode){
+    com.wodedianshi.tv.VodCatalogPlaybackBridge.PlaybackRequest request=
+        com.wodedianshi.tv.VodCatalogPlaybackBridge.create(item,line,episode);
+    if(request==null){toast("该播放线路未通过安全校验");return;}
+    uiHandler.post(()->{
+      if(ownsVodResourcePanel(currentVodPanel))startVodPlayback(request,0L);
+    });
+  }
+
+  private void showVodResourceSources(LinearLayout ownerPanel,TextView status){
+    if(!ownsVodResourcePanel(ownerPanel))return;
+    status.setText("正在读取已导入来源…");
+    vodSourceWorker.execute(()->{
+      final ArrayList<com.wodedianshi.tv.db.VodSourceEntity> sources=new ArrayList<>();
+      try{
+        com.wodedianshi.tv.db.AppDatabase db=
+            com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        sources.addAll(new com.wodedianshi.tv.db.VodSourceStore(db.vodSourceDao()).getAll());
+      }catch(Exception ignored){}
+      uiHandler.post(()->{
+        if(!ownsVodResourcePanel(ownerPanel))return;
+        if(sources.isEmpty()){status.setText("尚未导入影视来源配置");return;}
+        String[] labels=new String[sources.size()];
+        for(int i=0;i<sources.size();i++){
+          com.wodedianshi.tv.db.VodSourceEntity source=sources.get(i);
+          labels[i]=(source.enabled?"[启用] ":"[停用] ")+source.displayName
+              +" · 失败 "+source.consecutiveFailures+" 次";
+        }
+        new AlertDialog.Builder(this).setTitle("影视来源 · 点击切换启用状态")
+            .setItems(labels,(d,which)->{
+              com.wodedianshi.tv.db.VodSourceEntity selected=sources.get(which);
+              final boolean enabled=!selected.enabled;
+              vodSourceWorker.execute(()->{
+                boolean changed=false;
+                try{
+                  com.wodedianshi.tv.db.AppDatabase db=
+                      com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+                  changed=new com.wodedianshi.tv.db.VodSourceStore(db.vodSourceDao())
+                      .setEnabled(selected.sourceId,enabled,System.currentTimeMillis());
+                }catch(Exception ignored){}
+                final boolean saved=changed;
+                uiHandler.post(()->{
+                  if(!ownsVodResourcePanel(ownerPanel))return;
+                  toast(saved?(enabled?"来源已启用":"来源已停用"):"来源状态更新失败");
+                  showVodResourceSources(ownerPanel,status);
+                });
+              });
+            }).setNegativeButton("返回",null).show();
+      });
+    });
+  }
+
   private void vodDialog(){
     if(!startupDataReady||!activityStarted||isFinishing()||isDestroyed())return;
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
@@ -2286,7 +2557,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
-    String[] categories={"我的收藏","播放记录","电影","电视剧","综艺","纪录片","动漫","正版平台"};
+    String[] categories={"我的收藏","播放记录","电影","电视剧","综艺","纪录片","动漫","影视资源","正版平台"};
     // Hover is tracked by the dialog root so leaving the strip is observable.
     HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
     categoryScroll.setHorizontalScrollBarEnabled(false);categoryScroll.addView(filters);
@@ -2307,6 +2578,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         setVodCategoryHover(null);
         // Platform navigation is not a catalogue category: do not overwrite the
         // active film category or let the refresh button search for "正版平台".
+        if("影视资源".equals(chosen)){openVodResourceHub(panel,status,results);return;}
         if("正版平台".equals(chosen)){openOfficialVodPlatforms();return;}
         activeVodCategory=chosen;activeVodQuery="";query.setText("");
         vodCategoryFocusTarget=clicked;
