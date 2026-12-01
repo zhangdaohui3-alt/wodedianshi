@@ -1,0 +1,141 @@
+package com.wodedianshi.tv.db;
+
+import com.wodedianshi.tv.TvBoxCmsApiAdapter;
+import com.wodedianshi.tv.VodCatalogIdentityPolicy;
+import com.wodedianshi.tv.VodMultiSourceSearchCoordinator;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/** Persists canonical search hits and their source-specific playback routes. */
+public final class VodCatalogStore {
+    private final VodCatalogDao dao;
+
+    public VodCatalogStore(VodCatalogDao dao) {
+        if(dao==null) throw new IllegalArgumentException("catalogue DAO is required");
+        this.dao=dao;
+    }
+
+    public int persist(VodMultiSourceSearchCoordinator.SearchResult result,long nowMillis) {
+        if(result==null || nowMillis<=0L) return 0;
+        int saved=0;
+        for(VodMultiSourceSearchCoordinator.Movie movie:result.movies) {
+            if(movie==null || movie.sources==null || movie.sources.isEmpty()) continue;
+            TvBoxCmsApiAdapter.VodItem best=bestItem(movie.sources);
+            String catalogId=catalogId(movie,best,movie.sources.get(0));
+            VodCatalogItemEntity old=dao.getItem(catalogId);
+            VodCatalogItemEntity canonical=new VodCatalogItemEntity(catalogId,
+                    choose(best.name,movie.title),VodCatalogIdentityPolicy.normalizeTitle(movie.title),
+                    movie.mediaType.name(),movie.releaseYear,choose(best.poster,old==null?"":old.poster),
+                    choose(best.remarks,old==null?"":old.remarks),
+                    choose(best.area,old==null?"":old.area),
+                    choose(best.category,old==null?"":old.category),
+                    choose(best.content,old==null?"":old.content),
+                    old==null?nowMillis:old.firstSeenAtMillis,nowMillis);
+            for(VodMultiSourceSearchCoordinator.SourceResult source:movie.sources) {
+                if(source==null || source.item==null || source.sourceId==null
+                        || source.sourceId.trim().isEmpty()) continue;
+                TvBoxCmsApiAdapter.VodItem item=source.item;
+                String sourceItemId=safe(item.id);
+                if(sourceItemId.isEmpty()) continue;
+                VodCatalogSourceItemEntity link=new VodCatalogSourceItemEntity(catalogId,
+                        source.sourceId,sourceItemId,safe(item.name),nowMillis);
+                ArrayList<VodPlaybackLineEntity> lines=new ArrayList<>();
+                ArrayList<VodPlaybackEpisodeEntity> episodes=new ArrayList<>();
+                int lineOrder=0;
+                for(TvBoxCmsApiAdapter.PlayLine line:item.playLines) {
+                    if(line==null || line.episodes==null || line.episodes.isEmpty()) continue;
+                    String lineId=hash(catalogId+"|"+source.sourceId+"|"+sourceItemId+"|"
+                            +line.sourceName+"|"+lineOrder);
+                    lines.add(new VodPlaybackLineEntity(lineId,catalogId,source.sourceId,
+                            sourceItemId,safe(line.sourceName),lineOrder++,nowMillis));
+                    int episodeOrder=0;
+                    for(TvBoxCmsApiAdapter.Episode episode:line.episodes) {
+                        if(episode==null || !isSafePlaybackUrl(episode.url)) continue;
+                        String episodeId=hash(lineId+"|"+episodeOrder+"|"+episode.url);
+                        episodes.add(new VodPlaybackEpisodeEntity(episodeId,lineId,
+                                safe(episode.name),episode.url,episodeOrder++,nowMillis));
+                    }
+                }
+                dao.saveSourceSnapshot(canonical,link,lines,episodes);
+                saved++;
+            }
+        }
+        return saved;
+    }
+
+    public List<VodCatalogItemEntity> recent(int limit) {
+        return Collections.unmodifiableList(dao.getRecent(Math.max(1,Math.min(500,limit))));
+    }
+
+    public List<VodCatalogSourceItemEntity> sources(String catalogId) {
+        return Collections.unmodifiableList(dao.getSourceItems(catalogId));
+    }
+
+    public List<VodPlaybackLineEntity> lines(String catalogId) {
+        return Collections.unmodifiableList(dao.getLines(catalogId));
+    }
+
+    public List<VodPlaybackEpisodeEntity> episodes(String lineId) {
+        return Collections.unmodifiableList(dao.getEpisodes(lineId));
+    }
+
+    private static TvBoxCmsApiAdapter.VodItem bestItem(
+            List<VodMultiSourceSearchCoordinator.SourceResult> sources) {
+        TvBoxCmsApiAdapter.VodItem best=sources.get(0).item;
+        int bestScore=score(best);
+        for(VodMultiSourceSearchCoordinator.SourceResult source:sources) {
+            if(source==null || source.item==null) continue;
+            int score=score(source.item);
+            if(score>bestScore) { best=source.item; bestScore=score; }
+        }
+        return best;
+    }
+
+    private static int score(TvBoxCmsApiAdapter.VodItem item) {
+        if(item==null) return -1;
+        return nonEmpty(item.poster)*8+nonEmpty(item.content)*5+nonEmpty(item.year)*3
+                +nonEmpty(item.area)*2+nonEmpty(item.category)*2+nonEmpty(item.remarks)
+                +(item.playLines==null?0:item.playLines.size()*2);
+    }
+
+    private static String catalogId(VodMultiSourceSearchCoordinator.Movie movie,
+            TvBoxCmsApiAdapter.VodItem item,VodMultiSourceSearchCoordinator.SourceResult source) {
+        String normalized=VodCatalogIdentityPolicy.normalizeTitle(movie.title);
+        if(movie.releaseYear>0 && movie.mediaType!=VodCatalogIdentityPolicy.MediaType.UNKNOWN
+                && !normalized.isEmpty()) {
+            return hash(movie.mediaType.name()+"|"+normalized+"|"+movie.releaseYear);
+        }
+        return hash("provider|"+source.sourceId+"|"+safe(item.id));
+    }
+
+    private static boolean isSafePlaybackUrl(String value) {
+        try {
+            URI uri=URI.create(safe(value));
+            String scheme=uri.getScheme();
+            return uri.getHost()!=null && uri.getUserInfo()==null
+                    && ("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme));
+        } catch(RuntimeException invalid) { return false; }
+    }
+
+    private static String hash(String value) {
+        try {
+            byte[] bytes=MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder out=new StringBuilder(64);
+            for(byte b:bytes) out.append(String.format(Locale.ROOT,"%02x",b&0xff));
+            return out.toString();
+        } catch(Exception impossible) { throw new IllegalStateException(impossible); }
+    }
+
+    private static int nonEmpty(String value) { return safe(value).isEmpty()?0:1; }
+    private static String choose(String preferred,String fallback) {
+        String value=safe(preferred);
+        return value.isEmpty()?safe(fallback):value;
+    }
+    private static String safe(String value) { return value==null?"":value.trim(); }
+}
