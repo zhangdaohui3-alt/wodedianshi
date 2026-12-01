@@ -42,31 +42,15 @@ public final class ChannelIdentityPolicy {
         return "";
     }
 
+    /** Backward-compatible entry point for callers with only display and EPG names. */
     public static String localStationIdentity(String name, String tvgName) {
-        // Keep the established public API while delegating local-station
-        // identity to the independently testable directory policy.
-        return LocalStationDirectoryPolicy.identity(name, tvgName, "", "");
+        return localStationIdentity(name, tvgName, "", "");
     }
 
-    private static boolean hasChinese(String value) {
-        return value != null && value.matches(".*[\\u4E00-\\u9FFF].*");
-    }
-
-    private static boolean hasMeaningfulStationLabel(String value) {
-        String normalized = normalizeLocalStationLabel(value);
-        return normalized.length() >= 4
-                && !normalized.equals("频道")
-                && !normalized.equals("直播频道")
-                && !normalized.equals("高清频道")
-                && !normalized.equals("新闻综合")
-                && !normalized.equals("综合频道");
-    }
-
-    private static String normalizeLocalStationLabel(String value) {
-        if (value == null) return "";
-        return value.toUpperCase(Locale.ROOT)
-                .replaceAll("(?:超高清|高清|超清|标清|FULLHD|FHD|HD|SD|4K|8K|1080P|1080I|720P|720I|直播)", "")
-                .replaceAll("[^A-Z0-9\\u4E00-\\u9FFF]", "");
+    /** Resolve local-station identity using the complete M3U metadata tuple. */
+    public static String localStationIdentity(String name, String tvgName,
+            String tvgId, String group) {
+        return LocalStationDirectoryPolicy.identity(name, tvgName, tvgId, group);
     }
 
     /**
