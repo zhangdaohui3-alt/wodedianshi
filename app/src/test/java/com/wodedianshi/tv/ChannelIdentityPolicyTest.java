@@ -85,4 +85,14 @@ public class ChannelIdentityPolicyTest {
         assertEquals("", ChannelIdentityPolicy.normalizeTvgId("123"));
         assertEquals("", ChannelIdentityPolicy.normalizeTvgId("abc"));
     }
+    @Test public void canonicalizesCetvAliasesAndMergesSourcesAcrossHosts() {
+        assertEquals("CETV-1", ChannelIdentityPolicy.canonicalName("CETV1"));
+        assertEquals("CETV-1", ChannelIdentityPolicy.canonicalName("中国教育电视台1高清"));
+        assertEquals("CETV-3", ChannelIdentityPolicy.canonicalName("教育电视台-3 HD"));
+        assertEquals(ChannelIdentityPolicy.identity("CETV-1", "教育", "https://one.example/live"),
+                ChannelIdentityPolicy.identity("CETV1 HD", "其他", "https://two.example/live"));
+        assertEquals(ChannelIdentityPolicy.identity("CETV-3", "教育", "https://one.example/live"),
+                ChannelIdentityPolicy.identity("教育电视台3", "其他", "https://two.example/live"));
+    }
+
 }
