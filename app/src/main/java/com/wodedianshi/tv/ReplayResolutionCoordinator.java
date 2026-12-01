@@ -1,0 +1,131 @@
+package com.wodedianshi.tv;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Coordinates bounded replay resolution without owning a player or network thread.
+ *
+ * Call this from a background executor. Provider adapters must enforce their own
+ * connect/read timeouts; the deadline here prevents a late result from being
+ * accepted, but cannot preempt a synchronous provider implementation.
+ */
+public final class ReplayResolutionCoordinator {
+    private static final long MAX_BUDGET_MILLIS = 120_000L;
+
+    public interface Clock {
+        long nowMillis();
+    }
+
+    public interface Cancellation {
+        boolean isCancelled();
+    }
+
+    public enum Status {
+        RESOLVED, INVALID_INPUT, NO_ELIGIBLE_PROVIDER,
+        CANCELLED, DEADLINE_EXCEEDED, EXHAUSTED
+    }
+
+    public static final class Attempt {
+        public final String providerId;
+        public final ReplayProviderResolverRegistry.Status status;
+
+        private Attempt(String providerId, ReplayProviderResolverRegistry.Status status) {
+            this.providerId = providerId;
+            this.status = status;
+        }
+    }
+
+    public static final class Result {
+        public final Status status;
+        public final String providerId;
+        public final String endpoint;
+        public final List<Attempt> attempts;
+
+        private Result(Status status, String providerId, String endpoint, List<Attempt> attempts) {
+            this.status = status;
+            this.providerId = providerId;
+            this.endpoint = endpoint;
+            this.attempts = Collections.unmodifiableList(new ArrayList<Attempt>(attempts));
+        }
+
+        public boolean isResolved() { return status == Status.RESOLVED; }
+    }
+
+    private final ReplayProviderResolverRegistry registry;
+    private final Clock clock;
+
+    public ReplayResolutionCoordinator(ReplayProviderResolverRegistry registry, Clock clock) {
+        if (registry == null || clock == null) throw new IllegalArgumentException("registry and clock are required");
+        this.registry = registry;
+        this.clock = clock;
+    }
+
+    public Result resolve(String channelId, String programmeId,
+                          long programmeStartMillis, long programmeEndMillis,
+                          long retentionMillis,
+                          List<ReplayProviderFailoverPlan.Candidate> candidates,
+                          Set<String> alreadyAttempted, int maxAttempts,
+                          long budgetMillis, Cancellation cancellation) {
+        if (clock.nowMillis() <= 0L || retentionMillis <= 0L
+                || budgetMillis <= 0L || budgetMillis > MAX_BUDGET_MILLIS
+                || clean(channelId).isEmpty() || clean(programmeId).isEmpty()
+                || programmeStartMillis <= 0L || programmeEndMillis <= programmeStartMillis) {
+            return result(Status.INVALID_INPUT, "", "", Collections.<Attempt>emptyList());
+        }
+
+        final long deadline = saturatingAdd(clock.nowMillis(), budgetMillis);
+        ReplayProviderFailoverPlan.Plan plan = ReplayProviderFailoverPlan.create(
+                candidates, clock.nowMillis(), alreadyAttempted, maxAttempts);
+        if (plan.isEmpty()) {
+            return result(Status.NO_ELIGIBLE_PROVIDER, "", "", Collections.<Attempt>emptyList());
+        }
+
+        List<Attempt> attempts = new ArrayList<Attempt>();
+        for (String providerId : plan.providerIds) {
+            if (isCancelled(cancellation)) {
+                return result(Status.CANCELLED, "", "", attempts);
+            }
+            if (clock.nowMillis() >= deadline) {
+                return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
+            }
+
+            ReplayRequestPolicy.Request request = ReplayRequestPolicy.create(
+                    providerId, channelId, programmeId, programmeStartMillis,
+                    programmeEndMillis, clock.nowMillis(), retentionMillis);
+            if (!request.isReady()) {
+                // Invalid programme windows are global to this request, not a reason
+                // to try another provider with the same invalid programme metadata.
+                return result(Status.INVALID_INPUT, providerId, "", attempts);
+            }
+
+            ReplayProviderResolverRegistry.Result resolved = registry.resolve(request);
+            if (clock.nowMillis() >= deadline) {
+                return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
+            }
+            attempts.add(new Attempt(providerId, resolved.status));
+            if (resolved.isResolved()) {
+                return result(Status.RESOLVED, providerId, resolved.endpoint, attempts);
+            }
+        }
+        if (isCancelled(cancellation)) return result(Status.CANCELLED, "", "", attempts);
+        if (clock.nowMillis() >= deadline) return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
+        return result(Status.EXHAUSTED, "", "", attempts);
+    }
+
+    private static boolean isCancelled(Cancellation cancellation) {
+        return cancellation != null && cancellation.isCancelled();
+    }
+
+    private static Result result(Status status, String providerId, String endpoint, List<Attempt> attempts) {
+        return new Result(status, clean(providerId), clean(endpoint), attempts);
+    }
+
+    private static String clean(String value) { return value == null ? "" : value.trim(); }
+
+    private static long saturatingAdd(long left, long right) {
+        return left > Long.MAX_VALUE - right ? Long.MAX_VALUE : left + right;
+    }
+}
