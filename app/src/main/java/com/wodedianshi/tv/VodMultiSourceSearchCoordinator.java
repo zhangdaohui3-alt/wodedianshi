@@ -101,19 +101,21 @@ public final class VodMultiSourceSearchCoordinator {
                 Collections.<Movie>emptyList(),Collections.<SourceFailure>emptyList(),0,0);
         long timeout=Math.max(250L,Math.min(30000L,timeoutMs));
         ArrayList<VodSourceDefinitionParser.Source> eligible=new ArrayList<>();
+        ArrayList<SourceFailure> cooldownFailures=new ArrayList<>();
         Set<String> seenSourceIds=new LinkedHashSet<>();
         for (VodSourceDefinitionParser.Source source:input) {
             if (source!=null && source.kind==VodSourceDefinitionParser.Kind.TVBOX_API
                     && source.searchable && !source.id.isEmpty()
                     && seenSourceIds.add(source.id) && eligible.size()<MAX_INPUT_SOURCES) {
                 if(healthTracker!=null && !healthTracker.tryAcquire(source.id)) {
+                    cooldownFailures.add(new SourceFailure(source.id,source.name,"来源处于冷却或停用状态"));
                     continue;
                 }
                 eligible.add(source);
             }
         }
         if (eligible.isEmpty()) return new SearchResult(Collections.<Movie>emptyList(),
-                Collections.<SourceFailure>emptyList(),0,0);
+                cooldownFailures,0,0);
 
         int workers=Math.min(MAX_PARALLEL_SOURCES,eligible.size());
         ExecutorService executor=Executors.newFixedThreadPool(workers);
@@ -138,7 +140,7 @@ public final class VodMultiSourceSearchCoordinator {
             }));
         }
 
-        ArrayList<SourceFailure> failures=new ArrayList<>();
+        ArrayList<SourceFailure> failures=new ArrayList<>(cooldownFailures);
         ArrayList<Movie> movies=new ArrayList<>();
         int received=0, timedOut=0;
         Set<String> completedSourceIds=new HashSet<>();
