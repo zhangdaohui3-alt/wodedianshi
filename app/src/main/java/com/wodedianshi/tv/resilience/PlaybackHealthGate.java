@@ -118,10 +118,10 @@ public final class PlaybackHealthGate {
         }
         if (!isCurrent(session)) return false;
         final long stableWindowNanos = stableWindowMillis * 1_000_000L;
-        final long deadline = System.nanoTime() + timeoutMillis * 1_000_000L;
+        final long deadline = nanoTime.getAsLong() + timeoutMillis * 1_000_000L;
         for (;;) {
             if (!isCurrent(session)) return false;
-            long now = System.nanoTime();
+            long now = nanoTime.getAsLong();
             refreshHealthWindow(now);
             if (isHealthy(now)) {
                 long stableFor = now - healthySinceNanos;
@@ -152,7 +152,7 @@ public final class PlaybackHealthGate {
             throw new IllegalArgumentException("stable window must not be negative");
         }
         if (!isCurrent(session)) return false;
-        long now = System.nanoTime();
+        long now = nanoTime.getAsLong();
         refreshHealthWindow(now);
         return isHealthy(now)
                 && now - healthySinceNanos >= stableWindowMillis * 1_000_000L;
@@ -165,7 +165,7 @@ public final class PlaybackHealthGate {
     }
 
     private void refreshHealthWindow() {
-        refreshHealthWindow(System.nanoTime());
+        refreshHealthWindow(nanoTime.getAsLong());
     }
 
     private void refreshHealthWindow(long nowNanos) {
