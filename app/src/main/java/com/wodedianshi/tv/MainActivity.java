@@ -3196,6 +3196,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(item.sourcePlaybackRequest!=null)saveLiveDiagnostic("VOD_SOURCE_BOTH_ENGINES_FAILED",
               "sourceId="+item.sourcePlaybackRequest.sourceId+" lineId="+item.sourcePlaybackRequest.lineId
               +" reason="+safeDiagnosticDetail(reason));
+          if(item.sourcePlaybackRequest!=null)
+            com.wodedianshi.tv.VodPlaybackHealthReporter.reportPlaybackFailure(
+                getApplicationContext(),item.sourcePlaybackRequest.sourceId);
           checkpointVodHistory();releaseVodFallback();if(onFailure!=null)onFailure.run();toast("备用播放器也无法播放："+reason);
         }}
         @Override public void onEnded(){
@@ -3213,6 +3216,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(!activityStarted||session!=vodSessionGeneration||vodPlayerDialog!=dialog||activeVodItem!=item||vodFallbackBackend!=backend||!dialog.isShowing()){vodFallbackStartupWatchdog=null;return;}
           if(android.os.SystemClock.elapsedRealtime()-fallbackStartedAt>=30000L){
             saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]);
+            if(item.sourcePlaybackRequest!=null)
+              com.wodedianshi.tv.VodPlaybackHealthReporter.reportPlaybackFailure(
+                  getApplicationContext(),item.sourcePlaybackRequest.sourceId);
             releaseVodFallback();
             if(onFailure!=null)onFailure.run();
             toast("备用播放器等待 30 秒仍未确认播放及视频输出，已停止本次播放");
@@ -4328,6 +4334,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(item.sourcePlaybackRequest!=null)saveLiveDiagnostic("VOD_SOURCE_FIRST_FRAME",
                 "sourceId="+item.sourcePlaybackRequest.sourceId+" lineId="+item.sourcePlaybackRequest.lineId
                 +" episodeId="+item.sourcePlaybackRequest.episodeId);
+            if(item.sourcePlaybackRequest!=null)
+              com.wodedianshi.tv.VodPlaybackHealthReporter.reportPlaybackSuccess(
+                  getApplicationContext(),item.sourcePlaybackRequest.sourceId);
           }
         }
         private long lastDropLogAt;
