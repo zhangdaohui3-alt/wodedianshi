@@ -1,8 +1,14 @@
 package com.wodedianshi.tv;
 
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
 import org.junit.Test;
 import static org.junit.Assert.*;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=28)
 public class VodSourceDefinitionParserTest {
     @Test public void importsConventionalTvBoxCmsSites() {
         String json = "{\"sites\":["
