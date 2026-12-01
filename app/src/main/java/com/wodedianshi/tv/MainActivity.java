@@ -2599,7 +2599,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         setVodCategoryHover(null);
         // Platform navigation is not a catalogue category: do not overwrite the
         // active film category or let the refresh button search for "正版平台".
-        if("影视资源".equals(chosen)){openVodResourceHub(panel,status,results);return;}
+        if("影视资源".equals(chosen)){openVodResourceHub(panel,currentVodStatus,currentVodResults);return;}
         if("正版平台".equals(chosen)){openOfficialVodPlatforms();return;}
         activeVodCategory=chosen;activeVodQuery="";query.setText("");
         vodCategoryFocusTarget=clicked;
