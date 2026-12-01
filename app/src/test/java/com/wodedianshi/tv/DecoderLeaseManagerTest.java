@@ -28,6 +28,27 @@ public class DecoderLeaseManagerTest {
         assertFalse(manager.isOwnedBy(vodPlayerLease));
     }
 
+    @Test public void constructionFailureCanCancelOnlyUnstartedLease() {
+        DecoderLeaseManager manager = new DecoderLeaseManager();
+        Object failedConstruction = new Object();
+        Object nextPlayer = new Object();
+        assertTrue(manager.tryAcquire(failedConstruction));
+        assertTrue(manager.cancelUnstarted(failedConstruction));
+        assertEquals(DecoderLeaseManager.State.IDLE, manager.state());
+        assertFalse(manager.cancelUnstarted(failedConstruction));
+        assertTrue(manager.tryAcquire(nextPlayer));
+        assertTrue(manager.isOwnedBy(nextPlayer));
+    }
+
+    @Test public void cannotCancelLeaseOnceReleaseHasStarted() {
+        DecoderLeaseManager manager = new DecoderLeaseManager();
+        Object player = new Object();
+        assertTrue(manager.tryAcquire(player));
+        assertTrue(manager.beginRelease(player));
+        assertFalse(manager.cancelUnstarted(player));
+        assertEquals(DecoderLeaseManager.State.RELEASING, manager.state());
+    }
+
     @Test public void staleLeaseCannotReleaseOrQuarantineNewOwner() {
         DecoderLeaseManager manager = new DecoderLeaseManager();
         Object oldLease = new Object();
