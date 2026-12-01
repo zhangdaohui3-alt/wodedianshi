@@ -7726,9 +7726,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Native VLC events may already be queued on the UI thread when an engine is
         // released. Match both the channel generation and the exact engine instance so
         // a late callback from an old native player cannot revive or fail over a new tune.
-        private boolean isCurrent(){return libVlcEngine==engine&&selected==expectedChannel
-            &&expectedMediaId.equals(currentMediaId)&&libVlcAttemptedForSource
-            &&activityStarted&&currentVodPanel==null&&!isAnyPlaybackLockActive();}
+        private boolean isCurrent(){
+          return PlaybackSessionPolicy.isCurrent(engine,libVlcEngine,
+              expectedMediaId,currentMediaId,currentVodPanel==null,activityStarted)
+              &&selected==expectedChannel&&libVlcAttemptedForSource
+              &&!isAnyPlaybackLockActive();
+        }
         public void onPlaying(){uiHandler.post(()->{
           if(!isCurrent())return;
           if(!libVlcVideoOutputReady)info.setText("VLC 已进入播放状态，正在确认视频输出…");
