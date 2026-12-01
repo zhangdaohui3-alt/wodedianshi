@@ -96,7 +96,9 @@ public final class TvBoxCmsApiAdapter {
             return Collections.emptyList();
         JSONObject root;
         try { root=new JSONObject(rawJson); }
-        catch(RuntimeException malformed) { return Collections.emptyList(); }
+        catch(org.json.JSONException | RuntimeException malformed) {
+            return Collections.emptyList();
+        }
         JSONObject data=root.optJSONObject("data");
         JSONArray list=root.optJSONArray("list");
         if(list==null && data!=null) list=data.optJSONArray("list");
