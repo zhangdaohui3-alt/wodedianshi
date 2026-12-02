@@ -164,6 +164,12 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.STOP, d.action);
     }
 
+    @Test public void unknownFailurePrefersIndependentEngineBeforeBackupSource() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(input(3,3,true,true,
+                true,true,true,PlaybackRecoveryPolicy.Failure.UNKNOWN,0,0));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_ENGINE,d.action);
+    }
+
     @Test public void unknownFailureUsesBackupAfterSameSourceAndEngineBudgetsAreExhausted() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
                 true, false, true, PlaybackRecoveryPolicy.Failure.UNKNOWN, 1, 1));
