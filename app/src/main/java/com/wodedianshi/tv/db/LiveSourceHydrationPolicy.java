@@ -66,5 +66,14 @@ public final class LiveSourceHydrationPolicy {
         return new Result(new ArrayList<>(urls), active);
     }
 
+    /** Remove stale URL-index entries owned by one logical channel, preserving other owners. */
+    public static <K, V> void removeMappingsOwnedBy(Map<K, V> index, V owner) {
+        if (index == null || owner == null) return;
+        java.util.Iterator<Map.Entry<K, V>> iterator = index.entrySet().iterator();
+        while (iterator.hasNext()) {
+            if (iterator.next().getValue() == owner) iterator.remove();
+        }
+    }
+
     private LiveSourceHydrationPolicy() {}
 }
