@@ -30,7 +30,19 @@ public final class ChannelCatalogueScopePolicy {
     public static Set<String> retainedScopes(
             Map<String, ? extends Set<String>> sourceOwnership,
             Set<String> retainedUrls) {
+        return retainedScopes(sourceOwnership, retainedUrls, java.util.Collections.emptySet());
+    }
+
+    /** Also preserves legacy channel-level tags that have no per-route owner. */
+    public static Set<String> retainedScopes(
+            Map<String, ? extends Set<String>> sourceOwnership,
+            Set<String> retainedUrls, Set<String> unattributedLegacyScopes) {
         HashSet<String> result = new HashSet<>();
+        if (unattributedLegacyScopes != null) {
+            for (String scope : unattributedLegacyScopes) {
+                if (isRetainableScope(scope)) result.add(scope);
+            }
+        }
         if (sourceOwnership == null || retainedUrls == null || retainedUrls.isEmpty()) {
             return result;
         }
