@@ -156,4 +156,13 @@ public class PlaybackRecoveryPolicyTest {
             // Expected: recovery classification must be explicit.
         }
     }
+    @Test public void malformedManifestIsClassifiedAsSourceFailure() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.SOURCE,
+                PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_PARSING_MANIFEST_MALFORMED", 0));
+    }
+
+    @Test public void unsupportedContainerUsesAlternateEngineNotDecoderClassification() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.ENGINE,
+                PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED", 0));
+    }
 }
