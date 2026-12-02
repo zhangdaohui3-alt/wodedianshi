@@ -68,8 +68,7 @@ public final class PlaybackRecoveryPolicy {
                      int sameSourceAttempts,
                      int alternateEngineAttempts) {
             if (activeSessionGeneration < 0 || eventSessionGeneration < 0
-                    || sameSourceAttempts < 0 || alternateEngineAttempts < 0
-) {
+                    || sameSourceAttempts < 0 || alternateEngineAttempts < 0) {
                 throw new IllegalArgumentException("generation and attempt counts must be non-negative");
             }
             if (failure == null) throw new IllegalArgumentException("failure is required");
