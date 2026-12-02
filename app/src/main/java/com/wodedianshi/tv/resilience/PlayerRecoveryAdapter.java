@@ -201,18 +201,38 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
         }
 
         final Token token = new Token(this, session);
+        // The generic coordinator may retry verification. Player startup is a
+        // side effect, so execute it exactly once and let later attempts re-check
+        // health for the same replacement generation instead of starting engines again.
+        final java.util.concurrent.atomic.AtomicBoolean operationExecuted =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        final java.util.concurrent.atomic.AtomicReference<T> operationValue =
+                new java.util.concurrent.atomic.AtomicReference<T>();
+        final java.util.concurrent.atomic.AtomicReference<Exception> operationFailure =
+                new java.util.concurrent.atomic.AtomicReference<Exception>();
         FutureTask<RecoveryCoordinator.Result<T>> future = new FutureTask<>(() ->
                 coordinator.recover(moduleId, policy, () -> {
                     token.throwIfCancelled();
-                    T value = task.run(token);
-                    // Freeze the generation before verification so a late task callback
-                    // cannot move the verifier onto a different playback session.
-                    token.finishTransitions();
-                    token.throwIfCancelled();
-                    if (value != null && !resultType.isInstance(value)) {
-                        throw new ClassCastException("recovery result does not match " + resultType.getName());
+                    if (operationExecuted.compareAndSet(false, true)) {
+                        try {
+                            T value = task.run(token);
+                            // Freeze the generation before verification so a late task callback
+                            // cannot move the verifier onto a different playback session.
+                            token.finishTransitions();
+                            if (value != null && !resultType.isInstance(value)) {
+                                throw new ClassCastException("recovery result does not match " + resultType.getName());
+                            }
+                            operationValue.set(value);
+                        } catch (Exception failure) {
+                            token.finishTransitions();
+                            operationFailure.set(failure);
+                            throw failure;
+                        }
                     }
-                    return value;
+                    token.throwIfCancelled();
+                    Exception failure = operationFailure.get();
+                    if (failure != null) throw failure;
+                    return operationValue.get();
                 }, value -> {
                     token.throwIfCancelled();
                     return verifier.isRecovered(value, token.playbackSession());
