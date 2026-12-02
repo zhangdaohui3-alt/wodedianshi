@@ -7426,6 +7426,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * decoder ownership is requested. Repeated calls for the same pending channel
    * are single-flight; a newer tune supersedes the older token.
    */
+  private String requestedLiveSourceUrl(Channel channel){
+    if(channel==null)return "";
+    if(channel.backups!=null&&!channel.backups.isEmpty()){
+      int index=Math.max(0,Math.min(channel.activeSource,channel.backups.size()-1));
+      String selectedUrl=channel.backups.get(index);
+      return selectedUrl==null?"":selectedUrl;
+    }
+    return channel.url==null?"":channel.url;
+  }
   private boolean ensureLiveChannelSourcesReady(Channel channel){
     if(channel==null)return true;
     if(channel.sourcesHydrated){
@@ -7450,7 +7459,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(pendingLiveSourceChannel==channel&&pendingLiveSourceHydration!=null
         &&liveSourceReadyGate.isCurrent(pendingLiveSourceHydration,channelIdentity,
-            catalogueVersion,lifecycle))return false;
+            catalogueVersion,lifecycle,requestedLiveSourceUrl(channel)))return false;
 
     final ArrayList<com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord> records=
         new ArrayList<>();
@@ -7481,7 +7490,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         try{
           hydrated=com.wodedianshi.tv.db.RoomCatalogueReader.hydrateChannelSources(
               getApplicationContext(),records,catalogueVersion,
-              ()->!liveSourceReadyGate.isCurrent(request,channelIdentity,catalogueVersion,lifecycle)
+              ()->!liveSourceReadyGate.isCurrent(request,channelIdentity,catalogueVersion,lifecycle,
+                  request.requestedSourceUrl)
                   ||Thread.currentThread().isInterrupted());
         }catch(Throwable error){
           if(error instanceof ThreadDeath)throw (ThreadDeath)error;
@@ -7494,7 +7504,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           Channel current=selected>=0&&selected<channels.size()?channels.get(selected):null;
           String currentIdentity=current==null?"":identity(current);
           if(!liveSourceReadyGate.isCurrent(request,currentIdentity,loadedRoomCatalogueVersion,
-              sourceHydrationLifecycleGeneration)){
+              sourceHydrationLifecycleGeneration,requestedLiveSourceUrl(current))){
             if(pendingLiveSourceHydration==request){
               liveSourceReadyGate.complete(request);
               pendingLiveSourceHydration=null;
