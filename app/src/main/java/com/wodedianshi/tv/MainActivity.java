@@ -7641,12 +7641,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     startCurrentSource();
   }
   private void play(int ix){
-    livePlayerRecoveryAdapter.cancelCurrentRecovery();
     pauseStableDiscovery();
     clearPendingRemoteZap();
     if(ix<0||ix>=channels.size())return;
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
+    livePlayerRecoveryAdapter.cancelCurrentRecovery();
     automaticSwitchCount=0;
     failedEndpointsThisPass.clear();
     automaticChannelSwitchCount=0;
@@ -7670,12 +7670,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Keep this path separate from normal channel selection, which intentionally applies
   // the remembered last-good source.
   private void play(int ix,int requestedSourceIndex){
-    livePlayerRecoveryAdapter.cancelCurrentRecovery();
     pauseStableDiscovery();
     clearPendingRemoteZap();
     if(ix<0||ix>=channels.size())return;
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
+    livePlayerRecoveryAdapter.cancelCurrentRecovery();
     Channel target=channels.get(ix);
     if(target.backups==null||target.backups.isEmpty())return;
     automaticSwitchCount=0;
