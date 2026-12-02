@@ -4,6 +4,7 @@ import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
+import androidx.room.Transaction;
 import java.util.List;
 
 @Dao
@@ -31,4 +32,19 @@ public interface EpgSourceDao {
 
     @Query("DELETE FROM epg_sources WHERE sourceId = :sourceId")
     int deleteById(String sourceId);
+
+    @Query("DELETE FROM epg_programmes WHERE legacyOwned = 0 AND NOT EXISTS ("
+            + "SELECT 1 FROM epg_programme_sources owners "
+            + "WHERE owners.channelId = epg_programmes.channelId "
+            + "AND owners.startMillis = epg_programmes.startMillis "
+            + "AND owners.titleKey = epg_programmes.titleKey)")
+    int deleteOrphanedSourceOwnedProgrammes();
+
+    /** Source deletion cascades ownership removal and orphan cleanup in one transaction. */
+    @Transaction
+    default int deleteSourceAndCleanup(String sourceId) {
+        int deleted = deleteById(sourceId);
+        if (deleted > 0) deleteOrphanedSourceOwnedProgrammes();
+        return deleted;
+    }
 }
