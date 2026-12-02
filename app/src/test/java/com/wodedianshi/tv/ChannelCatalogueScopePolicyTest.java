@@ -105,6 +105,19 @@ public class ChannelCatalogueScopePolicyTest {
         assertFalse(scopes.contains("geo:cities:cn-fuzhou"));
     }
 
+    @Test public void retainsUnattributedLegacyChannelScopeButDropsRetiredRouteScope() {
+        java.util.Map<String, java.util.Set<String>> ownership = new java.util.HashMap<>();
+        ownership.put("retired-url", new HashSet<>(Collections.singletonList(
+                "geo:cities:cn-fuzhou")));
+        ownership.put("retained-url", new HashSet<>(Collections.singletonList("china")));
+        java.util.Set<String> scopes = ChannelCatalogueScopePolicy.retainedScopes(
+                ownership, new HashSet<>(Collections.singletonList("retained-url")),
+                new HashSet<>(Collections.singletonList("custom")));
+        assertTrue(scopes.contains("custom"));
+        assertTrue(scopes.contains("china"));
+        assertFalse(scopes.contains("geo:cities:cn-fuzhou"));
+    }
+
     @Test public void unknownGeographicScopeIsNotPromoted() {
         java.util.Map<String, java.util.Set<String>> ownership = new java.util.HashMap<>();
         ownership.put("one", new HashSet<>(Arrays.asList(
