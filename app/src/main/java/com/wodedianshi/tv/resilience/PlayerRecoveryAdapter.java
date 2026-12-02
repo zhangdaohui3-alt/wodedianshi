@@ -172,114 +172,130 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
     }
 
     /**
-     * Makes a user-selected session authoritative. Switching session invalidates
-     * the old task and dispatches all registered engine cancellations immediately.
+     * Makes a user-selected session authoritative. Detach under the adapter lock,
+     * but dispatch engine cancellation only after releasing it: engine hooks may
+     * enqueue UI/JNI work or acquire other lifecycle locks.
      */
-    public synchronized void activateSession(PlaybackHealthGate.SessionKey session) {
-        if (closed) throw new IllegalStateException("adapter is closed");
-        if (session == null) throw new IllegalArgumentException("session is required");
-        if (session.equals(currentSession)) return;
-        currentSession = session;
-        cancelActiveLocked();
+    public void activateSession(PlaybackHealthGate.SessionKey session) {
+        Request<?> previous;
+        synchronized (this) {
+            if (closed) throw new IllegalStateException("adapter is closed");
+            if (session == null) throw new IllegalArgumentException("session is required");
+            if (session.equals(currentSession)) return;
+            currentSession = session;
+            previous = detachActiveLocked();
+        }
+        cancelRequest(previous);
     }
 
-    public synchronized <T> Request<T> requestRecovery(
+    public <T> Request<T> requestRecovery(
             PlaybackHealthGate.SessionKey session, String moduleId, Class<T> resultType,
             RecoveryPolicy policy, RecoveryTask<T> task, SessionVerifier<T> verifier) {
-        if (closed) throw new IllegalStateException("adapter is closed");
-        if (session == null || moduleId == null || moduleId.trim().isEmpty()
-                || resultType == null || policy == null || task == null || verifier == null) {
-            throw new IllegalArgumentException("session, module, result type, policy, task and verifier are required");
-        }
-        if (!session.equals(currentSession)) {
-            throw new IllegalStateException("recovery requested for an inactive playback session");
-        }
-        if (active != null && !active.future.isDone()) {
-            if (active.token.playbackSession().equals(session)
-                    && active.moduleId.equals(moduleId.trim())
-                    && active.resultType.equals(resultType)) {
-                @SuppressWarnings("unchecked")
-                Request<T> existing = (Request<T>) active;
-                return existing;
+        Request<?> superseded = null;
+        Request<T> request;
+        synchronized (this) {
+            if (closed) throw new IllegalStateException("adapter is closed");
+            if (session == null || moduleId == null || moduleId.trim().isEmpty()
+                    || resultType == null || policy == null || task == null || verifier == null) {
+                throw new IllegalArgumentException("session, module, result type, policy, task and verifier are required");
             }
-            // A different module or result contract must supersede this single-flight request.
-            cancelActiveLocked();
+            if (!session.equals(currentSession)) {
+                throw new IllegalStateException("recovery requested for an inactive playback session");
+            }
+            if (active != null && !active.future.isDone()) {
+                if (active.token.playbackSession().equals(session)
+                        && active.moduleId.equals(moduleId.trim())
+                        && active.resultType.equals(resultType)) {
+                    @SuppressWarnings("unchecked")
+                    Request<T> existing = (Request<T>) active;
+                    return existing;
+                }
+                superseded = detachActiveLocked();
+            }
+
+            final Token token = new Token(this, session);
+            final java.util.concurrent.atomic.AtomicBoolean operationExecuted =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
+            final java.util.concurrent.atomic.AtomicReference<T> operationValue =
+                    new java.util.concurrent.atomic.AtomicReference<T>();
+            final java.util.concurrent.atomic.AtomicReference<Exception> operationFailure =
+                    new java.util.concurrent.atomic.AtomicReference<Exception>();
+            FutureTask<RecoveryCoordinator.Result<T>> future = new FutureTask<>(() -> {
+                try {
+                    return coordinator.recover(moduleId, policy, () -> {
+                        token.throwIfCancelled();
+                        if (operationExecuted.compareAndSet(false, true)) {
+                            try {
+                                T value = task.run(token);
+                                token.finishTransitions();
+                                if (value != null && !resultType.isInstance(value)) {
+                                    throw new ClassCastException("recovery result does not match " + resultType.getName());
+                                }
+                                operationValue.set(value);
+                            } catch (Exception failure) {
+                                token.finishTransitions();
+                                operationFailure.set(failure);
+                                throw failure;
+                            }
+                        }
+                        token.throwIfCancelled();
+                        Exception failure = operationFailure.get();
+                        if (failure != null) throw failure;
+                        return operationValue.get();
+                    }, value -> {
+                        token.throwIfCancelled();
+                        return verifier.isRecovered(value, token.playbackSession());
+                    });
+                } finally {
+                    token.complete();
+                    synchronized (PlayerRecoveryAdapter.this) {
+                        if (active != null && active.token == token) active = null;
+                    }
+                }
+            });
+            request = new Request<T>(session, moduleId.trim(), resultType, future, token);
+            active = request;
         }
 
-        final Token token = new Token(this, session);
-        // The generic coordinator may retry verification. Player startup is a
-        // side effect, so execute it exactly once and let later attempts re-check
-        // health for the same replacement generation instead of starting engines again.
-        final java.util.concurrent.atomic.AtomicBoolean operationExecuted =
-                new java.util.concurrent.atomic.AtomicBoolean(false);
-        final java.util.concurrent.atomic.AtomicReference<T> operationValue =
-                new java.util.concurrent.atomic.AtomicReference<T>();
-        final java.util.concurrent.atomic.AtomicReference<Exception> operationFailure =
-                new java.util.concurrent.atomic.AtomicReference<Exception>();
-        FutureTask<RecoveryCoordinator.Result<T>> future = new FutureTask<>(() -> {
-            try {
-                return coordinator.recover(moduleId, policy, () -> {
-                    token.throwIfCancelled();
-                    if (operationExecuted.compareAndSet(false, true)) {
-                        try {
-                            T value = task.run(token);
-                            // Freeze the generation before verification so a late task callback
-                            // cannot move the verifier onto a different playback session.
-                            token.finishTransitions();
-                            if (value != null && !resultType.isInstance(value)) {
-                                throw new ClassCastException("recovery result does not match " + resultType.getName());
-                            }
-                            operationValue.set(value);
-                        } catch (Exception failure) {
-                            token.finishTransitions();
-                            operationFailure.set(failure);
-                            throw failure;
-                        }
-                    }
-                    token.throwIfCancelled();
-                    Exception failure = operationFailure.get();
-                    if (failure != null) throw failure;
-                    return operationValue.get();
-                }, value -> {
-                    token.throwIfCancelled();
-                    return verifier.isRecovered(value, token.playbackSession());
-                });
-            } finally {
-                // Completed requests must not retain cancellation hooks that could
-                // tear down a healthy engine during a later, unrelated user tune.
-                token.complete();
-                synchronized (PlayerRecoveryAdapter.this) {
-                    if (active != null && active.token == token) active = null;
-                }
-            }
-        });
-        Request<T> request = new Request<T>(session, moduleId.trim(), resultType, future, token);
-        // Publish ownership before the worker can run: a fast task may transition
-        // playback generations immediately after it starts.
-        active = request;
+        cancelRequest(superseded);
         try {
-            executor.execute(future);
+            executor.execute(request.future);
         } catch (RuntimeException rejected) {
-            if (active == request) active = null;
+            synchronized (this) {
+                if (active == request) active = null;
+            }
             request.cancel();
             throw rejected;
         }
         return request;
     }
 
-    public synchronized void cancelCurrentRecovery() {
-        cancelActiveLocked();
+    public void cancelCurrentRecovery() {
+        Request<?> previous;
+        synchronized (this) {
+            previous = detachActiveLocked();
+        }
+        cancelRequest(previous);
     }
 
-    private void cancelActiveLocked() {
-        if (active != null) active.cancel();
+    private Request<?> detachActiveLocked() {
+        Request<?> previous = active;
         active = null;
+        return previous;
     }
 
-    @Override public synchronized void close() {
-        if (closed) return;
-        closed = true;
-        cancelActiveLocked();
+    private static void cancelRequest(Request<?> request) {
+        if (request != null) request.cancel();
+    }
+
+    @Override public void close() {
+        Request<?> previous;
+        synchronized (this) {
+            if (closed) return;
+            closed = true;
+            previous = detachActiveLocked();
+        }
+        cancelRequest(previous);
         if (ownsExecutor) executor.shutdownNow();
     }
 }
