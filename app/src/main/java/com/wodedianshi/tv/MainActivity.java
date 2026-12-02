@@ -302,6 +302,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final HashMap<String,Channel> channelsByUrl = new HashMap<>();
   private final HashMap<String,Channel> channelsByIdentity = new HashMap<>();
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  // Optional startup enrichments must never hold the first complete catalogue view hostage.
+  private final ExecutorService startupSupplementWorker=Executors.newSingleThreadExecutor();
+  private final java.util.concurrent.atomic.AtomicLong startupQualityRestoreGeneration=
+      new java.util.concurrent.atomic.AtomicLong();
   // Catalogue snapshots and JSON encoding must never run on the UI thread. One
   // serial writer coalesces bursts of remote-control actions into the newest state.
   private final ExecutorService cataloguePersistWorker = Executors.newSingleThreadExecutor();
@@ -825,16 +829,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       prepareStartupLocalSnapshot();
       loadedRoomCatalogueVersion=roomSnapshot.catalogueVersion;
       catalogueSnapshotTrusted=true;
-      // Restore the complete score cache from the same validated catalogue
-      // on the startup worker. A quality read failure must not block TV startup.
-      try{
-        String qualityRevision=readQualityOnlyRevision();
-        org.json.JSONObject indexed=readIndexedPlaybackScores(channels,roomSnapshot.catalogueVersion,()->isFinishing()||isDestroyed());
-        if(indexed!=null&&qualityRevision.equals(readQualityOnlyRevision())){
-          cachedProbeScoreJson=indexed;indexedPlaybackScoreVersion=roomSnapshot.catalogueVersion;
-          indexedPlaybackQualityRevision=qualityRevision;
-        }
-      }catch(Exception qualityFailure){android.util.Log.w("MyTVStartup","Indexed quality restore deferred; startup continues with available evidence",qualityFailure);}
+      // Quality scores are optional presentation hints. Restore them on an isolated
+      // worker after the trusted channel snapshot is ready, never on the startup path.
+      scheduleStartupQualityRestore(roomSnapshot.catalogueVersion);
       int sourceCount=countChannelSources();
       logCatalogueMemory("room_restore_ready",roomSnapshot.channelCount,sourceCount,
           android.os.SystemClock.elapsedRealtime()-restoreStarted);
@@ -848,6 +845,36 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       saveLiveDiagnostic("ROOM_STARTUP_ERROR",
           failure.getClass().getSimpleName()+": "+String.valueOf(failure.getMessage()));
       throw new IllegalStateException("频道目录初始化失败，未载入不完整目录，请重试",failure);
+    }
+  }
+
+  private void scheduleStartupQualityRestore(long catalogueVersion){
+    final long generation=startupQualityRestoreGeneration.incrementAndGet();
+    try{
+      startupSupplementWorker.execute(()->{
+        final String qualityRevision=readQualityOnlyRevision();
+        final ArrayList<Channel> snapshot;
+        synchronized(channels){snapshot=new ArrayList<>(channels);}
+        try{
+          org.json.JSONObject indexed=readIndexedPlaybackScores(snapshot,catalogueVersion,
+              ()->Thread.currentThread().isInterrupted()||isFinishing()||isDestroyed()
+                  ||generation!=startupQualityRestoreGeneration.get()
+                  ||catalogueVersion!=loadedRoomCatalogueVersion);
+          if(indexed==null||Thread.currentThread().isInterrupted()
+              ||generation!=startupQualityRestoreGeneration.get()
+              ||catalogueVersion!=loadedRoomCatalogueVersion
+              ||!qualityRevision.equals(readQualityOnlyRevision()))return;
+          cachedProbeScoreJson=indexed;
+          indexedPlaybackScoreVersion=catalogueVersion;
+          indexedPlaybackQualityRevision=qualityRevision;
+          android.util.Log.i("MyTVStartup","startup_quality_restore_complete version="
+              +catalogueVersion+" scores="+indexed.length());
+        }catch(Exception qualityFailure){
+          android.util.Log.w("MyTVStartup","startup_quality_restore_deferred",qualityFailure);
+        }
+      });
+    }catch(java.util.concurrent.RejectedExecutionException shuttingDown){
+      android.util.Log.d("MyTVStartup","startup_quality_restore_skipped_activity_closing");
     }
   }
 
@@ -9119,5 +9146,5 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     SourceUpdateActivityPolicy.setPlaybackActive(active||!sourceUpdatePlaybackMayClear());
   }
   protected void onStop(){cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
-  protected void onDestroy(){cancelSingleChannelRefresh();activityStarted=false;++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onDestroy(){cancelSingleChannelRefresh();activityStarted=false;++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();startupQualityRestoreGeneration.incrementAndGet();startupSupplementWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
 }
