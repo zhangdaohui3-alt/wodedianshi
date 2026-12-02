@@ -124,8 +124,8 @@ public final class PlaybackRecoveryPolicy {
             case NETWORK:
                 return retryOrStop(input, "network recovery");
             case SOURCE:
-                if (input.alternateSourceAvailable && input.alternateSourceAttempts == 0) {
-                    return decision(Action.SWITCH_SOURCE, 0, "refresh the failed source once");
+                if (input.alternateSourceAvailable && input.alternateSourceAttempts < 3) {
+                    return decision(Action.SWITCH_SOURCE, 0, "switch to a verified backup source");
                 }
                 return decision(Action.STOP, 0, "source refresh exhausted or unavailable");
             case DECODER:
@@ -133,8 +133,8 @@ public final class PlaybackRecoveryPolicy {
                 if (input.alternateEngineAvailable && input.alternateEngineAttempts == 0) {
                     return decision(Action.SWITCH_ENGINE, 0, "try the independent playback engine once");
                 }
-                if (input.alternateSourceAvailable && input.alternateSourceAttempts == 0) {
-                    return decision(Action.SWITCH_SOURCE, 0, "engine fallback exhausted; refresh source once");
+                if (input.alternateSourceAvailable && input.alternateSourceAttempts < 3) {
+                    return decision(Action.SWITCH_SOURCE, 0, "engine fallback exhausted; switch to a verified backup source");
                 }
                 return decision(Action.STOP, 0, "engine and source recovery exhausted");
             case UNKNOWN:
