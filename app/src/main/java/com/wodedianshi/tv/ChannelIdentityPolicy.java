@@ -21,6 +21,13 @@ public final class ChannelIdentityPolicy {
                            String localStationIdentity) {
         String known = broadcasterIdentity(broadcaster);
         if (!known.isEmpty()) return known;
+        // The Activity fallback key carries the normalized display label before
+        // its group/host suffix. Keep restore/UI identity aligned with discovery.
+        String fallback = fallbackIdentity == null ? "" : fallbackIdentity;
+        int separator = fallback.indexOf('|');
+        String fallbackLabel = separator < 0 ? fallback : fallback.substring(0, separator);
+        String fallbackEducation = educationChannelIdentity(fallbackLabel);
+        if (!fallbackEducation.isEmpty()) return fallbackEducation;
 
         // For a confidently identified Chinese city station, provider-specific
         // tvg-id namespaces are weaker than the shared province + station label.
