@@ -3171,15 +3171,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(vodFallbackStartupWatchdog==null||!TrackHealthPolicy.vlcVodStartupConfirmed(
               fallbackPlaying[0],fallbackVideoOutput[0]))return;
           uiHandler.removeCallbacks(vodFallbackStartupWatchdog);vodFallbackStartupWatchdog=null;
-          saveLiveDiagnostic("VOD_LIBVLC_START_CONFIRMED","playing and video output events received; real picture/audio unverified");
+          saveLiveDiagnostic("VOD_LIBVLC_START_CONFIRMED","session="+session+" playing and video output events received; real picture/audio unverified");
         }
-        @Override public void onReady(){if(current()){fallbackPlaying[0]=true;saveLiveDiagnostic("VOD_LIBVLC_PLAYING","playing_event=true");confirmStartup();restorePosition();}}
-        @Override public void onVideoOutput(boolean available){if(current()){fallbackVideoOutput[0]=available;saveLiveDiagnostic("VOD_LIBVLC_VIDEO_OUTPUT","available="+available);confirmStartup();if(available)restorePosition();}}
+        @Override public void onReady(){if(current()){fallbackPlaying[0]=true;saveLiveDiagnostic("VOD_LIBVLC_PLAYING","session="+session+" playing_event=true");confirmStartup();restorePosition();}}
+        @Override public void onVideoOutput(boolean available){if(current()){fallbackVideoOutput[0]=available;saveLiveDiagnostic("VOD_LIBVLC_VIDEO_OUTPUT","session="+session+" available="+available);confirmStartup();if(available)restorePosition();}}
         @Override public void onAudioTrackState(int count,int selected){
           if(current())saveLiveDiagnostic("VOD_VLC_AUDIO_TRACK_CHECK",
               "tracks="+count+" selected="+selected+"; speaker output requires device validation");
         }
-        @Override public void onFailure(String reason){if(current()){saveLiveDiagnostic("VOD_LIBVLC_FAILURE","reason="+safeDiagnosticDetail(reason));checkpointVodHistory();releaseVodFallback();if(onFailure!=null)onFailure.run();toast("备用播放器也无法播放："+reason);}}
+        @Override public void onFailure(String reason){if(current()){saveLiveDiagnostic("VOD_LIBVLC_FAILURE","session="+session+" reason="+safeDiagnosticDetail(reason));checkpointVodHistory();releaseVodFallback();if(onFailure!=null)onFailure.run();toast("备用播放器也无法播放："+reason);}}
         @Override public void onEnded(){
           if(!current())return;
           // Capture duration/history via the terminal callback before release
@@ -3194,7 +3194,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(vodFallbackStartupWatchdog!=this)return;
           if(!activityStarted||session!=vodSessionGeneration||vodPlayerDialog!=dialog||activeVodItem!=item||vodFallbackBackend!=backend||!dialog.isShowing()){vodFallbackStartupWatchdog=null;return;}
           if(android.os.SystemClock.elapsedRealtime()-fallbackStartedAt>=30000L){
-            saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]);
+            saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]);
             releaseVodFallback();
             if(onFailure!=null)onFailure.run();
             toast("备用播放器等待 30 秒仍未确认播放及视频输出，已停止本次播放");
@@ -7556,7 +7556,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     currentMediaId=generation+":"+selected+":"+c.activeSource;
     info.setText("正在尝试："+displayChannelName(c)+"（源 "+(c.activeSource+1)+"/"+c.backups.size()+"）");
     updateLiveChannelSelection(selected);
-    saveLiveDiagnostic("SOURCE_START","channel="+c.name+" sourceIndex="+(c.activeSource+1)+" total="+c.backups.size()+" route="+StableKey.url(SourceSelectionPolicy.endpointKey(c.backups.get(c.activeSource))).substring(0,19));
+    saveLiveDiagnostic("SOURCE_START","mediaId="+currentMediaId+" channel="+c.name+" sourceIndex="+(c.activeSource+1)+" total="+c.backups.size()+" route="+StableKey.url(SourceSelectionPolicy.endpointKey(c.backups.get(c.activeSource))).substring(0,19));
     try{
     if(player==null){
       recordDecoderInventoryOnce();
@@ -7614,7 +7614,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               ?Math.max(0L,sourceFirstLoadAt-sourceAttemptStartedAt):-1L;
           long afterLoadMs=sourceFirstLoadAt>0L&&firstFrameAt>=sourceFirstLoadAt
               ?firstFrameAt-sourceFirstLoadAt:-1L;
-          saveLiveDiagnostic("LIVE_TUNE_TIMING","firstLoadCompletedMs="+firstLoadMs
+          saveLiveDiagnostic("LIVE_TUNE_TIMING","mediaId="+currentMediaId+" firstLoadCompletedMs="+firstLoadMs
               +" firstFrameMs="+tuneMs+" postLoadMs="+afterLoadMs
               +" engine=Media3 sourceIndex="+(selected>=0&&selected<channels.size()
                   ?channels.get(selected).activeSource+1:0));
@@ -7838,7 +7838,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(vlcVideoLayout==null){if(video!=null)video.setVisibility(View.VISIBLE);return false;}
     vlcVideoLayout.setVisibility(View.VISIBLE);
     info.setText(reason+"，正在切换独立 VLC 播放器…");
-    saveLiveDiagnostic("ENGINE_FALLBACK","Media3 -> LibVLC; "+reason);
+    saveLiveDiagnostic("ENGINE_FALLBACK","mediaId="+expectedMediaId+" Media3 -> LibVLC; "+reason);
     try{
       if(!acquireDecoderOwnership())return false;
       final LibVlcPlaybackEngine engine=new LibVlcPlaybackEngine(this,vlcVideoLayout);
@@ -7854,7 +7854,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         public void onPlaying(){uiHandler.post(()->{
           if(!isCurrent())return;
           if(!libVlcVideoOutputReady)info.setText("VLC 已进入播放状态，正在确认视频输出…");
-          saveLiveDiagnostic("ENGINE_PLAYING","LibVLC Playing event; waiting for Vout event");
+          saveLiveDiagnostic("ENGINE_PLAYING","mediaId="+expectedMediaId+" LibVLC Playing event; waiting for Vout event");
         });}
         public void onVideoOutput(int count){uiHandler.post(()->{
           if(!isCurrent())return;
@@ -7874,7 +7874,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             sourceReadyAt=android.os.SystemClock.elapsedRealtime();
             info.setText("检测到 VLC 视频输出："+displayChannelName(channels.get(selected))+"（画面尚待确认）");
             showChannelZapMessage(displayChannelName(channels.get(selected))+"\\n已切换独立 VLC 播放器");
-            saveLiveDiagnostic("ENGINE_VOUT","LibVLC reports "+count+" active video output(s); rendered frame still requires device validation");
+            saveLiveDiagnostic("ENGINE_VOUT","mediaId="+expectedMediaId+" LibVLC reports "+count+" active video output(s); rendered frame still requires device validation");
             scheduleLibVlcWatchdog(expectedMediaId,expectedChannel);
             // A visible VLC video output is not enough: a video-only stream can
             // still leave the viewer without sound. Inspect audio tracks off the UI thread.
@@ -7895,7 +7895,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             livePictureGate.arm(engine,expectedMediaId);
             resetLibVlcHealthEvidence();
             pauseStableDiscovery();
-            saveLiveDiagnostic("ENGINE_VOUT_LOST","LibVLC video output count returned to zero");
+            saveLiveDiagnostic("ENGINE_VOUT_LOST","mediaId="+expectedMediaId+" LibVLC video output count returned to zero");
           }
         });}
         public void onAudioTrackState(int trackCount,int selectedTrackId){uiHandler.post(()->{
@@ -7945,7 +7945,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         public void onFailure(String detail){uiHandler.post(()->{
           if(!isCurrent())return;
           cancelLibVlcStartTimeout();cancelLibVlcWatchdog();
-          saveLiveDiagnostic("ENGINE_FAILURE","LibVLC "+detail);
+          saveLiveDiagnostic("ENGINE_FAILURE","mediaId="+expectedMediaId+" LibVLC "+detail);
           releaseLibVlcEngine();if(video!=null)video.setVisibility(View.VISIBLE);
           // advanceToNextSourceAutomatically records this failed source exactly once.
           advanceToNextSourceAutomatically("Media3 与 VLC 均无法播放当前源");
