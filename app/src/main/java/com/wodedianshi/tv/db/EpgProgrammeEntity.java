@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.room.Entity;
 import androidx.room.ColumnInfo;
 import androidx.room.Index;
+import androidx.room.Ignore;
 
 /**
  * Canonical programme row shared by all EPG providers.
@@ -27,6 +28,7 @@ public class EpgProgrammeEntity {
     /** Rows predating source ownership remain protected as legacy catalogue data. */
     @ColumnInfo(defaultValue = "1") public boolean legacyOwned;
 
+    @Ignore
     public EpgProgrammeEntity(@NonNull String channelId, long startMillis,
             @NonNull String titleKey, @NonNull String title,
             @NonNull String description, long endMillis, long updatedAtMillis) {
