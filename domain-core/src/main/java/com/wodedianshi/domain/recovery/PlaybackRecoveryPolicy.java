@@ -56,7 +56,6 @@ public final class PlaybackRecoveryPolicy {
         public final Failure failure;
         public final int sameSourceAttempts;
         public final int alternateEngineAttempts;
-        public final int alternateSourceAttempts;
 
         public Input(long activeSessionGeneration,
                      long eventSessionGeneration,
@@ -67,11 +66,10 @@ public final class PlaybackRecoveryPolicy {
                      boolean alternateSourceAvailable,
                      Failure failure,
                      int sameSourceAttempts,
-                     int alternateEngineAttempts,
-                     int alternateSourceAttempts) {
+                     int alternateEngineAttempts) {
             if (activeSessionGeneration < 0 || eventSessionGeneration < 0
                     || sameSourceAttempts < 0 || alternateEngineAttempts < 0
-                    || alternateSourceAttempts < 0) {
+) {
                 throw new IllegalArgumentException("generation and attempt counts must be non-negative");
             }
             if (failure == null) throw new IllegalArgumentException("failure is required");
@@ -85,7 +83,6 @@ public final class PlaybackRecoveryPolicy {
             this.failure = failure;
             this.sameSourceAttempts = sameSourceAttempts;
             this.alternateEngineAttempts = alternateEngineAttempts;
-            this.alternateSourceAttempts = alternateSourceAttempts;
         }
     }
 
@@ -125,9 +122,14 @@ public final class PlaybackRecoveryPolicy {
 
         switch (input.failure) {
             case NETWORK:
-                return retryOrStop(input, "network recovery");
+                // The device is online (the offline gate ran above), so a failed
+                // endpoint should yield to a verified backup immediately.
+                if (input.alternateSourceAvailable) {
+                    return decision(Action.SWITCH_SOURCE, 0, "connected network; switch away from the failed endpoint");
+                }
+                return retryOrStop(input, "network recovery without a verified backup");
             case SOURCE:
-                if (input.alternateSourceAvailable && input.alternateSourceAttempts < 3) {
+                if (input.alternateSourceAvailable) {
                     return decision(Action.SWITCH_SOURCE, 0, "switch to a verified backup source");
                 }
                 return decision(Action.STOP, 0, "no verified backup source is available");
