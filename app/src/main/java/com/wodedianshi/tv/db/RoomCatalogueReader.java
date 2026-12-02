@@ -4,6 +4,11 @@ import android.content.Context;
 import com.wodedianshi.tv.ChannelCatalogueScopePolicy;
 import org.json.JSONArray;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -12,6 +17,77 @@ import java.util.Set;
 /** Reads the single validated Room catalogue for application startup. */
 public final class RoomCatalogueReader {
     private static final int PAGE_SIZE = 200;
+
+
+    /**
+     * Hydrates source rows only for the persisted Room rows represented by one
+     * logical channel. Reads are chunked to keep SQLite bind arguments bounded.
+     * Results remain private until the catalogue version is revalidated.
+     */
+    public static Map<String, List<BackupSourceEntity>> hydrateBackupSources(
+            Context context, List<String> roomChannelIds, long expectedCatalogueVersion,
+            java.util.function.BooleanSupplier cancelled) {
+        if (context == null) throw new IllegalArgumentException("context is null");
+        if (expectedCatalogueVersion <= 0L) throw new IllegalArgumentException("invalid catalogue version");
+        ChannelDao dao = RoomDatabaseProvider.get(context).channelDao();
+        requireHydrationCurrent(dao, expectedCatalogueVersion, cancelled);
+
+        LinkedHashSet<String> uniqueIds = new LinkedHashSet<>();
+        if (roomChannelIds != null) {
+            for (String id : roomChannelIds) {
+                if (id != null && !id.isEmpty()) uniqueIds.add(id);
+            }
+        }
+        LinkedHashMap<String, List<BackupSourceEntity>> staged = new LinkedHashMap<>();
+        ArrayList<String> batch = new ArrayList<>(64);
+        for (String id : uniqueIds) {
+            batch.add(id);
+            if (batch.size() == 64) {
+                appendHydratedSources(dao, batch, staged, expectedCatalogueVersion, cancelled);
+                batch.clear();
+            }
+        }
+        if (!batch.isEmpty()) {
+            appendHydratedSources(dao, batch, staged, expectedCatalogueVersion, cancelled);
+        }
+        requireHydrationCurrent(dao, expectedCatalogueVersion, cancelled);
+
+        LinkedHashMap<String, List<BackupSourceEntity>> published = new LinkedHashMap<>();
+        for (Map.Entry<String, List<BackupSourceEntity>> entry : staged.entrySet()) {
+            published.put(entry.getKey(), Collections.unmodifiableList(
+                    new ArrayList<>(entry.getValue())));
+        }
+        return Collections.unmodifiableMap(published);
+    }
+
+    private static void appendHydratedSources(ChannelDao dao, List<String> ids,
+            Map<String, List<BackupSourceEntity>> staged, long expectedCatalogueVersion,
+            java.util.function.BooleanSupplier cancelled) {
+        requireHydrationCurrent(dao, expectedCatalogueVersion, cancelled);
+        List<BackupSourceEntity> rows = dao.getBackupSourcesForChannels(ids);
+        if (rows == null) return;
+        for (BackupSourceEntity row : rows) {
+            if (row == null || row.channelId == null || row.url == null || row.url.isEmpty()) continue;
+            List<BackupSourceEntity> channelRows = staged.get(row.channelId);
+            if (channelRows == null) {
+                channelRows = new ArrayList<>();
+                staged.put(row.channelId, channelRows);
+            }
+            channelRows.add(row);
+        }
+    }
+
+    private static void requireHydrationCurrent(ChannelDao dao, long expectedCatalogueVersion,
+            java.util.function.BooleanSupplier cancelled) {
+        if (cancelled != null && cancelled.getAsBoolean()) {
+            throw new CancellationException("Room source hydration cancelled");
+        }
+        CatalogueMigrationEntity checkpoint =
+                dao.getMigration(MasterCatalogueRepository.MIGRATION_KEY);
+        if (checkpoint == null || checkpoint.completedAt != expectedCatalogueVersion) {
+            throw new StaleSnapshotException();
+        }
+    }
 
     /** A concurrent Room write invalidated a paged read, not a broken database.
      * The caller may retry after outstanding user mutations finish, but must
