@@ -7201,12 +7201,40 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         scoped==null?null:scoped.positions.get(selected),automaticChannelSwitchCount);
     return next>=0&&next<channels.size();
   }
-  // Shadow telemetry is non-critical: keep SharedPreferences reads/writes off the
-  // Media3 callback thread and reuse the existing background worker.
+  // Shadow telemetry is non-critical. Reuse the existing worker, but keep
+  // at most eight pending records and one drain task so a slow catalogue task
+  // cannot turn repeated player errors into an unbounded diagnostic backlog.
+  private final Object recoveryShadowQueueLock=new Object();
+  private final java.util.ArrayDeque<android.util.Pair<String,String>> recoveryShadowQueue=
+      new java.util.ArrayDeque<>();
+  private boolean recoveryShadowDrainScheduled;
   private void saveRecoveryShadowDiagnosticAsync(String stage,String detail){
-    try{worker.execute(()->saveLiveDiagnostic(stage,detail));}
+    synchronized(recoveryShadowQueueLock){
+      if(recoveryShadowQueue.size()>=8)recoveryShadowQueue.removeFirst();
+      recoveryShadowQueue.addLast(android.util.Pair.create(stage,detail));
+      if(recoveryShadowDrainScheduled)return;
+      recoveryShadowDrainScheduled=true;
+    }
+    try{worker.execute(this::drainRecoveryShadowDiagnostics);}
     catch(RuntimeException rejected){
-      android.util.Log.w("MyTVLiveDiag","shadow diagnostic dropped: "+stage,rejected);
+      synchronized(recoveryShadowQueueLock){
+        recoveryShadowQueue.clear();
+        recoveryShadowDrainScheduled=false;
+      }
+      android.util.Log.w("MyTVLiveDiag","shadow diagnostic queue rejected: "+stage,rejected);
+    }
+  }
+  private void drainRecoveryShadowDiagnostics(){
+    while(true){
+      android.util.Pair<String,String> entry;
+      synchronized(recoveryShadowQueueLock){
+        entry=recoveryShadowQueue.pollFirst();
+        if(entry==null){recoveryShadowDrainScheduled=false;return;}
+      }
+      try{saveLiveDiagnostic(entry.first,entry.second);}
+      catch(RuntimeException failure){
+        android.util.Log.w("MyTVLiveDiag","shadow diagnostic write failed: "+entry.first,failure);
+      }
     }
   }
   private void recordPlaybackRecoveryShadow(long eventGeneration,String errorName,int httpStatus){
