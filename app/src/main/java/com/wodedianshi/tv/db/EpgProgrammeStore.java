@@ -9,7 +9,7 @@ import java.util.Map;
 
 /**
  * Durable EPG boundary. Normalization is shared with replay eligibility, while
- * persistence keeps provider IDs in a separate keyed table.
+ * persistence keeps provider IDs and configured-source ownership independently keyed.
  */
 public final class EpgProgrammeStore {
     private final EpgProgrammeDao dao;
@@ -19,6 +19,7 @@ public final class EpgProgrammeStore {
         this.dao = dao;
     }
 
+    /** Additive compatibility path for legacy/unattributed programme imports. */
     public int save(List<EpgProgrammePolicy.Programme> incoming, long updatedAtMillis) {
         if (updatedAtMillis <= 0L) return 0;
         List<EpgProgrammePolicy.Programme> normalized =
@@ -32,20 +33,70 @@ public final class EpgProgrammeStore {
             if (titleKey.isEmpty()) continue;
             programmes.add(new EpgProgrammeEntity(
                     programme.channelId, programme.startMillis, titleKey,
-                    programme.title, programme.description, programme.endMillis, updatedAtMillis));
-            for (Map.Entry<String, String> entry : programme.providerProgrammeIds.entrySet()) {
-                String providerId = clean(entry.getKey());
-                String programmeId = clean(programme.providerProgrammeIdFor(providerId));
-                if (!providerId.isEmpty() && !programmeId.isEmpty()) {
-                    providerIds.add(new EpgProviderProgrammeIdEntity(
-                            providerId, programme.channelId, programme.startMillis,
-                            titleKey, programmeId));
-                }
-            }
+                    programme.title, programme.description, programme.endMillis, updatedAtMillis, true));
+            appendProviderIds(providerIds, programme, titleKey);
         }
         if (programmes.isEmpty()) return 0;
         dao.upsertBatch(programmes, providerIds);
         return programmes.size();
+    }
+
+    /**
+     * Atomically replace one configured source's complete contribution set.
+     * Call only after both XMLTV passes have completed successfully.
+     */
+    public int replaceSource(String sourceId, List<EpgProgrammePolicy.Programme> incoming,
+            long updatedAtMillis) {
+        String owner = clean(sourceId);
+        if (owner.isEmpty() || updatedAtMillis <= 0L) return 0;
+        List<EpgProgrammePolicy.Programme> normalized =
+                EpgProgrammePolicy.normalizeAndMerge(incoming);
+        // An empty list is meaningful: a successfully parsed complete feed with no
+        // programmes withdraws this source's previous contribution set atomically.
+        List<EpgProgrammeEntity> programmes = new ArrayList<EpgProgrammeEntity>(normalized.size());
+        List<EpgProgrammeSourceEntity> contributions =
+                new ArrayList<EpgProgrammeSourceEntity>(normalized.size());
+        List<EpgProviderProgrammeIdEntity> providerIds =
+                new ArrayList<EpgProviderProgrammeIdEntity>();
+        List<EpgProviderProgrammeIdSourceEntity> providerIdContributions =
+                new ArrayList<EpgProviderProgrammeIdSourceEntity>();
+        for (EpgProgrammePolicy.Programme programme : normalized) {
+            String channelId = clean(programme.channelId);
+            String titleKey = titleKey(programme.title);
+            if (channelId.isEmpty() || titleKey.isEmpty()) continue;
+            programmes.add(new EpgProgrammeEntity(
+                    channelId, programme.startMillis, titleKey,
+                    programme.title, programme.description, programme.endMillis,
+                    updatedAtMillis, false));
+            contributions.add(new EpgProgrammeSourceEntity(
+                    owner, channelId, programme.startMillis, titleKey));
+            for (Map.Entry<String, String> entry : programme.providerProgrammeIds.entrySet()) {
+                String providerId = clean(entry.getKey());
+                String programmeId = clean(programme.providerProgrammeIdFor(providerId));
+                if (providerId.isEmpty() || programmeId.isEmpty()) continue;
+                providerIds.add(new EpgProviderProgrammeIdEntity(
+                        providerId, channelId, programme.startMillis,
+                        titleKey, programmeId, false));
+                providerIdContributions.add(new EpgProviderProgrammeIdSourceEntity(
+                        owner, providerId, channelId, programme.startMillis, titleKey, programmeId));
+            }
+        }
+        dao.replaceSourceBatch(owner, programmes, contributions,
+                providerIds, providerIdContributions);
+        return programmes.size();
+    }
+
+    private static void appendProviderIds(List<EpgProviderProgrammeIdEntity> target,
+            EpgProgrammePolicy.Programme programme, String titleKey) {
+        for (Map.Entry<String, String> entry : programme.providerProgrammeIds.entrySet()) {
+            String providerId = clean(entry.getKey());
+            String programmeId = clean(programme.providerProgrammeIdFor(providerId));
+            if (!providerId.isEmpty() && !programmeId.isEmpty()) {
+                target.add(new EpgProviderProgrammeIdEntity(
+                        providerId, programme.channelId, programme.startMillis,
+                        titleKey, programmeId));
+            }
+        }
     }
 
     public List<EpgProgrammeEntity> getWindow(String channelId, long fromMillis, long untilMillis) {
@@ -59,9 +110,12 @@ public final class EpgProgrammeStore {
 
     public String getProviderProgrammeId(EpgProgrammeEntity programme, String providerId) {
         if (programme == null || clean(providerId).isEmpty()) return "";
-        EpgProviderProgrammeIdEntity row = dao.getProviderProgrammeId(
+        String sourceOwnedId = dao.getPreferredSourceProviderProgrammeId(
                 providerId, programme.channelId, programme.startMillis, programme.titleKey);
-        return row == null ? "" : clean(row.programmeId);
+        if (!clean(sourceOwnedId).isEmpty()) return clean(sourceOwnedId);
+        EpgProviderProgrammeIdEntity legacy = dao.getProviderProgrammeId(
+                providerId, programme.channelId, programme.startMillis, programme.titleKey);
+        return legacy == null ? "" : clean(legacy.programmeId);
     }
 
     public int pruneExpired(long cutoffMillis) {

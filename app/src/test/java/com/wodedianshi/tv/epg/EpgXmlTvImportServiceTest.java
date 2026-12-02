@@ -32,6 +32,10 @@ public class EpgXmlTvImportServiceTest {
                 .allowMainThreadQueries().build();
         service = new EpgXmlTvImportService(new XmlTvIngestionParser(),
                 new EpgProgrammeStore(database.epgProgrammeDao()));
+        database.epgSourceDao().upsert(new com.wodedianshi.tv.db.EpgSourceEntity(
+                "configured-a", "Configured A", "XMLTV_URL", "https://a.example/epg.xml",
+                "Asia/Shanghai", true, 0, 60, 0L, 0L, "", 1_800_000_000_000L,
+                1_800_000_000_000L));
     }
 
     @After public void tearDown() {
@@ -64,6 +68,45 @@ public class EpgXmlTvImportServiceTest {
                 "cctv1", 1L, Long.MAX_VALUE).size());
     }
 
+    @Test public void configuredImportReplacesOnlyItsOwnCompleteSnapshot() throws Exception {
+        EpgChannelMappingPolicy.ChannelDefinition cctv = new EpgChannelMappingPolicy.ChannelDefinition(
+                "cctv1", Collections.<String>emptyList(),
+                Arrays.asList("CCTV-1", "中央电视台综合频道"));
+        byte[] first = ("<tv><channel id=\"cctv-one\"><display-name>CCTV-1</display-name></channel>"
+                + "<programme channel=\"cctv-one\" start=\"20261201190000\" stop=\"20261201200000\">"
+                + "<title>节目A</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
+        byte[] second = ("<tv><channel id=\"cctv-one\"><display-name>CCTV-1</display-name></channel>"
+                + "<programme channel=\"cctv-one\" start=\"20261201190000\" stop=\"20261201200000\">"
+                + "<title>节目B</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
+
+        service.importFeed("configured-a", () -> new ByteArrayInputStream(first),
+                Collections.singletonList(cctv), Collections.<String, String>emptyMap(),
+                1_800_000_000_000L);
+        assertEquals(1, database.epgProgrammeDao().countSourceContributions("configured-a"));
+
+        service.importFeed("configured-a", () -> new ByteArrayInputStream(second),
+                Collections.singletonList(cctv), Collections.<String, String>emptyMap(),
+                1_800_000_000_001L);
+        java.util.List<com.wodedianshi.tv.db.EpgProgrammeEntity> rows =
+                database.epgProgrammeDao().getProgrammeWindow("cctv1", 1L, Long.MAX_VALUE);
+        assertEquals(1, rows.size());
+        assertEquals("节目B", rows.get(0).title);
+
+        try {
+            service.importFeed("configured-a",
+                    () -> new ByteArrayInputStream("<tv><programme".getBytes(StandardCharsets.UTF_8)),
+                    Collections.singletonList(cctv), Collections.<String, String>emptyMap(),
+                    1_800_000_000_002L);
+            throw new AssertionError("malformed refresh must fail");
+        } catch (org.xml.sax.SAXException expected) {
+            // A failed parse must not replace the last complete source snapshot.
+        }
+        rows = database.epgProgrammeDao().getProgrammeWindow("cctv1", 1L, Long.MAX_VALUE);
+        assertEquals(1, rows.size());
+        assertEquals("节目B", rows.get(0).title);
+        assertEquals(1, database.epgProgrammeDao().countSourceContributions("configured-a"));
+    }
+
     @Test public void manualOverrideWinsOverAmbiguousAlias() throws Exception {
         final byte[] xml = ("<tv><channel id=\"same\"><display-name>新闻频道</display-name></channel>"
                 + "<programme channel=\"same\" start=\"20261201190000\" stop=\"20261201200000\">"
@@ -78,5 +121,85 @@ public class EpgXmlTvImportServiceTest {
         assertEquals("channel-b", report.acceptedMappings.get("same"));
         assertTrue(report.ambiguousXmltvIds.isEmpty());
         assertEquals(1, report.importedProgrammeCount);
+    }
+
+    @Test public void validEmptyFeedWithdrawsOnlyItsOwnPreviousSnapshot() throws Exception {
+        EpgChannelMappingPolicy.ChannelDefinition cctv = new EpgChannelMappingPolicy.ChannelDefinition(
+                "cctv1", Collections.<String>emptyList(),
+                Arrays.asList("CCTV-1", "中央电视台综合频道"));
+        byte[] populated = ("<tv><channel id=\"cctv-one\"><display-name>CCTV-1</display-name></channel>"
+                + "<programme channel=\"cctv-one\" start=\"20261201190000\" stop=\"20261201200000\">"
+                + "<title>旧节目</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
+        byte[] empty = "<tv></tv>".getBytes(StandardCharsets.UTF_8);
+
+        service.importFeed("configured-a", () -> new ByteArrayInputStream(populated),
+                Collections.singletonList(cctv), Collections.<String, String>emptyMap(),
+                1_800_000_000_000L);
+        assertEquals(1, database.epgProgrammeDao().countSourceContributions("configured-a"));
+
+        EpgXmlTvImportService.ImportReport report = service.importFeed("configured-a",
+                () -> new ByteArrayInputStream(empty), Collections.singletonList(cctv),
+                Collections.<String, String>emptyMap(), 1_800_000_000_001L);
+        assertEquals(0, report.importedProgrammeCount);
+        assertEquals(0, database.epgProgrammeDao().countSourceContributions("configured-a"));
+        assertEquals(0, database.epgProgrammeDao().getProgrammeWindow(
+                "cctv1", 1L, Long.MAX_VALUE).size());
+    }
+
+    @Test public void whollyUnmappedFeedDoesNotWithdrawPreviousSnapshot() throws Exception {
+        EpgChannelMappingPolicy.ChannelDefinition cctv = new EpgChannelMappingPolicy.ChannelDefinition(
+                "cctv1", Collections.<String>emptyList(),
+                Arrays.asList("CCTV-1", "中央电视台综合频道"));
+        byte[] populated = ("<tv><channel id=\"cctv-one\"><display-name>CCTV-1</display-name></channel>"
+                + "<programme channel=\"cctv-one\" start=\"20261201190000\" stop=\"20261201200000\">"
+                + "<title>旧节目</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
+        byte[] unmapped = ("<tv><channel id=\"unknown\"><display-name>未知频道</display-name></channel>"
+                + "<programme channel=\"unknown\" start=\"20261201190000\" stop=\"20261201200000\">"
+                + "<title>未映射节目</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
+
+        service.importFeed("configured-a", () -> new ByteArrayInputStream(populated),
+                Collections.singletonList(cctv), Collections.<String, String>emptyMap(),
+                1_800_000_000_000L);
+        EpgXmlTvImportService.ImportReport report = service.importFeed("configured-a",
+                () -> new ByteArrayInputStream(unmapped), Collections.singletonList(cctv),
+                Collections.<String, String>emptyMap(), 1_800_000_000_001L);
+
+        assertEquals(0, report.importedProgrammeCount);
+        assertEquals(1, report.unmappedProgrammeCount);
+        assertEquals(1, database.epgProgrammeDao().countSourceContributions("configured-a"));
+        java.util.List<com.wodedianshi.tv.db.EpgProgrammeEntity> rows =
+                database.epgProgrammeDao().getProgrammeWindow("cctv1", 1L, Long.MAX_VALUE);
+        assertEquals(1, rows.size());
+        assertEquals("旧节目", rows.get(0).title);
+    }
+
+    @Test public void partiallyUnmappedFeedDoesNotReplaceCompleteSnapshot() throws Exception {
+        EpgChannelMappingPolicy.ChannelDefinition cctv = new EpgChannelMappingPolicy.ChannelDefinition(
+                "cctv1", Collections.<String>emptyList(),
+                Arrays.asList("CCTV-1", "中央电视台综合频道"));
+        byte[] populated = ("<tv><channel id=\"cctv-one\"><display-name>CCTV-1</display-name></channel>"
+                + "<programme channel=\"cctv-one\" start=\"20261201190000\" stop=\"20261201200000\">"
+                + "<title>完整快照旧节目</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
+        byte[] partial = ("<tv><channel id=\"cctv-one\"><display-name>CCTV-1</display-name></channel>"
+                + "<channel id=\"unknown\"><display-name>未知频道</display-name></channel>"
+                + "<programme channel=\"cctv-one\" start=\"20261201200000\" stop=\"20261201210000\">"
+                + "<title>部分新节目</title></programme>"
+                + "<programme channel=\"unknown\" start=\"20261201210000\" stop=\"20261201220000\">"
+                + "<title>未映射节目</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
+
+        service.importFeed("configured-a", () -> new ByteArrayInputStream(populated),
+                Collections.singletonList(cctv), Collections.<String, String>emptyMap(),
+                1_800_000_000_000L);
+        EpgXmlTvImportService.ImportReport report = service.importFeed("configured-a",
+                () -> new ByteArrayInputStream(partial), Collections.singletonList(cctv),
+                Collections.<String, String>emptyMap(), 1_800_000_000_001L);
+
+        assertEquals(0, report.importedProgrammeCount);
+        assertEquals(1, report.unmappedProgrammeCount);
+        assertEquals(1, database.epgProgrammeDao().countSourceContributions("configured-a"));
+        java.util.List<com.wodedianshi.tv.db.EpgProgrammeEntity> rows =
+                database.epgProgrammeDao().getProgrammeWindow("cctv1", 1L, Long.MAX_VALUE);
+        assertEquals(1, rows.size());
+        assertEquals("完整快照旧节目", rows.get(0).title);
     }
 }

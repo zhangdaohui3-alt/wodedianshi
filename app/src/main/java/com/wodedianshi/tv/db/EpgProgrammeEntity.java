@@ -2,7 +2,9 @@ package com.wodedianshi.tv.db;
 
 import androidx.annotation.NonNull;
 import androidx.room.Entity;
+import androidx.room.ColumnInfo;
 import androidx.room.Index;
+import androidx.room.Ignore;
 
 /**
  * Canonical programme row shared by all EPG providers.
@@ -23,10 +25,21 @@ public class EpgProgrammeEntity {
     @NonNull public String description;
     public long endMillis;
     public long updatedAtMillis;
+    /** Rows predating source ownership remain protected as legacy catalogue data. */
+    @ColumnInfo(defaultValue = "1") public boolean legacyOwned;
 
+    @Ignore
     public EpgProgrammeEntity(@NonNull String channelId, long startMillis,
             @NonNull String titleKey, @NonNull String title,
             @NonNull String description, long endMillis, long updatedAtMillis) {
+        this(channelId, startMillis, titleKey, title, description, endMillis,
+                updatedAtMillis, true);
+    }
+
+    public EpgProgrammeEntity(@NonNull String channelId, long startMillis,
+            @NonNull String titleKey, @NonNull String title,
+            @NonNull String description, long endMillis, long updatedAtMillis,
+            boolean legacyOwned) {
         this.channelId = channelId;
         this.startMillis = startMillis;
         this.titleKey = titleKey;
@@ -34,5 +47,6 @@ public class EpgProgrammeEntity {
         this.description = description;
         this.endMillis = endMillis;
         this.updatedAtMillis = updatedAtMillis;
+        this.legacyOwned = legacyOwned;
     }
 }

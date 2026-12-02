@@ -16,12 +16,14 @@ import androidx.room.RoomDatabase;
     EpgProgrammeEntity.class,
     EpgProviderProgrammeIdEntity.class,
     EpgSourceEntity.class,
+    EpgProgrammeSourceEntity.class,
+    EpgProviderProgrammeIdSourceEntity.class,
     VodSourceEntity.class,
     VodCatalogItemEntity.class,
     VodCatalogSourceItemEntity.class,
     VodPlaybackLineEntity.class,
     VodPlaybackEpisodeEntity.class
-}, version = 15, exportSchema = true)
+}, version = 16, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
     public abstract ChannelDao channelDao();
     public abstract AppStateDao appStateDao();

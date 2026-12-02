@@ -65,8 +65,9 @@ public final class EpgSourceStore {
                 safeError, updatedAtMillis) > 0;
     }
 
+    /** Deleting a feed also removes only its unshared, source-owned programme rows. */
     public boolean delete(String sourceId) {
-        return !clean(sourceId).isEmpty() && dao.deleteById(sourceId) > 0;
+        return !clean(sourceId).isEmpty() && dao.deleteSourceAndCleanup(sourceId) > 0;
     }
 
     public static void validate(String name, String type, String sourceUri,

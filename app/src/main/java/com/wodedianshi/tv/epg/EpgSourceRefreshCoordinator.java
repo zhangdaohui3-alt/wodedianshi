@@ -80,6 +80,7 @@ public final class EpgSourceRefreshCoordinator {
                                 }
                                 try {
                                     EpgXmlTvImportService.ImportReport report = importService.importFeed(
+                                            source.sourceId,
                                             new EpgSourceInputFactory(context, source, stop),
                                             safeDefinitions,
                                             channelCatalog.loadManualOverrides(source.sourceId),
