@@ -409,6 +409,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private static class Channel {
     String name, url, group, tvgId="", tvgName="";
+    final RoomChannelMembership roomMembership=new RoomChannelMembership();
     volatile LocalDirectoryFacts localDirectoryFacts;
     // Catalogue filter snapshots never use playback/source ownership. Keep these
     // collections lazy for those short-lived copies to avoid three extra objects
@@ -879,6 +880,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.tv.db.RoomCatalogueReader.read(getApplicationContext(),page->{
       for(com.wodedianshi.tv.db.RoomCatalogueReader.ChannelRecord row:page){
         Channel channel=new Channel(row.name,row.url,row.group);
+        channel.roomMembership.add(row.roomChannelId);
         channel.tvgId=row.tvgId;
         channel.tvgName=row.tvgName;
         channel.backups.clear();
@@ -1055,6 +1057,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(source!=null&&!source.isEmpty()&&seen.add(source))keep.backups.add(source);
           }
           keep.mergeBackupOwnership(c);
+          keep.roomMembership.addAll(c.roomMembership.snapshot());
           synchronized(favorites){
             if(favorites.contains(c.key()))favorites.add(keep.key());
           }
@@ -8901,6 +8904,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               com.wodedianshi.tv.db.RoomCatalogueReader.read(getApplicationContext(),page->{
                 for(com.wodedianshi.tv.db.RoomCatalogueReader.ChannelRecord row:page){
                   Channel channel=new Channel(row.name,row.url,row.group);
+                  channel.roomMembership.add(row.roomChannelId);
                   channel.tvgId=row.tvgId;
                   channel.tvgName=row.tvgName;
                   channel.backups.clear();

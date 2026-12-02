@@ -23,6 +23,7 @@ public final class RoomCatalogueReader {
     }
 
     public static final class ChannelRecord {
+        public final String roomChannelId;
         public final String name;
         public final String url;
         public final String group;
@@ -34,6 +35,7 @@ public final class RoomCatalogueReader {
         public final int activeSource;
 
         ChannelRecord(ChannelEntity channel, List<BackupSourceEntity> sourceRows) {
+            roomChannelId = channel.id == null ? "" : channel.id;
             name = channel.name == null ? "" : channel.name;
             url = legacyRoute(channel);
             group = channel.groupName == null ? "" : channel.groupName;
