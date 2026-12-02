@@ -50,7 +50,7 @@ public class PlaybackRecoveryPolicyTest {
         PlaybackRecoveryPolicy.Decision fourth = policy.decide(input(3, 3, true, true,
                 true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 3, 0, 0));
         assertEquals(1_000L, first.delayMs);
-        assertEquals(PlaybackRecoveryPolicy.Action.STOP, fourth.action);
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, fourth.action);
     }
 
     @Test public void engineFallbackExhaustionRefreshesSourceOnlyOnce() {
@@ -125,6 +125,17 @@ public class PlaybackRecoveryPolicyTest {
     @Test public void sourceFailureSelectsAnotherSourceInsteadOfRefreshingCatalogue() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
                 true, true, true, PlaybackRecoveryPolicy.Failure.SOURCE, 0, 0, 0));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
+    }
+    @Test public void exhaustedNetworkRetriesStopWhenNoBackupExists() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
+                true, true, false, PlaybackRecoveryPolicy.Failure.NETWORK, 3, 0, 0));
+        assertEquals(PlaybackRecoveryPolicy.Action.STOP, d.action);
+    }
+
+    @Test public void unknownFailureUsesBackupAfterSameSourceAndEngineBudgetsAreExhausted() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
+                true, false, true, PlaybackRecoveryPolicy.Failure.UNKNOWN, 1, 1, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
     }
 }
