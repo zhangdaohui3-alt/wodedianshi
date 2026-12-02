@@ -34,7 +34,13 @@ public class DecoderOwnershipTest {
         assertTrue(ownership.acquire(first));
         ownership.release(first);
         assertTrue(ownership.acquire(next));
-        ownership.quarantine(first);
+        assertFalse(ownership.quarantine(first));
         assertTrue(ownership.availableTo(next));
+    }
+
+    @Test public void unownedReleaseUncertaintyStillQuarantinesProcess() {
+        DecoderOwnership ownership = new DecoderOwnership();
+        assertTrue(ownership.quarantine(new Object()));
+        assertFalse(ownership.acquire(new Object()));
     }
 }
