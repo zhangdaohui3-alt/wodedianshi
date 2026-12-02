@@ -25,12 +25,16 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
     public static final class Request<T> {
         public final PlaybackHealthGate.SessionKey session;
+        public final String moduleId;
+        public final Class<T> resultType;
         public final Future<RecoveryCoordinator.Result<T>> future;
         private final Token token;
 
-        private Request(PlaybackHealthGate.SessionKey session,
+        private Request(PlaybackHealthGate.SessionKey session, String moduleId, Class<T> resultType,
                 Future<RecoveryCoordinator.Result<T>> future, Token token) {
             this.session = session;
+            this.moduleId = moduleId;
+            this.resultType = resultType;
             this.future = future;
             this.token = token;
         }
@@ -126,19 +130,26 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
     }
 
     public synchronized <T> Request<T> requestRecovery(
-            PlaybackHealthGate.SessionKey session, String moduleId, RecoveryPolicy policy,
-            RecoveryTask<T> task, RecoveryCoordinator.Verifier<T> verifier) {
+            PlaybackHealthGate.SessionKey session, String moduleId, Class<T> resultType,
+            RecoveryPolicy policy, RecoveryTask<T> task, RecoveryCoordinator.Verifier<T> verifier) {
         if (closed) throw new IllegalStateException("adapter is closed");
-        if (session == null || moduleId == null || policy == null || task == null || verifier == null) {
-            throw new IllegalArgumentException("session, module, policy, task and verifier are required");
+        if (session == null || moduleId == null || moduleId.trim().isEmpty()
+                || resultType == null || policy == null || task == null || verifier == null) {
+            throw new IllegalArgumentException("session, module, result type, policy, task and verifier are required");
         }
         if (!session.equals(currentSession)) {
             throw new IllegalStateException("recovery requested for an inactive playback session");
         }
-        if (active != null && !active.future.isDone() && active.session.equals(session)) {
-            @SuppressWarnings("unchecked")
-            Request<T> existing = (Request<T>) active;
-            return existing;
+        if (active != null && !active.future.isDone()) {
+            if (active.session.equals(session)
+                    && active.moduleId.equals(moduleId.trim())
+                    && active.resultType.equals(resultType)) {
+                @SuppressWarnings("unchecked")
+                Request<T> existing = (Request<T>) active;
+                return existing;
+            }
+            // A different module or result contract must supersede this single-flight request.
+            cancelActiveLocked();
         }
 
         final Token token = new Token();
@@ -147,12 +158,15 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
                     token.throwIfCancelled();
                     T value = task.run(token);
                     token.throwIfCancelled();
+                    if (value != null && !resultType.isInstance(value)) {
+                        throw new ClassCastException("recovery result does not match " + resultType.getName());
+                    }
                     return value;
                 }, value -> {
                     token.throwIfCancelled();
                     return verifier.isRecovered(value);
                 }));
-        Request<T> request = new Request<T>(session, future, token);
+        Request<T> request = new Request<T>(session, moduleId.trim(), resultType, future, token);
         active = request;
         return request;
     }
