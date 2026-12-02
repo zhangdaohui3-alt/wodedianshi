@@ -41,6 +41,7 @@ public final class PlaybackRecoveryPolicy {
         WAIT_FOR_DECODER_RELEASE,
         RETRY_SAME_SOURCE,
         SWITCH_SOURCE,
+        SWITCH_CHANNEL,
         SWITCH_ENGINE,
         STOP
     }
@@ -53,6 +54,7 @@ public final class PlaybackRecoveryPolicy {
         public final boolean decoderReleaseConfirmed;
         public final boolean alternateEngineAvailable;
         public final boolean alternateSourceAvailable;
+        public final boolean alternateChannelAvailable;
         public final Failure failure;
         public final int sameSourceAttempts;
         public final int alternateEngineAttempts;
@@ -64,6 +66,7 @@ public final class PlaybackRecoveryPolicy {
                      boolean decoderReleaseConfirmed,
                      boolean alternateEngineAvailable,
                      boolean alternateSourceAvailable,
+                     boolean alternateChannelAvailable,
                      Failure failure,
                      int sameSourceAttempts,
                      int alternateEngineAttempts) {
@@ -79,6 +82,7 @@ public final class PlaybackRecoveryPolicy {
             this.decoderReleaseConfirmed = decoderReleaseConfirmed;
             this.alternateEngineAvailable = alternateEngineAvailable;
             this.alternateSourceAvailable = alternateSourceAvailable;
+            this.alternateChannelAvailable = alternateChannelAvailable;
             this.failure = failure;
             this.sameSourceAttempts = sameSourceAttempts;
             this.alternateEngineAttempts = alternateEngineAttempts;
@@ -126,12 +130,18 @@ public final class PlaybackRecoveryPolicy {
                 if (input.alternateSourceAvailable) {
                     return decision(Action.SWITCH_SOURCE, 0, "connected network; switch away from the failed endpoint");
                 }
+                if (input.alternateChannelAvailable) {
+                    return decision(Action.SWITCH_CHANNEL, 0, "no verified backup; continue bounded recovery on the next channel");
+                }
                 return retryOrStop(input, "network recovery without a verified backup");
             case SOURCE:
                 if (input.alternateSourceAvailable) {
                     return decision(Action.SWITCH_SOURCE, 0, "switch to a verified backup source");
                 }
-                return decision(Action.STOP, 0, "no verified backup source is available");
+                if (input.alternateChannelAvailable) {
+                    return decision(Action.SWITCH_CHANNEL, 0, "no verified backup source; switch to the next channel");
+                }
+                return decision(Action.STOP, 0, "no verified backup source or next channel is available");
             case DECODER:
             case ENGINE:
                 if (input.alternateEngineAvailable && input.alternateEngineAttempts == 0) {
@@ -140,7 +150,10 @@ public final class PlaybackRecoveryPolicy {
                 if (input.alternateSourceAvailable) {
                     return decision(Action.SWITCH_SOURCE, 0, "engine fallback exhausted; switch to a verified backup source");
                 }
-                return decision(Action.STOP, 0, "engine and source recovery exhausted");
+                if (input.alternateChannelAvailable) {
+                    return decision(Action.SWITCH_CHANNEL, 0, "engine and source recovery exhausted; switch to the next channel");
+                }
+                return decision(Action.STOP, 0, "engine, source, and channel recovery exhausted");
             case UNKNOWN:
             default:
                 if (input.sameSourceAttempts < 1) {
@@ -153,6 +166,9 @@ public final class PlaybackRecoveryPolicy {
                 if (input.alternateSourceAvailable) {
                     return decision(Action.SWITCH_SOURCE, 0, "unknown failure persisted; use backup source");
                 }
+                if (input.alternateChannelAvailable) {
+                    return decision(Action.SWITCH_CHANNEL, 0, "unknown failure persisted; switch to the next channel");
+                }
                 return decision(Action.STOP, 0, "unknown failure recovery exhausted");
         }
     }
@@ -161,6 +177,9 @@ public final class PlaybackRecoveryPolicy {
         if (input.sameSourceAttempts >= MAX_SAME_SOURCE_RETRIES) {
             if (input.alternateSourceAvailable) {
                 return decision(Action.SWITCH_SOURCE, 0, reason + " retry budget exhausted; use backup source");
+            }
+            if (input.alternateChannelAvailable) {
+                return decision(Action.SWITCH_CHANNEL, 0, reason + " retry budget exhausted; switch to the next channel");
             }
             return decision(Action.STOP, 0, reason + " retry budget exhausted");
         }
