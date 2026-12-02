@@ -51,6 +51,9 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
         /** Immutable origin session; playbackSession() follows recovery-owned generation transitions. */
         public PlaybackHealthGate.SessionKey playbackSession() { return token.playbackSession(); }
 
+        /** Register lifecycle cleanup that also runs when cancellation wins before worker start. */
+        public void onCancel(Runnable action) { token.onCancel(action); }
+
         public void cancel() {
             token.cancel();
             future.cancel(true);
@@ -59,6 +62,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
     private static final class Token implements Cancellation {
         private boolean cancelled;
+        private boolean completed;
         private boolean transitionOpen = true;
         private volatile PlaybackHealthGate.SessionKey playbackSession;
         private final PlayerRecoveryAdapter owner;
@@ -90,6 +94,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
         /** Disarm in-flight cancellation hooks after the operation has completed normally. */
         synchronized void complete() {
+            completed = true;
             transitionOpen = false;
             engineCancellations.clear();
         }
@@ -105,7 +110,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
             boolean runNow;
             synchronized (this) {
                 runNow = cancelled;
-                if (!cancelled) engineCancellations.add(action);
+                if (!cancelled && !completed) engineCancellations.add(action);
             }
             if (runNow) runSafely(action);
         }
