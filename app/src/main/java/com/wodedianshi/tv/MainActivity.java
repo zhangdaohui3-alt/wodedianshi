@@ -7444,6 +7444,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String requestedUrl){
     LinkedHashSet<String> merged=new LinkedHashSet<>();
     String persistedActive="";
+    if(channel.backups==null)channel.backups=new ArrayList<>();
+    // The lightweight primary is only a placeholder. Rebuild the real ordered
+    // list from each Room row's ranked relation, then append any missing primary.
+    channel.backups.clear();
     for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
       com.wodedianshi.tv.db.RoomCatalogueReader.HydratedChannelSources row=
           hydrated.get(record.roomChannelId);
@@ -7471,14 +7475,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     }
     if(merged.isEmpty()){
-      String fallback=channel.url==null?"":channel.url;
-      if(channel.backups!=null&&!channel.backups.isEmpty())fallback=channel.backups.get(0);
+      String fallback="";
+      for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
+        if(record.fallbackUrl!=null&&!record.fallbackUrl.isEmpty()){fallback=record.fallbackUrl;break;}
+      }
+      if(fallback.isEmpty())fallback=channel.url==null?"":channel.url;
       if(!fallback.isEmpty())channel.addBackupSource(fallback,null);
+    }else{
+      for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
+        String fallback=record.fallbackUrl;
+        if(fallback!=null&&!fallback.isEmpty()&&!channel.backups.contains(fallback))
+          channel.addBackupSource(fallback,null);
+      }
     }
-    // Keep all URLs discovered above, including a persisted primary fallback
-    // if the relation is empty or damaged.
-    if(channel.backups==null)channel.backups=new ArrayList<>();
-    for(String url:merged)if(!channel.backups.contains(url))channel.backups.add(url);
     // The Room-persisted active URL wins over the lightweight primary placeholder.
     // requestedUrl is retained only when no valid persisted selection was resolved.
     String active=!persistedActive.isEmpty()&&channel.backups.contains(persistedActive)
@@ -7486,6 +7495,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             ?requestedUrl:channel.backups.isEmpty()?"":channel.backups.get(0);
     if(!active.isEmpty())channel.activeSource=channel.backups.indexOf(active);
     channel.sourcesHydrated=true;
+    for(String url:channel.backups)channelsByUrl.put(url,channel);
   }
 
   private void startCurrentSource(){
@@ -9210,6 +9220,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     new SnapshotCategoryIndex.PreparedLocal(catalogueMembershipGeneration,prepared.localMembership);
               }
               loadedRoomCatalogueVersion=roomSnapshot.catalogueVersion;
+              // This publication contains complete source relations, so discard
+              // the startup-only row projection and invalidate any older hydration.
+              startupLightweightRows=Collections.emptyMap();
+              liveSourceReadyGate.invalidate();
+              pendingLiveSourceHydration=null;
+              pendingLiveSourceChannel=null;
               if(indexedScores!=null){cachedProbeScoreJson=indexedScores;indexedPlaybackScoreVersion=roomSnapshot.catalogueVersion;
                 indexedPlaybackQualityRevision=qualityRevision;}
               if(!selectedIdentity.isEmpty()){
