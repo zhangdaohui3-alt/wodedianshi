@@ -68,9 +68,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       DECODER_OWNERSHIP.release(decoderOwnerToken);
   }
   private void quarantineMedia3Release(String detail){
+    // Release-timeout callbacks may arrive after this Activity has handed the
+    // process-wide lease to a newer Activity. Never let that stale owner close
+    // the new session's admission gate.
+    if(!DECODER_OWNERSHIP.quarantine(decoderOwnerToken)){
+      saveLiveDiagnostic("MEDIA3_RELEASE_STALE_OWNER",
+          "ignored release uncertainty from a former decoder owner: "+detail);
+      return;
+    }
     decoderReleaseUnconfirmed=true;
-    DECODER_OWNERSHIP.quarantine(decoderOwnerToken);
-    // A late release error must close the same admission gate immediately.
+    // A current or unowned release failure closes admission immediately.
     setSourceUpdatePlaybackActive(true);
     saveLiveDiagnostic("MEDIA3_RELEASE_UNCONFIRMED",detail);
   }
