@@ -41,6 +41,12 @@ public final class ChannelIdentityPolicy {
         return fallbackIdentity == null ? "" : fallbackIdentity;
     }
 
+    /** Keep Activity catalogue/restore identity aligned with source discovery for known local stations. */
+    static String activityIdentity(String broadcaster, String tvgId, String fallbackIdentity,
+                                   String name, String tvgName) {
+        return identity(broadcaster, tvgId, fallbackIdentity, localStationIdentity(name, tvgName));
+    }
+
     /** The established broadcaster keys take precedence over all other metadata. */
     static String broadcasterIdentity(String broadcaster) {
         String canonical = broadcaster == null ? "" : broadcaster.trim();
