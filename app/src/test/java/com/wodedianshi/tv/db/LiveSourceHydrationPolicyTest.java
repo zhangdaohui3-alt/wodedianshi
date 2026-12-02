@@ -76,7 +76,7 @@ public class LiveSourceHydrationPolicyTest {
         assertEquals("line-b", result.activeUrl);
     }
 
-    @Test public void duplicateUrlsAcrossRoomRowsArePublishedOnceAndLaterValidSelectionIsHonored() {
+    @Test public void duplicateUrlsAcrossRoomRowsArePublishedOnce() {
         RoomCatalogueReader.LightweightChannelRecord first = record("row-1", "primary-1", 0);
         RoomCatalogueReader.LightweightChannelRecord second = record("row-2", "primary-2", 1);
         Map<String, RoomCatalogueReader.HydratedChannelSources> map = new LinkedHashMap<>();
