@@ -70,7 +70,8 @@ public final class RoomCatalogueReader {
         }
         CatalogueMigrationEntity checkpoint =
                 dao.getMigration(MasterCatalogueRepository.MIGRATION_KEY);
-        if (checkpoint == null || checkpoint.completedAt != expectedCatalogueVersion) {
+        if (checkpoint == null || !RoomSourceHydrationPolicy.isCurrent(
+                expectedCatalogueVersion, checkpoint.completedAt)) {
             throw new StaleSnapshotException();
         }
     }
