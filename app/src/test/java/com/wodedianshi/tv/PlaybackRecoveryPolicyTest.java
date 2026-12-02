@@ -79,6 +79,8 @@ public class PlaybackRecoveryPolicyTest {
                 PlaybackRecoveryPolicy.decideSilentFreezeAction(1, true));
         assertEquals(PlaybackRecoveryPolicy.SilentFreezeAction.NEXT_SOURCE,
                 PlaybackRecoveryPolicy.decideSilentFreezeAction(2, false));
+        assertEquals(PlaybackRecoveryPolicy.SilentFreezeAction.NEXT_SOURCE,
+                PlaybackRecoveryPolicy.decideSilentFreezeAction(2, true));
     }
 
     @Test(expected = IllegalArgumentException.class)
