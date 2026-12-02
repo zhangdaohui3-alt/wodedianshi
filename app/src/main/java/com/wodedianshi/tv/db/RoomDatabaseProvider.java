@@ -97,6 +97,69 @@ public final class RoomDatabaseProvider {
         }
     };
 
+    private static final Migration MIGRATION_13_14 = new Migration(13, 14) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS vod_sources ("
+                + "sourceId TEXT NOT NULL, displayName TEXT NOT NULL, sourceKind TEXT NOT NULL, "
+                + "endpoint TEXT NOT NULL, sourceKey TEXT NOT NULL, enabled INTEGER NOT NULL, "
+                + "searchable INTEGER NOT NULL, quickSearch INTEGER NOT NULL, filterable INTEGER NOT NULL, "
+                + "categories TEXT NOT NULL, playUrl TEXT NOT NULL, priority INTEGER NOT NULL, "
+                + "createdAtMillis INTEGER NOT NULL, updatedAtMillis INTEGER NOT NULL, "
+                + "lastAttemptAtMillis INTEGER NOT NULL, lastSuccessAtMillis INTEGER NOT NULL, "
+                + "consecutiveFailures INTEGER NOT NULL, cooldownUntilMillis INTEGER NOT NULL, "
+                + "lastError TEXT NOT NULL, PRIMARY KEY(sourceId))");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_sources_enabled_priority_displayName "
+                + "ON vod_sources(enabled,priority,displayName)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_sources_sourceKind_enabled "
+                + "ON vod_sources(sourceKind,enabled)");
+        }
+    };
+
+    private static final Migration MIGRATION_14_15 = new Migration(14, 15) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS vod_catalog_items ("
+                + "catalogId TEXT NOT NULL, title TEXT NOT NULL, normalizedTitle TEXT NOT NULL, "
+                + "mediaType TEXT NOT NULL, releaseYear INTEGER NOT NULL, poster TEXT NOT NULL, "
+                + "remarks TEXT NOT NULL, area TEXT NOT NULL, category TEXT NOT NULL, content TEXT NOT NULL, "
+                + "firstSeenAtMillis INTEGER NOT NULL, lastSeenAtMillis INTEGER NOT NULL, PRIMARY KEY(catalogId))");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_catalog_items_normalizedTitle_releaseYear "
+                + "ON vod_catalog_items(normalizedTitle,releaseYear)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_catalog_items_mediaType_releaseYear "
+                + "ON vod_catalog_items(mediaType,releaseYear)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_catalog_items_lastSeenAtMillis "
+                + "ON vod_catalog_items(lastSeenAtMillis)");
+
+            database.execSQL("CREATE TABLE IF NOT EXISTS vod_catalog_source_items ("
+                + "catalogId TEXT NOT NULL, sourceId TEXT NOT NULL, sourceItemId TEXT NOT NULL, "
+                + "sourceTitle TEXT NOT NULL, lastSeenAtMillis INTEGER NOT NULL, "
+                + "PRIMARY KEY(catalogId,sourceId,sourceItemId), "
+                + "FOREIGN KEY(catalogId) REFERENCES vod_catalog_items(catalogId) ON DELETE CASCADE, "
+                + "FOREIGN KEY(sourceId) REFERENCES vod_sources(sourceId) ON DELETE CASCADE)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_catalog_source_items_sourceId_sourceItemId "
+                + "ON vod_catalog_source_items(sourceId,sourceItemId)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_catalog_source_items_catalogId "
+                + "ON vod_catalog_source_items(catalogId)");
+
+            database.execSQL("CREATE TABLE IF NOT EXISTS vod_playback_lines ("
+                + "lineId TEXT NOT NULL, catalogId TEXT NOT NULL, sourceId TEXT NOT NULL, "
+                + "sourceItemId TEXT NOT NULL, lineName TEXT NOT NULL, lineOrder INTEGER NOT NULL, "
+                + "updatedAtMillis INTEGER NOT NULL, PRIMARY KEY(lineId), "
+                + "FOREIGN KEY(catalogId) REFERENCES vod_catalog_items(catalogId) ON DELETE CASCADE, "
+                + "FOREIGN KEY(sourceId) REFERENCES vod_sources(sourceId) ON DELETE CASCADE)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_playback_lines_catalogId_lineOrder "
+                + "ON vod_playback_lines(catalogId,lineOrder)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_playback_lines_sourceId_sourceItemId "
+                + "ON vod_playback_lines(sourceId,sourceItemId)");
+
+            database.execSQL("CREATE TABLE IF NOT EXISTS vod_playback_episodes ("
+                + "episodeId TEXT NOT NULL, lineId TEXT NOT NULL, episodeName TEXT NOT NULL, "
+                + "playbackUrl TEXT NOT NULL, episodeOrder INTEGER NOT NULL, updatedAtMillis INTEGER NOT NULL, "
+                + "PRIMARY KEY(episodeId), FOREIGN KEY(lineId) REFERENCES vod_playback_lines(lineId) ON DELETE CASCADE)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_vod_playback_episodes_lineId_episodeOrder "
+                + "ON vod_playback_episodes(lineId,episodeOrder)");
+        }
+    };
+
     private RoomDatabaseProvider() {}
 
     public static AppDatabase get(Context context) {
@@ -109,7 +172,7 @@ public final class RoomDatabaseProvider {
                             context.getApplicationContext(),
                             AppDatabase.class,
                             "mytv_catalogue_clean_v1.db"
-                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12,MIGRATION_12_13).build();
+                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12,MIGRATION_12_13,MIGRATION_13_14,MIGRATION_14_15).build();
                     instance = local;
                 }
             }
