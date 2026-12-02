@@ -134,6 +134,7 @@ public interface EpgProgrammeDao {
             + "INNER JOIN epg_sources sources ON sources.sourceId = owners.sourceId "
             + "WHERE owners.providerId = :providerId AND owners.channelId = :channelId "
             + "AND owners.startMillis = :startMillis AND owners.titleKey = :titleKey "
+            + "AND sources.enabled = 1 "
             + "ORDER BY sources.priority DESC, sources.sourceId ASC LIMIT 1")
     String getPreferredSourceProviderProgrammeId(
             String providerId, String channelId, long startMillis, String titleKey);
