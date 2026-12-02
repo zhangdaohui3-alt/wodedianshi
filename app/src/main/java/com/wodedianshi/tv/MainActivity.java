@@ -6577,15 +6577,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 ||channel.backups.contains(replacement.getValue())){coherent=false;break;}
           }
           if(coherent){
-            HashSet<String> previousAggregateScopes=channel.sourceScopes==null
-                ?new HashSet<>():new HashSet<>(channel.sourceScopes);
-            HashMap<String,HashSet<String>> previousScopeOwnership=new HashMap<>();
-            if(channel.backupSourceScopes!=null){
-              for(Map.Entry<String,HashSet<String>> ownership:channel.backupSourceScopes.entrySet()){
-                if(ownership.getKey()!=null&&ownership.getValue()!=null)
-                  previousScopeOwnership.put(ownership.getKey(),new HashSet<>(ownership.getValue()));
-              }
-            }
             for(Map.Entry<String,String> replacement:outcome.replacedRoutes.entrySet()){
               String retired=replacement.getKey(),incoming=replacement.getValue();
               channel.backups.set(channel.backups.indexOf(retired),incoming);
