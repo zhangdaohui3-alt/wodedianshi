@@ -33,6 +33,30 @@ public final class ChannelCatalogueScopePolicy {
         return retainedScopes(sourceOwnership, retainedUrls, java.util.Collections.emptySet());
     }
 
+    /**
+     * Reconciles the in-memory aggregate after a live route replacement. Preserve
+     * aggregate-only legacy tags, but derive route-owned tags from the current URL map.
+     */
+    public static Set<String> reconcileAfterRouteReplacement(
+            Set<String> previousAggregate,
+            Map<String, ? extends Set<String>> previousOwnership,
+            Map<String, ? extends Set<String>> currentOwnership,
+            Set<String> retainedUrls) {
+        HashSet<String> previouslyAttributed = new HashSet<>();
+        if (previousOwnership != null) {
+            for (Set<String> scopes : previousOwnership.values()) {
+                if (scopes != null) previouslyAttributed.addAll(scopes);
+            }
+        }
+        HashSet<String> legacy = new HashSet<>();
+        if (previousAggregate != null) {
+            for (String scope : previousAggregate) {
+                if (!previouslyAttributed.contains(scope)) legacy.add(scope);
+            }
+        }
+        return retainedScopes(currentOwnership, retainedUrls, legacy);
+    }
+
     /** Also preserves legacy channel-level tags that have no per-route owner. */
     public static Set<String> retainedScopes(
             Map<String, ? extends Set<String>> sourceOwnership,
