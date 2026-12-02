@@ -99,9 +99,24 @@ public class XmlTvIngestionParserTest {
         try {
             programmeLimited.parse(stream("<tv><programme/><programme/></tv>"),
                     Collections.singletonMap("a", "channel-a"));
-            fail("programme count limit must be enforced");
+            fail("programme limit must be enforced");
         } catch (SAXException expected) {
             assertTrue(expected.getMessage().contains("programme limit"));
+        }
+    }
+
+    @Test public void enforcesIndependentTextFieldLimitForTitleAndDescription() throws Exception {
+        XmlTvIngestionParser limited = new XmlTvIngestionParser(4096, 10, 8);
+        for (String field : new String[] {"title", "desc"}) {
+            String xml = "<tv><programme channel='a' start='20261201120000 +0000' "
+                    + "stop='20261201130000 +0000'><" + field + ">123456789</" + field
+                    + "></programme></tv>";
+            try {
+                limited.parse(stream(xml), Collections.singletonMap("a", "channel-a"));
+                fail("oversized " + field + " must be rejected");
+            } catch (SAXException expected) {
+                assertTrue(expected.getMessage().contains("text field limit"));
+            }
         }
     }
 }
