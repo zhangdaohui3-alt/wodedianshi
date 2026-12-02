@@ -22,8 +22,28 @@ public interface EpgProgrammeDao {
     void mergeProgrammeMetadata(String channelId, long startMillis, String titleKey,
             String title, String description, long endMillis, long updatedAtMillis);
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    void upsertProviderIds(List<EpgProviderProgrammeIdEntity> providerIds);
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    void insertProviderIdsIfAbsent(List<EpgProviderProgrammeIdEntity> providerIds);
+
+    @Query("UPDATE epg_provider_programme_ids SET programmeId = :programmeId, legacyOwned = 1 "
+            + "WHERE providerId = :providerId AND channelId = :channelId "
+            + "AND startMillis = :startMillis AND titleKey = :titleKey")
+    void markLegacyProviderId(String providerId, String channelId, long startMillis,
+            String titleKey, String programmeId);
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    void insertProviderIdContributions(List<EpgProviderProgrammeIdSourceEntity> contributions);
+
+    @Query("DELETE FROM epg_provider_programme_id_sources WHERE sourceId = :sourceId")
+    void deleteProviderIdContributions(String sourceId);
+
+    @Query("DELETE FROM epg_provider_programme_ids WHERE legacyOwned = 0 AND NOT EXISTS ("
+            + "SELECT 1 FROM epg_provider_programme_id_sources owners "
+            + "WHERE owners.providerId = epg_provider_programme_ids.providerId "
+            + "AND owners.channelId = epg_provider_programme_ids.channelId "
+            + "AND owners.startMillis = epg_provider_programme_ids.startMillis "
+            + "AND owners.titleKey = epg_provider_programme_ids.titleKey)")
+    int deleteOrphanedSourceOwnedProviderIds();
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertSourceContributions(List<EpgProgrammeSourceEntity> contributions);
@@ -47,18 +67,34 @@ public interface EpgProgrammeDao {
     default void upsertBatch(List<EpgProgrammeEntity> programmes,
             List<EpgProviderProgrammeIdEntity> providerIds) {
         upsertProgrammeRows(programmes);
-        if (providerIds != null && !providerIds.isEmpty()) upsertProviderIds(providerIds);
+        if (providerIds != null && !providerIds.isEmpty()) {
+            insertProviderIdsIfAbsent(providerIds);
+            for (EpgProviderProgrammeIdEntity row : providerIds) {
+                markLegacyProviderId(row.providerId, row.channelId, row.startMillis,
+                        row.titleKey, row.programmeId);
+            }
+        }
     }
 
     /** Replace one complete feed's contribution set without exposing a partial snapshot. */
     @Transaction
     default void replaceSourceBatch(String sourceId, List<EpgProgrammeEntity> programmes,
-            List<EpgProgrammeSourceEntity> contributions) {
+            List<EpgProgrammeSourceEntity> contributions,
+            List<EpgProviderProgrammeIdEntity> providerIds,
+            List<EpgProviderProgrammeIdSourceEntity> providerIdContributions) {
         upsertProgrammeRows(programmes);
         deleteSourceContributions(sourceId);
+        deleteProviderIdContributions(sourceId);
         if (contributions != null && !contributions.isEmpty()) {
             insertSourceContributions(contributions);
         }
+        if (providerIds != null && !providerIds.isEmpty()) {
+            insertProviderIdsIfAbsent(providerIds);
+        }
+        if (providerIdContributions != null && !providerIdContributions.isEmpty()) {
+            insertProviderIdContributions(providerIdContributions);
+        }
+        deleteOrphanedSourceOwnedProviderIds();
         deleteOrphanedSourceOwnedProgrammes();
     }
 
