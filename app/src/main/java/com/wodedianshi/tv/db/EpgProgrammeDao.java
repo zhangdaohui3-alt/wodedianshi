@@ -125,7 +125,7 @@ public interface EpgProgrammeDao {
 
     @Query("SELECT * FROM epg_provider_programme_ids WHERE providerId = :providerId "
             + "AND channelId = :channelId AND startMillis = :startMillis "
-            + "AND titleKey = :titleKey LIMIT 1")
+            + "AND titleKey = :titleKey AND legacyOwned = 1 LIMIT 1")
     EpgProviderProgrammeIdEntity getProviderProgrammeId(
             String providerId, String channelId, long startMillis, String titleKey);
 
