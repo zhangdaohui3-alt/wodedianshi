@@ -68,6 +68,63 @@ public class EpgProgrammeStoreTest {
                 "provider-a", row.channelId, row.startMillis, row.titleKey));
     }
 
+    private void addSource(String id, long now) {
+        database.epgSourceDao().upsert(new EpgSourceEntity(id, id, "XMLTV_URL",
+                "https://" + id + ".example/epg.xml", "Asia/Shanghai",
+                true, 0, 60, 0L, 0L, "", now, now));
+    }
+
+    private EpgProgrammePolicy.Programme programme(String title, long start) {
+        return new EpgProgrammePolicy.Programme(
+                "cctv1", title, start, start + 600_000L, "央视", "");
+    }
+
+    @Test public void sharedProgrammeSurvivesDeletingOneOfItsSources() {
+        long start = 1_800_000_000_000L;
+        addSource("source-a", start);
+        addSource("source-b", start);
+        EpgProgrammePolicy.Programme shared = programme("晚间新闻", start);
+        assertEquals(1, store.replaceSource("source-a", Collections.singletonList(shared), start));
+        assertEquals(1, store.replaceSource("source-b", Collections.singletonList(shared), start + 1));
+        assertEquals(2, database.epgProgrammeDao().countSourceContributions("source-a")
+                + database.epgProgrammeDao().countSourceContributions("source-b"));
+
+        assertEquals(1, database.epgSourceDao().deleteSourceAndCleanup("source-a"));
+        assertEquals(1, store.getWindow("cctv1", start, start + 900_000L).size());
+        assertEquals(1, database.epgProgrammeDao().countSourceContributions("source-b"));
+
+        assertEquals(1, database.epgSourceDao().deleteSourceAndCleanup("source-b"));
+        assertEquals(0, store.getWindow("cctv1", start, start + 900_000L).size());
+    }
+
+    @Test public void completeRefreshWithdrawsOnlyRetiredContributions() {
+        long start = 1_800_000_000_000L;
+        addSource("source-a", start);
+        addSource("source-b", start);
+        EpgProgrammePolicy.Programme retired = programme("旧节目", start);
+        EpgProgrammePolicy.Programme retained = programme("新节目", start + 700_000L);
+        store.replaceSource("source-a", Arrays.asList(retired, retained), start);
+        store.replaceSource("source-b", Collections.singletonList(retired), start + 1);
+
+        assertEquals(1, store.replaceSource("source-a",
+                Collections.singletonList(retained), start + 2));
+        assertEquals(1, store.getWindow("cctv1", start, start + 1_500_000L).size());
+        assertEquals("新节目", store.getWindow("cctv1", start, start + 1_500_000L).get(0).title);
+        assertEquals(1, database.epgProgrammeDao().countSourceContributions("source-b"));
+    }
+
+    @Test public void deletingSourceNeverDeletesLegacyUnattributedProgramme() {
+        long start = 1_800_000_000_000L;
+        addSource("source-a", start);
+        EpgProgrammePolicy.Programme legacy = programme("历史节目", start);
+        store.save(Collections.singletonList(legacy), start);
+        store.replaceSource("source-a", Collections.singletonList(legacy), start + 1);
+
+        assertEquals(1, database.epgSourceDao().deleteSourceAndCleanup("source-a"));
+        assertEquals(1, store.getWindow("cctv1", start, start + 900_000L).size());
+        assertEquals("历史节目", store.getWindow("cctv1", start, start + 900_000L).get(0).title);
+    }
+
     @Test public void invalidWindowsDoNotQueryDatabase() {
         assertEquals(0, store.getWindow("cctv1", 100L, 100L).size());
         assertEquals(0, store.save(Collections.<EpgProgrammePolicy.Programme>emptyList(), 1L));
