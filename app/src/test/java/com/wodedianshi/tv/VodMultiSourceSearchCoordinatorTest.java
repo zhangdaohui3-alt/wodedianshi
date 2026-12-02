@@ -83,6 +83,37 @@ public class VodMultiSourceSearchCoordinatorTest {
         assertEquals(1,result.searchedSources);
     }
 
+    @Test public void lateResultAfterCoordinatorTimeoutCannotClearCircuitBreaker() throws Exception {
+        final java.util.concurrent.atomic.AtomicLong now=
+                new java.util.concurrent.atomic.AtomicLong(1000L);
+        VodSourceHealthTracker health=new VodSourceHealthTracker(1,100L,1000L,now::get);
+        VodSourceDefinitionParser.Source a=source("late","慢响应源","https://late.example/api");
+        final java.util.concurrent.atomic.AtomicBoolean returnedLate=
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        VodMultiSourceSearchCoordinator.SearchResult result=
+                VodMultiSourceSearchCoordinator.search(Collections.singletonList(a),"电影",1,20,400,
+                        (src,q,p,z)->{
+                            long end=System.nanoTime()+java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(700L);
+                            while(System.nanoTime()<end) {
+                                try {
+                                    java.util.concurrent.TimeUnit.NANOSECONDS.sleep(end-System.nanoTime());
+                                } catch(InterruptedException ignored) {
+                                    // Simulate a transport that finishes despite cancellation.
+                                }
+                            }
+                            returnedLate.set(true);
+                            return Collections.singletonList(item("1","迟到结果","2024","电影"));
+                        },health);
+        assertEquals(1,result.timedOutSources);
+        Thread.sleep(400L);
+        assertTrue("the simulated transport should finish after timeout",returnedLate.get());
+        VodSourceHealthTracker.Snapshot snapshot=health.snapshot(a.id);
+        assertEquals(1,snapshot.failureCount);
+        assertEquals(1,snapshot.consecutiveFailures);
+        assertFalse(snapshot.probeSucceeded);
+        assertEquals(VodSourceHealthTracker.Availability.OPEN,snapshot.availability);
+    }
+
     @Test public void rejectsEmptyQuery() {
         try {
             VodMultiSourceSearchCoordinator.search(Collections.emptyList()," ",1,20,1000,
