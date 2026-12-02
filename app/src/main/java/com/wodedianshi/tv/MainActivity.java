@@ -1194,7 +1194,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private String identity(String name,String group,String url,String tvgName,String tvgId){
     String broadcaster=ChannelNamePolicy.canonicalBroadcasterName(name,tvgName,tvgId,group);
-    return ChannelIdentityPolicy.identity(broadcaster,tvgId,identity(name,group,url));
+    return ChannelIdentityPolicy.activityIdentity(broadcaster,tvgId,identity(name,group,url),name,tvgName);
   }
   private String identity(String name,String group,String url){
     String canonical=canonicalChannelName(name);
