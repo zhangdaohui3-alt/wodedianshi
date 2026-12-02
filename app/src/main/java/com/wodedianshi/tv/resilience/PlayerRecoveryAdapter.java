@@ -193,6 +193,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
             RecoveryPolicy policy, RecoveryTask<T> task, SessionVerifier<T> verifier) {
         Request<?> superseded = null;
         Request<T> request;
+        FutureTask<RecoveryCoordinator.Result<T>> workerTask;
         synchronized (this) {
             if (closed) throw new IllegalStateException("adapter is closed");
             if (session == null || moduleId == null || moduleId.trim().isEmpty()
@@ -253,13 +254,14 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
                     }
                 }
             });
-            request = new Request<T>(session, moduleId.trim(), resultType, future, token);
+            workerTask = future;
+            request = new Request<T>(session, moduleId.trim(), resultType, workerTask, token);
             active = request;
         }
 
         cancelRequest(superseded);
         try {
-            executor.execute(request.future);
+            executor.execute(workerTask);
         } catch (RuntimeException rejected) {
             synchronized (this) {
                 if (active == request) active = null;
