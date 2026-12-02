@@ -7525,6 +7525,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }catch(InterruptedException interrupted){
           Thread.currentThread().interrupt();
           cancelled=true;
+        }catch(java.util.concurrent.TimeoutException timeout){
+          request.cancel();
+          android.util.Log.w("MyTVPlayback","live recovery exceeded its bounded result wait",timeout);
         }catch(Exception failure){
           android.util.Log.w("MyTVPlayback","live recovery result unavailable",failure);
         }finally{
