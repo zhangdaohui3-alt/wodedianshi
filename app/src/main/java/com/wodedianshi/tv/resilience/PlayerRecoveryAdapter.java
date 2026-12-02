@@ -206,7 +206,13 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
         // Publish ownership before the worker can run: a fast task may transition
         // playback generations immediately after it starts.
         active = request;
-        executor.execute(future);
+        try {
+            executor.execute(future);
+        } catch (RuntimeException rejected) {
+            if (active == request) active = null;
+            request.cancel();
+            throw rejected;
+        }
         return request;
     }
 
