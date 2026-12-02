@@ -10,8 +10,15 @@ public class PlaybackRecoveryPolicyTest {
             long active, long event, boolean playing, boolean network,
             boolean releaseConfirmed, boolean alternateEngine, boolean alternateSource,
             PlaybackRecoveryPolicy.Failure failure, int same, int engine) {
+        return input(active,event,playing,network,releaseConfirmed,alternateEngine,alternateSource,false,failure,same,engine);
+    }
+
+    private PlaybackRecoveryPolicy.Input input(
+            long active, long event, boolean playing, boolean network,
+            boolean releaseConfirmed, boolean alternateEngine, boolean alternateSource,
+            boolean alternateChannel, PlaybackRecoveryPolicy.Failure failure, int same, int engine) {
         return new PlaybackRecoveryPolicy.Input(active, event, playing, network,
-                releaseConfirmed, alternateEngine, alternateSource, failure, same, engine);
+                releaseConfirmed, alternateEngine, alternateSource, alternateChannel, failure, same, engine);
     }
 
     @Test public void staleCallbackCannotAffectNewSession() {
@@ -51,6 +58,18 @@ public class PlaybackRecoveryPolicyTest {
                 true, true, false, PlaybackRecoveryPolicy.Failure.NETWORK, 3, 0));
         assertEquals(1_000L, first.delayMs);
         assertEquals(PlaybackRecoveryPolicy.Action.STOP, fourth.action);
+    }
+
+    @Test public void networkFailureUsesNextChannelWhenNoBackupExists() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(input(3,3,true,true,
+                true,true,false,true,PlaybackRecoveryPolicy.Failure.NETWORK,0,0));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL,d.action);
+    }
+
+    @Test public void sourceFailureUsesNextChannelWhenNoBackupExists() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(input(3,3,true,true,
+                true,true,false,true,PlaybackRecoveryPolicy.Failure.SOURCE,0,0));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL,d.action);
     }
 
     @Test public void connectedNetworkFailureSwitchesToVerifiedBackupImmediately() {
