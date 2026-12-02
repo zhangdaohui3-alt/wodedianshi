@@ -279,4 +279,28 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL, channel.action);
     }
 
+
+    @Test public void networkUnavailableWaitsEvenWhenBackupIsAvailable() {
+        PlaybackRecoveryPolicy.Input in = new PlaybackRecoveryPolicy.Input(
+                3, 3, true, false, true, true, true, false,
+                PlaybackRecoveryPolicy.Failure.NETWORK, 0, 0, false);
+        assertEquals(PlaybackRecoveryPolicy.Action.WAIT_FOR_NETWORK, policy.decide(in).action);
+    }
+
+    @Test public void sourceFailureNeverRetriesTheSameEndpoint() {
+        PlaybackRecoveryPolicy.Input in = new PlaybackRecoveryPolicy.Input(
+                3, 3, true, true, true, false, false, false,
+                PlaybackRecoveryPolicy.Failure.SOURCE, 0, 0, true);
+        assertEquals(PlaybackRecoveryPolicy.Action.STOP, policy.decide(in).action);
+    }
+
+    @Test public void boundedNetworkRetryRemainsAvailableOnlyToCapableOwners() {
+        PlaybackRecoveryPolicy.Input in = new PlaybackRecoveryPolicy.Input(
+                3, 3, true, true, true, false, false, false,
+                PlaybackRecoveryPolicy.Failure.NETWORK, 0, 0, true);
+        PlaybackRecoveryPolicy.Decision d = policy.decide(in);
+        assertEquals(PlaybackRecoveryPolicy.Action.RETRY_SAME_SOURCE, d.action);
+        assertEquals(1_000L, d.delayMs);
+    }
+
 }
