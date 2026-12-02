@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 
 /**
  * Bridges asynchronous player sessions to the synchronous, bounded recovery core.
@@ -21,6 +22,14 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
         void throwIfCancelled() throws InterruptedException;
         /** Register a fast, non-blocking dispatcher for engine cancellation. */
         void onCancel(Runnable engineCancellation);
+        /** Current playback generation owned by this recovery operation. */
+        PlaybackHealthGate.SessionKey playbackSession();
+        /** Atomically transfer ownership to a generation started by this operation. */
+        boolean transitionPlaybackSession(PlaybackHealthGate.SessionKey nextSession);
+    }
+
+    public interface SessionVerifier<T> {
+        boolean isRecovered(T value, PlaybackHealthGate.SessionKey playbackSession) throws Exception;
     }
 
     public static final class Request<T> {
@@ -39,6 +48,9 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
             this.token = token;
         }
 
+        /** Immutable origin session; playbackSession() follows recovery-owned generation transitions. */
+        public PlaybackHealthGate.SessionKey playbackSession() { return token.playbackSession(); }
+
         public void cancel() {
             token.cancel();
             future.cancel(true);
@@ -47,9 +59,34 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
     private static final class Token implements Cancellation {
         private boolean cancelled;
+        private boolean transitionOpen = true;
+        private volatile PlaybackHealthGate.SessionKey playbackSession;
+        private final PlayerRecoveryAdapter owner;
         private final List<Runnable> engineCancellations = new ArrayList<Runnable>();
 
+        Token(PlayerRecoveryAdapter owner, PlaybackHealthGate.SessionKey session) {
+            this.owner = owner;
+            this.playbackSession = session;
+        }
+
         @Override public synchronized boolean isCancelled() { return cancelled; }
+
+        @Override public PlaybackHealthGate.SessionKey playbackSession() { return playbackSession; }
+
+        @Override public boolean transitionPlaybackSession(PlaybackHealthGate.SessionKey nextSession) {
+            return owner.transitionPlaybackSession(this, nextSession);
+        }
+
+        synchronized boolean transitionTo(PlaybackHealthGate.SessionKey expected,
+                PlaybackHealthGate.SessionKey next) {
+            if (cancelled || !transitionOpen || expected == null || !expected.equals(playbackSession)) {
+                return false;
+            }
+            playbackSession = next;
+            return true;
+        }
+
+        synchronized void finishTransitions() { transitionOpen = false; }
 
         @Override public void throwIfCancelled() throws InterruptedException {
             if (isCancelled() || Thread.currentThread().isInterrupted()) {
@@ -84,6 +121,17 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
                 // One broken engine hook must not prevent other cancellation hooks.
             }
         }
+    }
+
+    private synchronized boolean transitionPlaybackSession(Token token,
+            PlaybackHealthGate.SessionKey nextSession) {
+        if (closed || nextSession == null || active == null || active.token != token
+                || active.future.isDone() || token.isCancelled()) return false;
+        PlaybackHealthGate.SessionKey ownedSession = token.playbackSession();
+        if (ownedSession == null || !ownedSession.equals(currentSession)
+                || !token.transitionTo(ownedSession, nextSession)) return false;
+        currentSession = nextSession;
+        return true;
     }
 
     private final RecoveryCoordinator coordinator;
@@ -131,7 +179,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
     public synchronized <T> Request<T> requestRecovery(
             PlaybackHealthGate.SessionKey session, String moduleId, Class<T> resultType,
-            RecoveryPolicy policy, RecoveryTask<T> task, RecoveryCoordinator.Verifier<T> verifier) {
+            RecoveryPolicy policy, RecoveryTask<T> task, SessionVerifier<T> verifier) {
         if (closed) throw new IllegalStateException("adapter is closed");
         if (session == null || moduleId == null || moduleId.trim().isEmpty()
                 || resultType == null || policy == null || task == null || verifier == null) {
@@ -141,7 +189,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
             throw new IllegalStateException("recovery requested for an inactive playback session");
         }
         if (active != null && !active.future.isDone()) {
-            if (active.session.equals(session)
+            if (active.token.playbackSession().equals(session)
                     && active.moduleId.equals(moduleId.trim())
                     && active.resultType.equals(resultType)) {
                 @SuppressWarnings("unchecked")
@@ -152,22 +200,54 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
             cancelActiveLocked();
         }
 
-        final Token token = new Token();
-        Future<RecoveryCoordinator.Result<T>> future = executor.submit(() ->
+        final Token token = new Token(this, session);
+        // The generic coordinator may retry verification. Player startup is a
+        // side effect, so execute it exactly once and let later attempts re-check
+        // health for the same replacement generation instead of starting engines again.
+        final java.util.concurrent.atomic.AtomicBoolean operationExecuted =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        final java.util.concurrent.atomic.AtomicReference<T> operationValue =
+                new java.util.concurrent.atomic.AtomicReference<T>();
+        final java.util.concurrent.atomic.AtomicReference<Exception> operationFailure =
+                new java.util.concurrent.atomic.AtomicReference<Exception>();
+        FutureTask<RecoveryCoordinator.Result<T>> future = new FutureTask<>(() ->
                 coordinator.recover(moduleId, policy, () -> {
                     token.throwIfCancelled();
-                    T value = task.run(token);
-                    token.throwIfCancelled();
-                    if (value != null && !resultType.isInstance(value)) {
-                        throw new ClassCastException("recovery result does not match " + resultType.getName());
+                    if (operationExecuted.compareAndSet(false, true)) {
+                        try {
+                            T value = task.run(token);
+                            // Freeze the generation before verification so a late task callback
+                            // cannot move the verifier onto a different playback session.
+                            token.finishTransitions();
+                            if (value != null && !resultType.isInstance(value)) {
+                                throw new ClassCastException("recovery result does not match " + resultType.getName());
+                            }
+                            operationValue.set(value);
+                        } catch (Exception failure) {
+                            token.finishTransitions();
+                            operationFailure.set(failure);
+                            throw failure;
+                        }
                     }
-                    return value;
+                    token.throwIfCancelled();
+                    Exception failure = operationFailure.get();
+                    if (failure != null) throw failure;
+                    return operationValue.get();
                 }, value -> {
                     token.throwIfCancelled();
-                    return verifier.isRecovered(value);
+                    return verifier.isRecovered(value, token.playbackSession());
                 }));
         Request<T> request = new Request<T>(session, moduleId.trim(), resultType, future, token);
+        // Publish ownership before the worker can run: a fast task may transition
+        // playback generations immediately after it starts.
         active = request;
+        try {
+            executor.execute(future);
+        } catch (RuntimeException rejected) {
+            if (active == request) active = null;
+            request.cancel();
+            throw rejected;
+        }
         return request;
     }
 
