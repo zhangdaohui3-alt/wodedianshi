@@ -55,4 +55,25 @@ public class ReplayProviderResolverRegistryTest {
         assertEquals(ReplayProviderResolverRegistry.Status.EMPTY_ENDPOINT,
                 new ReplayProviderResolverRegistry(Collections.singletonList(resolver(" "))).resolve(request()).status);
     }
+
+    @Test public void dispatchesByResolverIdWhenItDiffersFromProviderId() {
+        final java.util.List<String> seen = new java.util.ArrayList<String>();
+        ReplayProviderResolverRegistry.ProviderResolver resolver =
+                new ReplayProviderResolverRegistry.ProviderResolver() {
+                    @Override public String providerId() { return "migu-epg"; }
+                    @Override public String resolverId() { return "migu-catchup-v1"; }
+                    @Override public String resolve(ReplayRequestPolicy.Request request) {
+                        seen.add(request.providerId + "|" + request.resolverId);
+                        return "https://replay.example/migu.m3u8";
+                    }
+                };
+        ReplayRequestPolicy.Request request = ReplayRequestPolicy.create(
+                "migu-epg", "migu-catchup-v1", "cctv1", "programme-7",
+                1000L, 5000L, 3000L, 86400000L);
+        ReplayProviderResolverRegistry.Result result =
+                new ReplayProviderResolverRegistry(Collections.singletonList(resolver)).resolve(request);
+        assertTrue(result.isResolved());
+        assertEquals("migu-epg", result.providerId);
+        assertEquals(Collections.singletonList("migu-epg|migu-catchup-v1"), seen);
+    }
 }
