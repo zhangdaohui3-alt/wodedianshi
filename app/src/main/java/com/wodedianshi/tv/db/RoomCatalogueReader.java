@@ -200,6 +200,7 @@ public final class RoomCatalogueReader {
         }
         checkLightweightReadCurrent(dao, version, cancelled);
         HashSet<String> favorites = new HashSet<>(dao.getFavoriteLegacyKeys());
+        checkLightweightReadCurrent(dao, version, cancelled);
         CatalogueReadCompletenessPolicy.requireComplete(total, loaded);
         return new Snapshot(java.util.Collections.emptyList(), favorites, loaded, version);
     }
