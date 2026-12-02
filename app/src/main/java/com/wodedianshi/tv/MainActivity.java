@@ -888,8 +888,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       catalogueSnapshotTrusted=true;
       // Playback quality scores are useful but non-authoritative. Restore them
       // after the first channel list render, never on the startup critical path.
-      int sourceCount=countChannelSources();
-      logCatalogueMemory("room_restore_ready",roomSnapshot.channelCount,sourceCount,
+      // Source counts are diagnostic only and would scan the whole catalogue.
+      // Defer that pass until after the first channel list has rendered.
+      logCatalogueMemory("room_restore_ready",roomSnapshot.channelCount,-1,
           android.os.SystemClock.elapsedRealtime()-restoreStarted);
       android.util.Log.i("MyTVRoom","Room-only restore complete channels="
           +roomSnapshot.channelCount+" favorites="+roomSnapshot.favorites.size());
@@ -4901,8 +4902,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         cachedProbeScoreJson=indexed;
         indexedPlaybackScoreVersion=version;
         indexedPlaybackQualityRevision=qualityRevision;
+        int sourceCount=countChannelSources();
         android.util.Log.i("MyTVStartup","deferred_quality_snapshot_ready version="+version
-            +" rows="+entries.size());
+            +" rows="+entries.size()+" sources="+sourceCount);
       }
     }catch(Exception qualityFailure){
       android.util.Log.w("MyTVStartup","deferred quality snapshot unavailable",qualityFailure);
