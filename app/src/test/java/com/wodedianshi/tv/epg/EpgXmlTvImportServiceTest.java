@@ -127,8 +127,8 @@ public class EpgXmlTvImportServiceTest {
         EpgChannelMappingPolicy.ChannelDefinition cctv = new EpgChannelMappingPolicy.ChannelDefinition(
                 "cctv1", Collections.<String>emptyList(),
                 Arrays.asList("CCTV-1", "中央电视台综合频道"));
-        byte[] populated = ("<tv><channel id=\\"cctv-one\\"><display-name>CCTV-1</display-name></channel>"
-                + "<programme channel=\\"cctv-one\\" start=\\"20261201190000\\" stop=\\"20261201200000\\">"
+        byte[] populated = ("<tv><channel id=\"cctv-one\"><display-name>CCTV-1</display-name></channel>"
+                + "<programme channel=\"cctv-one\" start=\"20261201190000\" stop=\"20261201200000\">"
                 + "<title>旧节目</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
         byte[] empty = "<tv></tv>".getBytes(StandardCharsets.UTF_8);
 
@@ -150,11 +150,11 @@ public class EpgXmlTvImportServiceTest {
         EpgChannelMappingPolicy.ChannelDefinition cctv = new EpgChannelMappingPolicy.ChannelDefinition(
                 "cctv1", Collections.<String>emptyList(),
                 Arrays.asList("CCTV-1", "中央电视台综合频道"));
-        byte[] populated = ("<tv><channel id=\\"cctv-one\\"><display-name>CCTV-1</display-name></channel>"
-                + "<programme channel=\\"cctv-one\\" start=\\"20261201190000\\" stop=\\"20261201200000\\">"
+        byte[] populated = ("<tv><channel id=\"cctv-one\"><display-name>CCTV-1</display-name></channel>"
+                + "<programme channel=\"cctv-one\" start=\"20261201190000\" stop=\"20261201200000\">"
                 + "<title>旧节目</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
-        byte[] unmapped = ("<tv><channel id=\\"unknown\\"><display-name>未知频道</display-name></channel>"
-                + "<programme channel=\\"unknown\\" start=\\"20261201190000\\" stop=\\"20261201200000\\">"
+        byte[] unmapped = ("<tv><channel id=\"unknown\"><display-name>未知频道</display-name></channel>"
+                + "<programme channel=\"unknown\" start=\"20261201190000\" stop=\"20261201200000\">"
                 + "<title>未映射节目</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
 
         service.importFeed("configured-a", () -> new ByteArrayInputStream(populated),
