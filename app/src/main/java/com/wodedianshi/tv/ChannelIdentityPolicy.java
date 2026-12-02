@@ -21,6 +21,13 @@ public final class ChannelIdentityPolicy {
                            String localStationIdentity) {
         String known = broadcasterIdentity(broadcaster);
         if (!known.isEmpty()) return known;
+        // The Activity fallback key carries the normalized display label before
+        // its group/host suffix. Keep restore/UI identity aligned with discovery.
+        String fallback = fallbackIdentity == null ? "" : fallbackIdentity;
+        int separator = fallback.indexOf('|');
+        String fallbackLabel = separator < 0 ? fallback : fallback.substring(0, separator);
+        String fallbackEducation = educationChannelIdentity(fallbackLabel);
+        if (!fallbackEducation.isEmpty()) return fallbackEducation;
 
         // For a confidently identified Chinese city station, provider-specific
         // tvg-id namespaces are weaker than the shared province + station label.
@@ -34,11 +41,34 @@ public final class ChannelIdentityPolicy {
         return fallbackIdentity == null ? "" : fallbackIdentity;
     }
 
+    /** Keep Activity catalogue/restore identity aligned with source discovery for known local stations. */
+    static String activityIdentity(String broadcaster, String tvgId, String fallbackIdentity,
+                                   String name, String tvgName) {
+        return identity(broadcaster, tvgId, fallbackIdentity, localStationIdentity(name, tvgName));
+    }
+
     /** The established broadcaster keys take precedence over all other metadata. */
     static String broadcasterIdentity(String broadcaster) {
         String canonical = broadcaster == null ? "" : broadcaster.trim();
         if (canonical.startsWith("CCTV-")) return canonical + "|cctv";
+        String education = educationChannelIdentity(canonical);
+        if (!education.isEmpty()) return education;
         if (canonical.endsWith("卫视")) return canonical.toLowerCase(Locale.ROOT) + "|satellite";
+        return "";
+    }
+
+    /** Recognize only unambiguous CETV-1/CETV-3 labels; do not merge other CETV services. */
+    private static String educationChannelIdentity(String value) {
+        if (value == null || value.trim().isEmpty()) return "";
+        String normalized = value.trim().toUpperCase(Locale.ROOT)
+                .replaceAll("(?:超高清|高清|超清|标清|FULLHD|FHD|1080P|1080I|720P|720I|4K|8K|HD|SD)$", "")
+                .replaceAll(" +", "").replace("-", "").replace("_", "")
+                .replace("(", "").replace(")", "").replace("（", "").replace("）", "")
+                .replace("·", "").replace(".", "");
+        if (normalized.matches("^(?:CETV[-]?(?:1|一)|中国教育电视台(?:第)?(?:1|一)(?:套|频道)?)$"))
+            return "CETV-1|cetv";
+        if (normalized.matches("^(?:CETV[-]?(?:3|三)|中国教育电视台(?:第)?(?:3|三)(?:套|频道)?)$"))
+            return "CETV-3|cetv";
         return "";
     }
 
