@@ -92,6 +92,19 @@ public class ChannelCatalogueScopePolicyTest {
         assertFalse(scopes.contains("global"));
     }
 
+    @Test public void replacingLastRegionalRouteDropsOldScopeAndKeepsReplacementScope() {
+        java.util.Map<String, java.util.Set<String>> ownership = new java.util.HashMap<>();
+        ownership.put("retired-url", new HashSet<>(Arrays.asList(
+                "china", "geo:cities:cn-fuzhou")));
+        ownership.put("replacement-url", new HashSet<>(Arrays.asList(
+                "china", "geo:cities:cn-xiamen")));
+        java.util.Set<String> scopes = ChannelCatalogueScopePolicy.retainedScopes(
+                ownership, new HashSet<>(Collections.singletonList("replacement-url")));
+        assertTrue(scopes.contains("china"));
+        assertTrue(scopes.contains("geo:cities:cn-xiamen"));
+        assertFalse(scopes.contains("geo:cities:cn-fuzhou"));
+    }
+
     @Test public void unknownGeographicScopeIsNotPromoted() {
         java.util.Map<String, java.util.Set<String>> ownership = new java.util.HashMap<>();
         ownership.put("one", new HashSet<>(Arrays.asList(

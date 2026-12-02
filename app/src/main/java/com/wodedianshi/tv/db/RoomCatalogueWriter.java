@@ -139,13 +139,28 @@ public final class RoomCatalogueWriter {
                 result[0]=new ChannelRefreshResult(0,checkpoint.completedAt,java.util.Collections.emptyMap(),
                     java.util.Collections.emptyMap());return;
             }
-            java.util.TreeSet<String> scopes=new java.util.TreeSet<>();
-            try{
-                JSONArray prior=new JSONArray(row.channelScopesJson);
-                for(int i=0;i<prior.length();i++)scopes.add(prior.getString(i));
-            }catch(org.json.JSONException malformed){
-                throw new IllegalStateException("Invalid stored channel scope",malformed);
+            // Rebuild aggregate directory membership from the exact routes that
+            // survive this transaction. Carrying row.channelScopesJson forward
+            // would retain regions owned only by a route that was just retired.
+            Map<String,java.util.Set<String>> sourceOwnership=new HashMap<>();
+            for(BackupSourceEntity source:old){
+                java.util.HashSet<String> owned=new java.util.HashSet<>();
+                try{
+                    JSONArray tags=new JSONArray(source.scopesJson);
+                    for(int i=0;i<tags.length();i++)owned.add(tags.getString(i));
+                }catch(org.json.JSONException malformed){
+                    throw new IllegalStateException("Invalid stored source scope",malformed);
+                }
+                sourceOwnership.put(source.url,owned);
             }
+            for(Map.Entry<String,? extends java.util.Set<String>> entry:verifiedBestFirst.entrySet()){
+                java.util.HashSet<String> owned=new java.util.HashSet<>();
+                if(entry.getValue()!=null)owned.addAll(entry.getValue());
+                sourceOwnership.put(entry.getKey(),owned);
+            }
+            java.util.TreeSet<String> scopes=new java.util.TreeSet<>(
+                com.wodedianshi.tv.ChannelCatalogueScopePolicy.retainedScopes(
+                    sourceOwnership,new java.util.HashSet<>(planned)));
             List<BackupSourceEntity> newRows=new ArrayList<>();
             Map<String,java.util.Set<String>> addedRoutes=new java.util.LinkedHashMap<>();
             Map<String,String> replacedRoutes=new java.util.LinkedHashMap<>();
