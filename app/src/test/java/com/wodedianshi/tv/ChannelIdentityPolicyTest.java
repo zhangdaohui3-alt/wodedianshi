@@ -9,6 +9,25 @@ public class ChannelIdentityPolicyTest {
         assertEquals("湖南卫视|satellite", ChannelIdentityPolicy.identity("湖南卫视", "HunanTV", "fallback"));
     }
 
+    @Test public void cetvOneAndThreeHaveStableCrossFeedIdentities() {
+        assertEquals("CETV-1|cetv", ChannelIdentityPolicy.identity("CETV-1", "provider.a.cetv1", "host:a"));
+        assertEquals("CETV-1|cetv", ChannelIdentityPolicy.identity("CETV1 高清", "provider.b.cetv1", "host:b"));
+        assertEquals("CETV-1|cetv", ChannelIdentityPolicy.identity("中国教育电视台一套", "provider.c", "host:c"));
+        assertEquals("CETV-3|cetv", ChannelIdentityPolicy.identity("CETV-3", "provider.a.cetv3", "host:a"));
+        assertEquals("CETV-3|cetv", ChannelIdentityPolicy.identity("中国教育电视台第3套", "provider.b", "host:b"));
+        assertNotEquals(ChannelIdentityPolicy.identity("CETV-1", "", "host:a"),
+                ChannelIdentityPolicy.identity("CETV-3", "", "host:b"));
+        assertEquals("", ChannelIdentityPolicy.broadcasterIdentity("CETV-2"));
+        assertEquals("CETV-1|cetv", ChannelIdentityPolicy.identity("", "provider.x", "cetv-1|教育|host:a"));
+        assertEquals("CETV-3|cetv", ChannelIdentityPolicy.identity("", "provider.y", "cetv-3|教育|host:b"));
+        assertEquals("CETV-1|cetv", SourceDiscoveryIdentityPolicy.identity(
+                "CETV-1", "教育", "https://feed-a.example/cetv1.m3u8", "provider.a", ""));
+        assertEquals("CETV-1|cetv", SourceDiscoveryIdentityPolicy.identity(
+                "CETV1 高清", "教育", "https://feed-b.example/cetv1.m3u8", "provider.b", ""));
+        assertEquals("CETV-3|cetv", SourceDiscoveryIdentityPolicy.identity(
+                "中国教育电视台三套", "教育", "https://feed-c.example/cetv3.m3u8", "provider.c", ""));
+    }
+
     @Test public void discoveryBroadcasterKeysIgnoreLowerPriorityIdentityEvidence() {
         assertEquals("CCTV-1|cctv", SourceDiscoveryIdentityPolicy.identity(
                 "CCTV-1", "地方", "not a valid URI", "provider.local", ""));
