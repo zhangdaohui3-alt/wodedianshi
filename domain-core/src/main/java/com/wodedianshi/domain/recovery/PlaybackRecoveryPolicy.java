@@ -1,5 +1,7 @@
 package com.wodedianshi.domain.recovery;
 
+import java.util.Locale;
+
 /**
  * Pure, deterministic playback-recovery decision policy.
  *
@@ -16,13 +18,26 @@ public final class PlaybackRecoveryPolicy {
         NETWORK, SOURCE, DECODER, ENGINE, UNKNOWN
     }
 
+    /** Classify only explicit evidence; ambiguous errors remain UNKNOWN. */
+    public static Failure classifyFailure(String errorCodeName, int httpStatus) {
+        if (httpStatus == 404 || httpStatus == 410) return Failure.SOURCE;
+        if (httpStatus == 429 || (httpStatus >= 500 && httpStatus <= 599)) return Failure.NETWORK;
+        String name = errorCodeName == null ? "" : errorCodeName.trim().toUpperCase(Locale.ROOT);
+        if ("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED".equals(name)
+                || "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT".equals(name)) return Failure.NETWORK;
+        if ("ERROR_CODE_IO_FILE_NOT_FOUND".equals(name)) return Failure.SOURCE;
+        if ("ERROR_CODE_DECODING_FAILED".equals(name)
+                || "ERROR_CODE_DECODER_INIT_FAILED".equals(name)
+                || "ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED".equals(name)) return Failure.DECODER;
+        return Failure.UNKNOWN;
+    }
     public enum Action {
         IGNORE_STALE_EVENT,
         NO_OP,
         WAIT_FOR_NETWORK,
         WAIT_FOR_DECODER_RELEASE,
         RETRY_SAME_SOURCE,
-        REFRESH_SOURCE,
+        SWITCH_SOURCE,
         SWITCH_ENGINE,
         STOP
     }
@@ -34,11 +49,11 @@ public final class PlaybackRecoveryPolicy {
         public final boolean networkAvailable;
         public final boolean decoderReleaseConfirmed;
         public final boolean alternateEngineAvailable;
-        public final boolean sourceRefreshAvailable;
+        public final boolean alternateSourceAvailable;
         public final Failure failure;
         public final int sameSourceAttempts;
         public final int alternateEngineAttempts;
-        public final int sourceRefreshAttempts;
+        public final int alternateSourceAttempts;
 
         public Input(long activeSessionGeneration,
                      long eventSessionGeneration,
@@ -46,14 +61,14 @@ public final class PlaybackRecoveryPolicy {
                      boolean networkAvailable,
                      boolean decoderReleaseConfirmed,
                      boolean alternateEngineAvailable,
-                     boolean sourceRefreshAvailable,
+                     boolean alternateSourceAvailable,
                      Failure failure,
                      int sameSourceAttempts,
                      int alternateEngineAttempts,
-                     int sourceRefreshAttempts) {
+                     int alternateSourceAttempts) {
             if (activeSessionGeneration < 0 || eventSessionGeneration < 0
                     || sameSourceAttempts < 0 || alternateEngineAttempts < 0
-                    || sourceRefreshAttempts < 0) {
+                    || alternateSourceAttempts < 0) {
                 throw new IllegalArgumentException("generation and attempt counts must be non-negative");
             }
             if (failure == null) throw new IllegalArgumentException("failure is required");
@@ -63,11 +78,11 @@ public final class PlaybackRecoveryPolicy {
             this.networkAvailable = networkAvailable;
             this.decoderReleaseConfirmed = decoderReleaseConfirmed;
             this.alternateEngineAvailable = alternateEngineAvailable;
-            this.sourceRefreshAvailable = sourceRefreshAvailable;
+            this.alternateSourceAvailable = alternateSourceAvailable;
             this.failure = failure;
             this.sameSourceAttempts = sameSourceAttempts;
             this.alternateEngineAttempts = alternateEngineAttempts;
-            this.sourceRefreshAttempts = sourceRefreshAttempts;
+            this.alternateSourceAttempts = alternateSourceAttempts;
         }
     }
 
@@ -109,8 +124,8 @@ public final class PlaybackRecoveryPolicy {
             case NETWORK:
                 return retryOrStop(input, "network recovery");
             case SOURCE:
-                if (input.sourceRefreshAvailable && input.sourceRefreshAttempts == 0) {
-                    return decision(Action.REFRESH_SOURCE, 0, "refresh the failed source once");
+                if (input.alternateSourceAvailable && input.alternateSourceAttempts == 0) {
+                    return decision(Action.SWITCH_SOURCE, 0, "refresh the failed source once");
                 }
                 return decision(Action.STOP, 0, "source refresh exhausted or unavailable");
             case DECODER:
@@ -118,8 +133,8 @@ public final class PlaybackRecoveryPolicy {
                 if (input.alternateEngineAvailable && input.alternateEngineAttempts == 0) {
                     return decision(Action.SWITCH_ENGINE, 0, "try the independent playback engine once");
                 }
-                if (input.sourceRefreshAvailable && input.sourceRefreshAttempts == 0) {
-                    return decision(Action.REFRESH_SOURCE, 0, "engine fallback exhausted; refresh source once");
+                if (input.alternateSourceAvailable && input.alternateSourceAttempts == 0) {
+                    return decision(Action.SWITCH_SOURCE, 0, "engine fallback exhausted; refresh source once");
                 }
                 return decision(Action.STOP, 0, "engine and source recovery exhausted");
             case UNKNOWN:
