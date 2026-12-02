@@ -31,6 +31,7 @@ public class RoomCatalogueBatchReconciliationTest {
                     case "getActiveSelectionsForChannels":
                         return liveSelections;
                     case "updateChannelFields": updates.add((String)args[0]);selectedIndices.put((String)args[0],(Integer)args[9]);return null;
+                    case "updateChannelLegacyScopes": return null;
                     case "insertChannelIfAbsent": inserts.add(((ChannelEntity)args[0]).id);return null;
                     case "deleteBackupSource": deletes.add(args[0]+"|"+args[1]);return null;
                     case "insertBackupSources": sourceWrites.addAll((List<BackupSourceEntity>)args[0]);return null;
