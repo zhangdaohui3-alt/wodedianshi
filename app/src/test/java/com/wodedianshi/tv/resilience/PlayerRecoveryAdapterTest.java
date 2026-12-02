@@ -349,9 +349,10 @@ public class PlayerRecoveryAdapterTest {
             PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
                     key, "playback", String.class, policy(),
                     cancellation -> "must-not-run", (value, playbackSession) -> true);
-            request.onCancel(cleanupCalls::incrementAndGet);
-
             adapter.cancelCurrentRecovery();
+            // Register after cancellation to exercise the race where the worker
+            // never starts and no task-local cancellation hook could be installed.
+            request.onCancel(cleanupCalls::incrementAndGet);
 
             assertTrue(request.future.isCancelled());
             assertEquals("request cleanup must run even though the recovery worker never started",
