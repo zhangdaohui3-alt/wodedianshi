@@ -69,4 +69,25 @@ public class PlaybackRecoveryPolicyTest {
         assertFalse(PlaybackRecoveryPolicy.isVideoOutputStalled(true, false, 10000L, 0L, 9999L, 20000L));
         assertFalse(PlaybackRecoveryPolicy.isVideoOutputStalled(true, true, 10000L, 0L, 90000L, 20000L));
     }
+
+    @Test public void silentFreezeUsesOneRetryThenIndependentEngineThenNextSource() {
+        assertEquals(PlaybackRecoveryPolicy.SilentFreezeAction.RETRY_SAME_SOURCE,
+                PlaybackRecoveryPolicy.decideSilentFreezeAction(0, false));
+        assertEquals(PlaybackRecoveryPolicy.SilentFreezeAction.SWITCH_ENGINE,
+                PlaybackRecoveryPolicy.decideSilentFreezeAction(1, false));
+        assertEquals(PlaybackRecoveryPolicy.SilentFreezeAction.NEXT_SOURCE,
+                PlaybackRecoveryPolicy.decideSilentFreezeAction(1, true));
+        assertEquals(PlaybackRecoveryPolicy.SilentFreezeAction.NEXT_SOURCE,
+                PlaybackRecoveryPolicy.decideSilentFreezeAction(2, false));
+        assertEquals(PlaybackRecoveryPolicy.SilentFreezeAction.NEXT_SOURCE,
+                PlaybackRecoveryPolicy.decideSilentFreezeAction(2, true));
+        // The attempted-engine flag wins even if another entry point reset the retry counter.
+        assertEquals(PlaybackRecoveryPolicy.SilentFreezeAction.NEXT_SOURCE,
+                PlaybackRecoveryPolicy.decideSilentFreezeAction(0, true));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void silentFreezeRejectsNegativeRecoveryCount() {
+        PlaybackRecoveryPolicy.decideSilentFreezeAction(-1, false);
+    }
 }

@@ -91,6 +91,21 @@ public class LiveSourceHydrationPolicyTest {
         assertEquals("shared", result.activeUrl);
     }
 
+    @Test public void removingOneChannelsMappingsPreservesOtherOwners() {
+        Object channelA = new Object();
+        Object channelB = new Object();
+        Map<String, Object> index = new LinkedHashMap<>();
+        index.put("old-a", channelA);
+        index.put("shared-b", channelB);
+        index.put("old-a-2", channelA);
+
+        LiveSourceHydrationPolicy.removeMappingsOwnedBy(index, channelA);
+
+        assertFalse(index.containsKey("old-a"));
+        assertFalse(index.containsKey("old-a-2"));
+        assertSame(channelB, index.get("shared-b"));
+    }
+
     @Test public void firstValidRoomMembershipSelectionWinsDeterministically() {
         RoomCatalogueReader.LightweightChannelRecord first = record("row-1", "primary-1", 0);
         RoomCatalogueReader.LightweightChannelRecord second = record("row-2", "primary-2", 0);

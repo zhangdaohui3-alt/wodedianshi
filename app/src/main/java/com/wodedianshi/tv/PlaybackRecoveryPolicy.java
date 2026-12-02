@@ -4,6 +4,31 @@ package com.wodedianshi.tv;
 public final class PlaybackRecoveryPolicy {
     private PlaybackRecoveryPolicy() {}
 
+    /** Ordered recovery for a silent live freeze; callers execute the returned action. */
+    public enum SilentFreezeAction {
+        RETRY_SAME_SOURCE,
+        SWITCH_ENGINE,
+        NEXT_SOURCE
+    }
+
+    /**
+     * One bounded same-source retry is allowed before trying the independent
+     * decoder. Once that engine has already been attempted for this source,
+     * move on instead of cycling between the same recovery actions.
+     */
+    public static SilentFreezeAction decideSilentFreezeAction(
+            int sameSourceRecoveryCount, boolean libVlcAttemptedForSource) {
+        if (sameSourceRecoveryCount < 0) {
+            throw new IllegalArgumentException("recovery count must not be negative");
+        }
+        // Engine-attempt state is authoritative even when another recovery
+        // entry point has reset the same-source retry counter.
+        if (libVlcAttemptedForSource) return SilentFreezeAction.NEXT_SOURCE;
+        if (sameSourceRecoveryCount == 0) return SilentFreezeAction.RETRY_SAME_SOURCE;
+        if (sameSourceRecoveryCount == 1) return SilentFreezeAction.SWITCH_ENGINE;
+        return SilentFreezeAction.NEXT_SOURCE;
+    }
+
     /** Treats meaningful movement in either direction as clock activity (seek/live-window reposition). */
     public static boolean hasTimelineMoved(long previousPositionMs, long currentPositionMs,
                                            long movementThresholdMs) {

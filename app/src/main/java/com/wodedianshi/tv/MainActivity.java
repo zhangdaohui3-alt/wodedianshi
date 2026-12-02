@@ -7185,15 +7185,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       android.util.Log.i("MyTVPlayback","duplicate_or_stale_recovery_ignored mediaId="+recoveryMediaId);
       return;
     }
-    if(sameSourceRecoveryCount<1){
+    PlaybackRecoveryPolicy.SilentFreezeAction action=
+        PlaybackRecoveryPolicy.decideSilentFreezeAction(
+            sameSourceRecoveryCount,libVlcAttemptedForSource);
+    if(action==PlaybackRecoveryPolicy.SilentFreezeAction.RETRY_SAME_SOURCE){
       sameSourceRecoveryCount++;
       info.setText(reason+"，正在重新连接当前频道…");
       startCurrentSource();
-    }else{
-      sameSourceRecoveryCount=0;
+      return;
+    }
+    sameSourceRecoveryCount=0;
+    if(action==PlaybackRecoveryPolicy.SilentFreezeAction.SWITCH_ENGINE){
       if(!tryStartLibVlcFallback(reason+"，Media3 重连无效"))
         advanceToNextSourceAutomatically(reason+"，当前源重连无效");
+      return;
     }
+    advanceToNextSourceAutomatically(reason+"，当前源及备用解码器均已尝试");
   }
   // A given live stream may report error, buffering timeout and ENDED almost together.
   // Only allow one automatic failover for each playback generation.
@@ -7557,35 +7564,42 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String requestedUrl){
     com.wodedianshi.tv.db.LiveSourceHydrationPolicy.Result merged=
         com.wodedianshi.tv.db.LiveSourceHydrationPolicy.merge(records,hydrated,requestedUrl);
-    if(channel.backups==null)channel.backups=new ArrayList<>();
-    channel.backups.clear();
-    for(String url:merged.urls){
-      boolean hadScope=false;
-      for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
-        com.wodedianshi.tv.db.RoomCatalogueReader.HydratedChannelSources row=
-            hydrated.get(record.roomChannelId);
-        if(row==null)continue;
-        for(com.wodedianshi.tv.db.BackupSourceEntity source:row.sources){
-          if(source==null||!url.equals(source.url))continue;
-          try{
-            JSONArray scopes=new JSONArray(source.scopesJson==null?"[]":source.scopesJson);
-            for(int i=0;i<scopes.length();i++){
-              String scope=scopes.optString(i,"");
-              if(ChannelCatalogueScopePolicy.isRetainableScope(scope)){
-                channel.addBackupSource(url,scope);
-                hadScope=true;
+    synchronized(channels){
+      if(channel.backups==null)channel.backups=new ArrayList<>();
+      // Hydration replaces the complete URL set. Remove only index entries still
+      // owned by this channel; a shared URL currently mapped to another channel
+      // must not be disturbed.
+      com.wodedianshi.tv.db.LiveSourceHydrationPolicy.removeMappingsOwnedBy(
+          channelsByUrl,channel);
+      channel.backups.clear();
+      for(String url:merged.urls){
+        boolean hadScope=false;
+        for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
+          com.wodedianshi.tv.db.RoomCatalogueReader.HydratedChannelSources row=
+              hydrated.get(record.roomChannelId);
+          if(row==null)continue;
+          for(com.wodedianshi.tv.db.BackupSourceEntity source:row.sources){
+            if(source==null||!url.equals(source.url))continue;
+            try{
+              JSONArray scopes=new JSONArray(source.scopesJson==null?"[]":source.scopesJson);
+              for(int i=0;i<scopes.length();i++){
+                String scope=scopes.optString(i,"");
+                if(ChannelCatalogueScopePolicy.isRetainableScope(scope)){
+                  channel.addBackupSource(url,scope);
+                  hadScope=true;
+                }
               }
+            }catch(Exception malformedScopes){
+              android.util.Log.w("MyTVStartup","ignoring malformed source scope metadata");
             }
-          }catch(Exception malformedScopes){
-            android.util.Log.w("MyTVStartup","ignoring malformed source scope metadata");
           }
         }
+        if(!hadScope)channel.addBackupSource(url,null);
       }
-      if(!hadScope)channel.addBackupSource(url,null);
+      if(!merged.activeUrl.isEmpty())channel.activeSource=channel.backups.indexOf(merged.activeUrl);
+      channel.sourcesHydrated=true;
+      for(String url:channel.backups)channelsByUrl.put(url,channel);
     }
-    if(!merged.activeUrl.isEmpty())channel.activeSource=channel.backups.indexOf(merged.activeUrl);
-    channel.sourcesHydrated=true;
-    for(String url:channel.backups)channelsByUrl.put(url,channel);
   }
 
   private void startCurrentSource(){
