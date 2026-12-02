@@ -49,7 +49,9 @@ public final class ChannelIdentityPolicy {
         if (value == null || value.trim().isEmpty()) return "";
         String normalized = value.trim().toUpperCase(Locale.ROOT)
                 .replaceAll("(?:超高清|高清|超清|标清|FULLHD|FHD|1080P|1080I|720P|720I|4K|8K|HD|SD)$", "")
-                .replaceAll("[\\\\s_()（）\\[\\]·.]", "");
+                .replaceAll("\\\\s+", "").replace("-", "").replace("_", "")
+                .replace("(", "").replace(")", "").replace("（", "").replace("）", "")
+                .replace("·", "").replace(".", "");
         if (normalized.matches("^(?:CETV[-]?(?:1|一)|中国教育电视台(?:第)?(?:1|一)(?:套|频道)?)$"))
             return "CETV-1|cetv";
         if (normalized.matches("^(?:CETV[-]?(?:3|三)|中国教育电视台(?:第)?(?:3|三)(?:套|频道)?)$"))
