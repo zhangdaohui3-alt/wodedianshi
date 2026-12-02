@@ -2,6 +2,7 @@ package com.wodedianshi.tv.db;
 
 import androidx.annotation.NonNull;
 import androidx.room.Entity;
+import androidx.room.ColumnInfo;
 import androidx.room.ForeignKey;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
@@ -26,7 +27,7 @@ public class ChannelEntity {
     @NonNull public String tvgId;
     @NonNull public String tvgName;
     @NonNull public String channelScopesJson;
-    @NonNull public String channelLegacyScopesJson;
+    @ColumnInfo(defaultValue = "'[]'") @NonNull public String channelLegacyScopesJson;
     public int activeSource;
     public int sortOrder;
 
