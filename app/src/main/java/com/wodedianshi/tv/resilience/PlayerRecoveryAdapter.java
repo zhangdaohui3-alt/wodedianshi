@@ -88,6 +88,12 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
         synchronized void finishTransitions() { transitionOpen = false; }
 
+        /** Disarm in-flight cancellation hooks after the operation has completed normally. */
+        synchronized void complete() {
+            transitionOpen = false;
+            engineCancellations.clear();
+        }
+
         @Override public void throwIfCancelled() throws InterruptedException {
             if (isCancelled() || Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException("player recovery cancelled");
@@ -210,8 +216,9 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
                 new java.util.concurrent.atomic.AtomicReference<T>();
         final java.util.concurrent.atomic.AtomicReference<Exception> operationFailure =
                 new java.util.concurrent.atomic.AtomicReference<Exception>();
-        FutureTask<RecoveryCoordinator.Result<T>> future = new FutureTask<>(() ->
-                coordinator.recover(moduleId, policy, () -> {
+        FutureTask<RecoveryCoordinator.Result<T>> future = new FutureTask<>(() -> {
+            try {
+                return coordinator.recover(moduleId, policy, () -> {
                     token.throwIfCancelled();
                     if (operationExecuted.compareAndSet(false, true)) {
                         try {
@@ -236,7 +243,16 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
                 }, value -> {
                     token.throwIfCancelled();
                     return verifier.isRecovered(value, token.playbackSession());
-                }));
+                });
+            } finally {
+                // Completed requests must not retain cancellation hooks that could
+                // tear down a healthy engine during a later, unrelated user tune.
+                token.complete();
+                synchronized (PlayerRecoveryAdapter.this) {
+                    if (active != null && active.token == token) active = null;
+                }
+            }
+        });
         Request<T> request = new Request<T>(session, moduleId.trim(), resultType, future, token);
         // Publish ownership before the worker can run: a fast task may transition
         // playback generations immediately after it starts.
