@@ -9,78 +9,84 @@ public class PlaybackRecoveryPolicyTest {
     private PlaybackRecoveryPolicy.Input input(
             long active, long event, boolean playing, boolean network,
             boolean releaseConfirmed, boolean alternateEngine, boolean alternateSource,
-            PlaybackRecoveryPolicy.Failure failure, int same, int engine, int source) {
+            PlaybackRecoveryPolicy.Failure failure, int same, int engine) {
         return new PlaybackRecoveryPolicy.Input(active, event, playing, network,
-                releaseConfirmed, alternateEngine, alternateSource, failure, same, engine, source);
+                releaseConfirmed, alternateEngine, alternateSource, failure, same, engine);
     }
 
     @Test public void staleCallbackCannotAffectNewSession() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(12, 11, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.DECODER, 0, 0, 0));
+                true, true, true, PlaybackRecoveryPolicy.Failure.DECODER, 0, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT, d.action);
     }
 
     @Test public void unconfirmedReleaseBlocksEngineSwitch() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
-                false, true, true, PlaybackRecoveryPolicy.Failure.DECODER, 0, 0, 0));
+                false, true, true, PlaybackRecoveryPolicy.Failure.DECODER, 0, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.WAIT_FOR_DECODER_RELEASE, d.action);
     }
 
     @Test public void unavailableNetworkWaitsInsteadOfRetryStorm() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, false,
-                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 0, 0, 0));
+                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 0, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.WAIT_FOR_NETWORK, d.action);
     }
 
     @Test public void decoderFailureUsesIndependentEngineOnce() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.DECODER, 0, 0, 0));
+                true, true, true, PlaybackRecoveryPolicy.Failure.DECODER, 0, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_ENGINE, d.action);
     }
 
     @Test public void sourceFailureSelectsVerifiedBackup() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.SOURCE, 0, 0, 0));
+                true, true, true, PlaybackRecoveryPolicy.Failure.SOURCE, 0, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
     }
 
-    @Test public void networkRetriesHaveCappedExponentialBackoff() {
+    @Test public void networkRetriesHaveCappedExponentialBackoffWhenNoBackupExists() {
         PlaybackRecoveryPolicy.Decision first = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 0, 0, 0));
+                true, true, false, PlaybackRecoveryPolicy.Failure.NETWORK, 0, 0));
         PlaybackRecoveryPolicy.Decision fourth = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 3, 0, 0));
+                true, true, false, PlaybackRecoveryPolicy.Failure.NETWORK, 3, 0));
         assertEquals(1_000L, first.delayMs);
-        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, fourth.action);
+        assertEquals(PlaybackRecoveryPolicy.Action.STOP, fourth.action);
+    }
+
+    @Test public void connectedNetworkFailureSwitchesToVerifiedBackupImmediately() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
+                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 0, 0));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
     }
 
     @Test public void engineFallbackExhaustionSelectsBackupWithinBudget() {
         PlaybackRecoveryPolicy.Decision refresh = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1, 0));
+                true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, refresh.action);
 
         PlaybackRecoveryPolicy.Decision stop = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1, 3));
+                true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1));
         assertEquals(PlaybackRecoveryPolicy.Action.STOP, stop.action);
     }
 
     @Test public void networkRetryBackoffIsExponentialAndBounded() {
         PlaybackRecoveryPolicy.Decision second = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 1, 0, 0));
+                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 1, 0));
         PlaybackRecoveryPolicy.Decision third = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 2, 0, 0));
+                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 2, 0));
         assertEquals(2_000L, second.delayMs);
         assertEquals(4_000L, third.delayMs);
     }
 
     @Test public void inactivePlaybackDoesNotScheduleRecovery() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, false, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.UNKNOWN, 0, 0, 0));
+                true, true, true, PlaybackRecoveryPolicy.Failure.UNKNOWN, 0, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.NO_OP, d.action);
     }
 
     @Test public void staleEventIsIgnoredEvenWhenPlaybackIsInactive() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(8, 7, false, false,
-                false, false, false, PlaybackRecoveryPolicy.Failure.NETWORK, 3, 1, 1));
+                false, false, false, PlaybackRecoveryPolicy.Failure.NETWORK, 3, 1));
         assertEquals(PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT, d.action);
     }
 
@@ -124,24 +130,24 @@ public class PlaybackRecoveryPolicyTest {
 
     @Test public void sourceFailureSelectsAnotherSourceInsteadOfRefreshingCatalogue() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.SOURCE, 0, 0, 0));
+                true, true, true, PlaybackRecoveryPolicy.Failure.SOURCE, 0, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
     }
     @Test public void exhaustedNetworkRetriesStopWhenNoBackupExists() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
-                true, true, false, PlaybackRecoveryPolicy.Failure.NETWORK, 3, 0, 0));
+                true, true, false, PlaybackRecoveryPolicy.Failure.NETWORK, 3, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.STOP, d.action);
     }
 
     @Test public void unknownFailureUsesBackupAfterSameSourceAndEngineBudgetsAreExhausted() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
-                true, false, true, PlaybackRecoveryPolicy.Failure.UNKNOWN, 1, 1, 0));
+                true, false, true, PlaybackRecoveryPolicy.Failure.UNKNOWN, 1, 1));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
     }
     @Test public void negativeSessionGenerationIsRejected() {
         try {
             input(-1, 0, true, true, true, true, true,
-                    PlaybackRecoveryPolicy.Failure.UNKNOWN, 0, 0, 0);
+                    PlaybackRecoveryPolicy.Failure.UNKNOWN, 0, 0);
             fail("negative generation must be rejected");
         } catch (IllegalArgumentException expected) {
             // Expected: a session token cannot be negative.
@@ -150,7 +156,7 @@ public class PlaybackRecoveryPolicyTest {
 
     @Test public void nullFailureIsRejected() {
         try {
-            input(1, 1, true, true, true, true, true, null, 0, 0, 0);
+            input(1, 1, true, true, true, true, true, null, 0, 0);
             fail("null failure must be rejected");
         } catch (IllegalArgumentException expected) {
             // Expected: recovery classification must be explicit.
