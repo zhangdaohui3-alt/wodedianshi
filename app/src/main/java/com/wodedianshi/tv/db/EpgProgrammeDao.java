@@ -31,6 +31,10 @@ public interface EpgProgrammeDao {
     void markLegacyProviderId(String providerId, String channelId, long startMillis,
             String titleKey, String programmeId);
 
+    @Query("UPDATE epg_programmes SET legacyOwned = 1 WHERE channelId = :channelId "
+            + "AND startMillis = :startMillis AND titleKey = :titleKey")
+    void markLegacyProgramme(String channelId, long startMillis, String titleKey);
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertProviderIdContributions(List<EpgProviderProgrammeIdSourceEntity> contributions);
 
@@ -67,6 +71,11 @@ public interface EpgProgrammeDao {
     default void upsertBatch(List<EpgProgrammeEntity> programmes,
             List<EpgProviderProgrammeIdEntity> providerIds) {
         upsertProgrammeRows(programmes);
+        if (programmes != null) {
+            for (EpgProgrammeEntity row : programmes) {
+                markLegacyProgramme(row.channelId, row.startMillis, row.titleKey);
+            }
+        }
         if (providerIds != null && !providerIds.isEmpty()) {
             insertProviderIdsIfAbsent(providerIds);
             for (EpgProviderProgrammeIdEntity row : providerIds) {
