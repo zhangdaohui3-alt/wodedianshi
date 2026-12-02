@@ -198,9 +198,17 @@ public class PlaybackRecoveryPolicyTest {
             // Expected: recovery classification must be explicit.
         }
     }
-    @Test public void malformedManifestIsClassifiedAsSourceFailure() {
-        assertEquals(PlaybackRecoveryPolicy.Failure.SOURCE,
+    @Test public void malformedManifestUsesIndependentEngineCompatibilityPath() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.ENGINE,
                 PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_PARSING_MANIFEST_MALFORMED", 0));
+        assertEquals(PlaybackRecoveryPolicy.Failure.ENGINE,
+                PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_PARSING_CONTAINER_MALFORMED", 0));
+    }
+
+    @Test public void malformedManifestPrefersIndependentEngineBeforeBackupSource() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
+                true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 0));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_ENGINE, d.action);
     }
 
     @Test public void unsupportedContainerUsesAlternateEngineNotDecoderClassification() {
@@ -236,7 +244,7 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Failure.NETWORK,
                 PlaybackRecoveryPolicy.classifyFailure(
                         " error_code_io_network_connection_timeout ", 0));
-        assertEquals(PlaybackRecoveryPolicy.Failure.SOURCE,
+        assertEquals(PlaybackRecoveryPolicy.Failure.ENGINE,
                 PlaybackRecoveryPolicy.classifyFailure(
                         "error_code_parsing_manifest_malformed", 0));
     }
