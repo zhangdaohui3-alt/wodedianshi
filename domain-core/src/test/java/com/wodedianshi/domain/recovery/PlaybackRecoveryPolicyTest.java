@@ -53,6 +53,25 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.STOP, fourth.action);
     }
 
+    @Test public void engineFallbackExhaustionRefreshesSourceOnlyOnce() {
+        PlaybackRecoveryPolicy.Decision refresh = policy.decide(input(3, 3, true, true,
+                true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1, 0));
+        assertEquals(PlaybackRecoveryPolicy.Action.REFRESH_SOURCE, refresh.action);
+
+        PlaybackRecoveryPolicy.Decision stop = policy.decide(input(3, 3, true, true,
+                true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1, 1));
+        assertEquals(PlaybackRecoveryPolicy.Action.STOP, stop.action);
+    }
+
+    @Test public void networkRetryBackoffIsExponentialAndBounded() {
+        PlaybackRecoveryPolicy.Decision second = policy.decide(input(3, 3, true, true,
+                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 1, 0, 0));
+        PlaybackRecoveryPolicy.Decision third = policy.decide(input(3, 3, true, true,
+                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 2, 0, 0));
+        assertEquals(2_000L, second.delayMs);
+        assertEquals(4_000L, third.delayMs);
+    }
+
     @Test public void inactivePlaybackDoesNotScheduleRecovery() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, false, true,
                 true, true, true, PlaybackRecoveryPolicy.Failure.UNKNOWN, 0, 0, 0));
