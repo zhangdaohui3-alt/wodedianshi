@@ -18,7 +18,7 @@ public class PlaybackRecoveryPolicyTest {
             boolean releaseConfirmed, boolean alternateEngine, boolean alternateSource,
             boolean alternateChannel, PlaybackRecoveryPolicy.Failure failure, int same, int engine) {
         return new PlaybackRecoveryPolicy.Input(active, event, playing, network,
-                releaseConfirmed, alternateEngine, alternateSource, alternateChannel, failure, same, engine);
+                releaseConfirmed, alternateEngine, alternateSource, alternateChannel, failure, same, engine, true);
     }
 
     @Test public void staleCallbackCannotAffectNewSession() {
@@ -301,6 +301,15 @@ public class PlaybackRecoveryPolicyTest {
         PlaybackRecoveryPolicy.Decision d = policy.decide(in);
         assertEquals(PlaybackRecoveryPolicy.Action.RETRY_SAME_SOURCE, d.action);
         assertEquals(1_000L, d.delayMs);
+    }
+
+
+    @Test public void legacyInputConstructorDefaultsToNoSameSourceRetryCapability() {
+        PlaybackRecoveryPolicy.Input in = new PlaybackRecoveryPolicy.Input(
+                3, 3, true, true, true, false, false, false,
+                PlaybackRecoveryPolicy.Failure.NETWORK, 0, 0);
+        assertFalse(in.sameSourceRetrySupported);
+        assertEquals(PlaybackRecoveryPolicy.Action.STOP, policy.decide(in).action);
     }
 
 }
