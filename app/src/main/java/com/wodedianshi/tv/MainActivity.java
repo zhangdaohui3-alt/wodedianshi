@@ -7464,15 +7464,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void recoverFromSilentFreeze(String reason){
     if(liveRecoveryInFlight)return;
+    final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey origin=livePlaybackHealthSession;
+    // A delayed watchdog must never escalate a recovery after its playback
+    // session has been replaced, locked, moved to VOD, or backgrounded.
+    if(origin==null||!origin.mediaId.equals(currentMediaId)||isAnyPlaybackLockActive()
+        ||currentVodPanel!=null||!activityStarted)return;
     if(sameSourceRecoveryCount>=1){
       sameSourceRecoveryCount=0;
       if(!tryStartLibVlcFallback(reason+"，Media3 重连无效"))
         advanceToNextSourceAutomatically(reason+"，当前源重连无效");
       return;
     }
-    final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey origin=livePlaybackHealthSession;
-    if(origin==null||!origin.mediaId.equals(currentMediaId)||isAnyPlaybackLockActive()
-        ||currentVodPanel!=null||!activityStarted)return;
     sameSourceRecoveryCount++;
     liveRecoveryInFlight=true;
     info.setText(reason+"，正在智能恢复当前频道…");
