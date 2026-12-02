@@ -157,7 +157,7 @@ public class EpgProgrammeStoreTest {
         assertEquals("programme-456", store.getProviderProgrammeId(row, "migu-catchup-v1"));
 
         database.epgSourceDao().deleteSourceAndCleanup("source-b");
-        assertTrue(store.getWindow("cctv1", start, start + 900_000L).isEmpty());
+        assertEquals(0, store.getWindow("cctv1", start, start + 900_000L).size());
         assertEquals(null, database.epgProgrammeDao().getProviderProgrammeId(
                 "migu-catchup-v1", "cctv1", start, "回看测试".toLowerCase(java.util.Locale.ROOT)));
     }
