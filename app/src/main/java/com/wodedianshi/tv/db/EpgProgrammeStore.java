@@ -78,7 +78,7 @@ public final class EpgProgrammeStore {
                         providerId, channelId, programme.startMillis,
                         titleKey, programmeId, false));
                 providerIdContributions.add(new EpgProviderProgrammeIdSourceEntity(
-                        owner, providerId, channelId, programme.startMillis, titleKey));
+                        owner, providerId, channelId, programme.startMillis, titleKey, programmeId));
             }
         }
         if (programmes.isEmpty()) return 0;
@@ -111,9 +111,12 @@ public final class EpgProgrammeStore {
 
     public String getProviderProgrammeId(EpgProgrammeEntity programme, String providerId) {
         if (programme == null || clean(providerId).isEmpty()) return "";
-        EpgProviderProgrammeIdEntity row = dao.getProviderProgrammeId(
+        String sourceOwnedId = dao.getPreferredSourceProviderProgrammeId(
                 providerId, programme.channelId, programme.startMillis, programme.titleKey);
-        return row == null ? "" : clean(row.programmeId);
+        if (!clean(sourceOwnedId).isEmpty()) return clean(sourceOwnedId);
+        EpgProviderProgrammeIdEntity legacy = dao.getProviderProgrammeId(
+                providerId, programme.channelId, programme.startMillis, programme.titleKey);
+        return legacy == null ? "" : clean(legacy.programmeId);
     }
 
     public int pruneExpired(long cutoffMillis) {
