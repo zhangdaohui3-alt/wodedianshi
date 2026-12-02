@@ -2,6 +2,7 @@ package com.wodedianshi.tv.db;
 
 import androidx.annotation.NonNull;
 import androidx.room.Entity;
+import androidx.room.ColumnInfo;
 import androidx.room.Index;
 
 /**
@@ -24,7 +25,7 @@ public class EpgProgrammeEntity {
     public long endMillis;
     public long updatedAtMillis;
     /** Rows predating source ownership remain protected as legacy catalogue data. */
-    public boolean legacyOwned;
+    @ColumnInfo(defaultValue = "1") public boolean legacyOwned;
 
     public EpgProgrammeEntity(@NonNull String channelId, long startMillis,
             @NonNull String titleKey, @NonNull String title,
