@@ -7262,7 +7262,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               playbackGeneration,eventGeneration,activityStarted&&currentVodPanel==null
                   &&!isAnyPlaybackLockActive(),networkAvailable,
               !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
-              !libVlcAttemptedForSource,alternateSourceAvailable,
+              !libVlcAttemptedForSource&&vlcVideoLayout!=null
+                  &&DECODER_OWNERSHIP.availableTo(decoderOwnerToken),alternateSourceAvailable,
               hasAutomaticChannelFallback(),failure,0,libVlcAttemptedForSource?1:0,false);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=policy.decide(snapshot);
       saveRecoveryShadowDiagnosticAsync("RECOVERY_SHADOW","generation="+eventGeneration
