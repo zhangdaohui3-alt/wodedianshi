@@ -56,6 +56,10 @@ public final class EpgProgrammeStore {
         List<EpgProgrammeEntity> programmes = new ArrayList<EpgProgrammeEntity>(normalized.size());
         List<EpgProgrammeSourceEntity> contributions =
                 new ArrayList<EpgProgrammeSourceEntity>(normalized.size());
+        List<EpgProviderProgrammeIdEntity> providerIds =
+                new ArrayList<EpgProviderProgrammeIdEntity>();
+        List<EpgProviderProgrammeIdSourceEntity> providerIdContributions =
+                new ArrayList<EpgProviderProgrammeIdSourceEntity>();
         for (EpgProgrammePolicy.Programme programme : normalized) {
             String channelId = clean(programme.channelId);
             String titleKey = titleKey(programme.title);
@@ -66,9 +70,20 @@ public final class EpgProgrammeStore {
                     updatedAtMillis, false));
             contributions.add(new EpgProgrammeSourceEntity(
                     owner, channelId, programme.startMillis, titleKey));
+            for (Map.Entry<String, String> entry : programme.providerProgrammeIds.entrySet()) {
+                String providerId = clean(entry.getKey());
+                String programmeId = clean(programme.providerProgrammeIdFor(providerId));
+                if (providerId.isEmpty() || programmeId.isEmpty()) continue;
+                providerIds.add(new EpgProviderProgrammeIdEntity(
+                        providerId, channelId, programme.startMillis,
+                        titleKey, programmeId, false));
+                providerIdContributions.add(new EpgProviderProgrammeIdSourceEntity(
+                        owner, providerId, channelId, programme.startMillis, titleKey));
+            }
         }
         if (programmes.isEmpty()) return 0;
-        dao.replaceSourceBatch(owner, programmes, contributions);
+        dao.replaceSourceBatch(owner, programmes, contributions,
+                providerIds, providerIdContributions);
         return programmes.size();
     }
 
