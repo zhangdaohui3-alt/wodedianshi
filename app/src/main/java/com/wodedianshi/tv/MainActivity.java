@@ -7193,6 +7193,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return ChannelFailoverPolicy.nextScopedChannel(scoped==null?null:scoped.indexes,
         scoped==null?null:scoped.positions.get(selected),automaticChannelSwitchCount)>=0;
   }
+  // Shadow telemetry is non-critical: keep SharedPreferences reads/writes off the
+  // Media3 callback thread and reuse the existing background worker.
+  private void saveRecoveryShadowDiagnosticAsync(String stage,String detail){
+    try{worker.execute(()->saveLiveDiagnostic(stage,detail));}
+    catch(RuntimeException rejected){
+      android.util.Log.w("MyTVLiveDiag","shadow diagnostic dropped: "+stage,rejected);
+    }
+  }
   private void recordPlaybackRecoveryShadow(long eventGeneration,String errorName,int httpStatus){
     try{
       android.net.ConnectivityManager manager=(android.net.ConnectivityManager)
@@ -7214,11 +7222,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               !libVlcAttemptedForSource,alternateSourceAvailable,
               hasAutomaticChannelFallback(),failure,0,libVlcAttemptedForSource?1:0);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=policy.decide(snapshot);
-      saveLiveDiagnostic("RECOVERY_SHADOW","generation="+eventGeneration
+      saveRecoveryShadowDiagnosticAsync("RECOVERY_SHADOW","generation="+eventGeneration
           +" failure="+failure+" proposed="+decision.action
           +" delayMs="+decision.delayMs+" reason="+decision.reason);
     }catch(RuntimeException shadowFailure){
-      saveLiveDiagnostic("RECOVERY_SHADOW_ERROR",shadowFailure.getClass().getSimpleName());
+      saveRecoveryShadowDiagnosticAsync("RECOVERY_SHADOW_ERROR",shadowFailure.getClass().getSimpleName());
     }
   }
   // VOD shares the domain recovery decision policy, but owns its own session
@@ -7243,11 +7251,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               vodFallbackAttempted?1:0);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=
           new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy().decide(snapshot);
-      saveLiveDiagnostic("VOD_RECOVERY_SHADOW","generation="+eventGeneration
+      saveRecoveryShadowDiagnosticAsync("VOD_RECOVERY_SHADOW","generation="+eventGeneration
           +" failure="+failure+" proposed="+decision.action
           +" delayMs="+decision.delayMs+" reason="+decision.reason);
     }catch(RuntimeException shadowFailure){
-      saveLiveDiagnostic("VOD_RECOVERY_SHADOW_ERROR",shadowFailure.getClass().getSimpleName());
+      saveRecoveryShadowDiagnosticAsync("VOD_RECOVERY_SHADOW_ERROR",shadowFailure.getClass().getSimpleName());
     }
   }
   private void advanceToNextSourceAutomatically(String reason){
