@@ -961,33 +961,44 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void loadRoomAppState(){
-    java.util.HashMap<String,String> saved=new java.util.HashMap<>();
-    for(com.wodedianshi.tv.db.AppStateEntity row:
-        com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext()).appStateDao()
-            .getValues(java.util.Arrays.asList(ROOM_STATE_LAST_CHANNEL_IDENTITY,ROOM_STATE_LAST_CHANNEL_URL,
-                ROOM_STATE_LAST_CHANNEL_NAME,ROOM_STATE_LAST_CHANNEL_GROUP,ROOM_STATE_LAST_CHANNEL_TVG_ID))){
-      saved.put(row.key,row.stateValue);
-    }
+    // Hydrate all related startup state in one Room query, not a sequence of
+    // serialized single-key DAO round-trips ahead of the channel snapshot.
+    java.util.List<String> keys=java.util.Arrays.asList(
+        ROOM_STATE_LAST_CHANNEL_IDENTITY,ROOM_STATE_LAST_CHANNEL_URL,
+        ROOM_STATE_LAST_CHANNEL_NAME,ROOM_STATE_LAST_CHANNEL_GROUP,ROOM_STATE_LAST_CHANNEL_TVG_ID,
+        ROOM_STATE_VOD_FAVORITES,ROOM_STATE_VOD_HISTORY,
+        "source_update_last_success_at","source_full_rebuild_completed_at",
+        "china_supplement_last_success","china_directory_cached_count",
+        "china_directory_room_committed","global_supplement_last_success");
+    java.util.Map<String,String> saved=com.wodedianshi.tv.db.AppStateStore.getValues(
+        getApplicationContext(),keys);
     roomLastChannel=LAST_CHANNEL_WRITER.initialize(new LastChannelState(
         saved.get(ROOM_STATE_LAST_CHANNEL_IDENTITY),saved.get(ROOM_STATE_LAST_CHANNEL_URL),
         saved.get(ROOM_STATE_LAST_CHANNEL_NAME),saved.get(ROOM_STATE_LAST_CHANNEL_GROUP),
         saved.get(ROOM_STATE_LAST_CHANNEL_TVG_ID)));
-    roomVodFavoritesJson=com.wodedianshi.tv.db.AppStateStore.get(
-        getApplicationContext(),ROOM_STATE_VOD_FAVORITES,"[]");
-    roomVodHistoryJson=com.wodedianshi.tv.db.AppStateStore.get(
-        getApplicationContext(),ROOM_STATE_VOD_HISTORY,"[]");
-    // First install starts with unknown scores; the version-checked Room
-    // snapshot supplies authoritative observations when available.
+    roomVodFavoritesJson=stateValue(saved,ROOM_STATE_VOD_FAVORITES,"[]");
+    roomVodHistoryJson=stateValue(saved,ROOM_STATE_VOD_HISTORY,"[]");
     cachedProbeScoreJson=new org.json.JSONObject();
     indexedPlaybackScoreVersion=-1L;indexedPlaybackQualityRevision="";
-    roomSourceUpdateLastSuccessAt=parseRoomLong("source_update_last_success_at",0L);
-    roomFullRebuildCompletedAt=parseRoomLong("source_full_rebuild_completed_at",0L);
-    roomChinaSupplementLastSuccess=parseRoomLong("china_supplement_last_success",0L);
-    roomChinaCachedCount=parseRoomInt("china_directory_cached_count",0);
-    roomChinaDirectoryCommitted=Boolean.parseBoolean(com.wodedianshi.tv.db.AppStateStore.get(
-        getApplicationContext(),"china_directory_room_committed","false"));
-    roomGlobalSupplementLastSuccess=parseRoomLong("global_supplement_last_success",0L);
+    roomSourceUpdateLastSuccessAt=parseStateLong(saved,"source_update_last_success_at",0L);
+    roomFullRebuildCompletedAt=parseStateLong(saved,"source_full_rebuild_completed_at",0L);
+    roomChinaSupplementLastSuccess=parseStateLong(saved,"china_supplement_last_success",0L);
+    roomChinaCachedCount=parseStateInt(saved,"china_directory_cached_count",0);
+    roomChinaDirectoryCommitted=Boolean.parseBoolean(
+        stateValue(saved,"china_directory_room_committed","false"));
+    roomGlobalSupplementLastSuccess=parseStateLong(saved,"global_supplement_last_success",0L);
     SourceMemoryStore.initialize(getApplicationContext());
+  }
+  private static String stateValue(java.util.Map<String,String> values,String key,String fallback){
+    String value=values.get(key);return value==null?fallback:value;
+  }
+  private static long parseStateLong(java.util.Map<String,String> values,String key,long fallback){
+    try{return Long.parseLong(stateValue(values,key,Long.toString(fallback)));}
+    catch(Exception ignored){return fallback;}
+  }
+  private static int parseStateInt(java.util.Map<String,String> values,String key,int fallback){
+    try{return Integer.parseInt(stateValue(values,key,Integer.toString(fallback)));}
+    catch(Exception ignored){return fallback;}
   }
 
   private long parseRoomLong(String key,long fallback){
