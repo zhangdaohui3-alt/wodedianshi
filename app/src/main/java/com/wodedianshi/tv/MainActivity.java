@@ -142,6 +142,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private Runnable liveVlcReleaseContinuation;
   private void revokePendingLiveTune(){
+    liveSourceReadyGate.invalidate();
+    pendingLiveSourceHydration=null;
+    pendingLiveSourceChannel=null;
     if(liveVlcReleaseContinuation!=null){
       libVlcReleaseCallbacks.remove(liveVlcReleaseContinuation);
       liveVlcReleaseContinuation=null;
@@ -242,6 +245,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final java.util.concurrent.atomic.AtomicBoolean initialDiscoveryProgressReadPending=
       new java.util.concurrent.atomic.AtomicBoolean(false);
   private final ArrayList<Channel> channels = new ArrayList<>();
+  // Startup keeps only the validated lightweight Room rows. Full source relations
+  // are hydrated on demand before the selected channel reaches either decoder.
+  private volatile Map<String,com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord> startupLightweightRows=Collections.emptyMap();
+  private final LiveSourceReadyGate liveSourceReadyGate=new LiveSourceReadyGate();
+  private LiveSourceReadyGate.Request pendingLiveSourceHydration;
+  private Channel pendingLiveSourceChannel;
+  private long sourceHydrationLifecycleGeneration=0L;
   // Trust the restored Room catalogue only after its complete snapshot and indexes are ready.
   // Incomplete in-memory data must never replace the last committed directory.
   private volatile boolean catalogueSnapshotTrusted=false;
@@ -420,6 +430,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     HashSet<String> sourceScopes;
     HashMap<String,HashSet<String>> backupSourceScopes;
     int activeSource = 0;
+    // True for fully loaded/imported channels; false only for lightweight Room startup rows.
+    boolean sourcesHydrated = true;
     Channel(String n,String u,String g){this(n,u,g,false);}
     Channel(String n,String u,String g,boolean filterSnapshot){
       name=n==null?"":n;url=u==null?"":u;group=g==null?"":g;
@@ -805,15 +817,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     synchronized(channels){channels.clear();}
     synchronized(favorites){favorites.clear();}
     try{
-      com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot roomSnapshot=
-          readRoomCatalogueWithStartupRetry();
+      com.wodedianshi.tv.db.RoomCatalogueReader.LightweightSnapshot roomSnapshot=
+          readLightweightRoomCatalogueWithStartupRetry();
       if(roomSnapshot==null){
         // A first install starts with a valid empty Room checkpoint, not a tiny
         // bundled playlist masquerading as the completed channel catalogue.
         // The full China-first discovery worker owns the first real publication.
         android.util.Log.i("MyTVRoom","fresh Room database; creating empty initialization checkpoint");
         com.wodedianshi.tv.db.RoomCatalogueWriter.initializeEmptyCatalogue(getApplicationContext());
-        roomSnapshot=readRoomCatalogueWithStartupRetry();
+        roomSnapshot=readLightweightRoomCatalogueWithStartupRetry();
       }
       if(roomSnapshot==null){
         throw new IllegalStateException("Room catalogue initialization did not produce a valid checkpoint");
@@ -852,52 +864,59 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
 
-  // Only transient optimistic read conflicts and temporarily unavailable
-  // checkpoints are retried. Structural errors still fail closed. Each
-  // attempt uses private staging pages; this runs on the startup worker.
-  private com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot readRoomCatalogueWithStartupRetry(){
+  // Retry only optimistic checkpoint conflicts. The validated lightweight
+  // projection is enough to render the channel directory; backup relations are
+  // intentionally excluded from this startup critical path.
+  private com.wodedianshi.tv.db.RoomCatalogueReader.LightweightSnapshot
+      readLightweightRoomCatalogueWithStartupRetry(){
     for(int attempt=0;attempt<3;attempt++){
       try{
-        com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot snapshot=readRoomCatalogueIntoMemory();
+        com.wodedianshi.tv.db.RoomCatalogueReader.LightweightSnapshot snapshot=
+            readLightweightRoomCatalogueIntoMemory();
         if(snapshot!=null||attempt==2)return snapshot;
       }catch(com.wodedianshi.tv.db.RoomCatalogueReader.StaleSnapshotException conflict){
         if(attempt==2)throw conflict;
       }
-      android.util.Log.i("MyTVStartup","room_startup_read_retry="+(attempt+1));
+      android.util.Log.i("MyTVStartup","room_lightweight_startup_retry="+(attempt+1));
       try{Thread.sleep(100L*(attempt+1));}
       catch(InterruptedException interrupted){
         Thread.currentThread().interrupt();
-        throw new IllegalStateException("Room startup read interrupted",interrupted);
+        throw new IllegalStateException("Room lightweight startup read interrupted",interrupted);
       }
     }
-    throw new IllegalStateException("Room startup retry exhausted");
+    throw new IllegalStateException("Room lightweight startup retry exhausted");
   }
 
-  /** Read all Room pages and publish them to the in-memory UI model only on success. */
-  private com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot readRoomCatalogueIntoMemory(){
+  /** Stage the complete validated lightweight snapshot, then atomically publish it. */
+  private com.wodedianshi.tv.db.RoomCatalogueReader.LightweightSnapshot
+      readLightweightRoomCatalogueIntoMemory(){
     final ArrayList<Channel> prepared=new ArrayList<>();
-    com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot snapshot=
-        com.wodedianshi.tv.db.RoomCatalogueReader.read(getApplicationContext(),page->{
-      for(com.wodedianshi.tv.db.RoomCatalogueReader.ChannelRecord row:page){
-        Channel channel=new Channel(row.name,row.url,row.group);
-        channel.roomMembership.add(row.roomChannelId);
-        channel.tvgId=row.tvgId;
-        channel.tvgName=row.tvgName;
-        channel.backups.clear();
-        channel.backups.addAll(row.sources);
-        channel.sourceScopes.addAll(row.sourceScopes);
-        for(Map.Entry<String,HashSet<String>> entry:row.backupSourceScopes.entrySet()){
-          channel.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
-        }
-        channel.activeSource=Math.max(0,Math.min(row.activeSource,channel.backups.size()-1));
-        prepared.add(channel);
-      }
-    });
-    // The consumer above is private staging. A failed or stale read discards
-    // it without exposing any partial page to the shared catalogue.
-    if(snapshot!=null){
-      synchronized(channels){channels.clear();channels.addAll(prepared);}
+    final LinkedHashMap<String,com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord>
+        recordsByRoomId=new LinkedHashMap<>();
+    com.wodedianshi.tv.db.RoomCatalogueReader.LightweightSnapshot snapshot=
+        com.wodedianshi.tv.db.RoomCatalogueReader.readLightweight(getApplicationContext(),
+            ()->Thread.currentThread().isInterrupted()||isFinishing()||isDestroyed());
+    if(snapshot==null)return null;
+    for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord row:snapshot.channels){
+      if(row==null)continue;
+      Channel channel=new Channel(row.name,row.url,row.group);
+      channel.roomMembership.add(row.roomChannelId);
+      channel.tvgId=row.tvgId;
+      channel.tvgName=row.tvgName;
+      channel.backups.clear();
+      String firstRoute=row.fallbackUrl==null||row.fallbackUrl.isEmpty()?row.url:row.fallbackUrl;
+      if(firstRoute!=null&&!firstRoute.isEmpty())channel.backups.add(firstRoute);
+      channel.sourceScopes.addAll(row.sourceScopes);
+      channel.activeSource=0;
+      channel.sourcesHydrated=false;
+      prepared.add(channel);
+      if(row.roomChannelId!=null&&!row.roomChannelId.isEmpty())
+        recordsByRoomId.put(row.roomChannelId,row);
     }
+    // Nothing is visible until the reader has verified every page, favorites,
+    // and the same completedAt checkpoint.
+    synchronized(channels){channels.clear();channels.addAll(prepared);}
+    startupLightweightRows=Collections.unmodifiableMap(recordsByRoomId);
     return snapshot;
   }
 
@@ -1057,6 +1076,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(source!=null&&!source.isEmpty()&&seen.add(source))keep.backups.add(source);
           }
           keep.mergeBackupOwnership(c);
+          keep.sourcesHydrated=keep.sourcesHydrated&&c.sourcesHydrated;
           keep.roomMembership.addAll(c.roomMembership.snapshot());
           synchronized(favorites){
             if(favorites.contains(c.key()))favorites.add(keep.key());
@@ -7319,6 +7339,153 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     closeFullscreenChannelMenu();
     startCurrentSource();
   }
+  /**
+   * Ensure a lightweight Room channel has its complete source relation before
+   * decoder ownership is requested. Repeated calls for the same pending channel
+   * are single-flight; a newer tune supersedes the older token.
+   */
+  private boolean ensureLiveChannelSourcesReady(Channel channel){
+    if(channel==null||channel.sourcesHydrated)return true;
+    final String channelIdentity=identity(channel);
+    final long catalogueVersion=loadedRoomCatalogueVersion;
+    final long lifecycle=sourceHydrationLifecycleGeneration;
+    if(catalogueVersion<=0L){
+      android.util.Log.w("MyTVStartup","source hydration blocked: no trusted Room checkpoint");
+      toast("频道线路目录尚未就绪，请稍后重试");
+      return false;
+    }
+    if(pendingLiveSourceChannel==channel&&pendingLiveSourceHydration!=null
+        &&liveSourceReadyGate.isCurrent(pendingLiveSourceHydration,channelIdentity,
+            catalogueVersion,lifecycle))return false;
+
+    final ArrayList<com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord> records=
+        new ArrayList<>();
+    for(String roomId:channel.roomMembership.snapshot()){
+      com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord row=
+          startupLightweightRows.get(roomId);
+      if(row!=null)records.add(row);
+    }
+    if(records.isEmpty()){
+      // A catalogue reload may have replaced the lightweight index. Do not
+      // mistake the placeholder primary URL for a complete backup list.
+      toast("频道线路索引已更新，请稍后重新载入频道目录");
+      return false;
+    }
+
+    final String requestedUrl=channel.backups!=null&&!channel.backups.isEmpty()
+        ?channel.backups.get(Math.max(0,Math.min(channel.activeSource,channel.backups.size()-1)))
+        :channel.url;
+    final LiveSourceReadyGate.Request request=liveSourceReadyGate.begin(
+        channelIdentity,catalogueVersion,lifecycle,requestedUrl);
+    pendingLiveSourceHydration=request;
+    pendingLiveSourceChannel=channel;
+    try{
+      worker.execute(()->{
+        Map<String,com.wodedianshi.tv.db.RoomCatalogueReader.HydratedChannelSources> hydrated=null;
+        Throwable failure=null;
+        try{
+          hydrated=com.wodedianshi.tv.db.RoomCatalogueReader.hydrateChannelSources(
+              getApplicationContext(),records,catalogueVersion,
+              ()->!liveSourceReadyGate.isCurrent(request,channelIdentity,catalogueVersion,lifecycle)
+                  ||Thread.currentThread().isInterrupted());
+        }catch(Throwable error){
+          if(error instanceof ThreadDeath)throw (ThreadDeath)error;
+          if(error instanceof VirtualMachineError)throw (VirtualMachineError)error;
+          failure=error;
+        }
+        final Map<String,com.wodedianshi.tv.db.RoomCatalogueReader.HydratedChannelSources> result=hydrated;
+        final Throwable error=failure;
+        uiHandler.post(()->{
+          Channel current=selected>=0&&selected<channels.size()?channels.get(selected):null;
+          String currentIdentity=current==null?"":identity(current);
+          if(!liveSourceReadyGate.isCurrent(request,currentIdentity,loadedRoomCatalogueVersion,
+              sourceHydrationLifecycleGeneration))return;
+          if(current!=channel){
+            liveSourceReadyGate.complete(request);
+            pendingLiveSourceHydration=null;
+            pendingLiveSourceChannel=null;
+            return;
+          }
+          if(error!=null||result==null){
+            liveSourceReadyGate.complete(request);
+            pendingLiveSourceHydration=null;
+            pendingLiveSourceChannel=null;
+            android.util.Log.w("MyTVStartup","selected channel source hydration failed",
+                error==null?new IllegalStateException("empty hydration result"):error);
+            toast("频道线路读取失败，当前未启动不完整线路");
+            return;
+          }
+          applyHydratedSources(channel,records,result,request.requestedSourceUrl);
+          liveSourceReadyGate.complete(request);
+          pendingLiveSourceHydration=null;
+          pendingLiveSourceChannel=null;
+          if(!channel.sourcesHydrated||channel.backups==null||channel.backups.isEmpty()){
+            toast("该频道暂时没有可用线路");
+            return;
+          }
+          // Re-enter the ordinary tune path only after the complete source list
+          // has been published and the request has passed all stale-result checks.
+          startCurrentSource();
+        });
+      });
+    }catch(RuntimeException rejected){
+      liveSourceReadyGate.complete(request);
+      pendingLiveSourceHydration=null;
+      pendingLiveSourceChannel=null;
+      android.util.Log.e("MyTVStartup","source hydration worker rejected",rejected);
+      toast("频道线路读取任务暂不可用");
+    }
+    return false;
+  }
+
+  private void applyHydratedSources(Channel channel,
+      List<com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord> records,
+      Map<String,com.wodedianshi.tv.db.RoomCatalogueReader.HydratedChannelSources> hydrated,
+      String requestedUrl){
+    LinkedHashSet<String> merged=new LinkedHashSet<>();
+    String persistedActive="";
+    for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
+      com.wodedianshi.tv.db.RoomCatalogueReader.HydratedChannelSources row=
+          hydrated.get(record.roomChannelId);
+      if(row==null)continue;
+      if(persistedActive.isEmpty()&&row.persistedSelectionResolved
+          &&row.activeSourceUrl!=null&&!row.activeSourceUrl.isEmpty())
+        persistedActive=row.activeSourceUrl;
+      for(com.wodedianshi.tv.db.BackupSourceEntity source:row.sources){
+        if(source==null||source.url==null||source.url.isEmpty())continue;
+        merged.add(source.url);
+        boolean hadScope=false;
+        try{
+          JSONArray scopes=new JSONArray(source.scopesJson==null?"[]":source.scopesJson);
+          for(int i=0;i<scopes.length();i++){
+            String scope=scopes.optString(i,"");
+            if(ChannelCatalogueScopePolicy.isRetainableScope(scope)){
+              channel.addBackupSource(source.url,scope);
+              hadScope=true;
+            }
+          }
+        }catch(Exception malformedScopes){
+          android.util.Log.w("MyTVStartup","ignoring malformed source scope metadata");
+        }
+        if(!hadScope)channel.addBackupSource(source.url,null);
+      }
+    }
+    if(merged.isEmpty()){
+      String fallback=channel.url==null?"":channel.url;
+      if(channel.backups!=null&&!channel.backups.isEmpty())fallback=channel.backups.get(0);
+      if(!fallback.isEmpty())channel.addBackupSource(fallback,null);
+    }
+    // Keep all URLs discovered above, including a persisted primary fallback
+    // if the relation is empty or damaged.
+    if(channel.backups==null)channel.backups=new ArrayList<>();
+    for(String url:merged)if(!channel.backups.contains(url))channel.backups.add(url);
+    String active=!requestedUrl.isEmpty()&&channel.backups.contains(requestedUrl)
+        ?requestedUrl:!persistedActive.isEmpty()&&channel.backups.contains(persistedActive)
+            ?persistedActive:channel.backups.isEmpty()?"":channel.backups.get(0);
+    if(!active.isEmpty())channel.activeSource=channel.backups.indexOf(active);
+    channel.sourcesHydrated=true;
+  }
+
   private void startCurrentSource(){
     clearPendingRemoteSource();
     pauseStableDiscovery();
@@ -7330,6 +7497,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       toast("旧播放器仍在使用资源，请稍后重试");return;
     }
     if(selected<0||selected>=channels.size())return;
+    Channel requested=channels.get(selected);
+    if(!ensureLiveChannelSourcesReady(requested))return;
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
     Channel requested=channels.get(selected);
@@ -9122,6 +9291,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     SourceUpdateActivityPolicy.notePressure(android.os.SystemClock.elapsedRealtime());
     SourceUpdateActivityPolicy.setPlaybackActive(active||!sourceUpdatePlaybackMayClear());
   }
-  protected void onStop(){cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
-  protected void onDestroy(){cancelSingleChannelRefresh();activityStarted=false;++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onStop(){sourceHydrationLifecycleGeneration++;liveSourceReadyGate.invalidate();pendingLiveSourceHydration=null;pendingLiveSourceChannel=null;cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onDestroy(){sourceHydrationLifecycleGeneration++;liveSourceReadyGate.invalidate();pendingLiveSourceHydration=null;pendingLiveSourceChannel=null;cancelSingleChannelRefresh();activityStarted=false;++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
 }
