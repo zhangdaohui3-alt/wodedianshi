@@ -28,7 +28,7 @@ public final class ChannelScopeProvenancePolicy {
     private static void addNonEmpty(Set<String> target, Set<String> values) {
         if (values == null) return;
         for (String value : values) {
-            if (value != null && !value.isEmpty()) target.add(value);
+            if (ChannelCatalogueScopePolicy.isRetainableScope(value)) target.add(value);
         }
     }
 }
