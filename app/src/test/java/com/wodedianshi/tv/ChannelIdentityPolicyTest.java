@@ -18,6 +18,12 @@ public class ChannelIdentityPolicyTest {
         assertNotEquals(ChannelIdentityPolicy.identity("CETV-1", "", "host:a"),
                 ChannelIdentityPolicy.identity("CETV-3", "", "host:b"));
         assertEquals("", ChannelIdentityPolicy.broadcasterIdentity("CETV-2"));
+        assertEquals("CETV-1|cetv", SourceDiscoveryIdentityPolicy.identity(
+                "CETV-1", "教育", "https://feed-a.example/cetv1.m3u8", "provider.a", ""));
+        assertEquals("CETV-1|cetv", SourceDiscoveryIdentityPolicy.identity(
+                "CETV1 高清", "教育", "https://feed-b.example/cetv1.m3u8", "provider.b", ""));
+        assertEquals("CETV-3|cetv", SourceDiscoveryIdentityPolicy.identity(
+                "中国教育电视台三套", "教育", "https://feed-c.example/cetv3.m3u8", "provider.c", ""));
     }
 
     @Test public void discoveryBroadcasterKeysIgnoreLowerPriorityIdentityEvidence() {
