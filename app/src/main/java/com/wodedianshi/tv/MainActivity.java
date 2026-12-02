@@ -410,6 +410,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean remoteLockTaskActive=false;
   private long playbackGeneration = 0;
   private String currentMediaId = "";
+  private final com.wodedianshi.tv.resilience.LiveRecoveryGate liveRecoveryGate=
+      new com.wodedianshi.tv.resilience.LiveRecoveryGate();
   // Video-frame metadata callbacks run on the playback thread. Gate one UI handoff
   // per source so no ExoPlayer getter is ever called from that callback thread.
   private static final class RemoteChannelOrder {
@@ -1724,7 +1726,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     startupAutoResumePending=false;startupResumeIndex=-1;startupResumeChannel=null;
     if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}
     resumePlaybackOnStart=false;resumeLiveAfterVod=false;
-    ++playbackGeneration;currentMediaId="";
+    ++playbackGeneration;currentMediaId="";liveRecoveryGate.invalidate();
     stopFailedLiveSession("已停止直播，继续首次抓源；进度保留");
     selected=-1;
     if(fullScreenPlayback)exitFullScreenPlayback();else refresh();
@@ -2266,7 +2268,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||liveVlcReleaseContinuation!=null;
     // Revoke the live item BEFORE pause: synchronous or queued old Media3
     // callbacks must not recover the live edge, play(), or start another source.
-    currentMediaId="";
+    currentMediaId="";liveRecoveryGate.invalidate();
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
     clearPendingRemoteZap();
@@ -4750,7 +4752,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // session before a user-requested structural deletion, even when the
     // selected station survives. Do not restart under a different identity.
     if(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null){
-      ++playbackGeneration;currentMediaId="";
+      ++playbackGeneration;currentMediaId="";liveRecoveryGate.invalidate();
       stopFailedLiveSession("正在更新频道目录");
     }
     clearPendingRemoteZap();
@@ -7159,6 +7161,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     uiHandler.postDelayed(playbackWatchdog,sourceFirstFrameRecorded?10000L:5000L);
   }
   private void recoverFromSilentFreeze(String reason){
+    final String recoveryMediaId=currentMediaId;
+    if(!liveRecoveryGate.tryBeginRecovery(recoveryMediaId)){
+      android.util.Log.i("MyTVPlayback","duplicate_or_stale_recovery_ignored mediaId="+recoveryMediaId);
+      return;
+    }
     if(sameSourceRecoveryCount<1){
       sameSourceRecoveryCount++;
       info.setText(reason+"，正在重新连接当前频道…");
@@ -7301,6 +7308,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     startCurrentSource();
   }
   private void stopFailedLiveSession(String reason){
+    currentMediaId="";liveRecoveryGate.invalidate();
     clearPendingRemoteZap();
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
@@ -7679,6 +7687,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     saveLastChannel();
     final long generation=++playbackGeneration;
     currentMediaId=generation+":"+selected+":"+c.activeSource;
+    liveRecoveryGate.beginSession(currentMediaId);
     info.setText("正在尝试："+displayChannelName(c)+"（源 "+(c.activeSource+1)+"/"+c.backups.size()+"）");
     updateLiveChannelSelection(selected);
     saveLiveDiagnostic("SOURCE_START","channel="+c.name+" sourceIndex="+(c.activeSource+1)+" total="+c.backups.size()+" route="+StableKey.url(SourceSelectionPolicy.endpointKey(c.backups.get(c.activeSource))).substring(0,19));
@@ -8587,7 +8596,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
     ++playbackGeneration;
-    currentMediaId="";
+    currentMediaId="";liveRecoveryGate.invalidate();
     ++vodSessionGeneration;
     resumeLiveAfterVod=false;
     resumePlaybackOnStart=false;
@@ -9371,6 +9380,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     SourceUpdateActivityPolicy.notePressure(android.os.SystemClock.elapsedRealtime());
     SourceUpdateActivityPolicy.setPlaybackActive(active||!sourceUpdatePlaybackMayClear());
   }
-  protected void onStop(){sourceHydrationLifecycleGeneration++;liveSourceReadyGate.invalidate();cancelPendingSourceHydrationTask();pendingLiveSourceHydration=null;pendingLiveSourceChannel=null;cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
-  protected void onDestroy(){sourceHydrationLifecycleGeneration++;liveSourceReadyGate.invalidate();cancelPendingSourceHydrationTask();pendingLiveSourceHydration=null;pendingLiveSourceChannel=null;cancelSingleChannelRefresh();activityStarted=false;++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();sourceHydrationWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onStop(){liveRecoveryGate.invalidate();currentMediaId="";sourceHydrationLifecycleGeneration++;liveSourceReadyGate.invalidate();cancelPendingSourceHydrationTask();pendingLiveSourceHydration=null;pendingLiveSourceChannel=null;cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onDestroy(){liveRecoveryGate.invalidate();currentMediaId="";sourceHydrationLifecycleGeneration++;liveSourceReadyGate.invalidate();cancelPendingSourceHydrationTask();pendingLiveSourceHydration=null;pendingLiveSourceChannel=null;cancelSingleChannelRefresh();activityStarted=false;++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();sourceHydrationWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
 }
