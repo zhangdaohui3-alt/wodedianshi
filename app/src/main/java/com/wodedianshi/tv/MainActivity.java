@@ -7284,7 +7284,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean networkAvailable=active!=null&&active.isConnected();
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
           com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
-      boolean alternateEngineAvailable=vodPlayer!=null&&!vodFallbackAttempted&&!vodUsingLibVlc;
+      boolean alternateEngineAvailable=vodPlayer!=null&&!vodFallbackAttempted&&!vodUsingLibVlc
+          &&vodVlcVideoLayout!=null&&!decoderReleaseUnconfirmed&&!libVlcReleaseInProgress
+          &&PROCESS_VLC_TEARDOWNS.get()==0&&DECODER_OWNERSHIP.availableTo(decoderOwnerToken);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Input snapshot=
           new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Input(
               vodSessionGeneration,eventGeneration,activityStarted&&!vodHistoryEnded
