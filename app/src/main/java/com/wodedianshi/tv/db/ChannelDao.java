@@ -115,7 +115,7 @@ public interface ChannelDao {
     // Lightweight paged projection for startup/category rendering. Unlike
     // ChannelWithSources, this query does not load backup_sources relations.
     @Query("SELECT id, legacyKey, name, primaryUrl, groupName, categoryId, tvgId, tvgName, "
-            + "activeSource, sortOrder, channelScopesJson FROM channels WHERE = :categoryId "
+            + "activeSource, sortOrder, channelScopesJson FROM channels WHERE categoryId = :categoryId "
             + "ORDER BY sortOrder, name, id LIMIT :limit OFFSET :offset")
     List<ChannelListRow> getChannelListPage(String categoryId, int limit, int offset);
 
