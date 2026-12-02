@@ -145,29 +145,29 @@ public final class PlaybackRecoveryPolicy {
         switch (input.failure) {
             case NETWORK:
                 // The device is online (the offline gate ran above), so a failed
-                // endpoint should yield to a verified backup immediately.
+                // endpoint should yield to a available backup candidate immediately.
                 if (input.alternateSourceAvailable) {
                     return decision(Action.SWITCH_SOURCE, 0, "connected network; switch away from the failed endpoint");
                 }
                 if (input.alternateChannelAvailable) {
-                    return decision(Action.SWITCH_CHANNEL, 0, "no verified backup; continue bounded recovery on the next channel");
+                    return decision(Action.SWITCH_CHANNEL, 0, "no available backup candidate; continue bounded recovery on the next channel");
                 }
-                return retryOrStop(input, "network recovery without a verified backup");
+                return retryOrStop(input, "network recovery without a available backup candidate");
             case SOURCE:
                 if (input.alternateSourceAvailable) {
-                    return decision(Action.SWITCH_SOURCE, 0, "switch to a verified backup source");
+                    return decision(Action.SWITCH_SOURCE, 0, "switch to a available backup candidate");
                 }
                 if (input.alternateChannelAvailable) {
-                    return decision(Action.SWITCH_CHANNEL, 0, "no verified backup source; switch to the next channel");
+                    return decision(Action.SWITCH_CHANNEL, 0, "no available backup candidate; switch to the next channel");
                 }
-                return decision(Action.STOP, 0, "no verified backup source or next channel is available");
+                return decision(Action.STOP, 0, "no available backup candidate or next channel is available");
             case DECODER:
             case ENGINE:
                 if (input.alternateEngineAvailable && input.alternateEngineAttempts == 0) {
                     return decision(Action.SWITCH_ENGINE, 0, "try the independent playback engine once");
                 }
                 if (input.alternateSourceAvailable) {
-                    return decision(Action.SWITCH_SOURCE, 0, "engine fallback exhausted; switch to a verified backup source");
+                    return decision(Action.SWITCH_SOURCE, 0, "engine fallback exhausted; switch to a available backup candidate");
                 }
                 if (input.alternateChannelAvailable) {
                     return decision(Action.SWITCH_CHANNEL, 0, "engine and source recovery exhausted; switch to the next channel");
