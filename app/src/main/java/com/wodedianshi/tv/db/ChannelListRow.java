@@ -16,11 +16,13 @@ public final class ChannelListRow {
     public String tvgId;
     public String tvgName;
     public String channelScopesJson;
+    public String channelLegacyScopesJson;
     public int activeSource;
     public int sortOrder;
 
     public ChannelListRow(String id, String legacyKey, String name, String primaryUrl, String groupName,
-            String categoryId, String tvgId, String tvgName, String channelScopesJson, int activeSource, int sortOrder) {
+            String categoryId, String tvgId, String tvgName, String channelScopesJson,
+            String channelLegacyScopesJson, int activeSource, int sortOrder) {
         this.id = id;
         this.legacyKey = legacyKey;
         this.name = name;
@@ -30,16 +32,26 @@ public final class ChannelListRow {
         this.tvgId = tvgId;
         this.tvgName = tvgName;
         this.channelScopesJson = channelScopesJson;
+        this.channelLegacyScopesJson = channelLegacyScopesJson;
         this.activeSource = activeSource;
         this.sortOrder = sortOrder;
     }
 
-    /** Backward-compatible constructor for existing non-scope projections/tests. */
+    /** Backward-compatible constructor for callers that only know aggregate scopes. */
+    @androidx.room.Ignore
+    public ChannelListRow(String id, String legacyKey, String name, String primaryUrl, String groupName,
+            String categoryId, String tvgId, String tvgName, String channelScopesJson,
+            int activeSource, int sortOrder) {
+        this(id, legacyKey, name, primaryUrl, groupName, categoryId, tvgId, tvgName,
+                channelScopesJson, channelScopesJson, activeSource, sortOrder);
+    }
+
+    /** Backward-compatible constructor for projections without scope metadata. */
     @androidx.room.Ignore
     public ChannelListRow(String id, String legacyKey, String name, String primaryUrl, String groupName,
             String categoryId, String tvgId, String tvgName, int activeSource, int sortOrder) {
         this(id, legacyKey, name, primaryUrl, groupName, categoryId, tvgId, tvgName,
-                null, activeSource, sortOrder);
+                null, null, activeSource, sortOrder);
     }
 
     /**
