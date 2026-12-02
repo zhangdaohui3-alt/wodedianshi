@@ -45,6 +45,10 @@ public interface ChannelDao {
             String groupName, String categoryId, String tvgId, String tvgName,
             String scopesJson, int activeSource, int sortOrder);
 
+    @Query("UPDATE channels SET channelLegacyScopesJson = :legacyScopesJson WHERE id = :id "
+            + "AND channelLegacyScopesJson != :legacyScopesJson")
+    void updateChannelLegacyScopes(String id, String legacyScopesJson);
+
     @Query("DELETE FROM backup_sources WHERE channelId = :channelId")
     void clearBackupSourcesForChannel(String channelId);
 
@@ -115,7 +119,7 @@ public interface ChannelDao {
     // Lightweight paged projection for startup/category rendering. Unlike
     // ChannelWithSources, this query does not load backup_sources relations.
     @Query("SELECT id, legacyKey, name, primaryUrl, groupName, categoryId, tvgId, tvgName, "
-            + "activeSource, sortOrder, channelScopesJson FROM channels WHERE categoryId = :categoryId "
+            + "channelScopesJson, channelLegacyScopesJson, activeSource, sortOrder FROM channels WHERE categoryId = :categoryId "
             + "ORDER BY sortOrder, name, id LIMIT :limit OFFSET :offset")
     List<ChannelListRow> getChannelListPage(String categoryId, int limit, int offset);
 
