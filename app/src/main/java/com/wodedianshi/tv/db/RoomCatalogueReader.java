@@ -181,6 +181,7 @@ public final class RoomCatalogueReader {
         public final String tvgName;
         public final ArrayList<String> sources;
         public final HashSet<String> sourceScopes;
+        public final HashSet<String> legacySourceScopes;
         public final HashMap<String, HashSet<String>> backupSourceScopes;
         public final int activeSource;
 
@@ -193,6 +194,7 @@ public final class RoomCatalogueReader {
             tvgName = channel.tvgName == null ? "" : channel.tvgName;
             sources = new ArrayList<>();
             sourceScopes = parseScopes(channel.channelScopesJson);
+            legacySourceScopes = parseScopes(channel.channelLegacyScopesJson);
             backupSourceScopes = new HashMap<>();
             if (sourceRows != null) {
                 for (BackupSourceEntity row : sourceRows) {
@@ -242,6 +244,7 @@ public final class RoomCatalogueReader {
         public final String tvgId;
         public final String tvgName;
         public final Set<String> sourceScopes;
+        public final Set<String> legacySourceScopes;
         public final int persistedActiveSource;
         public final boolean requiresSourceHydration = true;
 
@@ -254,6 +257,7 @@ public final class RoomCatalogueReader {
             tvgId = row.tvgId == null ? "" : row.tvgId;
             tvgName = row.tvgName == null ? "" : row.tvgName;
             sourceScopes = java.util.Collections.unmodifiableSet(ChannelRecord.parseScopes(row.channelScopesJson));
+            legacySourceScopes = java.util.Collections.unmodifiableSet(ChannelRecord.parseScopes(row.channelLegacyScopesJson));
             persistedActiveSource = Math.max(0, row.activeSource);
         }
     }

@@ -45,6 +45,10 @@ public interface ChannelDao {
             String groupName, String categoryId, String tvgId, String tvgName,
             String scopesJson, int activeSource, int sortOrder);
 
+    @Query("UPDATE channels SET channelLegacyScopesJson = :legacyScopesJson WHERE id = :id "
+            + "AND channelLegacyScopesJson != :legacyScopesJson")
+    void updateChannelLegacyScopes(String id, String legacyScopesJson);
+
     @Query("DELETE FROM backup_sources WHERE channelId = :channelId")
     void clearBackupSourcesForChannel(String channelId);
 
@@ -59,6 +63,7 @@ public interface ChannelDao {
         updateChannelFields(channel.id, channel.legacyKey, channel.name, channel.primaryUrl,
                 channel.groupName, channel.categoryId, channel.tvgId, channel.tvgName,
                 channel.channelScopesJson, channel.activeSource, channel.sortOrder);
+        updateChannelLegacyScopes(channel.id, channel.channelLegacyScopesJson);
         // Merge source rows instead of clearing the relation. A partial feed
         // refresh must never erase previously verified fallback URLs that were
         // absent from this particular update batch.
@@ -76,6 +81,7 @@ public interface ChannelDao {
         updateChannelFields(channel.id, channel.legacyKey, channel.name, channel.primaryUrl,
                 channel.groupName, channel.categoryId, channel.tvgId, channel.tvgName,
                 channel.channelScopesJson, channel.activeSource, channel.sortOrder);
+        updateChannelLegacyScopes(channel.id, channel.channelLegacyScopesJson);
         clearBackupSourcesForChannel(channel.id);
         if (sources != null && !sources.isEmpty()) insertBackupSources(sources);
     }
@@ -115,12 +121,12 @@ public interface ChannelDao {
     // Lightweight paged projection for startup/category rendering. Unlike
     // ChannelWithSources, this query does not load backup_sources relations.
     @Query("SELECT id, legacyKey, name, primaryUrl, groupName, categoryId, tvgId, tvgName, "
-            + "activeSource, sortOrder, channelScopesJson FROM channels WHERE categoryId = :categoryId "
+            + "channelScopesJson, channelLegacyScopesJson, activeSource, sortOrder FROM channels WHERE categoryId = :categoryId "
             + "ORDER BY sortOrder, name, id LIMIT :limit OFFSET :offset")
     List<ChannelListRow> getChannelListPage(String categoryId, int limit, int offset);
 
     @Query("SELECT id, legacyKey, name, primaryUrl, groupName, categoryId, tvgId, tvgName, "
-            + "activeSource, sortOrder, channelScopesJson FROM channels ORDER BY sortOrder, name, id "
+            + "channelScopesJson, channelLegacyScopesJson, activeSource, sortOrder FROM channels ORDER BY sortOrder, name, id "
             + "LIMIT :limit OFFSET :offset")
     List<ChannelListRow> getAllChannelListPage(int limit, int offset);
 
@@ -191,7 +197,7 @@ public interface ChannelDao {
     List<ChannelWithSources> searchChannels(String query);
 
     @Query("SELECT c.id, c.legacyKey, c.name, c.primaryUrl, c.groupName, c.categoryId, c.tvgId, "
-            + "c.tvgName, c.activeSource, c.sortOrder, c.channelScopesJson FROM channels c "
+            + "c.tvgName, c.channelScopesJson, c.channelLegacyScopesJson, c.activeSource, c.sortOrder FROM channels c "
             + "INNER JOIN favorites f ON f.channelId = c.id "
             + "ORDER BY f.addedAt DESC, c.sortOrder, c.name, c.id "
             + "LIMIT :limit OFFSET :offset")
@@ -203,7 +209,7 @@ public interface ChannelDao {
     // Search projections stay lightweight too: the list screen does not need
     // to load every backup-source relation just to show matching channel names.
     @Query("SELECT id, legacyKey, name, primaryUrl, groupName, categoryId, tvgId, tvgName, "
-            + "activeSource, sortOrder, channelScopesJson FROM channels "
+            + "channelScopesJson, channelLegacyScopesJson, activeSource, sortOrder FROM channels "
             + "WHERE name LIKE '%' || :query || '%' OR tvgName LIKE '%' || :query || '%' "
             + "ORDER BY sortOrder, name, id LIMIT :limit OFFSET :offset")
     List<ChannelListRow> getSearchChannelListPage(String query, int limit, int offset);

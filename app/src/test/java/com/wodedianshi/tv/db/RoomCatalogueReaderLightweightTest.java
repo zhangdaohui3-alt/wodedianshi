@@ -16,7 +16,8 @@ public class RoomCatalogueReaderLightweightTest {
                 "room-row-1", "CCTV-1|https://primary.example/live.m3u8",
                 "CCTV-1", "https://partition-primary.example/live.m3u8",
                 "央视", "china", "cctv1", "中央电视台综合频道",
-                "[\"china\",\"geo:cities:cn-beijing\"]", 3, 12);
+                "[\"china\",\"geo:cities:cn-beijing\"]",
+                "[\"china\"]", 3, 12);
 
         RoomCatalogueReader.LightweightChannelRecord record =
                 new RoomCatalogueReader.LightweightChannelRecord(row);
@@ -27,6 +28,8 @@ public class RoomCatalogueReaderLightweightTest {
         assertEquals("cctv1", record.tvgId);
         assertTrue(record.sourceScopes.contains("china"));
         assertTrue(record.sourceScopes.contains("geo:cities:cn-beijing"));
+        assertTrue(record.legacySourceScopes.contains("china"));
+        assertFalse(record.legacySourceScopes.contains("geo:cities:cn-beijing"));
         assertTrue(record.requiresSourceHydration);
         assertEquals(3, record.persistedActiveSource);
     }

@@ -60,6 +60,16 @@ public final class RoomDatabaseProvider {
         }
     };
 
+    private static final Migration MIGRATION_11_12 = new Migration(11, 12) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE channels ADD COLUMN channelLegacyScopesJson TEXT NOT NULL DEFAULT '[]'");
+            // Old rows cannot distinguish channel-owned tags from route-owned
+            // tags. Preserve the complete old aggregate as channel-owned rather
+            // than risk deleting an ambiguous membership during the first refresh.
+            database.execSQL("UPDATE channels SET channelLegacyScopesJson = channelScopesJson");
+        }
+    };
+
     private RoomDatabaseProvider() {}
 
     public static AppDatabase get(Context context) {
@@ -72,7 +82,7 @@ public final class RoomDatabaseProvider {
                             context.getApplicationContext(),
                             AppDatabase.class,
                             "mytv_catalogue_clean_v1.db"
-                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11).build();
+                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12).build();
                     instance = local;
                 }
             }
