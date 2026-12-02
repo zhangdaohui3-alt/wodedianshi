@@ -142,6 +142,85 @@ public final class RoomCatalogueReader {
         }
     }
 
+
+    /** Lightweight channel identity for fast startup; source relations are intentionally omitted. */
+    public static final class LightweightChannelRecord {
+        public final String roomChannelId;
+        public final String name;
+        public final String url;
+        public final String group;
+        public final String tvgId;
+        public final String tvgName;
+        public final Set<String> sourceScopes;
+        public final int persistedActiveSource;
+        public final boolean requiresSourceHydration = true;
+
+        LightweightChannelRecord(ChannelListRow row) {
+            roomChannelId = row.id == null ? "" : row.id;
+            name = row.name == null ? "" : row.name;
+            url = row.legacyPrimaryUrl();
+            group = row.groupName == null ? "" : row.groupName;
+            tvgId = row.tvgId == null ? "" : row.tvgId;
+            tvgName = row.tvgName == null ? "" : row.tvgName;
+            sourceScopes = java.util.Collections.unmodifiableSet(ChannelRecord.parseScopes(row.channelScopesJson));
+            persistedActiveSource = Math.max(0, row.activeSource);
+        }
+    }
+
+    public static final class LightweightSnapshot {
+        public final List<LightweightChannelRecord> channels;
+        public final Set<String> favorites;
+        public final int channelCount;
+        public final long catalogueVersion;
+
+        LightweightSnapshot(List<LightweightChannelRecord> channels, Set<String> favorites,
+                int channelCount, long catalogueVersion) {
+            this.channels = Collections.unmodifiableList(new ArrayList<>(channels));
+            this.favorites = Collections.unmodifiableSet(new HashSet<>(favorites));
+            this.channelCount = channelCount;
+            this.catalogueVersion = catalogueVersion;
+        }
+    }
+
+    /**
+     * Reads a complete lightweight catalogue into a private staging list.
+     * Nothing is exposed to the caller until every page, favorites and the
+     * catalogue checkpoint have been validated. The caller can then publish
+     * the returned immutable snapshot atomically on its UI/state owner.
+     */
+    public static LightweightSnapshot readLightweight(Context context,
+            java.util.function.BooleanSupplier cancelled) {
+        if (context == null) throw new IllegalArgumentException("context is null");
+        ChannelDao dao = RoomDatabaseProvider.get(context).channelDao();
+        CatalogueMigrationEntity initial = dao.getValidatedCheckpoint(MasterCatalogueRepository.MIGRATION_KEY);
+        if (initial == null) return null;
+        long version = initial.completedAt;
+        int total = initial.channelsCount;
+        ArrayList<LightweightChannelRecord> staged = new ArrayList<>(Math.max(0, total));
+        for (int offset = 0; offset < total; offset += PAGE_SIZE) {
+            checkLightweightReadCurrent(dao, version, cancelled);
+            List<ChannelListRow> rows = dao.getAllChannelListPage(PAGE_SIZE, offset);
+            if (rows == null || rows.isEmpty()) break;
+            for (ChannelListRow row : rows) {
+                if (row != null) staged.add(new LightweightChannelRecord(row));
+            }
+        }
+        checkLightweightReadCurrent(dao, version, cancelled);
+        HashSet<String> favorites = new HashSet<>(dao.getFavoriteLegacyKeys());
+        checkLightweightReadCurrent(dao, version, cancelled);
+        CatalogueReadCompletenessPolicy.requireComplete(total, staged.size());
+        return new LightweightSnapshot(staged, favorites, staged.size(), version);
+    }
+
+    private static void checkLightweightReadCurrent(ChannelDao dao, long version,
+            java.util.function.BooleanSupplier cancelled) {
+        if (cancelled != null && cancelled.getAsBoolean()) {
+            throw new CancellationException("lightweight Room read cancelled");
+        }
+        CatalogueMigrationEntity current = dao.getMigration(MasterCatalogueRepository.MIGRATION_KEY);
+        if (current == null || current.completedAt != version) throw new StaleSnapshotException();
+    }
+
     public interface PageConsumer {
         void accept(List<ChannelRecord> page);
     }
