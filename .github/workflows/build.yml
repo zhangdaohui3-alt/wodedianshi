@@ -60,11 +60,37 @@ jobs:
       - name: Verify signing key fingerprint
         run: keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA256:"
 
-      - name: Run unit tests
-        run: gradle testDebugUnitTest --stacktrace
-
-      - name: Build universal APK
-        run: gradle assembleDebug --stacktrace
+      - name: Run unit tests and build universal APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_gradle_with_transient_retry() {
+            local attempt=1
+            local status=1
+            local delay
+            local log
+            log="$(mktemp)"
+            while (( attempt <= 3 )); do
+              set +e
+              gradle "$@" --stacktrace 2>&1 | tee "$log"
+              status=${PIPESTATUS[0]}
+              set -e
+              if (( status == 0 )); then
+                rm -f "$log"
+                return 0
+              fi
+              # Retry only transient repository/network failures; never mask code or test failures.
+              if ! grep -Eqi 'status code 429|status code 5[0-9][0-9]|Read timed out|Connection reset|Temporary failure in name resolution' "$log" || (( attempt == 3 )); then
+                rm -f "$log"
+                return "$status"
+              fi
+              delay=$((attempt * 20))
+              echo "Transient dependency/network failure; retrying Gradle in ${delay}s (attempt $((attempt + 1))/3)."
+              sleep "$delay"
+              attempt=$((attempt + 1))
+            done
+          }
+          run_gradle_with_transient_retry testDebugUnitTest assembleDebug
 
       - name: Validate universal and ABI APKs
         shell: bash
