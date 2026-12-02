@@ -7209,6 +7209,79 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         scoped==null?null:scoped.positions.get(selected),automaticChannelSwitchCount);
     return next>=0&&next<channels.size();
   }
+  // Observe the active internet-capable route while this Activity is foregrounded.
+  // The callback never touches a player; playback owners retain all recovery authority.
+  private android.net.ConnectivityManager playbackConnectivityManager;
+  private android.net.ConnectivityManager.NetworkCallback playbackNetworkCallback;
+  private long playbackNetworkMonitorGeneration;
+  private volatile boolean playbackNetworkAvailable;
+  private boolean playbackNetworkStateInitialized;
+  private void startPlaybackNetworkMonitor(){
+    if(playbackNetworkCallback!=null)return;
+    android.net.ConnectivityManager manager=(android.net.ConnectivityManager)
+        getSystemService(Context.CONNECTIVITY_SERVICE);
+    if(manager==null){updatePlaybackNetworkAvailability(false);return;}
+    playbackConnectivityManager=manager;
+    final long generation=++playbackNetworkMonitorGeneration;
+    android.net.ConnectivityManager.NetworkCallback callback=
+        new android.net.ConnectivityManager.NetworkCallback(){
+      private void refresh(){
+        uiHandler.post(()->{
+          if(generation!=playbackNetworkMonitorGeneration||!activityStarted)return;
+          updatePlaybackNetworkAvailability(readActiveInternetRoute(manager));
+        });
+      }
+      @Override public void onAvailable(android.net.Network network){refresh();}
+      @Override public void onLost(android.net.Network network){refresh();}
+      @Override public void onCapabilitiesChanged(android.net.Network network,
+          android.net.NetworkCapabilities capabilities){refresh();}
+      @Override public void onUnavailable(){refresh();}
+    };
+    playbackNetworkCallback=callback;
+    try{
+      if(android.os.Build.VERSION.SDK_INT>=24){
+        manager.registerDefaultNetworkCallback(callback);
+      }else{
+        android.net.NetworkRequest request=new android.net.NetworkRequest.Builder()
+            .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).build();
+        manager.registerNetworkCallback(request,callback);
+      }
+      updatePlaybackNetworkAvailability(readActiveInternetRoute(manager));
+    }catch(RuntimeException registrationFailure){
+      playbackNetworkCallback=null;
+      playbackConnectivityManager=null;
+      updatePlaybackNetworkAvailability(false);
+      android.util.Log.w("MyTVNetwork","network callback registration failed",registrationFailure);
+    }
+  }
+  private boolean readActiveInternetRoute(android.net.ConnectivityManager manager){
+    try{
+      android.net.Network active=manager.getActiveNetwork();
+      android.net.NetworkCapabilities capabilities=active==null?null:manager.getNetworkCapabilities(active);
+      return capabilities!=null&&capabilities.hasCapability(
+          android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }catch(RuntimeException unavailable){return false;}
+  }
+  private void updatePlaybackNetworkAvailability(boolean available){
+    boolean changed=playbackNetworkStateInitialized&&playbackNetworkAvailable!=available;
+    playbackNetworkAvailable=available;
+    playbackNetworkStateInitialized=true;
+    if(changed)saveRecoveryShadowDiagnosticAsync(available?"PLAYBACK_NETWORK_AVAILABLE":"PLAYBACK_NETWORK_LOST",
+        "active internet-capable route changed; playback owner remains responsible for recovery");
+  }
+  private void stopPlaybackNetworkMonitor(){
+    ++playbackNetworkMonitorGeneration;
+    android.net.ConnectivityManager manager=playbackConnectivityManager;
+    android.net.ConnectivityManager.NetworkCallback callback=playbackNetworkCallback;
+    playbackNetworkCallback=null;
+    playbackConnectivityManager=null;
+    if(manager!=null&&callback!=null){
+      try{manager.unregisterNetworkCallback(callback);}
+      catch(RuntimeException ignored){android.util.Log.d("MyTVNetwork","network callback already unregistered");}
+    }
+    playbackNetworkAvailable=false;
+    playbackNetworkStateInitialized=false;
+  }
   // Shadow telemetry is non-critical. Reuse the existing worker, but keep
   // at most eight pending records and one drain task so a slow catalogue task
   // cannot turn repeated player errors into an unbounded diagnostic backlog.
@@ -7247,10 +7320,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void recordPlaybackRecoveryShadow(long eventGeneration,String errorName,int httpStatus){
     try{
-      android.net.ConnectivityManager manager=(android.net.ConnectivityManager)
-          getSystemService(Context.CONNECTIVITY_SERVICE);
-      android.net.NetworkInfo active=manager==null?null:manager.getActiveNetworkInfo();
-      boolean networkAvailable=active!=null&&active.isConnected();
+      boolean networkAvailable=playbackNetworkAvailable;
       Channel channel=selected>=0&&selected<channels.size()?channels.get(selected):null;
       boolean alternateSourceAvailable=hasAutomaticSourceFallback(channel);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy policy=
@@ -7278,10 +7348,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // schedules retries or changes either playback engine.
   private void recordVodRecoveryShadow(long eventGeneration,String errorName,int httpStatus){
     try{
-      android.net.ConnectivityManager manager=(android.net.ConnectivityManager)
-          getSystemService(Context.CONNECTIVITY_SERVICE);
-      android.net.NetworkInfo active=manager==null?null:manager.getActiveNetworkInfo();
-      boolean networkAvailable=active!=null&&active.isConnected();
+      boolean networkAvailable=playbackNetworkAvailable;
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
           com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
       boolean alternateEngineAvailable=vodPlayer!=null&&!vodFallbackAttempted&&!vodUsingLibVlc
@@ -8752,6 +8819,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   protected void onStart(){
     super.onStart();
     activityStarted=true;
+    startPlaybackNetworkMonitor();
     startMainThreadAnrSampler();
     startLiveUiStallProbe();
     setSourceUpdateActivityActive(true);
@@ -9243,6 +9311,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     SourceUpdateActivityPolicy.notePressure(android.os.SystemClock.elapsedRealtime());
     SourceUpdateActivityPolicy.setPlaybackActive(active||!sourceUpdatePlaybackMayClear());
   }
-  protected void onStop(){cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
-  protected void onDestroy(){cancelSingleChannelRefresh();activityStarted=false;++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onStop(){cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;stopPlaybackNetworkMonitor();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onDestroy(){cancelSingleChannelRefresh();activityStarted=false;stopPlaybackNetworkMonitor();++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
 }
