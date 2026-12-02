@@ -4,6 +4,19 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class PlaybackRecoveryPolicyTest {
+    @Test public void timelineMovementRecognizesForwardAndBackwardSeek() {
+        assertTrue(PlaybackRecoveryPolicy.hasTimelineMoved(10000L, 10251L, 250L));
+        assertTrue(PlaybackRecoveryPolicy.hasTimelineMoved(10000L, 9749L, 250L));
+        assertFalse(PlaybackRecoveryPolicy.hasTimelineMoved(10000L, 10250L, 250L));
+        assertFalse(PlaybackRecoveryPolicy.hasTimelineMoved(10000L, 9750L, 250L));
+    }
+
+    @Test public void timelineMovementResetsUnknownPositionsWithoutOverflow() {
+        assertTrue(PlaybackRecoveryPolicy.hasTimelineMoved(-1L, 0L, 250L));
+        assertTrue(PlaybackRecoveryPolicy.hasTimelineMoved(0L, Long.MAX_VALUE, 250L));
+        assertTrue(PlaybackRecoveryPolicy.hasTimelineMoved(Long.MAX_VALUE, 0L, 250L));
+    }
+
     @Test public void timelineRequiresFullTimeout() {
         assertFalse(PlaybackRecoveryPolicy.isTimelineStalled(44999L, 0L, 45000L));
         assertFalse(PlaybackRecoveryPolicy.isTimelineStalled(54999L, 10000L, 45000L));
