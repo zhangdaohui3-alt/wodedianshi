@@ -7540,6 +7540,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.tv.db.LiveSourceHydrationPolicy.merge(records,hydrated,requestedUrl);
     if(channel.backups==null)channel.backups=new ArrayList<>();
     channel.backups.clear();
+    // The lightweight row carries aggregate channel scopes only. Rebuild that
+    // aggregate from the exact Room memberships, then reconstruct per-URL
+    // ownership from hydrated source rows; never retain placeholder ownership.
+    if(channel.sourceScopes==null)channel.sourceScopes=new HashSet<>();
+    else channel.sourceScopes.clear();
+    if(channel.backupSourceScopes==null)channel.backupSourceScopes=new HashMap<>();
+    else channel.backupSourceScopes.clear();
+    for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
+      if(record!=null&&record.sourceScopes!=null)
+        channel.sourceScopes.addAll(record.sourceScopes);
+    }
     for(String url:merged.urls){
       boolean hadScope=false;
       for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
