@@ -157,6 +157,31 @@ public class PlayerRecoveryAdapterTest {
         }
     }
 
+    @Test public void playbackGenerationCannotChangeAfterRecoveryTaskCompletes() throws Exception {
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
+        AtomicReference<PlayerRecoveryAdapter.Cancellation> tokenRef = new AtomicReference<>();
+        PlaybackHealthGate.SessionKey original = new PlaybackHealthGate.SessionKey(15, "original");
+        PlaybackHealthGate.SessionKey replacement = new PlaybackHealthGate.SessionKey(16, "replacement");
+        PlaybackHealthGate.SessionKey late = new PlaybackHealthGate.SessionKey(17, "late");
+        try {
+            adapter.activateSession(original);
+            PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
+                    original, "playback", String.class, policy(), cancellation -> {
+                        tokenRef.set(cancellation);
+                        assertTrue(cancellation.transitionPlaybackSession(replacement));
+                        return "started";
+                    }, (value, playbackSession) -> {
+                        assertEquals(replacement, playbackSession);
+                        assertFalse(tokenRef.get().transitionPlaybackSession(late));
+                        return true;
+                    });
+            assertTrue(request.future.get(2, TimeUnit.SECONDS).recovered());
+            assertEquals(replacement, request.playbackSession());
+        } finally {
+            adapter.close();
+        }
+    }
+
     @Test public void userTuneAfterRecoveryTransitionCancelsTheOperation() throws Exception {
         PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
         CountDownLatch transitioned = new CountDownLatch(1);
