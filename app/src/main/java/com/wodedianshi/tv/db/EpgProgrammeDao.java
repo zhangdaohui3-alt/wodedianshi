@@ -120,6 +120,15 @@ public interface EpgProgrammeDao {
     EpgProviderProgrammeIdEntity getProviderProgrammeId(
             String providerId, String channelId, long startMillis, String titleKey);
 
+    /** Prefer the highest-priority configured feed's own upstream programme ID. */
+    @Query("SELECT owners.programmeId FROM epg_provider_programme_id_sources owners "
+            + "INNER JOIN epg_sources sources ON sources.sourceId = owners.sourceId "
+            + "WHERE owners.providerId = :providerId AND owners.channelId = :channelId "
+            + "AND owners.startMillis = :startMillis AND owners.titleKey = :titleKey "
+            + "ORDER BY sources.priority DESC, sources.sourceId ASC LIMIT 1")
+    String getPreferredSourceProviderProgrammeId(
+            String providerId, String channelId, long startMillis, String titleKey);
+
     @Query("SELECT COUNT(*) FROM epg_programmes WHERE channelId = :channelId "
             + "AND startMillis < :untilMillis AND endMillis > :fromMillis")
     int countProgrammeWindow(String channelId, long fromMillis, long untilMillis);
