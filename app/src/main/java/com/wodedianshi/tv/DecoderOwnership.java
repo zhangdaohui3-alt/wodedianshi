@@ -15,7 +15,12 @@ final class DecoderOwnership {
     synchronized void release(Object token) {
         if (!quarantined && owner == token) owner = null;
     }
-    synchronized void quarantine(Object token) {
-        if (owner == token) quarantined = true;
+    synchronized boolean quarantine(Object token) {
+        // A late callback from a former Activity may arrive after another
+        // Activity has acquired the process-wide decoder lease. It may
+        // quarantine an unowned process or its own lease, never a new owner.
+        if (owner != null && owner != token) return false;
+        quarantined = true;
+        return true;
     }
 }
