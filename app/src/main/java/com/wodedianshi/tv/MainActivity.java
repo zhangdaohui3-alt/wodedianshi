@@ -2655,6 +2655,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     vodGrid.setId(View.generateViewId());
     panel.addView(results,new LinearLayout.LayoutParams(-1,0,1));
     clearPendingRemoteZap();
+    livePlayerRecoveryAdapter.cancelCurrentRecovery();
     currentVodPanel=panel;currentVodStatus=status;currentVodResults=results;
     panel.setLayoutParams(new ViewGroup.LayoutParams(-1,-1));
     Dialog dialog=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);
