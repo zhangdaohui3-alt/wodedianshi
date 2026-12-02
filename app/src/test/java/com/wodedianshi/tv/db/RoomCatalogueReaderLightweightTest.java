@@ -5,7 +5,10 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
 
+@RunWith(RobolectricTestRunner.class)
 public class RoomCatalogueReaderLightweightTest {
     @Test
     public void lightweightRecordKeepsRoomIdentityAndPrimaryRouteWithoutSourceHydration() {
@@ -13,7 +16,7 @@ public class RoomCatalogueReaderLightweightTest {
                 "room-row-1", "CCTV-1|https://primary.example/live.m3u8",
                 "CCTV-1", "https://partition-primary.example/live.m3u8",
                 "央视", "china", "cctv1", "中央电视台综合频道",
-                "[\"china\",\"geo:cities:cn-beijing\"]", 3, 12);
+                "[\\"china\\",\\"geo:cities:cn-beijing\\"]", 3, 12);
 
         RoomCatalogueReader.LightweightChannelRecord record =
                 new RoomCatalogueReader.LightweightChannelRecord(row);
