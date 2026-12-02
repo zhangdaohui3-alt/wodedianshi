@@ -154,8 +154,9 @@ public final class RoomCatalogueWriter {
                 sourceOwnership.put(source.url,owned);
             }
             for(Map.Entry<String,? extends java.util.Set<String>> entry:verifiedBestFirst.entrySet()){
-                sourceOwnership.put(entry.getKey(),entry.getValue()==null
-                    ?java.util.Collections.emptySet():new java.util.HashSet<>(entry.getValue()));
+                java.util.HashSet<String> owned=new java.util.HashSet<>();
+                if(entry.getValue()!=null)owned.addAll(entry.getValue());
+                sourceOwnership.put(entry.getKey(),owned);
             }
             java.util.TreeSet<String> scopes=new java.util.TreeSet<>(
                 com.wodedianshi.tv.ChannelCatalogueScopePolicy.retainedScopes(
