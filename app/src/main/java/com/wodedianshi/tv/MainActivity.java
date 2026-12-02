@@ -57,6 +57,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       new com.wodedianshi.tv.resilience.PlayerRecoveryAdapter(
           new com.wodedianshi.tv.resilience.RecoveryCoordinator());
   private volatile com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey livePlaybackHealthSession;
+  private static final class LiveRecoveryHandoff {
+    final com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Cancellation cancellation;
+    final java.util.concurrent.CountDownLatch generationStarted=new java.util.concurrent.CountDownLatch(1);
+    final java.util.concurrent.atomic.AtomicReference<
+        com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey> replacementSession=
+            new java.util.concurrent.atomic.AtomicReference<>();
+    LiveRecoveryHandoff(com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Cancellation cancellation){
+      this.cancellation=cancellation;
+    }
+  }
+  private volatile LiveRecoveryHandoff liveRecoveryHandoff;
   private boolean isLivePlaybackHealthStable(){
     com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey session=livePlaybackHealthSession;
     return session!=null&&session.mediaId.equals(currentMediaId)
@@ -7451,14 +7462,99 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     uiHandler.postDelayed(playbackWatchdog,sourceFirstFrameRecorded?10000L:5000L);
   }
   private void recoverFromSilentFreeze(String reason){
-    if(sameSourceRecoveryCount<1){
-      sameSourceRecoveryCount++;
-      info.setText(reason+"，正在重新连接当前频道…");
-      startCurrentSource();
-    }else{
+    if(sameSourceRecoveryCount>=1){
       sameSourceRecoveryCount=0;
       if(!tryStartLibVlcFallback(reason+"，Media3 重连无效"))
         advanceToNextSourceAutomatically(reason+"，当前源重连无效");
+      return;
+    }
+    final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey origin=livePlaybackHealthSession;
+    if(origin==null||!origin.mediaId.equals(currentMediaId)||isAnyPlaybackLockActive()
+        ||currentVodPanel!=null||!activityStarted)return;
+    sameSourceRecoveryCount++;
+    info.setText(reason+"，正在智能恢复当前频道…");
+    final com.wodedianshi.tv.resilience.RecoveryPolicy policy=
+        new com.wodedianshi.tv.resilience.RecoveryPolicy(1,0L,0L,1.0d,3,30000L);
+    try{
+      final com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Request<
+          com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey> request=
+          livePlayerRecoveryAdapter.requestRecovery(origin,"live-playback",
+              com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey.class,policy,
+              cancellation->{
+                final LiveRecoveryHandoff handoff=new LiveRecoveryHandoff(cancellation);
+                liveRecoveryHandoff=handoff;
+                cancellation.onCancel(()->{
+                  if(liveRecoveryHandoff==handoff)liveRecoveryHandoff=null;
+                  handoff.generationStarted.countDown();
+                });
+                uiHandler.post(()->{
+                  if(cancellation.isCancelled()||!origin.equals(livePlaybackHealthSession)
+                      ||!origin.mediaId.equals(currentMediaId)||!activityStarted
+                      ||isFinishing()||isDestroyed()||currentVodPanel!=null
+                      ||isAnyPlaybackLockActive()){
+                    handoff.generationStarted.countDown();
+                    return;
+                  }
+                  startCurrentSource();
+                });
+                if(!handoff.generationStarted.await(20L,java.util.concurrent.TimeUnit.SECONDS))
+                  throw new IllegalStateException("replacement playback generation did not start");
+                cancellation.throwIfCancelled();
+                com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey replacement=
+                    handoff.replacementSession.get();
+                if(replacement==null)
+                  throw new IllegalStateException("recovery did not acquire replacement session ownership");
+                if(!livePlaybackHealthGate.awaitHealthy(replacement,5000L,30000L))
+                  throw new IllegalStateException("replacement playback did not pass the stable output health window");
+                return replacement;
+              },
+              (replacement,ownedSession)->replacement!=null&&replacement.equals(ownedSession)
+                  &&livePlaybackHealthGate.isHealthyFor(ownedSession,5000L));
+      Thread observer=new Thread(()->{
+        com.wodedianshi.tv.resilience.RecoveryCoordinator.Result<
+            com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey> result=null;
+        boolean cancelled=false;
+        try{
+          result=request.future.get(55L,java.util.concurrent.TimeUnit.SECONDS);
+        }catch(java.util.concurrent.CancellationException cancelledRequest){
+          cancelled=true;
+        }catch(InterruptedException interrupted){
+          Thread.currentThread().interrupt();
+          cancelled=true;
+        }catch(Exception failure){
+          android.util.Log.w("MyTVPlayback","live recovery result unavailable",failure);
+        }finally{
+          LiveRecoveryHandoff handoff=liveRecoveryHandoff;
+          if(handoff!=null&&handoff.cancellation.playbackSession()!=null
+              &&handoff.cancellation.playbackSession().equals(request.playbackSession()))
+            liveRecoveryHandoff=null;
+        }
+        if(cancelled)return;
+        final boolean recovered=result!=null&&result.recovered();
+        final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey expected=request.playbackSession();
+        uiHandler.post(()->{
+          if(!activityStarted||isFinishing()||isDestroyed()||currentVodPanel!=null
+              ||isAnyPlaybackLockActive()||expected==null
+              ||!expected.equals(livePlaybackHealthSession)||!expected.mediaId.equals(currentMediaId))return;
+          if(recovered){
+            saveLiveDiagnostic("SILENT_FREEZE_RECOVERED",
+                "recovery adapter verified replacement generation="+expected.generation);
+            info.setText("已自动恢复："+displayChannelName(channels.get(selected)));
+          }else{
+            saveLiveDiagnostic("SILENT_FREEZE_RECOVERY_UNVERIFIED",
+                "same-source restart did not pass real output health; escalating to existing LibVLC/backup path");
+            if(!tryStartLibVlcFallback(reason+"，Media3 同源恢复未通过画面与时钟验证"))
+              advanceToNextSourceAutomatically(reason+"，当前源恢复失败");
+          }
+        });
+      },"live-recovery-result");
+      observer.setDaemon(true);
+      observer.start();
+    }catch(RuntimeException schedulingFailure){
+      saveLiveDiagnostic("SILENT_FREEZE_RECOVERY_REJECTED",
+          schedulingFailure.getClass().getSimpleName()+": "+schedulingFailure.getMessage());
+      if(!tryStartLibVlcFallback(reason+"，智能恢复任务无法启动"))
+        advanceToNextSourceAutomatically(reason+"，当前源恢复失败");
     }
   }
   // A given live stream may report error, buffering timeout and ENDED almost together.
@@ -7810,6 +7906,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     sourceWasBuffering=false;
     recordSourceMetric(c.backups.get(c.activeSource),"attempt",0L);
     saveLastChannel();
+    final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey previousHealthSession=
+        livePlaybackHealthSession;
     final long generation=++playbackGeneration;
     currentMediaId=generation+":"+selected+":"+c.activeSource;
     livePlaybackHealthSession=new com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey(
@@ -7817,6 +7915,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // TV live channels are expected to render video; audio-track/output health
     // remains independently enforced by TrackHealthPolicy and its grace window.
     livePlaybackHealthGate.begin(livePlaybackHealthSession,false,15000L);
+    // A recovery-owned tune must transfer adapter ownership before activateSession;
+    // otherwise activation would cancel the very task that initiated this generation.
+    LiveRecoveryHandoff recoveryHandoff=liveRecoveryHandoff;
+    if(recoveryHandoff!=null){
+      if(previousHealthSession!=null&&previousHealthSession.equals(recoveryHandoff.cancellation.playbackSession())
+          &&recoveryHandoff.cancellation.transitionPlaybackSession(livePlaybackHealthSession)){
+        recoveryHandoff.replacementSession.set(livePlaybackHealthSession);
+      }
+      recoveryHandoff.generationStarted.countDown();
+    }
     livePlayerRecoveryAdapter.activateSession(livePlaybackHealthSession);
     info.setText("正在尝试："+displayChannelName(c)+"（源 "+(c.activeSource+1)+"/"+c.backups.size()+"）");
     updateLiveChannelSelection(selected);
