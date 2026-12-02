@@ -287,4 +287,47 @@ public class PlayerRecoveryAdapterTest {
             adapter.close();
         }
     }
+
+    @Test public void engineCancellationHooksRunOutsideAdapterMonitor() throws Exception {
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch competingSessionActivated = new CountDownLatch(1);
+        AtomicReference<Boolean> lockWasFreeDuringHook = new AtomicReference<>(false);
+        try {
+            PlaybackHealthGate.SessionKey first = new PlaybackHealthGate.SessionKey(30, "first");
+            PlaybackHealthGate.SessionKey second = new PlaybackHealthGate.SessionKey(31, "second");
+            PlaybackHealthGate.SessionKey third = new PlaybackHealthGate.SessionKey(32, "third");
+            adapter.activateSession(first);
+            PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
+                    first, "playback", String.class, policy(), cancellation -> {
+                        cancellation.onCancel(() -> {
+                            Thread contender = new Thread(() -> {
+                                adapter.activateSession(third);
+                                competingSessionActivated.countDown();
+                            }, "recovery-lock-probe");
+                            contender.start();
+                            try {
+                                lockWasFreeDuringHook.set(
+                                        competingSessionActivated.await(1, TimeUnit.SECONDS));
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                            }
+                        });
+                        started.countDown();
+                        new CountDownLatch(1).await();
+                        return "late";
+                    }, (value, playbackSession) -> true);
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+
+            adapter.activateSession(second);
+
+            assertTrue("a competing session must acquire the adapter while the hook runs",
+                    lockWasFreeDuringHook.get());
+            assertTrue(competingSessionActivated.await(2, TimeUnit.SECONDS));
+            assertTrue(request.future.isCancelled());
+        } finally {
+            adapter.close();
+        }
+    }
+
 }
