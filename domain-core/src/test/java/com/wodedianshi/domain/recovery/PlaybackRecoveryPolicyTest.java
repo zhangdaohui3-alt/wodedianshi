@@ -77,4 +77,29 @@ public class PlaybackRecoveryPolicyTest {
                 true, true, true, PlaybackRecoveryPolicy.Failure.UNKNOWN, 0, 0, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.NO_OP, d.action);
     }
+
+    @Test public void staleEventIsIgnoredEvenWhenPlaybackIsInactive() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(input(8, 7, false, false,
+                false, false, false, PlaybackRecoveryPolicy.Failure.NETWORK, 3, 1, 1));
+        assertEquals(PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT, d.action);
+    }
+
+    @Test public void negativeAttemptCountIsRejected() {
+        try {
+            input(1, 1, true, true, true, true, true,
+                    PlaybackRecoveryPolicy.Failure.UNKNOWN, -1, 0, 0);
+            fail("negative retry count must be rejected");
+        } catch (IllegalArgumentException expected) {
+            // Expected: invalid recovery state must not silently widen retry budgets.
+        }
+    }
+
+    @Test public void nullSnapshotIsRejected() {
+        try {
+            policy.decide(null);
+            fail("null snapshot must be rejected");
+        } catch (IllegalArgumentException expected) {
+            // Expected: recovery decisions require an explicit state snapshot.
+        }
+    }
 }
