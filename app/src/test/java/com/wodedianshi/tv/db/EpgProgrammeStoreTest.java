@@ -108,9 +108,18 @@ public class EpgProgrammeStoreTest {
 
         assertEquals(1, store.replaceSource("source-a",
                 Collections.singletonList(retained), start + 2));
-        assertEquals(1, store.getWindow("cctv1", start, start + 1_500_000L).size());
-        assertEquals("新节目", store.getWindow("cctv1", start, start + 1_500_000L).get(0).title);
+        List<EpgProgrammeEntity> afterRefresh =
+                store.getWindow("cctv1", start, start + 1_500_000L);
+        // "旧节目" remains because source-b still owns it; source-a's retired
+        // contribution alone is withdrawn. "新节目" remains owned by source-a.
+        assertEquals(2, afterRefresh.size());
+        assertEquals("旧节目", afterRefresh.get(0).title);
+        assertEquals("新节目", afterRefresh.get(1).title);
         assertEquals(1, database.epgProgrammeDao().countSourceContributions("source-b"));
+        assertEquals(1, database.epgSourceDao().deleteSourceAndCleanup("source-b"));
+        afterRefresh = store.getWindow("cctv1", start, start + 1_500_000L);
+        assertEquals(1, afterRefresh.size());
+        assertEquals("新节目", afterRefresh.get(0).title);
     }
 
     @Test public void deletingSourceNeverDeletesLegacyUnattributedProgramme() {
