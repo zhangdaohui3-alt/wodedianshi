@@ -7569,9 +7569,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Hydration replaces the complete URL set. Remove only index entries still
       // owned by this channel; a shared URL currently mapped to another channel
       // must not be disturbed.
-      for(String mappedUrl:new ArrayList<>(channelsByUrl.keySet())){
-        if(channelsByUrl.get(mappedUrl)==channel)channelsByUrl.remove(mappedUrl);
-      }
+      com.wodedianshi.tv.db.LiveSourceHydrationPolicy.removeMappingsOwnedBy(
+          channelsByUrl,channel);
       channel.backups.clear();
       for(String url:merged.urls){
         boolean hadScope=false;
