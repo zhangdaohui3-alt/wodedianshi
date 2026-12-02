@@ -253,4 +253,30 @@ public class PlaybackRecoveryPolicyTest {
                 PlaybackRecoveryPolicy.classifyFailure(
                         "ERROR_CODE_IO_FILE_NOT_FOUND", 503));
     }
+
+    private PlaybackRecoveryPolicy.Input inputWithSameSourceRetryCapability(
+            boolean retrySupported, int sameAttempts,
+            boolean alternateSource, boolean alternateChannel) {
+        return new PlaybackRecoveryPolicy.Input(3, 3, true, true, true,
+                false, alternateSource, alternateChannel,
+                PlaybackRecoveryPolicy.Failure.NETWORK, sameAttempts, 0, retrySupported);
+    }
+
+
+    @Test public void shadowPolicyDoesNotRecommendUnimplementedSameSourceRetry() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(
+                inputWithSameSourceRetryCapability(false, 0, false, false));
+        assertEquals(PlaybackRecoveryPolicy.Action.STOP, d.action);
+        assertTrue(d.reason.contains("not implemented"));
+    }
+
+    @Test public void unsupportedSameSourceRetryStillUsesAvailableFallback() {
+        PlaybackRecoveryPolicy.Decision source = policy.decide(
+                inputWithSameSourceRetryCapability(false, 0, true, false));
+        PlaybackRecoveryPolicy.Decision channel = policy.decide(
+                inputWithSameSourceRetryCapability(false, 0, false, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, source.action);
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL, channel.action);
+    }
+
 }
