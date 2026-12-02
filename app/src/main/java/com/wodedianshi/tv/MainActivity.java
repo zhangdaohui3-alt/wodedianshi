@@ -6592,11 +6592,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // route remains present when that route is retired.
             if(channel.sourceScopes==null)channel.sourceScopes=new HashSet<>();
             channel.sourceScopes.clear();
-            if(channel.legacySourceScopes!=null)channel.sourceScopes.addAll(channel.legacySourceScopes);
-            for(String retainedUrl:channel.backups){
-              HashSet<String> routeScopes=channel.backupSourceScopes.get(retainedUrl);
-              if(routeScopes!=null)channel.sourceScopes.addAll(routeScopes);
-            }
+            channel.sourceScopes.addAll(ChannelScopeProvenancePolicy.aggregate(
+                channel.legacySourceScopes,channel.backupSourceScopes,new HashSet<>(channel.backups)));
             channel.activeSource=channel.backups.indexOf(playing);
             catalogueMutationGeneration++;catalogueMembershipGeneration++;
           }
