@@ -41,7 +41,7 @@ public class PlaybackRecoveryPolicyTest {
     @Test public void sourceFailureRefreshesSourceBeforeChangingEngine() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
                 true, true, true, PlaybackRecoveryPolicy.Failure.SOURCE, 0, 0, 0));
-        assertEquals(PlaybackRecoveryPolicy.Action.REFRESH_SOURCE, d.action);
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
     }
 
     @Test public void networkRetriesHaveCappedExponentialBackoff() {
@@ -56,7 +56,7 @@ public class PlaybackRecoveryPolicyTest {
     @Test public void engineFallbackExhaustionRefreshesSourceOnlyOnce() {
         PlaybackRecoveryPolicy.Decision refresh = policy.decide(input(3, 3, true, true,
                 true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1, 0));
-        assertEquals(PlaybackRecoveryPolicy.Action.REFRESH_SOURCE, refresh.action);
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, refresh.action);
 
         PlaybackRecoveryPolicy.Decision stop = policy.decide(input(3, 3, true, true,
                 true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1, 1));
@@ -101,5 +101,30 @@ public class PlaybackRecoveryPolicyTest {
         } catch (IllegalArgumentException expected) {
             // Expected: recovery decisions require an explicit state snapshot.
         }
+    }
+    @Test public void classifiesEndpointMissingAsSourceFailure() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.SOURCE,
+                PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_IO_FILE_NOT_FOUND", 404));
+    }
+
+    @Test public void classifiesConnectionTimeoutAsNetworkFailure() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.NETWORK,
+                PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT", 0));
+    }
+
+    @Test public void classifiesDecoderInitializationAsDecoderFailure() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.DECODER,
+                PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_DECODER_INIT_FAILED", 0));
+    }
+
+    @Test public void leavesAmbiguousErrorsUnknown() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.UNKNOWN,
+                PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_UNSPECIFIED", 0));
+    }
+
+    @Test public void sourceFailureSelectsAnotherSourceInsteadOfRefreshingCatalogue() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
+                true, true, true, PlaybackRecoveryPolicy.Failure.SOURCE, 0, 0, 0));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
     }
 }
