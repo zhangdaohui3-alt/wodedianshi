@@ -65,15 +65,15 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, refresh.action);
 
         PlaybackRecoveryPolicy.Decision stop = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1));
+                true, true, false, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1));
         assertEquals(PlaybackRecoveryPolicy.Action.STOP, stop.action);
     }
 
     @Test public void networkRetryBackoffIsExponentialAndBounded() {
         PlaybackRecoveryPolicy.Decision second = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 1, 0));
+                true, true, false, PlaybackRecoveryPolicy.Failure.NETWORK, 1, 0));
         PlaybackRecoveryPolicy.Decision third = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 2, 0));
+                true, true, false, PlaybackRecoveryPolicy.Failure.NETWORK, 2, 0));
         assertEquals(2_000L, second.delayMs);
         assertEquals(4_000L, third.delayMs);
     }
@@ -93,7 +93,7 @@ public class PlaybackRecoveryPolicyTest {
     @Test public void negativeAttemptCountIsRejected() {
         try {
             input(1, 1, true, true, true, true, true,
-                    PlaybackRecoveryPolicy.Failure.UNKNOWN, -1, 0, 0);
+                    PlaybackRecoveryPolicy.Failure.UNKNOWN, -1, 0);
             fail("negative retry count must be rejected");
         } catch (IllegalArgumentException expected) {
             // Expected: invalid recovery state must not silently widen retry budgets.
