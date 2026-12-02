@@ -21,7 +21,7 @@ public final class PlaybackRecoveryPolicy {
     /** Classify only explicit evidence; ambiguous errors remain UNKNOWN. */
     public static Failure classifyFailure(String errorCodeName, int httpStatus) {
         if (httpStatus == 404 || httpStatus == 410) return Failure.SOURCE;
-        if (httpStatus == 429 || (httpStatus >= 500 && httpStatus <= 599)) return Failure.NETWORK;
+        if (httpStatus == 408 || httpStatus == 429 || (httpStatus >= 500 && httpStatus <= 599)) return Failure.NETWORK;
         String name = errorCodeName == null ? "" : errorCodeName.trim().toUpperCase(Locale.ROOT);
         if ("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED".equals(name)
                 || "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT".equals(name)) return Failure.NETWORK;
