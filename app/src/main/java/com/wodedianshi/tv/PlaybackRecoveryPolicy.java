@@ -21,10 +21,11 @@ public final class PlaybackRecoveryPolicy {
         if (sameSourceRecoveryCount < 0) {
             throw new IllegalArgumentException("recovery count must not be negative");
         }
+        // Engine-attempt state is authoritative even when another recovery
+        // entry point has reset the same-source retry counter.
+        if (libVlcAttemptedForSource) return SilentFreezeAction.NEXT_SOURCE;
         if (sameSourceRecoveryCount == 0) return SilentFreezeAction.RETRY_SAME_SOURCE;
-        if (sameSourceRecoveryCount == 1 && !libVlcAttemptedForSource) {
-            return SilentFreezeAction.SWITCH_ENGINE;
-        }
+        if (sameSourceRecoveryCount == 1) return SilentFreezeAction.SWITCH_ENGINE;
         return SilentFreezeAction.NEXT_SOURCE;
     }
 
