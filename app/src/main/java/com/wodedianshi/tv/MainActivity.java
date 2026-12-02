@@ -457,6 +457,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void addBackupSource(String source,String scope){
       if(source==null||source.isEmpty())return;
       if(backups==null)backups=new ArrayList<>();
+      // Lightweight startup deliberately constructs channels without eagerly
+      // allocating source ownership collections. Hydration is the first point
+      // at which those collections may be populated, so initialize them here
+      // rather than dereferencing null for a scoped Room backup row.
+      if(sourceScopes==null)sourceScopes=new HashSet<>();
+      if(backupSourceScopes==null)backupSourceScopes=new HashMap<>();
       if(!backups.contains(source))backups.add(source);
       if(ChannelCatalogueScopePolicy.isRetainableScope(scope)){
         HashSet<String> scopes=backupSourceScopes.get(source);
