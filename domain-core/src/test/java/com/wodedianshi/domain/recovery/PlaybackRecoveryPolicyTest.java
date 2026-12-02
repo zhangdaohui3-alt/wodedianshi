@@ -66,6 +66,12 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL,d.action);
     }
 
+    @Test public void exhaustedNetworkRetryBudgetFallsToNextChannel() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(input(3,3,true,true,
+                true,true,false,true,PlaybackRecoveryPolicy.Failure.NETWORK,3,0));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL,d.action);
+    }
+
     @Test public void sourceFailureUsesNextChannelWhenNoBackupExists() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3,3,true,true,
                 true,true,false,true,PlaybackRecoveryPolicy.Failure.SOURCE,0,0));
