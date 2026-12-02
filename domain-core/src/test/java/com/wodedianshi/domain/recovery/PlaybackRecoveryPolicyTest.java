@@ -45,7 +45,7 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_ENGINE, d.action);
     }
 
-    @Test public void sourceFailureSelectsVerifiedBackup() {
+    @Test public void sourceFailureSelectsAvailableBackupCandidate() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
                 true, true, true, PlaybackRecoveryPolicy.Failure.SOURCE, 0, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
@@ -78,7 +78,7 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL,d.action);
     }
 
-    @Test public void connectedNetworkFailureSwitchesToVerifiedBackupImmediately() {
+    @Test public void connectedNetworkFailureSwitchesToAvailableBackupCandidateImmediately() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
                 true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 0, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
