@@ -68,6 +68,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
   private volatile LiveRecoveryHandoff liveRecoveryHandoff;
+  private volatile boolean liveRecoveryInFlight;
   private boolean isLivePlaybackHealthStable(){
     com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey session=livePlaybackHealthSession;
     return session!=null&&session.mediaId.equals(currentMediaId)
@@ -7462,6 +7463,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     uiHandler.postDelayed(playbackWatchdog,sourceFirstFrameRecorded?10000L:5000L);
   }
   private void recoverFromSilentFreeze(String reason){
+    if(liveRecoveryInFlight)return;
     if(sameSourceRecoveryCount>=1){
       sameSourceRecoveryCount=0;
       if(!tryStartLibVlcFallback(reason+"，Media3 重连无效"))
@@ -7472,6 +7474,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(origin==null||!origin.mediaId.equals(currentMediaId)||isAnyPlaybackLockActive()
         ||currentVodPanel!=null||!activityStarted)return;
     sameSourceRecoveryCount++;
+    liveRecoveryInFlight=true;
     info.setText(reason+"，正在智能恢复当前频道…");
     final com.wodedianshi.tv.resilience.RecoveryPolicy policy=
         new com.wodedianshi.tv.resilience.RecoveryPolicy(1,0L,0L,1.0d,3,30000L);
@@ -7485,6 +7488,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 liveRecoveryHandoff=handoff;
                 cancellation.onCancel(()->{
                   if(liveRecoveryHandoff==handoff)liveRecoveryHandoff=null;
+                  liveRecoveryInFlight=false;
                   handoff.generationStarted.countDown();
                 });
                 uiHandler.post(()->{
@@ -7524,6 +7528,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }catch(Exception failure){
           android.util.Log.w("MyTVPlayback","live recovery result unavailable",failure);
         }finally{
+          liveRecoveryInFlight=false;
           LiveRecoveryHandoff handoff=liveRecoveryHandoff;
           if(handoff!=null&&handoff.cancellation.playbackSession()!=null
               &&handoff.cancellation.playbackSession().equals(request.playbackSession()))
@@ -7551,6 +7556,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       observer.setDaemon(true);
       observer.start();
     }catch(RuntimeException schedulingFailure){
+      liveRecoveryInFlight=false;
       saveLiveDiagnostic("SILENT_FREEZE_RECOVERY_REJECTED",
           schedulingFailure.getClass().getSimpleName()+": "+schedulingFailure.getMessage());
       if(!tryStartLibVlcFallback(reason+"，智能恢复任务无法启动"))
