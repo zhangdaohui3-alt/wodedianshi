@@ -140,7 +140,7 @@ public interface ChannelDao {
     List<ActiveSelection> getActiveSelectionsForChannels(List<String> channelIds);
 
     // Only the snapshot writer calls this, with at most 64 channel IDs.
-    @Query("SELECT * FROM backup_sources WHERE channelId IN (:channelIds)")
+    @Query("SELECT * FROM backup_sources WHERE channelId IN (:channelIds) ORDER BY channelId, priority, url")
     List<BackupSourceEntity> getBackupSourcesForChannels(List<String> channelIds);
 
     // Bounded reads for TV lists: avoid materializing every channel and every
