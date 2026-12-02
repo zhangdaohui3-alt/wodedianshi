@@ -213,16 +213,21 @@ public final class VodMultiSourceSearchCoordinator {
             if(VodCatalogIdentityPolicy.canMerge(candidate,
                     candidate(existing.sources.get(0).item,existing.mediaType))) {
                 ArrayList<SourceResult> merged=new ArrayList<>(existing.sources);
-                boolean sourceMerged=false;
+                boolean matchingSourceItem=false;
                 for(int j=0;j<merged.size();j++) {
                     SourceResult sr=merged.get(j);
-                    if(source.id.equals(sr.sourceId)) {
+                    // A CMS source may expose multiple distinct records for the
+                    // same work (different vod_id values). Keep each ID as its
+                    // own detail/playback identity; only merge duplicate hits
+                    // for the exact same source item.
+                    if(source.id.equals(sr.sourceId)
+                            && safeItemId(item).equals(safeItemId(sr.item))) {
                         merged.set(j,new SourceResult(source,mergeItems(sr.item,item)));
-                        sourceMerged=true;
+                        matchingSourceItem=true;
                         break;
                     }
                 }
-                if(!sourceMerged) merged.add(new SourceResult(source,item));
+                if(!matchingSourceItem) merged.add(new SourceResult(source,item));
                 TvBoxCmsApiAdapter.VodItem representative=bestMetadata(
                         existing.sources.get(0).item,item);
                 movies.set(i,new Movie(representative, existing.mediaType, merged));
@@ -230,6 +235,10 @@ public final class VodMultiSourceSearchCoordinator {
             }
         }
         movies.add(new Movie(item,type,Collections.singletonList(new SourceResult(source,item))));
+    }
+
+    private static String safeItemId(TvBoxCmsApiAdapter.VodItem item) {
+        return item==null||item.id==null?"":item.id.trim();
     }
 
     private static VodSourceHealthTracker.FailureKind classifyFailure(Exception error) {
