@@ -34,6 +34,14 @@ public final class ChannelListRow {
         this.sortOrder = sortOrder;
     }
 
+    /** Backward-compatible constructor for existing non-scope projections/tests. */
+    @androidx.room.Ignore
+    public ChannelListRow(String id, String legacyKey, String name, String primaryUrl, String groupName,
+            String categoryId, String tvgId, String tvgName, int activeSource, int sortOrder) {
+        this(id, legacyKey, name, primaryUrl, groupName, categoryId, tvgId, tvgName,
+                null, activeSource, sortOrder);
+    }
+
     /**
      * Recover the original legacy primary URL used by favorites and channel
      * identity. primaryUrl is the first URL in this Room partition and may be
