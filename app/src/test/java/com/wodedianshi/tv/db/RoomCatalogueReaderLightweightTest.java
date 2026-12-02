@@ -111,4 +111,51 @@ public class RoomCatalogueReaderLightweightTest {
         assertEquals("", record.url);
         assertFalse(record.sourceScopes.contains("global"));
     }
+
+    @Test
+    public void duplicatePrioritiesDoNotResolvePersistedActiveIndex() {
+        RoomCatalogueReader.LightweightChannelRecord record =
+                new RoomCatalogueReader.LightweightChannelRecord(new ChannelListRow(
+                        "room-duplicate-priority", "CCTV-4|https://legacy.example/live",
+                        "CCTV-4", "https://safe-primary.example/live",
+                        "央视", "china", "", "", "[]", 1, 4));
+        java.util.Map<String, java.util.List<BackupSourceEntity>> rows =
+                java.util.Collections.singletonMap("room-duplicate-priority", java.util.Arrays.asList(
+                        new BackupSourceEntity("room-duplicate-priority", "https://source-a.example/live", 0, "[]"),
+                        new BackupSourceEntity("room-duplicate-priority", "https://source-b.example/live", 0, "[]")));
+
+        RoomCatalogueReader.HydratedChannelSources hydrated =
+                RoomCatalogueReader.resolveHydratedSources(
+                        java.util.Collections.singletonList(record), rows).get("room-duplicate-priority");
+
+        assertEquals("https://safe-primary.example/live", hydrated.activeSourceUrl);
+        assertFalse(hydrated.sourceOrderValid);
+        assertFalse(hydrated.persistedSelectionResolved);
+    }
+
+    @Test
+    public void hydrationFiltersBlankAndForeignRowsWithoutChangingTheValidOrder() {
+        RoomCatalogueReader.LightweightChannelRecord record =
+                new RoomCatalogueReader.LightweightChannelRecord(new ChannelListRow(
+                        "room-filter", "CCTV-5|https://legacy.example/live",
+                        "CCTV-5", "https://safe-primary.example/live",
+                        "央视", "china", "", "", "[]", 1, 5));
+        java.util.Map<String, java.util.List<BackupSourceEntity>> rows =
+                java.util.Collections.singletonMap("room-filter", java.util.Arrays.asList(
+                        null,
+                        new BackupSourceEntity("another-room", "https://foreign.example/live", 0, "[]"),
+                        new BackupSourceEntity("room-filter", " ", 0, "[]"),
+                        new BackupSourceEntity("room-filter", "https://source-a.example/live", 0, "[]"),
+                        new BackupSourceEntity("room-filter", "https://source-b.example/live", 1, "[]")));
+
+        RoomCatalogueReader.HydratedChannelSources hydrated =
+                RoomCatalogueReader.resolveHydratedSources(
+                        java.util.Collections.singletonList(record), rows).get("room-filter");
+
+        assertEquals(2, hydrated.sources.size());
+        assertEquals("https://source-b.example/live", hydrated.activeSourceUrl);
+        assertTrue(hydrated.sourceOrderValid);
+        assertTrue(hydrated.persistedSelectionResolved);
+    }
+
 }
