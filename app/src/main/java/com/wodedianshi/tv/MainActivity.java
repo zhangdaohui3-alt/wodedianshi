@@ -5109,7 +5109,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // session before a user-requested structural deletion, even when the
     // selected station survives. Do not restart under a different identity.
     if(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null){
-      ++playbackGeneration;currentMediaId="";
+      ++playbackGeneration;currentMediaId="";liveRecoveryGate.invalidate();
       stopFailedLiveSession("正在更新频道目录");
     }
     clearPendingRemoteZap();
@@ -8779,7 +8779,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
     ++playbackGeneration;
-    currentMediaId="";
+    currentMediaId="";liveRecoveryGate.invalidate();
     ++vodSessionGeneration;
     resumeLiveAfterVod=false;
     resumePlaybackOnStart=false;
