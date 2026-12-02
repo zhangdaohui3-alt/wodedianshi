@@ -17,6 +17,7 @@ import androidx.room.RoomDatabase;
     EpgProviderProgrammeIdEntity.class,
     EpgSourceEntity.class,
     EpgProgrammeSourceEntity.class,
+    EpgProviderProgrammeIdSourceEntity.class,
     VodSourceEntity.class,
     VodCatalogItemEntity.class,
     VodCatalogSourceItemEntity.class,
