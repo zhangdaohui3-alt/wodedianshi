@@ -7547,7 +7547,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(recovered){
             saveLiveDiagnostic("SILENT_FREEZE_RECOVERED",
                 "recovery adapter verified replacement generation="+expected.generation);
-            info.setText("已自动恢复："+displayChannelName(channels.get(selected)));
+            info.setText("已自动恢复："+(selected>=0&&selected<channels.size()?displayChannelName(channels.get(selected)):"当前频道"));
           }else{
             saveLiveDiagnostic("SILENT_FREEZE_RECOVERY_UNVERIFIED",
                 "same-source restart did not pass real output health; escalating to existing LibVLC/backup path");
