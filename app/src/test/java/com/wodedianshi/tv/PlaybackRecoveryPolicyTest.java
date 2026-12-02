@@ -10,6 +10,20 @@ public class PlaybackRecoveryPolicyTest {
         assertTrue(PlaybackRecoveryPolicy.isTimelineStalled(55000L, 10000L, 45000L));
     }
 
+    @Test public void backwardSeekCountsAsTimelineActivity() {
+        assertTrue(PlaybackRecoveryPolicy.hasTimelineProgress(120000L, 60000L));
+        assertTrue(PlaybackRecoveryPolicy.hasTimelineProgress(120000L, 119000L));
+    }
+
+    @Test public void timelineMustMoveMoreThanQuarterSecondInEitherDirection() {
+        assertFalse(PlaybackRecoveryPolicy.hasTimelineProgress(120000L, 120000L));
+        assertFalse(PlaybackRecoveryPolicy.hasTimelineProgress(120000L, 120250L));
+        assertFalse(PlaybackRecoveryPolicy.hasTimelineProgress(120000L, 119750L));
+        assertTrue(PlaybackRecoveryPolicy.hasTimelineProgress(120000L, 120251L));
+        assertTrue(PlaybackRecoveryPolicy.hasTimelineProgress(120000L, 119749L));
+        assertTrue(PlaybackRecoveryPolicy.hasTimelineProgress(-1L, 0L));
+    }
+
     @Test public void timelineRejectsInvalidOrBackwardsClockValues() {
         assertFalse(PlaybackRecoveryPolicy.isTimelineStalled(1000L, 0L, 100L));
         assertFalse(PlaybackRecoveryPolicy.isTimelineStalled(999L, 1000L, 100L));
