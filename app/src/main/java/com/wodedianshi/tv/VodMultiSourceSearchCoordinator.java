@@ -214,9 +214,16 @@ public final class VodMultiSourceSearchCoordinator {
                     candidate(existing.sources.get(0).item,existing.mediaType))) {
                 ArrayList<SourceResult> merged=new ArrayList<>(existing.sources);
                 boolean sourceMerged=false;
+                String incomingItemId=safeItemId(item);
                 for(int j=0;j<merged.size();j++) {
                     SourceResult sr=merged.get(j);
-                    if(source.id.equals(sr.sourceId)) {
+                    if(!source.id.equals(sr.sourceId)) continue;
+                    // A CMS source can return multiple provider records for one canonical
+                    // work (alternate IDs, seasons/cuts, or duplicate catalogue entries).
+                    // Merge routes only when the provider identity is exactly the same;
+                    // otherwise keep a separate source-item link so detail lookup remains possible.
+                    if(!incomingItemId.isEmpty()
+                            && incomingItemId.equals(safeItemId(sr.item))) {
                         merged.set(j,new SourceResult(source,mergeItems(sr.item,item)));
                         sourceMerged=true;
                         break;
@@ -291,6 +298,10 @@ public final class VodMultiSourceSearchCoordinator {
         if(!isBlank(item.content)) score+=2;
         if(!item.playLines.isEmpty()) score+=2;
         return score;
+    }
+
+    private static String safeItemId(TvBoxCmsApiAdapter.VodItem item) {
+        return item==null || item.id==null ? "" : item.id.trim();
     }
 
     private static boolean isBlank(String value) {
