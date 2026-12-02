@@ -137,7 +137,7 @@ public final class PlaybackRecoveryPolicy {
                 if (input.alternateEngineAvailable && input.alternateEngineAttempts == 0) {
                     return decision(Action.SWITCH_ENGINE, 0, "try the independent playback engine once");
                 }
-                if (input.alternateSourceAvailable && input.alternateSourceAttempts < 3) {
+                if (input.alternateSourceAvailable) {
                     return decision(Action.SWITCH_SOURCE, 0, "engine fallback exhausted; switch to a verified backup source");
                 }
                 return decision(Action.STOP, 0, "engine and source recovery exhausted");
@@ -150,7 +150,7 @@ public final class PlaybackRecoveryPolicy {
                 if (input.alternateEngineAvailable && input.alternateEngineAttempts == 0) {
                     return decision(Action.SWITCH_ENGINE, 0, "unknown failure persisted; try alternate engine");
                 }
-                if (input.alternateSourceAvailable && input.alternateSourceAttempts < 3) {
+                if (input.alternateSourceAvailable) {
                     return decision(Action.SWITCH_SOURCE, 0, "unknown failure persisted; use backup source");
                 }
                 return decision(Action.STOP, 0, "unknown failure recovery exhausted");
@@ -159,7 +159,7 @@ public final class PlaybackRecoveryPolicy {
 
     private Decision retryOrStop(Input input, String reason) {
         if (input.sameSourceAttempts >= MAX_SAME_SOURCE_RETRIES) {
-            if (input.alternateSourceAvailable && input.alternateSourceAttempts < 3) {
+            if (input.alternateSourceAvailable) {
                 return decision(Action.SWITCH_SOURCE, 0, reason + " retry budget exhausted; use backup source");
             }
             return decision(Action.STOP, 0, reason + " retry budget exhausted");
