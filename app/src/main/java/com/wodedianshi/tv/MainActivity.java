@@ -7479,9 +7479,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // if the relation is empty or damaged.
     if(channel.backups==null)channel.backups=new ArrayList<>();
     for(String url:merged)if(!channel.backups.contains(url))channel.backups.add(url);
-    String active=!requestedUrl.isEmpty()&&channel.backups.contains(requestedUrl)
-        ?requestedUrl:!persistedActive.isEmpty()&&channel.backups.contains(persistedActive)
-            ?persistedActive:channel.backups.isEmpty()?"":channel.backups.get(0);
+    // The Room-persisted active URL wins over the lightweight primary placeholder.
+    // requestedUrl is retained only when no valid persisted selection was resolved.
+    String active=!persistedActive.isEmpty()&&channel.backups.contains(persistedActive)
+        ?persistedActive:!requestedUrl.isEmpty()&&channel.backups.contains(requestedUrl)
+            ?requestedUrl:channel.backups.isEmpty()?"":channel.backups.get(0);
     if(!active.isEmpty())channel.activeSource=channel.backups.indexOf(active);
     channel.sourcesHydrated=true;
   }
@@ -7501,7 +7503,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(!ensureLiveChannelSourcesReady(requested))return;
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
-    Channel requested=channels.get(selected);
     saveCriticalEngineStage("TUNE_REQUEST","channel="+requested.name+" index="+selected+" backups="+(requested.backups==null?0:requested.backups.size()));
     try{
       startCurrentSourceInternal();
