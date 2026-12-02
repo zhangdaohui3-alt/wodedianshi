@@ -175,6 +175,20 @@ public final class RoomDatabaseProvider {
                 + "ON epg_programme_sources(channelId,startMillis,titleKey)");
             database.execSQL("CREATE INDEX IF NOT EXISTS index_epg_programme_sources_sourceId "
                 + "ON epg_programme_sources(sourceId)");
+            database.execSQL("ALTER TABLE epg_provider_programme_ids "
+                + "ADD COLUMN legacyOwned INTEGER NOT NULL DEFAULT 1");
+            database.execSQL("CREATE TABLE IF NOT EXISTS epg_provider_programme_id_sources ("
+                + "sourceId TEXT NOT NULL, providerId TEXT NOT NULL, channelId TEXT NOT NULL, "
+                + "startMillis INTEGER NOT NULL, titleKey TEXT NOT NULL, "
+                + "PRIMARY KEY(sourceId,providerId,channelId,startMillis,titleKey), "
+                + "FOREIGN KEY(sourceId) REFERENCES epg_sources(sourceId) ON UPDATE NO ACTION ON DELETE CASCADE, "
+                + "FOREIGN KEY(providerId,channelId,startMillis,titleKey) "
+                + "REFERENCES epg_provider_programme_ids(providerId,channelId,startMillis,titleKey) "
+                + "ON UPDATE NO ACTION ON DELETE CASCADE)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_epg_provider_programme_id_sources_identity "
+                + "ON epg_provider_programme_id_sources(providerId,channelId,startMillis,titleKey)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_epg_provider_programme_id_sources_sourceId "
+                + "ON epg_provider_programme_id_sources(sourceId)");
         }
     };
 
