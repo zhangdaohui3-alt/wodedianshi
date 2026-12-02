@@ -156,18 +156,16 @@ public final class PlaybackRecoveryPolicy {
                 return decision(Action.STOP, 0, "engine, source, and channel recovery exhausted");
             case UNKNOWN:
             default:
-                if (input.sameSourceAttempts < 1) {
-                    return decision(Action.RETRY_SAME_SOURCE,
-                            backoffMs(input.sameSourceAttempts), "one bounded retry for an unknown failure");
-                }
+                // Preserve the existing owner order: independent engine first,
+                // then backup source, then the bounded next-channel path.
                 if (input.alternateEngineAvailable && input.alternateEngineAttempts == 0) {
-                    return decision(Action.SWITCH_ENGINE, 0, "unknown failure persisted; try alternate engine");
+                    return decision(Action.SWITCH_ENGINE, 0, "unknown failure; try the independent playback engine");
                 }
                 if (input.alternateSourceAvailable) {
-                    return decision(Action.SWITCH_SOURCE, 0, "unknown failure persisted; use backup source");
+                    return decision(Action.SWITCH_SOURCE, 0, "unknown failure; use backup source");
                 }
                 if (input.alternateChannelAvailable) {
-                    return decision(Action.SWITCH_CHANNEL, 0, "unknown failure persisted; switch to the next channel");
+                    return decision(Action.SWITCH_CHANNEL, 0, "unknown failure; switch to the next channel");
                 }
                 return decision(Action.STOP, 0, "unknown failure recovery exhausted");
         }
