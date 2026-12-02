@@ -7185,15 +7185,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       android.util.Log.i("MyTVPlayback","duplicate_or_stale_recovery_ignored mediaId="+recoveryMediaId);
       return;
     }
-    if(sameSourceRecoveryCount<1){
+    PlaybackRecoveryPolicy.SilentFreezeAction action=
+        PlaybackRecoveryPolicy.decideSilentFreezeAction(
+            sameSourceRecoveryCount,libVlcAttemptedForSource);
+    if(action==PlaybackRecoveryPolicy.SilentFreezeAction.RETRY_SAME_SOURCE){
       sameSourceRecoveryCount++;
       info.setText(reason+"，正在重新连接当前频道…");
       startCurrentSource();
-    }else{
-      sameSourceRecoveryCount=0;
+      return;
+    }
+    sameSourceRecoveryCount=0;
+    if(action==PlaybackRecoveryPolicy.SilentFreezeAction.SWITCH_ENGINE){
       if(!tryStartLibVlcFallback(reason+"，Media3 重连无效"))
         advanceToNextSourceAutomatically(reason+"，当前源重连无效");
+      return;
     }
+    advanceToNextSourceAutomatically(reason+"，当前源及备用解码器均已尝试");
   }
   // A given live stream may report error, buffering timeout and ENDED almost together.
   // Only allow one automatic failover for each playback generation.
