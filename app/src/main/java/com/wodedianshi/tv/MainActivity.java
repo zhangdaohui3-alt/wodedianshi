@@ -7103,7 +7103,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         return;
       }
       long position=player.getCurrentPosition();
-      if(watchdogLastPosition<0||position>watchdogLastPosition+250){
+      if(PlaybackRecoveryPolicy.hasTimelineMoved(watchdogLastPosition,position,250L)){
         watchdogLastPosition=position;
         watchdogLastAdvanceAt=now;
       }else if(PlaybackRecoveryPolicy.isTimelineStalled(now,watchdogLastAdvanceAt,45000L)){
