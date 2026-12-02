@@ -106,7 +106,7 @@ public class VodCatalogRepositoryTest {
         repository.searchAndPersist("测试电影",1,20,2000L,catalog,3000L);
         com.wodedianshi.tv.db.VodCatalogItemEntity item=catalog.recent(10).get(0);
         com.wodedianshi.tv.db.VodPlaybackLineEntity originalLine=catalog.lines(item.catalogId).get(0);
-        String originalUrl=catalog.episodes(originalLine.lineId).get(0).playUrl;
+        String originalUrl=catalog.episodes(originalLine.lineId).get(0).playbackUrl;
         TvBoxCmsApiAdapter.VodItem unrelated=TvBoxCmsApiAdapter.parseResponse(
                 "{\"list\":[{\"vod_id\":\"other-id\",\"vod_name\":\"其他影片\","
                 +"\"vod_play_from\":\"新线路\",\"vod_play_url\":\"正片$https://media.example/other.m3u8\"}]}").get(0);
@@ -114,7 +114,7 @@ public class VodCatalogRepositoryTest {
                 originalLine.sourceItemId,unrelated,4000L);
         assertEquals(0,persisted);
         assertEquals(1,catalog.lines(item.catalogId).size());
-        assertEquals(originalUrl,catalog.episodes(originalLine.lineId).get(0).playUrl);
+        assertEquals(originalUrl,catalog.episodes(originalLine.lineId).get(0).playbackUrl);
     }
 
     @Test public void persistedSourceCooldownIsRestoredByNewRepositoryInstance() {
