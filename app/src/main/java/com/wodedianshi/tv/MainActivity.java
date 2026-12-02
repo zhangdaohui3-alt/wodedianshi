@@ -141,8 +141,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
   private Runnable liveVlcReleaseContinuation;
+  private void cancelPendingSourceHydrationTask(){
+    Future<?> task=pendingSourceHydrationTask;
+    pendingSourceHydrationTask=null;
+    if(task!=null)task.cancel(true);
+    if(sourceHydrationWorker instanceof ThreadPoolExecutor)
+      ((ThreadPoolExecutor)sourceHydrationWorker).purge();
+  }
   private void revokePendingLiveTune(){
     liveSourceReadyGate.invalidate();
+    cancelPendingSourceHydrationTask();
     pendingLiveSourceHydration=null;
     pendingLiveSourceChannel=null;
     if(liveVlcReleaseContinuation!=null){
@@ -250,6 +258,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private volatile Map<String,com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord> startupLightweightRows=Collections.emptyMap();
   private final LiveSourceReadyGate liveSourceReadyGate=new LiveSourceReadyGate();
   private LiveSourceReadyGate.Request pendingLiveSourceHydration;
+  private Future<?> pendingSourceHydrationTask;
   private Channel pendingLiveSourceChannel;
   private long sourceHydrationLifecycleGeneration=0L;
   // Trust the restored Room catalogue only after its complete snapshot and indexes are ready.
@@ -314,7 +323,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   // Interactive Room source hydration must not queue behind discovery, quality
   // indexing, or unrelated background jobs. Keep it isolated and bounded.
-  private final ExecutorService sourceHydrationWorker = Executors.newFixedThreadPool(2);
+  private final ExecutorService sourceHydrationWorker = new ThreadPoolExecutor(
+      2,2,0L,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<Runnable>(2),
+      new ThreadPoolExecutor.AbortPolicy());
   // Catalogue snapshots and JSON encoding must never run on the UI thread. One
   // serial writer coalesces bursts of remote-control actions into the newest state.
   private final ExecutorService cataloguePersistWorker = Executors.newSingleThreadExecutor();
@@ -7386,6 +7397,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // on a callback that already discarded itself as stale.
       if(pendingLiveSourceHydration!=null&&pendingLiveSourceChannel!=channel){
         liveSourceReadyGate.invalidate();
+        cancelPendingSourceHydrationTask();
         pendingLiveSourceHydration=null;
         pendingLiveSourceChannel=null;
       }
@@ -7420,12 +7432,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final String requestedUrl=channel.backups!=null&&!channel.backups.isEmpty()
         ?channel.backups.get(Math.max(0,Math.min(channel.activeSource,channel.backups.size()-1)))
         :channel.url;
+    cancelPendingSourceHydrationTask();
     final LiveSourceReadyGate.Request request=liveSourceReadyGate.begin(
         channelIdentity,catalogueVersion,lifecycle,requestedUrl);
     pendingLiveSourceHydration=request;
     pendingLiveSourceChannel=channel;
     try{
-      sourceHydrationWorker.execute(()->{
+      pendingSourceHydrationTask=sourceHydrationWorker.submit(()->{
         Map<String,com.wodedianshi.tv.db.RoomCatalogueReader.HydratedChannelSources> hydrated=null;
         Throwable failure=null;
         try{
@@ -7449,6 +7462,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               liveSourceReadyGate.complete(request);
               pendingLiveSourceHydration=null;
               pendingLiveSourceChannel=null;
+              pendingSourceHydrationTask=null;
             }
             return;
           }
@@ -7456,12 +7470,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             liveSourceReadyGate.complete(request);
             pendingLiveSourceHydration=null;
             pendingLiveSourceChannel=null;
+            pendingSourceHydrationTask=null;
             return;
           }
           if(error!=null||result==null){
             liveSourceReadyGate.complete(request);
             pendingLiveSourceHydration=null;
             pendingLiveSourceChannel=null;
+            pendingSourceHydrationTask=null;
             android.util.Log.w("MyTVStartup","selected channel source hydration failed",
                 error==null?new IllegalStateException("empty hydration result"):error);
             toast("频道线路读取失败，当前未启动不完整线路");
@@ -7471,6 +7487,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           liveSourceReadyGate.complete(request);
           pendingLiveSourceHydration=null;
           pendingLiveSourceChannel=null;
+          pendingSourceHydrationTask=null;
           if(!channel.sourcesHydrated||channel.backups==null||channel.backups.isEmpty()){
             toast("该频道暂时没有可用线路");
             return;
@@ -7484,6 +7501,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       liveSourceReadyGate.complete(request);
       pendingLiveSourceHydration=null;
       pendingLiveSourceChannel=null;
+      pendingSourceHydrationTask=null;
       android.util.Log.e("MyTVStartup","source hydration worker rejected",rejected);
       toast("频道线路读取任务暂不可用");
     }
@@ -9337,6 +9355,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     SourceUpdateActivityPolicy.notePressure(android.os.SystemClock.elapsedRealtime());
     SourceUpdateActivityPolicy.setPlaybackActive(active||!sourceUpdatePlaybackMayClear());
   }
-  protected void onStop(){sourceHydrationLifecycleGeneration++;liveSourceReadyGate.invalidate();pendingLiveSourceHydration=null;pendingLiveSourceChannel=null;cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
-  protected void onDestroy(){sourceHydrationLifecycleGeneration++;liveSourceReadyGate.invalidate();pendingLiveSourceHydration=null;pendingLiveSourceChannel=null;cancelSingleChannelRefresh();activityStarted=false;++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();sourceHydrationWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onStop(){sourceHydrationLifecycleGeneration++;liveSourceReadyGate.invalidate();cancelPendingSourceHydrationTask();pendingLiveSourceHydration=null;pendingLiveSourceChannel=null;cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onDestroy(){sourceHydrationLifecycleGeneration++;liveSourceReadyGate.invalidate();cancelPendingSourceHydrationTask();pendingLiveSourceHydration=null;pendingLiveSourceChannel=null;cancelSingleChannelRefresh();activityStarted=false;++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();sourceHydrationWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
 }
