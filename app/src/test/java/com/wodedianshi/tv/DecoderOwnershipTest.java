@@ -69,4 +69,22 @@ public class DecoderOwnershipTest {
         assertTrue(ownership.quarantine(new Object()));
         assertFalse(ownership.acquire(new Object()));
     }
+    @Test public void concurrentActivitiesCannotBothAcquireLease() throws Exception {
+        final DecoderOwnership ownership = new DecoderOwnership();
+        final Object first = new Object(), second = new Object();
+        final java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicInteger acquired = new java.util.concurrent.atomic.AtomicInteger();
+        Thread a = new Thread(() -> {
+            try { start.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+            if (ownership.acquire(first)) acquired.incrementAndGet();
+        });
+        Thread b = new Thread(() -> {
+            try { start.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+            if (ownership.acquire(second)) acquired.incrementAndGet();
+        });
+        a.start(); b.start(); start.countDown(); a.join(); b.join();
+        assertEquals(1, acquired.get());
+        assertFalse(ownership.availableTo(first) && ownership.availableTo(second));
+    }
+
 }
