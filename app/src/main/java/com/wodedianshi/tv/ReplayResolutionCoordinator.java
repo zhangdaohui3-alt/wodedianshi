@@ -159,7 +159,7 @@ public final class ReplayResolutionCoordinator {
             if (now >= deadline) return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
             ReplayProgrammeEligibility.Eligible eligible = eligibleByProvider.get(providerId);
             ReplayRequestPolicy.Request request = ReplayRequestPolicy.create(
-                    eligible.providerId, eligible.channelId, eligible.programmeId,
+                    eligible.providerId, eligible.resolverId, eligible.channelId, eligible.programmeId,
                     eligible.replayStartMillis, eligible.replayEndMillis,
                     now, eligible.retentionMillis);
             if (!request.isReady()) {
