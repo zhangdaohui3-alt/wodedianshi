@@ -12,7 +12,7 @@ import java.util.Locale;
 public final class PlaybackRecoveryPolicy {
     private static final int MAX_SAME_SOURCE_RETRIES = 3;
     private static final long BASE_BACKOFF_MS = 1_000L;
-    private static final long MAX_BACKOFF_MS = 30_000L;
+    private static final long MAX_BACKOFF_MS = 4_000L;
 
     public enum Failure {
         NETWORK, SOURCE, DECODER, ENGINE, UNKNOWN
@@ -127,7 +127,7 @@ public final class PlaybackRecoveryPolicy {
                 if (input.alternateSourceAvailable && input.alternateSourceAttempts < 3) {
                     return decision(Action.SWITCH_SOURCE, 0, "switch to a verified backup source");
                 }
-                return decision(Action.STOP, 0, "source refresh exhausted or unavailable");
+                return decision(Action.STOP, 0, "no verified backup source is available");
             case DECODER:
             case ENGINE:
                 if (input.alternateEngineAvailable && input.alternateEngineAttempts == 0) {
