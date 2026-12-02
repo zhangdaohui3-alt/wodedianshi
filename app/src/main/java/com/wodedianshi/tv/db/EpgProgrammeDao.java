@@ -31,6 +31,9 @@ public interface EpgProgrammeDao {
     @Query("DELETE FROM epg_programme_sources WHERE sourceId = :sourceId")
     void deleteSourceContributions(String sourceId);
 
+    @Query("SELECT COUNT(*) FROM epg_programme_sources WHERE sourceId = :sourceId")
+    int countSourceContributions(String sourceId);
+
     /** Remove only source-owned rows; legacy rows without provenance are never inferred as disposable. */
     @Query("DELETE FROM epg_programmes WHERE legacyOwned = 0 AND NOT EXISTS ("
             + "SELECT 1 FROM epg_programme_sources owners "
