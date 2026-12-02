@@ -7531,7 +7531,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }catch(Exception failure){
           android.util.Log.w("MyTVPlayback","live recovery result unavailable",failure);
         }finally{
-          liveRecoveryInFlight=false;
           LiveRecoveryHandoff handoff=liveRecoveryHandoff;
           if(handoff!=null&&handoff.cancellation.playbackSession()!=null
               &&handoff.cancellation.playbackSession().equals(request.playbackSession()))
@@ -7541,6 +7540,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final boolean recovered=result!=null&&result.recovered();
         final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey expected=request.playbackSession();
         uiHandler.post(()->{
+          liveRecoveryInFlight=false;
           if(!activityStarted||isFinishing()||isDestroyed()||currentVodPanel!=null
               ||isAnyPlaybackLockActive()||expected==null
               ||!expected.equals(livePlaybackHealthSession)||!expected.mediaId.equals(currentMediaId))return;
