@@ -40,11 +40,22 @@ public interface EpgSourceDao {
             + "AND owners.titleKey = epg_programmes.titleKey)")
     int deleteOrphanedSourceOwnedProgrammes();
 
+    @Query("DELETE FROM epg_provider_programme_ids WHERE legacyOwned = 0 AND NOT EXISTS ("
+            + "SELECT 1 FROM epg_provider_programme_id_sources owners "
+            + "WHERE owners.providerId = epg_provider_programme_ids.providerId "
+            + "AND owners.channelId = epg_provider_programme_ids.channelId "
+            + "AND owners.startMillis = epg_provider_programme_ids.startMillis "
+            + "AND owners.titleKey = epg_provider_programme_ids.titleKey)")
+    int deleteOrphanedSourceOwnedProviderIds();
+
     /** Source deletion cascades ownership removal and orphan cleanup in one transaction. */
     @Transaction
     default int deleteSourceAndCleanup(String sourceId) {
         int deleted = deleteById(sourceId);
-        if (deleted > 0) deleteOrphanedSourceOwnedProgrammes();
+        if (deleted > 0) {
+            deleteOrphanedSourceOwnedProviderIds();
+            deleteOrphanedSourceOwnedProgrammes();
+        }
         return deleted;
     }
 }
