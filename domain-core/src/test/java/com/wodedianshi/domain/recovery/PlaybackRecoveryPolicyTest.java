@@ -138,6 +138,11 @@ public class PlaybackRecoveryPolicyTest {
                 PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_IO_FILE_NOT_FOUND", 404));
     }
 
+    @Test public void classifiesHttpRequestTimeoutAsNetworkFailure() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.NETWORK,
+                PlaybackRecoveryPolicy.classifyFailure("", 408));
+    }
+
     @Test public void classifiesConnectionTimeoutAsNetworkFailure() {
         assertEquals(PlaybackRecoveryPolicy.Failure.NETWORK,
                 PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT", 0));
