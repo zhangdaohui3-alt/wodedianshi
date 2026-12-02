@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 
 /**
  * Bridges asynchronous player sessions to the synchronous, bounded recovery core.
@@ -188,7 +189,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
         }
 
         final Token token = new Token(this, session);
-        Future<RecoveryCoordinator.Result<T>> future = executor.submit(() ->
+        FutureTask<RecoveryCoordinator.Result<T>> future = new FutureTask<>(() ->
                 coordinator.recover(moduleId, policy, () -> {
                     token.throwIfCancelled();
                     T value = task.run(token);
@@ -202,7 +203,10 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
                     return verifier.isRecovered(value, token.playbackSession());
                 }));
         Request<T> request = new Request<T>(session, moduleId.trim(), resultType, future, token);
+        // Publish ownership before the worker can run: a fast task may transition
+        // playback generations immediately after it starts.
         active = request;
+        executor.execute(future);
         return request;
     }
 
