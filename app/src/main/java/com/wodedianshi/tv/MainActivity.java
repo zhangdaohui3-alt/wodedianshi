@@ -68,6 +68,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
   private volatile LiveRecoveryHandoff liveRecoveryHandoff;
+  private volatile com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Request<
+      com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey> liveRecoveryRequest;
   private volatile boolean liveRecoveryInFlight;
   private boolean isLivePlaybackHealthStable(){
     com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey session=livePlaybackHealthSession;
@@ -7516,6 +7518,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               },
               (replacement,ownedSession)->replacement!=null&&replacement.equals(ownedSession)
                   &&livePlaybackHealthGate.isHealthyFor(ownedSession,5000L));
+      liveRecoveryRequest=request;
+      request.onCancel(()->{
+        if(liveRecoveryRequest==request){
+          liveRecoveryRequest=null;
+          liveRecoveryInFlight=false;
+        }
+      });
       Thread observer=new Thread(()->{
         com.wodedianshi.tv.resilience.RecoveryCoordinator.Result<
             com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey> result=null;
@@ -7542,6 +7551,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final boolean recovered=result!=null&&result.recovered();
         final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey expected=request.playbackSession();
         uiHandler.post(()->{
+          if(liveRecoveryRequest==request)liveRecoveryRequest=null;
           liveRecoveryInFlight=false;
           if(!activityStarted||isFinishing()||isDestroyed()||currentVodPanel!=null
               ||isAnyPlaybackLockActive()||expected==null
