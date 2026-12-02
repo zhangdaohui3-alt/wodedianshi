@@ -7358,7 +7358,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * are single-flight; a newer tune supersedes the older token.
    */
   private boolean ensureLiveChannelSourcesReady(Channel channel){
-    if(channel==null||channel.sourcesHydrated)return true;
+    if(channel==null)return true;
+    if(channel.sourcesHydrated){
+      // Selecting an already-hydrated channel supersedes any older pending
+      // request; otherwise a later return to that channel could wait forever
+      // on a callback that already discarded itself as stale.
+      if(pendingLiveSourceHydration!=null&&pendingLiveSourceChannel!=channel){
+        liveSourceReadyGate.invalidate();
+        pendingLiveSourceHydration=null;
+        pendingLiveSourceChannel=null;
+      }
+      return true;
+    }
     final String channelIdentity=identity(channel);
     final long catalogueVersion=loadedRoomCatalogueVersion;
     final long lifecycle=sourceHydrationLifecycleGeneration;
@@ -7412,7 +7423,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           Channel current=selected>=0&&selected<channels.size()?channels.get(selected):null;
           String currentIdentity=current==null?"":identity(current);
           if(!liveSourceReadyGate.isCurrent(request,currentIdentity,loadedRoomCatalogueVersion,
-              sourceHydrationLifecycleGeneration))return;
+              sourceHydrationLifecycleGeneration)){
+            if(pendingLiveSourceHydration==request){
+              liveSourceReadyGate.complete(request);
+              pendingLiveSourceHydration=null;
+              pendingLiveSourceChannel=null;
+            }
+            return;
+          }
           if(current!=channel){
             liveSourceReadyGate.complete(request);
             pendingLiveSourceHydration=null;
