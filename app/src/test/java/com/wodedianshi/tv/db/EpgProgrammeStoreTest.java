@@ -195,4 +195,29 @@ public class EpgProgrammeStoreTest {
         assertEquals(0, store.save(Collections.<EpgProgrammePolicy.Programme>emptyList(), 1L));
         assertEquals(0, store.pruneExpired(0L));
     }
+
+    @Test public void disabledSourceCannotSupplyPreferredReplayId() {
+        long start = 1_800_000_000_000L;
+        addSource("source-a", start);
+        addSource("source-b", start);
+        database.epgSourceDao().upsert(new EpgSourceEntity(
+                "source-b", "source-b", "XMLTV_URL", "https://source-b.example/epg.xml",
+                "Asia/Shanghai", true, 10, 60, 0L, 0L, "", start, start));
+        EpgProgrammePolicy.Programme fromA = new EpgProgrammePolicy.Programme(
+                "cctv1", "回看开关测试", start, start + 600_000L, "央视",
+                "migu-catchup-v1", "programme-enabled");
+        EpgProgrammePolicy.Programme fromB = new EpgProgrammePolicy.Programme(
+                "cctv1", "回看开关测试", start, start + 600_000L, "央视",
+                "migu-catchup-v1", "programme-disabled");
+        store.replaceSource("source-a", Collections.singletonList(fromA), start);
+        store.replaceSource("source-b", Collections.singletonList(fromB), start + 1);
+        EpgProgrammeEntity row = store.getWindow("cctv1", start, start + 900_000L).get(0);
+        assertEquals("programme-disabled", store.getProviderProgrammeId(row, "migu-catchup-v1"));
+
+        database.epgSourceDao().setEnabled("source-b", false, start + 2);
+        assertEquals("programme-enabled", store.getProviderProgrammeId(row, "migu-catchup-v1"));
+
+        database.epgSourceDao().setEnabled("source-a", false, start + 3);
+        assertEquals("", store.getProviderProgrammeId(row, "migu-catchup-v1"));
+    }
 }
