@@ -18,6 +18,8 @@ public class ChannelIdentityPolicyTest {
         assertNotEquals(ChannelIdentityPolicy.identity("CETV-1", "", "host:a"),
                 ChannelIdentityPolicy.identity("CETV-3", "", "host:b"));
         assertEquals("", ChannelIdentityPolicy.broadcasterIdentity("CETV-2"));
+        assertEquals("CETV-1|cetv", ChannelIdentityPolicy.identity("", "provider.x", "cetv-1|教育|host:a"));
+        assertEquals("CETV-3|cetv", ChannelIdentityPolicy.identity("", "provider.y", "cetv-3|教育|host:b"));
         assertEquals("CETV-1|cetv", SourceDiscoveryIdentityPolicy.identity(
                 "CETV-1", "教育", "https://feed-a.example/cetv1.m3u8", "provider.a", ""));
         assertEquals("CETV-1|cetv", SourceDiscoveryIdentityPolicy.identity(
