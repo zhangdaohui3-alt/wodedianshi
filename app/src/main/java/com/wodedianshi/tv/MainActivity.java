@@ -7204,7 +7204,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   &&!isAnyPlaybackLockActive(),networkAvailable,
               !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
               !libVlcAttemptedForSource,alternateSourceAvailable,failure,
-              Math.max(0,sameSourceRecoveryCount),libVlcAttemptedForSource?1:0);
+              0,libVlcAttemptedForSource?1:0);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=policy.decide(snapshot);
       saveLiveDiagnostic("RECOVERY_SHADOW","generation="+eventGeneration
           +" failure="+failure+" proposed="+decision.action
