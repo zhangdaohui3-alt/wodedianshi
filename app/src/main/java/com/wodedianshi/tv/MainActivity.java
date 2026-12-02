@@ -7204,8 +7204,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   &&!isAnyPlaybackLockActive(),networkAvailable,
               !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
               !libVlcAttemptedForSource,alternateSourceAvailable,failure,
-              Math.max(0,sameSourceRecoveryCount),libVlcAttemptedForSource?1:0,
-              Math.max(0,automaticSwitchCount));
+              Math.max(0,sameSourceRecoveryCount),libVlcAttemptedForSource?1:0);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=policy.decide(snapshot);
       saveLiveDiagnostic("RECOVERY_SHADOW","generation="+eventGeneration
           +" failure="+failure+" proposed="+decision.action
@@ -7233,7 +7232,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               networkAvailable,
               !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
               alternateEngineAvailable,false,failure,0,
-              vodFallbackAttempted?1:0,0);
+              vodFallbackAttempted?1:0);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=
           new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy().decide(snapshot);
       saveLiveDiagnostic("VOD_RECOVERY_SHADOW","generation="+eventGeneration
