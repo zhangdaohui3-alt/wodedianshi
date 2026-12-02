@@ -8904,6 +8904,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               com.wodedianshi.tv.db.RoomCatalogueReader.read(getApplicationContext(),page->{
                 for(com.wodedianshi.tv.db.RoomCatalogueReader.ChannelRecord row:page){
                   Channel channel=new Channel(row.name,row.url,row.group);
+                  channel.roomMembership.add(row.roomChannelId);
                   channel.tvgId=row.tvgId;
                   channel.tvgName=row.tvgName;
                   channel.backups.clear();
