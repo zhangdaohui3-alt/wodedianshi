@@ -22,9 +22,10 @@ public final class PlaybackRecoveryPolicy {
             throw new IllegalArgumentException("recovery count must not be negative");
         }
         if (sameSourceRecoveryCount == 0) return SilentFreezeAction.RETRY_SAME_SOURCE;
-        return libVlcAttemptedForSource
-                ? SilentFreezeAction.NEXT_SOURCE
-                : SilentFreezeAction.SWITCH_ENGINE;
+        if (sameSourceRecoveryCount == 1 && !libVlcAttemptedForSource) {
+            return SilentFreezeAction.SWITCH_ENGINE;
+        }
+        return SilentFreezeAction.NEXT_SOURCE;
     }
 
     /** Treats meaningful movement in either direction as clock activity (seek/live-window reposition). */
