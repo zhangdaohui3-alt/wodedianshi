@@ -34,6 +34,21 @@ public class TvBoxCmsApiAdapterTest {
         catch(IllegalArgumentException expected) {}
     }
 
+    @Test public void preservesAuthenticationQueryParametersOnCmsEndpoints() {
+        String api="https://catalog.example/api.php?token=a%2Fb&tenant=cn";
+        String list=TvBoxCmsApiAdapter.buildListUrl(api,2,20);
+        assertTrue(list.contains("?token=a%2Fb&tenant=cn&ac=list&pg=2&pagesize=20"));
+        String search=TvBoxCmsApiAdapter.buildSearchUrl(
+                "https://catalog.example/api.php?key=secret&wd=stale&pg=99","霸王别姬",3,10);
+        assertTrue(search.contains("?key=secret&ac=videolist&pg=3&pagesize=10&wd="));
+        assertFalse(search.contains("wd=stale"));
+        assertFalse(search.contains("pg=99"));
+        String detail=TvBoxCmsApiAdapter.buildDetailUrl(
+                "https://catalog.example/api.php?token=secret&ids=old","new-id");
+        assertTrue(detail.contains("?token=secret&ac=detail&pg=1&pagesize=1&ids=new-id"));
+        assertFalse(detail.contains("ids=old"));
+    }
+
     @Test public void parsesMacCmsStyleListAndPlaybackLines() {
         String json="{\"code\":1,\"list\":[{"
                 + "\"vod_id\":\"42\",\"vod_name\":\"霸王别姬\","
