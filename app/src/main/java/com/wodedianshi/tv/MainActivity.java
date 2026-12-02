@@ -818,13 +818,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    */
   private void restore(){
     catalogueSnapshotTrusted=false;
-    loadRoomAppState();
     final long restoreStarted=android.os.SystemClock.elapsedRealtime();
+    long stateStarted=restoreStarted;
+    loadRoomAppState();
+    long stateLoadMs=android.os.SystemClock.elapsedRealtime()-stateStarted;
     synchronized(channels){channels.clear();}
     synchronized(favorites){favorites.clear();}
     try{
+      long roomReadStarted=android.os.SystemClock.elapsedRealtime();
       com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot roomSnapshot=
           readRoomCatalogueWithStartupRetry();
+      long roomReadMs=android.os.SystemClock.elapsedRealtime()-roomReadStarted;
       if(roomSnapshot==null){
         // A first install starts with a valid empty Room checkpoint, not a tiny
         // bundled playlist masquerading as the completed channel catalogue.
@@ -840,8 +844,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         favorites.clear();
         favorites.addAll(roomSnapshot.favorites);
       }
+      long indexStarted=android.os.SystemClock.elapsedRealtime();
       rebuildChannelIndexes();
+      long channelIndexMs=android.os.SystemClock.elapsedRealtime()-indexStarted;
       loadedRoomCatalogueVersion=roomSnapshot.catalogueVersion;
+      android.util.Log.i("MyTVStartup","restore_stages_ms state="+stateLoadMs
+          +" room_read="+roomReadMs+" channel_indexes="+channelIndexMs
+          +" channels="+roomSnapshot.channelCount);
       catalogueSnapshotTrusted=true;
       // The complete authoritative Room snapshot is now ready. Derived local
       // directory indexes, quality-score hydration and diagnostic source counts
