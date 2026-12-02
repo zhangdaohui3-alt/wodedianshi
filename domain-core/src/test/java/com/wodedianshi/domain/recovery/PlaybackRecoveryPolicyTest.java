@@ -207,4 +207,38 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Failure.ENGINE,
                 PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED", 0));
     }
+
+    @Test public void classifiesTransientHttpStatusBoundariesAsNetworkFailures() {
+        for (int status : new int[]{408, 429, 500, 599}) {
+            assertEquals("HTTP " + status,
+                    PlaybackRecoveryPolicy.Failure.NETWORK,
+                    PlaybackRecoveryPolicy.classifyFailure("", status));
+        }
+    }
+
+    @Test public void classifiesMissingHttpEndpointsAsSourceFailures() {
+        for (int status : new int[]{404, 410}) {
+            assertEquals("HTTP " + status,
+                    PlaybackRecoveryPolicy.Failure.SOURCE,
+                    PlaybackRecoveryPolicy.classifyFailure("", status));
+        }
+    }
+
+    @Test public void keepsAuthenticationAndUnclassifiedHttpErrorsConservative() {
+        for (int status : new int[]{400, 401, 403, 600}) {
+            assertEquals("HTTP " + status,
+                    PlaybackRecoveryPolicy.Failure.UNKNOWN,
+                    PlaybackRecoveryPolicy.classifyFailure(null, status));
+        }
+    }
+
+    @Test public void normalizesExplicitMediaErrorNamesWithoutChangingFailureClass() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.NETWORK,
+                PlaybackRecoveryPolicy.classifyFailure(
+                        " error_code_io_network_connection_timeout ", 0));
+        assertEquals(PlaybackRecoveryPolicy.Failure.SOURCE,
+                PlaybackRecoveryPolicy.classifyFailure(
+                        "error_code_parsing_manifest_malformed", 0));
+    }
+
 }
