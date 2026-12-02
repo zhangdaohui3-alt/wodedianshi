@@ -32,6 +32,10 @@ public class EpgXmlTvImportServiceTest {
                 .allowMainThreadQueries().build();
         service = new EpgXmlTvImportService(new XmlTvIngestionParser(),
                 new EpgProgrammeStore(database.epgProgrammeDao()));
+        database.epgSourceDao().upsert(new com.wodedianshi.tv.db.EpgSourceEntity(
+                "configured-a", "Configured A", "XMLTV_URL", "https://a.example/epg.xml",
+                "Asia/Shanghai", true, 0, 60, 0L, 0L, "", 1_800_000_000_000L,
+                1_800_000_000_000L));
     }
 
     @After public void tearDown() {
@@ -62,6 +66,45 @@ public class EpgXmlTvImportServiceTest {
         assertTrue(report.unmappedXmltvIds.contains("local-unknown"));
         assertEquals(1, database.epgProgrammeDao().getProgrammeWindow(
                 "cctv1", 1L, Long.MAX_VALUE).size());
+    }
+
+    @Test public void configuredImportReplacesOnlyItsOwnCompleteSnapshot() throws Exception {
+        EpgChannelMappingPolicy.ChannelDefinition cctv = new EpgChannelMappingPolicy.ChannelDefinition(
+                "cctv1", Collections.<String>emptyList(),
+                Arrays.asList("CCTV-1", "中央电视台综合频道"));
+        byte[] first = ("<tv><channel id=\"cctv-one\"><display-name>CCTV-1</display-name></channel>"
+                + "<programme channel=\"cctv-one\" start=\"20261201190000\" stop=\"20261201200000\">"
+                + "<title>节目A</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
+        byte[] second = ("<tv><channel id=\"cctv-one\"><display-name>CCTV-1</display-name></channel>"
+                + "<programme channel=\"cctv-one\" start=\"20261201190000\" stop=\"20261201200000\">"
+                + "<title>节目B</title></programme></tv>").getBytes(StandardCharsets.UTF_8);
+
+        service.importFeed("configured-a", () -> new ByteArrayInputStream(first),
+                Collections.singletonList(cctv), Collections.<String, String>emptyMap(),
+                1_800_000_000_000L);
+        assertEquals(1, database.epgProgrammeDao().countSourceContributions("configured-a"));
+
+        service.importFeed("configured-a", () -> new ByteArrayInputStream(second),
+                Collections.singletonList(cctv), Collections.<String, String>emptyMap(),
+                1_800_000_000_001L);
+        java.util.List<com.wodedianshi.tv.db.EpgProgrammeEntity> rows =
+                database.epgProgrammeDao().getProgrammeWindow("cctv1", 1L, Long.MAX_VALUE);
+        assertEquals(1, rows.size());
+        assertEquals("节目B", rows.get(0).title);
+
+        try {
+            service.importFeed("configured-a",
+                    () -> new ByteArrayInputStream("<tv><programme".getBytes(StandardCharsets.UTF_8)),
+                    Collections.singletonList(cctv), Collections.<String, String>emptyMap(),
+                    1_800_000_000_002L);
+            throw new AssertionError("malformed refresh must fail");
+        } catch (org.xml.sax.SAXException expected) {
+            // A failed parse must not replace the last complete source snapshot.
+        }
+        rows = database.epgProgrammeDao().getProgrammeWindow("cctv1", 1L, Long.MAX_VALUE);
+        assertEquals(1, rows.size());
+        assertEquals("节目B", rows.get(0).title);
+        assertEquals(1, database.epgProgrammeDao().countSourceContributions("configured-a"));
     }
 
     @Test public void manualOverrideWinsOverAmbiguousAlias() throws Exception {
