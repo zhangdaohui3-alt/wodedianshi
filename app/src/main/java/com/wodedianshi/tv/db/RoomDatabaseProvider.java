@@ -179,7 +179,7 @@ public final class RoomDatabaseProvider {
                 + "ADD COLUMN legacyOwned INTEGER NOT NULL DEFAULT 1");
             database.execSQL("CREATE TABLE IF NOT EXISTS epg_provider_programme_id_sources ("
                 + "sourceId TEXT NOT NULL, providerId TEXT NOT NULL, channelId TEXT NOT NULL, "
-                + "startMillis INTEGER NOT NULL, titleKey TEXT NOT NULL, "
+                + "startMillis INTEGER NOT NULL, titleKey TEXT NOT NULL, programmeId TEXT NOT NULL, "
                 + "PRIMARY KEY(sourceId,providerId,channelId,startMillis,titleKey), "
                 + "FOREIGN KEY(sourceId) REFERENCES epg_sources(sourceId) ON UPDATE NO ACTION ON DELETE CASCADE, "
                 + "FOREIGN KEY(providerId,channelId,startMillis,titleKey) "
