@@ -4020,6 +4020,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     releaseVodFallback();
     if(libVlcReleaseInProgress||decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0)return;
     vodSessionGeneration++;vodFallbackAttempted=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
+    final long vodSession=vodSessionGeneration;
     activeVodItem=item;saveVodHistory(item,startPosition,0);
     Dialog d=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);vodPlayerDialog=d;
     final SeekBar[] vodSeekHolder=new SeekBar[1];
@@ -4261,7 +4262,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final boolean[] vodHasVideoTrack={false},vodRenderedFirstFrame={false};
       final long[] vodReadySince={0L},vodLastAdvanceAt={0L},vodLastPosition={0L};
       vodPlayer.addAnalyticsListener(new AnalyticsListener(){
-        private boolean isCurrentVod(){return vodListenerOwner==MainActivity.this.vodPlayer;}
+        private boolean isCurrentVod(){return vodSession==vodSessionGeneration&&activityStarted&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
         @Override public void onVideoDecoderInitialized(AnalyticsListener.EventTime eventTime,String decoderName,long initializedTimestampMs,long initializationDurationMs){
           if(isCurrentVod())saveLiveDiagnostic("VOD_VIDEO_DECODER","name="+safeDiagnosticDetail(decoderName)+" initMs="+initializationDurationMs);
         }
@@ -4294,10 +4295,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
       pv.setPlayer(vodPlayer);pv.setKeepScreenOn(true);
        MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier);vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
-         private boolean isCurrent(){return activityStarted&&!vodHistoryEnded&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
+         private boolean isCurrent(){return activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
          private void showEnded(){if(!isCurrent())return;markVodHistoryEnded(item,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}
          @Override public void onPlaybackStateChanged(int state){if(isCurrent()&&state==Player.STATE_ENDED)showEnded();}
          @Override public void onPlayerError(PlaybackException error){if(!isCurrent()||vodFallbackAttempted)return;
+           recordVodRecoveryShadow(vodSession,error.getErrorCodeName(),extractHttpStatusCode(error.getCause()));
            if(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry(error.getErrorCodeName(),extractHttpStatusCode(error.getCause()))){
              vodFallbackAttempted=true;
              if(vodPlaybackWatchdog!=null){uiHandler.removeCallbacks(vodPlaybackWatchdog);vodPlaybackWatchdog=null;}
@@ -4309,10 +4311,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
              return;
            }
            long resume=vodListenerOwner.getCurrentPosition();if(resume<=0L)resume=startPosition;fallbackVodToLibVlc(d,item,pv,vodVlcView,resume,()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure);}
-       });vodPlayer.play();if(!vodHistoryEnded&&vodPlayerDialog==d&&endedPanel.getVisibility()!=View.VISIBLE){vodProgressSaver=new Runnable(){@Override public void run(){if(vodProgressSaver==this&&activityStarted&&!vodHistoryEnded&&vodPlayerDialog==d&&activeVodItem==item&&d.isShowing()&&!isAnyPlaybackLockActive()&&(vodPlayer!=null||vodFallbackBackend!=null)){checkpointVodHistory();uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
+       });vodPlayer.play();if(!vodHistoryEnded&&vodPlayerDialog==d&&endedPanel.getVisibility()!=View.VISIBLE){vodProgressSaver=new Runnable(){@Override public void run(){if(vodProgressSaver==this&&activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodPlayerDialog==d&&activeVodItem==item&&d.isShowing()&&!isAnyPlaybackLockActive()&&(vodPlayer!=null||vodFallbackBackend!=null)){checkpointVodHistory();uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
       vodPlaybackWatchdog=new Runnable(){
         @Override public void run(){
-          if(vodPlaybackWatchdog!=this||!activityStarted||vodHistoryEnded||vodListenerOwner!=vodPlayer||vodPlayerDialog!=d||activeVodItem!=item||!d.isShowing()||vodFallbackAttempted||vodUsingLibVlc)return;
+          if(vodPlaybackWatchdog!=this||!activityStarted||vodHistoryEnded||vodSession!=vodSessionGeneration||vodListenerOwner!=vodPlayer||vodPlayerDialog!=d||activeVodItem!=item||!d.isShowing()||vodFallbackAttempted||vodUsingLibVlc)return;
           long now=android.os.SystemClock.elapsedRealtime();
           int state=vodListenerOwner.getPlaybackState();
           long position=Math.max(0L,vodListenerOwner.getCurrentPosition());
@@ -7210,6 +7212,35 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           +" delayMs="+decision.delayMs+" reason="+decision.reason);
     }catch(RuntimeException shadowFailure){
       saveLiveDiagnostic("RECOVERY_SHADOW_ERROR",shadowFailure.getClass().getSimpleName());
+    }
+  }
+  // VOD shares the domain recovery decision policy, but owns its own session
+  // generation and fallback budget. This observer is shadow-only: it never
+  // schedules retries or changes either playback engine.
+  private void recordVodRecoveryShadow(long eventGeneration,String errorName,int httpStatus){
+    try{
+      android.net.ConnectivityManager manager=(android.net.ConnectivityManager)
+          getSystemService(Context.CONNECTIVITY_SERVICE);
+      android.net.NetworkInfo active=manager==null?null:manager.getActiveNetworkInfo();
+      boolean networkAvailable=active!=null&&active.isConnected();
+      com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
+          com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
+      boolean alternateEngineAvailable=vodPlayer!=null&&!vodFallbackAttempted&&!vodUsingLibVlc;
+      com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Input snapshot=
+          new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Input(
+              vodSessionGeneration,eventGeneration,activityStarted&&!vodHistoryEnded
+                  &&vodPlayerDialog!=null&&vodPlayerDialog.isShowing()&&!isAnyPlaybackLockActive(),
+              networkAvailable,
+              !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
+              alternateEngineAvailable,false,failure,0,
+              vodFallbackAttempted?1:0,0);
+      com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=
+          new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy().decide(snapshot);
+      saveLiveDiagnostic("VOD_RECOVERY_SHADOW","generation="+eventGeneration
+          +" failure="+failure+" proposed="+decision.action
+          +" delayMs="+decision.delayMs+" reason="+decision.reason);
+    }catch(RuntimeException shadowFailure){
+      saveLiveDiagnostic("VOD_RECOVERY_SHADOW_ERROR",shadowFailure.getClass().getSimpleName());
     }
   }
   private void advanceToNextSourceAutomatically(String reason){
