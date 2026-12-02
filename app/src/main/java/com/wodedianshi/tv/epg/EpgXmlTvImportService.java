@@ -88,9 +88,14 @@ public final class EpgXmlTvImportService {
         int saved;
         if (sourceId == null) {
             saved = programmeStore.save(imported.programmes, updatedAtMillis);
-        } else if (imported.programmes.isEmpty()) {
+        } else if (imported.programmes.isEmpty()
+                && (imported.unmappedProgrammeCount > 0 || imported.invalidProgrammeCount > 0)) {
+            // A well-formed but unmapped/invalid feed is not a complete usable
+            // replacement. Keep the last known-good snapshot until mapping recovers.
             saved = 0;
         } else {
+            // Includes a valid, intentionally empty XMLTV feed: withdraw only
+            // this source's old contribution set, preserving all other owners.
             saved = programmeStore.replaceSource(sourceId, imported.programmes, updatedAtMillis);
         }
 
