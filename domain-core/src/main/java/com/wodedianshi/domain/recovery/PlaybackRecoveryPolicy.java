@@ -58,6 +58,7 @@ public final class PlaybackRecoveryPolicy {
         public final Failure failure;
         public final int sameSourceAttempts;
         public final int alternateEngineAttempts;
+        public final boolean sameSourceRetrySupported;
 
         public Input(long activeSessionGeneration,
                      long eventSessionGeneration,
@@ -70,6 +71,23 @@ public final class PlaybackRecoveryPolicy {
                      Failure failure,
                      int sameSourceAttempts,
                      int alternateEngineAttempts) {
+            this(activeSessionGeneration, eventSessionGeneration, playbackActive, networkAvailable,
+                    decoderReleaseConfirmed, alternateEngineAvailable, alternateSourceAvailable,
+                    alternateChannelAvailable, failure, sameSourceAttempts, alternateEngineAttempts, true);
+        }
+
+        public Input(long activeSessionGeneration,
+                     long eventSessionGeneration,
+                     boolean playbackActive,
+                     boolean networkAvailable,
+                     boolean decoderReleaseConfirmed,
+                     boolean alternateEngineAvailable,
+                     boolean alternateSourceAvailable,
+                     boolean alternateChannelAvailable,
+                     Failure failure,
+                     int sameSourceAttempts,
+                     int alternateEngineAttempts,
+                     boolean sameSourceRetrySupported) {
             if (activeSessionGeneration < 0 || eventSessionGeneration < 0
                     || sameSourceAttempts < 0 || alternateEngineAttempts < 0) {
                 throw new IllegalArgumentException("generation and attempt counts must be non-negative");
@@ -86,6 +104,7 @@ public final class PlaybackRecoveryPolicy {
             this.failure = failure;
             this.sameSourceAttempts = sameSourceAttempts;
             this.alternateEngineAttempts = alternateEngineAttempts;
+            this.sameSourceRetrySupported = sameSourceRetrySupported;
         }
     }
 
@@ -172,6 +191,15 @@ public final class PlaybackRecoveryPolicy {
     }
 
     private Decision retryOrStop(Input input, String reason) {
+        if (!input.sameSourceRetrySupported) {
+            if (input.alternateSourceAvailable) {
+                return decision(Action.SWITCH_SOURCE, 0, reason + " same-source retry is unsupported; use backup source");
+            }
+            if (input.alternateChannelAvailable) {
+                return decision(Action.SWITCH_CHANNEL, 0, reason + " same-source retry is unsupported; switch to the next channel");
+            }
+            return decision(Action.STOP, 0, reason + " same-source retry is not implemented by the playback owner");
+        }
         if (input.sameSourceAttempts >= MAX_SAME_SOURCE_RETRIES) {
             if (input.alternateSourceAvailable) {
                 return decision(Action.SWITCH_SOURCE, 0, reason + " retry budget exhausted; use backup source");
