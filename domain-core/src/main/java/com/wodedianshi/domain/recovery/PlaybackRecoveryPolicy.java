@@ -73,7 +73,7 @@ public final class PlaybackRecoveryPolicy {
                      int alternateEngineAttempts) {
             this(activeSessionGeneration, eventSessionGeneration, playbackActive, networkAvailable,
                     decoderReleaseConfirmed, alternateEngineAvailable, alternateSourceAvailable,
-                    alternateChannelAvailable, failure, sameSourceAttempts, alternateEngineAttempts, true);
+                    alternateChannelAvailable, failure, sameSourceAttempts, alternateEngineAttempts, false);
         }
 
         public Input(long activeSessionGeneration,
