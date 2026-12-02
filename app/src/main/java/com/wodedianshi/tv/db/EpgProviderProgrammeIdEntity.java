@@ -2,6 +2,8 @@ package com.wodedianshi.tv.db;
 
 import androidx.annotation.NonNull;
 import androidx.room.Entity;
+import androidx.room.ColumnInfo;
+import androidx.room.Ignore;
 import androidx.room.ForeignKey;
 import androidx.room.Index;
 
@@ -23,14 +25,23 @@ public class EpgProviderProgrammeIdEntity {
     public long startMillis;
     @NonNull public String titleKey;
     @NonNull public String programmeId;
+    @ColumnInfo(defaultValue = "1") public boolean legacyOwned;
 
+    @Ignore
     public EpgProviderProgrammeIdEntity(@NonNull String providerId,
             @NonNull String channelId, long startMillis,
             @NonNull String titleKey, @NonNull String programmeId) {
+        this(providerId, channelId, startMillis, titleKey, programmeId, true);
+    }
+
+    public EpgProviderProgrammeIdEntity(@NonNull String providerId,
+            @NonNull String channelId, long startMillis,
+            @NonNull String titleKey, @NonNull String programmeId, boolean legacyOwned) {
         this.providerId = providerId;
         this.channelId = channelId;
         this.startMillis = startMillis;
         this.titleKey = titleKey;
         this.programmeId = programmeId;
+        this.legacyOwned = legacyOwned;
     }
 }
