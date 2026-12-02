@@ -1,0 +1,157 @@
+package com.wodedianshi.domain.recovery;
+
+/**
+ * Pure, deterministic playback-recovery decision policy.
+ *
+ * <p>This class deliberately performs no I/O, scheduling, player mutation, or
+ * retries. A single application-level coordinator owns those side effects and
+ * asks this policy what the next safe action should be.</p>
+ */
+public final class PlaybackRecoveryPolicy {
+    private static final int MAX_SAME_SOURCE_RETRIES = 3;
+    private static final long BASE_BACKOFF_MS = 1_000L;
+    private static final long MAX_BACKOFF_MS = 30_000L;
+
+    public enum Failure {
+        NETWORK, SOURCE, DECODER, ENGINE, UNKNOWN
+    }
+
+    public enum Action {
+        IGNORE_STALE_EVENT,
+        NO_OP,
+        WAIT_FOR_NETWORK,
+        WAIT_FOR_DECODER_RELEASE,
+        RETRY_SAME_SOURCE,
+        REFRESH_SOURCE,
+        SWITCH_ENGINE,
+        STOP
+    }
+
+    public static final class Input {
+        public final long activeSessionGeneration;
+        public final long eventSessionGeneration;
+        public final boolean playbackActive;
+        public final boolean networkAvailable;
+        public final boolean decoderReleaseConfirmed;
+        public final boolean alternateEngineAvailable;
+        public final boolean sourceRefreshAvailable;
+        public final Failure failure;
+        public final int sameSourceAttempts;
+        public final int alternateEngineAttempts;
+        public final int sourceRefreshAttempts;
+
+        public Input(long activeSessionGeneration,
+                     long eventSessionGeneration,
+                     boolean playbackActive,
+                     boolean networkAvailable,
+                     boolean decoderReleaseConfirmed,
+                     boolean alternateEngineAvailable,
+                     boolean sourceRefreshAvailable,
+                     Failure failure,
+                     int sameSourceAttempts,
+                     int alternateEngineAttempts,
+                     int sourceRefreshAttempts) {
+            if (activeSessionGeneration < 0 || eventSessionGeneration < 0
+                    || sameSourceAttempts < 0 || alternateEngineAttempts < 0
+                    || sourceRefreshAttempts < 0) {
+                throw new IllegalArgumentException("generation and attempt counts must be non-negative");
+            }
+            if (failure == null) throw new IllegalArgumentException("failure is required");
+            this.activeSessionGeneration = activeSessionGeneration;
+            this.eventSessionGeneration = eventSessionGeneration;
+            this.playbackActive = playbackActive;
+            this.networkAvailable = networkAvailable;
+            this.decoderReleaseConfirmed = decoderReleaseConfirmed;
+            this.alternateEngineAvailable = alternateEngineAvailable;
+            this.sourceRefreshAvailable = sourceRefreshAvailable;
+            this.failure = failure;
+            this.sameSourceAttempts = sameSourceAttempts;
+            this.alternateEngineAttempts = alternateEngineAttempts;
+            this.sourceRefreshAttempts = sourceRefreshAttempts;
+        }
+    }
+
+    public static final class Decision {
+        public final Action action;
+        public final long delayMs;
+        public final String reason;
+
+        private Decision(Action action, long delayMs, String reason) {
+            this.action = action;
+            this.delayMs = delayMs;
+            this.reason = reason;
+        }
+    }
+
+    public Decision decide(Input input) {
+        if (input == null) throw new IllegalArgumentException("input is required");
+
+        // Generation fencing comes first: callbacks from a previous channel
+        // must never mutate or restart the currently active playback session.
+        if (input.eventSessionGeneration != input.activeSessionGeneration) {
+            return decision(Action.IGNORE_STALE_EVENT, 0, "stale playback session");
+        }
+        if (!input.playbackActive) {
+            return decision(Action.NO_OP, 0, "playback is not active");
+        }
+
+        // Never acquire another decoder while the previous native/player
+        // release is unconfirmed. The owner must wait for release or quarantine.
+        if (!input.decoderReleaseConfirmed) {
+            return decision(Action.WAIT_FOR_DECODER_RELEASE, 0, "decoder release is unconfirmed");
+        }
+
+        if (!input.networkAvailable) {
+            return decision(Action.WAIT_FOR_NETWORK, 0, "network is unavailable");
+        }
+
+        switch (input.failure) {
+            case NETWORK:
+                return retryOrStop(input, "network recovery");
+            case SOURCE:
+                if (input.sourceRefreshAvailable && input.sourceRefreshAttempts == 0) {
+                    return decision(Action.REFRESH_SOURCE, 0, "refresh the failed source once");
+                }
+                return decision(Action.STOP, 0, "source refresh exhausted or unavailable");
+            case DECODER:
+            case ENGINE:
+                if (input.alternateEngineAvailable && input.alternateEngineAttempts == 0) {
+                    return decision(Action.SWITCH_ENGINE, 0, "try the independent playback engine once");
+                }
+                if (input.sourceRefreshAvailable && input.sourceRefreshAttempts == 0) {
+                    return decision(Action.REFRESH_SOURCE, 0, "engine fallback exhausted; refresh source once");
+                }
+                return decision(Action.STOP, 0, "engine and source recovery exhausted");
+            case UNKNOWN:
+            default:
+                if (input.sameSourceAttempts < 1) {
+                    return decision(Action.RETRY_SAME_SOURCE,
+                            backoffMs(input.sameSourceAttempts), "one bounded retry for an unknown failure");
+                }
+                if (input.alternateEngineAvailable && input.alternateEngineAttempts == 0) {
+                    return decision(Action.SWITCH_ENGINE, 0, "unknown failure persisted; try alternate engine");
+                }
+                return decision(Action.STOP, 0, "unknown failure recovery exhausted");
+        }
+    }
+
+    private Decision retryOrStop(Input input, String reason) {
+        if (input.sameSourceAttempts >= MAX_SAME_SOURCE_RETRIES) {
+            return decision(Action.STOP, 0, reason + " retry budget exhausted");
+        }
+        return decision(Action.RETRY_SAME_SOURCE,
+                backoffMs(input.sameSourceAttempts), reason + " with bounded backoff");
+    }
+
+    private static long backoffMs(int attempts) {
+        long delay = BASE_BACKOFF_MS;
+        for (int i = 0; i < attempts && delay < MAX_BACKOFF_MS; i++) {
+            delay = Math.min(MAX_BACKOFF_MS, delay * 2L);
+        }
+        return delay;
+    }
+
+    private static Decision decision(Action action, long delayMs, String reason) {
+        return new Decision(action, delayMs, reason);
+    }
+}
