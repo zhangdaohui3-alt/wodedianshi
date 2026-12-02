@@ -38,7 +38,22 @@ public final class ChannelIdentityPolicy {
     static String broadcasterIdentity(String broadcaster) {
         String canonical = broadcaster == null ? "" : broadcaster.trim();
         if (canonical.startsWith("CCTV-")) return canonical + "|cctv";
+        String education = educationChannelIdentity(canonical);
+        if (!education.isEmpty()) return education;
         if (canonical.endsWith("卫视")) return canonical.toLowerCase(Locale.ROOT) + "|satellite";
+        return "";
+    }
+
+    /** Recognize only unambiguous CETV-1/CETV-3 labels; do not merge other CETV services. */
+    private static String educationChannelIdentity(String value) {
+        if (value == null || value.trim().isEmpty()) return "";
+        String normalized = value.trim().toUpperCase(Locale.ROOT)
+                .replaceAll("(?:超高清|高清|超清|标清|FULLHD|FHD|1080P|1080I|720P|720I|4K|8K|HD|SD)$", "")
+                .replaceAll("[\\\\s_()（）\\[\\]·.]", "");
+        if (normalized.matches("^(?:CETV[-]?(?:1|一)|中国教育电视台(?:第)?(?:1|一)(?:套|频道)?)$"))
+            return "CETV-1|cetv";
+        if (normalized.matches("^(?:CETV[-]?(?:3|三)|中国教育电视台(?:第)?(?:3|三)(?:套|频道)?)$"))
+            return "CETV-3|cetv";
         return "";
     }
 
