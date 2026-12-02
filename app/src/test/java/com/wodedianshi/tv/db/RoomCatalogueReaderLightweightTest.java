@@ -32,6 +32,75 @@ public class RoomCatalogueReaderLightweightTest {
     }
 
     @Test
+    public void hydrationResolvesActiveUrlPerRoomRowAfterLogicalChannelMerge() {
+        RoomCatalogueReader.LightweightChannelRecord first =
+                new RoomCatalogueReader.LightweightChannelRecord(new ChannelListRow(
+                        "room-a", "CCTV-1|https://legacy-a.example/live",
+                        "CCTV-1", "https://ranked-a.example/live",
+                        "央视", "china", "", "", "[]", 1, 1));
+        RoomCatalogueReader.LightweightChannelRecord second =
+                new RoomCatalogueReader.LightweightChannelRecord(new ChannelListRow(
+                        "room-b", "CCTV-1|https://legacy-b.example/live",
+                        "CCTV-1", "https://ranked-b.example/live",
+                        "央视", "china", "", "", "[]", 0, 2));
+
+        java.util.Map<String, java.util.List<BackupSourceEntity>> rows = new java.util.LinkedHashMap<>();
+        rows.put("room-a", java.util.Arrays.asList(
+                new BackupSourceEntity("room-a", "https://a1.example/live", 1, "[]"),
+                new BackupSourceEntity("room-a", "https://a0.example/live", 0, "[]")));
+        rows.put("room-b", java.util.Arrays.asList(
+                new BackupSourceEntity("room-b", "https://b0.example/live", 0, "[]"),
+                new BackupSourceEntity("room-b", "https://b1.example/live", 1, "[]")));
+
+        java.util.Map<String, RoomCatalogueReader.HydratedChannelSources> hydrated =
+                RoomCatalogueReader.resolveHydratedSources(java.util.Arrays.asList(first, second), rows);
+
+        assertEquals("https://a1.example/live", hydrated.get("room-a").activeSourceUrl);
+        assertEquals("https://b0.example/live", hydrated.get("room-b").activeSourceUrl);
+        assertTrue(hydrated.get("room-a").persistedSelectionResolved);
+        assertTrue(hydrated.get("room-b").persistedSelectionResolved);
+    }
+
+    @Test
+    public void invalidSourceOrderDoesNotTrustPersistedActiveIndex() {
+        RoomCatalogueReader.LightweightChannelRecord record =
+                new RoomCatalogueReader.LightweightChannelRecord(new ChannelListRow(
+                        "room-gap", "CCTV-2|https://legacy.example/live",
+                        "CCTV-2", "https://safe-primary.example/live",
+                        "央视", "china", "", "", "[]", 1, 3));
+        java.util.Map<String, java.util.List<BackupSourceEntity>> rows =
+                java.util.Collections.singletonMap("room-gap", java.util.Arrays.asList(
+                        new BackupSourceEntity("room-gap", "https://source-2.example/live", 2, "[]"),
+                        new BackupSourceEntity("room-gap", "https://source-0.example/live", 0, "[]")));
+
+        RoomCatalogueReader.HydratedChannelSources hydrated =
+                RoomCatalogueReader.resolveHydratedSources(
+                        java.util.Collections.singletonList(record), rows).get("room-gap");
+
+        assertEquals("https://safe-primary.example/live", hydrated.activeSourceUrl);
+        assertFalse(hydrated.sourceOrderValid);
+        assertFalse(hydrated.persistedSelectionResolved);
+    }
+
+    @Test
+    public void missingSourceRowsUsePersistedRankedPrimaryAsFallback() {
+        RoomCatalogueReader.LightweightChannelRecord record =
+                new RoomCatalogueReader.LightweightChannelRecord(new ChannelListRow(
+                        "room-empty", "CCTV-3|https://legacy.example/live",
+                        "CCTV-3", "https://ranked-primary.example/live",
+                        "央视", "china", "", "", "[]", 0, 4));
+
+        RoomCatalogueReader.HydratedChannelSources hydrated =
+                RoomCatalogueReader.resolveHydratedSources(
+                        java.util.Collections.singletonList(record),
+                        java.util.Collections.emptyMap()).get("room-empty");
+
+        assertEquals("https://ranked-primary.example/live", hydrated.activeSourceUrl);
+        assertTrue(hydrated.sources.isEmpty());
+        assertFalse(hydrated.persistedSelectionResolved);
+    }
+
+    @Test
     public void lightweightRecordDoesNotInventAPlayableRoute() {
         ChannelListRow row = new ChannelListRow(
                 "room-row-2", "CCTV-2|", "CCTV-2", "",
