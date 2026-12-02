@@ -54,12 +54,23 @@ public final class EpgXmlTvImportService {
         this.programmeStore = programmeStore;
     }
 
+    /** Compatibility import for legacy/unattributed feeds. */
     public ImportReport importFeed(InputStreamFactory inputFactory,
+            List<EpgChannelMappingPolicy.ChannelDefinition> channelDefinitions,
+            Map<String, String> manualOverrides, long updatedAtMillis)
+            throws IOException, SAXException {
+        return importFeed(null, inputFactory, channelDefinitions, manualOverrides, updatedAtMillis);
+    }
+
+    /** Import a configured source and atomically replace only that source's contributions. */
+    public ImportReport importFeed(String sourceId, InputStreamFactory inputFactory,
             List<EpgChannelMappingPolicy.ChannelDefinition> channelDefinitions,
             Map<String, String> manualOverrides, long updatedAtMillis)
             throws IOException, SAXException {
         if (inputFactory == null) throw new IllegalArgumentException("inputFactory is required");
         if (updatedAtMillis <= 0L) throw new IllegalArgumentException("updatedAtMillis must be positive");
+        if (sourceId != null && sourceId.trim().isEmpty())
+            throw new IllegalArgumentException("sourceId must not be blank");
 
         XmlTvIngestionParser.ParseResult discovery = parse(inputFactory, Collections.<String, String>emptyMap());
         Map<String, String> xmltvNames = new LinkedHashMap<String, String>();
@@ -71,7 +82,17 @@ public final class EpgXmlTvImportService {
         EpgChannelMappingPolicy.MappingResult mapping = EpgChannelMappingPolicy.resolve(
                 channelDefinitions, manualOverrides, xmltvNames);
         XmlTvIngestionParser.ParseResult imported = parse(inputFactory, mapping.mappings);
-        int saved = programmeStore.save(imported.programmes, updatedAtMillis);
+        // A validly parsed but unmapped/empty feed is not proof that its old
+        // snapshot should be withdrawn. Preserve the last complete contribution
+        // set until at least one mapped programme is ready to replace it.
+        int saved;
+        if (sourceId == null) {
+            saved = programmeStore.save(imported.programmes, updatedAtMillis);
+        } else if (imported.programmes.isEmpty()) {
+            saved = 0;
+        } else {
+            saved = programmeStore.replaceSource(sourceId, imported.programmes, updatedAtMillis);
+        }
 
         return new ImportReport(saved, imported.unmappedProgrammeCount,
                 imported.invalidProgrammeCount, mapping.mappings,
