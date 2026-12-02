@@ -9309,6 +9309,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               // the startup-only row projection and invalidate any older hydration.
               startupLightweightRows=Collections.emptyMap();
               liveSourceReadyGate.invalidate();
+              cancelPendingSourceHydrationTask();
               pendingLiveSourceHydration=null;
               pendingLiveSourceChannel=null;
               if(indexedScores!=null){cachedProbeScoreJson=indexedScores;indexedPlaybackScoreVersion=roomSnapshot.catalogueVersion;
