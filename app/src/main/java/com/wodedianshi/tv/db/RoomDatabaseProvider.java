@@ -185,7 +185,7 @@ public final class RoomDatabaseProvider {
                 + "FOREIGN KEY(providerId,channelId,startMillis,titleKey) "
                 + "REFERENCES epg_provider_programme_ids(providerId,channelId,startMillis,titleKey) "
                 + "ON UPDATE NO ACTION ON DELETE CASCADE)");
-            database.execSQL("CREATE INDEX IF NOT EXISTS index_epg_provider_programme_id_sources_identity "
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_epg_provider_programme_id_sources_providerId_channelId_startMillis_titleKey "
                 + "ON epg_provider_programme_id_sources(providerId,channelId,startMillis,titleKey)");
             database.execSQL("CREATE INDEX IF NOT EXISTS index_epg_provider_programme_id_sources_sourceId "
                 + "ON epg_provider_programme_id_sources(sourceId)");
