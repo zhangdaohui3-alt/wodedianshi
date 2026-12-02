@@ -143,15 +143,34 @@ public final class RoomCatalogueWriter {
             // survive this transaction. Carrying row.channelScopesJson forward
             // would retain regions owned only by a route that was just retired.
             Map<String,java.util.Set<String>> sourceOwnership=new HashMap<>();
+            java.util.HashSet<String> previouslyAttributedScopes=new java.util.HashSet<>();
             for(BackupSourceEntity source:old){
                 java.util.HashSet<String> owned=new java.util.HashSet<>();
                 try{
                     JSONArray tags=new JSONArray(source.scopesJson);
-                    for(int i=0;i<tags.length();i++)owned.add(tags.getString(i));
+                    for(int i=0;i<tags.length();i++){
+                        String scope=tags.getString(i);
+                        owned.add(scope);
+                        previouslyAttributedScopes.add(scope);
+                    }
                 }catch(org.json.JSONException malformed){
                     throw new IllegalStateException("Invalid stored source scope",malformed);
                 }
                 sourceOwnership.put(source.url,owned);
+            }
+            // Older imports can store channel-level scope membership without
+            // per-route provenance. Preserve only those unattributed legacy tags;
+            // route-owned tags are recalculated below and can expire with a route.
+            java.util.HashSet<String> unattributedLegacyScopes=new java.util.HashSet<>();
+            try{
+                JSONArray prior=new JSONArray(row.channelScopesJson);
+                for(int i=0;i<prior.length();i++){
+                    String scope=prior.getString(i);
+                    if(!previouslyAttributedScopes.contains(scope))
+                        unattributedLegacyScopes.add(scope);
+                }
+            }catch(org.json.JSONException malformed){
+                throw new IllegalStateException("Invalid stored channel scope",malformed);
             }
             for(Map.Entry<String,? extends java.util.Set<String>> entry:verifiedBestFirst.entrySet()){
                 java.util.HashSet<String> owned=new java.util.HashSet<>();
@@ -161,6 +180,7 @@ public final class RoomCatalogueWriter {
             java.util.TreeSet<String> scopes=new java.util.TreeSet<>(
                 com.wodedianshi.tv.ChannelCatalogueScopePolicy.retainedScopes(
                     sourceOwnership,new java.util.HashSet<>(planned)));
+            scopes.addAll(unattributedLegacyScopes);
             List<BackupSourceEntity> newRows=new ArrayList<>();
             Map<String,java.util.Set<String>> addedRoutes=new java.util.LinkedHashMap<>();
             Map<String,String> replacedRoutes=new java.util.LinkedHashMap<>();
