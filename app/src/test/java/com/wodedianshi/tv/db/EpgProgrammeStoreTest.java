@@ -122,6 +122,31 @@ public class EpgProgrammeStoreTest {
         assertEquals("新节目", afterRefresh.get(0).title);
     }
 
+    @Test public void replayProgrammeIdsFollowTheSameSharedSourceOwnership() {
+        long start = 1_800_000_000_000L;
+        addSource("source-a", start);
+        addSource("source-b", start);
+        EpgProgrammePolicy.Programme fromA = new EpgProgrammePolicy.Programme(
+                "cctv1", "回看测试", start, start + 600_000L, "央视",
+                "migu-catchup-v1", "programme-123");
+        EpgProgrammePolicy.Programme fromB = new EpgProgrammePolicy.Programme(
+                "cctv1", "回看测试", start, start + 600_000L, "央视",
+                "migu-catchup-v1", "programme-123");
+
+        store.replaceSource("source-a", Collections.singletonList(fromA), start);
+        store.replaceSource("source-b", Collections.singletonList(fromB), start + 1);
+        EpgProgrammeEntity row = store.getWindow("cctv1", start, start + 900_000L).get(0);
+        assertEquals("programme-123", store.getProviderProgrammeId(row, "migu-catchup-v1"));
+
+        database.epgSourceDao().deleteSourceAndCleanup("source-a");
+        row = store.getWindow("cctv1", start, start + 900_000L).get(0);
+        assertEquals("programme-123", store.getProviderProgrammeId(row, "migu-catchup-v1"));
+
+        database.epgSourceDao().deleteSourceAndCleanup("source-b");
+        row = store.getWindow("cctv1", start, start + 900_000L).get(0);
+        assertEquals("", store.getProviderProgrammeId(row, "migu-catchup-v1"));
+    }
+
     @Test public void deletingSourceNeverDeletesLegacyUnattributedProgramme() {
         long start = 1_800_000_000_000L;
         addSource("source-a", start);
