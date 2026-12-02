@@ -7180,6 +7180,38 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     };
     uiHandler.postDelayed(bufferingFallback,seconds*1000L);
   }
+  // Observe the 4.0 domain policy beside the existing recovery path. This is
+  // deliberately shadow-only: it records a proposed action and never mutates
+  // players, sources, timers, or retry counters.
+  private void recordPlaybackRecoveryShadow(long eventGeneration,String errorName,int httpStatus){
+    try{
+      android.net.ConnectivityManager manager=(android.net.ConnectivityManager)
+          getSystemService(Context.CONNECTIVITY_SERVICE);
+      android.net.NetworkInfo active=manager==null?null:manager.getActiveNetworkInfo();
+      boolean networkAvailable=active!=null&&active.isConnected();
+      Channel channel=selected>=0&&selected<channels.size()?channels.get(selected):null;
+      boolean alternateSourceAvailable=channel!=null
+          &&findNextAutomaticSource(channel,channel.activeSource)>=0;
+      com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy policy=
+          new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy();
+      com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
+          com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
+      com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Input snapshot=
+          new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Input(
+              playbackGeneration,eventGeneration,activityStarted&&currentVodPanel==null
+                  &&!isAnyPlaybackLockActive(),networkAvailable,
+              !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
+              !libVlcAttemptedForSource,alternateSourceAvailable,failure,
+              Math.max(0,sameSourceRecoveryCount),libVlcAttemptedForSource?1:0,
+              Math.max(0,automaticSwitchCount));
+      com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=policy.decide(snapshot);
+      saveLiveDiagnostic("RECOVERY_SHADOW","generation="+eventGeneration
+          +" failure="+failure+" proposed="+decision.action
+          +" delayMs="+decision.delayMs+" reason="+decision.reason);
+    }catch(RuntimeException shadowFailure){
+      saveLiveDiagnostic("RECOVERY_SHADOW_ERROR",shadowFailure.getClass().getSimpleName());
+    }
+  }
   private void advanceToNextSourceAutomatically(String reason){
     if(isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return;
     if(selected<0||selected>=channels.size())return;
@@ -7593,6 +7625,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
           String errorName=e.getErrorCodeName();
           int httpStatus=extractHttpStatusCode(e.getCause());
+          recordPlaybackRecoveryShadow(generation,errorName,httpStatus);
           sourceFailureCooldownMs=PlaybackErrorPolicy.cooldownMs(errorName,httpStatus);
           if(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry(errorName,httpStatus)){
             // A failed connection/timeout is endpoint availability, not a codec
