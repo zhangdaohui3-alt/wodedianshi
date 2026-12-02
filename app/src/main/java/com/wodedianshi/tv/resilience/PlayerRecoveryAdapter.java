@@ -140,9 +140,10 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
         if (!session.equals(currentSession)) {
             throw new IllegalStateException("recovery requested for an inactive playback session");
         }
+        final String normalizedModuleId = moduleId.trim();
         if (active != null && !active.future.isDone()) {
             if (active.session.equals(session)
-                    && active.moduleId.equals(moduleId.trim())
+                    && active.moduleId.equals(normalizedModuleId)
                     && active.resultType.equals(resultType)) {
                 @SuppressWarnings("unchecked")
                 Request<T> existing = (Request<T>) active;
@@ -154,7 +155,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
         final Token token = new Token();
         Future<RecoveryCoordinator.Result<T>> future = executor.submit(() ->
-                coordinator.recover(moduleId, policy, () -> {
+                coordinator.recover(normalizedModuleId, policy, () -> {
                     token.throwIfCancelled();
                     T value = task.run(token);
                     token.throwIfCancelled();
@@ -166,7 +167,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
                     token.throwIfCancelled();
                     return verifier.isRecovered(value);
                 }));
-        Request<T> request = new Request<T>(session, moduleId.trim(), resultType, future, token);
+        Request<T> request = new Request<T>(session, normalizedModuleId, resultType, future, token);
         active = request;
         return request;
     }
