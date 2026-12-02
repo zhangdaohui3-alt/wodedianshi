@@ -67,17 +67,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         &&pendingVlcTeardowns==0&&!decoderReleaseUnconfirmed)
       DECODER_OWNERSHIP.release(decoderOwnerToken);
   }
-  private void quarantineMedia3Release(String detail){
-    // Release-timeout callbacks may arrive after this Activity has handed the
-    // process-wide lease to a newer Activity. Never let that stale owner close
-    // the new session's admission gate.
-    if(!DECODER_OWNERSHIP.quarantine(decoderOwnerToken)){
+  private void quarantineMedia3Release(String detail,long expectedLeaseGeneration){
+    // Fence both former Activities and former player instances within this
+    // Activity. A delayed timeout must not quarantine a newer decoder lease.
+    if(!DECODER_OWNERSHIP.quarantine(decoderOwnerToken,expectedLeaseGeneration)){
       saveLiveDiagnostic("MEDIA3_RELEASE_STALE_OWNER",
-          "ignored release uncertainty from a former decoder owner: "+detail);
+          "ignored release uncertainty from a former decoder lease: "+detail);
       return;
     }
     decoderReleaseUnconfirmed=true;
-    // A current or unowned release failure closes admission immediately.
+    // A current release failure closes admission immediately.
     setSourceUpdatePlaybackActive(true);
     saveLiveDiagnostic("MEDIA3_RELEASE_UNCONFIRMED",detail);
   }
@@ -85,6 +84,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Attach this independent listener before old-player callbacks are revoked.
   private void watchMedia3Release(ExoPlayer old){
     if(old==null)return;
+    final long expectedLeaseGeneration=DECODER_OWNERSHIP.generation();
     try{
       old.addListener(new Player.Listener(){
         @Override public void onPlayerError(PlaybackException error){
@@ -94,13 +94,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               int op=((androidx.media3.exoplayer.ExoTimeoutException)cause).timeoutOperation;
               if(op==androidx.media3.exoplayer.ExoTimeoutException.TIMEOUT_OPERATION_RELEASE
                   ||op==androidx.media3.exoplayer.ExoTimeoutException.TIMEOUT_OPERATION_DETACH_SURFACE)
-                quarantineMedia3Release("timeout operation="+op);
+                quarantineMedia3Release("timeout operation="+op,expectedLeaseGeneration);
               break;
             }
           }
         }
       });
-    }catch(RuntimeException failure){quarantineMedia3Release("release listener registration failed");}
+    }catch(RuntimeException failure){quarantineMedia3Release("release listener registration failed",expectedLeaseGeneration);}
   }
   // stop() releases loaded playback resources; release() disposes the player.
   // Clearing the playlist on every successful stop sends an unnecessary
@@ -124,6 +124,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return android.os.SystemClock.elapsedRealtime()-started;
   }
   private void releaseMedia3Confirmed(ExoPlayer old){
+    final long expectedLeaseGeneration=DECODER_OWNERSHIP.generation();
     long start=android.os.SystemClock.elapsedRealtime();
     try{
       noteUiDecoderStage("Media3 release begin");
@@ -133,9 +134,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // than delivered synchronously; treat reaching that bound conservatively.
       if(android.os.SystemClock.elapsedRealtime()-start>=
           androidx.media3.exoplayer.ExoPlayer.Builder.DEFAULT_RELEASE_TIMEOUT_MS)
-        quarantineMedia3Release("release reached timeout budget");
+        quarantineMedia3Release("release reached timeout budget",expectedLeaseGeneration);
     }catch(RuntimeException|LinkageError failure){
-      quarantineMedia3Release(failure.getClass().getSimpleName());
+      quarantineMedia3Release(failure.getClass().getSimpleName(),expectedLeaseGeneration);
     }finally{releaseDecoderOwnershipIfIdle();}
   }
   private Runnable pendingVodStartAfterRelease;
