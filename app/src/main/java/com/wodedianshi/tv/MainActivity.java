@@ -7187,11 +7187,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // players, sources, timers, or retry counters.
   // Reuse the existing scoped channel order and its bounded automatic-switch budget.
   // This is a read-only availability check; the existing playback owner still performs the switch.
+  private boolean hasAutomaticSourceFallback(Channel channel){
+    if(channel==null||channel.backups==null||channel.backups.size()<2)return false;
+    // Match advanceToNextSourceAutomatically(): its per-channel switch budget
+    // is checked before looking for the next untried/cooldown-free endpoint.
+    if(automaticSwitchCount>=channel.backups.size()-1)return false;
+    return findNextAutomaticSource(channel,channel.activeSource)>=0;
+  }
   private boolean hasAutomaticChannelFallback(){
     if(selected<0||selected>=channels.size()||channels.isEmpty())return false;
     RemoteChannelOrder scoped=currentRemoteChannelOrder();
-    return ChannelFailoverPolicy.nextScopedChannel(scoped==null?null:scoped.indexes,
-        scoped==null?null:scoped.positions.get(selected),automaticChannelSwitchCount)>=0;
+    int next=ChannelFailoverPolicy.nextScopedChannel(scoped==null?null:scoped.indexes,
+        scoped==null?null:scoped.positions.get(selected),automaticChannelSwitchCount);
+    return next>=0&&next<channels.size();
   }
   // Shadow telemetry is non-critical: keep SharedPreferences reads/writes off the
   // Media3 callback thread and reuse the existing background worker.
@@ -7208,8 +7216,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       android.net.NetworkInfo active=manager==null?null:manager.getActiveNetworkInfo();
       boolean networkAvailable=active!=null&&active.isConnected();
       Channel channel=selected>=0&&selected<channels.size()?channels.get(selected):null;
-      boolean alternateSourceAvailable=channel!=null
-          &&findNextAutomaticSource(channel,channel.activeSource)>=0;
+      boolean alternateSourceAvailable=hasAutomaticSourceFallback(channel);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy policy=
           new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy();
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
