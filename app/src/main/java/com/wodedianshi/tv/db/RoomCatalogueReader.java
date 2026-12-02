@@ -32,22 +32,8 @@ public final class RoomCatalogueReader {
         ChannelDao dao = RoomDatabaseProvider.get(context).channelDao();
         requireHydrationCurrent(dao, expectedCatalogueVersion, cancelled);
 
-        LinkedHashSet<String> uniqueIds = new LinkedHashSet<>();
-        if (roomChannelIds != null) {
-            for (String id : roomChannelIds) {
-                if (id != null && !id.isEmpty()) uniqueIds.add(id);
-            }
-        }
         LinkedHashMap<String, List<BackupSourceEntity>> staged = new LinkedHashMap<>();
-        ArrayList<String> batch = new ArrayList<>(64);
-        for (String id : uniqueIds) {
-            batch.add(id);
-            if (batch.size() == 64) {
-                appendHydratedSources(dao, batch, staged, expectedCatalogueVersion, cancelled);
-                batch.clear();
-            }
-        }
-        if (!batch.isEmpty()) {
+        for (List<String> batch : RoomSourceHydrationPolicy.batches(roomChannelIds)) {
             appendHydratedSources(dao, batch, staged, expectedCatalogueVersion, cancelled);
         }
         requireHydrationCurrent(dao, expectedCatalogueVersion, cancelled);
