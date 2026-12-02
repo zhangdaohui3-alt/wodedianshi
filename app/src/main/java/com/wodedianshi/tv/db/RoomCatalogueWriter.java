@@ -37,6 +37,8 @@ public final class RoomCatalogueWriter {
         public final HashSet<String> sourceScopes = new HashSet<>();
         /** Scope tags owned by the channel independently of any playback URL. */
         public final HashSet<String> legacySourceScopes = new HashSet<>();
+        /** True when the caller supplied independent channel-owned provenance. */
+        public boolean hasExplicitLegacySourceScopes;
         public final HashMap<String, HashSet<String>> backupSourceScopes = new HashMap<>();
     }
 
@@ -408,7 +410,7 @@ public final class RoomCatalogueWriter {
                 }
                 int active = Math.max(0, Math.min(ordered.activeIndex, ordered.urls.size() - 1));
                 java.util.TreeSet<String> legacyScopeSet = new java.util.TreeSet<>();
-                if (item.legacySourceScopes != null) legacyScopeSet.addAll(item.legacySourceScopes);
+                if (item.hasExplicitLegacySourceScopes) legacyScopeSet.addAll(item.legacySourceScopes);
                 else if (item.sourceScopes != null) legacyScopeSet.addAll(item.sourceScopes);
                 JSONArray legacyScopesJson = new JSONArray();
                 for (String scope : legacyScopeSet) legacyScopesJson.put(scope);
