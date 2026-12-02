@@ -160,17 +160,16 @@ public final class RoomCatalogueWriter {
                 if(entry.getValue()!=null)owned.addAll(entry.getValue());
                 sourceOwnership.put(entry.getKey(),owned);
             }
-            java.util.TreeSet<String> scopes=new java.util.TreeSet<>();
+            java.util.HashSet<String> legacyOwnedScopes=new java.util.HashSet<>();
             try{
                 JSONArray legacy=new JSONArray(row.channelLegacyScopesJson);
-                for(int i=0;i<legacy.length();i++)scopes.add(legacy.getString(i));
+                for(int i=0;i<legacy.length();i++)legacyOwnedScopes.add(legacy.getString(i));
             }catch(org.json.JSONException malformed){
                 throw new IllegalStateException("Invalid stored channel-owned scope",malformed);
             }
-            for(String retainedUrl:planned){
-                java.util.Set<String> owned=sourceOwnership.get(retainedUrl);
-                if(owned!=null)scopes.addAll(owned);
-            }
+            java.util.TreeSet<String> scopes=new java.util.TreeSet<>(
+                com.wodedianshi.tv.ChannelScopeProvenancePolicy.aggregate(
+                    legacyOwnedScopes,sourceOwnership,new java.util.HashSet<>(planned)));
             List<BackupSourceEntity> newRows=new ArrayList<>();
             Map<String,java.util.Set<String>> addedRoutes=new java.util.LinkedHashMap<>();
             Map<String,String> replacedRoutes=new java.util.LinkedHashMap<>();
