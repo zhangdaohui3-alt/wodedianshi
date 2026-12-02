@@ -174,6 +174,19 @@ public class EpgProgrammeStoreTest {
         assertEquals("历史节目", store.getWindow("cctv1", start, start + 900_000L).get(0).title);
     }
 
+    @Test public void legacyImportProtectsProgrammePreviouslyOwnedByConfiguredSource() {
+        long start = 1_800_000_000_000L;
+        addSource("source-a", start);
+        EpgProgrammePolicy.Programme shared = programme("历史节目补充", start);
+        store.replaceSource("source-a", Collections.singletonList(shared), start);
+        store.save(Collections.singletonList(shared), start + 1);
+
+        database.epgSourceDao().deleteSourceAndCleanup("source-a");
+        assertEquals(1, store.getWindow("cctv1", start, start + 900_000L).size());
+        assertEquals("历史节目补充",
+                store.getWindow("cctv1", start, start + 900_000L).get(0).title);
+    }
+
     @Test public void invalidWindowsDoNotQueryDatabase() {
         assertEquals(0, store.getWindow("cctv1", 100L, 100L).size());
         assertEquals(0, store.save(Collections.<EpgProgrammePolicy.Programme>emptyList(), 1L));
