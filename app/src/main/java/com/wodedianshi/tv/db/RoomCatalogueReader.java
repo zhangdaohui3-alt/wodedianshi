@@ -45,6 +45,94 @@ public final class RoomCatalogueReader {
         return Collections.unmodifiableMap(published);
     }
 
+    /**
+     * Hydrates a logical channel's constituent Room rows and resolves each row's
+     * persisted active URL against its own ordered source list. Never applies one
+     * row's active index to another row after logical-channel de-duplication.
+     */
+    public static Map<String, HydratedChannelSources> hydrateChannelSources(
+            Context context, List<LightweightChannelRecord> records, long expectedCatalogueVersion,
+            java.util.function.BooleanSupplier cancelled) {
+        if (records == null) throw new IllegalArgumentException("records is null");
+        ArrayList<String> ids = new ArrayList<>();
+        for (LightweightChannelRecord record : records) {
+            if (record != null && record.roomChannelId != null && !record.roomChannelId.isEmpty()) {
+                ids.add(record.roomChannelId);
+            }
+        }
+        Map<String, List<BackupSourceEntity>> rows =
+                hydrateBackupSources(context, ids, expectedCatalogueVersion, cancelled);
+        return resolveHydratedSources(records, rows);
+    }
+
+    /** Pure publication step, also used by tests to cover duplicate logical channels. */
+    static Map<String, HydratedChannelSources> resolveHydratedSources(
+            List<LightweightChannelRecord> records,
+            Map<String, List<BackupSourceEntity>> rowsByRoomId) {
+        LinkedHashMap<String, HydratedChannelSources> published = new LinkedHashMap<>();
+        if (records == null) return Collections.unmodifiableMap(published);
+        for (LightweightChannelRecord record : records) {
+            if (record == null || record.roomChannelId == null || record.roomChannelId.isEmpty()) continue;
+            ArrayList<BackupSourceEntity> ordered = new ArrayList<>();
+            List<BackupSourceEntity> rows = rowsByRoomId == null
+                    ? null : rowsByRoomId.get(record.roomChannelId);
+            if (rows != null) {
+                for (BackupSourceEntity row : rows) {
+                    if (row != null && record.roomChannelId.equals(row.channelId)
+                            && row.url != null && !row.url.isEmpty()) {
+                        ordered.add(new BackupSourceEntity(row.channelId, row.url,
+                                row.priority, row.scopesJson == null ? "[]" : row.scopesJson));
+                    }
+                }
+            }
+            Collections.sort(ordered, (left, right) -> {
+                int priority = Integer.compare(left.priority, right.priority);
+                return priority != 0 ? priority : left.url.compareTo(right.url);
+            });
+
+            boolean contiguous = !ordered.isEmpty();
+            for (int i = 0; i < ordered.size(); i++) {
+                if (ordered.get(i).priority != i) {
+                    contiguous = false;
+                    break;
+                }
+            }
+            String activeUrl = record.fallbackUrl;
+            boolean resolved = false;
+            if (contiguous) {
+                if (record.persistedActiveSource < ordered.size()) {
+                    activeUrl = ordered.get(record.persistedActiveSource).url;
+                    resolved = true;
+                } else {
+                    // A stale index is not allowed to select a random backup.
+                    activeUrl = ordered.get(0).url;
+                }
+            } else if (activeUrl == null || activeUrl.isEmpty()) {
+                // If the persisted order is damaged and no known primary exists,
+                // retain the deterministic first candidate but mark it unresolved.
+                activeUrl = ordered.isEmpty() ? "" : ordered.get(0).url;
+            }
+            published.put(record.roomChannelId,
+                    new HydratedChannelSources(ordered, activeUrl, resolved, contiguous));
+        }
+        return Collections.unmodifiableMap(published);
+    }
+
+    public static final class HydratedChannelSources {
+        public final List<BackupSourceEntity> sources;
+        public final String activeSourceUrl;
+        public final boolean persistedSelectionResolved;
+        public final boolean sourceOrderValid;
+
+        HydratedChannelSources(List<BackupSourceEntity> sources, String activeSourceUrl,
+                boolean persistedSelectionResolved, boolean sourceOrderValid) {
+            this.sources = Collections.unmodifiableList(new ArrayList<>(sources));
+            this.activeSourceUrl = activeSourceUrl == null ? "" : activeSourceUrl;
+            this.persistedSelectionResolved = persistedSelectionResolved;
+            this.sourceOrderValid = sourceOrderValid;
+        }
+    }
+
     private static void appendHydratedSources(ChannelDao dao, List<String> ids,
             Map<String, List<BackupSourceEntity>> staged, long expectedCatalogueVersion,
             java.util.function.BooleanSupplier cancelled) {
@@ -88,6 +176,8 @@ public final class RoomCatalogueReader {
         public final String roomChannelId;
         public final String name;
         public final String url;
+        /** Persisted ranked primary route used as a safe fallback if source rows are absent or corrupt. */
+        public final String fallbackUrl;
         public final String group;
         public final String tvgId;
         public final String tvgName;
@@ -159,6 +249,7 @@ public final class RoomCatalogueReader {
             roomChannelId = row.id == null ? "" : row.id;
             name = row.name == null ? "" : row.name;
             url = row.legacyPrimaryUrl();
+            fallbackUrl = row.primaryUrl == null ? "" : row.primaryUrl;
             group = row.groupName == null ? "" : row.groupName;
             tvgId = row.tvgId == null ? "" : row.tvgId;
             tvgName = row.tvgName == null ? "" : row.tvgName;
