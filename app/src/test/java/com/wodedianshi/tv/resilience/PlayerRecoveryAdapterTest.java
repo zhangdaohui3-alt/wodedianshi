@@ -132,6 +132,33 @@ public class PlayerRecoveryAdapterTest {
         }
     }
 
+    @Test public void moduleIdWhitespaceIsNormalizedForDeduplicationAndCoordinatorKey() throws Exception {
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(10, "normalized-module");
+            adapter.activateSession(key);
+            PlayerRecoveryAdapter.RecoveryTask<String> task = cancellation -> {
+                started.countDown();
+                release.await();
+                return "ok";
+            };
+            PlayerRecoveryAdapter.Request<String> one = adapter.requestRecovery(
+                    key, "  playback  ", String.class, policy(), task, value -> true);
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            assertEquals("playback", one.moduleId);
+            PlayerRecoveryAdapter.Request<String> two = adapter.requestRecovery(
+                    key, "playback", String.class, policy(), task, value -> true);
+            assertSame(one, two);
+            release.countDown();
+            assertTrue(one.future.get(2, TimeUnit.SECONDS).recovered());
+        } finally {
+            release.countDown();
+            adapter.close();
+        }
+    }
+
     @Test public void duplicateRecoveryForSameSessionIsDeduplicated() throws Exception {
         PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
         CountDownLatch started = new CountDownLatch(1);
