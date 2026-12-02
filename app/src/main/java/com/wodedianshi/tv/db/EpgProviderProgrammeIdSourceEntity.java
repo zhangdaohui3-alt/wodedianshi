@@ -27,14 +27,16 @@ public class EpgProviderProgrammeIdSourceEntity {
     @NonNull public String channelId;
     public long startMillis;
     @NonNull public String titleKey;
+    @NonNull public String programmeId;
 
     public EpgProviderProgrammeIdSourceEntity(@NonNull String sourceId,
             @NonNull String providerId, @NonNull String channelId,
-            long startMillis, @NonNull String titleKey) {
+            long startMillis, @NonNull String titleKey, @NonNull String programmeId) {
         this.sourceId = sourceId;
         this.providerId = providerId;
         this.channelId = channelId;
         this.startMillis = startMillis;
         this.titleKey = titleKey;
+        this.programmeId = programmeId;
     }
 }
