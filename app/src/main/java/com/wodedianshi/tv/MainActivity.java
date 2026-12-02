@@ -583,18 +583,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final boolean restoreSucceeded=restoreFailure==null;
       // Resolve the saved identity on the restore worker, before enabling
       // channel input. Never repeat the full regex/alias scan on the UI thread.
-      int resumeIndex=-1;
-      Channel resumeChannel=null;
-      if(restoreSucceeded){
-        try{
-          resumeIndex=findLastChannelForResume();
-          if(resumeIndex>=0)resumeChannel=channels.get(resumeIndex);
-        }catch(RuntimeException resumeFailure){
-          android.util.Log.w("MyTVStartup","last-channel lookup failed",resumeFailure);
-        }
-      }
-      final int resolvedResumeIndex=resumeIndex;
-      final Channel resolvedResumeChannel=resumeChannel;
+      final boolean resumeAllowed=restoreSucceeded;
       final String restoreFailureMessage=restoreFailure==null?"":restoreFailure.getClass().getSimpleName()+": "+String.valueOf(restoreFailure.getMessage());
       // Room is the only startup source. A failed seed is surfaced, never hidden
       // by an in-memory fallback that cannot be persisted consistently.
@@ -637,11 +626,38 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Resume the last saved live channel after Room restoration. The directory
         // renders independently; a failed resume must not block manual selection.
         // First installs and empty catalogues have nothing to resume.
-        startupResumeIndex=resolvedResumeIndex;
-        startupResumeChannel=resolvedResumeChannel;
-        startupAutoResumePending=restoreSucceeded && startupResumeChannel!=null
-            && FullDiscoveryProgressPolicy.hasPublishedInitialSnapshot(roomFullRebuildCompletedAt);
-        scheduleStartupAutoResume();
+        // Last-channel matching scans the restored catalogue. It is optional,
+        // so do it after the first list render and never hold the first frame for it.
+        if(resumeAllowed){
+          final long resumeVersion=loadedRoomCatalogueVersion;
+          try{
+            worker.execute(()->{
+              int resolvedIndex=-1;
+              Channel resolvedChannel=null;
+              try{
+                if(resumeVersion==loadedRoomCatalogueVersion){
+                  resolvedIndex=findLastChannelForResume();
+                  if(resolvedIndex>=0)resolvedChannel=channels.get(resolvedIndex);
+                }
+              }catch(RuntimeException resumeFailure){
+                android.util.Log.w("MyTVStartup","deferred last-channel lookup failed",resumeFailure);
+              }
+              final int index=resolvedIndex;
+              final Channel channel=resolvedChannel;
+              uiHandler.post(()->{
+                if(isFinishing()||isDestroyed()||resumeVersion!=loadedRoomCatalogueVersion
+                    ||!catalogueSnapshotTrusted)return;
+                startupResumeIndex=index;
+                startupResumeChannel=channel;
+                startupAutoResumePending=channel!=null
+                    &&FullDiscoveryProgressPolicy.hasPublishedInitialSnapshot(roomFullRebuildCompletedAt);
+                scheduleStartupAutoResume();
+              });
+            });
+          }catch(RuntimeException rejected){
+            android.util.Log.w("MyTVStartup","deferred last-channel lookup unavailable",rejected);
+          }
+        }
         // Do not show the first-run progress box on later completed launches.
         if(roomFullRebuildCompletedAt>0L&&!initialFinalCataloguePending&&initialDiscoveryProgressPanel!=null){
           stopInitialDiscoveryProgressTicker();
