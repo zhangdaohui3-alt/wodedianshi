@@ -4,6 +4,17 @@ package com.wodedianshi.tv;
 public final class PlaybackRecoveryPolicy {
     private PlaybackRecoveryPolicy() {}
 
+    /** Treats meaningful movement in either direction as clock activity (seek/live-window reposition). */
+    public static boolean hasTimelineMoved(long previousPositionMs, long currentPositionMs,
+                                           long movementThresholdMs) {
+        if (movementThresholdMs < 0L) throw new IllegalArgumentException("movement threshold must not be negative");
+        if (previousPositionMs < 0L || currentPositionMs < 0L) return true;
+        long distance = currentPositionMs >= previousPositionMs
+                ? currentPositionMs - previousPositionMs
+                : previousPositionMs - currentPositionMs;
+        return distance > movementThresholdMs;
+    }
+
     public static boolean isTimelineStalled(long nowMs, long lastAdvanceAtMs, long timeoutMs) {
         return timeoutMs > 0L && lastAdvanceAtMs > 0L
                 && nowMs >= lastAdvanceAtMs

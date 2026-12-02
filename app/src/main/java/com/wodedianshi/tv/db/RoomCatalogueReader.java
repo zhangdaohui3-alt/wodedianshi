@@ -79,8 +79,12 @@ public final class RoomCatalogueReader {
             if (rows != null) {
                 for (BackupSourceEntity row : rows) {
                     if (row != null && record.roomChannelId.equals(row.channelId)
-                            && row.url != null && !row.url.isEmpty()) {
-                        ordered.add(new BackupSourceEntity(row.channelId, row.url,
+                            && row.url != null && !row.url.trim().isEmpty()) {
+                        // Room rows are normally normalized by the writer, but
+                        // legacy/corrupt rows may contain whitespace-only URLs.
+                        // Trim before ordering so they cannot poison contiguous
+                        // priority validation or reach the decoder as a route.
+                        ordered.add(new BackupSourceEntity(row.channelId, row.url.trim(),
                                 row.priority, row.scopesJson == null ? "[]" : row.scopesJson));
                     }
                 }
