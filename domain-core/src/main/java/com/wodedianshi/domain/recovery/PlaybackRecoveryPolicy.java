@@ -26,9 +26,13 @@ public final class PlaybackRecoveryPolicy {
         if ("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED".equals(name)
                 || "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT".equals(name)) return Failure.NETWORK;
         if ("ERROR_CODE_IO_FILE_NOT_FOUND".equals(name)) return Failure.SOURCE;
+        if ("ERROR_CODE_PARSING_MANIFEST_MALFORMED".equals(name)
+                || "ERROR_CODE_PARSING_CONTAINER_MALFORMED".equals(name)
+                || "ERROR_CODE_IO_FILE_NOT_FOUND".equals(name)) return Failure.SOURCE;
+        if ("ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED".equals(name)
+                || "ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED".equals(name)) return Failure.ENGINE;
         if ("ERROR_CODE_DECODING_FAILED".equals(name)
-                || "ERROR_CODE_DECODER_INIT_FAILED".equals(name)
-                || "ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED".equals(name)) return Failure.DECODER;
+                || "ERROR_CODE_DECODER_INIT_FAILED".equals(name)) return Failure.DECODER;
         return Failure.UNKNOWN;
     }
     public enum Action {
