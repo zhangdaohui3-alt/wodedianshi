@@ -444,6 +444,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Channel-level scopes support category routing; URL-level scopes prevent a
     // refresh from deleting or misclassifying another catalogue's backup.
     HashSet<String> sourceScopes;
+    // Channel-owned scope tags are independent of the per-URL ownership map.
+    HashSet<String> legacySourceScopes;
     HashMap<String,HashSet<String>> backupSourceScopes;
     int activeSource = 0;
     // True for fully loaded/imported channels; false only for lightweight Room startup rows.
@@ -451,8 +453,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Channel(String n,String u,String g){this(n,u,g,false);}
     Channel(String n,String u,String g,boolean filterSnapshot){
       name=n==null?"":n;url=u==null?"":u;group=g==null?"":g;
-      if(filterSnapshot){backups=null;sourceScopes=null;backupSourceScopes=null;}
-      else{backups=new ArrayList<>();if(!url.isEmpty())backups.add(url);sourceScopes=new HashSet<>();backupSourceScopes=new HashMap<>();}
+      if(filterSnapshot){backups=null;sourceScopes=null;legacySourceScopes=null;backupSourceScopes=null;}
+      else{backups=new ArrayList<>();if(!url.isEmpty())backups.add(url);sourceScopes=new HashSet<>();legacySourceScopes=new HashSet<>();backupSourceScopes=new HashMap<>();}
     }
     void addBackupSource(String source,String scope){
       if(source==null||source.isEmpty())return;
@@ -477,6 +479,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(sourceScopes==null)sourceScopes=new HashSet<>();
       if(backupSourceScopes==null)backupSourceScopes=new HashMap<>();
       if(other.sourceScopes!=null)sourceScopes.addAll(other.sourceScopes);
+      if(legacySourceScopes==null)legacySourceScopes=new HashSet<>();
+      if(other.legacySourceScopes!=null)legacySourceScopes.addAll(other.legacySourceScopes);
       if(other.backupSourceScopes==null)return;
       for(Map.Entry<String,HashSet<String>> entry:other.backupSourceScopes.entrySet()){
         if(entry.getKey()==null||entry.getValue()==null)continue;
@@ -948,6 +952,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String firstRoute=row.fallbackUrl==null||row.fallbackUrl.isEmpty()?row.url:row.fallbackUrl;
       if(firstRoute!=null&&!firstRoute.isEmpty())channel.backups.add(firstRoute);
       channel.sourceScopes.addAll(row.sourceScopes);
+      channel.legacySourceScopes.addAll(row.legacySourceScopes);
       channel.activeSource=0;
       channel.sourcesHydrated=false;
       prepared.add(channel);
@@ -1075,6 +1080,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             row.activeSource=channel.activeSource;
             if(channel.backups!=null)row.sources.addAll(channel.backups);
             if(channel.sourceScopes!=null)row.sourceScopes.addAll(channel.sourceScopes);
+            if(channel.legacySourceScopes!=null)row.legacySourceScopes.addAll(channel.legacySourceScopes);
             if(channel.backupSourceScopes!=null){
               for(Map.Entry<String,HashSet<String>> entry:channel.backupSourceScopes.entrySet())
                 row.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
@@ -6591,14 +6597,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               for(String scope:entry.getValue())channel.addBackupSource(entry.getKey(),scope);
               channelsByUrl.putIfAbsent(entry.getKey(),channel);
             }
-            // The visible aggregate must follow the updated per-URL ownership
-            // immediately; otherwise a retired route can keep a ghost region
-            // in the current directory until a later full catalogue reload.
+            // Rebuild from explicit owners. A tag shared by the channel and a
+            // route remains present when that route is retired.
             if(channel.sourceScopes==null)channel.sourceScopes=new HashSet<>();
             channel.sourceScopes.clear();
-            channel.sourceScopes.addAll(ChannelCatalogueScopePolicy.reconcileAfterRouteReplacement(
-                previousAggregateScopes,previousScopeOwnership,channel.backupSourceScopes,
-                new HashSet<>(channel.backups)));
+            if(channel.legacySourceScopes!=null)channel.sourceScopes.addAll(channel.legacySourceScopes);
+            for(String retainedUrl:channel.backups){
+              HashSet<String> routeScopes=channel.backupSourceScopes.get(retainedUrl);
+              if(routeScopes!=null)channel.sourceScopes.addAll(routeScopes);
+            }
             channel.activeSource=channel.backups.indexOf(playing);
             catalogueMutationGeneration++;catalogueMembershipGeneration++;
           }
@@ -7584,11 +7591,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // per-URL ownership and rebuild channel-level scopes from exact Room rows.
     if(channel.sourceScopes==null)channel.sourceScopes=new HashSet<>();
     else channel.sourceScopes.clear();
+    if(channel.legacySourceScopes==null)channel.legacySourceScopes=new HashSet<>();
+    else channel.legacySourceScopes.clear();
     if(channel.backupSourceScopes==null)channel.backupSourceScopes=new HashMap<>();
     else channel.backupSourceScopes.clear();
     for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
-      if(record!=null&&record.sourceScopes!=null)
-        channel.sourceScopes.addAll(record.sourceScopes);
+      if(record!=null&&record.legacySourceScopes!=null){
+        channel.legacySourceScopes.addAll(record.legacySourceScopes);
+        channel.sourceScopes.addAll(record.legacySourceScopes);
+      }
     }
     for(String url:merged.urls){
       boolean hadScope=false;
@@ -9212,6 +9223,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   channel.backups.clear();
                   channel.backups.addAll(row.sources);
                   channel.sourceScopes.addAll(row.sourceScopes);
+                  channel.legacySourceScopes.addAll(row.legacySourceScopes);
                   for(Map.Entry<String,HashSet<String>> entry:row.backupSourceScopes.entrySet()){
                     channel.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
                   }
