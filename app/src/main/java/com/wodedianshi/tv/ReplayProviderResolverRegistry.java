@@ -6,9 +6,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Provider plug-in boundary for replay URL resolution.
- * Implementations may call a provider API, but must return a URL rather than
- * starting playback. Network, parsing and player lifecycles stay outside policy.
+ * Resolver plug-in boundary for replay URL resolution.
+ * Implementations return a URL rather than starting playback. Network, parsing
+ * and player lifecycles stay outside policy.
  */
 public final class ReplayProviderResolverRegistry {
     private static final int MAX_ENDPOINT_LENGTH = 8192;
@@ -20,7 +20,10 @@ public final class ReplayProviderResolverRegistry {
     }
 
     public interface ProviderResolver {
+        /** Upstream EPG/source identity used for programme IDs and failover. */
         String providerId();
+        /** Internal resolver implementation key; defaults to providerId for legacy adapters. */
+        default String resolverId() { return providerId(); }
         String resolve(ReplayRequestPolicy.Request request) throws Exception;
     }
 
@@ -41,9 +44,9 @@ public final class ReplayProviderResolverRegistry {
         if (providers != null) {
             for (ProviderResolver resolver : providers) {
                 if (resolver == null) continue;
-                String id = clean(resolver.providerId());
-                if (id.isEmpty()) throw new IllegalArgumentException("Provider id is empty");
-                if (copy.containsKey(id)) throw new IllegalArgumentException("Duplicate replay provider: " + id);
+                String id = clean(resolver.resolverId());
+                if (id.isEmpty()) throw new IllegalArgumentException("Resolver id is empty");
+                if (copy.containsKey(id)) throw new IllegalArgumentException("Duplicate replay resolver: " + id);
                 copy.put(id, resolver);
             }
         }
@@ -51,10 +54,10 @@ public final class ReplayProviderResolverRegistry {
     }
 
     public Result resolve(ReplayRequestPolicy.Request request) {
-        if (request == null || !request.isReady()) {
+        if (request == null || !request.isReady() || clean(request.resolverId).isEmpty()) {
             return result(Status.INVALID_REQUEST, request == null ? "" : request.providerId, "");
         }
-        ProviderResolver resolver = resolvers.get(clean(request.providerId));
+        ProviderResolver resolver = resolvers.get(clean(request.resolverId));
         if (resolver == null) return result(Status.UNSUPPORTED_PROVIDER, request.providerId, "");
         final String raw;
         try {
