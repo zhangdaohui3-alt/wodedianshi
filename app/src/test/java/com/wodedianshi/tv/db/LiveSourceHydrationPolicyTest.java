@@ -75,4 +75,35 @@ public class LiveSourceHydrationPolicyTest {
 
         assertEquals("line-b", result.activeUrl);
     }
+
+    @Test public void duplicateUrlsAcrossRoomRowsArePublishedOnceAndLaterValidSelectionIsHonored() {
+        RoomCatalogueReader.LightweightChannelRecord first = record("row-1", "primary-1", 0);
+        RoomCatalogueReader.LightweightChannelRecord second = record("row-2", "primary-2", 1);
+        Map<String, RoomCatalogueReader.HydratedChannelSources> map = new LinkedHashMap<>();
+        map.put("row-1", hydrated("row-1", "shared", true, "shared", "a-only"));
+        map.put("row-2", hydrated("row-2", "b-only", true, "shared", "b-only"));
+
+        LiveSourceHydrationPolicy.Result result = LiveSourceHydrationPolicy.merge(
+                Arrays.asList(first, second), map, "primary-1");
+
+        assertEquals(Arrays.asList("shared", "a-only", "b-only", "primary-1", "primary-2"),
+                result.urls);
+        assertEquals("shared", result.activeUrl);
+    }
+
+    @Test public void firstValidRoomMembershipSelectionWinsDeterministically() {
+        RoomCatalogueReader.LightweightChannelRecord first = record("row-1", "primary-1", 0);
+        RoomCatalogueReader.LightweightChannelRecord second = record("row-2", "primary-2", 0);
+        Map<String, RoomCatalogueReader.HydratedChannelSources> map = new LinkedHashMap<>();
+        map.put("row-1", hydrated("row-1", "first-active", true, "first-active", "first-backup"));
+        map.put("row-2", hydrated("row-2", "second-active", true, "second-active", "second-backup"));
+
+        LiveSourceHydrationPolicy.Result result = LiveSourceHydrationPolicy.merge(
+                Arrays.asList(first, second), map, "second-active");
+
+        // Room membership order is stable; the first valid persisted row is the
+        // deterministic tie-breaker when duplicate logical rows disagree.
+        assertEquals("first-active", result.activeUrl);
+    }
+
 }
