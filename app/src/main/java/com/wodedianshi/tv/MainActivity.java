@@ -852,10 +852,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final long generation=startupQualityRestoreGeneration.incrementAndGet();
     try{
       startupSupplementWorker.execute(()->{
-        final String qualityRevision=readQualityOnlyRevision();
-        final ArrayList<Channel> snapshot;
-        synchronized(channels){snapshot=new ArrayList<>(channels);}
         try{
+          final String qualityRevision=readQualityOnlyRevision();
+          final ArrayList<Channel> snapshot;
+          synchronized(channels){snapshot=new ArrayList<>(channels);}
           org.json.JSONObject indexed=readIndexedPlaybackScores(snapshot,catalogueVersion,
               ()->Thread.currentThread().isInterrupted()||isFinishing()||isDestroyed()
                   ||generation!=startupQualityRestoreGeneration.get()
