@@ -122,6 +122,20 @@ public class EpgProgrammeStoreTest {
         assertEquals("新节目", afterRefresh.get(0).title);
     }
 
+    @Test public void updatingSourceMetadataDoesNotCascadeDeleteItsContributions() {
+        long start = 1_800_000_000_000L;
+        addSource("source-a", start);
+        store.replaceSource("source-a",
+                Collections.singletonList(programme("节目保留", start)), start + 1);
+
+        database.epgSourceDao().upsert(new EpgSourceEntity(
+                "source-a", "更新后的名称", "XMLTV_URL", "https://source-a.example/epg.xml",
+                "Asia/Shanghai", true, 10, 120, start, start + 2, "", start, start + 2));
+
+        assertEquals(1, database.epgProgrammeDao().countSourceContributions("source-a"));
+        assertEquals(1, store.getWindow("cctv1", start, start + 900_000L).size());
+    }
+
     @Test public void replayProgrammeIdsFollowTheSameSharedSourceOwnership() {
         long start = 1_800_000_000_000L;
         addSource("source-a", start);
