@@ -25,19 +25,48 @@ public interface EpgProgrammeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void upsertProviderIds(List<EpgProviderProgrammeIdEntity> providerIds);
 
-    /** Programme rows and provider identities become visible atomically. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    void insertSourceContributions(List<EpgProgrammeSourceEntity> contributions);
+
+    @Query("DELETE FROM epg_programme_sources WHERE sourceId = :sourceId")
+    void deleteSourceContributions(String sourceId);
+
+    /** Remove only source-owned rows; legacy rows without provenance are never inferred as disposable. */
+    @Query("DELETE FROM epg_programmes WHERE legacyOwned = 0 AND NOT EXISTS ("
+            + "SELECT 1 FROM epg_programme_sources owners "
+            + "WHERE owners.channelId = epg_programmes.channelId "
+            + "AND owners.startMillis = epg_programmes.startMillis "
+            + "AND owners.titleKey = epg_programmes.titleKey)")
+    int deleteOrphanedSourceOwnedProgrammes();
+
+    /** Programme rows, provider identities and source ownership become visible atomically. */
     @Transaction
     default void upsertBatch(List<EpgProgrammeEntity> programmes,
             List<EpgProviderProgrammeIdEntity> providerIds) {
-        if (programmes != null && !programmes.isEmpty()) {
-            insertProgrammesIfAbsent(programmes);
-            for (EpgProgrammeEntity programme : programmes) {
-                mergeProgrammeMetadata(programme.channelId, programme.startMillis,
-                        programme.titleKey, programme.title, programme.description,
-                        programme.endMillis, programme.updatedAtMillis);
-            }
-        }
+        upsertProgrammeRows(programmes);
         if (providerIds != null && !providerIds.isEmpty()) upsertProviderIds(providerIds);
+    }
+
+    /** Replace one complete feed's contribution set without exposing a partial snapshot. */
+    @Transaction
+    default void replaceSourceBatch(String sourceId, List<EpgProgrammeEntity> programmes,
+            List<EpgProgrammeSourceEntity> contributions) {
+        upsertProgrammeRows(programmes);
+        deleteSourceContributions(sourceId);
+        if (contributions != null && !contributions.isEmpty()) {
+            insertSourceContributions(contributions);
+        }
+        deleteOrphanedSourceOwnedProgrammes();
+    }
+
+    default void upsertProgrammeRows(List<EpgProgrammeEntity> programmes) {
+        if (programmes == null || programmes.isEmpty()) return;
+        insertProgrammesIfAbsent(programmes);
+        for (EpgProgrammeEntity programme : programmes) {
+            mergeProgrammeMetadata(programme.channelId, programme.startMillis,
+                    programme.titleKey, programme.title, programme.description,
+                    programme.endMillis, programme.updatedAtMillis);
+        }
     }
 
     @Query("SELECT * FROM epg_programmes WHERE channelId = :channelId "
@@ -56,7 +85,7 @@ public interface EpgProgrammeDao {
             + "AND startMillis < :untilMillis AND endMillis > :fromMillis")
     int countProgrammeWindow(String channelId, long fromMillis, long untilMillis);
 
-    /** Expiring a programme cascades its provider-specific IDs in the same DB operation. */
+    /** Expiring a programme cascades its provider-specific IDs and source owners. */
     @Query("DELETE FROM epg_programmes WHERE endMillis < :cutoffMillis")
     int deleteExpiredBefore(long cutoffMillis);
 
