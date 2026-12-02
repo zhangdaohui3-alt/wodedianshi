@@ -7185,6 +7185,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Observe the 4.0 domain policy beside the existing recovery path. This is
   // deliberately shadow-only: it records a proposed action and never mutates
   // players, sources, timers, or retry counters.
+  // Reuse the existing scoped channel order and its bounded automatic-switch budget.
+  // This is a read-only availability check; the existing playback owner still performs the switch.
+  private boolean hasAutomaticChannelFallback(){
+    if(selected<0||selected>=channels.size()||channels.isEmpty())return false;
+    RemoteChannelOrder scoped=currentRemoteChannelOrder();
+    return ChannelFailoverPolicy.nextScopedChannel(scoped==null?null:scoped.indexes,
+        scoped==null?null:scoped.positions.get(selected),automaticChannelSwitchCount)>=0;
+  }
   private void recordPlaybackRecoveryShadow(long eventGeneration,String errorName,int httpStatus){
     try{
       android.net.ConnectivityManager manager=(android.net.ConnectivityManager)
@@ -7203,8 +7211,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               playbackGeneration,eventGeneration,activityStarted&&currentVodPanel==null
                   &&!isAnyPlaybackLockActive(),networkAvailable,
               !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
-              !libVlcAttemptedForSource,alternateSourceAvailable,failure,
-              0,libVlcAttemptedForSource?1:0);
+              !libVlcAttemptedForSource,alternateSourceAvailable,
+              hasAutomaticChannelFallback(),failure,0,libVlcAttemptedForSource?1:0);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=policy.decide(snapshot);
       saveLiveDiagnostic("RECOVERY_SHADOW","generation="+eventGeneration
           +" failure="+failure+" proposed="+decision.action
@@ -7231,7 +7239,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   &&vodPlayerDialog!=null&&vodPlayerDialog.isShowing()&&!isAnyPlaybackLockActive(),
               networkAvailable,
               !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
-              alternateEngineAvailable,false,failure,0,
+              alternateEngineAvailable,false,false,failure,0,
               vodFallbackAttempted?1:0);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=
           new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy().decide(snapshot);
