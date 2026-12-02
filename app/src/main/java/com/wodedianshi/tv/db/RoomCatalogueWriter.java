@@ -35,6 +35,8 @@ public final class RoomCatalogueWriter {
         public int activeSource;
         public final ArrayList<String> sources = new ArrayList<>();
         public final HashSet<String> sourceScopes = new HashSet<>();
+        /** Scope tags owned by the channel independently of any playback URL. */
+        public final HashSet<String> legacySourceScopes = new HashSet<>();
         public final HashMap<String, HashSet<String>> backupSourceScopes = new HashMap<>();
     }
 
@@ -139,47 +141,36 @@ public final class RoomCatalogueWriter {
                 result[0]=new ChannelRefreshResult(0,checkpoint.completedAt,java.util.Collections.emptyMap(),
                     java.util.Collections.emptyMap());return;
             }
-            // Rebuild aggregate directory membership from the exact routes that
-            // survive this transaction. Carrying row.channelScopesJson forward
-            // would retain regions owned only by a route that was just retired.
+            // Channel ownership is persisted independently from route ownership.
+            // Never infer it by subtracting route tags from the aggregate: equal
+            // tags can have two independent owners.
             Map<String,java.util.Set<String>> sourceOwnership=new HashMap<>();
-            java.util.HashSet<String> previouslyAttributedScopes=new java.util.HashSet<>();
             for(BackupSourceEntity source:old){
                 java.util.HashSet<String> owned=new java.util.HashSet<>();
                 try{
                     JSONArray tags=new JSONArray(source.scopesJson);
-                    for(int i=0;i<tags.length();i++){
-                        String scope=tags.getString(i);
-                        owned.add(scope);
-                        previouslyAttributedScopes.add(scope);
-                    }
+                    for(int i=0;i<tags.length();i++)owned.add(tags.getString(i));
                 }catch(org.json.JSONException malformed){
                     throw new IllegalStateException("Invalid stored source scope",malformed);
                 }
                 sourceOwnership.put(source.url,owned);
-            }
-            // Older imports can store channel-level scope membership without
-            // per-route provenance. Preserve only those unattributed legacy tags;
-            // route-owned tags are recalculated below and can expire with a route.
-            java.util.HashSet<String> unattributedLegacyScopes=new java.util.HashSet<>();
-            try{
-                JSONArray prior=new JSONArray(row.channelScopesJson);
-                for(int i=0;i<prior.length();i++){
-                    String scope=prior.getString(i);
-                    if(!previouslyAttributedScopes.contains(scope))
-                        unattributedLegacyScopes.add(scope);
-                }
-            }catch(org.json.JSONException malformed){
-                throw new IllegalStateException("Invalid stored channel scope",malformed);
             }
             for(Map.Entry<String,? extends java.util.Set<String>> entry:verifiedBestFirst.entrySet()){
                 java.util.HashSet<String> owned=new java.util.HashSet<>();
                 if(entry.getValue()!=null)owned.addAll(entry.getValue());
                 sourceOwnership.put(entry.getKey(),owned);
             }
-            java.util.TreeSet<String> scopes=new java.util.TreeSet<>(
-                com.wodedianshi.tv.ChannelCatalogueScopePolicy.retainedScopes(
-                    sourceOwnership,new java.util.HashSet<>(planned),unattributedLegacyScopes));
+            java.util.TreeSet<String> scopes=new java.util.TreeSet<>();
+            try{
+                JSONArray legacy=new JSONArray(row.channelLegacyScopesJson);
+                for(int i=0;i<legacy.length();i++)scopes.add(legacy.getString(i));
+            }catch(org.json.JSONException malformed){
+                throw new IllegalStateException("Invalid stored channel-owned scope",malformed);
+            }
+            for(String retainedUrl:planned){
+                java.util.Set<String> owned=sourceOwnership.get(retainedUrl);
+                if(owned!=null)scopes.addAll(owned);
+            }
             List<BackupSourceEntity> newRows=new ArrayList<>();
             Map<String,java.util.Set<String>> addedRoutes=new java.util.LinkedHashMap<>();
             Map<String,String> replacedRoutes=new java.util.LinkedHashMap<>();
@@ -205,6 +196,7 @@ public final class RoomCatalogueWriter {
             JSONArray channelScopes=new JSONArray();for(String scope:scopes)channelScopes.put(scope);
             dao.updateChannelFields(row.id,row.legacyKey,row.name,row.primaryUrl,row.groupName,
                 row.categoryId,row.tvgId,row.tvgName,channelScopes.toString(),row.activeSource,row.sortOrder);
+            dao.updateChannelLegacyScopes(row.id,row.channelLegacyScopesJson);
             dao.insertBackupSources(newRows);
             long version=Math.max(System.currentTimeMillis(),checkpoint.completedAt+1L);
             dao.insertMigration(new CatalogueMigrationEntity(MasterCatalogueRepository.MIGRATION_KEY,
@@ -416,15 +408,25 @@ public final class RoomCatalogueWriter {
                     }
                 }
                 int active = Math.max(0, Math.min(ordered.activeIndex, ordered.urls.size() - 1));
-                JSONArray channelScopes = new JSONArray();
-                if (item.sourceScopes != null) {
-                    for (String scope : new java.util.TreeSet<>(item.sourceScopes)) channelScopes.put(scope);
+                java.util.TreeSet<String> legacyScopeSet = new java.util.TreeSet<>();
+                if (item.legacySourceScopes != null) legacyScopeSet.addAll(item.legacySourceScopes);
+                else if (item.sourceScopes != null) legacyScopeSet.addAll(item.sourceScopes);
+                JSONArray legacyScopesJson = new JSONArray();
+                for (String scope : legacyScopeSet) legacyScopesJson.put(scope);
+                java.util.TreeSet<String> aggregateScopeSet = new java.util.TreeSet<>(legacyScopeSet);
+                if (item.backupSourceScopes != null) {
+                    for (String url : ordered.urls) {
+                        java.util.Set<String> routeScopes = item.backupSourceScopes.get(url);
+                        if (routeScopes != null) aggregateScopeSet.addAll(routeScopes);
+                    }
                 }
+                JSONArray channelScopes = new JSONArray();
+                for (String scope : aggregateScopeSet) channelScopes.put(scope);
                 ChannelEntity channel = new ChannelEntity(id, legacyKey, name,
                         ordered.urls.get(0), group, categoryId,
                         item.tvgId == null ? "" : item.tvgId,
                         item.tvgName == null ? "" : item.tvgName,
-                        channelScopes.toString(), active, row);
+                        channelScopes.toString(), legacyScopesJson.toString(), active, row);
 
                 ArrayList<BackupSourceEntity> sourceRows = new ArrayList<>();
                 for (int i = 0; i < ordered.urls.size(); i++) {
@@ -616,6 +618,7 @@ public final class RoomCatalogueWriter {
                         channel.primaryUrl,channel.groupName,channel.categoryId,
                         channel.tvgId,channel.tvgName,channel.channelScopesJson,
                         channel.activeSource,channel.sortOrder);
+                dao.updateChannelLegacyScopes(channel.id,channel.channelLegacyScopesJson);
                 ArrayList<BackupSourceEntity> changedSources=new ArrayList<>();
                 for(BackupSourceEntity next:item.sources) {
                     BackupSourceEntity old=oldSources.remove(next.url);
