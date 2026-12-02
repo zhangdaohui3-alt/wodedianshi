@@ -145,7 +145,7 @@ public class EpgProgrammeStoreTest {
                 "migu-catchup-v1", "programme-123");
         EpgProgrammePolicy.Programme fromB = new EpgProgrammePolicy.Programme(
                 "cctv1", "回看测试", start, start + 600_000L, "央视",
-                "migu-catchup-v1", "programme-123");
+                "migu-catchup-v1", "programme-456");
 
         store.replaceSource("source-a", Collections.singletonList(fromA), start);
         store.replaceSource("source-b", Collections.singletonList(fromB), start + 1);
@@ -154,7 +154,7 @@ public class EpgProgrammeStoreTest {
 
         database.epgSourceDao().deleteSourceAndCleanup("source-a");
         row = store.getWindow("cctv1", start, start + 900_000L).get(0);
-        assertEquals("programme-123", store.getProviderProgrammeId(row, "migu-catchup-v1"));
+        assertEquals("programme-456", store.getProviderProgrammeId(row, "migu-catchup-v1"));
 
         database.epgSourceDao().deleteSourceAndCleanup("source-b");
         assertTrue(store.getWindow("cctv1", start, start + 900_000L).isEmpty());
