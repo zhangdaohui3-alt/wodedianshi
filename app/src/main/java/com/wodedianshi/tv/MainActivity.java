@@ -596,6 +596,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(categoryMenuItems!=null)for(int i=0;i<categoryMenuItems.getChildCount();i++)categoryMenuItems.getChildAt(i).setEnabled(true);
         try{
           refresh();
+          if(restoreSucceeded){
+            try{
+              worker.execute(()->prepareStartupLocalSnapshot());
+              android.util.Log.i("MyTVStartup","deferred_local_directory_index_scheduled");
+            }catch(RuntimeException rejected){
+              android.util.Log.w("MyTVStartup","deferred local-directory index unavailable",rejected);
+            }
+          }
           if(info!=null)info.setText(!restoreSucceeded
               ?"频道目录初始化失败，请稍后重试"
               :channels.isEmpty()?"首次频道目录初始化中：正在完整抓取、分类和整理频道，请保持网络连接":"已载入 "+channels.size()+" 个频道 · 选择频道开始播放");
@@ -812,6 +820,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    */
   private void restore(){
     catalogueSnapshotTrusted=false;
+    liveSourceReadyGate.invalidate();
+    pendingLiveSourceHydration=null;
+    pendingLiveSourceChannel=null;
+    startupLightweightRows=Collections.emptyMap();
     loadRoomAppState();
     final long restoreStarted=android.os.SystemClock.elapsedRealtime();
     synchronized(channels){channels.clear();}
@@ -835,7 +847,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         favorites.addAll(roomSnapshot.favorites);
       }
       rebuildChannelIndexes();
-      prepareStartupLocalSnapshot();
+      // The authoritative channel snapshot is ready. Derived local-directory
+      // indexing is deliberately deferred until after the first UI publication.
       loadedRoomCatalogueVersion=roomSnapshot.catalogueVersion;
       catalogueSnapshotTrusted=true;
       // Restore the complete score cache from the same validated catalogue
