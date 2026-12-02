@@ -8,10 +8,10 @@ public class PlaybackRecoveryPolicyTest {
 
     private PlaybackRecoveryPolicy.Input input(
             long active, long event, boolean playing, boolean network,
-            boolean releaseConfirmed, boolean alternate, boolean refresh,
+            boolean releaseConfirmed, boolean alternateEngine, boolean alternateSource,
             PlaybackRecoveryPolicy.Failure failure, int same, int engine, int source) {
         return new PlaybackRecoveryPolicy.Input(active, event, playing, network,
-                releaseConfirmed, alternate, refresh, failure, same, engine, source);
+                releaseConfirmed, alternateEngine, alternateSource, failure, same, engine, source);
     }
 
     @Test public void staleCallbackCannotAffectNewSession() {
@@ -38,7 +38,7 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_ENGINE, d.action);
     }
 
-    @Test public void sourceFailureRefreshesSourceBeforeChangingEngine() {
+    @Test public void sourceFailureSelectsVerifiedBackup() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
                 true, true, true, PlaybackRecoveryPolicy.Failure.SOURCE, 0, 0, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
@@ -53,7 +53,7 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, fourth.action);
     }
 
-    @Test public void engineFallbackExhaustionRefreshesSourceOnlyOnce() {
+    @Test public void engineFallbackExhaustionSelectsBackupWithinBudget() {
         PlaybackRecoveryPolicy.Decision refresh = policy.decide(input(3, 3, true, true,
                 true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, refresh.action);
