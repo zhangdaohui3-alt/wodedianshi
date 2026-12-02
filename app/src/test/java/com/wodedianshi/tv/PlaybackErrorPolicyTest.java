@@ -18,7 +18,7 @@ public class PlaybackErrorPolicyTest {
     }
 
     @Test public void definitiveEndpointErrorsSkipBothEngineRetries() {
-        for (int status : new int[]{404,410,429,500,503,599})
+        for (int status : new int[]{404,408,410,429,500,503,599})
             assertTrue(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry("ERROR_CODE_IO_BAD_HTTP_STATUS",status));
         for (int status : new int[]{0,401,403})
             assertFalse(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry("ERROR_CODE_IO_BAD_HTTP_STATUS",status));
@@ -55,6 +55,8 @@ public class PlaybackErrorPolicyTest {
     }
 
     @Test public void appliesRateLimitAndConservativeFallbackCooldowns() {
+        assertEquals(30000L, PlaybackErrorPolicy.cooldownMs(
+                "ERROR_CODE_IO_BAD_HTTP_STATUS", 408));
         assertEquals(60000L, PlaybackErrorPolicy.cooldownMs(
                 "ERROR_CODE_IO_BAD_HTTP_STATUS", 429));
         assertEquals(120000L, PlaybackErrorPolicy.cooldownMs(
