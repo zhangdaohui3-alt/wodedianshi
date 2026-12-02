@@ -59,6 +59,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
     private static final class Token implements Cancellation {
         private boolean cancelled;
+        private boolean transitionOpen = true;
         private volatile PlaybackHealthGate.SessionKey playbackSession;
         private final PlayerRecoveryAdapter owner;
         private final List<Runnable> engineCancellations = new ArrayList<Runnable>();
@@ -75,6 +76,17 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
         @Override public boolean transitionPlaybackSession(PlaybackHealthGate.SessionKey nextSession) {
             return owner.transitionPlaybackSession(this, nextSession);
         }
+
+        synchronized boolean transitionTo(PlaybackHealthGate.SessionKey expected,
+                PlaybackHealthGate.SessionKey next) {
+            if (cancelled || !transitionOpen || expected == null || !expected.equals(playbackSession)) {
+                return false;
+            }
+            playbackSession = next;
+            return true;
+        }
+
+        synchronized void finishTransitions() { transitionOpen = false; }
 
         @Override public void throwIfCancelled() throws InterruptedException {
             if (isCancelled() || Thread.currentThread().isInterrupted()) {
@@ -116,9 +128,9 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
         if (closed || nextSession == null || active == null || active.token != token
                 || active.future.isDone() || token.isCancelled()) return false;
         PlaybackHealthGate.SessionKey ownedSession = token.playbackSession();
-        if (ownedSession == null || !ownedSession.equals(currentSession)) return false;
+        if (ownedSession == null || !ownedSession.equals(currentSession)
+                || !token.transitionTo(ownedSession, nextSession)) return false;
         currentSession = nextSession;
-        token.playbackSession = nextSession;
         return true;
     }
 
@@ -193,6 +205,9 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
                 coordinator.recover(moduleId, policy, () -> {
                     token.throwIfCancelled();
                     T value = task.run(token);
+                    // Freeze the generation before verification so a late task callback
+                    // cannot move the verifier onto a different playback session.
+                    token.finishTransitions();
                     token.throwIfCancelled();
                     if (value != null && !resultType.isInstance(value)) {
                         throw new ClassCastException("recovery result does not match " + resultType.getName());
