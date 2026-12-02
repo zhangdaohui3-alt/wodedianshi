@@ -63,6 +63,24 @@ public class PlaybackHealthGateTest {
         assertTrue(gate.isHealthyFor(key, 0));
     }
 
+
+    @Test public void backwardSeekCountsAsClockMovementAndRefreshesLiveness() {
+        java.util.concurrent.atomic.AtomicLong clock =
+                new java.util.concurrent.atomic.AtomicLong(1_000_000L);
+        PlaybackHealthGate gate = new PlaybackHealthGate(clock::get);
+        PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(11, "seek-backward");
+        gate.begin(key, false, 25);
+        gate.onFirstFrame(key);
+        gate.onPlaybackPosition(key, 10_000);
+        gate.onPlaybackPosition(key, 10_500);
+        clock.addAndGet(20_000_000L);
+        // A seek to an earlier position is still real playback-clock movement.
+        gate.onPlaybackPosition(key, 2_000);
+        assertTrue(gate.isHealthyFor(key, 0));
+        clock.addAndGet(26_000_000L);
+        assertFalse(gate.isHealthyFor(key, 0));
+    }
+
     @Test public void staleCallbacksCannotContaminateNewSession() throws Exception {
         PlaybackHealthGate gate = new PlaybackHealthGate();
         PlaybackHealthGate.SessionKey oldKey = new PlaybackHealthGate.SessionKey(3, "old");
