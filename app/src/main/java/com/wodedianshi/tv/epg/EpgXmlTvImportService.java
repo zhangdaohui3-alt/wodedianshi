@@ -82,14 +82,12 @@ public final class EpgXmlTvImportService {
         EpgChannelMappingPolicy.MappingResult mapping = EpgChannelMappingPolicy.resolve(
                 channelDefinitions, manualOverrides, xmltvNames);
         XmlTvIngestionParser.ParseResult imported = parse(inputFactory, mapping.mappings);
-        // A validly parsed but unmapped/empty feed is not proof that its old
-        // snapshot should be withdrawn. Preserve the last complete contribution
-        // set until at least one mapped programme is ready to replace it.
+        // Any unmapped or invalid programme makes this refresh incomplete.
+        // Never replace a complete source snapshot with a partial subset.
         int saved;
         if (sourceId == null) {
             saved = programmeStore.save(imported.programmes, updatedAtMillis);
-        } else if (imported.programmes.isEmpty()
-                && (imported.unmappedProgrammeCount > 0 || imported.invalidProgrammeCount > 0)) {
+        } else if (imported.unmappedProgrammeCount > 0 || imported.invalidProgrammeCount > 0) {
             // A well-formed but unmapped/invalid feed is not a complete usable
             // replacement. Keep the last known-good snapshot until mapping recovers.
             saved = 0;
