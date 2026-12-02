@@ -20,7 +20,7 @@ public final class PlaybackErrorPolicy {
     /** Only explicit endpoint failures bypass compatibility fallback. Unknown
      * HTTP responses (including 401/403) still may differ across network stacks. */
     public static boolean shouldSkipSameUrlVlcRetry(String errorCodeName, int httpStatus) {
-        if (httpStatus == 404 || httpStatus == 410 || httpStatus == 429
+        if (httpStatus == 404 || httpStatus == 408 || httpStatus == 410 || httpStatus == 429
                 || (httpStatus >= 500 && httpStatus <= 599)) return true;
         if (errorCodeName == null) return false;
         String name = errorCodeName.trim().toUpperCase(Locale.ROOT);
@@ -44,6 +44,7 @@ public final class PlaybackErrorPolicy {
      */
     public static long cooldownMs(String errorCodeName, int httpStatus) {
         if (httpStatus == 404 || httpStatus == 410) return 10L * 60L * 1000L;
+        if (httpStatus == 408) return 30L * 1000L;
         if (httpStatus == 429) return 60L * 1000L;
         if (httpStatus >= 500 && httpStatus <= 599) return 30L * 1000L;
         if (errorCodeName == null) return 120L * 1000L;
