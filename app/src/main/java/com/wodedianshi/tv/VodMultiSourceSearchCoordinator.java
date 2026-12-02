@@ -76,9 +76,11 @@ public final class VodMultiSourceSearchCoordinator {
         final VodSourceDefinitionParser.Source source;
         final List<TvBoxCmsApiAdapter.VodItem> items;
         final Exception error;
+        final long latencyMillis;
         Completed(VodSourceDefinitionParser.Source source,
-                  List<TvBoxCmsApiAdapter.VodItem> items, Exception error) {
-            this.source=source; this.items=items; this.error=error;
+                  List<TvBoxCmsApiAdapter.VodItem> items, long latencyMillis, Exception error) {
+            this.source=source; this.items=items; this.latencyMillis=latencyMillis;
+            this.error=error;
         }
     }
 
@@ -129,12 +131,10 @@ public final class VodMultiSourceSearchCoordinator {
                         long started=System.nanoTime();
                         List<TvBoxCmsApiAdapter.VodItem> items=searcher.search(source,query,
                                 Math.max(1,page),Math.max(1,Math.min(100,pageSize)));
-                        if(healthTracker!=null) healthTracker.recordProbeSuccess(source.id,
-                                TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started));
-                        return new Completed(source,items==null?Collections.<TvBoxCmsApiAdapter.VodItem>emptyList():items,null);
+                        long latency=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
+                        return new Completed(source,items==null?Collections.<TvBoxCmsApiAdapter.VodItem>emptyList():items,latency,null);
                     } catch (Exception error) {
-                        if(healthTracker!=null) healthTracker.recordFailure(source.id,classifyFailure(error));
-                        return new Completed(source,Collections.<TvBoxCmsApiAdapter.VodItem>emptyList(),error);
+                        return new Completed(source,Collections.<TvBoxCmsApiAdapter.VodItem>emptyList(),0L,error);
                     }
                 }
             }));
@@ -154,10 +154,14 @@ public final class VodMultiSourceSearchCoordinator {
                 Completed done=future.get();
                 completedSourceIds.add(done.source.id);
                 if(done.error!=null) {
+                    if(healthTracker!=null) healthTracker.recordFailure(
+                            done.source.id,classifyFailure(done.error));
                     failures.add(new SourceFailure(done.source.id,done.source.name,
                             safeReason(done.error)));
                     continue;
                 }
+                if(healthTracker!=null) healthTracker.recordProbeSuccess(
+                        done.source.id,done.latencyMillis);
                 for(TvBoxCmsApiAdapter.VodItem item:done.items) addOrMerge(movies,done.source,item);
             }
         } catch (InterruptedException interrupted) {
@@ -173,10 +177,17 @@ public final class VodMultiSourceSearchCoordinator {
                     try {
                         Completed done=future.get();
                         completedSourceIds.add(done.source.id);
-                        if(done.error!=null) failures.add(new SourceFailure(
-                                done.source.id,done.source.name,safeReason(done.error)));
-                        else for(TvBoxCmsApiAdapter.VodItem item:done.items)
-                            addOrMerge(movies,done.source,item);
+                        if(done.error!=null) {
+                            if(healthTracker!=null) healthTracker.recordFailure(
+                                    done.source.id,classifyFailure(done.error));
+                            failures.add(new SourceFailure(done.source.id,done.source.name,
+                                    safeReason(done.error)));
+                        } else {
+                            if(healthTracker!=null) healthTracker.recordProbeSuccess(
+                                    done.source.id,done.latencyMillis);
+                            for(TvBoxCmsApiAdapter.VodItem item:done.items)
+                                addOrMerge(movies,done.source,item);
+                        }
                     } catch(Exception error) {
                         failures.add(new SourceFailure(source.id,source.name,safeReason(error)));
                     }
