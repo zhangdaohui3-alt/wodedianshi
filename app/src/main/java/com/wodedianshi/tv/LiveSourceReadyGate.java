@@ -34,12 +34,15 @@ public final class LiveSourceReadyGate {
      * Must be called immediately before publishing hydrated sources.
      */
     public synchronized boolean isCurrent(Request request, String currentChannelIdentity,
-            long currentCatalogueVersion, long currentLifecycleGeneration) {
+            long currentCatalogueVersion, long currentLifecycleGeneration,
+            String currentRequestedSourceUrl) {
+        String currentUrl = currentRequestedSourceUrl == null ? "" : currentRequestedSourceUrl;
         return request != null && request == active
                 && request.generation == nextGeneration
                 && request.channelIdentity.equals(currentChannelIdentity)
                 && request.catalogueVersion == currentCatalogueVersion
-                && request.lifecycleGeneration == currentLifecycleGeneration;
+                && request.lifecycleGeneration == currentLifecycleGeneration
+                && request.requestedSourceUrl.equals(currentUrl);
     }
 
     /** Completes only the request that still owns the gate. */
