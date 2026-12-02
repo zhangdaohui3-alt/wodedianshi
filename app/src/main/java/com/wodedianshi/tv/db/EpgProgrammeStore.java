@@ -51,8 +51,8 @@ public final class EpgProgrammeStore {
         if (owner.isEmpty() || updatedAtMillis <= 0L) return 0;
         List<EpgProgrammePolicy.Programme> normalized =
                 EpgProgrammePolicy.normalizeAndMerge(incoming);
-        if (normalized.isEmpty()) return 0;
-
+        // An empty list is meaningful: a successfully parsed complete feed with no
+        // programmes withdraws this source's previous contribution set atomically.
         List<EpgProgrammeEntity> programmes = new ArrayList<EpgProgrammeEntity>(normalized.size());
         List<EpgProgrammeSourceEntity> contributions =
                 new ArrayList<EpgProgrammeSourceEntity>(normalized.size());
@@ -81,7 +81,6 @@ public final class EpgProgrammeStore {
                         owner, providerId, channelId, programme.startMillis, titleKey, programmeId));
             }
         }
-        if (programmes.isEmpty()) return 0;
         dao.replaceSourceBatch(owner, programmes, contributions,
                 providerIds, providerIdContributions);
         return programmes.size();
