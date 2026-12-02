@@ -157,6 +157,35 @@ public class PlayerRecoveryAdapterTest {
         }
     }
 
+    @Test public void verificationRetriesDoNotRepeatPlayerStartSideEffect() throws Exception {
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
+        AtomicInteger starts = new AtomicInteger();
+        AtomicInteger verifications = new AtomicInteger();
+        PlaybackHealthGate.SessionKey original = new PlaybackHealthGate.SessionKey(18, "original");
+        PlaybackHealthGate.SessionKey replacement = new PlaybackHealthGate.SessionKey(19, "replacement");
+        RecoveryPolicy twoAttempts = new RecoveryPolicy(2, 0, 0, 1.0d, 3, 1000);
+        try {
+            adapter.activateSession(original);
+            PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
+                    original, "playback", String.class, twoAttempts, cancellation -> {
+                        starts.incrementAndGet();
+                        assertTrue(cancellation.transitionPlaybackSession(replacement));
+                        return "started";
+                    }, (value, playbackSession) -> {
+                        assertEquals(replacement, playbackSession);
+                        return verifications.incrementAndGet() >= 2 && "started".equals(value);
+                    });
+            RecoveryCoordinator.Result<String> result = request.future.get(2, TimeUnit.SECONDS);
+            assertTrue(result.recovered());
+            assertEquals(2, result.attempts);
+            assertEquals(1, starts.get());
+            assertEquals(2, verifications.get());
+            assertEquals(replacement, request.playbackSession());
+        } finally {
+            adapter.close();
+        }
+    }
+
     @Test public void playbackGenerationCannotChangeAfterRecoveryTaskCompletes() throws Exception {
         PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
         AtomicReference<PlayerRecoveryAdapter.Cancellation> tokenRef = new AtomicReference<>();
