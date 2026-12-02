@@ -397,6 +397,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean remoteLockTaskActive=false;
   private long playbackGeneration = 0;
   private String currentMediaId = "";
+  private final com.wodedianshi.tv.resilience.LiveRecoveryGate liveRecoveryGate=
+      new com.wodedianshi.tv.resilience.LiveRecoveryGate();
   // Video-frame metadata callbacks run on the playback thread. Gate one UI handoff
   // per source so no ExoPlayer getter is ever called from that callback thread.
   private static final class RemoteChannelOrder {
@@ -1726,7 +1728,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     startupAutoResumePending=false;startupResumeIndex=-1;startupResumeChannel=null;
     if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}
     resumePlaybackOnStart=false;resumeLiveAfterVod=false;
-    ++playbackGeneration;currentMediaId="";
+    ++playbackGeneration;currentMediaId="";liveRecoveryGate.invalidate();
     stopFailedLiveSession("已停止直播，继续首次抓源；进度保留");
     selected=-1;
     if(fullScreenPlayback)exitFullScreenPlayback();else refresh();
@@ -2574,7 +2576,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||liveVlcReleaseContinuation!=null;
     // Revoke the live item BEFORE pause: synchronous or queued old Media3
     // callbacks must not recover the live edge, play(), or start another source.
-    currentMediaId="";
+    currentMediaId="";liveRecoveryGate.invalidate();
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
     clearPendingRemoteZap();
@@ -7497,6 +7499,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     uiHandler.postDelayed(playbackWatchdog,sourceFirstFrameRecorded?10000L:5000L);
   }
   private void recoverFromSilentFreeze(String reason){
+    final String recoveryMediaId=currentMediaId;
+    if(!liveRecoveryGate.tryBeginRecovery(recoveryMediaId)){
+      android.util.Log.i("MyTVPlayback","duplicate_or_stale_recovery_ignored mediaId="+recoveryMediaId);
+      return;
+    }
     if(sameSourceRecoveryCount<1){
       sameSourceRecoveryCount++;
       info.setText(reason+"，正在重新连接当前频道…");
@@ -7855,6 +7862,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     saveLastChannel();
     final long generation=++playbackGeneration;
     currentMediaId=generation+":"+selected+":"+c.activeSource;
+    liveRecoveryGate.beginSession(currentMediaId);
     livePlaybackHealthSession=new com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey(
         generation,currentMediaId);
     // TV live channels are expected to render video; audio-track/output health
