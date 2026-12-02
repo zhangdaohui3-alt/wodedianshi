@@ -176,8 +176,6 @@ public final class RoomCatalogueReader {
         public final String roomChannelId;
         public final String name;
         public final String url;
-        /** Persisted ranked primary route used as a safe fallback if source rows are absent or corrupt. */
-        public final String fallbackUrl;
         public final String group;
         public final String tvgId;
         public final String tvgName;
@@ -238,6 +236,8 @@ public final class RoomCatalogueReader {
         public final String roomChannelId;
         public final String name;
         public final String url;
+        /** Persisted ranked primary route used as a safe fallback if source rows are absent or corrupt. */
+        public final String fallbackUrl;
         public final String group;
         public final String tvgId;
         public final String tvgName;
