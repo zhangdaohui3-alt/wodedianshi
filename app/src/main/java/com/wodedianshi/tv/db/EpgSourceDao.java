@@ -9,8 +9,28 @@ import java.util.List;
 
 @Dao
 public interface EpgSourceDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    void upsert(EpgSourceEntity source);
+    /** IGNORE avoids SQLite REPLACE's delete+insert semantics, which would cascade-delete ownership rows. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    void insertIfAbsent(EpgSourceEntity source);
+
+    @Query("UPDATE epg_sources SET displayName = :displayName, sourceType = :sourceType, "
+            + "sourceUri = :sourceUri, timeZoneId = :timeZoneId, enabled = :enabled, "
+            + "priority = :priority, refreshIntervalMinutes = :refreshIntervalMinutes, "
+            + "lastAttemptAtMillis = :lastAttemptAtMillis, lastSuccessAtMillis = :lastSuccessAtMillis, "
+            + "lastError = :lastError, updatedAtMillis = :updatedAtMillis WHERE sourceId = :sourceId")
+    void updateExisting(String sourceId, String displayName, String sourceType,
+            String sourceUri, String timeZoneId, boolean enabled, int priority,
+            int refreshIntervalMinutes, long lastAttemptAtMillis, long lastSuccessAtMillis,
+            String lastError, long updatedAtMillis);
+
+    @Transaction
+    default void upsert(EpgSourceEntity source) {
+        insertIfAbsent(source);
+        updateExisting(source.sourceId, source.displayName, source.sourceType,
+                source.sourceUri, source.timeZoneId, source.enabled, source.priority,
+                source.refreshIntervalMinutes, source.lastAttemptAtMillis,
+                source.lastSuccessAtMillis, source.lastError, source.updatedAtMillis);
+    }
 
     @Query("SELECT * FROM epg_sources ORDER BY priority DESC, displayName COLLATE NOCASE")
     List<EpgSourceEntity> getAll();
