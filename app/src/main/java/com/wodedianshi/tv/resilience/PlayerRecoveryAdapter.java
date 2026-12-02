@@ -21,6 +21,14 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
         void throwIfCancelled() throws InterruptedException;
         /** Register a fast, non-blocking dispatcher for engine cancellation. */
         void onCancel(Runnable engineCancellation);
+        /** Current playback generation owned by this recovery operation. */
+        PlaybackHealthGate.SessionKey playbackSession();
+        /** Atomically transfer ownership to a generation started by this operation. */
+        boolean transitionPlaybackSession(PlaybackHealthGate.SessionKey nextSession);
+    }
+
+    public interface SessionVerifier<T> {
+        boolean isRecovered(T value, PlaybackHealthGate.SessionKey playbackSession) throws Exception;
     }
 
     public static final class Request<T> {
@@ -39,6 +47,9 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
             this.token = token;
         }
 
+        /** Immutable origin session; playbackSession() follows recovery-owned generation transitions. */
+        public PlaybackHealthGate.SessionKey playbackSession() { return token.playbackSession(); }
+
         public void cancel() {
             token.cancel();
             future.cancel(true);
@@ -47,9 +58,22 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
     private static final class Token implements Cancellation {
         private boolean cancelled;
+        private volatile PlaybackHealthGate.SessionKey playbackSession;
+        private final PlayerRecoveryAdapter owner;
         private final List<Runnable> engineCancellations = new ArrayList<Runnable>();
 
+        Token(PlayerRecoveryAdapter owner, PlaybackHealthGate.SessionKey session) {
+            this.owner = owner;
+            this.playbackSession = session;
+        }
+
         @Override public synchronized boolean isCancelled() { return cancelled; }
+
+        @Override public PlaybackHealthGate.SessionKey playbackSession() { return playbackSession; }
+
+        @Override public boolean transitionPlaybackSession(PlaybackHealthGate.SessionKey nextSession) {
+            return owner.transitionPlaybackSession(this, nextSession);
+        }
 
         @Override public void throwIfCancelled() throws InterruptedException {
             if (isCancelled() || Thread.currentThread().isInterrupted()) {
@@ -84,6 +108,17 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
                 // One broken engine hook must not prevent other cancellation hooks.
             }
         }
+    }
+
+    private synchronized boolean transitionPlaybackSession(Token token,
+            PlaybackHealthGate.SessionKey nextSession) {
+        if (closed || nextSession == null || active == null || active.token != token
+                || active.future.isDone() || token.isCancelled()) return false;
+        PlaybackHealthGate.SessionKey ownedSession = token.playbackSession();
+        if (ownedSession == null || !ownedSession.equals(currentSession)) return false;
+        currentSession = nextSession;
+        token.playbackSession = nextSession;
+        return true;
     }
 
     private final RecoveryCoordinator coordinator;
@@ -131,7 +166,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
 
     public synchronized <T> Request<T> requestRecovery(
             PlaybackHealthGate.SessionKey session, String moduleId, Class<T> resultType,
-            RecoveryPolicy policy, RecoveryTask<T> task, RecoveryCoordinator.Verifier<T> verifier) {
+            RecoveryPolicy policy, RecoveryTask<T> task, SessionVerifier<T> verifier) {
         if (closed) throw new IllegalStateException("adapter is closed");
         if (session == null || moduleId == null || moduleId.trim().isEmpty()
                 || resultType == null || policy == null || task == null || verifier == null) {
@@ -141,7 +176,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
             throw new IllegalStateException("recovery requested for an inactive playback session");
         }
         if (active != null && !active.future.isDone()) {
-            if (active.session.equals(session)
+            if (active.token.playbackSession().equals(session)
                     && active.moduleId.equals(moduleId.trim())
                     && active.resultType.equals(resultType)) {
                 @SuppressWarnings("unchecked")
@@ -152,7 +187,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
             cancelActiveLocked();
         }
 
-        final Token token = new Token();
+        final Token token = new Token(this, session);
         Future<RecoveryCoordinator.Result<T>> future = executor.submit(() ->
                 coordinator.recover(moduleId, policy, () -> {
                     token.throwIfCancelled();
@@ -164,7 +199,7 @@ public final class PlayerRecoveryAdapter implements AutoCloseable {
                     return value;
                 }, value -> {
                     token.throwIfCancelled();
-                    return verifier.isRecovered(value);
+                    return verifier.isRecovered(value, token.playbackSession());
                 }));
         Request<T> request = new Request<T>(session, moduleId.trim(), resultType, future, token);
         active = request;
