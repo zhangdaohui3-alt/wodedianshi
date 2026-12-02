@@ -1080,7 +1080,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             row.activeSource=channel.activeSource;
             if(channel.backups!=null)row.sources.addAll(channel.backups);
             if(channel.sourceScopes!=null)row.sourceScopes.addAll(channel.sourceScopes);
-            if(channel.legacySourceScopes!=null)row.legacySourceScopes.addAll(channel.legacySourceScopes);
+            if(channel.legacySourceScopes!=null){
+              row.legacySourceScopes.addAll(channel.legacySourceScopes);
+              row.hasExplicitLegacySourceScopes=true;
+            }
             if(channel.backupSourceScopes!=null){
               for(Map.Entry<String,HashSet<String>> entry:channel.backupSourceScopes.entrySet())
                 row.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
