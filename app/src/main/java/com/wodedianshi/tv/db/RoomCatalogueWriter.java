@@ -179,8 +179,7 @@ public final class RoomCatalogueWriter {
             }
             java.util.TreeSet<String> scopes=new java.util.TreeSet<>(
                 com.wodedianshi.tv.ChannelCatalogueScopePolicy.retainedScopes(
-                    sourceOwnership,new java.util.HashSet<>(planned)));
-            scopes.addAll(unattributedLegacyScopes);
+                    sourceOwnership,new java.util.HashSet<>(planned),unattributedLegacyScopes));
             List<BackupSourceEntity> newRows=new ArrayList<>();
             Map<String,java.util.Set<String>> addedRoutes=new java.util.LinkedHashMap<>();
             Map<String,String> replacedRoutes=new java.util.LinkedHashMap<>();
