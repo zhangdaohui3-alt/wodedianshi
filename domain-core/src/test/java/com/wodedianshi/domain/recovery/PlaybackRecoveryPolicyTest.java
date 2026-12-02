@@ -59,7 +59,7 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, refresh.action);
 
         PlaybackRecoveryPolicy.Decision stop = policy.decide(input(3, 3, true, true,
-                true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1, 1));
+                true, true, true, PlaybackRecoveryPolicy.Failure.ENGINE, 0, 1, 3));
         assertEquals(PlaybackRecoveryPolicy.Action.STOP, stop.action);
     }
 
@@ -137,5 +137,23 @@ public class PlaybackRecoveryPolicyTest {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
                 true, false, true, PlaybackRecoveryPolicy.Failure.UNKNOWN, 1, 1, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
+    }
+    @Test public void negativeSessionGenerationIsRejected() {
+        try {
+            input(-1, 0, true, true, true, true, true,
+                    PlaybackRecoveryPolicy.Failure.UNKNOWN, 0, 0, 0);
+            fail("negative generation must be rejected");
+        } catch (IllegalArgumentException expected) {
+            // Expected: a session token cannot be negative.
+        }
+    }
+
+    @Test public void nullFailureIsRejected() {
+        try {
+            input(1, 1, true, true, true, true, true, null, 0, 0, 0);
+            fail("null failure must be rejected");
+        } catch (IllegalArgumentException expected) {
+            // Expected: recovery classification must be explicit.
+        }
     }
 }
