@@ -46,7 +46,7 @@ public class LiveSourceReadyGateTest {
                 gate.begin("CCTV-2|id", 100L, 2L, "");
 
         assertFalse(gate.complete(first));
-        assertTrue(gate.isCurrent(second, "CCTV-2|id", 100L, 2L, "https://b.example/live"));
+        assertTrue(gate.isCurrent(second, "CCTV-2|id", 100L, 2L, ""));
         assertTrue(gate.complete(second));
         assertFalse(gate.hasPendingRequest());
     }
