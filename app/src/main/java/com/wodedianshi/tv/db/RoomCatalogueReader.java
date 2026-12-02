@@ -167,47 +167,56 @@ public final class RoomCatalogueReader {
         }
     }
 
-    public interface LightweightPageConsumer {
-        void accept(List<LightweightChannelRecord> page);
+    public static final class LightweightSnapshot {
+        public final List<LightweightChannelRecord> channels;
+        public final Set<String> favorites;
+        public final int channelCount;
+        public final long catalogueVersion;
+
+        LightweightSnapshot(List<LightweightChannelRecord> channels, Set<String> favorites,
+                int channelCount, long catalogueVersion) {
+            this.channels = Collections.unmodifiableList(new ArrayList<>(channels));
+            this.favorites = Collections.unmodifiableSet(new HashSet<>(favorites));
+            this.channelCount = channelCount;
+            this.catalogueVersion = catalogueVersion;
+        }
     }
 
     /**
-     * Reads only channel identity and primary route columns. No Room relation
-     * objects, backup URL lists, per-source JSON scopes or quality records are
-     * materialized on this path. The caller must hydrate a selected channel
-     * before invoking the playback engine.
+     * Reads a complete lightweight catalogue into a private staging list.
+     * Nothing is exposed to the caller until every page, favorites and the
+     * catalogue checkpoint have been validated. The caller can then publish
+     * the returned immutable snapshot atomically on its UI/state owner.
      */
-    public static Snapshot readLightweight(Context context, LightweightPageConsumer consumer,
+    public static LightweightSnapshot readLightweight(Context context,
             java.util.function.BooleanSupplier cancelled) {
         if (context == null) throw new IllegalArgumentException("context is null");
-        if (consumer == null) throw new IllegalArgumentException("consumer is null");
         ChannelDao dao = RoomDatabaseProvider.get(context).channelDao();
         CatalogueMigrationEntity initial = dao.getValidatedCheckpoint(MasterCatalogueRepository.MIGRATION_KEY);
         if (initial == null) return null;
         long version = initial.completedAt;
         int total = initial.channelsCount;
-        int loaded = 0;
+        ArrayList<LightweightChannelRecord> staged = new ArrayList<>(Math.max(0, total));
         for (int offset = 0; offset < total; offset += PAGE_SIZE) {
             checkLightweightReadCurrent(dao, version, cancelled);
             List<ChannelListRow> rows = dao.getAllChannelListPage(PAGE_SIZE, offset);
             if (rows == null || rows.isEmpty()) break;
-            ArrayList<LightweightChannelRecord> page = new ArrayList<>(rows.size());
             for (ChannelListRow row : rows) {
-                if (row != null) page.add(new LightweightChannelRecord(row));
+                if (row != null) staged.add(new LightweightChannelRecord(row));
             }
-            loaded += page.size();
-            consumer.accept(java.util.Collections.unmodifiableList(page));
         }
         checkLightweightReadCurrent(dao, version, cancelled);
         HashSet<String> favorites = new HashSet<>(dao.getFavoriteLegacyKeys());
         checkLightweightReadCurrent(dao, version, cancelled);
-        CatalogueReadCompletenessPolicy.requireComplete(total, loaded);
-        return new Snapshot(java.util.Collections.emptyList(), favorites, loaded, version);
+        CatalogueReadCompletenessPolicy.requireComplete(total, staged.size());
+        return new LightweightSnapshot(staged, favorites, staged.size(), version);
     }
 
     private static void checkLightweightReadCurrent(ChannelDao dao, long version,
             java.util.function.BooleanSupplier cancelled) {
-        if (cancelled != null && cancelled.getAsBoolean()) throw new CancellationException("lightweight Room read cancelled");
+        if (cancelled != null && cancelled.getAsBoolean()) {
+            throw new CancellationException("lightweight Room read cancelled");
+        }
         CatalogueMigrationEntity current = dao.getMigration(MasterCatalogueRepository.MIGRATION_KEY);
         if (current == null || current.completedAt != version) throw new StaleSnapshotException();
     }
