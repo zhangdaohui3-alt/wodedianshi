@@ -27,6 +27,8 @@ public class RoomCatalogueReaderLightweightTest {
         assertEquals("cctv1", record.tvgId);
         assertTrue(record.sourceScopes.contains("china"));
         assertTrue(record.sourceScopes.contains("geo:cities:cn-beijing"));
+        assertTrue(record.legacySourceScopes.contains("china"));
+        assertFalse(record.legacySourceScopes.contains("geo:cities:cn-beijing"));
         assertTrue(record.requiresSourceHydration);
         assertEquals(3, record.persistedActiveSource);
     }
