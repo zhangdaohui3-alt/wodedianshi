@@ -83,12 +83,44 @@ public final class TvBoxCmsApiAdapter {
             path+="provide/vod/";
         StringBuilder result=new StringBuilder();
         result.append(scheme.toLowerCase(java.util.Locale.ROOT)).append("://")
-                .append(uri.getRawAuthority()).append(path)
-                .append("?ac=").append(action).append("&pg=").append(page)
-                .append("&pagesize=").append(size);
-        if(!filterName.isEmpty()) result.append("&").append(filterName).append("=")
-                .append(encode(filterValue));
-        return result.toString();
+                .append(uri.getRawAuthority()).append(path);
+        StringBuilder query=new StringBuilder();
+        // CMS endpoints are frequently supplied with authentication or tenant
+        // parameters. Preserve those opaque parameters while replacing protocol
+        // parameters that this adapter owns, avoiding duplicate ac/pg/etc keys.
+        String rawQuery=uri.getRawQuery();
+        if(rawQuery!=null && !rawQuery.isEmpty()) {
+            for(String parameter:rawQuery.split("&",-1)) {
+                if(parameter.isEmpty() || isAdapterParameter(parameter)) continue;
+                if(query.length()>0) query.append('&');
+                query.append(parameter);
+            }
+        }
+        appendQueryParameter(query,"ac",action);
+        appendQueryParameter(query,"pg",String.valueOf(page));
+        appendQueryParameter(query,"pagesize",String.valueOf(size));
+        if(!filterName.isEmpty()) appendQueryParameter(query,filterName,encode(filterValue));
+        return result.append('?').append(query).toString();
+    }
+
+    private static void appendQueryParameter(StringBuilder query,String name,String value) {
+        if(query.length()>0) query.append('&');
+        query.append(name).append('=').append(value);
+    }
+
+    private static boolean isAdapterParameter(String rawParameter) {
+        int separator=rawParameter.indexOf('=');
+        String rawName=separator<0?rawParameter:rawParameter.substring(0,separator);
+        try {
+            String name=java.net.URLDecoder.decode(rawName,"UTF-8");
+            return "ac".equalsIgnoreCase(name) || "pg".equalsIgnoreCase(name)
+                    || "pagesize".equalsIgnoreCase(name) || "wd".equalsIgnoreCase(name)
+                    || "ids".equalsIgnoreCase(name);
+        } catch(Exception malformed) {
+            // Keep unknown/malformed opaque parameters rather than silently
+            // dropping a provider's authentication material.
+            return false;
+        }
     }
 
     public static List<VodItem> parseResponse(String rawJson) {
