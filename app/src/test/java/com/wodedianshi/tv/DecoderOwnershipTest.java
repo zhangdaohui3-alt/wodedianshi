@@ -18,17 +18,20 @@ public class DecoderOwnershipTest {
         ownership.release(first);
         assertFalse(ownership.acquire(first));
     }
+
     @Test public void uncertainReleaseRemainsQuarantined() {
         DecoderOwnership ownership = new DecoderOwnership();
         Object first = new Object(), next = new Object();
         assertTrue(ownership.acquire(first));
-        ownership.quarantine(first);
+        long generation = ownership.generation();
+        assertTrue(ownership.quarantine(first, generation));
         ownership.release(first);
         assertFalse(ownership.acquire(next));
         assertFalse(ownership.acquire(first));
         assertFalse(ownership.availableTo(next));
     }
-    @Test public void staleOwnerCannotQuarantineNewOwner() {
+
+    @Test public void staleActivityCannotQuarantineNewOwner() {
         DecoderOwnership ownership = new DecoderOwnership();
         Object first = new Object(), next = new Object();
         assertTrue(ownership.acquire(first));
@@ -36,6 +39,29 @@ public class DecoderOwnershipTest {
         assertTrue(ownership.acquire(next));
         assertFalse(ownership.quarantine(first));
         assertTrue(ownership.availableTo(next));
+    }
+
+    @Test public void stalePlayerInSameActivityCannotQuarantineNewLease() {
+        DecoderOwnership ownership = new DecoderOwnership();
+        Object activity = new Object();
+        assertTrue(ownership.acquire(activity));
+        long oldPlayerGeneration = ownership.generation();
+        ownership.release(activity);
+        assertTrue(ownership.acquire(activity));
+        long newPlayerGeneration = ownership.generation();
+        assertNotEquals(oldPlayerGeneration, newPlayerGeneration);
+        assertFalse(ownership.quarantine(activity, oldPlayerGeneration));
+        assertTrue(ownership.isCurrent(activity, newPlayerGeneration));
+        assertTrue(ownership.availableTo(activity));
+    }
+
+    @Test public void currentPlayerReleaseUncertaintyStillQuarantines() {
+        DecoderOwnership ownership = new DecoderOwnership();
+        Object activity = new Object();
+        assertTrue(ownership.acquire(activity));
+        long generation = ownership.generation();
+        assertTrue(ownership.quarantine(activity, generation));
+        assertFalse(ownership.acquire(activity));
     }
 
     @Test public void unownedReleaseUncertaintyStillQuarantinesProcess() {
