@@ -70,6 +70,18 @@ public class ChannelIdentityPolicyTest {
         assertEquals(first, second);
     }
 
+    @Test public void activityIdentityMatchesSourceDiscoveryForLocalStations() {
+        String activityA = ChannelIdentityPolicy.activityIdentity(
+                "", "provider.a.shenzhen", "深圳都市频道|地方|host:a", "深圳都市频道", "");
+        String activityB = ChannelIdentityPolicy.activityIdentity(
+                "", "provider.b.shenzhen", "深圳都市频道|地方|host:b", "深圳都市频道 高清", "");
+        String discovery = SourceDiscoveryIdentityPolicy.identity(
+                "深圳都市频道", "地方", "https://feed-c.example/live", "provider.c.shenzhen", "");
+        assertEquals("local:广东|深圳|深圳都市频道", activityA);
+        assertEquals(activityA, activityB);
+        assertEquals(activityA, discovery);
+    }
+
     @Test public void bilingualMetadataKeepsOneCityAndRejectsMultipleCities() {
         assertEquals("local:广东|深圳|深圳都市频道",
                 ChannelIdentityPolicy.localStationIdentity("深圳都市频道", "Shenzhen City Channel"));
