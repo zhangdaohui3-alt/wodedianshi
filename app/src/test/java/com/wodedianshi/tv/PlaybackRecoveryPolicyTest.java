@@ -81,6 +81,9 @@ public class PlaybackRecoveryPolicyTest {
                 PlaybackRecoveryPolicy.decideSilentFreezeAction(2, false));
         assertEquals(PlaybackRecoveryPolicy.SilentFreezeAction.NEXT_SOURCE,
                 PlaybackRecoveryPolicy.decideSilentFreezeAction(2, true));
+        // The attempted-engine flag wins even if another entry point reset the retry counter.
+        assertEquals(PlaybackRecoveryPolicy.SilentFreezeAction.NEXT_SOURCE,
+                PlaybackRecoveryPolicy.decideSilentFreezeAction(0, true));
     }
 
     @Test(expected = IllegalArgumentException.class)
