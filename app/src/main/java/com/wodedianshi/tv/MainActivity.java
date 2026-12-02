@@ -598,8 +598,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           refresh();
           if(restoreSucceeded){
             try{
-              worker.execute(()->prepareStartupLocalSnapshot());
-              android.util.Log.i("MyTVStartup","deferred_local_directory_index_scheduled");
+              worker.execute(()->{
+                prepareStartupLocalSnapshot();
+                prepareStartupQualitySnapshot();
+              });
+              android.util.Log.i("MyTVStartup","deferred_directory_and_quality_indexes_scheduled");
             }catch(RuntimeException rejected){
               android.util.Log.w("MyTVStartup","deferred local-directory index unavailable",rejected);
             }
@@ -851,16 +854,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // indexing is deliberately deferred until after the first UI publication.
       loadedRoomCatalogueVersion=roomSnapshot.catalogueVersion;
       catalogueSnapshotTrusted=true;
-      // Restore the complete score cache from the same validated catalogue
-      // on the startup worker. A quality read failure must not block TV startup.
-      try{
-        String qualityRevision=readQualityOnlyRevision();
-        org.json.JSONObject indexed=readIndexedPlaybackScores(channels,roomSnapshot.catalogueVersion,()->isFinishing()||isDestroyed());
-        if(indexed!=null&&qualityRevision.equals(readQualityOnlyRevision())){
-          cachedProbeScoreJson=indexed;indexedPlaybackScoreVersion=roomSnapshot.catalogueVersion;
-          indexedPlaybackQualityRevision=qualityRevision;
-        }
-      }catch(Exception qualityFailure){android.util.Log.w("MyTVStartup","Indexed quality restore deferred; startup continues with available evidence",qualityFailure);}
+      // Playback quality scores are useful but non-authoritative. Restore them
+      // after the first channel list render, never on the startup critical path.
       int sourceCount=countChannelSources();
       logCatalogueMemory("room_restore_ready",roomSnapshot.channelCount,sourceCount,
           android.os.SystemClock.elapsedRealtime()-restoreStarted);
@@ -4845,6 +4840,29 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }catch(RuntimeException deferred){
       // Derived index failure must never invalidate the authoritative Room snapshot.
       android.util.Log.w("MyTVDirectory","startup_local_index_deferred",deferred);
+    }
+  }
+  private void prepareStartupQualitySnapshot(){
+    final long version=loadedRoomCatalogueVersion;
+    if(version<=0L||!catalogueSnapshotTrusted)return;
+    final String qualityRevision;
+    final ArrayList<Channel> entries;
+    try{
+      qualityRevision=readQualityOnlyRevision();
+      synchronized(channels){entries=new ArrayList<>(channels);}
+      org.json.JSONObject indexed=readIndexedPlaybackScores(entries,version,
+          ()->isFinishing()||isDestroyed()||version!=loadedRoomCatalogueVersion
+              ||Thread.currentThread().isInterrupted());
+      if(indexed!=null&&version==loadedRoomCatalogueVersion
+          &&qualityRevision.equals(readQualityOnlyRevision())){
+        cachedProbeScoreJson=indexed;
+        indexedPlaybackScoreVersion=version;
+        indexedPlaybackQualityRevision=qualityRevision;
+        android.util.Log.i("MyTVStartup","deferred_quality_snapshot_ready version="+version
+            +" rows="+entries.size());
+      }
+    }catch(Exception qualityFailure){
+      android.util.Log.w("MyTVStartup","deferred quality snapshot unavailable",qualityFailure);
     }
   }
   private void refresh(){refresh(false);}
