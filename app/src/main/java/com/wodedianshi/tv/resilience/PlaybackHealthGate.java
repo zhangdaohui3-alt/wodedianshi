@@ -89,10 +89,10 @@ public final class PlaybackHealthGate {
         return true;
     }
 
-    /** A distinct, increasing clock position is required and refreshes its liveness deadline. */
+    /** Any distinct clock position (including a backward seek) refreshes liveness. */
     public synchronized boolean onPlaybackPosition(SessionKey session, long positionMillis) {
         if (!isCurrent(session)) return false;
-        if (lastClockPosition == Long.MIN_VALUE || positionMillis > lastClockPosition) {
+        if (lastClockPosition == Long.MIN_VALUE || positionMillis != lastClockPosition) {
             if (lastClockPosition != Long.MIN_VALUE) clockAdvanced = true;
             lastClockPosition = positionMillis;
             lastClockAdvanceNanos = nanoTime.getAsLong();
