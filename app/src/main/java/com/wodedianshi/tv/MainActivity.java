@@ -7442,58 +7442,35 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       List<com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord> records,
       Map<String,com.wodedianshi.tv.db.RoomCatalogueReader.HydratedChannelSources> hydrated,
       String requestedUrl){
-    LinkedHashSet<String> merged=new LinkedHashSet<>();
-    String persistedActive="";
+    com.wodedianshi.tv.db.LiveSourceHydrationPolicy.Result merged=
+        com.wodedianshi.tv.db.LiveSourceHydrationPolicy.merge(records,hydrated,requestedUrl);
     if(channel.backups==null)channel.backups=new ArrayList<>();
-    // The lightweight primary is only a placeholder. Rebuild the real ordered
-    // list from each Room row's ranked relation, then append any missing primary.
     channel.backups.clear();
-    for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
-      com.wodedianshi.tv.db.RoomCatalogueReader.HydratedChannelSources row=
-          hydrated.get(record.roomChannelId);
-      if(row==null)continue;
-      if(persistedActive.isEmpty()&&row.persistedSelectionResolved
-          &&row.activeSourceUrl!=null&&!row.activeSourceUrl.isEmpty())
-        persistedActive=row.activeSourceUrl;
-      for(com.wodedianshi.tv.db.BackupSourceEntity source:row.sources){
-        if(source==null||source.url==null||source.url.isEmpty())continue;
-        merged.add(source.url);
-        boolean hadScope=false;
-        try{
-          JSONArray scopes=new JSONArray(source.scopesJson==null?"[]":source.scopesJson);
-          for(int i=0;i<scopes.length();i++){
-            String scope=scopes.optString(i,"");
-            if(ChannelCatalogueScopePolicy.isRetainableScope(scope)){
-              channel.addBackupSource(source.url,scope);
-              hadScope=true;
+    for(String url:merged.urls){
+      boolean hadScope=false;
+      for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
+        com.wodedianshi.tv.db.RoomCatalogueReader.HydratedChannelSources row=
+            hydrated.get(record.roomChannelId);
+        if(row==null)continue;
+        for(com.wodedianshi.tv.db.BackupSourceEntity source:row.sources){
+          if(source==null||!url.equals(source.url))continue;
+          try{
+            JSONArray scopes=new JSONArray(source.scopesJson==null?"[]":source.scopesJson);
+            for(int i=0;i<scopes.length();i++){
+              String scope=scopes.optString(i,"");
+              if(ChannelCatalogueScopePolicy.isRetainableScope(scope)){
+                channel.addBackupSource(url,scope);
+                hadScope=true;
+              }
             }
+          }catch(Exception malformedScopes){
+            android.util.Log.w("MyTVStartup","ignoring malformed source scope metadata");
           }
-        }catch(Exception malformedScopes){
-          android.util.Log.w("MyTVStartup","ignoring malformed source scope metadata");
         }
-        if(!hadScope)channel.addBackupSource(source.url,null);
       }
+      if(!hadScope)channel.addBackupSource(url,null);
     }
-    if(merged.isEmpty()){
-      String fallback="";
-      for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
-        if(record.fallbackUrl!=null&&!record.fallbackUrl.isEmpty()){fallback=record.fallbackUrl;break;}
-      }
-      if(fallback.isEmpty())fallback=channel.url==null?"":channel.url;
-      if(!fallback.isEmpty())channel.addBackupSource(fallback,null);
-    }else{
-      for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
-        String fallback=record.fallbackUrl;
-        if(fallback!=null&&!fallback.isEmpty()&&!channel.backups.contains(fallback))
-          channel.addBackupSource(fallback,null);
-      }
-    }
-    // The Room-persisted active URL wins over the lightweight primary placeholder.
-    // requestedUrl is retained only when no valid persisted selection was resolved.
-    String active=!persistedActive.isEmpty()&&channel.backups.contains(persistedActive)
-        ?persistedActive:!requestedUrl.isEmpty()&&channel.backups.contains(requestedUrl)
-            ?requestedUrl:channel.backups.isEmpty()?"":channel.backups.get(0);
-    if(!active.isEmpty())channel.activeSource=channel.backups.indexOf(active);
+    if(!merged.activeUrl.isEmpty())channel.activeSource=channel.backups.indexOf(merged.activeUrl);
     channel.sourcesHydrated=true;
     for(String url:channel.backups)channelsByUrl.put(url,channel);
   }
