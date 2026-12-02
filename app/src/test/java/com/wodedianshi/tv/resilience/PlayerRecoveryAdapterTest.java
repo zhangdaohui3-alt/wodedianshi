@@ -22,7 +22,7 @@ public class PlayerRecoveryAdapterTest {
             String caller = Thread.currentThread().getName();
             AtomicReference<String> worker = new AtomicReference<>();
             PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
-                    key, "playback", policy(), cancellation -> {
+                    key, "playback", String.class, policy(), cancellation -> {
                         worker.set(Thread.currentThread().getName());
                         return "started";
                     }, value -> true);
@@ -43,7 +43,7 @@ public class PlayerRecoveryAdapterTest {
             PlaybackHealthGate.SessionKey second = new PlaybackHealthGate.SessionKey(3, "new");
             adapter.activateSession(first);
             PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
-                    first, "playback", policy(), cancellation -> {
+                    first, "playback", String.class, policy(), cancellation -> {
                         cancellation.onCancel(engineCancelled::countDown);
                         started.countDown();
                         new CountDownLatch(1).await();
@@ -67,7 +67,7 @@ public class PlayerRecoveryAdapterTest {
             PlaybackHealthGate.SessionKey second = new PlaybackHealthGate.SessionKey(7, "new");
             adapter.activateSession(first);
             PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
-                    first, "playback", policy(), cancellation -> {
+                    first, "playback", String.class, policy(), cancellation -> {
                         cancellation.onCancel(() -> {
                             calls.incrementAndGet();
                             throw new IllegalStateException("native stop dispatch failed");
@@ -86,6 +86,52 @@ public class PlayerRecoveryAdapterTest {
         }
     }
 
+    @Test public void differentModuleForSameSessionSupersedesInsteadOfSharingFuture() throws Exception {
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
+        CountDownLatch firstStarted = new CountDownLatch(1);
+        try {
+            PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(8, "same-session");
+            adapter.activateSession(key);
+            PlayerRecoveryAdapter.Request<String> first = adapter.requestRecovery(
+                    key, "playback", String.class, policy(), cancellation -> {
+                        firstStarted.countDown();
+                        new CountDownLatch(1).await();
+                        return "playback";
+                    }, value -> true);
+            assertTrue(firstStarted.await(2, TimeUnit.SECONDS));
+            PlayerRecoveryAdapter.Request<Integer> second = adapter.requestRecovery(
+                    key, "epg", Integer.class, policy(), cancellation -> 42, value -> value == 42);
+            assertTrue(first.future.isCancelled());
+            assertNotSame(first, second);
+            assertEquals(Integer.valueOf(42), second.future.get(2, TimeUnit.SECONDS).value);
+        } finally {
+            adapter.close();
+        }
+    }
+
+    @Test public void incompatibleResultTypeForSameModuleDoesNotReuseFuture() throws Exception {
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
+        CountDownLatch firstStarted = new CountDownLatch(1);
+        try {
+            PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(9, "same-session");
+            adapter.activateSession(key);
+            PlayerRecoveryAdapter.Request<String> first = adapter.requestRecovery(
+                    key, "playback", String.class, policy(), cancellation -> {
+                        firstStarted.countDown();
+                        new CountDownLatch(1).await();
+                        return "wrong-contract";
+                    }, value -> true);
+            assertTrue(firstStarted.await(2, TimeUnit.SECONDS));
+            PlayerRecoveryAdapter.Request<Integer> second = adapter.requestRecovery(
+                    key, "playback", Integer.class, policy(), cancellation -> 7, value -> value == 7);
+            assertTrue(first.future.isCancelled());
+            assertNotSame(first, second);
+            assertEquals(Integer.valueOf(7), second.future.get(2, TimeUnit.SECONDS).value);
+        } finally {
+            adapter.close();
+        }
+    }
+
     @Test public void duplicateRecoveryForSameSessionIsDeduplicated() throws Exception {
         PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
         CountDownLatch started = new CountDownLatch(1);
@@ -99,10 +145,10 @@ public class PlayerRecoveryAdapterTest {
                 return "ok";
             };
             PlayerRecoveryAdapter.Request<String> one = adapter.requestRecovery(
-                    key, "playback", policy(), task, value -> true);
+                    key, "playback", String.class, policy(), task, value -> true);
             assertTrue(started.await(2, TimeUnit.SECONDS));
             PlayerRecoveryAdapter.Request<String> two = adapter.requestRecovery(
-                    key, "playback", policy(), task, value -> true);
+                    key, "playback", String.class, policy(), task, value -> true);
             assertSame(one, two);
             release.countDown();
             assertTrue(one.future.get(2, TimeUnit.SECONDS).recovered());
