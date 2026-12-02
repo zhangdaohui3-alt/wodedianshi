@@ -147,13 +147,13 @@ public class VodMultiSourceSearchCoordinatorTest {
     @Test public void duplicateRowsWithSameProviderItemIdMergeTheirPlayLines() {
         VodSourceDefinitionParser.Source a=source("a","站点A","https://a.example/api");
         TvBoxCmsApiAdapter.VodItem first=TvBoxCmsApiAdapter.parseResponse(
-                "{\\"list\\":[{\\"vod_id\\":\\"same\\",\\"vod_name\\":\\"测试电影\\",\\"vod_year\\":\\"2024\\","
-                +"\\"type_name\\":\\"动作片\\",\\"vod_play_from\\":\\"线路一\\","
-                +"\\"vod_play_url\\":\\"正片$https://a.example/1.m3u8\\"}]}").get(0);
+                "{\"list\":[{\"vod_id\":\"same\",\"vod_name\":\"测试电影\",\"vod_year\":\"2024\","
+                +"\"type_name\":\"动作片\",\"vod_play_from\":\"线路一\","
+                +"\"vod_play_url\":\"正片$https://a.example/1.m3u8\"}]}").get(0);
         TvBoxCmsApiAdapter.VodItem second=TvBoxCmsApiAdapter.parseResponse(
-                "{\\"list\\":[{\\"vod_id\\":\\"same\\",\\"vod_name\\":\\"测试电影\\",\\"vod_year\\":\\"2024\\","
-                +"\\"type_name\\":\\"动作片\\",\\"vod_play_from\\":\\"线路二\\","
-                +"\\"vod_play_url\\":\\"正片$https://a.example/2.m3u8\\"}]}").get(0);
+                "{\"list\":[{\"vod_id\":\"same\",\"vod_name\":\"测试电影\",\"vod_year\":\"2024\","
+                +"\"type_name\":\"动作片\",\"vod_play_from\":\"线路二\","
+                +"\"vod_play_url\":\"正片$https://a.example/2.m3u8\"}]}").get(0);
         VodMultiSourceSearchCoordinator.SearchResult result=VodMultiSourceSearchCoordinator.search(
                 Collections.singletonList(a),"测试电影",1,20,2000,
                 (s,q,p,z)->Arrays.asList(first,second));
