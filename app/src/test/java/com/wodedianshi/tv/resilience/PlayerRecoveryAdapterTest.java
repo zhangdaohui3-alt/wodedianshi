@@ -34,6 +34,30 @@ public class PlayerRecoveryAdapterTest {
         }
     }
 
+    @Test public void completedRecoveryDisarmsCancellationHooksBeforeNextUserTune() throws Exception {
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
+        AtomicInteger cancellationCalls = new AtomicInteger();
+        try {
+            PlaybackHealthGate.SessionKey first = new PlaybackHealthGate.SessionKey(20, "recovered");
+            PlaybackHealthGate.SessionKey second = new PlaybackHealthGate.SessionKey(21, "user-tune");
+            adapter.activateSession(first);
+            PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
+                    first, "playback", String.class, policy(), cancellation -> {
+                        cancellation.onCancel(cancellationCalls::incrementAndGet);
+                        return "healthy";
+                    }, (value, playbackSession) -> "healthy".equals(value));
+            assertTrue(request.future.get(2, TimeUnit.SECONDS).recovered());
+
+            // A later tune changes session ownership, but a completed operation
+            // must not dispatch stale cancellation hooks against the healthy engine.
+            adapter.activateSession(second);
+            assertEquals(0, cancellationCalls.get());
+            assertFalse(request.future.isCancelled());
+        } finally {
+            adapter.close();
+        }
+    }
+
     @Test public void switchingSessionCancelsWorkerAndUnderlyingEngineAttempt() throws Exception {
         PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator());
         CountDownLatch started = new CountDownLatch(1);
