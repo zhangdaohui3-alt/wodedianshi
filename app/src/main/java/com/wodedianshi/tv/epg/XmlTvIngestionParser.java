@@ -112,7 +112,7 @@ public final class XmlTvIngestionParser {
                 : matcher.group(1) + " " + matcher.group(2);
         SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.US);
         format.setLenient(false);
-        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        format.setTimeZone(TimeZone.getTimeZone(matcher.group(2) == null ? "Asia/Shanghai" : "UTC"));
         ParsePosition position = new ParsePosition(0);
         Date parsed = format.parse(input, position);
         return parsed != null && position.getIndex() == input.length()
@@ -123,13 +123,21 @@ public final class XmlTvIngestionParser {
         public final List<EpgProgrammePolicy.Programme> programmes;
         public final int unmappedProgrammeCount;
         public final int invalidProgrammeCount;
+        public final Map<String, List<String>> channelDisplayNames;
 
         private ParseResult(List<EpgProgrammePolicy.Programme> programmes,
-                int unmappedProgrammeCount, int invalidProgrammeCount) {
+                int unmappedProgrammeCount, int invalidProgrammeCount,
+                Map<String, List<String>> channelDisplayNames) {
             this.programmes = Collections.unmodifiableList(
                     new ArrayList<EpgProgrammePolicy.Programme>(programmes));
             this.unmappedProgrammeCount = unmappedProgrammeCount;
             this.invalidProgrammeCount = invalidProgrammeCount;
+            Map<String, List<String>> names = new HashMap<String, List<String>>();
+            for (Map.Entry<String, List<String>> entry : channelDisplayNames.entrySet()) {
+                names.put(entry.getKey(), Collections.unmodifiableList(
+                        new ArrayList<String>(entry.getValue())));
+            }
+            this.channelDisplayNames = Collections.unmodifiableMap(names);
         }
     }
 
@@ -139,6 +147,10 @@ public final class XmlTvIngestionParser {
         private final int maxTextChars;
         private final List<EpgProgrammePolicy.Programme> programmes =
                 new ArrayList<EpgProgrammePolicy.Programme>();
+        private final Map<String, List<String>> channelDisplayNames =
+                new HashMap<String, List<String>>();
+        private ChannelBuilder channel;
+        private int seenChannels;
         private int seenProgrammes;
         private int unmapped;
         private int invalid;
@@ -153,7 +165,15 @@ public final class XmlTvIngestionParser {
 
         @Override public void startElement(String uri, String localName, String qName,
                 Attributes attributes) throws SAXException {
-            if ("programme".equals(qName)) {
+            if ("channel".equals(qName)) {
+                if (++seenChannels > 10000) throw new SAXException("XMLTV channel limit exceeded");
+                String id = trim(attributes.getValue("id"));
+                channel = id.isEmpty() || id.length() > DEFAULT_MAX_CHANNEL_ID_CHARS
+                        ? null : new ChannelBuilder(id);
+                activeField = null;
+            } else if (channel != null && "display-name".equals(qName)) {
+                activeField = "display-name";
+            } else if ("programme".equals(qName)) {
                 if (++seenProgrammes > maxProgrammes) {
                     throw new SAXException("XMLTV programme limit exceeded");
                 }
@@ -170,7 +190,13 @@ public final class XmlTvIngestionParser {
         }
 
         @Override public void characters(char[] chars, int start, int length) throws SAXException {
-            if (current == null || activeField == null || length <= 0) return;
+            if (length <= 0 || activeField == null) return;
+            if (channel != null && "display-name".equals(activeField)) {
+                if (channel.displayName.length() + length > maxTextChars) throw new SAXException("XMLTV channel name limit exceeded");
+                channel.displayName.append(chars, start, length);
+                return;
+            }
+            if (current == null) return;
             StringBuilder target = "title".equals(activeField) ? current.title : current.description;
             if (target.length() + length > maxTextChars) {
                 throw new SAXException("XMLTV text field limit exceeded");
@@ -179,7 +205,19 @@ public final class XmlTvIngestionParser {
         }
 
         @Override public void endElement(String uri, String localName, String qName) {
-            if ("title".equals(qName) || "desc".equals(qName)) {
+            if ("display-name".equals(qName) && channel != null) {
+                String name = trim(channel.displayName.toString());
+                if (!name.isEmpty()) {
+                    List<String> names = channelDisplayNames.get(channel.xmlId);
+                    if (names == null) { names = new ArrayList<String>(); channelDisplayNames.put(channel.xmlId, names); }
+                    if (!names.contains(name)) names.add(name);
+                }
+                channel.displayName.setLength(0);
+                activeField = null;
+            } else if ("channel".equals(qName) && channel != null) {
+                channel = null;
+                activeField = null;
+            } else if ("title".equals(qName) || "desc".equals(qName)) {
                 activeField = null;
             } else if ("programme".equals(qName) && current != null) {
                 String channelId = mapping.get(current.xmlChannelId);
@@ -204,8 +242,14 @@ public final class XmlTvIngestionParser {
         }
 
         ParseResult result() {
-            return new ParseResult(programmes, unmapped, invalid);
+            return new ParseResult(programmes, unmapped, invalid, channelDisplayNames);
         }
+    }
+
+    private static final class ChannelBuilder {
+        final String xmlId;
+        final StringBuilder displayName = new StringBuilder();
+        ChannelBuilder(String xmlId) { this.xmlId = xmlId; }
     }
 
     private static final class ProgrammeBuilder {
