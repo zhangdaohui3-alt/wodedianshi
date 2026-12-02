@@ -26,6 +26,7 @@ public class ChannelEntity {
     @NonNull public String tvgId;
     @NonNull public String tvgName;
     @NonNull public String channelScopesJson;
+    @NonNull public String channelLegacyScopesJson;
     public int activeSource;
     public int sortOrder;
 
@@ -34,6 +35,15 @@ public class ChannelEntity {
             @NonNull String categoryId, @NonNull String tvgId,
             @NonNull String tvgName, @NonNull String channelScopesJson,
             int activeSource, int sortOrder) {
+        this(id, legacyKey, name, primaryUrl, groupName, categoryId, tvgId, tvgName,
+                channelScopesJson, channelScopesJson, activeSource, sortOrder);
+    }
+
+    public ChannelEntity(@NonNull String id, @NonNull String legacyKey, @NonNull String name,
+            @NonNull String primaryUrl, @NonNull String groupName,
+            @NonNull String categoryId, @NonNull String tvgId,
+            @NonNull String tvgName, @NonNull String channelScopesJson,
+            @NonNull String channelLegacyScopesJson, int activeSource, int sortOrder) {
         this.id = id;
         this.legacyKey = legacyKey;
         this.name = name;
@@ -43,6 +53,7 @@ public class ChannelEntity {
         this.tvgId = tvgId;
         this.tvgName = tvgName;
         this.channelScopesJson = channelScopesJson;
+        this.channelLegacyScopesJson = channelLegacyScopesJson;
         this.activeSource = activeSource;
         this.sortOrder = sortOrder;
     }
