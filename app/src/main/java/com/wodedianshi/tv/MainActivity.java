@@ -218,6 +218,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean manualSourceSwitch = false;
   private Button hoveredVodCategoryButton;
   private volatile boolean startupDataReady=false;
+  // Measures the first real channel-list draw separately from Room restore and filtering.
+  private volatile long startupUiPublishedAtElapsed=0L;
+  private volatile boolean startupFirstListDrawLogged=false;
   // Remember the most recent category tap while the saved catalogue is being restored.
   // Replay it once the directory is ready instead of silently discarding the tap.
   private volatile String pendingStartupCategory=null;
@@ -593,6 +596,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       runOnUiThread(()->{
         if(isFinishing()||isDestroyed())return;
         startupDataReady=true;
+        startupUiPublishedAtElapsed=android.os.SystemClock.elapsedRealtime();
         // Do not expose the first-run progress panel until Room has restored
         // the durable completion marker and the committed catalogue.
         startInitialDiscoveryProgressTicker();
@@ -859,11 +863,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     pendingLiveSourceHydration=null;
     pendingLiveSourceChannel=null;
     startupLightweightRows=Collections.emptyMap();
+    final long appStateStarted=android.os.SystemClock.elapsedRealtime();
     loadRoomAppState();
+    android.util.Log.i("MyTVStartup","app_state_restore_ms="+
+        (android.os.SystemClock.elapsedRealtime()-appStateStarted));
     final long restoreStarted=android.os.SystemClock.elapsedRealtime();
     synchronized(channels){channels.clear();}
     synchronized(favorites){favorites.clear();}
     try{
+      final long lightweightReadStarted=android.os.SystemClock.elapsedRealtime();
       com.wodedianshi.tv.db.RoomCatalogueReader.LightweightSnapshot roomSnapshot=
           readLightweightRoomCatalogueWithStartupRetry();
       if(roomSnapshot==null){
@@ -877,11 +885,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(roomSnapshot==null){
         throw new IllegalStateException("Room catalogue initialization did not produce a valid checkpoint");
       }
+      android.util.Log.i("MyTVStartup","lightweight_room_read_ms="+
+          (android.os.SystemClock.elapsedRealtime()-lightweightReadStarted)
+          +" rows="+roomSnapshot.channelCount);
       synchronized(favorites){
         favorites.clear();
         favorites.addAll(roomSnapshot.favorites);
       }
+      final long indexBuildStarted=android.os.SystemClock.elapsedRealtime();
       rebuildChannelIndexes();
+      android.util.Log.i("MyTVStartup","channel_index_rebuild_ms="+
+          (android.os.SystemClock.elapsedRealtime()-indexBuildStarted)
+          +" channels="+channels.size());
       // The authoritative channel snapshot is ready. Derived local-directory
       // indexing is deliberately deferred until after the first UI publication.
       loadedRoomCatalogueVersion=roomSnapshot.catalogueVersion;
@@ -5233,6 +5248,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(visible.size()>maxRows){TextView more=new TextView(this);more.setText("共匹配 "+visible.size()+" 个频道，当前先显示 "+maxRows+" 个。请使用搜索缩小范围。");more.setTextColor(Color.LTGRAY);more.setPadding(dp(8),dp(12),dp(8),dp(12));list.addView(more);}
     android.util.Log.i("MyTVDirectory","render_ready category="+activeCategory+" total_matches="+visible.size()+" rendered_buttons="+Math.min(maxRows,Math.max(0,visible.size()-pageStart))+" child_views="+list.getChildCount()+" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-renderStartedAt));
+    // A completed view build is not the same as pixels reaching the TV.
+    // Record the first actual pre-draw once, after the validated Room snapshot is published.
+    if(startupDataReady&&!startupFirstListDrawLogged&&startupUiPublishedAtElapsed>0L){
+      final android.view.ViewTreeObserver observer=list.getViewTreeObserver();
+      if(observer.isAlive()){
+        final android.view.ViewTreeObserver.OnPreDrawListener firstDrawListener=
+            new android.view.ViewTreeObserver.OnPreDrawListener(){
+          @Override public boolean onPreDraw(){
+            if(observer.isAlive())observer.removeOnPreDrawListener(this);
+            if(!startupFirstListDrawLogged){
+              startupFirstListDrawLogged=true;
+              android.util.Log.i("MyTVStartup","first_list_pre_draw_ms="+
+                  (android.os.SystemClock.elapsedRealtime()-startupUiPublishedAtElapsed)
+                  +" category="+activeCategory+" visible="+visible.size()
+                  +" child_views="+list.getChildCount());
+            }
+            return true;
+          }
+        };
+        observer.addOnPreDrawListener(firstDrawListener);
+      }
+    }
     final int restoreIndex=previousFocusedIndex;
     final long focusGeneration=catalogueFilterGeneration;
     final PopupWindow focusPopup=fullscreenMenuPopup;
