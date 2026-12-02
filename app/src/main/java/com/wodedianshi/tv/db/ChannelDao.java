@@ -63,6 +63,7 @@ public interface ChannelDao {
         updateChannelFields(channel.id, channel.legacyKey, channel.name, channel.primaryUrl,
                 channel.groupName, channel.categoryId, channel.tvgId, channel.tvgName,
                 channel.channelScopesJson, channel.activeSource, channel.sortOrder);
+        updateChannelLegacyScopes(channel.id, channel.channelLegacyScopesJson);
         // Merge source rows instead of clearing the relation. A partial feed
         // refresh must never erase previously verified fallback URLs that were
         // absent from this particular update batch.
@@ -80,6 +81,7 @@ public interface ChannelDao {
         updateChannelFields(channel.id, channel.legacyKey, channel.name, channel.primaryUrl,
                 channel.groupName, channel.categoryId, channel.tvgId, channel.tvgName,
                 channel.channelScopesJson, channel.activeSource, channel.sortOrder);
+        updateChannelLegacyScopes(channel.id, channel.channelLegacyScopesJson);
         clearBackupSourcesForChannel(channel.id);
         if (sources != null && !sources.isEmpty()) insertBackupSources(sources);
     }
