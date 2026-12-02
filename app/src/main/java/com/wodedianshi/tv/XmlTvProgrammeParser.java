@@ -7,6 +7,7 @@ import org.xml.sax.helpers.DefaultHandler;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.FilterInputStream;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -30,6 +31,9 @@ import javax.xml.parsers.SAXParserFactory;
  */
 public final class XmlTvProgrammeParser {
     public static final int DEFAULT_MAX_PROGRAMMES = 100000;
+    public static final long DEFAULT_MAX_INPUT_BYTES = 64L * 1024L * 1024L;
+    public static final int MAX_TITLE_CHARS = 4096;
+    public static final int MAX_DESCRIPTION_CHARS = 16384;
 
     public static final class ParseResult {
         public final List<EpgProgrammePolicy.Programme> programmes;
@@ -100,7 +104,7 @@ public final class XmlTvProgrammeParser {
                 throw new SAXException("External XML entities are not allowed");
             });
             reader.setContentHandler(handler);
-            reader.parse(new InputSource(input));
+            reader.parse(new InputSource(new BoundedInputStream(input, DEFAULT_MAX_INPUT_BYTES)));
             List<EpgProgrammePolicy.Programme> normalized =
                     EpgProgrammePolicy.normalizeAndMerge(handler.programmes);
             return new ParseResult(normalized, handler.rawCount,
@@ -138,8 +142,12 @@ public final class XmlTvProgrammeParser {
             }
         }
 
-        @Override public void characters(char[] chars, int start, int length) {
+        @Override public void characters(char[] chars, int start, int length) throws SAXException {
             if (current != null && text != null && length > 0) {
+                int limit = "title".equals(activeField) ? MAX_TITLE_CHARS : MAX_DESCRIPTION_CHARS;
+                if ((long) text.length() + length > limit) {
+                    throw new SAXException("XMLTV " + activeField + " length limit exceeded");
+                }
                 text.append(chars, start, length);
             }
         }
@@ -180,6 +188,39 @@ public final class XmlTvProgrammeParser {
                     current.title, start, end, current.description, ""));
         }
 
+    }
+
+
+    /** Counts bytes without closing or taking ownership of the caller's stream. */
+    private static final class BoundedInputStream extends FilterInputStream {
+        private final long maxBytes;
+        private long bytesRead;
+
+        BoundedInputStream(InputStream input, long maxBytes) {
+            super(input);
+            this.maxBytes = maxBytes;
+        }
+
+        @Override public int read() throws IOException {
+            int value = super.read();
+            if (value >= 0) count(1);
+            return value;
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+            if (length == 0) return 0;
+            long remaining = maxBytes - bytesRead;
+            if (remaining < 0) throw new IOException("XMLTV input byte limit exceeded");
+            int allowed = (int) Math.min((long) length, remaining + 1L);
+            int count = super.read(buffer, offset, allowed);
+            if (count > 0) count(count);
+            return count;
+        }
+
+        private void count(int amount) throws IOException {
+            bytesRead += amount;
+            if (bytesRead > maxBytes) throw new IOException("XMLTV input byte limit exceeded");
+        }
     }
 
     private static final class ProgrammeBuilder {

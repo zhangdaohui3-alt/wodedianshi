@@ -85,6 +85,20 @@ public class XmlTvProgrammeParserTest {
         }
     }
 
+    @Test public void rejectsOversizedProgrammeTextField() throws Exception {
+        StringBuilder title = new StringBuilder();
+        for (int i = 0; i <= XmlTvProgrammeParser.MAX_TITLE_CHARS; i++) title.append('字');
+        String xml = "<tv><programme channel=\"xml-cctv1\" start=\"20261201120000 +0000\" "
+                + "stop=\"20261201130000 +0000\"><title>" + title
+                + "</title></programme></tv>";
+        try {
+            parse(xml);
+            fail("oversized title must be rejected");
+        } catch (java.io.IOException expected) {
+            assertTrue(expected.getMessage().contains("XMLTV"));
+        }
+    }
+
     @Test public void enforcesProgrammeCountLimit() throws Exception {
         XmlTvProgrammeParser limited = new XmlTvProgrammeParser(
                 Collections.singletonMap("xml-cctv1", "channel:cctv1"),
