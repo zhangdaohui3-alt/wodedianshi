@@ -241,4 +241,16 @@ public class PlaybackRecoveryPolicyTest {
                         "error_code_parsing_manifest_malformed", 0));
     }
 
+
+    @Test public void authoritativeHttpNotFoundOverridesConflictingNetworkErrorName() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.SOURCE,
+                PlaybackRecoveryPolicy.classifyFailure(
+                        "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT", 404));
+    }
+
+    @Test public void authoritativeHttpServerFailureOverridesConflictingSourceErrorName() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.NETWORK,
+                PlaybackRecoveryPolicy.classifyFailure(
+                        "ERROR_CODE_IO_FILE_NOT_FOUND", 503));
+    }
 }
