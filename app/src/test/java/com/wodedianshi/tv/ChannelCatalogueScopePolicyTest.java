@@ -92,6 +92,35 @@ public class ChannelCatalogueScopePolicyTest {
         assertFalse(scopes.contains("global"));
     }
 
+    @Test public void lazySnapshotChannelInitializesScopeOwnershipOnFirstHydratedRoute()
+            throws Exception {
+        Class<?> channelType = Class.forName(
+                "com.wodedianshi.tv.MainActivity$Channel", false, getClass().getClassLoader());
+        java.lang.reflect.Constructor<?> constructor = channelType.getDeclaredConstructor(
+                String.class, String.class, String.class, boolean.class);
+        constructor.setAccessible(true);
+        Object channel = constructor.newInstance("地方台", "https://example.com/live.m3u8",
+                "测试", true);
+
+        java.lang.reflect.Method addBackupSource = channelType.getDeclaredMethod(
+                "addBackupSource", String.class, String.class);
+        addBackupSource.setAccessible(true);
+        String url = "https://example.com/live.m3u8";
+        String scope = "geo:cities:cn-fuzhou";
+        addBackupSource.invoke(channel, url, scope);
+
+        java.lang.reflect.Field sourceScopesField = channelType.getDeclaredField("sourceScopes");
+        sourceScopesField.setAccessible(true);
+        assertTrue(((java.util.Set<?>) sourceScopesField.get(channel)).contains(scope));
+
+        java.lang.reflect.Field ownershipField =
+                channelType.getDeclaredField("backupSourceScopes");
+        ownershipField.setAccessible(true);
+        java.util.Map<?, ?> ownership =
+                (java.util.Map<?, ?>) ownershipField.get(channel);
+        assertTrue(((java.util.Set<?>) ownership.get(url)).contains(scope));
+    }
+
     @Test public void unknownGeographicScopeIsNotPromoted() {
         java.util.Map<String, java.util.Set<String>> ownership = new java.util.HashMap<>();
         ownership.put("one", new HashSet<>(Arrays.asList(
