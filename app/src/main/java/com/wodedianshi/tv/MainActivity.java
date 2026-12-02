@@ -7565,13 +7565,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     com.wodedianshi.tv.db.LiveSourceHydrationPolicy.Result merged=
         com.wodedianshi.tv.db.LiveSourceHydrationPolicy.merge(records,hydrated,requestedUrl);
     if(channel.backups==null)channel.backups=new ArrayList<>();
-    // Hydration replaces the complete URL set. Remove only index entries still
-    // owned by this channel; a shared URL currently mapped to another channel
-    // must not be disturbed.
-    for(String mappedUrl:new ArrayList<>(channelsByUrl.keySet())){
-      if(channelsByUrl.get(mappedUrl)==channel)channelsByUrl.remove(mappedUrl);
-    }
-    channel.backups.clear();
+    synchronized(channels){
+      // Hydration replaces the complete URL set. Remove only index entries still
+      // owned by this channel; a shared URL currently mapped to another channel
+      // must not be disturbed.
+      for(String mappedUrl:new ArrayList<>(channelsByUrl.keySet())){
+        if(channelsByUrl.get(mappedUrl)==channel)channelsByUrl.remove(mappedUrl);
+      }
+      channel.backups.clear();
+
     for(String url:merged.urls){
       boolean hadScope=false;
       for(com.wodedianshi.tv.db.RoomCatalogueReader.LightweightChannelRecord record:records){
@@ -7597,8 +7599,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(!hadScope)channel.addBackupSource(url,null);
     }
     if(!merged.activeUrl.isEmpty())channel.activeSource=channel.backups.indexOf(merged.activeUrl);
-    channel.sourcesHydrated=true;
-    for(String url:channel.backups)channelsByUrl.put(url,channel);
+      channel.sourcesHydrated=true;
+      for(String url:channel.backups)channelsByUrl.put(url,channel);
+    }
   }
 
   private void startCurrentSource(){
