@@ -6571,6 +6571,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 ||channel.backups.contains(replacement.getValue())){coherent=false;break;}
           }
           if(coherent){
+            HashSet<String> previousAggregateScopes=channel.sourceScopes==null
+                ?new HashSet<>():new HashSet<>(channel.sourceScopes);
+            HashMap<String,HashSet<String>> previousScopeOwnership=new HashMap<>();
+            if(channel.backupSourceScopes!=null){
+              for(Map.Entry<String,HashSet<String>> ownership:channel.backupSourceScopes.entrySet()){
+                if(ownership.getKey()!=null&&ownership.getValue()!=null)
+                  previousScopeOwnership.put(ownership.getKey(),new HashSet<>(ownership.getValue()));
+              }
+            }
             for(Map.Entry<String,String> replacement:outcome.replacedRoutes.entrySet()){
               String retired=replacement.getKey(),incoming=replacement.getValue();
               channel.backups.set(channel.backups.indexOf(retired),incoming);
@@ -6582,6 +6591,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               for(String scope:entry.getValue())channel.addBackupSource(entry.getKey(),scope);
               channelsByUrl.putIfAbsent(entry.getKey(),channel);
             }
+            // The visible aggregate must follow the updated per-URL ownership
+            // immediately; otherwise a retired route can keep a ghost region
+            // in the current directory until a later full catalogue reload.
+            if(channel.sourceScopes==null)channel.sourceScopes=new HashSet<>();
+            channel.sourceScopes.clear();
+            channel.sourceScopes.addAll(ChannelCatalogueScopePolicy.reconcileAfterRouteReplacement(
+                previousAggregateScopes,previousScopeOwnership,channel.backupSourceScopes,
+                new HashSet<>(channel.backups)));
             channel.activeSource=channel.backups.indexOf(playing);
             catalogueMutationGeneration++;catalogueMembershipGeneration++;
           }
