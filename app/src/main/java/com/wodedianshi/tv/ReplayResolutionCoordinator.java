@@ -110,6 +110,11 @@ public final class ReplayResolutionCoordinator {
                 return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
             }
             attempts.add(new Attempt(providerId, resolved.status));
+            // A synchronous resolver may finish after the caller has switched
+            // programmes or cancelled the request. Never publish its late URL.
+            if (isCancelled(cancellation)) {
+                return result(Status.CANCELLED, "", "", attempts);
+            }
             if (resolved.isResolved()) {
                 return result(Status.RESOLVED, providerId, resolved.endpoint, attempts);
             }
@@ -176,6 +181,11 @@ public final class ReplayResolutionCoordinator {
                 return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
             }
             attempts.add(new Attempt(providerId, resolved.status));
+            // Re-check after the resolver returns: cancellation can happen while
+            // its network/parser work is in flight. The endpoint is stale then.
+            if (isCancelled(cancellation)) {
+                return result(Status.CANCELLED, "", "", attempts);
+            }
             if (resolved.isResolved()) return result(Status.RESOLVED, providerId, resolved.endpoint, attempts);
         }
         if (isCancelled(cancellation)) return result(Status.CANCELLED, "", "", attempts);
