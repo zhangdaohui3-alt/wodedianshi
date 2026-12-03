@@ -36,6 +36,21 @@ public class SystemIntelligenceCoordinatorTest {
         assertFalse(c.hasPendingPlaybackEvent());
     }
 
+    @Test public void newSessionFailureSupersedesWaitingOldSessionEvent() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.SystemDecision oldWaiting =
+                c.onPlaybackFailure(event("old", 7, "m7"), snapshot(7, "m7", false, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.WAIT_FOR_NETWORK, oldWaiting.action);
+
+        SystemIntelligenceCoordinator.SystemDecision current =
+                c.onPlaybackFailure(event("new", 8, "m8"), snapshot(8, "m8", true, true));
+        assertEquals("new", current.eventId);
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, current.action);
+        assertFalse(c.onExecutionResult(oldWaiting,
+                SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED, 7, "m7"));
+        assertTrue(c.isExecutionInFlight());
+    }
+
     @Test public void duplicateEventDoesNotCreateSecondExecution() {
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
         SystemIntelligenceCoordinator.PlaybackFailureEvent e = event("e1", 7, "m7");
