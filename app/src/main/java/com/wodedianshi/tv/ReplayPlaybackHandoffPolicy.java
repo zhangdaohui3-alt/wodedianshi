@@ -38,7 +38,7 @@ public final class ReplayPlaybackHandoffPolicy {
     public static boolean mayRestore(ReplayPlaybackRequest request,
             PlaybackHealthGate.SessionKey currentSession,
             PlaybackHealthGate.SessionKey replaySession,
-            boolean replayReleaseConfirmed, int currentChannelIndex,
+            boolean replayReleaseConfirmed, String currentChannelKey,
             String currentSourceKey, boolean activityStarted, boolean playbackLocked) {
         return request != null
                 && currentSession != null
@@ -48,7 +48,7 @@ public final class ReplayPlaybackHandoffPolicy {
                 && replaySession.mediaId.equals(request.mediaId)
                 && replayReleaseConfirmed
                 && request.hasRestorableOrigin()
-                && request.originChannelIndex == currentChannelIndex
+                && request.originChannelKey.equals(currentChannelKey == null ? "" : currentChannelKey.trim())
                 && request.originSourceKey.equals(currentSourceKey == null ? "" : currentSourceKey.trim())
                 && activityStarted
                 && !playbackLocked;
