@@ -835,9 +835,18 @@ public final class RoomCatalogueWriter {
             if (item == null) continue;
             String url = item.optString("url", "");
             if (url.isEmpty()) continue;
-            result.put(url, new SourceReplayMetadata(item.optString("catchup", ""),
+            SourceReplayMetadata incoming = new SourceReplayMetadata(item.optString("catchup", ""),
                     item.optString("catchupSource", ""), item.optString("catchupDays", ""),
-                    item.optString("playlistSourceId", "")));
+                    item.optString("playlistSourceId", ""));
+            SourceReplayMetadata previous = result.get(url);
+            if (previous != null && (!previous.playlistSourceId.equals(incoming.playlistSourceId)
+                    || !previous.catchup.equals(incoming.catchup)
+                    || !previous.catchupSource.equals(incoming.catchupSource)
+                    || !previous.catchupDays.equals(incoming.catchupDays))) {
+                result.put(url, new SourceReplayMetadata("", "", "", "__ambiguous__"));
+            } else if (previous == null) {
+                result.put(url, incoming);
+            }
         }
         return result;
     }
