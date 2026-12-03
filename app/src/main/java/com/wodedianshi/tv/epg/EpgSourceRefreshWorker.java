@@ -4,6 +4,7 @@ import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.work.BackoffPolicy;
 import androidx.work.Constraints;
+import androidx.work.Data;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
@@ -53,8 +54,9 @@ public final class EpgSourceRefreshWorker extends Worker {
         WorkManager manager = WorkManager.getInstance(context.getApplicationContext());
         manager.enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.KEEP, request);
         PeriodicWorkRequest periodic = new PeriodicWorkRequest.Builder(
-                EpgSourceRefreshWorker.class, 6L, TimeUnit.HOURS)
+                EpgSourceRefreshWorker.class, 15L, TimeUnit.MINUTES)
                 .setConstraints(constraints)
+                .setInputData(new Data.Builder().putBoolean("epg_due_only", true).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15L, TimeUnit.MINUTES)
                 .addTag(PERIODIC_WORK)
                 .build();
@@ -108,7 +110,8 @@ public final class EpgSourceRefreshWorker extends Worker {
             List<EpgSourceRefreshCoordinator.SourceResult> results = coordinator
                     .refreshEnabledSources(() -> isStopped()
                             || SourceUpdateActivityPolicy.isPlaybackActive()
-                            || Thread.currentThread().isInterrupted());
+                            || Thread.currentThread().isInterrupted(),
+                            getInputData().getBoolean("epg_due_only", false));
             for (EpgSourceRefreshCoordinator.SourceResult result : results) {
                 if (!result.success && "已取消".equals(result.error)) return Result.retry();
             }
