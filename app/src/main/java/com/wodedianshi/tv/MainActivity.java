@@ -212,6 +212,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private Runnable libVlcReleaseNotice;
   private final ArrayList<Runnable> libVlcReleaseCallbacks=new ArrayList<>();
+  // Result-aware waiters are separate from legacy success-only continuations.
+  private final ArrayList<java.util.function.Consumer<Boolean>> libVlcReleaseResultCallbacks=new ArrayList<>();
+  private boolean libVlcReleaseBatchFailed=false;
   private boolean usingLibVlc=false;
   private boolean libVlcVideoOutputReady=false;
   private int libVlcAudioTrackCheckAttempts=0;
@@ -9242,6 +9245,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     releaseLibVlcEngine(null);
   }
   private void finishLibVlcRelease(boolean released){
+    if(!released)libVlcReleaseBatchFailed=true;
     if(pendingVlcTeardowns>0)--pendingVlcTeardowns;
     // A terminal failure is not an in-flight operation. Discard pending starts,
     // never execute them, and leave process-wide decoder quarantine closed.
@@ -9260,6 +9264,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(pendingVlcTeardowns!=0)return;
     libVlcReleaseInProgress=false;
     releaseDecoderOwnershipIfIdle();
+    final boolean batchReleased=!libVlcReleaseBatchFailed&&!decoderReleaseUnconfirmed;
+    libVlcReleaseBatchFailed=false;
+    ArrayList<java.util.function.Consumer<Boolean>> resultCallbacks=
+        new ArrayList<>(libVlcReleaseResultCallbacks);
+    libVlcReleaseResultCallbacks.clear();
+    for(java.util.function.Consumer<Boolean> callback:resultCallbacks){
+      try{callback.accept(batchReleased);}
+      catch(RuntimeException failure){
+        saveLiveDiagnostic("VLC_RELEASE_RESULT_CALLBACK_ERROR",failure.getClass().getSimpleName());
+      }
+    }
     if(libVlcReleaseNotice!=null){uiHandler.removeCallbacks(libVlcReleaseNotice);libVlcReleaseNotice=null;}
     if(decoderReleaseUnconfirmed)return;
     // Keep playback admission closed across the release -> next tune handoff.
@@ -9274,6 +9289,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(sourceUpdatePlaybackMayClear())setSourceUpdatePlaybackActive(false);
     reloadDeferredCatalogueIfIdle();
+  }
+  // Unlike legacy Runnable continuations, this API reports both success and failure.
+  // The result is for the complete in-flight teardown batch, not one native engine.
+  private void releaseLibVlcEngineWithResult(java.util.function.Consumer<Boolean> afterRelease){
+    if(afterRelease==null)throw new IllegalArgumentException("release result callback is required");
+    if(decoderReleaseUnconfirmed){
+      afterRelease.accept(false);
+      return;
+    }
+    if(libVlcReleaseInProgress){
+      libVlcReleaseResultCallbacks.add(afterRelease);
+      return;
+    }
+    LibVlcPlaybackEngine current=libVlcEngine;
+    if(current==null&&!usingLibVlc){
+      releaseDecoderOwnershipIfIdle();
+      afterRelease.accept(!decoderReleaseUnconfirmed);
+      return;
+    }
+    libVlcReleaseResultCallbacks.add(afterRelease);
+    releaseLibVlcEngine((Runnable)null);
   }
   private void releaseLibVlcEngine(Runnable afterRelease){
     cancelLibVlcStartTimeout();cancelLibVlcWatchdog();cancelLibVlcBufferingTimeout();
@@ -9291,6 +9327,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   /** In-flight accounting is separate from terminal decoder quarantine. */
   private void queueVlcTeardown(java.util.function.BooleanSupplier release){
+    if(pendingVlcTeardowns==0&&!libVlcReleaseInProgress)libVlcReleaseBatchFailed=false;
     ++pendingVlcTeardowns;
     PROCESS_VLC_TEARDOWNS.incrementAndGet();
     libVlcReleaseInProgress=true;
