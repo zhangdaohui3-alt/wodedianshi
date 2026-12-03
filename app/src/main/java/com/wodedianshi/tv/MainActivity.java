@@ -7715,7 +7715,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(c.backups==null||c.backups.isEmpty()){
       saveLiveDiagnostic("SOURCE_SKIP","channel="+c.name+" has no playable URL entries");
       info.setText(displayChannelName(c)+" 没有可用播放地址，正在跳过…");
-      dispatchLiveRecoveryDecision(playbackGeneration,currentMediaId,
+      long emptySourceGeneration=++playbackGeneration;
+      currentMediaId=emptySourceGeneration+":"+selected+":empty";
+      dispatchLiveRecoveryDecision(emptySourceGeneration,currentMediaId,
           "LIVE_SOURCE_EMPTY",0,"当前频道没有可用播放地址");
       return;
     }
