@@ -209,9 +209,9 @@ public final class ReplayResolutionCoordinator {
             // The EPG source identifies the programme row and failover candidate;
             // the resolver ID selects the independently configured URL adapter.
             ReplayRequestPolicy.Request request = ReplayRequestPolicy.create(
-                    eligible.resolverId, eligible.channelId, eligible.programmeId,
-                    eligible.programmeStartMillis, eligible.programmeEndMillis,
-                    now, eligible.retentionMillis);
+                    eligible.providerId, eligible.resolverId, eligible.channelId,
+                    eligible.programmeId, eligible.programmeStartMillis,
+                    eligible.programmeEndMillis, now, eligible.retentionMillis);
             if (!request.isReady()) {
                 return result(Status.INVALID_INPUT, providerId, "", attempts);
             }
