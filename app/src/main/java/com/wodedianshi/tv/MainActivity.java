@@ -8731,7 +8731,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
   private boolean tryStartLibVlcFallback(String reason){
-    if(isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return false;
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedTarget=activePlaybackSession;
+    if(!isCurrentLivePlaybackTarget(expectedTarget)||isAnyPlaybackLockActive()
+        ||currentVodPanel!=null||!activityStarted)return false;
     if(libVlcAttemptedForSource||selected<0||selected>=channels.size()||currentSourceUrl().isEmpty())return false;
     coverLivePicture();
     libVlcAttemptedForSource=true;
@@ -8762,7 +8764,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Native VLC events may already be queued on the UI thread when an engine is
         // released. Match both the channel generation and the exact engine instance so
         // a late callback from an old native player cannot revive or fail over a new tune.
-        private boolean isCurrent(){return libVlcEngine==engine&&selected==expectedChannel
+        private boolean isCurrent(){return isCurrentLivePlaybackTarget(expectedTarget)
+            &&libVlcEngine==engine&&selected==expectedChannel
             &&expectedMediaId.equals(currentMediaId)&&libVlcAttemptedForSource
             &&activityStarted&&currentVodPanel==null&&!isAnyPlaybackLockActive();}
         public void onPlaying(){uiHandler.post(()->{
@@ -8948,16 +8951,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void scheduleLibVlcWatchdog(String expectedMediaId,int expectedChannel){
     cancelLibVlcWatchdog();
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedTarget=activePlaybackSession;
+    if(!isCurrentLivePlaybackTarget(expectedTarget)||!expectedTarget.mediaId.equals(expectedMediaId))return;
     libVlcWatchdog=()->{
       libVlcWatchdog=null;
-      if(!usingLibVlc||selected!=expectedChannel||!currentMediaId.equals(expectedMediaId)||libVlcEngine==null)return;
+      if(!isCurrentLivePlaybackTarget(expectedTarget)||!usingLibVlc||selected!=expectedChannel
+          ||!currentMediaId.equals(expectedMediaId)||libVlcEngine==null)return;
       final LibVlcPlaybackEngine expectedEngine=libVlcEngine;
       final long sampleEpoch=libVlcHealthEpoch;
       // Native health queries may block behind a vendor decoder. Run one
       // outstanding check on the serial lifecycle worker, with a UI deadline.
       final Runnable timeout=()->{
-        if(libVlcEngine!=expectedEngine||!currentMediaId.equals(expectedMediaId)
-            ||selected!=expectedChannel||!usingLibVlc)return;
+        if(!isCurrentLivePlaybackTarget(expectedTarget)||libVlcEngine!=expectedEngine
+            ||!currentMediaId.equals(expectedMediaId)||selected!=expectedChannel||!usingLibVlc)return;
         libVlcWatchdog=null;
         saveLiveDiagnostic("VLC_HEALTH_TIMEOUT","native health check exceeded 8 seconds");
         releaseLibVlcEngine();
@@ -8986,8 +8992,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final long displayed=output==null?-1L:output[0];
         final long playedAudio=output==null?-1L:output[1];
         uiHandler.post(()->{
-          if(libVlcWatchdog!=timeout||libVlcEngine!=expectedEngine
-              ||!currentMediaId.equals(expectedMediaId)||selected!=expectedChannel)return;
+          if(libVlcWatchdog!=timeout||!isCurrentLivePlaybackTarget(expectedTarget)
+              ||libVlcEngine!=expectedEngine||!currentMediaId.equals(expectedMediaId)
+              ||selected!=expectedChannel)return;
           cancelLibVlcWatchdog();
           if(sampleEpoch!=libVlcHealthEpoch){
             // Buffering/Vout/audio changed while this native query was in flight.
@@ -9002,6 +9009,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     uiHandler.postDelayed(libVlcWatchdog,12000L);
   }
   private void finishLibVlcHealthCheck(String expectedMediaId,int expectedChannel,boolean reportsPlaying,long playbackClock,boolean currentAudioSelected,long displayed,long playedAudio){
+      if(!isCurrentLivePlaybackTarget(activePlaybackSession)
+          ||!activePlaybackSession.mediaId.equals(expectedMediaId)||selected!=expectedChannel)return;
       if(libVlcVideoOutputReady&&libVlcRebuffering){
         // Rebuffering follows the user's timeout setting, not this health poll.
         resetLibVlcHealthEvidence();
