@@ -20,6 +20,8 @@ public interface VodPlaybackBackend {
     boolean isPlaying();
     long getPositionMs();
     long getDurationMs();
+    /** Native output counters; null means the backend cannot prove rendered output. */
+    default long[] getOutputCounters() { return null; }
     boolean seekToMs(long positionMs);
     default void setVideoScaleMode(int mode) { }
     void release();
