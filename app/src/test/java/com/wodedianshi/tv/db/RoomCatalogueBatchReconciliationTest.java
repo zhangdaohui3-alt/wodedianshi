@@ -95,6 +95,22 @@ public class RoomCatalogueBatchReconciliationTest {
             changes.add(row.channelId+"|"+row.url+"|"+row.priority+"|"+row.scopesJson);
         assertEquals(Arrays.asList("a|new|1|[]","b|shared|1|[]","b|scope|0|[\"china\"]","c|shared|0|[]"),changes);
     }
+    @Test public void playlistIdentityAndReplayMetadataChangesAreWrittenEvenWhenRouteIsUnchanged() {
+        RecordingDao r=new RecordingDao();
+        BackupSourceEntity old=new BackupSourceEntity("a","shared",0,"[]",
+            "append","https://old.example/{utc}","3","");
+        r.oldRows.add(old);
+        BackupSourceEntity next=new BackupSourceEntity("a","shared",0,"[]",
+            "append","https://new.example/{utc}","7","builtin.cn.cctv");
+        RoomCatalogueWriter.writePreparedBatch(r.dao,Collections.singletonList(channel("a",next)),
+            new HashSet<>(Collections.singletonList("a")),null);
+        assertEquals(1,r.sourceWrites.size());
+        BackupSourceEntity written=r.sourceWrites.get(0);
+        assertEquals("builtin.cn.cctv",written.playlistSourceId);
+        assertEquals("https://new.example/{utc}",written.catchupSource);
+        assertEquals("7",written.catchupDays);
+    }
+
     @Test public void sixtyFourExistingChannelsUseOneQueryAndNoSourceRewrites() {
         RecordingDao r=new RecordingDao();
         List<RoomCatalogueWriter.PreparedChannel> batch=new ArrayList<>();
