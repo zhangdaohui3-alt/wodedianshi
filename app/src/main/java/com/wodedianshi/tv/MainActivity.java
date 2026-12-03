@@ -7604,9 +7604,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         completePendingLiveEngineRecovery(
             com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
         if(playbackIntelligence.hasPendingPlaybackEvent()){
-          saveLiveDiagnostic("LIVE_RECOVERY_SUPERSEDE_DEFERRED",
-              "old event="+pendingLiveRecoveryEvent.eventId+" remains owned by coordinator");
-          return;
+          // The next onPlaybackFailure call atomically replaces an event whose
+          // identity no longer matches the active snapshot. Do not drop the new
+          // session's fault by returning here; late old results are token-rejected.
+          saveLiveDiagnostic("LIVE_RECOVERY_SUPERSEDE_BY_NEW_EVENT",
+              "old event="+pendingLiveRecoveryEvent.eventId+"; awaiting current identity");
         }
       }
       pendingLiveRecoveryEvent=null;
