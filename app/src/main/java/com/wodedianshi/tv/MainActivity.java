@@ -7952,6 +7952,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     saveCriticalEngineStage("TUNE_STAGE","fullscreen layout entered");
     Channel c=channels.get(selected);
     if(c.backups==null||c.backups.isEmpty()){
+      signalRecoveryGenerationUnavailable(recoveryOwner);
       saveLiveDiagnostic("SOURCE_SKIP","channel="+c.name+" has no playable URL entries");
       info.setText(displayChannelName(c)+" 没有可用播放地址，正在跳过…");
       advanceToNextChannelAutomatically("当前频道没有可用播放地址");
@@ -7960,7 +7961,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(c.activeSource<0||c.activeSource>=c.backups.size())c.activeSource=0;
     if(isSourceBlocked(c,c.backups.get(c.activeSource))){
       int next=findNextUnblockedSource(c,c.activeSource,1);
-      if(next<0){stopFailedLiveSession("本频道线路已屏蔽，请在换源菜单中恢复");return;}
+      if(next<0){
+        signalRecoveryGenerationUnavailable(recoveryOwner);
+        stopFailedLiveSession("本频道线路已屏蔽，请在换源菜单中恢复");return;
+      }
       c.activeSource=next;
     }
     cancelBufferingFallback();
