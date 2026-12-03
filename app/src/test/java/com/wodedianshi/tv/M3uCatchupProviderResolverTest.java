@@ -5,7 +5,7 @@ import static org.junit.Assert.*;
 
 public class M3uCatchupProviderResolverTest {
     private static ReplayRequestPolicy.Request request() {
-        return ReplayRequestPolicy.create("m3u-catchup-template", "cctv1", "programme-1",
+        return ReplayRequestPolicy.create("epg-provider-A", "m3u-catchup-template", "cctv1", "programme-1",
                 90000L, 120000L, 100000L, 60000L);
     }
 
@@ -18,7 +18,7 @@ public class M3uCatchupProviderResolverTest {
                     "https://example.test/live.m3u8", "append", "utc={utc}&duration={duration}");
         });
         String endpoint = resolver.resolve(request());
-        assertEquals("m3u-catchup-template", lookedUp[0]);
+        assertEquals("epg-provider-A", lookedUp[0]);
         assertEquals("cctv1", lookedUp[1]);
         assertEquals("https://example.test/live.m3u8?utc=90&duration=10", endpoint);
     }
