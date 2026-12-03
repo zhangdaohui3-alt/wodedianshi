@@ -90,4 +90,34 @@ public class PlaybackReleaseBarrierTest {
         barrier.whenComplete(null, null);
         barrier.whenComplete(null, null);
     }
+    @Test public void failureBeforeCallbackRegistrationStillDispatchesFailureOnce() {
+        PlaybackReleaseBarrier barrier = new PlaybackReleaseBarrier();
+        PlaybackReleaseBarrier.Ticket ticket = barrier.registerEngine();
+        barrier.seal();
+        ticket.fail();
+
+        final int[] calls = {0};
+        barrier.whenComplete(() -> calls[0]++, () -> calls[0] += 100);
+        ticket.confirmReleased();
+        ticket.fail();
+
+        assertEquals(PlaybackReleaseBarrier.State.FAILED, barrier.state());
+        assertEquals(100, calls[0]);
+    }
+
+    @Test public void failureCallbackIsNotDispatchedBeforeBarrierIsSealedWhenNoEngineFailed() {
+        PlaybackReleaseBarrier barrier = new PlaybackReleaseBarrier();
+        PlaybackReleaseBarrier.Ticket ticket = barrier.registerEngine();
+        final int[] calls = {0};
+        barrier.whenComplete(() -> calls[0]++, () -> calls[0] += 100);
+
+        ticket.confirmReleased();
+        assertEquals(0, calls[0]);
+        assertEquals(PlaybackReleaseBarrier.State.COLLECTING, barrier.state());
+
+        barrier.seal();
+        assertEquals(1, calls[0]);
+        assertEquals(PlaybackReleaseBarrier.State.RELEASED, barrier.state());
+    }
+
 }
