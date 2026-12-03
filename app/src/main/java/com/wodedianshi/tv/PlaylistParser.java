@@ -69,13 +69,20 @@ public final class PlaylistParser {
         public final String group;
         public final String tvgId;
         public final String tvgName;
+        public final String catchup;
+        public final String catchupSource;
+        public final String catchupDays;
 
-        private ChannelSource(String name, String url, String group, String tvgId, String tvgName) {
+        private ChannelSource(String name, String url, String group, String tvgId, String tvgName,
+                String catchup, String catchupSource, String catchupDays) {
             this.name = name;
             this.url = url;
             this.group = group;
             this.tvgId = tvgId;
             this.tvgName = tvgName;
+            this.catchup = catchup;
+            this.catchupSource = catchupSource;
+            this.catchupDays = catchupDays;
         }
     }
 
@@ -86,7 +93,13 @@ public final class PlaylistParser {
     /** Recreate a parser record from the private on-disk playlist index. */
     public static ChannelSource indexedSource(String name, String url, String group,
                                               String tvgId, String tvgName) {
-        return new ChannelSource(name, url, group, tvgId, tvgName);
+        return indexedSource(name,url,group,tvgId,tvgName,"","","");
+    }
+
+    /** Recreate a versioned index record, retaining replay attributes. */
+    public static ChannelSource indexedSource(String name, String url, String group,
+            String tvgId, String tvgName, String catchup, String catchupSource, String catchupDays) {
+        return new ChannelSource(name,url,group,tvgId,tvgName,catchup,catchupSource,catchupDays);
     }
 
     public static List<ChannelSource> parse(String data, int maxEntries) {
@@ -138,6 +151,9 @@ public final class PlaylistParser {
         boolean groupTitlePresent = false;
         String tvgId = "";
         String tvgName = "";
+        String catchup = "";
+        String catchupSource = "";
+        String catchupDays = "";
         ChannelSource lastEntry = null;
         int emitted = 0;
         int skipped = 0;
@@ -186,6 +202,12 @@ public final class PlaylistParser {
                 if (name.isEmpty()) name = "未命名频道";
                 Matcher idMatcher = TVG_ID.matcher(line).region(0,attributeEnd);
                 tvgId = idMatcher.find() ? attributeValue(idMatcher).trim() : "";
+                Matcher catchupMatcher = CATCHUP.matcher(line).region(0,attributeEnd);
+                catchup = catchupMatcher.find() ? attributeValue(catchupMatcher).trim() : "";
+                Matcher catchupSourceMatcher = CATCHUP_SOURCE.matcher(line).region(0,attributeEnd);
+                catchupSource = catchupSourceMatcher.find() ? attributeValue(catchupSourceMatcher).trim() : "";
+                Matcher catchupDaysMatcher = CATCHUP_DAYS.matcher(line).region(0,attributeEnd);
+                catchupDays = catchupDaysMatcher.find() ? attributeValue(catchupDaysMatcher).trim() : "";
                 group = pendingGroup;
                 pendingGroup = "";
                 groupTitlePresent = false;
@@ -210,6 +232,9 @@ public final class PlaylistParser {
                 groupTitlePresent = false;
                 tvgId = "";
                 tvgName = "";
+                catchup = "";
+                catchupSource = "";
+                catchupDays = "";
             }
         }
         SourceProbeTimePolicy.checkPaused(paused);
