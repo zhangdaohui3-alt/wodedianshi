@@ -24,7 +24,9 @@ public final class PlaylistFeedIndex {
     private static final int COVERAGE_IDENTITY_LIMIT = 16384;
     private static final int MAX_FIELD_BYTES = 1024 * 1024;
 
-    private static boolean isCoverageMagic(int magic) { return magic == COVERAGE_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC; }\n\n    private static boolean supportedMagic(int magic) {
+    private static boolean isCoverageMagic(int magic) { return magic == COVERAGE_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC; }
+
+    private static boolean supportedMagic(int magic) {
         return magic == LEGACY_OFFSET_INDEX_MAGIC || magic == OFFSET_INDEX_MAGIC || magic == COVERAGE_INDEX_MAGIC || magic == REPLAY_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC;
     }
     private static final long OFFSET_HEADER_BYTES = 12L;
