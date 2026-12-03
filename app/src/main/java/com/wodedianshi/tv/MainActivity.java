@@ -7938,8 +7938,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     usingLibVlc=false;
     libVlcAttemptedForSource=false;
     if(video!=null)video.setVisibility(View.VISIBLE);
-    if(isChildLockCurrentlyActive()){enforceChildLock();return;}
-    if(isRemotePlaybackLockActive())return;
+    if(isChildLockCurrentlyActive()){
+      enforceChildLock();
+      signalRecoveryGenerationUnavailable(recoveryOwner);return;
+    }
+    if(isRemotePlaybackLockActive()){
+      signalRecoveryGenerationUnavailable(recoveryOwner);return;
+    }
     setSourceUpdatePlaybackActive(true);
     closeFullscreenChannelMenu();
     saveCriticalEngineStage("TUNE_STAGE","fullscreen layout enter begin");
