@@ -273,10 +273,10 @@ public class PlaylistParserTest {
         catch(SourceProbeTimePolicy.PausedException expected){}
     }
     @Test public void parsesCatchupAttributesAndCarriesThemToBackupUrls() {
-        String m3u="#EXTM3U\\n"
-                +"#EXTINF:-1 tvg-id=one catchup=append catchup-source=\"?utc={utc}&lutc={lutc}\" catchup-days=7,频道一\\n"
-                +"https://primary.example/live.m3u8\\n"
-                +"#EXTBURL:https://backup.example/live.m3u8\\n";
+        String m3u="#EXTM3U\n"
+                +"#EXTINF:-1 tvg-id=one catchup=append catchup-source=\"?utc={utc}&lutc={lutc}\" catchup-days=7,频道一\n"
+                +"https://primary.example/live.m3u8\n"
+                +"#EXTBURL:https://backup.example/live.m3u8\n";
         List<PlaylistParser.ChannelSource> rows=PlaylistParser.parse(m3u,10);
         assertEquals(2,rows.size());
         for(PlaylistParser.ChannelSource row:rows){
@@ -288,7 +288,7 @@ public class PlaylistParserTest {
 
     @Test public void ignoresCatchupLikeTextInDisplayName() {
         List<PlaylistParser.ChannelSource> rows=PlaylistParser.parse(
-                "#EXTINF:-1,新闻 catchup=append catchup-days=7\\nhttps://example.com/live",1);
+                "#EXTINF:-1,新闻 catchup=append catchup-days=7\nhttps://example.com/live",1);
         assertEquals(1,rows.size());
         assertEquals("",rows.get(0).catchup);
         assertEquals("",rows.get(0).catchupDays);
