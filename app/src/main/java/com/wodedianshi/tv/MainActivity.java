@@ -4528,6 +4528,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // A VOD click is the newest playback intent. Claim VOD authority before
       // older replay/live release continuations drain, so they cannot invalidate
       // or overtake this queued start.
+      claimVodPlaybackIntentBeforeRelease(item.identifier);
       final long expectedSession=vodSessionGeneration;
       final LinearLayout expectedPanel=currentVodPanel;
       final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedPlaybackTarget=
