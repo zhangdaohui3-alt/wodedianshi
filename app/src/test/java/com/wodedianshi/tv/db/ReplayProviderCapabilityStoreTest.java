@@ -48,6 +48,7 @@ public class ReplayProviderCapabilityStoreTest {
         assertEquals("resolver-y", store.getForChannel("channel-1").get(0).resolverId);
         assertEquals(43_200_000L, store.getForChannel("channel-1").get(0).retentionMillis);
         assertEquals(2, store.getEnabledConfigurations("channel-1").size());
+        assertEquals("provider-b", store.getEnabledConfigurations("channel-1").get(0).providerId);
         assertTrue(store.setEnabled("provider-a", "channel-1", false, 1_800_000_100_000L));
         assertEquals(ReplayCapabilityPolicy.Status.UNKNOWN_OR_DISABLED,
                 store.getForChannel("channel-1").get(1).status);
