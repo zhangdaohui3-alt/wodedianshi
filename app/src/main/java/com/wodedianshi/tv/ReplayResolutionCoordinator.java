@@ -139,12 +139,27 @@ public final class ReplayResolutionCoordinator {
         final long deadline = saturatingAdd(clock.nowMillis(), budgetMillis);
         java.util.Map<String, ReplayProgrammeEligibility.Eligible> eligibleByProvider =
                 new java.util.LinkedHashMap<String, ReplayProgrammeEligibility.Eligible>();
+        String expectedProgrammeIdentity = "";
         if (eligibleProviders != null) {
             for (ReplayProgrammeEligibility.Eligible eligible : eligibleProviders) {
                 if (eligible == null || clean(eligible.providerId).isEmpty()
-                        || clean(eligible.programmeId).isEmpty()) continue;
-                if (!eligibleByProvider.containsKey(eligible.providerId)) {
+                        || clean(eligible.programmeId).isEmpty()
+                        || clean(eligible.programmeIdentity).isEmpty()) continue;
+                if (expectedProgrammeIdentity.isEmpty()) {
+                    expectedProgrammeIdentity = eligible.programmeIdentity;
+                } else if (!expectedProgrammeIdentity.equals(eligible.programmeIdentity)) {
+                    // Fail closed: failover providers must resolve the same
+                    // canonical programme, never a neighbouring EPG row.
+                    return result(Status.INVALID_INPUT, "", "", Collections.<Attempt>emptyList());
+                }
+                ReplayProgrammeEligibility.Eligible previous = eligibleByProvider.get(eligible.providerId);
+                if (previous == null) {
                     eligibleByProvider.put(eligible.providerId, eligible);
+                } else if (!previous.programmeId.equals(eligible.programmeId)) {
+                    // A provider may contribute only one unambiguous ID for
+                    // this canonical programme; conflicting IDs are not guessed.
+                    return result(Status.INVALID_INPUT, eligible.providerId, "",
+                            Collections.<Attempt>emptyList());
                 }
             }
         }
