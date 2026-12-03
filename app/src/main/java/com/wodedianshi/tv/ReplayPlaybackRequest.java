@@ -52,6 +52,7 @@ public final class ReplayPlaybackRequest {
         if (resolution == null || !resolution.isResolved() || eligible == null
                 || originLiveSession == null
                 || originChannelIndex < -1
+                || (originChannelIndex == -1 && !clean(originSourceKey).isEmpty())
                 || (originChannelIndex >= 0 && clean(originSourceKey).isEmpty())
                 || !clean(resolution.providerId).equals(clean(eligible.providerId))
                 || clean(eligible.channelId).isEmpty()
