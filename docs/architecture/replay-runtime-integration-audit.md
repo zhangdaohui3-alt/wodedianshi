@@ -241,3 +241,17 @@ Added `PlaybackSessionAuthority` as the single monotonic top-level target identi
 The VOD-local `vodSessionGeneration` remains intentionally in place as an engine-specific sub-session guard for Media3-to-LibVLC fallback, seek restoration, watchdogs, and dialog callbacks. It is not a competing top-level target authority. The shared `DecoderOwnership` token and confirmed release/quarantine barriers remain the sole decoder ownership gate. Added JVM tests cover LIVE -> VOD -> REPLAY monotonicity, invalidation, and invalid targets.
 
 This is the first runtime integration slice, not a completed unified controller. The authority is not yet consulted by every asynchronous callback, and replay resolution/handoff/restore are not wired into MainActivity. Next work is to make asynchronous live/VOD callbacks validate their captured top-level session at the appropriate ownership boundaries, then route replay through the same target transition.
+
+
+## Programme-selection runtime gap re-audit (2026-12-03)
+
+A focused inspection of the actual MainActivity EPG entry point found a concrete integration gap that must be closed before any replay action is exposed:
+
+- `showEpgProgrammes()` currently loads `EpgProgrammeEntity` rows through `EpgProgrammeStore.getWindow()`. The selected row callback only opens a programme-description dialog; it does not call replay eligibility or resolution.
+- The provider-scoped identities required by replay are already persisted separately and are exposed by `EpgProgrammeStore.getWindowWithProviderIds()`, which uses the Room LEFT JOIN projection. Existing Robolectric tests cover multiple provider IDs on one canonical programme and preserve XMLTV-only rows.
+- `ReplayProviderCapabilityStore.getEligibleForProgramme()` evaluates explicit provider/channel capability and retention; `ReplayResolutionCoordinator.resolveProgramme()` then applies provider-specific eligibility and bounded failover. The M3U source lookup fails closed unless the configured playlist source maps to exactly one backup route with valid catch-up metadata.
+- Therefore, merely adding a “回看” button to the current detail dialog would be incorrect: the UI currently lacks the provider-enriched programme object and has no production request token, cancellation, live-session snapshot, engine-release handoff, replay-session health gate, or return-to-live path.
+
+Next implementation slice is deliberately ordered: (1) change the EPG selection model to retain the canonical programme plus provider IDs and add tests for UI-to-store identity mapping; (2) capture the exact current LIVE target, health SessionKey, stable channel key, and source key on the UI thread; (3) resolve on the existing background worker with a per-request cancellation token and reject stale results; (4) only then implement replay handoff using the existing confirmed-release and decoder-ownership barriers. No replay control should be shown as playable before steps 2–4 are wired and tested.
+
+The current PR's GitHub Actions build is green, but that is a compile/build result only. It does not establish replay runtime behavior, provider availability, or Android 9 / D6 device success. No APK release or device validation is claimed by this audit.
