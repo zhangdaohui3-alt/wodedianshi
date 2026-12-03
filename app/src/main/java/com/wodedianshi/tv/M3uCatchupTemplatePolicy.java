@@ -94,23 +94,7 @@ public final class M3uCatchupTemplatePolicy {
         while (matcher.find()) {
             long millis = "utc".equals(matcher.group(1)) ? request.requestStartMillis
                     : ("utcend".equals(matcher.group(1)) ? request.requestEndMillis : request.nowMillis);
-            Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
-            calendar.setTimeInMillis(millis);
-            StringBuilder formatted = new StringBuilder();
-            String pattern = matcher.group(2);
-            for (int i = 0; i < pattern.length(); i++) {
-                char token = pattern.charAt(i);
-                switch (token) {
-                    case 'Y': formatted.append(String.format(Locale.ROOT, "%04d", calendar.get(Calendar.YEAR))); break;
-                    case 'm': formatted.append(two(calendar.get(Calendar.MONTH) + 1)); break;
-                    case 'd': formatted.append(two(calendar.get(Calendar.DAY_OF_MONTH))); break;
-                    case 'H': formatted.append(two(calendar.get(Calendar.HOUR_OF_DAY))); break;
-                    case 'M': formatted.append(two(calendar.get(Calendar.MINUTE))); break;
-                    case 'S': formatted.append(two(calendar.get(Calendar.SECOND))); break;
-                    default: formatted.append(token); break;
-                }
-            }
-            matcher.appendReplacement(out, Matcher.quoteReplacement(formatted.toString()));
+            matcher.appendReplacement(out, Matcher.quoteReplacement(formatUtc(millis, matcher.group(2))));
         }
         matcher.appendTail(out);
         Matcher alias = FORMATTED_ALIAS.matcher(out.toString());
@@ -119,26 +103,29 @@ public final class M3uCatchupTemplatePolicy {
             String kind = alias.group(1);
             long millis = "start".equals(kind) ? request.requestStartMillis
                     : ("end".equals(kind) ? request.requestEndMillis : request.nowMillis);
-            Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
-            calendar.setTimeInMillis(millis);
-            StringBuilder formatted = new StringBuilder();
-            String pattern = alias.group(2);
-            for (int i = 0; i < pattern.length(); i++) {
-                char token = pattern.charAt(i);
-                switch (token) {
-                    case 'Y': formatted.append(String.format(Locale.ROOT, "%04d", calendar.get(Calendar.YEAR))); break;
-                    case 'm': formatted.append(two(calendar.get(Calendar.MONTH) + 1)); break;
-                    case 'd': formatted.append(two(calendar.get(Calendar.DAY_OF_MONTH))); break;
-                    case 'H': formatted.append(two(calendar.get(Calendar.HOUR_OF_DAY))); break;
-                    case 'M': formatted.append(two(calendar.get(Calendar.MINUTE))); break;
-                    case 'S': formatted.append(two(calendar.get(Calendar.SECOND))); break;
-                    default: formatted.append(token); break;
-                }
-            }
-            alias.appendReplacement(aliases, Matcher.quoteReplacement(formatted.toString()));
+            alias.appendReplacement(aliases,
+                    Matcher.quoteReplacement(formatUtc(millis, alias.group(2))));
         }
         alias.appendTail(aliases);
         return aliases.toString();
+    }
+
+    private static String formatUtc(long millis, String pattern) {
+        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+        calendar.setTimeInMillis(millis);
+        StringBuilder formatted = new StringBuilder();
+        for (int i = 0; i < pattern.length(); i++) {
+            switch (pattern.charAt(i)) {
+                case 'Y': formatted.append(String.format(Locale.ROOT, "%04d", calendar.get(Calendar.YEAR))); break;
+                case 'm': formatted.append(two(calendar.get(Calendar.MONTH) + 1)); break;
+                case 'd': formatted.append(two(calendar.get(Calendar.DAY_OF_MONTH))); break;
+                case 'H': formatted.append(two(calendar.get(Calendar.HOUR_OF_DAY))); break;
+                case 'M': formatted.append(two(calendar.get(Calendar.MINUTE))); break;
+                case 'S': formatted.append(two(calendar.get(Calendar.SECOND))); break;
+                default: formatted.append(pattern.charAt(i)); break;
+            }
+        }
+        return formatted.toString();
     }
 
     private static String two(int value) { return value < 10 ? "0" + value : Integer.toString(value); }
