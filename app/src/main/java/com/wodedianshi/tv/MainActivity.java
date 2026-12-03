@@ -223,6 +223,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ++replayHandoffGeneration;
     replayFinishing=false;
     replayExitRequested=false;
+    pendingLiveTuneAfterReplayRelease=null;
+    replayRestoreSuppressedByNewPlaybackIntent=false;
     if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
     cancelReplayLibVlcHealthPoll();
     cancelReplayResolution();
@@ -7073,6 +7075,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     replayResumeAfterBackground=com.wodedianshi.tv.ReplayPlaybackHandoffPolicy
         .shouldResumeLiveAfterBackground(activeReplayRequest!=null,activePlaybackSession);
     replayExitRequested=false;
+    pendingLiveTuneAfterReplayRelease=null;
+    replayRestoreSuppressedByNewPlaybackIntent=false;
     ++replayHandoffGeneration;
     if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
     cancelReplayLibVlcHealthPoll();
