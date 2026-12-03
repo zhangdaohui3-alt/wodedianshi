@@ -30,6 +30,23 @@ public class PlaybackSessionAuthorityTest {
         assertFalse(authority.isCurrent(live));
     }
 
+    @Test public void beginIfCurrentAtomicallyRejectsSupersededTarget() {
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session live =
+                authority.begin(PlaybackSessionAuthority.Target.LIVE, "live:channel-1");
+        PlaybackSessionAuthority.Session vod =
+                authority.begin(PlaybackSessionAuthority.Target.VOD, "vod:movie-1");
+        assertNull(authority.beginIfCurrent(live, PlaybackSessionAuthority.Target.REPLAY,
+                "replay:programme-1"));
+        assertTrue(authority.isCurrent(vod));
+        PlaybackSessionAuthority.Session replay =
+                authority.beginIfCurrent(vod, PlaybackSessionAuthority.Target.REPLAY,
+                        "replay:programme-1");
+        assertNotNull(replay);
+        assertTrue(authority.isCurrent(replay));
+        assertTrue(replay.generation > vod.generation);
+    }
+
     @Test public void rejectsMissingTargetOrMediaIdentity() {
         PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
         try {
