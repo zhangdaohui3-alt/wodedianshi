@@ -44,8 +44,10 @@ public final class RoomM3uCatchupSourceLookup
             if (exact != null) return null;
             exact = row;
         }
+        String catchupMode = clean(exact == null ? "" : exact.catchup);
+        boolean shiftMode = "shift".equalsIgnoreCase(catchupMode);
         if (exact == null || clean(exact.url).isEmpty()
-                || clean(exact.catchup).isEmpty() || clean(exact.catchupSource).isEmpty())
+                || catchupMode.isEmpty() || (!shiftMode && clean(exact.catchupSource).isEmpty()))
             return null;
         return new M3uCatchupProviderResolver.ChannelSource(
                 exact.url, exact.catchup, exact.catchupSource);
