@@ -79,6 +79,29 @@ The runtime mapping must therefore be explicit and durable: EPG provider/channel
 - Replay end/failure/back restores the originating live route without
   reviving a stale player or stale callback.
 
+## MainActivity integration seam verified on the current branch
+
+A second source inspection confirms that `MainActivity` already owns the live
+session generation through `livePlaybackHealthSession` and the existing live
+player/release paths. This is the correct session boundary for a replay handoff:
+the replay feature must capture that exact `SessionKey`, verify it again before
+handoff, and restore through the existing live playback owner after the replay
+decoder has been released.
+
+However, `MainActivity` currently has no references to
+`EpgProgrammeStore`, `ReplayResolutionCoordinator`, or
+`ReplayPlaybackRequest`, and no EPG programme-selection UI/callback was found.
+Therefore there is not yet a user-accessible replay entry point. Do not add a
+second player, a second session manager, or a second recovery loop to bridge
+this gap. The missing integration belongs at the existing fullscreen/channel
+programme interaction and must use the already-owned live session generation.
+
+The previous identity issue is not solved by simply adding a `sourceId`
+column: the feed identity must first be carried from feed acquisition through
+the index and staged snapshot, then persisted and read back. A schema-only
+column would leave every legacy route unowned and would create the appearance
+of progress without enabling safe route selection.
+
 ## Scope boundary
 
 This is still Stage 4. The multi-source VOD catalogue expansion remains Stage 5.
