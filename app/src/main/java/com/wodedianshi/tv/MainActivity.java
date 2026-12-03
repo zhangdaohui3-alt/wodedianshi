@@ -3225,7 +3225,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }};
         uiHandler.postDelayed(vodPendingSeekTask,500L);
       }
-    }catch(RuntimeException|LinkageError error){releaseVodFallback();if(onFailure!=null)onFailure.run();toast("LibVLC 备用播放器启动失败："+error.getClass().getSimpleName());saveLiveDiagnostic("VOD_LIBVLC_START_FAILURE","type="+error.getClass().getSimpleName());}
+    }catch(RuntimeException|LinkageError error){releaseVodFallback();saveLiveDiagnostic("VOD_LIBVLC_START_FAILURE","type="+error.getClass().getSimpleName());}
   }
 
   // China-first provider: CCTV/CNTV public programme catalogue.
@@ -7381,7 +7381,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       vodRecoverySnapshot(long generation,String mediaId){
     boolean decoderSafe=!decoderReleaseUnconfirmed&&!libVlcReleaseInProgress
         &&PROCESS_VLC_TEARDOWNS.get()==0;
-    boolean alternateEngineAvailable=vodPlayer!=null&&!vodFallbackAttempted&&!vodUsingLibVlc
+    boolean alternateEngineAvailable=!vodFallbackAttempted&&!vodUsingLibVlc
         &&vodVlcVideoLayout!=null&&decoderSafe
         &&DECODER_OWNERSHIP.availableTo(decoderOwnerToken);
     boolean active=activityStarted&&!vodHistoryEnded&&vodPlayerDialog!=null
@@ -7403,7 +7403,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             eventGeneration,mediaId,failure);
     com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=
         playbackIntelligence.onPlaybackFailure(event,vodRecoverySnapshot(eventGeneration,mediaId));
-    if(playbackIntelligence.hasPendingPlaybackEvent()){
+    if(event.eventId.equals(decision.eventId)&&playbackIntelligence.hasPendingPlaybackEvent()
+        &&decision.action!=com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.NO_OP
+        &&decision.action!=com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT){
       pendingVodRecoveryEvent=event;
       pendingVodEngineFallbackAction=engineFallbackAction;
       pendingVodStopAction=stopAction;
