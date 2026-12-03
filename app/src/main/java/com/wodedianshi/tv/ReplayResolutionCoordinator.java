@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import com.wodedianshi.tv.db.ReplayProviderCapabilityStore;
 
 /**
  * Coordinates bounded replay resolution without owning a player or network thread.
@@ -122,6 +123,29 @@ public final class ReplayResolutionCoordinator {
         if (isCancelled(cancellation)) return result(Status.CANCELLED, "", "", attempts);
         if (clock.nowMillis() >= deadline) return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
         return result(Status.EXHAUSTED, "", "", attempts);
+    }
+
+    /**
+     * Runtime entry from persisted EPG programme identity and explicit Room capability.
+     * Provider IDs select EPG identities/failover; resolver IDs select URL adapters.
+     */
+    public Result resolveProgramme(EpgProgrammePolicy.Programme programme,
+            ReplayProviderCapabilityStore capabilityStore, Set<String> alreadyAttempted,
+            int maxAttempts, long budgetMillis, Cancellation cancellation) {
+        if (programme == null || capabilityStore == null
+                || clean(programme.channelId).isEmpty()) {
+            return result(Status.INVALID_INPUT, "", "", Collections.<Attempt>emptyList());
+        }
+        long now = clock.nowMillis();
+        if (now <= 0L) {
+            return result(Status.INVALID_INPUT, "", "", Collections.<Attempt>emptyList());
+        }
+        List<ReplayProgrammeEligibility.Eligible> eligible =
+                capabilityStore.getEligibleForProgramme(programme, now);
+        List<ReplayProviderFailoverPlan.Candidate> candidates =
+                capabilityStore.getFailoverCandidates(programme.channelId);
+        return resolveEligible(eligible, candidates, alreadyAttempted,
+                maxAttempts, budgetMillis, cancellation);
     }
 
     /**
