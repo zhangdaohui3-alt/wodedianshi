@@ -13,6 +13,18 @@ public final class ReplayPlaybackHandoffPolicy {
     private ReplayPlaybackHandoffPolicy() {}
 
     /**
+     * Backgrounding an in-flight replay records an intent to resume the
+     * originating LIVE channel on the next foreground lifecycle. It must
+     * never preserve the REPLAY target itself across Activity teardown.
+     */
+    public static boolean shouldResumeLiveAfterBackground(boolean hasActiveReplayRequest,
+            PlaybackSessionAuthority.Session activePlaybackSession) {
+        return hasActiveReplayRequest
+                || (activePlaybackSession != null
+                && activePlaybackSession.target == PlaybackSessionAuthority.Target.REPLAY);
+    }
+
+    /**
      * Validate a delayed replay-release continuation against every captured owner
      * before it is allowed to mutate playback state. Request and authority-session
      * identity are intentionally reference-based; health identity is value-based.
