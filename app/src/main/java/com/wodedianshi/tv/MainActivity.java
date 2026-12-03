@@ -7496,10 +7496,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(next!=null)executeLiveRecoveryDecision(event,next,errorName,httpStatus,reason,depth+1);
     }
   }
+  // Compatibility entry for legacy Media3/LibVLC callbacks. No callback may
+  // choose a source or channel directly; every failure is submitted to the
+  // single coordinator, which explicitly selects the next action.
   private void advanceToNextSourceAutomatically(String reason){
-    if(!advanceToNextSourceForCoordinator(reason)){
-      advanceToNextChannelAutomatically(reason+"；本频道备用源已耗尽");
-    }
+    if(currentMediaId==null||currentMediaId.isEmpty())return;
+    dispatchLiveRecoveryDecision(playbackGeneration,currentMediaId,
+        "LEGACY_OWNER_FAILOVER",0,reason);
   }
   // Coordinator-only executor: a SWITCH_SOURCE decision may never silently
   // perform a channel switch. If no endpoint is available, report failure so
@@ -7712,7 +7715,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(c.backups==null||c.backups.isEmpty()){
       saveLiveDiagnostic("SOURCE_SKIP","channel="+c.name+" has no playable URL entries");
       info.setText(displayChannelName(c)+" 没有可用播放地址，正在跳过…");
-      advanceToNextChannelAutomatically("当前频道没有可用播放地址");
+      dispatchLiveRecoveryDecision(playbackGeneration,currentMediaId,
+          "LIVE_SOURCE_EMPTY",0,"当前频道没有可用播放地址");
       return;
     }
     if(c.activeSource<0||c.activeSource>=c.backups.size())c.activeSource=0;
