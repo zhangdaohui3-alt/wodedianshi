@@ -96,8 +96,11 @@ public final class PlaybackReleaseBarrier {
         synchronized (this) {
             if (ticket.owner != this || ticket.completed) return;
             ticket.completed = true;
-            if (state == State.RELEASED || state == State.FAILED) return;
+            if (state == State.RELEASED) return;
+            // Even after one engine fails the barrier, account for other
+            // outstanding teardowns as their callbacks eventually arrive.
             if (pending > 0) pending--;
+            if (state == State.FAILED) return;
             if (!released) {
                 state = State.FAILED;
             } else {
