@@ -34,6 +34,13 @@ public final class M3uCatchupTemplatePolicy {
         String live = clean(liveUrl), catchupMode = clean(mode).toLowerCase(Locale.ROOT);
         String source = clean(template);
         if (request == null || !request.isReady() || live.isEmpty()) return result(Status.INVALID_INPUT, "");
+        // Kodi IPTV Simple's "shift" mode is a defined shorthand for the
+        // standard UTC start/current-time query. It needs no provider template.
+        if ("shift".equals(catchupMode)) {
+            if (!source.isEmpty()) return result(Status.INVALID_INPUT, "");
+            source = "?utc={utc}&lutc={lutc}";
+            catchupMode = "append";
+        }
         if (!"default".equals(catchupMode) && !"append".equals(catchupMode))
             return result(Status.UNSUPPORTED_MODE, "");
         if (source.isEmpty()) return result(Status.MISSING_TEMPLATE, "");
