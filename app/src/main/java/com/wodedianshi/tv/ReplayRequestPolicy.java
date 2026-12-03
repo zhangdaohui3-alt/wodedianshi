@@ -4,9 +4,9 @@ public final class ReplayRequestPolicy {
     public enum Status { READY, INVALID_RESOLVER, INVALID_CHANNEL, INVALID_PROGRAMME, INVALID_TIME_RANGE, FUTURE_PROGRAMME, OUTSIDE_RETENTION, INVALID_RETENTION }
     public static final class Request {
         public final Status status; public final String resolverId, channelId, programmeId;
-        public final long programmeStartMillis, programmeEndMillis, requestStartMillis, requestEndMillis, retentionCutoffMillis;
-        private Request(Status s,String p,String c,String g,long ps,long pe,long rs,long re,long cutoff) {
-            status=s; resolverId=p; channelId=c; programmeId=g; programmeStartMillis=ps; programmeEndMillis=pe; requestStartMillis=rs; requestEndMillis=re; retentionCutoffMillis=cutoff;
+        public final long programmeStartMillis, programmeEndMillis, requestStartMillis, requestEndMillis, retentionCutoffMillis, nowMillis;
+        private Request(Status s,String p,String c,String g,long ps,long pe,long rs,long re,long cutoff,long now) {
+            status=s; resolverId=p; channelId=c; programmeId=g; programmeStartMillis=ps; programmeEndMillis=pe; requestStartMillis=rs; requestEndMillis=re; retentionCutoffMillis=cutoff; nowMillis=now;
         }
         public boolean isReady(){ return status==Status.READY; }
     }
@@ -22,8 +22,8 @@ public final class ReplayRequestPolicy {
         if(programmeEndMillis<=cutoff) return failed(Status.OUTSIDE_RETENTION,p,c,g);
         long start=Math.max(programmeStartMillis,cutoff), end=Math.min(programmeEndMillis,nowMillis);
         if(end<=start) return failed(Status.INVALID_TIME_RANGE,p,c,g);
-        return new Request(Status.READY,p,c,g,programmeStartMillis,programmeEndMillis,start,end,cutoff);
+        return new Request(Status.READY,p,c,g,programmeStartMillis,programmeEndMillis,start,end,cutoff,nowMillis);
     }
-    private static Request failed(Status s,String p,String c,String g){return new Request(s,p,c,g,0L,0L,0L,0L,0L);}
+    private static Request failed(Status s,String p,String c,String g){return new Request(s,p,c,g,0L,0L,0L,0L,0L,0L);}
     private static String clean(String s){return s==null?"":s.trim();}
 }
