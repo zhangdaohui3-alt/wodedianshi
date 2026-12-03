@@ -85,6 +85,55 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertEquals(PlaybackSessionAuthority.Target.VOD, authority.current().target);
     }
 
+    @Test public void cancelledPreStartHandoffCanResumeLatestLiveOnlyAfterFullRelease() {
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session live = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, "live:channel-1");
+        PlaybackHealthGate.SessionKey health = new PlaybackHealthGate.SessionKey(
+                live.generation, live.mediaId);
+        PlaybackReleaseBarrier barrier = new PlaybackReleaseBarrier();
+        PlaybackReleaseBarrier.Ticket media3 = barrier.registerEngine();
+        PlaybackReleaseBarrier.Ticket libVlc = barrier.registerEngine();
+        barrier.seal();
+
+        assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+                authority, live, live, health, health, barrier, true, true,
+                false, false, false));
+        media3.confirmReleased();
+        assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+                authority, live, live, health, health, barrier, true, true,
+                false, false, false));
+        libVlc.confirmReleased();
+        assertTrue(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+                authority, live, live, health, health, barrier, true, true,
+                false, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+                authority, live, live, health, health, barrier, false, true,
+                false, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+                authority, live, live, health, health, barrier, true, false,
+                false, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+                authority, live, live, health, health, barrier, true, true,
+                true, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+                authority, live, live, health, health, barrier, true, true,
+                false, true, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+                authority, live, live, health, health, barrier, true, true,
+                false, false, true));
+        PlaybackHealthGate.SessionKey staleHealth = new PlaybackHealthGate.SessionKey(
+                health.generation + 1L, health.mediaId);
+        assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+                authority, live, live, health, staleHealth, barrier, true, true,
+                false, false, false));
+        PlaybackSessionAuthority.Session newer = authority.begin(
+                PlaybackSessionAuthority.Target.VOD, "vod:item-1");
+        assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+                authority, live, newer, health, health, barrier, true, true,
+                false, false, false));
+    }
+
     @Test public void pendingLiveTuneRequiresExactLatestIntentAndSafeLifecycle() {
         assertTrue(ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
                 12L, 12L, 4, 4, "source:4", "source:4", true, false, false, false, false));
