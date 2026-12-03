@@ -138,6 +138,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
     }catch(RuntimeException failure){quarantineMedia3Release("release listener registration failed");}
   }
+  // Detaching a surface is part of decoder ownership transfer, not cosmetic UI work.
+  // If it throws or consumes the Media3 detach timeout, fail closed before a new engine starts.
+  private long detachMedia3SurfaceSafely(androidx.media3.ui.PlayerView view,String mode){
+    if(view==null)return 0L;
+    long started=android.os.SystemClock.elapsedRealtime();
+    try{
+      if(view.getPlayer()!=null){
+        noteUiDecoderStage(mode+" surface detach begin");
+        view.setPlayer(null);
+      }
+    }catch(RuntimeException|LinkageError failure){
+      quarantineMedia3Release(mode+" surface detach unconfirmed: "+failure.getClass().getSimpleName());
+      saveLiveDiagnostic(mode+"_VIEW_DETACH_ERROR",failure.getClass().getSimpleName());
+    }
+    long elapsed=android.os.SystemClock.elapsedRealtime()-started;
+    if(elapsed>=androidx.media3.exoplayer.ExoPlayer.Builder.DEFAULT_DETACH_SURFACE_TIMEOUT_MS){
+      quarantineMedia3Release(mode+" surface detach reached timeout budget");
+    }
+    return elapsed;
+  }
   // stop() releases loaded playback resources; release() disposes the player.
   // Clearing the playlist on every successful stop sends an unnecessary
   // timeline mutation to the playback thread. Keep it as a recovery step
@@ -3548,9 +3568,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     watchMedia3Release(old);
     if(view!=null){
       try{view.setKeepScreenOn(false);}catch(RuntimeException ignored){}
-      try{if(view.getPlayer()!=null){noteUiDecoderStage("VOD surface detach begin");view.setPlayer(null);}}catch(RuntimeException error){
-        saveLiveDiagnostic("VOD_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
-      }
+      detachMedia3SurfaceSafely(view,"VOD");
     }
     if(old==null){releaseDecoderOwnershipIfIdle();return;}
     try{old.setPlayWhenReady(false);}catch(RuntimeException error){
@@ -8180,10 +8198,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final long begun=android.os.SystemClock.elapsedRealtime();
     final boolean onUiThread=android.os.Looper.myLooper()==android.os.Looper.getMainLooper();
     if(old==null){
-      if(video!=null&&video.getPlayer()!=null){try{noteUiDecoderStage("live orphan view detach");video.setPlayer(null);}catch(RuntimeException error){
-        saveLiveDiagnostic("LIVE_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
-      }}
-      long detachMs=android.os.SystemClock.elapsedRealtime()-begun;
+      long detachMs=detachMedia3SurfaceSafely(video,"LIVE_ORPHAN");
       if(detachMs>=150L){
         android.util.Log.w("MyTVPlayback","media3_empty_detach_ms="+detachMs
             +" uiThread="+onUiThread);
@@ -8200,10 +8215,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     long disableMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
     // pause() is equivalent to setPlayWhenReady(false); do not issue it twice.
     checkpoint=android.os.SystemClock.elapsedRealtime();
-    if(video!=null&&video.getPlayer()!=null){try{noteUiDecoderStage("live surface detach begin");video.setPlayer(null);}catch(RuntimeException error){
-      saveLiveDiagnostic("LIVE_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
-    }}
-    long detachMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
+    long detachMs=detachMedia3SurfaceSafely(video,"LIVE");
     // Share the stop/recovery path with VOD. Normal stop does not need a
     // separate playlist clear before the final decoder release.
     checkpoint=android.os.SystemClock.elapsedRealtime();
