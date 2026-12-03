@@ -7550,10 +7550,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event=pendingVodRecoveryEvent;
     com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=pendingVodRecoveryDecision;
     if(event==null||decision==null)return;
-    pendingVodRecoveryDecision=null;
     boolean accepted=playbackIntelligence.onExecutionResult(decision,status,
         event.sessionGeneration,event.mediaId);
-    if(!accepted)return;
+    // Preserve the exact decision token unless the coordinator accepts this
+    // result. Clearing it first can strand an in-flight event after a stale
+    // callback or identity mismatch, leaving no token with which to complete it.
+    if(!accepted){
+      saveLiveDiagnostic("VOD_RECOVERY_RESULT_REJECTED",
+          "event="+event.eventId+" status="+status+" generation="+event.sessionGeneration);
+      return;
+    }
+    pendingVodRecoveryDecision=null;
     if(status!=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED){
       pendingVodRecoveryEvent=null;pendingVodEngineFallbackAction=null;pendingVodStopAction=null;
     }else{
