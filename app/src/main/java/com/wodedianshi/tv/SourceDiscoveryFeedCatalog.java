@@ -52,8 +52,46 @@ public final class SourceDiscoveryFeedCatalog {
         "https://iptv-org.github.io/iptv/index.m3u"
     };
 
+
+    // Stable identities are independent of feed ordering, display names and mutable URLs.
+    // Never derive these IDs from array positions or catalogue scopes.
+    private static final String[] SOURCE_IDS = {
+        "builtin.cn.cctv",
+        "builtin.cn.cctv-status",
+        "builtin.cn.province",
+        "builtin.cn.province-status",
+        "builtin.cn.community-collection",
+        "builtin.cn.iptv-org",
+        "builtin.cn.country",
+        "builtin.zh.language",
+        "builtin.cn.guovin",
+        "builtin.cn.zbds",
+        "builtin.hk.country",
+        "builtin.mo.country",
+        "builtin.tw.country",
+        "builtin.us.country",
+        "builtin.category.news",
+        "builtin.category.entertainment",
+        "builtin.category.movies",
+        "builtin.category.music",
+        "builtin.category.kids",
+        "builtin.category.documentary",
+        "builtin.category.weather",
+        "builtin.category.education",
+        "builtin.global.free-tv",
+        "builtin.global.legal-free",
+        "builtin.global.public-cast",
+        "builtin.global.iptv-org-index"
+    };
+
+    public static String sourceId(int feedIndex) {
+        if (feedIndex < 0 || feedIndex >= SOURCE_IDS.length || feedIndex >= FEEDS.length) return "";
+        return SOURCE_IDS[feedIndex];
+    }
+
     static {
-        if (FEEDS.length <= CHINESE_REGION_FEED_COUNT
+        if (SOURCE_IDS.length != FEEDS.length
+                || FEEDS.length <= CHINESE_REGION_FEED_COUNT
                 || CHINESE_REGION_FEED_COUNT <= MAINLAND_FEED_COUNT
                 || MIXED_MAINLAND_FEED_INDEX >= MAINLAND_FEED_COUNT
                 || !FEEDS[MIXED_MAINLAND_FEED_INDEX].contains("/cs3306/IPTV-Sources/"))
