@@ -7,6 +7,8 @@ import androidx.work.Constraints;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
+import androidx.work.PeriodicWorkRequest;
+import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
@@ -32,6 +34,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class EpgSourceRefreshWorker extends Worker {
     private static final String UNIQUE_WORK = "mytv_epg_source_refresh";
+    private static final String PERIODIC_WORK = "mytv_epg_source_refresh_periodic";
     private static final int CHANNEL_PAGE_SIZE = 500;
 
     public EpgSourceRefreshWorker(@NonNull Context context, @NonNull WorkerParameters params) {
@@ -47,8 +50,16 @@ public final class EpgSourceRefreshWorker extends Worker {
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15L, TimeUnit.MINUTES)
                 .addTag(UNIQUE_WORK)
                 .build();
-        WorkManager.getInstance(context.getApplicationContext())
-                .enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.KEEP, request);
+        WorkManager manager = WorkManager.getInstance(context.getApplicationContext());
+        manager.enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.KEEP, request);
+        PeriodicWorkRequest periodic = new PeriodicWorkRequest.Builder(
+                EpgSourceRefreshWorker.class, 6L, TimeUnit.HOURS)
+                .setConstraints(constraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15L, TimeUnit.MINUTES)
+                .addTag(PERIODIC_WORK)
+                .build();
+        manager.enqueueUniquePeriodicWork(
+                PERIODIC_WORK, ExistingPeriodicWorkPolicy.KEEP, periodic);
     }
 
     @NonNull @Override public Result doWork() {
