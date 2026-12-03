@@ -982,7 +982,8 @@ public class SourceUpdateWorker extends Worker {
             String scope=RegionCategoryPolicy.catalogueScope(
                 source.name,source.group,source.tvgName,source.tvgId,directoryScope);
             feedCandidates.add(new Entry(source.name,source.url,source.group,false,scope,
-                source.tvgId,source.tvgName,source.catchup,source.catchupSource,source.catchupDays));
+                source.tvgId,source.tvgName,source.catchup,source.catchupSource,source.catchupDays,
+                SourceDiscoveryFeedCatalog.sourceId(feedIndex)));
           };
           parsedCount[0]=slowPlayback?PlaylistFeedIndex.readExistingPage(cachedFeed,feedCursor,feedPageSize,consume,pauseRequested):
               coverageOrderForRead?PlaylistFeedIndex.readInitialPage(cachedFeed,feedCursor,feedPageSize,consume,pauseRequested):
@@ -1707,7 +1708,7 @@ public class SourceUpdateWorker extends Worker {
           target.put("name",canonicalDisplayName(e));target.put("url",e.url);target.put("group",e.group);
           target.put("tvgId",e.tvgId);target.put("tvgName",e.tvgName);target.put("sources",sources);
           addBackupSourceScope(target,e.url,e.scope);
-          addBackupSourceReplay(target,e.url,e.catchup,e.catchupSource,e.catchupDays);
+          addBackupSourceReplay(target,e.url,e.catchup,e.catchupSource,e.catchupDays,e.playlistSourceId);
           if(initialDiscoveryChain||manualRefresh)stagedPositions.put(target,saved.length());
           saved.put(target);byIdentity.put(key,target);added++;
         }else{
@@ -1760,7 +1761,7 @@ public class SourceUpdateWorker extends Worker {
           }
           if(!retainedEndpointUrl.isEmpty()){
             addBackupSourceScope(target,retainedEndpointUrl,e.scope);
-            addBackupSourceReplay(target,retainedEndpointUrl,e.catchup,e.catchupSource,e.catchupDays);
+            addBackupSourceReplay(target,retainedEndpointUrl,e.catchup,e.catchupSource,e.catchupDays,e.playlistSourceId);
           }
         }
         if(initialDiscoveryChain||manualRefresh)touchedStagedRows.add(stagedPositions.get(target));
@@ -3040,6 +3041,7 @@ public class SourceUpdateWorker extends Worker {
         item.put("catchup",entry.getValue().catchup);
         item.put("catchupSource",entry.getValue().catchupSource);
         item.put("catchupDays",entry.getValue().catchupDays);
+        item.put("playlistSourceId",entry.getValue().playlistSourceId);
         replayOwnership.put(item);
       }
       channel.put("backupSourceReplay",replayOwnership);
@@ -3112,14 +3114,14 @@ public class SourceUpdateWorker extends Worker {
     return SourceUpdateActivityPolicy.isActivityActive();
   }
   static final class Entry{
-    final String name,group,tvgId,tvgName,catchup,catchupSource,catchupDays;
+    final String name,group,tvgId,tvgName,catchup,catchupSource,catchupDays,playlistSourceId;
     String scope;boolean savedSource,skipReplay,alreadyStaged;
     final String url;
     private String canonicalEndpoint;
     private String canonicalMergeIdentity;
     private String canonicalHost;
     private String canonicalOrigin;
-    List<String> exactRecordFields(){return Arrays.asList(name,url,group,tvgId,tvgName,scope,catchup,catchupSource,catchupDays);}
+    List<String> exactRecordFields(){return Arrays.asList(name,url,group,tvgId,tvgName,scope,catchup,catchupSource,catchupDays,playlistSourceId);}
     // Immutable original URL, owner-confined lazy identities. Preserve the
     // existing independent host and scheme/port semantics.
     String host(){
@@ -3154,11 +3156,16 @@ public class SourceUpdateWorker extends Worker {
     }
     Entry(String n,String u,String g,boolean saved,String sourceScope,String id,String guideName,
         String catchupMode,String catchupTemplate,String catchupRetention){
+      this(n,u,g,saved,sourceScope,id,guideName,catchupMode,catchupTemplate,catchupRetention,"");
+    }
+    Entry(String n,String u,String g,boolean saved,String sourceScope,String id,String guideName,
+        String catchupMode,String catchupTemplate,String catchupRetention,String sourceId){
       name=n;url=u;group=g;savedSource=saved;scope=sourceScope;
       tvgId=id==null?"":id;tvgName=guideName==null?"":guideName;
       catchup=catchupMode==null?"":catchupMode;
       catchupSource=catchupTemplate==null?"":catchupTemplate;
       catchupDays=catchupRetention==null?"":catchupRetention;
+      playlistSourceId=sourceId==null?"":sourceId.trim();
     }
   }
   private static boolean recoveredDirectoryScanned(FeedBatch batch){
@@ -3287,7 +3294,8 @@ public class SourceUpdateWorker extends Worker {
       JSONObject replay=freshReplay.optJSONObject(i);if(replay==null)continue;
       String retainedUrl=keptByEndpoint.get(SourceSelectionPolicy.endpointKey(replay.optString("url","")));
       if(retainedUrl!=null)addBackupSourceReplay(old,retainedUrl,replay.optString("catchup",""),
-          replay.optString("catchupSource",""),replay.optString("catchupDays",""));
+          replay.optString("catchupSource",""),replay.optString("catchupDays",""),
+          replay.optString("playlistSourceId",""));
     }
     old.put("sources",kept);
     old.put("activeSource",retained.activeIndex);
@@ -3413,9 +3421,10 @@ public class SourceUpdateWorker extends Worker {
     JSONObject item=new JSONObject();JSONArray scopes=new JSONArray();
     scopes.put(scope);item.put("url",url);item.put("scopes",scopes);ownership.put(item);
   }
-  private void addBackupSourceReplay(JSONObject channel,String url,String mode,String template,String days)throws JSONException{
+  private void addBackupSourceReplay(JSONObject channel,String url,String mode,String template,String days,String sourceId)throws JSONException{
     if(channel==null||url==null||url.isEmpty())return;
-    if((mode==null||mode.isEmpty())&&(template==null||template.isEmpty())&&(days==null||days.isEmpty()))return;
+    if((mode==null||mode.isEmpty())&&(template==null||template.isEmpty())
+        &&(days==null||days.isEmpty())&&(sourceId==null||sourceId.isEmpty()))return;
     JSONArray ownership=channel.optJSONArray("backupSourceReplay");
     if(ownership==null){ownership=new JSONArray();channel.put("backupSourceReplay",ownership);}
     for(int i=0;i<ownership.length();i++){
@@ -3424,12 +3433,14 @@ public class SourceUpdateWorker extends Worker {
       if(!mode.isEmpty())item.put("catchup",mode);
       if(!template.isEmpty())item.put("catchupSource",template);
       if(!days.isEmpty())item.put("catchupDays",days);
+      if(sourceId!=null&&!sourceId.isEmpty())item.put("playlistSourceId",sourceId);
       return;
     }
     JSONObject item=new JSONObject();item.put("url",url);
     item.put("catchup",mode==null?"":mode);
     item.put("catchupSource",template==null?"":template);
     item.put("catchupDays",days==null?"":days);
+    item.put("playlistSourceId",sourceId==null?"":sourceId);
     ownership.put(item);
   }
   private void retainBackupSourceReplay(JSONObject channel,JSONArray retainedSources)throws JSONException{
