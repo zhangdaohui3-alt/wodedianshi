@@ -3158,7 +3158,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     media3View.setVisibility(View.GONE);vlcLayout.setVisibility(View.VISIBLE);
     try{
-      if(!acquireDecoderOwnership()){if(onFailure!=null)onFailure.run();return;}
+      if(!acquireDecoderOwnership())return;
       final LibVlcVodBackend backend=new LibVlcVodBackend(this,vlcLayout,libVlcWorker);vodFallbackBackend=backend;vodUsingLibVlc=true;
       final boolean[] resumeSeekRequested={false};
       final boolean[] fallbackPlaying={false},fallbackVideoOutput={false};
