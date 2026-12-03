@@ -208,3 +208,13 @@ Before adding a programme “回看” action, implement and test the narrow ses
 6. Treat real first-frame and sustained audio/video health as playback evidence; resolver success or VLC “playing” events alone are not proof of successful viewing.
 
 This remains a source-level architecture finding. No replay handoff, end-to-live restoration, or Android 9/D6 device behavior is claimed as implemented or tested by this audit update.
+
+
+## Replay handoff admission policy added (2026-12-03)
+
+A pure `ReplayPlaybackHandoffPolicy` and JVM tests now define the two safety gates without owning any runtime resource:
+
+- `mayStart` requires the exact originating live `SessionKey`, confirmed live-engine release, decoder availability, foreground Activity, and no playback lock.
+- `mayRestore` requires that the current session is still the exact replay session created for this request, replay generation is newer than the origin, replay release is confirmed, the original route remains available, the Activity is foregrounded, and no playback lock is active.
+
+The policy is deliberately not wired into `MainActivity` yet. Its booleans must be supplied only from the existing engine teardown/release barriers, decoder ownership token, lifecycle state, and channel/source identity checks; it must not become a second owner of those facts. The programme UI callsite, capture/cancellation of the live session during asynchronous resolution, engine handoff, and live restoration are still outstanding. CI for the policy and tests is pending; no runtime or device validation is claimed.
