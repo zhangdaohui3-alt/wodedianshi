@@ -6710,7 +6710,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               replayTarget,replayHealth,replayHealth,true,channelKey,sourceKey,
               activityStarted&&!isFinishing()&&!isDestroyed(),isAnyPlaybackLockActive());
       activeReplayRequest=null;
-      replayOriginLiveTarget=null;
       replayPlaybackHealthSession=null;
       preparedReplayRequest=null;
       if(canRestore){
@@ -6743,7 +6742,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     },()->{
       if(handoff!=replayHandoffGeneration)return;
       activeReplayRequest=null;
-      replayOriginLiveTarget=null;
       replayPlaybackHealthSession=null;
       playbackSessionAuthority.invalidate();
       activePlaybackSession=playbackSessionAuthority.current();
@@ -6769,7 +6767,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     replayFinishing=false;
     replayExitRequested=false;
     activeReplayRequest=null;
-    replayOriginLiveTarget=null;
     replayPlaybackHealthSession=null;
     preparedReplayRequest=null;
     if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
@@ -6787,7 +6784,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ++replayHandoffGeneration;
     if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
     activeReplayRequest=null;
-    replayOriginLiveTarget=null;
     replayPlaybackHealthSession=null;
   }
 
