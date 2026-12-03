@@ -85,6 +85,27 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertEquals(PlaybackSessionAuthority.Target.VOD, authority.current().target);
     }
 
+    @Test public void pendingLiveTuneRequiresExactLatestIntentAndSafeLifecycle() {
+        assertTrue(ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
+                12L, 12L, 4, 4, "source:4", "source:4", true, false, false, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
+                12L, 13L, 4, 4, "source:4", "source:4", true, false, false, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
+                12L, 12L, 4, 5, "source:4", "source:4", true, false, false, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
+                12L, 12L, 4, 4, "source:4", "source:changed", true, false, false, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
+                12L, 12L, 4, 4, "source:4", "source:4", false, false, false, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
+                12L, 12L, 4, 4, "source:4", "source:4", true, true, false, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
+                12L, 12L, 4, 4, "source:4", "source:4", true, false, true, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
+                12L, 12L, 4, 4, "source:4", "source:4", true, false, false, true, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
+                12L, 12L, 4, 4, "source:4", "source:4", true, false, false, false, true));
+    }
+
     @Test public void backgroundedReplayResumesOriginLiveIntentNotReplayTarget() {
         PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
         PlaybackSessionAuthority.Session live = authority.begin(
