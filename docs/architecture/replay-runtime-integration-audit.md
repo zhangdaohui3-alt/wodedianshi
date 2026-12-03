@@ -168,3 +168,20 @@ Remaining gaps (still Stage 4):
 5. Replay stop/end/failure/back restoration through the existing decoder release barrier and live-session health gate remains unimplemented and unverified.
 
 The next safe order is: validate the XMLTV management and import path with CI; add tests around source lifecycle and worker cancellation; then connect programme selection to resolver/cancellation/current-session validation; only after that implement the single-owner playback handoff and live restoration. No commercial provider API is assumed. Stage 5 VOD catalogue expansion remains out of scope.
+## Re-audit after local EPG and explicit M3U replay mapping UI (head 1afa63f)
+
+Additional verified implementation:
+
+- EPG source management now supports both HTTP/HTTPS XMLTV feeds and a system document picker for local content:// XMLTV files. The read grant is persisted so WorkManager can reopen the selected document later. Gzip is not advertised because the current parser does not decompress it.
+- Each live channel's long-press menu now has 配置回看来源. It resolves the channel identity uniquely, offers enabled EPG sources, and lists only unique M3U backup-source identities with explicit catchup and catchup-source metadata. Duplicate/ambiguous playlist identities are excluded.
+- Saving the mapping writes an explicit capability row keyed by EPG source ID + canonical channel ID + selected playlist source ID, with a user-confirmed 1–365 day retention window. It does not infer replay rights from an EPG listing.
+- A time-template M3U catch-up adapter does not require a provider episode ID; it can use the canonical XMLTV channel/programme time identity as an internal request-validation key. This fallback is restricted to the M3U time-template resolver. Other provider resolvers still require their own provider-scoped programme ID.
+
+Still not complete:
+
+1. Programme selection does not yet call ReplayResolutionCoordinator.resolveProgramme() or construct a ReplayPlaybackRequest in the production UI.
+2. No resolved replay request is yet handed to the existing live playback owner. Do not route it through the VOD player.
+3. Replay completion/failure/back restoration and session-generation cancellation remain unimplemented and unverified.
+4. The 15-minute WorkManager check honours each feed's configured interval; the current add-source UI uses a six-hour default for network feeds and a 24-hour default for local documents. WorkManager's minimum cadence means checks can occur shortly after the exact due time.
+
+Next: connect selected programme -> background resolution -> exact live-session validation, then implement a narrow handoff using the existing single player and decoder ownership. Add lifecycle tests before exposing replay playback. Stage 5 VOD catalogue work remains out of scope.

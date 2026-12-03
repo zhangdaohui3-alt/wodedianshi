@@ -55,7 +55,7 @@ public class EpgSourceStoreTest {
         assertTrue(store.recordRefresh(hourly.sourceId, base, base, "", base));
         assertTrue(store.recordRefresh(sixHourly.sourceId, base, base, "", base));
         assertEquals(1, store.getDueEnabled(base + 2L * 60L * 60L * 1000L).size());
-        assertEquals(sixHourly.sourceId,
+        assertEquals(hourly.sourceId,
                 store.getDueEnabled(base + 2L * 60L * 60L * 1000L).get(0).sourceId);
         assertEquals(2, store.getDueEnabled(base + 6L * 60L * 60L * 1000L).size());
     }
