@@ -42,6 +42,24 @@ public class ReplayPlaybackHandoffPolicyTest {
         return new PlaybackHealthGate.SessionKey(generation, request.mediaId);
     }
 
+    @Test public void backgroundedReplayResumesOriginLiveIntentNotReplayTarget() {
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session live = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, "live:channel-1");
+        assertFalse(ReplayPlaybackHandoffPolicy.shouldResumeLiveAfterBackground(false, live));
+
+        PlaybackSessionAuthority.Session replay = authority.begin(
+                PlaybackSessionAuthority.Target.REPLAY, "replay:programme-1");
+        assertTrue(ReplayPlaybackHandoffPolicy.shouldResumeLiveAfterBackground(false, replay));
+        assertTrue(ReplayPlaybackHandoffPolicy.shouldResumeLiveAfterBackground(true, live));
+        assertTrue(ReplayPlaybackHandoffPolicy.shouldResumeLiveAfterBackground(true, null));
+
+        PlaybackSessionAuthority.Session vod = authority.begin(
+                PlaybackSessionAuthority.Target.VOD, "vod:item-1");
+        assertFalse(ReplayPlaybackHandoffPolicy.shouldResumeLiveAfterBackground(false, vod));
+        assertFalse(ReplayPlaybackHandoffPolicy.shouldResumeLiveAfterBackground(false, null));
+    }
+
     @Test public void releaseContinuationRequiresEveryCapturedIdentityToRemainCurrent() {
         PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
         PlaybackSessionAuthority.Session live = authority.begin(
