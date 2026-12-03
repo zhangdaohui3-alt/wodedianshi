@@ -11,7 +11,7 @@ import androidx.room.Index;
 public class ReplayProviderCapabilityEntity {
     @NonNull public String providerId;
     @NonNull public String channelId;
-    @NonNull public String playlistSourceId;
+    @NonNull @androidx.room.ColumnInfo(defaultValue = "''") public String playlistSourceId;
     @NonNull public String resolverId;
     public long retentionMillis;
     public boolean enabled;
