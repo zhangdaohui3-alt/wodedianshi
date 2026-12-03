@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 public final class M3uCatchupTemplatePolicy {
     private static final int MAX_ENDPOINT_LENGTH = 8192;
     private static final Pattern DURATION_DIVISOR = Pattern.compile("\\{duration:([0-9]{1,6})\\}");
+    private static final Pattern OFFSET_DIVISOR = Pattern.compile("\\{offset:([0-9]{1,6})\\}");
     private static final Pattern FORMATTED_TIME = Pattern.compile("\\{(utc|utcend|lutc):([YmdHMS-]{1,32})\\}");
     private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
 
@@ -58,6 +59,7 @@ public final class M3uCatchupTemplatePolicy {
         long endSeconds = request.requestEndMillis / 1000L;
         long nowSeconds = request.nowMillis / 1000L;
         long durationSeconds = Math.max(1L, (request.requestEndMillis - request.requestStartMillis) / 1000L);
+        long offsetSeconds = Math.max(0L, (request.nowMillis - request.programmeStartMillis) / 1000L);
         String value = expandFormattedTimes(template, request);
         value = value.replace("{utc}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
         value = value.replace("{utcend}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
@@ -76,6 +78,34 @@ public final class M3uCatchupTemplatePolicy {
         }
         matcher.appendTail(divided);
         value = divided.toString();
+
+        matcher = OFFSET_DIVISOR.matcher(value);
+        StringBuffer offsets = new StringBuffer();
+        while (matcher.find()) {
+            long divisor;
+            try { divisor = Long.parseLong(matcher.group(1)); }
+            catch (NumberFormatException invalid) { return ""; }
+            if (divisor <= 0L) return "";
+            matcher.appendReplacement(offsets, Long.toString(offsetSeconds / divisor));
+        }
+        matcher.appendTail(offsets);
+        value = offsets.toString();
+
+        // {catchup-id} is a provider-owned EPG identifier, not our internal
+        // canonical XMLTV key. Never send a synthetic ID to a provider.
+        if (value.contains("{catchup-id}")) {
+            String programmeId = clean(request.programmeId);
+            if (programmeId.isEmpty() || programmeId.startsWith("xmltv:")) return "";
+            try {
+                String encoded = java.net.URLEncoder.encode(programmeId, "UTF-8").replace("+", "%20");
+                value = value.replace("{catchup-id}", encoded);
+            } catch (java.io.UnsupportedEncodingException impossible) {
+                return "";
+            }
+        }
+        // Unknown or unsupported placeholders must fail closed instead of
+        // producing a plausible-looking URL that the provider cannot resolve.
+        if (Pattern.compile("\\{[^{}]*\\}|\\$\\{[^}]*\\}").matcher(value).find()) return "";
 
         Calendar utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
         utc.setTimeInMillis(request.requestStartMillis);
