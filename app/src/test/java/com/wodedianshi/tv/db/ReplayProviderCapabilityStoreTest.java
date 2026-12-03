@@ -137,6 +137,18 @@ public class ReplayProviderCapabilityStoreTest {
         assertTrue("Enabled M3U replay must not exist without a playlist mapping", rejected);
     }
 
+    @Test public void legacyM3uCapabilityWithoutMappingIsNotEligibleOrEnableable() {
+        store.put("legacy-epg-provider", "legacy-channel",
+                M3uCatchupProviderResolver.RESOLVER_ID, 86_400_000L,
+                false, 1, 1_800_000_000_000L);
+        EpgProgrammePolicy.Programme programme = new EpgProgrammePolicy.Programme(
+                "legacy-channel", "News", 1_799_999_000_000L, 1_800_000_100_000L,
+                "", "legacy-epg-provider", "programme-legacy");
+        assertTrue(store.getEligibleForProgramme(programme, 1_800_000_000_000L).isEmpty());
+        assertFalse(store.setEnabled("legacy-epg-provider", "legacy-channel",
+                true, 1_800_000_100_000L));
+    }
+
     @Test public void missingCapabilityRemainsMissingAndIsNeverInferredFromEpg() {
         assertTrue(store.getForChannel("epg-channel-without-replay-config").isEmpty());
         assertTrue(store.getEnabledConfigurations("epg-channel-without-replay-config").isEmpty());
