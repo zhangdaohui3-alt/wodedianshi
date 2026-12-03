@@ -1795,6 +1795,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     startupAutoResumePending=false;startupResumeIndex=-1;startupResumeChannel=null;
     if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}
     resumePlaybackOnStart=false;resumeLiveAfterVod=false;
+    cancelReplayResolution();
     activePlaybackSession=playbackSessionAuthority.invalidate();
     playbackGeneration=activePlaybackSession.generation;currentMediaId="";
     stopFailedLiveSession("已停止直播，继续首次抓源；进度保留");
@@ -4486,6 +4487,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // native pause commands from the UI during the ownership handoff.
     releaseVodFallback();
     if(libVlcReleaseInProgress||decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0)return;
+    cancelReplayResolution();
     vodSessionGeneration++;vodFallbackAttempted=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
     activePlaybackSession=playbackSessionAuthority.begin(
         com.wodedianshi.tv.PlaybackSessionAuthority.Target.VOD,item.identifier);
@@ -4724,6 +4726,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       vodSessionGeneration++;
       if(activePlaybackSession!=null&&playbackSessionAuthority.isCurrent(activePlaybackSession)
           &&activePlaybackSession.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.VOD){
+        cancelReplayResolution();
         activePlaybackSession=playbackSessionAuthority.invalidate();
         playbackGeneration=activePlaybackSession.generation;
       }
@@ -5193,6 +5196,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // session before a user-requested structural deletion, even when the
     // selected station survives. Do not restart under a different identity.
     if(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null){
+      cancelReplayResolution();
       activePlaybackSession=playbackSessionAuthority.invalidate();
       playbackGeneration=activePlaybackSession.generation;currentMediaId="";
       stopFailedLiveSession("正在更新频道目录");
@@ -8551,6 +8555,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     saveLastChannel();
     final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey previousHealthSession=
         livePlaybackHealthSession;
+    cancelReplayResolution();
     currentMediaId=(playbackGeneration+1L)+":"+selected+":"+c.activeSource;
     activePlaybackSession=playbackSessionAuthority.begin(
         com.wodedianshi.tv.PlaybackSessionAuthority.Target.LIVE,currentMediaId);
@@ -9494,6 +9499,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void stopAllPlayersForLock(){
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
+    cancelReplayResolution();
     activePlaybackSession=playbackSessionAuthority.invalidate();
     playbackGeneration=activePlaybackSession.generation;
     currentMediaId="";
