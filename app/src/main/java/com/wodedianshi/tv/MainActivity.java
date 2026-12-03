@@ -6568,18 +6568,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           ||!playbackSessionAuthority.isCurrent(originTarget)
           ||activePlaybackSession!=originTarget
           ||!originHealth.equals(livePlaybackHealthSession)
-          ||selected<0||selected>=channels.size()
-          ||!request.originChannelKey.equals(channels.get(selected).key())
-          ||!request.originSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))
           ||decoderReleaseUnconfirmed||!DECODER_OWNERSHIP.availableTo(decoderOwnerToken)){
         abandonReplayHandoff("直播状态已变化，未启动回看");
         return;
       }
       if(replayExitRequested){
+        // A manual LIVE tune may change channel/source while both old engines
+        // release. After the barrier succeeds, honor the latest selection.
         replayExitRequested=false;
         activeReplayRequest=null;
-            preparedReplayRequest=null;
+        preparedReplayRequest=null;
         startCurrentSource();
+        return;
+      }
+      if(selected<0||selected>=channels.size()
+          ||!request.originChannelKey.equals(channels.get(selected).key())
+          ||!request.originSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))){
+        abandonReplayHandoff("直播状态已变化，未启动回看");
         return;
       }
       if(!acquireDecoderOwnership()){
