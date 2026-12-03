@@ -2199,6 +2199,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private long vodSessionGeneration=0L;
   private boolean vodHistoryEnded;
   private long vodHistoryPendingResumeMs;
+  private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent pendingVodRecoveryEvent;
+  private Runnable pendingVodEngineFallbackAction,pendingVodStopAction;
   private Runnable vodPendingSeekTask;
   private Runnable vodPlaybackWatchdog;
   private Runnable vodFallbackStartupWatchdog;
@@ -7372,32 +7374,91 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       saveRecoveryShadowDiagnosticAsync("RECOVERY_SHADOW_ERROR",shadowFailure.getClass().getSimpleName());
     }
   }
-  // VOD shares the domain recovery decision policy, but owns its own session
-  // generation and fallback budget. This observer is shadow-only: it never
-  // schedules retries or changes either playback engine.
-  private void recordVodRecoveryShadow(long eventGeneration,String errorName,int httpStatus){
-    try{
-      boolean networkAvailable=playbackNetworkAvailable;
-      com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
-          com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
-      boolean alternateEngineAvailable=vodPlayer!=null&&!vodFallbackAttempted&&!vodUsingLibVlc
-          &&vodVlcVideoLayout!=null&&!decoderReleaseUnconfirmed&&!libVlcReleaseInProgress
-          &&PROCESS_VLC_TEARDOWNS.get()==0&&DECODER_OWNERSHIP.availableTo(decoderOwnerToken);
-      com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Input snapshot=
-          new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Input(
-              vodSessionGeneration,eventGeneration,activityStarted&&!vodHistoryEnded
-                  &&vodPlayerDialog!=null&&vodPlayerDialog.isShowing()&&!isAnyPlaybackLockActive(),
-              networkAvailable,
-              !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
-              alternateEngineAvailable,false,false,failure,0,
-              vodFallbackAttempted?1:0,false);
-      com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=
-          new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy().decide(snapshot);
-      saveRecoveryShadowDiagnosticAsync("VOD_RECOVERY_SHADOW","generation="+eventGeneration
-          +" failure="+failure+" proposed="+decision.action
-          +" delayMs="+decision.delayMs+" reason="+decision.reason);
-    }catch(RuntimeException shadowFailure){
-      saveRecoveryShadowDiagnosticAsync("VOD_RECOVERY_SHADOW_ERROR",shadowFailure.getClass().getSimpleName());
+  // VOD uses the same SystemIntelligenceCoordinator as live playback.
+  // This adapter contributes current VOD facts and executes only its decision.
+  private String vodRecoveryMediaId(){
+    String identity=activeVodItem==null?null:activeVodItem.identifier;
+    return identity==null||identity.trim().isEmpty()?"vod-session-"+vodSessionGeneration:identity;
+  }
+  private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot
+      vodRecoverySnapshot(long generation,String mediaId){
+    boolean decoderSafe=!decoderReleaseUnconfirmed&&!libVlcReleaseInProgress
+        &&PROCESS_VLC_TEARDOWNS.get()==0;
+    boolean alternateEngineAvailable=vodPlayer!=null&&!vodFallbackAttempted&&!vodUsingLibVlc
+        &&vodVlcVideoLayout!=null&&decoderSafe
+        &&DECODER_OWNERSHIP.availableTo(decoderOwnerToken);
+    boolean active=activityStarted&&!vodHistoryEnded&&vodPlayerDialog!=null
+        &&vodPlayerDialog.isShowing()&&activeVodItem!=null&&!isAnyPlaybackLockActive();
+    return new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
+        generation,mediaId,active,playbackNetworkAvailable,decoderSafe,
+        alternateEngineAvailable,false,false,0,vodFallbackAttempted?1:0,false);
+  }
+  private void dispatchVodRecoveryDecision(long eventGeneration,String errorName,int httpStatus,
+      String reason,Runnable engineFallbackAction,Runnable stopAction){
+    if(eventGeneration!=vodSessionGeneration||activeVodItem==null||vodHistoryEnded
+        ||vodPlayerDialog==null||!vodPlayerDialog.isShowing())return;
+    String mediaId=vodRecoveryMediaId();
+    com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
+        com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event=
+        new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent(
+            "vod-"+eventGeneration+"-"+(++playbackRecoveryEventSequence),
+            eventGeneration,mediaId,failure);
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=
+        playbackIntelligence.onPlaybackFailure(event,vodRecoverySnapshot(eventGeneration,mediaId));
+    if(playbackIntelligence.hasPendingPlaybackEvent()){
+      pendingVodRecoveryEvent=event;
+      pendingVodEngineFallbackAction=engineFallbackAction;
+      pendingVodStopAction=stopAction;
+    }
+    saveLiveDiagnostic("VOD_RECOVERY_DECISION","event="+event.eventId+" action="+decision.action
+        +" reason="+decision.reason+" detail="+reason);
+    executeVodRecoveryDecision(event,decision,engineFallbackAction,stopAction);
+  }
+  private void reevaluatePendingVodRecovery(){
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event=pendingVodRecoveryEvent;
+    if(event==null)return;
+    if(event.sessionGeneration!=vodSessionGeneration||activeVodItem==null
+        ||!event.mediaId.equals(vodRecoveryMediaId())||vodPlayerDialog==null
+        ||!vodPlayerDialog.isShowing()){
+      playbackIntelligence.onEnvironmentChanged(new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
+          vodSessionGeneration,"vod-inactive-"+vodSessionGeneration,false,playbackNetworkAvailable,
+          !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
+          false,false,false,0,0,false));
+      pendingVodRecoveryEvent=null;pendingVodEngineFallbackAction=null;pendingVodStopAction=null;
+      return;
+    }
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=
+        playbackIntelligence.onEnvironmentChanged(vodRecoverySnapshot(vodSessionGeneration,event.mediaId));
+    if(decision!=null)executeVodRecoveryDecision(event,decision,
+        pendingVodEngineFallbackAction,pendingVodStopAction);
+  }
+  private void executeVodRecoveryDecision(
+      com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event,
+      com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision,
+      Runnable engineFallbackAction,Runnable stopAction){
+    if(decision==null||event.sessionGeneration!=vodSessionGeneration
+        ||!event.mediaId.equals(vodRecoveryMediaId()))return;
+    com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action action=decision.action;
+    if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.WAIT_FOR_NETWORK
+        ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.WAIT_FOR_DECODER_RELEASE)return;
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus status=
+        com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED;
+    if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE
+        &&engineFallbackAction!=null){
+      engineFallbackAction.run();
+      if(vodFallbackAttempted)status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
+    }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.STOP
+        ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE
+        ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL){
+      if(stopAction!=null){stopAction.run();status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;}
+    }
+    playbackIntelligence.onExecutionResult(decision,status,event.sessionGeneration,event.mediaId);
+    if(status!=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED
+        &&pendingVodRecoveryEvent!=null&&pendingVodRecoveryEvent.eventId.equals(event.eventId)){
+      pendingVodRecoveryEvent=null;pendingVodEngineFallbackAction=null;pendingVodStopAction=null;
+    }else if(status==com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED){
+      uiHandler.post(this::reevaluatePendingVodRecovery);
     }
   }
   private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot
