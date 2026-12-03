@@ -33,10 +33,8 @@ public final class ReplayPlaybackHandoffPolicy {
     }
 
     /**
-     * Stronger admission overload for the application runtime. In addition to
-     * the engine health key, require the single cross-domain authority to still
-     * own the exact LIVE target. This prevents a late resolver result from
-     * handing off after VOD, replay, or a newer live tune superseded it.
+     * Require both authorities to identify the same generation, not merely
+     * the same media ID. Media IDs can be reused by a later tune/session.
      */
     public static boolean mayStart(ReplayPlaybackRequest request,
             PlaybackSessionAuthority authority, PlaybackSessionAuthority.Session liveTarget,
@@ -46,6 +44,7 @@ public final class ReplayPlaybackHandoffPolicy {
         return authority != null && liveTarget != null
                 && liveTarget.target == PlaybackSessionAuthority.Target.LIVE
                 && currentLiveSession != null
+                && liveTarget.generation == currentLiveSession.generation
                 && liveTarget.mediaId.equals(currentLiveSession.mediaId)
                 && authority.isCurrent(liveTarget)
                 && mayStart(request, currentLiveSession, liveReleaseConfirmed,
@@ -96,7 +95,7 @@ public final class ReplayPlaybackHandoffPolicy {
 
     /**
      * Runtime-safe restore admission: the same top-level authority must still
-     * own this exact REPLAY target as well as the matching engine health key.
+     * own this exact REPLAY target and the same generation as the engine key.
      */
     public static boolean mayRestore(ReplayPlaybackRequest request,
             PlaybackSessionAuthority authority, PlaybackSessionAuthority.Session replayTarget,
@@ -107,6 +106,7 @@ public final class ReplayPlaybackHandoffPolicy {
         return authority != null && replayTarget != null
                 && replayTarget.target == PlaybackSessionAuthority.Target.REPLAY
                 && currentSession != null
+                && replayTarget.generation == currentSession.generation
                 && replayTarget.mediaId.equals(currentSession.mediaId)
                 && authority.isCurrent(replayTarget)
                 && mayRestore(request, currentSession, replaySession,
