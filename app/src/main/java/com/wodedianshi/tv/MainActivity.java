@@ -7937,7 +7937,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   handoff.generationStarted.countDown();
                 });
                 uiHandler.post(()->{
-                  if(cancellation.isCancelled()||!origin.equals(livePlaybackHealthSession)
+                  if(cancellation.isCancelled()||!playbackSessionAuthority.isCurrent(originTarget)
+                      ||!isCurrentLivePlaybackTarget(originTarget)||!origin.equals(livePlaybackHealthSession)
                       ||!origin.mediaId.equals(currentMediaId)||!activityStarted
                       ||isFinishing()||isDestroyed()||currentVodPanel!=null
                       ||isAnyPlaybackLockActive()||selected!=originChannel
@@ -7956,6 +7957,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   throw new IllegalStateException("recovery did not acquire replacement session ownership");
                 if(!livePlaybackHealthGate.awaitHealthy(replacement,5000L,30000L))
                   throw new IllegalStateException("replacement playback did not pass the stable output health window");
+                com.wodedianshi.tv.PlaybackSessionAuthority.Session currentTarget=activePlaybackSession;
+                if(currentTarget==null||currentTarget.target!=com.wodedianshi.tv.PlaybackSessionAuthority.Target.LIVE
+                    ||currentTarget.generation!=replacement.generation||!currentTarget.mediaId.equals(replacement.mediaId)
+                    ||!playbackSessionAuthority.isCurrent(currentTarget))
+                  throw new IllegalStateException("replacement playback target was superseded");
                 return replacement;
               },
               (replacement,ownedSession)->replacement!=null&&replacement.equals(ownedSession)
