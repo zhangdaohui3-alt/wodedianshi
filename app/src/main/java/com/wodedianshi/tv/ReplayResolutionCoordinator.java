@@ -63,6 +63,10 @@ public final class ReplayResolutionCoordinator {
         this.clock = clock;
     }
 
+    /**
+     * Resolver-only compatibility path: candidate IDs are interpreted as resolver IDs.
+     * When EPG provider IDs differ from resolver IDs, callers must use resolveEligible().
+     */
     public Result resolve(String channelId, String programmeId,
                           long programmeStartMillis, long programmeEndMillis,
                           long retentionMillis,
