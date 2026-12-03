@@ -29,6 +29,7 @@ public class BackupSourceEntity {
         this(channelId, url, priority, scopesJson, "", "", "", "");
     }
 
+    @Ignore
     public BackupSourceEntity(@NonNull String channelId, @NonNull String url,
             int priority, @NonNull String scopesJson, @NonNull String catchup,
             @NonNull String catchupSource, @NonNull String catchupDays) {
