@@ -70,7 +70,7 @@ public final class SourceMemoryStore {
             }
             String canonicalKey = StableKey.url(SourceSelectionPolicy.endpointKey(url));
             String originalKey = StableKey.url(url);
-            all.put(canonicalKey, now + durationMs);
+            all.put(canonicalKey, SourceCooldownPolicy.expirationTime(now, durationMs));
             // Remove an older raw-key entry only when it is distinct from the new key.
             if (!canonicalKey.equals(originalKey)) all.remove(originalKey);
             all.remove(StableKey.legacyUrl(url));
