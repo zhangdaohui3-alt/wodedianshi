@@ -7468,6 +7468,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(eventGeneration!=vodSessionGeneration||activeVodItem==null||vodHistoryEnded
         ||vodPlayerDialog==null||!vodPlayerDialog.isShowing())return;
     String mediaId=vodRecoveryMediaId();
+    // Drop only the local token for a different VOD identity. The coordinator
+    // atomically supersedes its stale event when this new event is submitted;
+    // late callbacks for the old decision then fail its identity/token guard.
+    if(pendingVodRecoveryEvent!=null
+        &&(pendingVodRecoveryEvent.sessionGeneration!=eventGeneration
+            ||!pendingVodRecoveryEvent.mediaId.equals(mediaId))){
+      saveLiveDiagnostic("VOD_RECOVERY_SUPERSEDE_BY_NEW_EVENT",
+          "old event="+pendingVodRecoveryEvent.eventId+"; current generation="+eventGeneration);
+      pendingVodRecoveryEvent=null;
+      pendingVodRecoveryDecision=null;
+      pendingVodEngineFallbackAction=null;
+      pendingVodStopAction=null;
+    }
     com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
         classifyVodRecoveryFailure(errorName,httpStatus);
     com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event=
