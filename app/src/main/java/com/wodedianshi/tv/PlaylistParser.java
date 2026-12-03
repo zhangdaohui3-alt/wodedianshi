@@ -14,6 +14,9 @@ public final class PlaylistParser {
     private static final Pattern TVG_NAME = Pattern.compile("(?i)(?:^|\\s)tvg-name\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern TVG_ID = Pattern.compile("(?i)(?:^|\\s)tvg-id\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern GROUP_TITLE = Pattern.compile("(?i)(?:^|\\s)group-title\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP = Pattern.compile("(?i)(?:^|\\s)catchup\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP_SOURCE = Pattern.compile("(?i)(?:^|\\s)catchup-source\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP_DAYS = Pattern.compile("(?i)(?:^|\\s)catchup-days\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
 
     private PlaylistParser() {}
 
@@ -151,7 +154,7 @@ public final class PlaylistParser {
                 String backupUrl = line.substring("#EXTBURL:".length()).trim();
                 if (lastEntry != null && isHttpUrl(backupUrl)) {
                     ChannelSource backup = new ChannelSource(lastEntry.name, backupUrl,
-                            lastEntry.group, lastEntry.tvgId, lastEntry.tvgName);
+                            lastEntry.group, lastEntry.tvgId, lastEntry.tvgName,\n                            lastEntry.catchup, lastEntry.catchupSource, lastEntry.catchupDays);
                     if (skipped < skipEntries) {
                         skipped++;
                     } else {
@@ -194,7 +197,7 @@ public final class PlaylistParser {
             } else if (!line.startsWith("#")
                     && (line.startsWith("http://") || line.startsWith("https://"))) {
                 if (name != null && !name.trim().isEmpty()) {
-                    lastEntry = new ChannelSource(name, line, group, tvgId, tvgName);
+                    lastEntry = new ChannelSource(name, line, group, tvgId, tvgName, catchup, catchupSource, catchupDays);
                     if (skipped < skipEntries) {
                         skipped++;
                     } else {
