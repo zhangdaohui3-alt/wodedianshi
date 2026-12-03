@@ -33,6 +33,14 @@ public class M3uCatchupTemplatePolicyTest {
         assertEquals("https://live.example/channel.m3u8?token=abc&start=1700000000", result.endpoint);
     }
 
+    @Test public void appendsBareQueryWithCorrectSeparator() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.m3u8?token=abc", "append",
+                "start={utc}", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/channel.m3u8?token=abc&start=1700000000", result.endpoint);
+    }
+
     @Test public void rejectsUnsupportedModesAndMissingTemplates() {
         assertEquals(M3uCatchupTemplatePolicy.Status.UNSUPPORTED_MODE,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/a", "flussonic", "x", request()).status);
