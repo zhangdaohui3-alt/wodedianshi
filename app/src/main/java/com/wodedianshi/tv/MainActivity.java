@@ -3169,7 +3169,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final LibVlcVodBackend backend=new LibVlcVodBackend(this,vlcLayout,libVlcWorker);vodFallbackBackend=backend;vodUsingLibVlc=true;
       final boolean[] resumeSeekRequested={false};
       final boolean[] fallbackPlaying={false},fallbackVideoOutput={false},fallbackAudioTrackReady={false};
-      final long[] fallbackHealthySince={0L};
+      final long[] fallbackHealthySince={0L},fallbackLastOutputCounters={-1L,-1L};
       final Runnable restoreResume=()->{
         if(resumeSeekRequested[0]||session!=vodSessionGeneration||vodPlayerDialog!=dialog
             ||activeVodItem!=item||vodFallbackBackend!=backend||vodHistoryPendingResumeMs<=0L
@@ -3228,20 +3228,30 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             return;
           }
           long now=android.os.SystemClock.elapsedRealtime();
+          long[] outputCounters=backend.getOutputCounters();
+          long displayed=outputCounters!=null&&outputCounters.length>=2?outputCounters[0]:-1L;
+          long audioBuffers=outputCounters!=null&&outputCounters.length>=2?outputCounters[1]:-1L;
+          boolean countersValid=displayed>0L&&audioBuffers>0L;
+          boolean countersAdvanced=countersValid&&fallbackLastOutputCounters[0]>=0L
+              &&displayed>fallbackLastOutputCounters[0]&&audioBuffers>fallbackLastOutputCounters[1];
           boolean healthy=fallbackPlaying[0]&&fallbackVideoOutput[0]
-              &&fallbackAudioTrackReady[0]&&backend.isPlaying();
+              &&fallbackAudioTrackReady[0]&&backend.isPlaying()&&countersValid;
           if(healthy){
             if(fallbackHealthySince[0]==0L)fallbackHealthySince[0]=now;
-            if(now-fallbackHealthySince[0]>=5000L){
+            if(countersAdvanced&&now-fallbackHealthySince[0]>=5000L){
               saveLiveDiagnostic("VOD_LIBVLC_HEALTH_CONFIRMED",
                   "session="+session+" stableMs="+(now-fallbackHealthySince[0])
-                      +" playing=true videoOutput=true audioTrackSelected=true; speaker output remains device-unverified");
+                      +" playing=true videoOutput=true audioTrackSelected=true"
+                      +" displayedPictures="+displayed+" playedAudioBuffers="+audioBuffers
+                      +"; speaker output remains device-unverified");
               vodFallbackStartupWatchdog=null;
               completePendingVodEngineRecovery(
                   com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
               return;
             }
           }else fallbackHealthySince[0]=0L;
+          fallbackLastOutputCounters[0]=displayed;
+          fallbackLastOutputCounters[1]=audioBuffers;
           if(now-fallbackStartedAt>=30000L){
             saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]+" audio_track_ready="+fallbackAudioTrackReady[0]);
             releaseVodFallback();
