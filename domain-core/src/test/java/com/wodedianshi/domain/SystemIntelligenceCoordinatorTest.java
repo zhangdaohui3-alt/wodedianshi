@@ -52,6 +52,7 @@ public class SystemIntelligenceCoordinatorTest {
     }
 
     @Test public void staleIncomingEventCannotClearCurrentPendingRecovery() {
+        // Evaluate an old event against the current owner's identity, not an old snapshot.
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
         c.onPlaybackFailure(event("current", 8, "m8"), snapshot(8, "m8", false, true));
 
