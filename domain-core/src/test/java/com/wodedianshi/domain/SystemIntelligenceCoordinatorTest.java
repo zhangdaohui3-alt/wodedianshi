@@ -155,6 +155,27 @@ public class SystemIntelligenceCoordinatorTest {
         assertTrue(c.isExecutionInFlight());
     }
 
+    @Test public void staleDecisionTokenCannotCompleteReevaluatedExecution() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.PlaybackFailureEvent e = event("token-refresh", 7, "m7");
+        SystemIntelligenceCoordinator.SystemDecision first =
+                c.onPlaybackFailure(e, snapshot(7, "m7", true, true));
+        assertTrue(c.onExecutionResult(first,
+                SystemIntelligenceCoordinator.ExecutionStatus.FAILED, 7, "m7"));
+
+        SystemIntelligenceCoordinator.SystemDecision refreshed =
+                c.onEnvironmentChanged(snapshot(7, "m7", true, true));
+        assertNotSame(first, refreshed);
+        assertTrue(c.isExecutionInFlight());
+        assertFalse(c.onExecutionResult(first,
+                SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED, 7, "m7"));
+        assertTrue(c.isExecutionInFlight());
+        assertTrue(c.onExecutionResult(refreshed,
+                SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED, 7, "m7"));
+        assertFalse(c.isExecutionInFlight());
+        assertFalse(c.hasPendingPlaybackEvent());
+    }
+
     @Test public void unconfirmedDecoderReleaseRemainsWaitingUntilFreshSnapshotConfirmsIt() {
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
         SystemIntelligenceCoordinator.PlaybackFailureEvent engineFailure =
