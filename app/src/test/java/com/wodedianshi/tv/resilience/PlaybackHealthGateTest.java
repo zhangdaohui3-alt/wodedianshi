@@ -24,6 +24,34 @@ public class PlaybackHealthGateTest {
         assertTrue(gate.awaitHealthy(key, 0, 100));
     }
 
+    @Test public void enablingAudioRequirementWaitsForRealAudioOutput() throws Exception {
+        PlaybackHealthGate gate = new PlaybackHealthGate();
+        PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(12, "replay-audio");
+        gate.begin(key, false);
+        gate.onFirstFrame(key);
+        gate.onPlaybackPosition(key, 100);
+        gate.onPlaybackPosition(key, 200);
+        assertTrue(gate.isHealthyFor(key, 0));
+
+        assertTrue(gate.setAudioRequired(key, true));
+        assertFalse(gate.isHealthyFor(key, 0));
+        gate.onAudioOutput(key, true);
+        assertTrue(gate.isHealthyFor(key, 0));
+    }
+
+    @Test public void audioRequirementCannotBeChangedByStaleSession() {
+        PlaybackHealthGate gate = new PlaybackHealthGate();
+        PlaybackHealthGate.SessionKey oldKey = new PlaybackHealthGate.SessionKey(13, "old-replay");
+        PlaybackHealthGate.SessionKey currentKey = new PlaybackHealthGate.SessionKey(14, "current-replay");
+        gate.begin(currentKey, false);
+
+        assertFalse(gate.setAudioRequired(oldKey, true));
+        gate.onFirstFrame(currentKey);
+        gate.onPlaybackPosition(currentKey, 100);
+        gate.onPlaybackPosition(currentKey, 200);
+        assertTrue(gate.isHealthyFor(currentKey, 0));
+    }
+
     @Test public void nonBlockingHealthQueryExpiresWhenClockStops() throws Exception {
         PlaybackHealthGate gate = new PlaybackHealthGate();
         PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(10, "clock-stop");
