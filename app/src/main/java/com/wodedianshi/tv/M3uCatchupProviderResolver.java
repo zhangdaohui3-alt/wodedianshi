@@ -10,6 +10,8 @@ public final class M3uCatchupProviderResolver
     public static final String RESOLVER_ID = "m3u-catchup-template";
 
     public interface SourceLookup {
+        /** Return a source only when providerId + channelId identifies exactly one route.
+         * Return null for unknown or ambiguous matches; never select the first candidate. */
         ChannelSource find(String providerId, String channelId) throws Exception;
     }
 
@@ -35,7 +37,9 @@ public final class M3uCatchupProviderResolver
     @Override public String resolverId() { return RESOLVER_ID; }
 
     @Override public String resolve(ReplayRequestPolicy.Request request) throws Exception {
-        if (request == null || !request.isReady()) return "";
+        // The legacy resolver-only request overload can be READY without an EPG
+        // provider identity. It must never trigger a best-effort source lookup.
+        if (request == null || !request.isReady() || clean(request.providerId).isEmpty()) return "";
         ChannelSource source = sourceLookup.find(request.providerId, request.channelId);
         if (source == null) return "";
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
