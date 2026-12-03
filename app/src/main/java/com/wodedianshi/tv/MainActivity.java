@@ -6302,7 +6302,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(channelKey==null||channelKey.trim().isEmpty())return;
     toast("正在读取节目单…");
     worker.execute(()->{
-      java.util.List<com.wodedianshi.tv.db.EpgProgrammeEntity> programmes=java.util.Collections.emptyList();
+      java.util.List<com.wodedianshi.tv.EpgProgrammePolicy.Programme> programmes=java.util.Collections.emptyList();
       String failure="";
       try{
         com.wodedianshi.tv.db.AppDatabase database=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
@@ -6310,13 +6310,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(ids==null||ids.size()!=1)failure="频道身份不唯一，已停止匹配";
         else{
           long now=System.currentTimeMillis();
-          programmes=new com.wodedianshi.tv.db.EpgProgrammeStore(database.epgProgrammeDao()).getWindow(ids.get(0),now-2L*60L*60L*1000L,now+24L*60L*60L*1000L);
+          // Keep provider-scoped replay IDs attached to the exact canonical row.
+          // EPG metadata alone is not replay authorization; capability is checked on selection.
+          programmes=new com.wodedianshi.tv.db.EpgProgrammeStore(database.epgProgrammeDao())
+              .getWindowWithProviderIds(ids.get(0),now-2L*60L*60L*1000L,now+24L*60L*60L*1000L);
         }
       }catch(RuntimeException error){
         failure="节目单读取失败";
         android.util.Log.e("MyTVEPG","programme window read failed",error);
       }
-      final java.util.List<com.wodedianshi.tv.db.EpgProgrammeEntity> rows=programmes;
+      final java.util.List<com.wodedianshi.tv.EpgProgrammePolicy.Programme> rows=programmes;
       final String errorMessage=failure;
       runOnUiThread(()->{
         if(!activityStarted||isFinishing()||isDestroyed())return;
@@ -6330,13 +6333,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         java.text.SimpleDateFormat clock=new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.getDefault());
         String[] labels=new String[rows.size()];
         for(int i=0;i<rows.size();i++){
-          com.wodedianshi.tv.db.EpgProgrammeEntity row=rows.get(i);
+          com.wodedianshi.tv.EpgProgrammePolicy.Programme row=rows.get(i);
           labels[i]=clock.format(new java.util.Date(row.startMillis))+"  "+row.title;
         }
         new AlertDialog.Builder(this).setTitle(channelTitle+" · 节目单")
             .setItems(labels,(dialog,index)->{
               if(index<0||index>=rows.size())return;
-              com.wodedianshi.tv.db.EpgProgrammeEntity row=rows.get(index);
+              com.wodedianshi.tv.EpgProgrammePolicy.Programme row=rows.get(index);
               String description=row.description==null||row.description.trim().isEmpty()?"暂无节目简介":row.description;
               new AlertDialog.Builder(this).setTitle(row.title)
                   .setMessage(clock.format(new java.util.Date(row.startMillis))+" — "+clock.format(new java.util.Date(row.endMillis))+"\n\n"+description)
