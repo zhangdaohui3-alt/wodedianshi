@@ -6,9 +6,9 @@ import java.util.Locale;
  * Pure, deterministic playback-recovery decision policy.
  *
  * <p>This class deliberately performs no I/O, scheduling, player mutation, or
- * retries. The live and VOD playback owners retain execution authority; they may
- * consult this pure policy for a proposed next action. Shadow observation does
- * not grant the policy permission to mutate either playback session.</p>
+ * retries. It proposes deterministic actions to {@code SystemIntelligenceCoordinator},
+ * the single playback-recovery decision authority. Existing live and VOD playback
+ * owners remain execution adapters and may only carry out the coordinator's decision.</p>
  */
 public final class PlaybackRecoveryPolicy {
     private static final int MAX_SAME_SOURCE_RETRIES = 3;
