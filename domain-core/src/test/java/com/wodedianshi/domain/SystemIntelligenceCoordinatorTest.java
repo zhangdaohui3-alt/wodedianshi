@@ -102,4 +102,38 @@ public class SystemIntelligenceCoordinatorTest {
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_ENGINE,
                 c.onEnvironmentChanged(safe).action);
     }
+
+    @Test public void coordinatorOwnsChannelFallbackWhenNoBackupSourceExists() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.PlaybackSnapshot state =
+                new SystemIntelligenceCoordinator.PlaybackSnapshot(7, "m7", true,
+                        true, true, false, false, true, 0, 0, false);
+        SystemIntelligenceCoordinator.SystemDecision d =
+                c.onPlaybackFailure(event("channel-fallback", 7, "m7"), state);
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL, d.action);
+        assertTrue(c.isExecutionInFlight());
+    }
+
+    @Test public void coordinatorStopsWhenAllRecoveryCandidatesAreExhausted() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.PlaybackSnapshot state =
+                new SystemIntelligenceCoordinator.PlaybackSnapshot(7, "m7", true,
+                        true, true, false, false, false, 0, 0, false);
+        SystemIntelligenceCoordinator.SystemDecision d =
+                c.onPlaybackFailure(event("stop-exhausted", 7, "m7"), state);
+        assertEquals(PlaybackRecoveryPolicy.Action.STOP, d.action);
+        assertTrue(c.isExecutionInFlight());
+    }
+
+    @Test public void inactivePlaybackDoesNotStartRecoveryExecution() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.PlaybackSnapshot state =
+                new SystemIntelligenceCoordinator.PlaybackSnapshot(7, "m7", false,
+                        true, true, true, true, true, 0, 0, false);
+        SystemIntelligenceCoordinator.SystemDecision d =
+                c.onPlaybackFailure(event("inactive", 7, "m7"), state);
+        assertEquals(PlaybackRecoveryPolicy.Action.NO_OP, d.action);
+        assertFalse(c.isExecutionInFlight());
+        assertFalse(c.hasPendingPlaybackEvent());
+    }
 }
