@@ -3188,7 +3188,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(current())saveLiveDiagnostic("VOD_VLC_AUDIO_TRACK_CHECK",
               "tracks="+count+" selected="+selected+"; speaker output requires device validation");
         }
-        @Override public void onFailure(String reason){if(current()){saveLiveDiagnostic("VOD_LIBVLC_FAILURE","session="+session+" reason="+safeDiagnosticDetail(reason));checkpointVodHistory();releaseVodFallback();if(onFailure!=null)onFailure.run();toast("备用播放器也无法播放："+reason);}}
+        @Override public void onFailure(String reason){if(current()){saveLiveDiagnostic("VOD_LIBVLC_FAILURE","session="+session+" reason="+safeDiagnosticDetail(reason));checkpointVodHistory();releaseVodFallback();dispatchVodRecoveryDecision(session,"LIVE_PLAYER_START_FAILED",0,"VOD LibVLC backup engine failed",null,()->{if(onFailure!=null)onFailure.run();toast("备用播放器也无法播放："+reason);});}}
         @Override public void onEnded(){
           if(!current())return;
           // Capture duration/history via the terminal callback before release
@@ -3205,8 +3205,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(android.os.SystemClock.elapsedRealtime()-fallbackStartedAt>=30000L){
             saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]);
             releaseVodFallback();
-            if(onFailure!=null)onFailure.run();
-            toast("备用播放器等待 30 秒仍未确认播放及视频输出，已停止本次播放");
+            dispatchVodRecoveryDecision(session,"LIVE_PLAYER_START_FAILED",0,"VOD LibVLC startup confirmation timeout",null,()->{if(onFailure!=null)onFailure.run();toast("备用播放器等待 30 秒仍未确认播放及视频输出，已停止本次播放");});
             return;
           }
           uiHandler.postDelayed(this,1000L);
@@ -4268,7 +4267,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Do not resume live playback here: the VOD catalogue dialog is still
       // visible. Its own dismiss handler restores the channel after the whole
       // nested VOD session has closed.
-      vodSessionGeneration++;activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(vodPlayerDialog==d)vodPlayerDialog=null;if(backVodToCatalogueAction!=null)backVodToCatalogueAction=null;if(revealVodControlsAction!=null)revealVodControlsAction=null;
+      vodSessionGeneration++;activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(vodPlayerDialog==d)vodPlayerDialog=null;if(backVodToCatalogueAction!=null)backVodToCatalogueAction=null;if(revealVodControlsAction!=null)revealVodControlsAction=null;reevaluatePendingVodRecovery();
     };
     d.setOnDismissListener(x->cleanupVodSession.run());
     try{
@@ -7445,7 +7444,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE
         &&engineFallbackAction!=null){
       engineFallbackAction.run();
-      if(vodFallbackAttempted)status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
+      if(vodFallbackAttempted&&vodUsingLibVlc&&vodFallbackBackend!=null)
+        status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
     }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.STOP
         ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE
         ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL){
