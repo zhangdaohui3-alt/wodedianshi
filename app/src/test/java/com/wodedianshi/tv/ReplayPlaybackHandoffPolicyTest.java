@@ -33,39 +33,42 @@ public class ReplayPlaybackHandoffPolicyTest {
                 7, "playlist-source:exact-7");
     }
 
+    private PlaybackHealthGate.SessionKey replay(ReplayPlaybackRequest request, long generation) {
+        return new PlaybackHealthGate.SessionKey(generation, request.mediaId);
+    }
+
     @Test public void startRequiresExactLiveSessionAndConfirmedRelease() {
         PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(10, "live:channel-1");
         ReplayPlaybackRequest request = request(live);
         assertNotNull(request);
-        assertTrue(ReplayPlaybackHandoffPolicy.mayStart(request, live,
-                true, true, true, false));
-        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, live,
-                false, true, true, false));
-        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, live,
-                true, false, true, false));
+        assertTrue(ReplayPlaybackHandoffPolicy.mayStart(request, live, true, true, true, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, live, false, true, true, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, live, true, false, true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request,
-                new PlaybackHealthGate.SessionKey(11, "live:channel-2"),
-                true, true, true, false));
+                new PlaybackHealthGate.SessionKey(11, "live:channel-2"), true, true, true, false));
     }
 
     @Test public void startRejectsStoppedActivityAndPlaybackLocks() {
         PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(20, "live:channel-1");
         ReplayPlaybackRequest request = request(live);
-        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, live,
-                true, true, false, false));
-        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, live,
-                true, true, true, true));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, live, true, true, false, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, live, true, true, true, true));
     }
 
     @Test public void restoreRequiresSameReplaySessionAndConfirmedRelease() {
         PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(30, "live:channel-1");
         ReplayPlaybackRequest request = request(live);
-        PlaybackHealthGate.SessionKey replay =
-                new PlaybackHealthGate.SessionKey(31, request.mediaId);
+        PlaybackHealthGate.SessionKey replay = replay(request, 31);
         assertTrue(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                true, true, true, false));
+                true, 7, "playlist-source:exact-7", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                false, true, 7, "playlist-source:exact-7", true, false));
+                false, 7, "playlist-source:exact-7", true, false));
+    }
+
+    @Test public void restoreRequiresExactOriginChannelAndSource() {
+        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(35, "live:channel-1");
+        ReplayPlaybackRequest request = request(live);
+        PlaybackHealthGate.SessionKey replay = replay(request, 36);
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
                 true, 8, "playlist-source:exact-7", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
@@ -75,17 +78,25 @@ public class ReplayPlaybackHandoffPolicyTest {
     @Test public void restoreNeverRevivesSupersededPlaybackOrUnavailableOrigin() {
         PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(40, "live:channel-1");
         ReplayPlaybackRequest request = request(live);
-        PlaybackHealthGate.SessionKey replay =
-                new PlaybackHealthGate.SessionKey(41, request.mediaId);
-        PlaybackHealthGate.SessionKey newer =
-                new PlaybackHealthGate.SessionKey(42, "live:channel-2");
+        PlaybackHealthGate.SessionKey replay = replay(request, 41);
+        PlaybackHealthGate.SessionKey newer = new PlaybackHealthGate.SessionKey(42, "live:channel-2");
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, newer, replay,
-                true, true, true, false));
+                true, 7, "playlist-source:exact-7", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                true, false, true, false));
+                true, -1, "", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                true, true, false, false));
+                true, 7, "playlist-source:exact-7", false, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                true, true, true, true));
+                true, 7, "playlist-source:exact-7", true, true));
+    }
+
+    @Test public void requestWithoutCapturedOriginCannotRestoreLive() {
+        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(50, "live:channel-1");
+        ReplayPlaybackRequest captured = request(live);
+        assertTrue(captured.hasRestorableOrigin());
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(captured, replay(captured, 51),
+                replay(captured, 51), true, 7, "playlist-source:exact-7", true, false));
+        // Legacy construction intentionally carries no return route.
+        assertFalse(ReplayPlaybackRequest.class.cast(captured).originSourceKey.isEmpty());
     }
 }
