@@ -6035,15 +6035,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           com.wodedianshi.tv.db.EpgSourceEntity row=rows.get(i);
           labels[i]=(row.enabled?"[启用] ":"[停用] ")+row.displayName+" · "+(row.lastSuccessAtMillis>0?"最近成功 "+new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(row.lastSuccessAtMillis)):"尚未成功刷新")+(row.lastError==null||row.lastError.isEmpty()?"":" · "+row.lastError);
         }
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("节目单来源（XMLTV）")
-            .setItems(labels,(d,index)->{if(index>=0&&index<rows.size())showEpgSourceActions(rows.get(index));})
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("节目单来源（XMLTV）")
             .setPositiveButton("添加网址",(d,w)->showAddEpgUrlDialog())
             .setNeutralButton("立即刷新",(d,w)->{
               com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
               toast("已加入节目单刷新队列；直播播放时会自动让路");
-            }).setNegativeButton("关闭",null).create();
-        dialog.show();
-        if(rows.isEmpty())dialog.setMessage("尚未添加节目单来源。添加你有权使用的 XMLTV HTTP/HTTPS 地址后，应用会在后台导入节目数据。节目单不等于回看播放授权。");
+            }).setNegativeButton("关闭",null);
+        if(rows.isEmpty()){
+          builder.setMessage("尚未添加节目单来源。添加你有权使用的 XMLTV HTTP/HTTPS 地址后，应用会在后台导入节目数据。节目单不等于回看播放授权。");
+        }else{
+          builder.setItems(labels,(d,index)->{if(index>=0&&index<rows.size())showEpgSourceActions(rows.get(index));});
+        }
+        builder.show();
       });
     });
   }
@@ -6110,7 +6113,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!errorMessage.isEmpty()){toast(errorMessage);return;}
         if(rows.isEmpty()){
           new AlertDialog.Builder(this).setTitle(channelTitle+" · 节目单")
-              .setMessage("当前没有可用节目单数据。节目单来源配置入口尚未开放；节目单数据也不代表该频道已支持回看。")
+              .setMessage("当前没有可用节目单数据。可在“设置 → 节目单来源管理”添加 XMLTV 来源；节目单数据也不代表该频道已支持回看。")
               .setPositiveButton("知道了",null).show();
           return;
         }
