@@ -6,7 +6,9 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import androidx.room.Room;
+import com.wodedianshi.tv.EpgProgrammePolicy;
 import com.wodedianshi.tv.ReplayCapabilityPolicy;
+import com.wodedianshi.tv.ReplayProviderFailoverPlan;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -39,9 +41,9 @@ public class ReplayProviderCapabilityStoreTest {
                 true, 10, 1_800_000_000_000L);
 
         assertEquals(2, store.getForChannel("channel-1").size());
-        assertEquals("provider-a", store.getForChannel("channel-1").get(0).providerId);
-        assertEquals("resolver-x", store.getForChannel("channel-1").get(0).resolverId);
-        assertEquals(86_400_000L, store.getForChannel("channel-1").get(0).retentionMillis);
+        assertEquals("provider-b", store.getForChannel("channel-1").get(0).providerId);
+        assertEquals("resolver-y", store.getForChannel("channel-1").get(0).resolverId);
+        assertEquals(43_200_000L, store.getForChannel("channel-1").get(0).retentionMillis);
         assertEquals(2, store.getEnabledConfigurations("channel-1").size());
         assertTrue(store.setEnabled("provider-a", "channel-1", false, 1_800_000_100_000L));
         assertEquals(ReplayCapabilityPolicy.Status.UNKNOWN_OR_DISABLED,
@@ -49,6 +51,37 @@ public class ReplayProviderCapabilityStoreTest {
         assertEquals(1, store.getEnabledConfigurations("channel-1").size());
         assertTrue(store.delete("provider-b", "channel-1"));
         assertEquals(1, store.getForChannel("channel-1").size());
+    }
+
+    @Test public void mapsPersistedProviderIdsAndResolverIdsWithoutConflatingThem() {
+        store.put("epg-provider", "channel-2", "http-api-resolver", 86_400_000L,
+                true, 3, 1_800_000_000_000L);
+        EpgProgrammePolicy.Programme programme = new EpgProgrammePolicy.Programme(
+                "channel-2", "Evening News", 1_799_999_000_000L, 1_800_000_100_000L,
+                "", "epg-provider", "programme-987");
+
+        assertEquals(1, store.getEligibleForProgramme(programme, 1_800_000_000_000L).size());
+        assertEquals("epg-provider",
+                store.getEligibleForProgramme(programme, 1_800_000_000_000L).get(0).providerId);
+        assertEquals("http-api-resolver",
+                store.getEligibleForProgramme(programme, 1_800_000_000_000L).get(0).resolverId);
+        assertEquals("programme-987",
+                store.getEligibleForProgramme(programme, 1_800_000_000_000L).get(0).programmeId);
+        assertTrue(store.getEligibleForProgramme(new EpgProgrammePolicy.Programme(
+                "channel-2", "Evening News", 1_799_999_000_000L, 1_800_000_100_000L,
+                "", "different-provider", "other-id"), 1_800_000_000_000L).isEmpty());
+    }
+
+    @Test public void failoverInputsRespectLowerPriorityFirstPolicy() {
+        store.put("later", "channel-3", "resolver-later", 60_000L,
+                true, 9, 1_800_000_000_000L);
+        store.put("first", "channel-3", "resolver-first", 60_000L,
+                true, 1, 1_800_000_000_000L);
+        ReplayProviderFailoverPlan.Plan plan = ReplayProviderFailoverPlan.create(
+                store.getFailoverCandidates("channel-3"), 1_800_000_000_000L,
+                null, 3);
+        assertEquals("first", plan.providerIds.get(0));
+        assertEquals("later", plan.providerIds.get(1));
     }
 
     @Test public void missingCapabilityRemainsMissingAndIsNeverInferredFromEpg() {
