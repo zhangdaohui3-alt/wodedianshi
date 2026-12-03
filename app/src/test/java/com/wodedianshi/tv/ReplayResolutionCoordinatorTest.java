@@ -123,7 +123,7 @@ public class ReplayResolutionCoordinatorTest {
         final java.util.List<String> seenIds = new java.util.ArrayList<String>();
         ReplayResolutionCoordinator c = coordinator(Arrays.asList(
                 new ReplayProviderResolverRegistry.ProviderResolver() {
-                    @Override public String providerId() { return "resolver-a"; }
+                    @Override public String resolverId() { return "resolver-a"; }
                     @Override public String resolve(ReplayRequestPolicy.Request request) {
                         seenResolvers.add("resolver-a");
                         seenIds.add(request.programmeId);
@@ -131,7 +131,7 @@ public class ReplayResolutionCoordinatorTest {
                     }
                 },
                 new ReplayProviderResolverRegistry.ProviderResolver() {
-                    @Override public String providerId() { return "resolver-b"; }
+                    @Override public String resolverId() { return "resolver-b"; }
                     @Override public String resolve(ReplayRequestPolicy.Request request) {
                         seenResolvers.add("resolver-b");
                         seenIds.add(request.programmeId);
