@@ -121,6 +121,12 @@ public final class PlaybackRecoveryPolicy {
             this.delayMs = delayMs;
             this.reason = reason;
         }
+
+        /** Create a coordinator-level decision that does not require policy evaluation. */
+        public static Decision external(Action action, String reason) {
+            if (action == null || reason == null) throw new IllegalArgumentException("action and reason are required");
+            return new Decision(action, 0L, reason);
+        }
     }
 
     public Decision decide(Input input) {
