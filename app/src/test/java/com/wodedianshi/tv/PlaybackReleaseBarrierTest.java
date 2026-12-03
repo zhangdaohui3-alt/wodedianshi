@@ -38,8 +38,10 @@ public class PlaybackReleaseBarrierTest {
         assertEquals(PlaybackReleaseBarrier.State.FAILED, barrier.state());
         assertEquals(100, calls[0]);
 
+        assertEquals(1, barrier.pendingEngineCount());
         libVlc.confirmReleased();
         assertEquals(PlaybackReleaseBarrier.State.FAILED, barrier.state());
+        assertEquals(0, barrier.pendingEngineCount());
         assertEquals(100, calls[0]);
     }
 
