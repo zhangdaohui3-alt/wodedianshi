@@ -5574,7 +5574,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         Channel latest;
         synchronized(channels){latest=current<channels.size()?channels.get(current):null;if(latest==null||!channelKey.equals(latest.key()))return true;}
         ArrayList<String> sourceUrls=latest.backups==null?new ArrayList<>():new ArrayList<>(latest.backups);
-        new AlertDialog.Builder(this).setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏","查看/选择备用源（"+sourceUrls.size()+"个）","删除频道"},(d,w)->{
+        new AlertDialog.Builder(this).setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏","查看/选择备用源（"+sourceUrls.size()+"个）","查看节目单","删除频道"},(d,w)->{
           if(w==0){
             boolean nowFavorite=toggleFavoriteMembership(channelKey);
             // Favorite-only changes must not serialize and CAS-write the entire
@@ -5588,6 +5588,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             String[] opts=new String[sourceUrls.size()];
             for(int j=0;j<opts.length;j++)opts[j]="播放源 "+(j+1)+(j==0?"（主源）":"（备用）");
             new AlertDialog.Builder(this).setTitle(title+" · 播放源").setItems(opts,(dd,j)->{if(j>=0&&j<sourceUrls.size())playChannelSourceByKey(channelKey,sourceUrls.get(j));}).setNegativeButton("关闭",null).show();
+          }else if(w==2){
+            showEpgProgrammes(channelKey,title);
           }else{
             new AlertDialog.Builder(this).setTitle("删除频道？")
                 .setMessage(title+"。删除时若正在直播，将先安全停止播放器；保留的当前频道会重新播放。")
@@ -6013,6 +6015,54 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void exportFile(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("*/*");i.putExtra(Intent.EXTRA_TITLE,"mytv.m3u");startActivityForResult(i,11);}
   private void addDialog(){LinearLayout f=new LinearLayout(this);f.setOrientation(1);EditText n=new EditText(this);n.setHint("频道名称");EditText u=new EditText(this);u.setHint("播放网址（http/https，m3u8 等）");f.addView(n);f.addView(u);new AlertDialog.Builder(this).setTitle("添加自建频道").setView(f).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{String name=n.getText().toString().trim(),url=u.getText().toString().trim();if(!name.isEmpty()&&(url.startsWith("http://")||url.startsWith("https://"))){Channel c=new Channel(name,url,"自建频道");c.addBackupSource(url,"custom");int newIndex;synchronized(channels){channels.add(c);newIndex=channels.size()-1;}rebuildChannelIndexes();persist();activeCategory="自建频道";favoriteMode=false;refresh();play(newIndex);}else toast("请填写频道名称和有效网址");}).show();}
+  /** Load the selected channel's cached EPG window off the UI thread. */
+  private void showEpgProgrammes(String channelKey,String channelTitle){
+    if(channelKey==null||channelKey.trim().isEmpty())return;
+    toast("正在读取节目单…");
+    worker.execute(()->{
+      java.util.List<com.wodedianshi.tv.db.EpgProgrammeEntity> programmes=java.util.Collections.emptyList();
+      String failure="";
+      try{
+        com.wodedianshi.tv.db.AppDatabase database=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        java.util.List<String> ids=database.channelDao().getChannelIdsByLegacyKey(channelKey);
+        if(ids==null||ids.size()!=1)failure="频道身份不唯一，已停止匹配";
+        else{
+          long now=System.currentTimeMillis();
+          programmes=new com.wodedianshi.tv.db.EpgProgrammeStore(database.epgProgrammeDao()).getWindow(ids.get(0),now-2L*60L*60L*1000L,now+24L*60L*60L*1000L);
+        }
+      }catch(RuntimeException error){
+        failure="节目单读取失败";
+        android.util.Log.e("MyTVEPG","programme window read failed",error);
+      }
+      final java.util.List<com.wodedianshi.tv.db.EpgProgrammeEntity> rows=programmes;
+      final String errorMessage=failure;
+      runOnUiThread(()->{
+        if(!activityStarted||isFinishing()||isDestroyed())return;
+        if(!errorMessage.isEmpty()){toast(errorMessage);return;}
+        if(rows.isEmpty()){
+          new AlertDialog.Builder(this).setTitle(channelTitle+" · 节目单")
+              .setMessage("暂无节目单。可先配置 XMLTV 节目单来源；节目单数据不会自动代表该频道支持回看。")
+              .setPositiveButton("知道了",null).show();
+          return;
+        }
+        java.text.SimpleDateFormat clock=new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.getDefault());
+        String[] labels=new String[rows.size()];
+        for(int i=0;i<rows.size();i++){
+          com.wodedianshi.tv.db.EpgProgrammeEntity row=rows.get(i);
+          labels[i]=clock.format(new java.util.Date(row.startMillis))+"  "+row.title;
+        }
+        new AlertDialog.Builder(this).setTitle(channelTitle+" · 节目单")
+            .setItems(labels,(dialog,index)->{
+              if(index<0||index>=rows.size())return;
+              com.wodedianshi.tv.db.EpgProgrammeEntity row=rows.get(index);
+              String description=row.description==null||row.description.trim().isEmpty()?"暂无节目简介":row.description;
+              new AlertDialog.Builder(this).setTitle(row.title)
+                  .setMessage(clock.format(new java.util.Date(row.startMillis))+" — "+clock.format(new java.util.Date(row.endMillis))+"\n\n"+description)
+                  .setPositiveButton("关闭",null).show();
+            }).setNegativeButton("返回",null).show();
+      });
+    });
+  }
   private void showFullscreenChannelMenu(){
     pauseStableDiscovery();
     if(!activityStarted||isFinishing()||isDestroyed()||!fullScreenPlayback
