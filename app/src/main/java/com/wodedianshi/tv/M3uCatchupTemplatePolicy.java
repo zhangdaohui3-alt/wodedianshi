@@ -40,10 +40,11 @@ public final class M3uCatchupTemplatePolicy {
         if ("default".equals(catchupMode)) {
             endpoint = expanded;
         } else {
-            String separator = expanded.startsWith("?") || expanded.startsWith("&") ? "" : "?";
             if (expanded.startsWith("?") && live.indexOf('?') >= 0) expanded = "&" + expanded.substring(1);
             else if (expanded.startsWith("&") && live.indexOf('?') < 0) expanded = "?" + expanded.substring(1);
-            endpoint = live + separator + expanded;
+            else if (!expanded.startsWith("?") && !expanded.startsWith("&"))
+                expanded = (live.indexOf('?') >= 0 ? "&" : "?") + expanded;
+            endpoint = live + expanded;
         }
         if (endpoint.length() > MAX_ENDPOINT_LENGTH || !isSafeHttpEndpoint(endpoint))
             return result(Status.INVALID_ENDPOINT, "");
