@@ -8480,6 +8480,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final long requestSerial=liveTuneRequestSerial;
       final int expectedChannel=selected;
       final String expectedSourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
+      // The queued continuation must not revive LIVE after another top-level
+      // target (notably a future REPLAY handoff) has taken playback ownership.
+      final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedPlaybackTarget=
+          activePlaybackSession;
       setSourceUpdatePlaybackActive(true);
       revokePendingLiveTune();
       liveVlcReleaseContinuation=()->{
@@ -8488,7 +8492,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Only the exact still-active recovery may continue into a new generation.
         if(recoveryOwner!=null&&(liveRecoveryHandoff!=recoveryOwner
             ||recoveryOwner.cancellation.isCancelled()))return;
-        if(activityStarted&&!isFinishing()&&!isDestroyed()&&currentVodPanel==null
+        boolean playbackTargetStillCurrent=expectedPlaybackTarget==null
+            ?activePlaybackSession==null
+            :playbackSessionAuthority.isCurrent(expectedPlaybackTarget);
+        if(playbackTargetStillCurrent&&activityStarted&&!isFinishing()&&!isDestroyed()&&currentVodPanel==null
             &&selected==expectedChannel&&requestSerial==liveTuneRequestSerial
             &&expectedSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))){
           if(recoveryOwner!=null)startCurrentSourceForRecovery(recoveryOwner);
