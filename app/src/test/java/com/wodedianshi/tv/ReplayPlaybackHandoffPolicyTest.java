@@ -122,6 +122,15 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
                 authority, live, live, health, health, barrier, true, true,
                 false, false, true));
+        PlaybackReleaseBarrier failedBarrier = new PlaybackReleaseBarrier();
+        PlaybackReleaseBarrier.Ticket failedMedia3 = failedBarrier.registerEngine();
+        PlaybackReleaseBarrier.Ticket failedVlc = failedBarrier.registerEngine();
+        failedBarrier.seal();
+        failedMedia3.confirmReleased();
+        failedVlc.fail();
+        assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+                authority, live, live, health, health, failedBarrier, true, true,
+                false, false, false));
         PlaybackHealthGate.SessionKey staleHealth = new PlaybackHealthGate.SessionKey(
                 health.generation + 1L, health.mediaId);
         assertFalse(ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
