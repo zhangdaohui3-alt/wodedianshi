@@ -170,7 +170,8 @@ public final class PlaylistParser {
                 String backupUrl = line.substring("#EXTBURL:".length()).trim();
                 if (lastEntry != null && isHttpUrl(backupUrl)) {
                     ChannelSource backup = new ChannelSource(lastEntry.name, backupUrl,
-                            lastEntry.group, lastEntry.tvgId, lastEntry.tvgName,\n                            lastEntry.catchup, lastEntry.catchupSource, lastEntry.catchupDays);
+                            lastEntry.group, lastEntry.tvgId, lastEntry.tvgName,
+                            lastEntry.catchup, lastEntry.catchupSource, lastEntry.catchupDays);
                     if (skipped < skipEntries) {
                         skipped++;
                     } else {
