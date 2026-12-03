@@ -31,11 +31,16 @@ public final class RoomCatalogueWriter {
     }
 
     public static final class SourceReplayMetadata {
-        public final String catchup, catchupSource, catchupDays;
+        public final String catchup, catchupSource, catchupDays, playlistSourceId;
         public SourceReplayMetadata(String catchup, String catchupSource, String catchupDays) {
+            this(catchup,catchupSource,catchupDays,"");
+        }
+        public SourceReplayMetadata(String catchup, String catchupSource, String catchupDays,
+                String playlistSourceId) {
             this.catchup = catchup == null ? "" : catchup;
             this.catchupSource = catchupSource == null ? "" : catchupSource;
             this.catchupDays = catchupDays == null ? "" : catchupDays;
+            this.playlistSourceId = playlistSourceId == null ? "" : playlistSourceId;
         }
     }
 
@@ -414,7 +419,8 @@ public final class RoomCatalogueWriter {
                     sourceRows.add(new BackupSourceEntity(id, url, i, scopes.toString(),
                             replay == null ? "" : replay.catchup,
                             replay == null ? "" : replay.catchupSource,
-                            replay == null ? "" : replay.catchupDays));
+                            replay == null ? "" : replay.catchupDays,
+                            replay == null ? "" : replay.playlistSourceId));
                 }
                 pendingChannels.add(new PreparedChannel(channel,sourceRows));
                 if (pendingChannels.size() == SOURCE_QUERY_BATCH_SIZE) {
@@ -827,7 +833,8 @@ public final class RoomCatalogueWriter {
             String url = item.optString("url", "");
             if (url.isEmpty()) continue;
             result.put(url, new SourceReplayMetadata(item.optString("catchup", ""),
-                    item.optString("catchupSource", ""), item.optString("catchupDays", "")));
+                    item.optString("catchupSource", ""), item.optString("catchupDays", ""),
+                    item.optString("playlistSourceId", "")));
         }
         return result;
     }
