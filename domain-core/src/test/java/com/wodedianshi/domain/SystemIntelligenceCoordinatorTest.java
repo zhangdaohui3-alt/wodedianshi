@@ -65,6 +65,19 @@ public class SystemIntelligenceCoordinatorTest {
         assertFalse(c.hasPendingPlaybackEvent());
     }
 
+    @Test public void completedEventCannotStartASecondRecoveryWhenLateDuplicateArrives() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.PlaybackFailureEvent e = event("e1", 7, "m7");
+        SystemIntelligenceCoordinator.SystemDecision first =
+                c.onPlaybackFailure(e, snapshot(7, "m7", true, true));
+        assertTrue(c.onExecutionResult(first, SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED, 7, "m7"));
+        SystemIntelligenceCoordinator.SystemDecision duplicate =
+                c.onPlaybackFailure(e, snapshot(7, "m7", true, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.NO_OP, duplicate.action);
+        assertFalse(c.isExecutionInFlight());
+        assertFalse(c.hasPendingPlaybackEvent());
+    }
+
     @Test public void failedExecutionCanBeReevaluatedFromFreshOwnerSnapshot() {
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
         SystemIntelligenceCoordinator.SystemDecision d =
