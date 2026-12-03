@@ -11,7 +11,7 @@ public interface ReplayProviderCapabilityDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void upsert(ReplayProviderCapabilityEntity capability);
 
-    @Query("SELECT * FROM replay_provider_capabilities WHERE channelId = :channelId ORDER BY priority DESC, providerId")
+    @Query("SELECT * FROM replay_provider_capabilities WHERE channelId = :channelId ORDER BY priority ASC, providerId")
     List<ReplayProviderCapabilityEntity> getForChannel(String channelId);
 
     @Query("SELECT * FROM replay_provider_capabilities WHERE channelId = :channelId AND enabled = 1 ORDER BY priority DESC, providerId")
