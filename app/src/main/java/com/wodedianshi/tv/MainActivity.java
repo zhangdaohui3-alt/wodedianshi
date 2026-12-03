@@ -6957,12 +6957,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Release completion is asynchronous: a newer LIVE/VOD request may have
       // superseded this replay without changing the replay handoff token.
       // Never let a stale success callback clear or restore over that owner.
-      if(handoff!=replayHandoffGeneration
-          ||activeReplayRequest!=request
-          ||activePlaybackSession!=replayTarget
-          ||!playbackSessionAuthority.isCurrent(replayTarget)
-          ||replayHealth==null
-          ||!replayHealth.equals(replayPlaybackHealthSession))return;
+      if(!ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+          handoff,replayHandoffGeneration,request,activeReplayRequest,
+          replayTarget,activePlaybackSession,playbackSessionAuthority,
+          replayHealth,replayPlaybackHealthSession))return;
       String channelKey=selected>=0&&selected<channels.size()?channels.get(selected).key():"";
       String sourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
       boolean canRestore=restoreLive&&replayHealth!=null
@@ -7002,10 +7000,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     },()->{
       // A delayed native-release failure must not invalidate a newer LIVE/VOD
       // target that has already superseded this replay session.
-      if(handoff!=replayHandoffGeneration||activeReplayRequest!=request
-          ||activePlaybackSession!=replayTarget
-          ||!playbackSessionAuthority.isCurrent(replayTarget)
-          ||replayHealth==null||!replayHealth.equals(replayPlaybackHealthSession))return;
+      if(!ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+          handoff,replayHandoffGeneration,request,activeReplayRequest,
+          replayTarget,activePlaybackSession,playbackSessionAuthority,
+          replayHealth,replayPlaybackHealthSession))return;
       activeReplayRequest=null;
       replayPlaybackHealthSession=null;
       playbackSessionAuthority.invalidate();
