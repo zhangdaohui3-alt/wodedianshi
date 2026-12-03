@@ -6707,7 +6707,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String sourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
       boolean canRestore=restoreLive&&replayHealth!=null
           &&ReplayPlaybackHandoffPolicy.mayRestore(request,playbackSessionAuthority,
-              replayTarget,replayHealth,replayHealth,true,channelKey,sourceKey,
+              replayTarget,replayHealth,replayHealth,barrier,channelKey,sourceKey,
               activityStarted&&!isFinishing()&&!isDestroyed(),isAnyPlaybackLockActive());
       activeReplayRequest=null;
       replayPlaybackHealthSession=null;
