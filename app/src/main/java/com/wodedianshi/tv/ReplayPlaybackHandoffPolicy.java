@@ -31,9 +31,14 @@ public final class ReplayPlaybackHandoffPolicy {
                 && expectedReplayTarget != null
                 && expectedReplayTarget == currentPlaybackTarget
                 && expectedReplayTarget.target == PlaybackSessionAuthority.Target.REPLAY
+                && expectedReplayTarget.mediaId.equals(expectedRequest.mediaId)
                 && authority != null
                 && authority.isCurrent(expectedReplayTarget)
                 && expectedHealth != null
+                // The health key must describe this exact REPLAY authority generation,
+                // not merely remain unchanged between callback capture and execution.
+                && expectedHealth.generation == expectedReplayTarget.generation
+                && expectedHealth.mediaId.equals(expectedRequest.mediaId)
                 && expectedHealth.equals(currentHealth);
     }
 
