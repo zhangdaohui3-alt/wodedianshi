@@ -73,6 +73,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private Runnable replayPlaybackWatchdog;
   private long replayHandoffGeneration,replayStartedAt,replayLastAdvanceAt,replayLastPosition=-1L;
   private boolean replayFirstFrame,replayHealthyReported,replayExitRequested,replayResumeAfterBackground,replayFinishing;
+  private boolean replayRestoreSuppressedByNewPlaybackIntent=false;
   // One REPLAY-only Media3 -> LibVLC attempt; never enters LIVE failover policy.
   private boolean replayLibVlcFallbackAttempted,replayLibVlcAudioRequired;
   private long replayLibVlcVideoBaseline,replayLibVlcAudioBaseline;
@@ -232,6 +233,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.tv.PlaybackSessionAuthority.Target.VOD,mediaId);
     playbackGeneration=activePlaybackSession.generation;
   }
+  // Latest user-requested LIVE tune waits for the replay release barrier before taking the decoder.
+  private Runnable pendingLiveTuneAfterReplayRelease;
   private Runnable liveVlcReleaseContinuation;
   private void revokePendingLiveTune(){
     if(liveVlcReleaseContinuation!=null){
@@ -6983,7 +6986,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           replayHealth,replayPlaybackHealthSession))return;
       String channelKey=selected>=0&&selected<channels.size()?channels.get(selected).key():"";
       String sourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
-      boolean canRestore=restoreLive&&replayHealth!=null
+      boolean canRestore=restoreLive&&!replayRestoreSuppressedByNewPlaybackIntent&&replayHealth!=null
           &&ReplayPlaybackHandoffPolicy.mayRestore(request,playbackSessionAuthority,
               replayTarget,replayHealth,replayHealth,barrier,channelKey,sourceKey,
               activityStarted&&!isFinishing()&&!isDestroyed(),isAnyPlaybackLockActive());
@@ -7015,8 +7018,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       playbackSessionAuthority.invalidate();
       activePlaybackSession=playbackSessionAuthority.current();
       currentMediaId="";
-      if(info!=null)info.setText(restoreLive?"原直播线路已变化，未自动恢复":"回看已退出");
+      if(info!=null)info.setText(restoreLive&&!replayRestoreSuppressedByNewPlaybackIntent
+          ?"原直播线路已变化，未自动恢复":"回看已退出");
+      replayRestoreSuppressedByNewPlaybackIntent=false;
       releaseDecoderOwnershipIfIdle();
+      Runnable nextLiveTune=pendingLiveTuneAfterReplayRelease;
+      pendingLiveTuneAfterReplayRelease=null;
+      if(nextLiveTune!=null)nextLiveTune.run();
     },()->{
       // A delayed native-release failure must not invalidate a newer LIVE/VOD
       // target that has already superseded this replay session.
@@ -7026,6 +7034,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           replayHealth,replayPlaybackHealthSession))return;
       activeReplayRequest=null;
       replayPlaybackHealthSession=null;
+      pendingLiveTuneAfterReplayRelease=null;
+      replayRestoreSuppressedByNewPlaybackIntent=false;
       playbackSessionAuthority.invalidate();
       activePlaybackSession=playbackSessionAuthority.current();
       currentMediaId="";
@@ -9024,8 +9034,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void startCurrentSource(LiveRecoveryHandoff recoveryOwner){
     if(activeReplayRequest!=null){
-      toast("请先退出回看，再切换直播频道");
-      signalRecoveryGenerationUnavailable(recoveryOwner);
+      if(recoveryOwner!=null){signalRecoveryGenerationUnavailable(recoveryOwner);return;}
+      if(activePlaybackSession!=null
+          &&activePlaybackSession.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY){
+        final long expectedTune=++liveTuneRequestSerial;
+        final int expectedChannel=selected;
+        final String expectedSource=SourceSelectionPolicy.endpointKey(currentSourceUrl());
+        pendingLiveTuneAfterReplayRelease=()->{
+          if(expectedTune==liveTuneRequestSerial&&activityStarted&&!isFinishing()&&!isDestroyed()
+              &&currentVodPanel==null&&selected==expectedChannel
+              &&expectedSource.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))
+              &&!decoderReleaseUnconfirmed)startCurrentSource();
+        };
+        replayRestoreSuppressedByNewPlaybackIntent=true;
+        if(!replayFinishing)finishReplayPlayback(false,"正在退出回看并切换直播…");
+        return;
+      }
+      replayExitRequested=true;
       return;
     }
     clearPendingRemoteSource();
