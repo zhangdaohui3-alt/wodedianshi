@@ -1,6 +1,9 @@
 package com.wodedianshi.tv.db;
 
+import com.wodedianshi.tv.EpgProgrammePolicy;
 import com.wodedianshi.tv.ReplayCapabilityPolicy;
+import com.wodedianshi.tv.ReplayProgrammeEligibility;
+import com.wodedianshi.tv.ReplayProviderFailoverPlan;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -46,6 +49,42 @@ public final class ReplayProviderCapabilityStore {
             if (row == null) continue;
             result.add(ReplayCapabilityPolicy.resolve(row.providerId, row.channelId,
                     row.resolverId, row.retentionMillis, row.enabled));
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    /** Builds eligible provider identities from the persisted explicit configuration. */
+    public List<ReplayProgrammeEligibility.Eligible> getEligibleForProgramme(
+            EpgProgrammePolicy.Programme programme, long nowMillis) {
+        if (programme == null || clean(programme.channelId).isEmpty() || nowMillis <= 0L)
+            return Collections.emptyList();
+        List<ReplayProviderCapabilityEntity> rows = dao.getForChannel(programme.channelId);
+        if (rows == null || rows.isEmpty()) return Collections.emptyList();
+        List<ReplayProgrammeEligibility.Eligible> result =
+                new ArrayList<ReplayProgrammeEligibility.Eligible>();
+        for (ReplayProviderCapabilityEntity row : rows) {
+            if (row == null) continue;
+            ReplayCapabilityPolicy.Capability capability = ReplayCapabilityPolicy.resolve(
+                    row.providerId, row.channelId, row.resolverId, row.retentionMillis, row.enabled);
+            ReplayProgrammeEligibility.Result eligibility =
+                    ReplayProgrammeEligibility.evaluate(programme, capability, nowMillis);
+            if (eligibility.isEligible()) result.add(eligibility.eligible);
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    /** Candidate order is resolved by ReplayProviderFailoverPlan; lower priority runs first. */
+    public List<ReplayProviderFailoverPlan.Candidate> getFailoverCandidates(String channelId) {
+        String channel = clean(channelId);
+        if (channel.isEmpty()) return Collections.emptyList();
+        List<ReplayProviderCapabilityEntity> rows = dao.getForChannel(channel);
+        if (rows == null || rows.isEmpty()) return Collections.emptyList();
+        List<ReplayProviderFailoverPlan.Candidate> result =
+                new ArrayList<ReplayProviderFailoverPlan.Candidate>(rows.size());
+        for (ReplayProviderCapabilityEntity row : rows) {
+            if (row == null) continue;
+            result.add(new ReplayProviderFailoverPlan.Candidate(
+                    row.providerId, row.priority, row.enabled, 0L));
         }
         return Collections.unmodifiableList(result);
     }
