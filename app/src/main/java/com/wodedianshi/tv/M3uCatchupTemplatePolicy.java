@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 public final class M3uCatchupTemplatePolicy {
     private static final int MAX_ENDPOINT_LENGTH = 8192;
     private static final Pattern DURATION_DIVISOR = Pattern.compile("\\{duration:([0-9]{1,6})\\}");
+    private static final Pattern FORMATTED_TIME = Pattern.compile("\\{(utc|utcend|lutc):([YmdHMS-]{1,32})\\}");
 
     public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
     public static final class Result {
@@ -56,7 +57,7 @@ public final class M3uCatchupTemplatePolicy {
         long endSeconds = request.requestEndMillis / 1000L;
         long nowSeconds = request.nowMillis / 1000L;
         long durationSeconds = Math.max(1L, (request.requestEndMillis - request.requestStartMillis) / 1000L);
-        String value = template;
+        String value = expandFormattedTimes(template, request);
         value = value.replace("{utc}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
         value = value.replace("{utcend}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
         value = value.replace("{lutc}", Long.toString(nowSeconds))
@@ -84,6 +85,34 @@ public final class M3uCatchupTemplatePolicy {
                 .replace("{M}", two(utc.get(Calendar.MINUTE)))
                 .replace("{S}", two(utc.get(Calendar.SECOND)));
         return value;
+    }
+
+    private static String expandFormattedTimes(String template, ReplayRequestPolicy.Request request) {
+        Matcher matcher = FORMATTED_TIME.matcher(template);
+        StringBuffer out = new StringBuffer();
+        while (matcher.find()) {
+            long millis = "utc".equals(matcher.group(1)) ? request.requestStartMillis
+                    : ("utcend".equals(matcher.group(1)) ? request.requestEndMillis : request.nowMillis);
+            Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+            calendar.setTimeInMillis(millis);
+            StringBuilder formatted = new StringBuilder();
+            String pattern = matcher.group(2);
+            for (int i = 0; i < pattern.length(); i++) {
+                char token = pattern.charAt(i);
+                switch (token) {
+                    case 'Y': formatted.append(String.format(Locale.ROOT, "%04d", calendar.get(Calendar.YEAR))); break;
+                    case 'm': formatted.append(two(calendar.get(Calendar.MONTH) + 1)); break;
+                    case 'd': formatted.append(two(calendar.get(Calendar.DAY_OF_MONTH))); break;
+                    case 'H': formatted.append(two(calendar.get(Calendar.HOUR_OF_DAY))); break;
+                    case 'M': formatted.append(two(calendar.get(Calendar.MINUTE))); break;
+                    case 'S': formatted.append(two(calendar.get(Calendar.SECOND))); break;
+                    default: formatted.append(token); break;
+                }
+            }
+            matcher.appendReplacement(out, Matcher.quoteReplacement(formatted.toString()));
+        }
+        matcher.appendTail(out);
+        return out.toString();
     }
 
     private static String two(int value) { return value < 10 ? "0" + value : Integer.toString(value); }
