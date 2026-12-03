@@ -31,6 +31,7 @@ public final class RoomCatalogueReader {
         public final ArrayList<String> sources;
         public final HashSet<String> sourceScopes;
         public final HashMap<String, HashSet<String>> backupSourceScopes;
+        public final HashMap<String, RoomCatalogueWriter.SourceReplayMetadata> backupSourceReplay;
         public final int activeSource;
 
         ChannelRecord(ChannelEntity channel, List<BackupSourceEntity> sourceRows) {
@@ -42,12 +43,19 @@ public final class RoomCatalogueReader {
             sources = new ArrayList<>();
             sourceScopes = parseScopes(channel.channelScopesJson);
             backupSourceScopes = new HashMap<>();
+            backupSourceReplay = new HashMap<>();
             if (sourceRows != null) {
                 for (BackupSourceEntity row : sourceRows) {
                     if (row == null || row.url == null || row.url.isEmpty()) continue;
                     sources.add(row.url);
                     HashSet<String> scopes = parseScopes(row.scopesJson);
                     if (!scopes.isEmpty()) backupSourceScopes.put(row.url, scopes);
+                    if ((row.catchup != null && !row.catchup.isEmpty())
+                            || (row.catchupSource != null && !row.catchupSource.isEmpty())
+                            || (row.catchupDays != null && !row.catchupDays.isEmpty())) {
+                        backupSourceReplay.put(row.url, new RoomCatalogueWriter.SourceReplayMetadata(
+                                row.catchup, row.catchupSource, row.catchupDays));
+                    }
                 }
             }
             if (sources.isEmpty() && channel.primaryUrl != null && !channel.primaryUrl.isEmpty()) {
