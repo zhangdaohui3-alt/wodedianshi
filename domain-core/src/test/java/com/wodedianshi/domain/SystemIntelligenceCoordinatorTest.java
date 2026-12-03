@@ -56,7 +56,7 @@ public class SystemIntelligenceCoordinatorTest {
         c.onPlaybackFailure(event("current", 8, "m8"), snapshot(8, "m8", false, true));
 
         SystemIntelligenceCoordinator.SystemDecision stale =
-                c.onPlaybackFailure(event("stale", 7, "m7"), snapshot(7, "m7", true, true));
+                c.onPlaybackFailure(event("stale", 7, "m7"), snapshot(8, "m8", true, true));
         assertEquals(PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT, stale.action);
         assertTrue(c.hasPendingPlaybackEvent());
 
