@@ -14,7 +14,7 @@ public class ReplayPlaybackRequestTest {
                 100_000L).eligible;
     }
 
-    private ReplayResolutionCoordinator.Result resolved(final String endpoint) {
+    private ReplayResolutionCoordinator.Result resolved(final String providerId, final String endpoint) {
         ReplayProviderResolverRegistry registry = new ReplayProviderResolverRegistry(
                 Collections.singletonList(new ReplayProviderResolverRegistry.ProviderResolver() {
                     @Override public String resolverId() { return "resolver-v1"; }
@@ -25,14 +25,14 @@ public class ReplayPlaybackRequestTest {
         ReplayProgrammeEligibility.Eligible e = eligible();
         return coordinator.resolveEligible(Collections.singletonList(e),
                 Collections.singletonList(new ReplayProviderFailoverPlan.Candidate(
-                        "epg-provider", 1, true, 0L)), null, 1, 5_000L, null);
+                        providerId, 1, true, 0L)), null, 1, 5_000L, null);
     }
 
     @Test public void createsReplayHandoffBoundToOriginLiveGeneration() {
         ReplayProgrammeEligibility.Eligible e = eligible();
         PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(7L, "live:7:cctv1");
         ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
-                resolved("https://media.example/replay/42.m3u8"), e, "晚间新闻", live);
+                resolved("epg-provider", "https://media.example/replay/42.m3u8"), e, "晚间新闻", live);
         assertNotNull(request);
         assertEquals("epg-provider", request.providerId);
         assertEquals("programme-42", request.programmeId);
@@ -48,13 +48,16 @@ public class ReplayPlaybackRequestTest {
     @Test public void rejectsProviderMismatchAndUnsafeEndpoints() {
         ReplayProgrammeEligibility.Eligible e = eligible();
         PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(7L, "live:7:cctv1");
-        ReplayResolutionCoordinator.Result good = resolved("https://media.example/replay/42.m3u8");
-        ReplayResolutionCoordinator.Result mismatch = resolved("https://media.example/replay/42.m3u8");
-        // The request factory also independently rejects unsafe URI forms, even if a future
-        // resolver adapter accidentally weakens its own endpoint validation.
+        ReplayResolutionCoordinator.Result good =
+                resolved("epg-provider", "https://media.example/replay/42.m3u8");
+        ReplayResolutionCoordinator.Result mismatch =
+                resolved("different-provider", "https://media.example/replay/42.m3u8");
+        ReplayResolutionCoordinator.Result unsafe =
+                resolved("epg-provider", "file:///private/replay");
         assertNotNull(ReplayPlaybackRequest.create(good, e, "晚间新闻", live));
+        assertNull(ReplayPlaybackRequest.create(mismatch, e, "晚间新闻", live));
+        assertNull(ReplayPlaybackRequest.create(unsafe, e, "晚间新闻", live));
         assertNull(ReplayPlaybackRequest.create(null, e, "晚间新闻", live));
         assertNull(ReplayPlaybackRequest.create(good, e, "晚间新闻", null));
-        assertNotNull(mismatch);
     }
 }
