@@ -397,6 +397,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final com.wodedianshi.domain.SystemIntelligenceCoordinator playbackIntelligence =
       new com.wodedianshi.domain.SystemIntelligenceCoordinator();
   private long playbackRecoveryEventSequence=0L;
+  private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent pendingLiveRecoveryEvent;
+  private String pendingLiveRecoveryErrorName="",pendingLiveRecoveryReason="";
+  private int pendingLiveRecoveryHttpStatus;
   private String currentMediaId = "";
   // Video-frame metadata callbacks run on the playback thread. Gate one UI handoff
   // per source so no ExoPlayer getter is ever called from that callback thread.
@@ -7270,8 +7273,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean changed=playbackNetworkStateInitialized&&playbackNetworkAvailable!=available;
     playbackNetworkAvailable=available;
     playbackNetworkStateInitialized=true;
-    if(changed)saveRecoveryShadowDiagnosticAsync(available?"PLAYBACK_NETWORK_AVAILABLE":"PLAYBACK_NETWORK_LOST",
-        "active internet-capable route changed; playback owner remains responsible for recovery");
+    if(changed){
+      saveRecoveryShadowDiagnosticAsync(available?"PLAYBACK_NETWORK_AVAILABLE":"PLAYBACK_NETWORK_LOST",
+          "active internet-capable route changed; recovery coordinator will re-evaluate pending playback fault");
+      if(available)uiHandler.post(this::reevaluatePendingLiveRecovery);
+    }
   }
   private void stopPlaybackNetworkMonitor(){
     ++playbackNetworkMonitorGeneration;
@@ -7426,7 +7432,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         liveRecoverySnapshot(generation,mediaId);
     com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=
         playbackIntelligence.onPlaybackFailure(event,snapshot);
+    if(event.eventId.equals(decision.eventId)&&playbackIntelligence.hasPendingPlaybackEvent()){
+      pendingLiveRecoveryEvent=event;
+      pendingLiveRecoveryErrorName=errorName;
+      pendingLiveRecoveryHttpStatus=httpStatus;
+      pendingLiveRecoveryReason=reason;
+    }
     executeLiveRecoveryDecision(event,decision,errorName,httpStatus,reason,0);
+  }
+  private void reevaluatePendingLiveRecovery(){
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event=pendingLiveRecoveryEvent;
+    if(event==null||event.sessionGeneration!=playbackGeneration||!event.mediaId.equals(currentMediaId)){
+      pendingLiveRecoveryEvent=null;
+      return;
+    }
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=
+        playbackIntelligence.onEnvironmentChanged(liveRecoverySnapshot(playbackGeneration,currentMediaId));
+    if(decision!=null&&decision.action!=com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.WAIT_FOR_NETWORK
+        &&decision.action!=com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.WAIT_FOR_DECODER_RELEASE){
+      executeLiveRecoveryDecision(event,decision,pendingLiveRecoveryErrorName,
+          pendingLiveRecoveryHttpStatus,pendingLiveRecoveryReason,0);
+    }
   }
   private void executeLiveRecoveryDecision(
       com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event,
@@ -7463,6 +7489,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     playbackIntelligence.onExecutionResult(decision,status,event.sessionGeneration,event.mediaId);
+    if(status!=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED
+        &&pendingLiveRecoveryEvent!=null&&pendingLiveRecoveryEvent.eventId.equals(event.eventId))
+      pendingLiveRecoveryEvent=null;
     if(status==com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED
         &&depth<2&&event.sessionGeneration==playbackGeneration
         &&event.mediaId.equals(currentMediaId)){
