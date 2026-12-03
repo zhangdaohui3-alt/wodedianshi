@@ -120,6 +120,7 @@ public class ReplayResolutionCoordinatorTest {
     @Test public void eligibleResolutionRoutesByResolverIdAndKeepsSourceIdentity() {
         final AtomicLong now = new AtomicLong(100_000L);
         final java.util.List<String> seenResolvers = new java.util.ArrayList<String>();
+        final java.util.List<String> seenProviders = new java.util.ArrayList<String>();
         final java.util.List<String> seenIds = new java.util.ArrayList<String>();
         final java.util.List<Long> seenProgrammeStarts = new java.util.ArrayList<Long>();
         final java.util.List<Long> seenProgrammeEnds = new java.util.ArrayList<Long>();
@@ -130,6 +131,7 @@ public class ReplayResolutionCoordinatorTest {
                     @Override public String resolverId() { return "resolver-a"; }
                     @Override public String resolve(ReplayRequestPolicy.Request request) {
                         seenResolvers.add("resolver-a");
+                        seenProviders.add(request.providerId);
                         seenIds.add(request.programmeId);
                         seenProgrammeStarts.add(request.programmeStartMillis);
                         seenProgrammeEnds.add(request.programmeEndMillis);
@@ -142,6 +144,7 @@ public class ReplayResolutionCoordinatorTest {
                     @Override public String resolverId() { return "resolver-b"; }
                     @Override public String resolve(ReplayRequestPolicy.Request request) {
                         seenResolvers.add("resolver-b");
+                        seenProviders.add(request.providerId);
                         seenIds.add(request.programmeId);
                         seenProgrammeStarts.add(request.programmeStartMillis);
                         seenProgrammeEnds.add(request.programmeEndMillis);
@@ -170,6 +173,7 @@ public class ReplayResolutionCoordinatorTest {
         assertEquals(ReplayResolutionCoordinator.Status.RESOLVED, result.status);
         assertEquals("provider-b", result.providerId);
         assertEquals(Arrays.asList("resolver-a", "resolver-b"), seenResolvers);
+        assertEquals(Arrays.asList("provider-a", "provider-b"), seenProviders);
         assertEquals(Arrays.asList("provider-a-row-17", "provider-b-row-92"), seenIds);
         // Resolver receives original programme bounds and a separately clipped request window.
         assertEquals(Arrays.asList(20_000L, 20_000L), seenProgrammeStarts);
