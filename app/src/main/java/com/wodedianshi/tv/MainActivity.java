@@ -6937,9 +6937,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final com.wodedianshi.tv.PlaybackSessionAuthority.Session replayTarget=activePlaybackSession;
     final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey replayHealth=
         replayPlaybackHealthSession;
-    if(request==null||replayTarget==null
-        ||replayTarget.target!=com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY
-        ||replayFinishing)return;
+    if(!com.wodedianshi.tv.ReplayPlaybackHandoffPolicy
+        .mayBeginFinish(request,replayTarget,replayFinishing))return;
     replayFinishing=true;
     cancelReplayLibVlcHealthPoll();
     final long handoff=++replayHandoffGeneration;
