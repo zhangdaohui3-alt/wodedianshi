@@ -7391,13 +7391,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         generation,mediaId,active,playbackNetworkAvailable,decoderSafe,
         alternateEngineAvailable,false,false,0,vodFallbackAttempted?1:0,false);
   }
+  private com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure
+      classifyVodRecoveryFailure(String errorName,int httpStatus){
+    com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
+        com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
+    // VOD has no alternate catalogue source at this execution point. When the
+    // device is online, let the independent parser/engine try the same URL;
+    // the coordinator still gates recovery on network and decoder readiness.
+    return failure==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure.NETWORK
+        ?com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure.ENGINE:failure;
+  }
   private void dispatchVodRecoveryDecision(long eventGeneration,String errorName,int httpStatus,
       String reason,Runnable engineFallbackAction,Runnable stopAction){
     if(eventGeneration!=vodSessionGeneration||activeVodItem==null||vodHistoryEnded
         ||vodPlayerDialog==null||!vodPlayerDialog.isShowing())return;
     String mediaId=vodRecoveryMediaId();
     com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
-        com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
+        classifyVodRecoveryFailure(errorName,httpStatus);
     com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event=
         new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent(
             "vod-"+eventGeneration+"-"+(++playbackRecoveryEventSequence),
