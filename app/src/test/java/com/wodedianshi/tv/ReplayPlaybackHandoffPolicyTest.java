@@ -71,9 +71,9 @@ public class ReplayPlaybackHandoffPolicyTest {
         PlaybackHealthGate.SessionKey health = new PlaybackHealthGate.SessionKey(
                 replayTarget.generation, replayTarget.mediaId);
         ReplayPlaybackRequest otherRequest = request(liveKey);
-        PlaybackSessionAuthority.Session otherTarget = new PlaybackSessionAuthority.Session(
-                replayTarget.generation, replayTarget.mediaId,
-                PlaybackSessionAuthority.Target.REPLAY);
+        PlaybackSessionAuthority otherAuthority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session otherTarget = otherAuthority.begin(
+                PlaybackSessionAuthority.Target.REPLAY, request.mediaId);
         PlaybackHealthGate.SessionKey otherHealth = new PlaybackHealthGate.SessionKey(
                 health.generation + 1L, health.mediaId);
 
