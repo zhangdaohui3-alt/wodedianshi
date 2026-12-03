@@ -6564,26 +6564,32 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final PlaybackReleaseBarrier.Ticket libVlcTicket=barrier.registerEngine();
     barrier.whenComplete(()->{
       if(handoff!=replayHandoffGeneration||activeReplayRequest!=request)return;
-      if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()
-          ||!playbackSessionAuthority.isCurrent(originTarget)
-          ||activePlaybackSession!=originTarget
-          ||!originHealth.equals(livePlaybackHealthSession)
-          ||decoderReleaseUnconfirmed||!DECODER_OWNERSHIP.availableTo(decoderOwnerToken)){
-        abandonReplayHandoff("直播状态已变化，未启动回看");
-        return;
-      }
       if(replayExitRequested){
         // A manual LIVE tune may change channel/source while both old engines
-        // release. After the barrier succeeds, honor the latest selection.
+        // release. The original LIVE session and full barrier remain mandatory;
+        // only the now-obsolete origin route check is bypassed.
+        if(!com.wodedianshi.tv.ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+            playbackSessionAuthority,originTarget,activePlaybackSession,originHealth,
+            livePlaybackHealthSession,barrier,!decoderReleaseUnconfirmed
+                &&DECODER_OWNERSHIP.availableTo(decoderOwnerToken),activityStarted,
+            isFinishing(),isDestroyed(),isAnyPlaybackLockActive())){
+          abandonReplayHandoff("直播状态已变化，未启动回看");
+          return;
+        }
         replayExitRequested=false;
         activeReplayRequest=null;
         preparedReplayRequest=null;
         startCurrentSource();
         return;
       }
-      if(selected<0||selected>=channels.size()
+      if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()
+          ||!playbackSessionAuthority.isCurrent(originTarget)
+          ||activePlaybackSession!=originTarget
+          ||!originHealth.equals(livePlaybackHealthSession)
+          ||selected<0||selected>=channels.size()
           ||!request.originChannelKey.equals(channels.get(selected).key())
-          ||!request.originSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))){
+          ||!request.originSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))
+          ||decoderReleaseUnconfirmed||!DECODER_OWNERSHIP.availableTo(decoderOwnerToken)){
         abandonReplayHandoff("直播状态已变化，未启动回看");
         return;
       }
