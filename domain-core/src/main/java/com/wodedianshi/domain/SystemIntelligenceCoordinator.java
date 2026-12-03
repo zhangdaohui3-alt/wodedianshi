@@ -107,6 +107,14 @@ public final class SystemIntelligenceCoordinator {
             return decision(event, PlaybackRecoveryPolicy.Action.NO_OP,
                     "event was already completed");
         }
+        // A new active playback identity supersedes a waiting fault from the
+        // previous session. Its delayed callbacks/results must not block the
+        // current session from obtaining a recovery decision.
+        if (pendingEvent != null && !matches(pendingEvent, snapshot)) {
+            pendingEvent = null;
+            lastDecision = null;
+            executionInFlight = false;
+        }
         if (!matches(event, snapshot)) {
             return decision(event, PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT,
                     "event does not match active playback identity");
