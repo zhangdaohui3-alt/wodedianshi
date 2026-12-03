@@ -62,7 +62,7 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertTrue(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
                 true, "live-channel-key:7", "playlist-source:exact-7", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                false, 7, "playlist-source:exact-7", true, false));
+                false, "live-channel-key:7", "playlist-source:exact-7", true, false));
     }
 
     @Test public void restoreRequiresExactOriginChannelAndSource() {
@@ -85,9 +85,9 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
                 true, "", "", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                true, 7, "playlist-source:exact-7", false, false));
+                true, "live-channel-key:7", "playlist-source:exact-7", false, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                true, 7, "playlist-source:exact-7", true, true));
+                true, "live-channel-key:7", "playlist-source:exact-7", true, true));
     }
 
 }
