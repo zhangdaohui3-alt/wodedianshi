@@ -6628,12 +6628,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
           @Override public void onPlayerError(PlaybackException error){
             if(replayPlayer==MainActivity.this.player
-                &&playbackSessionAuthority.isCurrent(expectedTarget))
+                &&playbackSessionAuthority.isCurrent(expectedTarget)
+                &&expectedHealth.equals(replayPlaybackHealthSession))
               finishReplayPlayback(true,"回看播放失败，正在恢复原直播");
           }
           @Override public void onPlaybackStateChanged(int state){
             if(replayPlayer!=MainActivity.this.player
-                ||!playbackSessionAuthority.isCurrent(expectedTarget))return;
+                ||!playbackSessionAuthority.isCurrent(expectedTarget)
+                ||!expectedHealth.equals(replayPlaybackHealthSession))return;
             if(state==Player.STATE_ENDED)
               finishReplayPlayback(true,"节目回看结束，正在恢复原直播");
           }
