@@ -168,6 +168,15 @@ public final class SystemIntelligenceCoordinator {
         return true;
     }
 
+    /** True only when this caller still owns the exact pending event identity. */
+    public synchronized boolean ownsPendingPlaybackEvent(String eventId, long sessionGeneration,
+                                                           String mediaId) {
+        return pendingEvent != null && eventId != null && mediaId != null
+                && pendingEvent.eventId.equals(eventId)
+                && pendingEvent.sessionGeneration == sessionGeneration
+                && pendingEvent.mediaId.equals(mediaId);
+    }
+
     public synchronized boolean hasPendingPlaybackEvent() { return pendingEvent != null; }
     public synchronized boolean isExecutionInFlight() { return executionInFlight; }
 
