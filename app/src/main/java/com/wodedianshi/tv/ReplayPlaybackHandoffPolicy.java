@@ -13,6 +13,31 @@ public final class ReplayPlaybackHandoffPolicy {
     private ReplayPlaybackHandoffPolicy() {}
 
     /**
+     * Validate a delayed replay-release continuation against every captured owner
+     * before it is allowed to mutate playback state. Request and authority-session
+     * identity are intentionally reference-based; health identity is value-based.
+     */
+    public static boolean isCurrentReleaseContinuation(long expectedHandoff,
+            long currentHandoff, ReplayPlaybackRequest expectedRequest,
+            ReplayPlaybackRequest currentRequest,
+            PlaybackSessionAuthority.Session expectedReplayTarget,
+            PlaybackSessionAuthority.Session currentPlaybackTarget,
+            PlaybackSessionAuthority authority,
+            PlaybackHealthGate.SessionKey expectedHealth,
+            PlaybackHealthGate.SessionKey currentHealth) {
+        return expectedHandoff == currentHandoff
+                && expectedRequest != null
+                && expectedRequest == currentRequest
+                && expectedReplayTarget != null
+                && expectedReplayTarget == currentPlaybackTarget
+                && expectedReplayTarget.target == PlaybackSessionAuthority.Target.REPLAY
+                && authority != null
+                && authority.isCurrent(expectedReplayTarget)
+                && expectedHealth != null
+                && expectedHealth.equals(currentHealth);
+    }
+
+    /**
      * A replay target may start only after the exact originating live session
      * is still authoritative and its engine release has been confirmed.
      */
