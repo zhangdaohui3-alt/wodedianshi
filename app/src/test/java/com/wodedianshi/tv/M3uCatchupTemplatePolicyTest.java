@@ -41,6 +41,24 @@ public class M3uCatchupTemplatePolicyTest {
         assertEquals("https://live.example/channel.m3u8?token=abc&start=1700000000", result.endpoint);
     }
 
+    @Test public void appendInsertsCatchupQueryBeforeLiveUrlFragment() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.m3u8#player=compact", "append",
+                "?start={utc}", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/channel.m3u8?start=1700000000#player=compact",
+                result.endpoint);
+    }
+
+    @Test public void appendPreservesExistingQueryAndFragment() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.m3u8?token=abc#player=compact", "append",
+                "&start={utc}", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/channel.m3u8?token=abc&start=1700000000#player=compact",
+                result.endpoint);
+    }
+
     @Test public void expandsFormattedUtcAndUtcEndTokens() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://live.example/a", "default",
