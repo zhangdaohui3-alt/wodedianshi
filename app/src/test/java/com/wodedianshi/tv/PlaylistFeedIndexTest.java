@@ -788,4 +788,23 @@ public class PlaylistFeedIndexTest {
         assertEquals(1,PlaylistFeedIndex.readPage(feed,0,1,page::add));
     }
 
+    @Test public void replayAttributesSurviveRandomAccessIndexPages() throws Exception {
+        File feed=playlist("#EXTM3U\\n"
+                +"#EXTINF:-1 tvg-id=\"c1\" catchup=\"append\" catchup-source=\"?utc={utc}&lutc={lutc}\" catchup-days=\"7\",频道一\\n"
+                +"https://one.example/live\\n"
+                +"#EXTINF:-1,频道二\\nhttps://two.example/live\\n");
+        List<PlaylistParser.ChannelSource> page=new ArrayList<>();
+        assertEquals(1,PlaylistFeedIndex.readPage(feed,0,1,page::add));
+        assertEquals("append",page.get(0).catchup);
+        assertEquals("?utc={utc}&lutc={lutc}",page.get(0).catchupSource);
+        assertEquals("7",page.get(0).catchupDays);
+        page.clear();
+        assertEquals(1,PlaylistFeedIndex.readExistingPage(feed,0,1,page::add,()->false));
+        assertEquals("append",page.get(0).catchup);
+        assertEquals("7",page.get(0).catchupDays);
+        page.clear();
+        assertEquals(1,PlaylistFeedIndex.readExistingPage(feed,1,1,page::add,()->false));
+        assertEquals("",page.get(0).catchup);
+    }
+
 }
