@@ -3155,11 +3155,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     releaseVodPlayerSafely(media3View);
     if(decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0){
       if(onFailure!=null)onFailure.run();
+      if(pendingVodRecoveryDecision!=null)
+        completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
       toast("旧播放器资源尚未确认释放，暂不能启动备用播放器");return;
     }
     media3View.setVisibility(View.GONE);vlcLayout.setVisibility(View.VISIBLE);
     try{
-      if(!acquireDecoderOwnership())return;
+      if(!acquireDecoderOwnership()){
+        if(pendingVodRecoveryDecision!=null)
+          completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
+        return;
+      }
       final LibVlcVodBackend backend=new LibVlcVodBackend(this,vlcLayout,libVlcWorker);vodFallbackBackend=backend;vodUsingLibVlc=true;
       final boolean[] resumeSeekRequested={false};
       final boolean[] fallbackPlaying={false},fallbackVideoOutput={false},fallbackAudioTrackReady={false};
@@ -3252,7 +3258,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }};
         uiHandler.postDelayed(vodPendingSeekTask,500L);
       }
-    }catch(RuntimeException|LinkageError error){releaseVodFallback();saveLiveDiagnostic("VOD_LIBVLC_START_FAILURE","type="+error.getClass().getSimpleName());}
+    }catch(RuntimeException|LinkageError error){
+      releaseVodFallback();
+      saveLiveDiagnostic("VOD_LIBVLC_START_FAILURE","type="+error.getClass().getSimpleName());
+      if(pendingVodRecoveryDecision!=null)
+        completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
+      else if(onFailure!=null)onFailure.run();
+    }
   }
 
   // China-first provider: CCTV/CNTV public programme catalogue.
