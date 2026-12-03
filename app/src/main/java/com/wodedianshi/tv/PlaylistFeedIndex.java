@@ -21,6 +21,8 @@ public final class PlaylistFeedIndex {
     private static final int LEGACY_OFFSET_INDEX_MAGIC = 0x4D545649; // MTVI
     private static final int OFFSET_INDEX_MAGIC = 0x4D54564A; // MTVJ: length-prefixed UTF-8
     private static final int COVERAGE_INDEX_MAGIC = 0x4D54564B; // MTVK: station-first initial index
+    private static final int REPLAY_INDEX_MAGIC = 0x4D54564C; // MTVL: catch-up attributes
+    private static final int COVERAGE_REPLAY_INDEX_MAGIC = 0x4D54564D; // MTVM: station-first + catch-up
     private static final int COVERAGE_IDENTITY_LIMIT = 16384;
     private static final int MAX_FIELD_BYTES = 1024 * 1024;
 
