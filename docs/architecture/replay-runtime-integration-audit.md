@@ -227,3 +227,8 @@ The policy is deliberately not wired into `MainActivity` yet. Its booleans must 
 `ReplayPlaybackHandoffPolicy.mayRestore` no longer accepts a generic `originRouteAvailable` boolean. It compares the current channel index and source key against the immutable request snapshot, in addition to requiring the exact active replay session, confirmed replay release, foreground Activity, and no playback lock. JVM tests cover channel changes, source changes, stale sessions, lock/lifecycle state, and release confirmation.
 
 This is still a pure safety contract, not production playback wiring. MainActivity must capture `selected`, `SourceSelectionPolicy.endpointKey(currentSourceUrl())`, and `livePlaybackHealthSession` on the UI thread before asynchronous resolution; then it must connect these gates to the actual Media3/LibVLC release completion and existing decoder lease. No EPG row can start replay yet. The CI run triggered by this latest change is pending.
+
+
+## Stable channel identity correction (2026-12-03)
+
+The replay return snapshot now stores the stable live channel key, not the channel's current list index. Channel indexes are presentation state and can change after catalogue reload/reordering; using one for restoration could return to a different channel even when the numeric index still exists. The restore gate now compares both the stable channel key and exact normalized playlist source key. Requests created through the legacy overload without an origin route remain intentionally non-restorable. This remains a pure policy/request contract pending MainActivity wiring.
