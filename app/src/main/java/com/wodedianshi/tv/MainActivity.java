@@ -668,7 +668,9 @@ public class MainActivity extends Activity {
   private void vodDialog(){
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     // 点播期间暂停直播，避免目录和电影播放时主频道仍在后台发声/占用解码器。
-    resumeLiveAfterVod=player!=null&&player.isPlaying();
+    // Treat an actively requested live session as resumable even while it is buffering;
+    // isPlaying() is false during startup and would otherwise leave the viewer at a dead screen.
+    resumeLiveAfterVod=player!=null&&player.getPlayWhenReady();
     // A VOD catalogue session owns the screen; explicitly revoke live audio before
     // releasing the decoder so OEM TV firmware cannot keep a stale audio session.
     if(player!=null){try{player.setPlayWhenReady(false);player.pause();}catch(RuntimeException ignored){}}
@@ -837,12 +839,15 @@ public class MainActivity extends Activity {
     loadVodCatalogue("电影",panel,status,results);
     dialog.setOnDismissListener(d->{
       cancelActiveVodCatalogue();
+      // Clear the VOD playback gate before resuming. startCurrentSource() sets it
+      // back to true synchronously; do not overwrite that state with isPlaying(),
+      // which is still false while ExoPlayer is preparing the live stream.
+      setSourceUpdatePlaybackActive(false);
       if(resumeLiveAfterVod&&selected>=0&&selected<channels.size()&&!isChildLockCurrentlyActive()){
         // Recreate the live player only after VOD releases its decoder resources.
         startCurrentSource();
       }
       resumeLiveAfterVod=false;
-      setSourceUpdatePlaybackActive(player!=null&&player.isPlaying());
       if(currentVodPanel==panel){currentVodPanel=null;currentVodStatus=null;currentVodResults=null;}
     });
     dialog.setOnShowListener(d->{
@@ -2333,7 +2338,7 @@ public class MainActivity extends Activity {
         }
       });
       pv.setPlayer(vodPlayer);pv.setKeepScreenOn(true);
-       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier);vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){@Override public void onPlaybackStateChanged(int state){if(state==Player.STATE_ENDED&&activeVodItem!=null){saveVodHistory(activeVodItem,0,vodPlayer==null?0:vodPlayer.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}}});vodPlayer.play();vodProgressSaver=new Runnable(){@Override public void run(){if(vodPlayer!=null&&activeVodItem!=null){saveVodHistory(activeVodItem,vodPlayer.getCurrentPosition(),vodPlayer.getDuration());uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
+       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier);vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){@Override public void onPlaybackStateChanged(int state){if(vodPlayer!=vodListenerOwner||activeVodItem!=item||vodPlayerDialog!=d)return;if(state==Player.STATE_ENDED){saveVodHistory(item,0,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}}});vodPlayer.play();final ExoPlayer vodSessionPlayer=vodPlayer;vodProgressSaver=new Runnable(){@Override public void run(){if(vodPlayer!=vodSessionPlayer||activeVodItem!=item||vodPlayerDialog!=d||!d.isShowing())return;saveVodHistory(item,vodSessionPlayer.getCurrentPosition(),vodSessionPlayer.getDuration());uiHandler.postDelayed(this,5000);}};uiHandler.postDelayed(vodProgressSaver,5000);
       getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
       d.show();d.getWindow().setLayout(-1,-1);stage.post(()->{controls.setVisibility(View.VISIBLE);controls.bringToFront();vodSeekBar.requestFocus();});d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);d.getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);uiHandler.post(vodUiUpdater);
     }catch(Exception e){toast("影片无法播放："+e.getMessage());d.dismiss();}
@@ -3209,18 +3214,104 @@ public class MainActivity extends Activity {
       if(fullScreenPlayback&&isTouchDevice())showFullscreenControls();
     });
   }
+  private void startCurrentChannelSourceRefresh(){
+    if(selected<0||selected>=channels.size()){toast("请先选择频道");return;}
+    Channel channel=channels.get(selected);
+    String channelName=channel.name,channelGroup=channel.group==null?"":channel.group,channelUrl=channel.url;
+    String uniqueName="mytv_current_channel_refresh_"+Integer.toHexString((channelName+"|"+channelGroup).hashCode());
+    Constraints constraints=new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
+    OneTimeWorkRequest request=new OneTimeWorkRequest.Builder(CurrentChannelSourceRefreshWorker.class)
+      .setConstraints(constraints)
+      .setInputData(new Data.Builder().putString("channel_name",channelName)
+        .putString("channel_group",channelGroup).putString("channel_url",channelUrl).build())
+      .build();
+    WorkManager manager=WorkManager.getInstance(this);
+    manager.enqueueUniqueWork(uniqueName,ExistingWorkPolicy.KEEP,request);
+    toast("已立即开始刷新「"+channelName+"」的备用线路；不会等待退出全屏");
+    watchCurrentChannelSourceRefresh(uniqueName,request.getId(),channelName,channelGroup,channelUrl,0);
+
+  }
+  private void watchCurrentChannelSourceRefresh(String uniqueName,java.util.UUID requestId,String channelName,String channelGroup,String channelUrl,int attempt){
+    if(isFinishing()||attempt>=180)return;
+    worker.execute(()->{
+      java.util.List<WorkInfo> observed=null;
+      try{observed=WorkManager.getInstance(this).getWorkInfosForUniqueWork(uniqueName).get(2,TimeUnit.SECONDS);}
+      catch(Exception ignored){}
+      WorkInfo result=null;
+      if(observed!=null){
+        // KEEP may ignore a duplicate request ID. Observe the unique work chain
+        // instead, preferring its unfinished item so repeated taps still get a result.
+        for(WorkInfo candidate:observed){
+          if(candidate!=null&&requestId.equals(candidate.getId())){result=candidate;break;}
+        }
+        if(result==null){
+          for(WorkInfo candidate:observed){
+            if(candidate!=null&&!candidate.getState().isFinished()){result=candidate;break;}
+          }
+        }
+        if(result==null&&attempt>=5&&!observed.isEmpty())result=observed.get(observed.size()-1);
+      }
+      WorkInfo finalResult=result;
+      runOnUiThread(()->{
+        if(isFinishing())return;
+        if(finalResult==null){
+          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,requestId,channelName,channelGroup,channelUrl,attempt+1),1000L);
+          return;
+        }
+        WorkInfo.State state=finalResult.getState();
+        if(state==WorkInfo.State.SUCCEEDED||state==WorkInfo.State.FAILED||state==WorkInfo.State.CANCELLED){
+          if(state!=WorkInfo.State.CANCELLED&&selected>=0&&selected<channels.size()
+              &&channelName.equals(channels.get(selected).name)&&channelGroup.equals(channels.get(selected).group==null?"":channels.get(selected).group)&&channelUrl.equals(channels.get(selected).url)){
+            reloadCurrentChannelBackups(channelName,channelGroup,channelUrl);
+            String status=getSharedPreferences("mytv",0).getString("current_channel_refresh_result","本频道刷新已结束");
+            toast(status);
+          }
+        }else{
+          uiHandler.postDelayed(()->watchCurrentChannelSourceRefresh(uniqueName,requestId,channelName,channelGroup,channelUrl,attempt+1),1000L);
+        }
+      });
+    });
+  }
+  private void reloadCurrentChannelBackups(String channelName,String channelGroup,String channelUrl){
+    if(selected<0||selected>=channels.size())return;
+    Channel current=channels.get(selected);
+    if(!channelName.equals(current.name)||!channelGroup.equals(current.group==null?"":current.group)||!channelUrl.equals(current.url))return;
+    String playingUrl=currentSourceUrl();
+    try{
+      org.json.JSONArray saved=new org.json.JSONArray(getSharedPreferences("mytv",0).getString("channels","[]"));
+      for(int i=0;i<saved.length();i++){
+        org.json.JSONObject item=saved.optJSONObject(i);
+        if(item==null||!channelName.equals(item.optString("name"))||!channelGroup.equals(item.optString("group",""))||!channelUrl.equals(item.optString("url")))continue;
+        org.json.JSONArray sources=item.optJSONArray("sources");
+        if(sources==null||sources.length()==0)return;
+        ArrayList<String> refreshed=new ArrayList<>();
+        for(int j=0;j<sources.length();j++){
+          String url=sources.optString(j,"");
+          if((url.startsWith("http://")||url.startsWith("https://"))&&!refreshed.contains(url))refreshed.add(url);
+        }
+        if(refreshed.isEmpty())return;
+        current.backups.clear();
+        current.backups.addAll(refreshed);
+        int active=refreshed.indexOf(playingUrl);
+        current.activeSource=active>=0?active:Math.max(0,Math.min(item.optInt("activeSource",0),refreshed.size()-1));
+        refresh();
+        return;
+      }
+    }catch(Exception ignored){}
+  }
   private void showLivePlaybackActions(){
     if(selected<0||selected>=channels.size()){toast("请先选择频道");return;}
     Channel c=channels.get(selected);
     boolean saved=favorites.contains(c.key());
-    String[] actions={saved?"取消收藏当前频道":"收藏当前频道","选择播放源","打开频道列表"};
+    String[] actions={saved?"取消收藏当前频道":"收藏当前频道","选择播放源","立即刷新本频道源","打开频道列表"};
     AlertDialog dialog=new AlertDialog.Builder(this).setTitle(c.name+" · 播放操作")
       .setItems(actions,(d,which)->{
         d.dismiss();
         uiHandler.post(()->{
           if(which==0)toggleCurrentLiveFavorite();
           else if(which==1)showSourcePicker();
-          else if(which==2)showFullscreenChannelMenu();
+          else if(which==2)startCurrentChannelSourceRefresh();
+          else if(which==3)showFullscreenChannelMenu();
         });
       }).setNegativeButton("关闭",null).create();
     fullscreenRemoteDialogOpen=true;
@@ -3319,7 +3410,7 @@ public class MainActivity extends Activity {
   private void showSourcePicker(){
     if(selected<0||selected>=channels.size()){toast("请先选择频道");return;}
     Channel c=channels.get(selected);
-    if(c.backups==null||c.backups.isEmpty()){toast("当前频道没有可用播放源");return;}
+    if(c.backups==null)c.backups=new ArrayList<>();
     // Re-rank whenever the picker opens so the latest playback results are reflected.
     // The sorter preserves the currently playing URL and only persists a real order change.
     sortSourcesByObservedQuality(c);
@@ -3332,8 +3423,13 @@ public class MainActivity extends Activity {
       indexes.add(i);
     }
     labels.add("屏蔽当前播放源（广告、错台或异常内容）");
+    labels.add("立即刷新本频道源");
     AlertDialog dialog=new AlertDialog.Builder(this).setTitle(c.name+" · 选择播放源")
       .setItems(labels.toArray(new String[0]),(d,which)->{
+        if(which==indexes.size()+1){
+          startCurrentChannelSourceRefresh();
+          return;
+        }
         if(which==indexes.size()){
           String bad=currentSourceUrl();
           if(bad.isEmpty()){toast("当前播放源地址为空");return;}
@@ -3772,8 +3868,17 @@ public class MainActivity extends Activity {
       // watchdog below monitors the player timeline without touching codec callbacks.
       final ExoPlayer listenerOwner=player;
       player.addAnalyticsListener(new AnalyticsListener(){
+        // The player object is reused between MediaItems. Listener ownership alone
+        // cannot identify delayed analytics events from the previous source.
+        private boolean isCurrentEvent(AnalyticsListener.EventTime eventTime){
+          if(listenerOwner!=MainActivity.this.player||eventTime==null||eventTime.timeline==null
+              ||eventTime.timeline.isEmpty()||eventTime.windowIndex<0
+              ||eventTime.windowIndex>=eventTime.timeline.getWindowCount())return false;
+          Timeline.Window eventWindow=eventTime.timeline.getWindow(eventTime.windowIndex,new Timeline.Window());
+          return eventWindow.mediaItem!=null&&currentMediaId.equals(eventWindow.mediaItem.mediaId);
+        }
         @Override public void onLoadError(AnalyticsListener.EventTime eventTime,LoadEventInfo loadEventInfo,MediaLoadData mediaLoadData,IOException error,boolean wasCanceled){
-          if(listenerOwner!=MainActivity.this.player)return;
+          if(!isCurrentEvent(eventTime))return;
           String detail="uriHost="+(loadEventInfo==null||loadEventInfo.uri==null?"?":String.valueOf(loadEventInfo.uri.getHost()))
               +" bytes="+(loadEventInfo==null?0:loadEventInfo.bytesLoaded)
               +" canceled="+wasCanceled+" exception="+error.getClass().getSimpleName()+": "+error.getMessage();
@@ -3784,16 +3889,16 @@ public class MainActivity extends Activity {
           saveLiveDiagnostic("LOAD_ERROR",detail);
         }
         @Override public void onLoadCompleted(AnalyticsListener.EventTime eventTime,LoadEventInfo loadEventInfo,MediaLoadData mediaLoadData){
-          if(listenerOwner==MainActivity.this.player&&loadEventInfo!=null&&!sourceFirstLoadCompleted){
+          if(isCurrentEvent(eventTime)&&loadEventInfo!=null&&!sourceFirstLoadCompleted){
             sourceFirstLoadCompleted=true;
             saveLiveDiagnostic("LOAD_FIRST_OK","uriHost="+(loadEventInfo.uri==null?"?":String.valueOf(loadEventInfo.uri.getHost()))+" bytes="+loadEventInfo.bytesLoaded);
           }
         }
         @Override public void onAudioPositionAdvancing(AnalyticsListener.EventTime eventTime,long playoutStartSystemTimeMs){
-          if(listenerOwner==MainActivity.this.player)audioPositionAdvancing=true;
+          if(isCurrentEvent(eventTime))audioPositionAdvancing=true;
         }
         @Override public void onRenderedFirstFrame(AnalyticsListener.EventTime eventTime,Object output,long renderTimeMs){
-          if(listenerOwner!=MainActivity.this.player||sourceFirstFrameRecorded)return;
+          if(!isCurrentEvent(eventTime)||sourceFirstFrameRecorded)return;
           MediaItem renderedItem=listenerOwner.getCurrentMediaItem();
           if(renderedItem==null||!currentMediaId.equals(renderedItem.mediaId))return;
           // Only count a frame after Media3 confirms it was rendered to the output.
@@ -3812,17 +3917,17 @@ public class MainActivity extends Activity {
         @Override public void onAudioCodecError(AnalyticsListener.EventTime eventTime,Exception error){
           // Codec callbacks can be recoverable. Record diagnostics, but let Player.Listener
           // and the sustained-output watchdog decide whether the source actually failed.
-          if(listenerOwner==MainActivity.this.player)
+          if(isCurrentEvent(eventTime))
             recordSourceMetric(currentSourceUrl(),"audioCodecError",0L);
         }
         @Override public void onAudioSinkError(AnalyticsListener.EventTime eventTime,Exception error){
           // A single sink warning is not proof of a dead stream; avoid premature failover.
-          if(listenerOwner==MainActivity.this.player)
+          if(isCurrentEvent(eventTime))
             recordSourceMetric(currentSourceUrl(),"audioSinkError",0L);
         }
         @Override public void onVideoCodecError(AnalyticsListener.EventTime eventTime,Exception error){
           // Keep video decoder diagnostics separate from confirmed source failures.
-          if(listenerOwner==MainActivity.this.player)
+          if(isCurrentEvent(eventTime))
             recordSourceMetric(currentSourceUrl(),"videoCodecError",0L);
         }
       });
@@ -3839,7 +3944,9 @@ public class MainActivity extends Activity {
       });
       player.addListener(new Player.Listener(){
         public void onTracksChanged(Tracks tracks){
-          if(listenerOwner!=MainActivity.this.player)return;
+          // The same ExoPlayer instance is reused across live source switches.
+          // Ignore delayed track callbacks from the previous MediaItem generation.
+          if(!isCurrent())return;
           boolean audioPresent=false,audioSupported=false,audioSelected=false,videoPresent=false,videoSupported=false,videoSelected=false;
           for(Tracks.Group group:tracks.getGroups()){
             if(group.getType()==C.TRACK_TYPE_AUDIO){
