@@ -232,3 +232,12 @@ This is still a pure safety contract, not production playback wiring. MainActivi
 ## Stable channel identity correction (2026-12-03)
 
 The replay return snapshot now stores the stable live channel key, not the channel's current list index. Channel indexes are presentation state and can change after catalogue reload/reordering; using one for restoration could return to a different channel even when the numeric index still exists. The restore gate now compares both the stable channel key and exact normalized playlist source key. Requests created through the legacy overload without an origin route remain intentionally non-restorable. This remains a pure policy/request contract pending MainActivity wiring.
+
+
+## Unified top-level playback target generation (2026-12-03)
+
+Added `PlaybackSessionAuthority` as the single monotonic top-level target identity for `LIVE`, `VOD`, and future `REPLAY`. MainActivity now issues a top-level LIVE session when a live tune generation is created, issues a VOD session after the existing live release/decoder admission checks and before VOD engine setup, and invalidates the top-level session when VOD closes or global playback lock stops all playback. The legacy `playbackGeneration` field is synchronized to this authority's generation so existing live health-session keys retain a monotonic generation.
+
+The VOD-local `vodSessionGeneration` remains intentionally in place as an engine-specific sub-session guard for Media3-to-LibVLC fallback, seek restoration, watchdogs, and dialog callbacks. It is not a competing top-level target authority. The shared `DecoderOwnership` token and confirmed release/quarantine barriers remain the sole decoder ownership gate. Added JVM tests cover LIVE -> VOD -> REPLAY monotonicity, invalidation, and invalid targets.
+
+This is the first runtime integration slice, not a completed unified controller. The authority is not yet consulted by every asynchronous callback, and replay resolution/handoff/restore are not wired into MainActivity. Next work is to make asynchronous live/VOD callbacks validate their captured top-level session at the appropriate ownership boundaries, then route replay through the same target transition.
