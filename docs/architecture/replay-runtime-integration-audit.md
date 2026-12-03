@@ -146,3 +146,25 @@ The runtime is still not a user-accessible replay feature. The following product
 5. Implement restore-on-end/failure/back only after release is confirmed and only when the originating live generation is still valid. Add lifecycle tests before exposing the action in the UI.
 
 No commercial catch-up provider API is assumed. The only registered adapter is the standards-based M3U catch-up template resolver, and it remains usable only when explicit source identity and capability configuration exist. Stage 5 VOD catalogue expansion remains out of scope.
+
+## Re-audit after EPG application wiring (head f5232f4)
+
+This section supersedes the earlier statements above about the absence of an EPG worker and user-facing source configuration.
+
+Verified on the current branch:
+
+- `EpgSourceRefreshWorker` is the single WorkManager entry point. It reads enabled sources from the existing Room database, builds bounded channel definitions in 500-row pages, imports through `EpgSourceRefreshCoordinator` / `EpgXmlTvImportService`, and yields/retries when playback becomes active or the worker is stopped.
+- `MainActivity.initializeReplayRuntime()` enqueues that worker after the startup Room restore. Adding a source and manually requesting refresh also enqueue the same unique work; no parallel EPG database or importer is created.
+- Settings now has **节目单来源管理**. Users can add HTTP/HTTPS XMLTV feeds, inspect last-success/error status, enable/disable or delete a feed, and request a refresh. Room reads/writes remain on the existing background worker.
+- The live-channel long-press menu has **查看节目单**. It reads the selected channel's cached programme window from Room on the worker and displays programme times/details. Channel legacy identity must resolve to exactly one Room channel; ambiguous identity fails closed.
+- Empty programme state explicitly directs the user to Settings -> EPG source management. Programme metadata is not presented as replay authorization.
+
+Remaining gaps (still Stage 4):
+
+1. The source manager currently exposes HTTP/HTTPS XMLTV only. Local document picker support is not exposed in the UI even though the lower-level input factory supports content URIs.
+2. Refresh is enqueued at startup, after adding a feed, or by explicit user action. A recurring per-source scheduler honoring each configured refresh interval is not yet wired.
+3. The programme list currently displays metadata only. It does not yet call `ReplayResolutionCoordinator.resolveProgramme()`, build a `ReplayPlaybackRequest`, or validate the request against the current live `PlaybackHealthGate.SessionKey`.
+4. No replay request is consumed by the existing live playback owner. `startVodPlayback()` remains an invalid shortcut because it bypasses live-session and decoder-release ownership.
+5. Replay stop/end/failure/back restoration through the existing decoder release barrier and live-session health gate remains unimplemented and unverified.
+
+The next safe order is: validate the XMLTV management and import path with CI; add tests around source lifecycle and worker cancellation; then connect programme selection to resolver/cancellation/current-session validation; only after that implement the single-owner playback handoff and live restoration. No commercial provider API is assumed. Stage 5 VOD catalogue expansion remains out of scope.
