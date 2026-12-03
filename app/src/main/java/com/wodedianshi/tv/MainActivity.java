@@ -6763,7 +6763,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       @Override public void onAudioTrackState(int trackCount,int selectedTrackId){
         uiHandler.post(()->{
           if(!current())return;
-          replayLibVlcAudioRequired=trackCount>0;
+          // Unknown track metadata is not proof that the stream is video-only.
+          replayLibVlcAudioRequired=trackCount!=0;
           replayPlaybackHealthGate.setAudioRequired(health,replayLibVlcAudioRequired);
         });
       }
@@ -6851,6 +6852,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               finishReplayPlayback(true,"回看备用引擎未能持续播放，正在恢复原直播");
               return;
             }
+            // A fallback that never proves the complete health contract must
+            // terminate within a bounded window; do not leave a silent spinner.
+            if(!replayHealthyReported&&now-replayStartedAt>12000L){
+              finishReplayPlayback(true,"回看备用引擎未通过画面、时钟或声音验证，正在恢复原直播");
+              return;
+            }
             if(!replayFirstFrame&&now-replayStartedAt>20000L){
               finishReplayPlayback(true,"回看备用引擎画面超时，正在恢复原直播");
               return;
@@ -6892,6 +6899,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           ||!expectedHealth.equals(replayPlaybackHealthSession))return;
       long now=android.os.SystemClock.elapsedRealtime();
       if(!replayFirstFrame&&now-replayStartedAt>20000L){
+        if(startReplayLibVlcFallback(activeReplayRequest,expectedTarget,expectedHealth,
+            "Media3 回看首帧超时"))return;
         finishReplayPlayback(true,"回看画面连接超时，正在恢复原直播");
         return;
       }
@@ -6907,6 +6916,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         replayPlaybackHealthGate.onPlaybackPosition(expectedHealth,position);
       }else if(replayFirstFrame&&state==Player.STATE_READY
           &&now-replayLastAdvanceAt>15000L){
+        if(startReplayLibVlcFallback(activeReplayRequest,expectedTarget,expectedHealth,
+            "Media3 回看时钟停滞"))return;
         finishReplayPlayback(true,"回看播放停滞，正在恢复原直播");
         return;
       }
