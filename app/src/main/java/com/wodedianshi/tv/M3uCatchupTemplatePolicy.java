@@ -1,0 +1,99 @@
+package com.wodedianshi.tv;
+
+import java.net.URI;
+import java.util.Calendar;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Resolves only the explicit M3U catchup-source forms documented by IPTV Simple:
+ * default (complete URL) and append (query appended to the live URL).
+ * It never invents a provider URL or guesses unsupported modes.
+ */
+public final class M3uCatchupTemplatePolicy {
+    private static final int MAX_ENDPOINT_LENGTH = 8192;
+    private static final Pattern DURATION_DIVISOR = Pattern.compile("\\{duration:([0-9]{1,6})\\}");
+
+    public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
+    public static final class Result {
+        public final Status status;
+        public final String endpoint;
+        private Result(Status status, String endpoint) { this.status = status; this.endpoint = endpoint; }
+        public boolean isResolved() { return status == Status.RESOLVED; }
+    }
+
+    private M3uCatchupTemplatePolicy() {}
+
+    public static Result resolve(String liveUrl, String mode, String template,
+            ReplayRequestPolicy.Request request) {
+        String live = clean(liveUrl), catchupMode = clean(mode).toLowerCase(Locale.ROOT);
+        String source = clean(template);
+        if (request == null || !request.isReady() || live.isEmpty()) return result(Status.INVALID_INPUT, "");
+        if (!"default".equals(catchupMode) && !"append".equals(catchupMode))
+            return result(Status.UNSUPPORTED_MODE, "");
+        if (source.isEmpty()) return result(Status.MISSING_TEMPLATE, "");
+        String expanded = expand(source, request);
+        if (expanded.isEmpty() || expanded.length() > MAX_ENDPOINT_LENGTH) return result(Status.INVALID_ENDPOINT, "");
+        String endpoint;
+        if ("default".equals(catchupMode)) {
+            endpoint = expanded;
+        } else {
+            String separator = expanded.startsWith("?") || expanded.startsWith("&") ? "" : "?";
+            if (expanded.startsWith("?") && live.indexOf('?') >= 0) expanded = "&" + expanded.substring(1);
+            else if (expanded.startsWith("&") && live.indexOf('?') < 0) expanded = "?" + expanded.substring(1);
+            endpoint = live + separator + expanded;
+        }
+        if (endpoint.length() > MAX_ENDPOINT_LENGTH || !isSafeHttpEndpoint(endpoint))
+            return result(Status.INVALID_ENDPOINT, "");
+        return result(Status.RESOLVED, endpoint);
+    }
+
+    private static String expand(String template, ReplayRequestPolicy.Request request) {
+        long startSeconds = request.requestStartMillis / 1000L;
+        long endSeconds = request.requestEndMillis / 1000L;
+        long nowSeconds = request.nowMillis / 1000L;
+        long durationSeconds = Math.max(1L, (request.requestEndMillis - request.requestStartMillis) / 1000L);
+        String value = template;
+        value = value.replace("{utc}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
+        value = value.replace("{utcend}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
+        value = value.replace("{lutc}", Long.toString(nowSeconds))
+                .replace("${now}", Long.toString(nowSeconds))
+                .replace("${timestamp}", Long.toString(nowSeconds));
+        value = value.replace("{duration}", Long.toString(durationSeconds)).replace("${duration}", Long.toString(durationSeconds));
+        Matcher matcher = DURATION_DIVISOR.matcher(value);
+        StringBuffer divided = new StringBuffer();
+        while (matcher.find()) {
+            long divisor;
+            try { divisor = Long.parseLong(matcher.group(1)); }
+            catch (NumberFormatException invalid) { return ""; }
+            if (divisor <= 0L) return "";
+            matcher.appendReplacement(divided, Long.toString(durationSeconds / divisor));
+        }
+        matcher.appendTail(divided);
+        value = divided.toString();
+
+        Calendar utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+        utc.setTimeInMillis(request.requestStartMillis);
+        value = value.replace("{Y}", String.format(Locale.ROOT, "%04d", utc.get(Calendar.YEAR)))
+                .replace("{m}", two(utc.get(Calendar.MONTH) + 1))
+                .replace("{d}", two(utc.get(Calendar.DAY_OF_MONTH)))
+                .replace("{H}", two(utc.get(Calendar.HOUR_OF_DAY)))
+                .replace("{M}", two(utc.get(Calendar.MINUTE)))
+                .replace("{S}", two(utc.get(Calendar.SECOND)));
+        return value;
+    }
+
+    private static String two(int value) { return value < 10 ? "0" + value : Integer.toString(value); }
+    private static boolean isSafeHttpEndpoint(String value) {
+        try {
+            URI uri = new URI(value);
+            String scheme = uri.getScheme();
+            return uri.isAbsolute() && uri.getHost() != null && uri.getRawUserInfo() == null
+                    && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+        } catch (Exception invalid) { return false; }
+    }
+    private static Result result(Status status, String endpoint) { return new Result(status, endpoint); }
+    private static String clean(String value) { return value == null ? "" : value.trim(); }
+}
