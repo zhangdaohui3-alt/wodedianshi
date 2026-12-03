@@ -242,6 +242,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean manualSourceSwitch = false;
   private Button hoveredVodCategoryButton;
   private volatile boolean startupDataReady=false;
+  // Start optional Room accelerators only after the first real directory render.
+  private boolean deferredStartupIndexesPending=false;
   // Remember the most recent category tap while the saved catalogue is being restored.
   // Replay it once the directory is ready instead of silently discarding the tap.
   private volatile String pendingStartupCategory=null;
@@ -611,6 +613,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       runOnUiThread(()->{
         if(isFinishing()||isDestroyed())return;
         startupDataReady=true;
+        deferredStartupIndexesPending=restoreSucceeded;
         // Do not expose the first-run progress panel until Room has restored
         // the durable completion marker and the committed catalogue.
         startInitialDiscoveryProgressTicker();
@@ -653,11 +656,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           android.util.Log.w("MyTVStartup","background source scheduling deferred",schedulingFailure);
         }
         android.util.Log.i("MyTVStartup","restore_ms="+restoreElapsed+" channels="+channels.size());
-        // Build non-authoritative indexes only after the complete Room-backed catalogue has been rendered.
-        if(restoreSucceeded){
-          try{worker.execute(()->prepareDeferredStartupIndexes(restoredCatalogueVersion));}
-          catch(RuntimeException rejected){android.util.Log.w("MyTVStartup","deferred startup index queue rejected",rejected);}
-        }
+
       });
     });
   }
@@ -5443,6 +5442,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(selected>=0&&selected<channels.size())currentSelectedKey=channels.get(selected).key();
           renderFilteredChannels(ready.visible,currentSelectedKey,favoriteSnapshot,customCategory,requestedPage,
               preserveRequestedLivePageOnce,previousFocusedIndex,previousFocusedKey,ready.sourceIndexByKey);
+          // refresh() is asynchronous; only now has the first directory actually rendered.
+          if(deferredStartupIndexesPending){
+            deferredStartupIndexesPending=false;
+            final long expectedCatalogueVersion=loadedRoomCatalogueVersion;
+            if(catalogueSnapshotTrusted){
+              try{worker.execute(()->prepareDeferredStartupIndexes(expectedCatalogueVersion));}
+              catch(RuntimeException rejected){android.util.Log.w("MyTVStartup","deferred startup index queue rejected",rejected);}
+            }
+          }
           if(geoScopeSnapshot!=null&&info!=null)info.setText(geoLabelSnapshot+"：已显示保存的 "+ready.visible.size()+" 个频道"+(ready.visible.isEmpty()?"；可手动更新或导入":""));
           if(menuSelectedFocusGeneration==generation){
             menuSelectedFocusGeneration=-1L;
