@@ -90,7 +90,8 @@ jobs:
               attempt=$((attempt + 1))
             done
           }
-          run_gradle_with_transient_retry testDebugUnitTest assembleDebug
+          # Run the pure-Java domain suite explicitly; testDebugUnitTest only covers the Android app module.
+          run_gradle_with_transient_retry :domain-core:test testDebugUnitTest assembleDebug
 
       - name: Validate universal and ABI APKs
         shell: bash
