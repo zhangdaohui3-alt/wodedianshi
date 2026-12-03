@@ -28,7 +28,8 @@ public class ReplaySourceOwnershipPolicyTest {
                         metadata("feed.alpha", "append", "utc={utc}", "7"),
                         metadata("feed.beta", "append", "utcend={utcend}", "14"));
 
-        assertEquals("__ambiguous__", merged.playlistSourceId);
+        assertEquals(com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID,
+                merged.playlistSourceId);
         assertEquals("", merged.catchup);
         assertEquals("", merged.catchupSource);
         assertFalse(com.wodedianshi.tv.PlaylistSourceIdentityPolicy.isUsable(
@@ -47,7 +48,8 @@ public class ReplaySourceOwnershipPolicyTest {
     }
 
     @Test public void differencesInTemplateModeOrRetentionAreAmbiguous() {
-        assertEquals("__ambiguous__", ReplaySourceOwnershipPolicy.merge(
+        assertEquals(com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID,
+                ReplaySourceOwnershipPolicy.merge(
                 metadata("feed.alpha", "append", "utc={utc}", "7"),
                 metadata("feed.alpha", "default", "https://replay.example/{utc}", "7"))
                 .playlistSourceId);
