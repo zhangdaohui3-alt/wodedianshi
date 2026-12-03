@@ -162,7 +162,7 @@ Verified on the current branch:
 Remaining gaps (still Stage 4):
 
 1. The source manager currently exposes HTTP/HTTPS XMLTV only. Local document picker support is not exposed in the UI even though the lower-level input factory supports content URIs.
-2. Refresh is enqueued at startup, after adding a feed, or by explicit user action. A recurring per-source scheduler honoring each configured refresh interval is not yet wired.
+2. Refresh is enqueued at startup, after adding a feed, or by explicit user action, and a unique six-hour periodic WorkManager schedule is now registered. The per-source `refreshIntervalMinutes` value is not yet used to stagger individual feeds; the six-hour global cadence is the current bounded behavior.
 3. The programme list currently displays metadata only. It does not yet call `ReplayResolutionCoordinator.resolveProgramme()`, build a `ReplayPlaybackRequest`, or validate the request against the current live `PlaybackHealthGate.SessionKey`.
 4. No replay request is consumed by the existing live playback owner. `startVodPlayback()` remains an invalid shortcut because it bypasses live-session and decoder-release ownership.
 5. Replay stop/end/failure/back restoration through the existing decoder release barrier and live-session health gate remains unimplemented and unverified.
