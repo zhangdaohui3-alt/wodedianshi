@@ -112,7 +112,14 @@ public final class SystemIntelligenceCoordinator {
                     "event does not match active playback identity");
         }
         if (pendingEvent != null) {
-            if (pendingEvent.eventId.equals(event.eventId)) return lastDecision;
+            if (pendingEvent.eventId.equals(event.eventId)) {
+                // A failed execution remains pending for fresh-snapshot
+                // reevaluation, but a duplicate callback must not replay the
+                // previous decision while no execution is currently owned.
+                return executionInFlight ? lastDecision
+                        : decision(event, PlaybackRecoveryPolicy.Action.NO_OP,
+                                "event is awaiting reevaluation after failed execution");
+            }
             return decision(event, PlaybackRecoveryPolicy.Action.NO_OP,
                     "another playback recovery event is already owned");
         }
