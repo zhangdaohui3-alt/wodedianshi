@@ -276,3 +276,20 @@ The current head workflow run 47149958597 completed successfully. Its job passed
 Do not expose a playable replay action yet. The next production change must replace the EPG list's entity-only selection state with a stable selected-programme model that retains the canonical programme identity and provider-specific IDs from `getWindowWithProviderIds()`. It must prove the selected list index maps to the exact Room projection row after normalization/merge, including programmes with no provider ID and programmes with conflicting IDs. Only after this identity mapping is tested should the UI capture the live `SessionKey` and route snapshot and start cancellable background resolution. The handoff remains blocked until the same existing decoder release/ownership path can consume and later restore a replay session.
 
 The PR remains Draft. Stage 4 remains incomplete; Stage 5 VOD catalogue expansion remains out of scope.
+
+
+## Re-audit at Stage 4 head baf6ffd (2026-12-03)
+
+This update supersedes the earlier programme-selection gap description above where it says the UI still calls `getWindow()`. The current `MainActivity.showEpgProgrammes()` already loads the provider-enriched canonical programme rows through `EpgProgrammeStore.getWindowWithProviderIds()`. The selected list item therefore retains the provider-scoped IDs needed by `ReplayResolutionCoordinator.resolveProgramme()`; this identity-enrichment step must not be reimplemented.
+
+The remaining production gap at this exact head is narrower:
+
+1. The programme detail callback still only displays title/time/description and has no replay action.
+2. No request-scoped cancellation token is created for a selected programme, and no captured LIVE target / `PlaybackHealthGate.SessionKey` / stable channel key / exact source key is validated after asynchronous resolution.
+3. `ReplayPlaybackRequest.create()` still has no production call site.
+4. The handoff policy is present but not connected to MainActivity. Media3 release is confirmed synchronously through `releaseMedia3Confirmed()`; LibVLC release is asynchronous and only its `finishLibVlcRelease()` callback establishes completion or terminal quarantine. A replay start must wait for both applicable release paths and the existing `DecoderOwnership` gate; a request must never interpret `releaseLivePlayerSafely()` returning as proof that LibVLC is idle.
+5. Existing live Media3 analytics, watchdog, and failover callbacks are explicitly LIVE-target scoped. Replay must not accidentally reuse those callbacks as if a REPLAY target were LIVE, nor create a parallel decoder owner or recovery manager.
+
+The correct next implementation boundary is the detail-selection-to-request transition: capture the current top-level LIVE session, health key, stable channel key, and normalized current source key on the UI thread; create a per-selection cancellation token; resolve the selected provider-enriched programme on the existing worker; discard completion if the Activity/session/route/selection has changed; then construct the immutable `ReplayPlaybackRequest`. Do not expose a playable replay action until the existing engine-release and decoder-ownership barriers can consume that request and the REPLAY target has its own first-frame/stable-health handling.
+
+This is a source-level re-audit and continuity correction only. No production replay handoff, playback, or device validation is claimed.
