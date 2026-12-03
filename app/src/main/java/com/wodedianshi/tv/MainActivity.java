@@ -393,6 +393,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean remoteLockUiActive=false;
   private boolean remoteLockTaskActive=false;
   private long playbackGeneration = 0;
+  // One playback-recovery decision owner for live playback. Player APIs remain execution-only.
+  private final com.wodedianshi.domain.SystemIntelligenceCoordinator playbackIntelligence =
+      new com.wodedianshi.domain.SystemIntelligenceCoordinator();
+  private long playbackRecoveryEventSequence=0L;
   private String currentMediaId = "";
   // Video-frame metadata callbacks run on the playback thread. Gate one UI handoff
   // per source so no ExoPlayer getter is ever called from that callback thread.
@@ -7396,6 +7400,77 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       saveRecoveryShadowDiagnosticAsync("VOD_RECOVERY_SHADOW_ERROR",shadowFailure.getClass().getSimpleName());
     }
   }
+  private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot
+      liveRecoverySnapshot(long generation,String mediaId){
+    Channel channel=selected>=0&&selected<channels.size()?channels.get(selected):null;
+    boolean decoderSafe=!decoderReleaseUnconfirmed&&!libVlcReleaseInProgress
+        &&PROCESS_VLC_TEARDOWNS.get()==0;
+    boolean engineAvailable=!libVlcAttemptedForSource&&vlcVideoLayout!=null
+        &&decoderSafe&&DECODER_OWNERSHIP.availableTo(decoderOwnerToken);
+    return new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
+        generation,mediaId,activityStarted&&currentVodPanel==null&&!isAnyPlaybackLockActive()
+            &&!mediaId.isEmpty(),playbackNetworkAvailable,decoderSafe,engineAvailable,
+        hasAutomaticSourceFallback(channel),hasAutomaticChannelFallback(),
+        sameSourceRecoveryCount,libVlcAttemptedForSource?1:0,false);
+  }
+  private void dispatchLiveRecoveryDecision(long generation,String mediaId,String errorName,
+      int httpStatus,String reason){
+    if(generation!=playbackGeneration||mediaId==null||!mediaId.equals(currentMediaId))return;
+    com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
+        com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
+    String eventId="live-"+generation+"-"+(++playbackRecoveryEventSequence);
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event=
+        new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent(
+            eventId,generation,mediaId,failure);
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot snapshot=
+        liveRecoverySnapshot(generation,mediaId);
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=
+        playbackIntelligence.onPlaybackFailure(event,snapshot);
+    executeLiveRecoveryDecision(event,decision,errorName,httpStatus,reason,0);
+  }
+  private void executeLiveRecoveryDecision(
+      com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event,
+      com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision,
+      String errorName,int httpStatus,String reason,int depth){
+    if(decision==null||decision.sessionGeneration!=playbackGeneration
+        ||!decision.mediaId.equals(currentMediaId))return;
+    com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action action=decision.action;
+    saveLiveDiagnostic("RECOVERY_DECISION","event="+decision.eventId+" action="+action
+        +" reason="+decision.reason);
+    if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.WAIT_FOR_NETWORK
+        ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.WAIT_FOR_DECODER_RELEASE){
+      saveRecoveryShadowDiagnosticAsync("RECOVERY_WAIT","event="+decision.eventId+" action="+action);
+      return;
+    }
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus status=
+        com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED;
+    long beforeGeneration=playbackGeneration;
+    if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE){
+      if(tryStartLibVlcFallback(reason))status=
+          com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
+    }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE){
+      advanceToNextSourceAutomatically(reason+"，智能总控切换备用源");
+      if(playbackGeneration!=beforeGeneration)status=
+          com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
+    }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL){
+      advanceToNextChannelAutomatically(reason+"，智能总控切换下一频道");
+      if(playbackGeneration!=beforeGeneration)status=
+          com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
+    }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.STOP){
+      stopFailedLiveSession(reason+"；智能总控判定本轮恢复条件已耗尽");
+      status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
+    }else{
+      return;
+    }
+    playbackIntelligence.onExecutionResult(decision,status,event.sessionGeneration,event.mediaId);
+    if(status==com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED
+        &&depth<2&&event.sessionGeneration==playbackGeneration
+        &&event.mediaId.equals(currentMediaId)){
+      com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision next=
+          playbackIntelligence.onEnvironmentChanged(liveRecoverySnapshot(playbackGeneration,currentMediaId));
+      if(next!=null)executeLiveRecoveryDecision(event,next,errorName,httpStatus,reason,depth+1);
+    }
+  }
   private void advanceToNextSourceAutomatically(String reason){
     if(isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return;
     if(selected<0||selected>=channels.size())return;
@@ -7809,19 +7884,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
           String errorName=e.getErrorCodeName();
           int httpStatus=extractHttpStatusCode(e.getCause());
-          recordPlaybackRecoveryShadow(generation,errorName,httpStatus);
           sourceFailureCooldownMs=PlaybackErrorPolicy.cooldownMs(errorName,httpStatus);
-          if(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry(errorName,httpStatus)){
-            // A failed connection/timeout is endpoint availability, not a codec
-            // compatibility problem. Trying the same URL through a second engine
-            // can add another full connection timeout before we reach a backup.
-            saveLiveDiagnostic("NETWORK_ERROR_DIRECT_FAILOVER","error="+errorName);
-            advanceToNextSourceAutomatically("播放源网络连接失败，直接切换备用源（"+errorName+"）");
-            return;
-          }
-          if(!tryStartLibVlcFallback("Media3 播放错误（代码 "+e.errorCode+"）")){
-            advanceToNextSourceAutomatically("当前播放源失效（错误代码 "+e.errorCode+"）");
-          }
+          dispatchLiveRecoveryDecision(generation,currentMediaId,errorName,httpStatus,
+              "Media3 播放错误（代码 "+e.errorCode+"）");
         }
         @Override public void onIsPlayingChanged(boolean playing){
           if(isCurrent()&&!playing)pauseStableDiscovery();
