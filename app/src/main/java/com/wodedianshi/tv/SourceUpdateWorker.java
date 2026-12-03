@@ -3430,10 +3430,26 @@ public class SourceUpdateWorker extends Worker {
     for(int i=0;i<ownership.length();i++){
       JSONObject item=ownership.optJSONObject(i);
       if(item==null||!url.equals(item.optString("url","")))continue;
+      String existingId=item.optString("playlistSourceId","");
+      String incomingId=sourceId==null?"":sourceId;
+      boolean ambiguous="__ambiguous__".equals(existingId);
+      boolean conflict=!ambiguous&&!existingId.isEmpty()&&!incomingId.isEmpty()
+          &&!existingId.equals(incomingId);
+      boolean oldMetadataUnattributed=!ambiguous&&existingId.isEmpty()&&!incomingId.isEmpty()
+          &&(!item.optString("catchup","").isEmpty()
+            ||!item.optString("catchupSource","").isEmpty()
+            ||!item.optString("catchupDays","").isEmpty());
+      boolean newMetadataUnattributed=!ambiguous&&incomingId.isEmpty()&&!existingId.isEmpty()
+          &&(!mode.isEmpty()||!template.isEmpty()||!days.isEmpty());
+      if(ambiguous||conflict||oldMetadataUnattributed||newMetadataUnattributed){
+        item.put("catchup","");item.put("catchupSource","");item.put("catchupDays","");
+        item.put("playlistSourceId","__ambiguous__");
+        return;
+      }
       if(!mode.isEmpty())item.put("catchup",mode);
       if(!template.isEmpty())item.put("catchupSource",template);
       if(!days.isEmpty())item.put("catchupDays",days);
-      if(sourceId!=null&&!sourceId.isEmpty())item.put("playlistSourceId",sourceId);
+      if(!incomingId.isEmpty())item.put("playlistSourceId",incomingId);
       return;
     }
     JSONObject item=new JSONObject();item.put("url",url);
