@@ -42,6 +42,63 @@ public class ReplayPlaybackHandoffPolicyTest {
         return new PlaybackHealthGate.SessionKey(generation, request.mediaId);
     }
 
+    @Test public void releaseContinuationRequiresEveryCapturedIdentityToRemainCurrent() {
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session live = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, "live:channel-1");
+        PlaybackHealthGate.SessionKey liveKey = new PlaybackHealthGate.SessionKey(
+                live.generation, live.mediaId);
+        ReplayPlaybackRequest request = request(liveKey);
+        PlaybackSessionAuthority.Session replayTarget = authority.begin(
+                PlaybackSessionAuthority.Target.REPLAY, request.mediaId);
+        PlaybackHealthGate.SessionKey health = new PlaybackHealthGate.SessionKey(
+                replayTarget.generation, replayTarget.mediaId);
+
+        assertTrue(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+                7L, 7L, request, request, replayTarget, replayTarget,
+                authority, health, health));
+    }
+
+    @Test public void releaseContinuationRejectsEachStaleOwnerDimension() {
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session live = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, "live:channel-1");
+        PlaybackHealthGate.SessionKey liveKey = new PlaybackHealthGate.SessionKey(
+                live.generation, live.mediaId);
+        ReplayPlaybackRequest request = request(liveKey);
+        PlaybackSessionAuthority.Session replayTarget = authority.begin(
+                PlaybackSessionAuthority.Target.REPLAY, request.mediaId);
+        PlaybackHealthGate.SessionKey health = new PlaybackHealthGate.SessionKey(
+                replayTarget.generation, replayTarget.mediaId);
+        ReplayPlaybackRequest otherRequest = request(liveKey);
+        PlaybackSessionAuthority.Session otherTarget = new PlaybackSessionAuthority.Session(
+                replayTarget.generation, replayTarget.mediaId,
+                PlaybackSessionAuthority.Target.REPLAY);
+        PlaybackHealthGate.SessionKey otherHealth = new PlaybackHealthGate.SessionKey(
+                health.generation + 1L, health.mediaId);
+
+        assertFalse(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+                7L, 8L, request, request, replayTarget, replayTarget,
+                authority, health, health));
+        assertFalse(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+                7L, 7L, request, otherRequest, replayTarget, replayTarget,
+                authority, health, health));
+        assertFalse(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+                7L, 7L, request, request, replayTarget, otherTarget,
+                authority, health, health));
+        assertFalse(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+                7L, 7L, request, request, replayTarget, replayTarget,
+                authority, health, otherHealth));
+        assertFalse(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+                7L, 7L, request, request, replayTarget, replayTarget,
+                authority, null, health));
+
+        authority.begin(PlaybackSessionAuthority.Target.VOD, "vod:item-2");
+        assertFalse(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+                7L, 7L, request, request, replayTarget, replayTarget,
+                authority, health, health));
+    }
+
     @Test public void startRequiresExactLiveSessionAndConfirmedRelease() {
         PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(10, "live:channel-1");
         ReplayPlaybackRequest request = request(live);
