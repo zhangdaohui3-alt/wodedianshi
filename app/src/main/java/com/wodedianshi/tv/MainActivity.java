@@ -7432,7 +7432,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         liveRecoverySnapshot(generation,mediaId);
     com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=
         playbackIntelligence.onPlaybackFailure(event,snapshot);
-    if(event.eventId.equals(decision.eventId)&&playbackIntelligence.hasPendingPlaybackEvent()){
+    if(event.eventId.equals(decision.eventId)&&playbackIntelligence.hasPendingPlaybackEvent()
+        &&decision.action!=com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.NO_OP
+        &&decision.action!=com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT){
       pendingLiveRecoveryEvent=event;
       pendingLiveRecoveryErrorName=errorName;
       pendingLiveRecoveryHttpStatus=httpStatus;
