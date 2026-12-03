@@ -139,11 +139,14 @@ public class SystemIntelligenceCoordinatorTest {
 
     @Test public void unconfirmedDecoderReleaseRemainsWaitingUntilFreshSnapshotConfirmsIt() {
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.PlaybackFailureEvent engineFailure =
+                new SystemIntelligenceCoordinator.PlaybackFailureEvent("e1", 7, "m7",
+                        PlaybackRecoveryPolicy.Failure.ENGINE);
         SystemIntelligenceCoordinator.PlaybackSnapshot unsafe =
                 new SystemIntelligenceCoordinator.PlaybackSnapshot(7, "m7", true, true,
                         false, true, true, false, 0, 0, false);
         assertEquals(PlaybackRecoveryPolicy.Action.WAIT_FOR_DECODER_RELEASE,
-                c.onPlaybackFailure(event("e1", 7, "m7"), unsafe).action);
+                c.onPlaybackFailure(engineFailure, unsafe).action);
         SystemIntelligenceCoordinator.PlaybackSnapshot safe =
                 new SystemIntelligenceCoordinator.PlaybackSnapshot(7, "m7", true, true,
                         true, true, true, false, 0, 0, false);
