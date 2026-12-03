@@ -65,6 +65,42 @@ public class M3uCatchupTemplatePolicyTest {
                         "https://archive.example/{unknown}", request()).status);
     }
 
+
+    @Test public void expandsOffsetInSecondsAndMinutes() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/a", "default",
+                "https://archive.example/{utc}?offset={offset:1}&minutes={offset:60}", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://archive.example/1700000000?offset=4000&minutes=66", result.endpoint);
+    }
+
+    @Test public void expandsOnlyRealProviderCatchupIds() {
+        ReplayRequestPolicy.Request providerRequest = ReplayRequestPolicy.create(
+                "provider", "m3u-template", "channel", "episode 42",
+                1700000000000L, 1700003600000L, 1700004000000L, 86400000L);
+        M3uCatchupTemplatePolicy.Result resolved = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/a", "default",
+                "https://archive.example/{catchup-id}.m3u8", providerRequest);
+        assertTrue(resolved.isResolved());
+        assertEquals("https://archive.example/episode%2042.m3u8", resolved.endpoint);
+
+        ReplayRequestPolicy.Request syntheticRequest = ReplayRequestPolicy.create(
+                "provider", "m3u-template", "channel", "xmltv:channel|1700000000000|news",
+                1700000000000L, 1700003600000L, 1700004000000L, 86400000L);
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
+                M3uCatchupTemplatePolicy.resolve("https://live.example/a", "default",
+                        "https://archive.example/{catchup-id}.m3u8", syntheticRequest).status);
+    }
+
+    @Test public void rejectsUnsupportedOffsetAndCatchupIdPlaceholders() {
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
+                M3uCatchupTemplatePolicy.resolve("https://live.example/a", "default",
+                        "https://archive.example/{offset:0}", request()).status);
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
+                M3uCatchupTemplatePolicy.resolve("https://live.example/a", "default",
+                        "https://archive.example/{catchup-id}.m3u8", request()).status);
+    }
+
     @Test public void expandsUtcCalendarAndDurationDivisor() {
         ReplayRequestPolicy.Request shortRequest = ReplayRequestPolicy.create("r","c","p",
                 1700000000000L,1700003600000L,1700004000000L,86400000L);
