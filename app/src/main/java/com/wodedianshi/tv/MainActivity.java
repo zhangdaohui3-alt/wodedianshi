@@ -73,7 +73,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private volatile com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey replayPlaybackHealthSession;
   private Runnable replayPlaybackWatchdog;
   private long replayHandoffGeneration,replayStartedAt,replayLastAdvanceAt,replayLastPosition=-1L;
-  private boolean replayFirstFrame,replayHealthyReported;
+  private boolean replayFirstFrame,replayHealthyReported,replayExitRequested;
   private static final class LiveRecoveryHandoff {
     final com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Cancellation cancellation;
     final int channelIndex;
@@ -6517,6 +6517,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     final long handoff=++replayHandoffGeneration;
+    replayExitRequested=false;
     activeReplayRequest=request;
     replayOriginLiveTarget=originTarget;
     preparedReplayRequest=null;
@@ -6541,6 +6542,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           ||!request.originSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))
           ||decoderReleaseUnconfirmed||!DECODER_OWNERSHIP.availableTo(decoderOwnerToken)){
         abandonReplayHandoff("直播状态已变化，未启动回看");
+        return;
+      }
+      if(replayExitRequested){
+        replayExitRequested=false;
+        activeReplayRequest=null;
+        replayOriginLiveTarget=null;
+        preparedReplayRequest=null;
+        startCurrentSource();
         return;
       }
       if(!acquireDecoderOwnership()){
@@ -6757,6 +6766,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void abandonReplayHandoff(String message){
+    replayExitRequested=false;
     activeReplayRequest=null;
     replayOriginLiveTarget=null;
     replayPlaybackHealthSession=null;
@@ -6768,6 +6778,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   /** Background teardown invalidates replay callbacks; it never tries to revive LIVE. */
   private void cancelReplayRuntimeState(){
+    replayExitRequested=false;
     ++replayHandoffGeneration;
     if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
     activeReplayRequest=null;
@@ -7914,7 +7925,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   @Override public void onBackPressed(){
     if(isAnyPlaybackLockActive())return;
     if(activeReplayRequest!=null){
-      finishReplayPlayback(true,"正在退出回看并恢复原直播…");
+      if(activePlaybackSession!=null
+          &&activePlaybackSession.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY){
+        finishReplayPlayback(true,"正在退出回看并恢复原直播…");
+      }else{
+        // The release barrier is still draining the old LIVE engines. Defer
+        // cancellation until it completes, then restore the exact LIVE route.
+        replayExitRequested=true;
+        if(info!=null)info.setText("正在取消回看切换并恢复直播…");
+      }
       return;
     }
     View focused=rootLayout==null?null:rootLayout.findFocus();
