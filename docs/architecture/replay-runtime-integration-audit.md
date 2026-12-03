@@ -293,3 +293,30 @@ The remaining production gap at this exact head is narrower:
 The correct next implementation boundary is the detail-selection-to-request transition: capture the current top-level LIVE session, health key, stable channel key, and normalized current source key on the UI thread; create a per-selection cancellation token; resolve the selected provider-enriched programme on the existing worker; discard completion if the Activity/session/route/selection has changed; then construct the immutable `ReplayPlaybackRequest`. Do not expose a playable replay action until the existing engine-release and decoder-ownership barriers can consume that request and the REPLAY target has its own first-frame/stable-health handling.
 
 This is a source-level re-audit and continuity correction only. No production replay handoff, playback, or device validation is claimed.
+
+
+## Re-audit at Stage 4 head 5df78c7 (2026-12-03)
+
+This update supersedes the earlier statements in the baf6ffd section that the programme detail callback has no replay action, that no request-scoped cancellation exists, and that `ReplayPlaybackRequest.create()` has no production call site.
+
+Verified directly in the current `MainActivity.java`:
+
+- `showEpgProgrammes()` loads provider-enriched rows with `EpgProgrammeStore.getWindowWithProviderIds()`; selecting a programme opens its detail dialog and exposes **检查回看源**.
+- `resolveReplayRequestForProgramme()` captures the exact current LIVE top-level session, health `SessionKey`, stable channel key, and normalized source endpoint key before background work.
+- Resolution runs on the existing serial worker, uses a per-request cancellation token and generation, resolves only eligible provider candidates, and calls `ReplayPlaybackRequest.create()` for the matching provider.
+- The UI completion rejects stale/cancelled results if the Activity, top-level session, health session, selected channel, or exact source route changed.
+- A successfully resolved request is retained as `preparedReplayRequest`, but the UI explicitly states that playback is not switched yet. This is correct fail-closed behavior, not a completed replay feature.
+
+The remaining integration gap is now specifically the request-consumption boundary:
+
+1. `ReplayPlaybackHandoffPolicy` and its `beginReplayTarget()` / `mayRestore()` methods have no call sites in `MainActivity.java`.
+2. `releaseMedia3Confirmed()` is synchronous and quarantines on failure/timeout; `finishLibVlcRelease()` is the asynchronous LibVLC batch completion point. There is no single replay-specific barrier currently collecting all applicable teardown results before a REPLAY target can be published.
+3. The existing decoder ownership gate must be checked after all applicable release callbacks, not inferred from `releaseLivePlayerSafely()` returning or from one engine being idle.
+4. No replay endpoint is yet passed to the existing serialized playback lifecycle, and no REPLAY first-frame/health confirmation, end/failure/back teardown, or exact-route live restoration is wired.
+5. Existing LIVE-target watchdog/analytics/failover callbacks must remain scoped to LIVE. Replay must not be started by mutating the live channel's backup list, routed through VOD history/panel, or implemented as a third player.
+
+### Next implementation slice
+
+Implement one narrow replay handoff coordinator at the existing MainActivity playback-owner boundary. It must capture the exact prepared request and LIVE target; register every applicable engine teardown with `PlaybackReleaseBarrier` before starting releases; fail closed on any unconfirmed release or decoder quarantine; after the barrier succeeds, revalidate Activity/lock/session/route and atomically call `ReplayPlaybackHandoffPolicy.beginReplayTarget()`; then start the endpoint through the existing serialized decoder owner. Do not add a new player instance. Add lifecycle tests for stale resolution, release failure, cancellation during release, replay first-frame timeout, end/failure/back, and exact original route restoration before enabling playback in the UI.
+
+The current head CI run 47189993368 is still in progress at the time of this audit: unit tests are running; APK build, ABI validation, and artifact uploads have not yet started. No CI pass, replay playback, or Android 9 / D6 device validation is claimed here.
