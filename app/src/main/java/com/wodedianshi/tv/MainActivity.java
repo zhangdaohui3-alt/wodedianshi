@@ -398,6 +398,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       new com.wodedianshi.domain.SystemIntelligenceCoordinator();
   private long playbackRecoveryEventSequence=0L;
   private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent pendingLiveRecoveryEvent;
+  private com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision pendingLiveRecoveryDecision;
   private String pendingLiveRecoveryErrorName="",pendingLiveRecoveryReason="";
   private int pendingLiveRecoveryHttpStatus;
   private String currentMediaId = "";
@@ -7583,6 +7584,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void dispatchLiveRecoveryDecision(long generation,String mediaId,String errorName,
       int httpStatus,String reason){
     if(generation!=playbackGeneration||mediaId==null||!mediaId.equals(currentMediaId))return;
+    // A failure callback from the active LibVLC fallback belongs to the
+    // original engine-switch execution. Complete that exact decision first;
+    // a fresh event would otherwise be rejected as a competing recovery.
+    if(pendingLiveRecoveryDecision!=null&&pendingLiveRecoveryEvent!=null
+        &&pendingLiveRecoveryEvent.sessionGeneration==generation
+        &&pendingLiveRecoveryEvent.mediaId.equals(mediaId)){
+      completePendingLiveEngineRecovery(
+          com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
+      return;
+    }
     com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
         com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
     String eventId="live-"+generation+"-"+(++playbackRecoveryEventSequence);
@@ -7606,6 +7617,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void reevaluatePendingLiveRecovery(){
     com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event=pendingLiveRecoveryEvent;
     if(event==null||event.sessionGeneration!=playbackGeneration||!event.mediaId.equals(currentMediaId)){
+      if(pendingLiveRecoveryDecision!=null)
+        completePendingLiveEngineRecovery(
+            com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
       pendingLiveRecoveryEvent=null;
       return;
     }
@@ -7635,8 +7649,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED;
     long beforeGeneration=playbackGeneration;
     if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE){
-      if(tryStartLibVlcFallback(reason)&&(libVlcEngine!=null||usingLibVlc))status=
-          com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
+      // LibVLC startup is asynchronous. Wait for multiple healthy native
+      // output samples in finishLibVlcHealthCheck() before reporting success.
+      pendingLiveRecoveryDecision=decision;
+      boolean started=tryStartLibVlcFallback(reason);
+      if(!started||libVlcEngine==null)
+        completePendingLiveEngineRecovery(
+            com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
+      return;
     }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE){
       if(advanceToNextSourceForCoordinator(reason+"，智能总控切换备用源")
           &&playbackGeneration!=beforeGeneration)status=
@@ -7651,16 +7671,38 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }else{
       return;
     }
-    playbackIntelligence.onExecutionResult(decision,status,event.sessionGeneration,event.mediaId);
-    if(status!=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED
-        &&pendingLiveRecoveryEvent!=null&&pendingLiveRecoveryEvent.eventId.equals(event.eventId))
-      pendingLiveRecoveryEvent=null;
-    if(status==com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED
+    boolean accepted=playbackIntelligence.onExecutionResult(decision,status,event.sessionGeneration,event.mediaId);
+    if(accepted&&status!=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED
+        &&pendingLiveRecoveryEvent!=null&&pendingLiveRecoveryEvent.eventId.equals(event.eventId)){
+      pendingLiveRecoveryEvent=null;pendingLiveRecoveryDecision=null;
+    }
+    if(accepted&&status==com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED
         &&depth<2&&event.sessionGeneration==playbackGeneration
         &&event.mediaId.equals(currentMediaId)){
       com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision next=
           playbackIntelligence.onEnvironmentChanged(liveRecoverySnapshot(playbackGeneration,currentMediaId));
       if(next!=null)executeLiveRecoveryDecision(event,next,errorName,httpStatus,reason,depth+1);
+    }
+  }
+  private void completePendingLiveEngineRecovery(
+      com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus status){
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event=pendingLiveRecoveryEvent;
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=pendingLiveRecoveryDecision;
+    if(event==null||decision==null)return;
+    boolean accepted=playbackIntelligence.onExecutionResult(decision,status,
+        event.sessionGeneration,event.mediaId);
+    if(!accepted){
+      saveLiveDiagnostic("LIVE_RECOVERY_RESULT_REJECTED",
+          "event="+event.eventId+" status="+status+" generation="+event.sessionGeneration);
+      return;
+    }
+    pendingLiveRecoveryDecision=null;
+    if(status!=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED){
+      pendingLiveRecoveryEvent=null;
+      pendingLiveRecoveryErrorName="";
+      pendingLiveRecoveryReason="";
+    }else{
+      uiHandler.post(this::reevaluatePendingLiveRecovery);
     }
   }
   // Compatibility entry for legacy Media3/LibVLC callbacks. No callback may
@@ -8505,7 +8547,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         saveLiveDiagnostic("VLC_ENGINE_HEALTHY_UNVERIFIED",
             "LibVLC maintained Vout, selected audio, advancing engine clock and output counters across watchdog checks; "
             +"actual rendered-frame visibility is unverified, so this source was not "
-            +"promoted to last-known-good and no stable-play success was recorded");
+            +"promoted to last-known-good");
+        // Confirm native output health for the recovery coordinator only.
+        // This does not claim rendered-frame visibility or audible speaker output.
+        completePendingLiveEngineRecovery(
+            com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
       }
       scheduleLibVlcWatchdog(expectedMediaId,expectedChannel);
   }
