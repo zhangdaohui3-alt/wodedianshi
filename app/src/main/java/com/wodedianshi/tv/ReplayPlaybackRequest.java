@@ -12,10 +12,14 @@ public final class ReplayPlaybackRequest {
     public final String title, endpoint;
     public final long programmeStartMillis, programmeEndMillis, replayStartMillis, replayEndMillis;
     public final PlaybackHealthGate.SessionKey originLiveSession;
+    /** Exact UI/source route captured before async resolution; -1/empty means not restorable. */
+    public final int originChannelIndex;
+    public final String originSourceKey;
 
     private ReplayPlaybackRequest(ReplayResolutionCoordinator.Result resolution,
             ReplayProgrammeEligibility.Eligible eligible, String title,
-            PlaybackHealthGate.SessionKey originLiveSession) {
+            PlaybackHealthGate.SessionKey originLiveSession,
+            int originChannelIndex, String originSourceKey) {
         providerId = eligible.providerId;
         channelId = eligible.channelId;
         programmeId = eligible.programmeId;
@@ -27,6 +31,8 @@ public final class ReplayPlaybackRequest {
         replayStartMillis = eligible.replayStartMillis;
         replayEndMillis = eligible.replayEndMillis;
         this.originLiveSession = originLiveSession;
+        this.originChannelIndex = originChannelIndex;
+        this.originSourceKey = clean(originSourceKey);
         mediaId = "replay:" + originLiveSession.generation + ":" + providerId + ":"
                 + channelId + ":" + programmeStartMillis + ":" + programmeId;
     }
@@ -35,8 +41,18 @@ public final class ReplayPlaybackRequest {
     public static ReplayPlaybackRequest create(ReplayResolutionCoordinator.Result resolution,
             ReplayProgrammeEligibility.Eligible eligible, String title,
             PlaybackHealthGate.SessionKey originLiveSession) {
+        return create(resolution, eligible, title, originLiveSession, -1, "");
+    }
+
+    /** Captures the exact live route needed for a safe return after replay. */
+    public static ReplayPlaybackRequest create(ReplayResolutionCoordinator.Result resolution,
+            ReplayProgrammeEligibility.Eligible eligible, String title,
+            PlaybackHealthGate.SessionKey originLiveSession,
+            int originChannelIndex, String originSourceKey) {
         if (resolution == null || !resolution.isResolved() || eligible == null
                 || originLiveSession == null
+                || originChannelIndex < -1
+                || (originChannelIndex >= 0 && clean(originSourceKey).isEmpty())
                 || !clean(resolution.providerId).equals(clean(eligible.providerId))
                 || clean(eligible.channelId).isEmpty()
                 || clean(eligible.programmeId).isEmpty()
@@ -47,7 +63,12 @@ public final class ReplayPlaybackRequest {
                 || eligible.replayEndMillis > eligible.programmeEndMillis
                 || eligible.replayEndMillis <= eligible.replayStartMillis
                 || !isSafeHttpEndpoint(resolution.endpoint)) return null;
-        return new ReplayPlaybackRequest(resolution, eligible, title, originLiveSession);
+        return new ReplayPlaybackRequest(resolution, eligible, title, originLiveSession,
+                originChannelIndex, originSourceKey);
+    }
+
+    public boolean hasRestorableOrigin() {
+        return originChannelIndex >= 0 && !originSourceKey.isEmpty();
     }
 
     /** Prevents a late resolution from replacing a different live generation. */
