@@ -6772,7 +6772,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(info!=null)info.setText(restoreLive?"原直播线路已变化，未自动恢复":"回看已退出");
       releaseDecoderOwnershipIfIdle();
     },()->{
-      if(handoff!=replayHandoffGeneration)return;
+      // A delayed native-release failure must not invalidate a newer LIVE/VOD
+      // target that has already superseded this replay session.
+      if(handoff!=replayHandoffGeneration||activeReplayRequest!=request
+          ||activePlaybackSession!=replayTarget
+          ||!playbackSessionAuthority.isCurrent(replayTarget)
+          ||replayHealth==null||!replayHealth.equals(replayPlaybackHealthSession))return;
       activeReplayRequest=null;
       replayPlaybackHealthSession=null;
       playbackSessionAuthority.invalidate();
