@@ -6981,9 +6981,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean missingVideo=!usableVideoTrack;
       if(TrackHealthPolicy.shouldFailoverForTrackHealth(missingAudio,missingVideo)){
         String reason=missingAudio?"音频轨道或输出不可用":"没有可用视频轨道";
-        if(!tryStartLibVlcFallback("检测到当前源"+reason)){
-          advanceToNextSourceAutomatically("检测到当前源"+reason);
-        }
+        dispatchLiveRecoveryDecision(playbackGeneration,currentMediaId,
+            "ERROR_CODE_DECODING_FAILED",0,"检测到当前源"+reason);
       }else{
         // Tracks can disappear after startup; keep checking while READY.
         scheduleAudioTrackCheck();
@@ -7092,15 +7091,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     uiHandler.postDelayed(playbackWatchdog,sourceFirstFrameRecorded?10000L:5000L);
   }
   private void recoverFromSilentFreeze(String reason){
-    if(sameSourceRecoveryCount<1){
-      sameSourceRecoveryCount++;
-      info.setText(reason+"，正在重新连接当前频道…");
-      startCurrentSource();
-    }else{
-      sameSourceRecoveryCount=0;
-      if(!tryStartLibVlcFallback(reason+"，Media3 重连无效"))
-        advanceToNextSourceAutomatically(reason+"，当前源重连无效");
-    }
+    sameSourceRecoveryCount=0;
+    dispatchLiveRecoveryDecision(playbackGeneration,currentMediaId,
+        "ERROR_CODE_DECODING_FAILED",0,reason+"；播放看门狗确认画面停滞");
   }
   // A given live stream may report error, buffering timeout and ENDED almost together.
   // Only allow one automatic failover for each playback generation.
@@ -7192,7 +7185,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Trying LibVLC on the same unreachable URL doubles the wait and risks
         // expensive native decoder teardown on Android 9 TV hardware. Prefer
         // the next verified backup; codec/track failures retain engine fallback.
-        advanceToNextSourceAutomatically("连续缓冲超过 "+seconds+" 秒");
+        dispatchLiveRecoveryDecision(playbackGeneration,currentMediaId,
+            "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT",0,"连续缓冲超过 "+seconds+" 秒");
       }
     };
     uiHandler.postDelayed(bufferingFallback,seconds*1000L);
