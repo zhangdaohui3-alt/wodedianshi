@@ -2879,6 +2879,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     panel.post(()->{
       if(!activityStarted||isFinishing()||isDestroyed()||!dialog.isShowing()
           ||currentVodPanel!=panel||isAnyPlaybackLockActive())return;
+      final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedPlaybackTarget=
+          activePlaybackSession;
       // Pause happened before construction; now that the VOD window is visible,
       // release both live decoder backends before starting catalogue work.
       releaseLivePlayerSafely();
@@ -2886,8 +2888,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // firmware blocks during decoder teardown. Do not expose playable VOD
       // cards until the live backend has actually released its audio session.
       releaseLibVlcEngine(()->{
-        if(activityStarted&&!isFinishing()&&!isDestroyed()&&dialog.isShowing()
-            &&currentVodPanel==panel&&!isAnyPlaybackLockActive()
+        boolean playbackTargetStillCurrent=expectedPlaybackTarget==null
+            ?activePlaybackSession==null
+            :playbackSessionAuthority.isCurrent(expectedPlaybackTarget);
+        if(playbackTargetStillCurrent&&activityStarted&&!isFinishing()&&!isDestroyed()
+            &&dialog.isShowing()&&currentVodPanel==panel&&!isAnyPlaybackLockActive()
             &&initialCatalogueRequest==vodRequestId)
           loadVodCatalogue("电影",panel,status,results);
       });
@@ -4472,10 +4477,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(libVlcReleaseInProgress){
       final long expectedSession=vodSessionGeneration;
       final LinearLayout expectedPanel=currentVodPanel;
+      final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedPlaybackTarget=
+          activePlaybackSession;
       if(pendingVodStartAfterRelease!=null)libVlcReleaseCallbacks.remove(pendingVodStartAfterRelease);
       pendingVodStartAfterRelease=()->{
         pendingVodStartAfterRelease=null;
-        if(request==vodStartRequestGeneration&&activityStarted
+        boolean playbackTargetStillCurrent=expectedPlaybackTarget==null
+            ?activePlaybackSession==null
+            :playbackSessionAuthority.isCurrent(expectedPlaybackTarget);
+        if(playbackTargetStillCurrent&&request==vodStartRequestGeneration&&activityStarted
             &&expectedSession==vodSessionGeneration&&currentVodPanel==expectedPanel
             &&!isAnyPlaybackLockActive())startVodPlayback(item,startPosition);
       };
