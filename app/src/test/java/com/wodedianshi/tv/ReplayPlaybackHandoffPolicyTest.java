@@ -53,6 +53,14 @@ public class ReplayPlaybackHandoffPolicyTest {
                 new PlaybackHealthGate.SessionKey(11, "live:channel-2"), true, true, true, false));
     }
 
+    @Test public void startRejectsRequestWithoutRestorableOriginRoute() {
+        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(19, "live:channel-1");
+        ReplayPlaybackRequest request = request(live, false);
+        assertNotNull(request);
+        assertFalse(request.hasRestorableOrigin());
+        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, live, true, true, true, false));
+    }
+
     @Test public void startRequiresCurrentTopLevelLiveAuthority() {
         PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(21, "live:channel-1");
         ReplayPlaybackRequest request = request(live);
