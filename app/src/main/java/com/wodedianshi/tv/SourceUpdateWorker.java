@@ -983,7 +983,7 @@ public class SourceUpdateWorker extends Worker {
                 source.name,source.group,source.tvgName,source.tvgId,directoryScope);
             feedCandidates.add(new Entry(source.name,source.url,source.group,false,scope,
                 source.tvgId,source.tvgName,source.catchup,source.catchupSource,source.catchupDays,
-                SourceDiscoveryFeedCatalog.sourceId(feedIndex)));
+                SourceDiscoveryFeedCatalog.sourceId(feed)));
           };
           parsedCount[0]=slowPlayback?PlaylistFeedIndex.readExistingPage(cachedFeed,feedCursor,feedPageSize,consume,pauseRequested):
               coverageOrderForRead?PlaylistFeedIndex.readInitialPage(cachedFeed,feedCursor,feedPageSize,consume,pauseRequested):
