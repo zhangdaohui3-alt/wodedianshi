@@ -36,7 +36,7 @@ public final class M3uCatchupProviderResolver
 
     @Override public String resolve(ReplayRequestPolicy.Request request) throws Exception {
         if (request == null || !request.isReady()) return "";
-        ChannelSource source = sourceLookup.find(request.resolverId, request.channelId);
+        ChannelSource source = sourceLookup.find(request.providerId, request.channelId);
         if (source == null) return "";
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 source.liveUrl, source.catchupMode, source.catchupSource, request);
