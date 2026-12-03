@@ -108,6 +108,23 @@ public class SystemIntelligenceCoordinatorTest {
         assertFalse(c.hasPendingPlaybackEvent());
     }
 
+    @Test public void cancelledExecutionReleasesCoordinatorOwnershipAndCompletesEvent() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.PlaybackFailureEvent e = event("cancelled", 7, "m7");
+        SystemIntelligenceCoordinator.SystemDecision d =
+                c.onPlaybackFailure(e, snapshot(7, "m7", true, true));
+        assertTrue(c.isExecutionInFlight());
+
+        assertTrue(c.onExecutionResult(d,
+                SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED, 7, "m7"));
+        assertFalse(c.isExecutionInFlight());
+        assertFalse(c.hasPendingPlaybackEvent());
+
+        SystemIntelligenceCoordinator.SystemDecision late =
+                c.onPlaybackFailure(e, snapshot(7, "m7", true, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.NO_OP, late.action);
+    }
+
     @Test public void failedExecutionCanBeReevaluatedFromFreshOwnerSnapshot() {
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
         SystemIntelligenceCoordinator.SystemDecision d =
