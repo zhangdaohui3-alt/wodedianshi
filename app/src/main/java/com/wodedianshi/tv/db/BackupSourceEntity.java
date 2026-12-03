@@ -2,6 +2,7 @@ package com.wodedianshi.tv.db;
 
 import androidx.annotation.NonNull;
 import androidx.room.Entity;
+import androidx.room.ColumnInfo;
 import androidx.room.ForeignKey;
 import androidx.room.Index;
 import androidx.room.Ignore;
@@ -17,9 +18,9 @@ public class BackupSourceEntity {
     @NonNull public String url;
     public int priority;
     @NonNull public String scopesJson;
-    @NonNull public String catchup;
-    @NonNull public String catchupSource;
-    @NonNull public String catchupDays;
+    @NonNull @ColumnInfo(defaultValue = "''") public String catchup;
+    @NonNull @ColumnInfo(defaultValue = "''") public String catchupSource;
+    @NonNull @ColumnInfo(defaultValue = "''") public String catchupDays;
 
     @Ignore
     public BackupSourceEntity(@NonNull String channelId, @NonNull String url,
