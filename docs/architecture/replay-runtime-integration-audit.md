@@ -23,17 +23,26 @@ integration complete based on resolver unit tests or APK assembly.
 - `ReplayProviderCapabilityEntity` identifies a replay provider by
   `providerId + channelId`, and separately stores `resolverId`.
 
-## Blocking identity mismatch
+## Playlist identity implementation and remaining gap
 
-The persisted `BackupSourceEntity` has channel ID and URL, but no stable
-playlist/provider source ID. Its `scopesJson` values are catalogue scopes
-(`china`, `global`, `custom`, `geo:...`), not unique provider identities.
-They must not be repurposed as provider IDs.
+The route schema now includes `playlistSourceId` alongside channel ID, URL,
+and catch-up attributes. The built-in feed catalog declares explicit IDs bound
+to exact feed URLs, so feed reordering cannot silently change source identity.
+`SourceUpdateWorker` carries the ID into staged replay metadata; Room writer,
+reader, and reconciliation persist it and update changed catch-up metadata even
+when the URL is unchanged. Migration 17->18 leaves old rows blank rather than
+guessing their owner.
 
-Consequently, a Room-backed `SourceLookup.find(providerId, channelId)` cannot
-currently select the exact M3U source safely. Choosing the first route, matching
-by channel name, or treating a geographic scope as a provider would risk
-resolving a programme against the wrong broadcaster's catch-up template.
+The Room-backed `RoomM3uCatchupSourceLookup` now reads the explicit
+`ReplayProviderCapabilityEntity.playlistSourceId` mapping and returns a route
+only when exactly one matching source row exists and has catch-up metadata.
+Duplicate route matches, missing mappings, disabled capabilities, and
+unsupported resolver IDs fail closed. The worker also marks a URL ambiguous
+when it is observed under conflicting feed identities, clearing its replay
+metadata rather than selecting the last feed seen.
+
+`scopesJson` remains catalogue scope data (`china`, `global`, `custom`,
+`geo:...`); it is never repurposed as a provider ID.
 
 ## Identity domains must remain separate
 
@@ -42,20 +51,22 @@ There are two different identities in this flow and they must not be conflated:
 - `playlistSourceId`: stable identity of the M3U feed that supplied a playback route.
 - `epgProviderId`: stable identity of the EPG provider that supplied the programme identity.
 
-The current replay capability row is keyed by `epgProviderId + channelId` and stores a `resolverId`. That is not, by itself, enough to identify which M3U feed's catch-up template should be used. Passing the EPG provider ID directly into a lookup over playlist routes is only valid if an explicit, validated mapping exists; equal-looking strings are not proof of identity.
+The replay capability row remains keyed by `epgProviderId + channelId`, and now stores a separate `playlistSourceId` as the explicit mapping to the feed route. Migration 18->19 adds this field with an empty default; legacy capability rows are not inferred. The capability store refuses to enable M3U replay without a usable mapping, and the eligibility path excludes legacy unmapped M3U rows.
 
-The runtime mapping must therefore be explicit and durable: EPG provider/channel capability -> selected playlist source identity -> exact channel route + its catch-up metadata. If this mapping is absent, stale, or maps to more than one route, resolution returns unsupported/ambiguous and produces no playback URL. Do not derive playlist identity from mutable feed order, display name, catalogue scope, or a guessed URL hash. Built-in feeds need declared stable IDs; user-added feeds need a persisted generated ID that survives URL edits.
+The mapping is now explicit and durable for the built-in discovery feeds: EPG provider/channel capability -> playlist source identity -> exact channel route + its catch-up metadata. Unknown and ambiguous IDs remain unsupported. User-added M3U feeds do not yet have a persisted identity registry; until that is implemented, they remain unknown and cannot be selected for M3U replay. Do not derive identity from mutable feed order, display name, catalogue scope, or a guessed URL hash.
 
 ## Required implementation contract
 
-1. Give every imported playlist/feed a stable source identity independent of
-   its URL, display name, and geographic catalogue scope.
-2. Persist that identity on each source route alongside catch-up attributes.
-   Preserve it through indexed playlist records, staged snapshots, Room writes,
-   partial refresh/merge, complete snapshot replacement, and Room reads.
-3. Resolve `providerId + channelId` only when exactly one eligible route belongs
-   to that provider and has valid catch-up metadata. Ambiguous matches fail
-   closed; never guess.
+1. Built-in discovery feeds now have explicit stable source identities. A
+   persisted identity registry for user-added M3U feeds remains outstanding.
+2. The identity now flows from feed acquisition through candidate records,
+   staged snapshots, Room writes, partial refresh/merge, complete snapshot
+   replacement, and Room reads. The feed index itself is feed-scoped; the
+   worker resolves its identity from the exact catalog URL rather than
+   embedding an array position in every indexed row.
+3. `providerId + channelId` now resolves through the explicit
+   `playlistSourceId` mapping and requires exactly one route with valid
+   catch-up metadata. Ambiguous matches fail closed; never guess.
 4. Register the M3U resolver in the runtime registry using the configured
    resolver ID, with the Room lookup bound to the exact provider identity.
 5. Add an EPG programme selection entry point that supplies a canonical
@@ -69,9 +80,10 @@ The runtime mapping must therefore be explicit and durable: EPG provider/channel
 ## Required tests before runtime integration is considered complete
 
 - Same channel in two M3U feeds with different catch-up templates resolves only
-  the selected provider's route.
-- Duplicate routes for one provider are treated as ambiguous unless a stable
-  route identity disambiguates them.
+  the explicitly mapped playlist source.
+- Duplicate routes for one mapped playlist are treated as ambiguous.
+- A route repeated across different feed identities is marked ambiguous and
+  loses its replay metadata until it is retired and rediscovered.
 - Missing/unsupported/invalid catch-up metadata produces no endpoint.
 - Partial feed refresh preserves untouched source identity and metadata.
 - Complete snapshot replacement removes retired provider-route mappings.
