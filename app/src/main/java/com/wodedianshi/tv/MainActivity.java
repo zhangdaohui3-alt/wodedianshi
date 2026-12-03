@@ -7499,8 +7499,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           vodSessionGeneration,"vod-inactive-"+vodSessionGeneration,false,playbackNetworkAvailable,
           !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
           false,false,false,0,0,false));
-      pendingVodRecoveryEvent=null;pendingVodRecoveryDecision=null;
-      pendingVodEngineFallbackAction=null;pendingVodStopAction=null;
+      if(!playbackIntelligence.hasPendingPlaybackEvent()){
+        pendingVodRecoveryEvent=null;pendingVodRecoveryDecision=null;
+        pendingVodEngineFallbackAction=null;pendingVodStopAction=null;
+      }else{
+        saveLiveDiagnostic("VOD_RECOVERY_CANCEL_PENDING",
+            "event="+event.eventId+" coordinator still owns recovery");
+      }
       return;
     }
     com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=
@@ -7637,8 +7642,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(pendingLiveRecoveryDecision!=null)
         completePendingLiveEngineRecovery(
             com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
-      pendingLiveRecoveryEvent=null;
-      pendingLiveRecoveryDecision=null;
+      playbackIntelligence.onEnvironmentChanged(
+          new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
+              playbackGeneration,currentMediaId==null?"":currentMediaId,false,
+              playbackNetworkAvailable,
+              !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
+              false,false,false,0,0,false));
+      if(!playbackIntelligence.hasPendingPlaybackEvent()){
+        pendingLiveRecoveryEvent=null;
+        pendingLiveRecoveryDecision=null;
+        pendingLiveRecoveryErrorName="";
+        pendingLiveRecoveryReason="";
+      }else{
+        saveLiveDiagnostic("LIVE_RECOVERY_CANCEL_PENDING",
+            "event="+event.eventId+" coordinator still owns recovery");
+      }
       return;
     }
     com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=
