@@ -121,12 +121,20 @@ public class ReplayResolutionCoordinatorTest {
         final AtomicLong now = new AtomicLong(100_000L);
         final java.util.List<String> seenResolvers = new java.util.ArrayList<String>();
         final java.util.List<String> seenIds = new java.util.ArrayList<String>();
+        final java.util.List<Long> seenProgrammeStarts = new java.util.ArrayList<Long>();
+        final java.util.List<Long> seenProgrammeEnds = new java.util.ArrayList<Long>();
+        final java.util.List<Long> seenRequestStarts = new java.util.ArrayList<Long>();
+        final java.util.List<Long> seenRequestEnds = new java.util.ArrayList<Long>();
         ReplayResolutionCoordinator c = coordinator(Arrays.asList(
                 new ReplayProviderResolverRegistry.ProviderResolver() {
                     @Override public String resolverId() { return "resolver-a"; }
                     @Override public String resolve(ReplayRequestPolicy.Request request) {
                         seenResolvers.add("resolver-a");
                         seenIds.add(request.programmeId);
+                        seenProgrammeStarts.add(request.programmeStartMillis);
+                        seenProgrammeEnds.add(request.programmeEndMillis);
+                        seenRequestStarts.add(request.requestStartMillis);
+                        seenRequestEnds.add(request.requestEndMillis);
                         return "";
                     }
                 },
@@ -135,22 +143,26 @@ public class ReplayResolutionCoordinatorTest {
                     @Override public String resolve(ReplayRequestPolicy.Request request) {
                         seenResolvers.add("resolver-b");
                         seenIds.add(request.programmeId);
+                        seenProgrammeStarts.add(request.programmeStartMillis);
+                        seenProgrammeEnds.add(request.programmeEndMillis);
+                        seenRequestStarts.add(request.requestStartMillis);
+                        seenRequestEnds.add(request.requestEndMillis);
                         return "https://b.example/replay.m3u8";
                     }
                 }), now);
         EpgProgrammePolicy.Programme programme = new EpgProgrammePolicy.Programme(
-                "cctv1", "新闻联播", 80_000L, 95_000L, "",
+                "cctv1", "新闻联播", 20_000L, 110_000L, "",
                 "provider-a", "provider-a-row-17");
         EpgProgrammePolicy.Programme providerBRow = new EpgProgrammePolicy.Programme(
-                "cctv1", "新闻联播", 80_000L, 95_000L, "",
+                "cctv1", "新闻联播", 20_000L, 110_000L, "",
                 "provider-b", "provider-b-row-92");
         EpgProgrammePolicy.Programme merged = EpgProgrammePolicy.normalizeAndMerge(
                 Arrays.asList(programme, providerBRow)).get(0);
         ReplayProgrammeEligibility.Eligible a = ReplayProgrammeEligibility.evaluate(
-                merged, ReplayCapabilityPolicy.resolve("provider-a", "cctv1", "resolver-a", 60_000L, true),
+                merged, ReplayCapabilityPolicy.resolve("provider-a", "cctv1", "resolver-a", 30_000L, true),
                 now.get()).eligible;
         ReplayProgrammeEligibility.Eligible b = ReplayProgrammeEligibility.evaluate(
-                merged, ReplayCapabilityPolicy.resolve("provider-b", "cctv1", "resolver-b", 60_000L, true),
+                merged, ReplayCapabilityPolicy.resolve("provider-b", "cctv1", "resolver-b", 30_000L, true),
                 now.get()).eligible;
         ReplayResolutionCoordinator.Result result = c.resolveEligible(Arrays.asList(a, b), Arrays.asList(
                 candidate("provider-a", 1), candidate("provider-b", 2)),
@@ -159,6 +171,11 @@ public class ReplayResolutionCoordinatorTest {
         assertEquals("provider-b", result.providerId);
         assertEquals(Arrays.asList("resolver-a", "resolver-b"), seenResolvers);
         assertEquals(Arrays.asList("provider-a-row-17", "provider-b-row-92"), seenIds);
+        // Resolver receives original programme bounds and a separately clipped request window.
+        assertEquals(Arrays.asList(20_000L, 20_000L), seenProgrammeStarts);
+        assertEquals(Arrays.asList(110_000L, 110_000L), seenProgrammeEnds);
+        assertEquals(Arrays.asList(70_000L, 70_000L), seenRequestStarts);
+        assertEquals(Arrays.asList(100_000L, 100_000L), seenRequestEnds);
     }
 
     @Test public void eligibleResolutionSkipsProvidersWithoutExplicitCapability() {
