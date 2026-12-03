@@ -61,6 +61,30 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertFalse(ReplayPlaybackHandoffPolicy.mayBeginFinish(request, wrongReplay, false));
     }
 
+    @Test public void vodTakeoverRemainsOwnerWhenReplayReleaseContinuationCompletesLate() {
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session live = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, "live:channel-1");
+        PlaybackHealthGate.SessionKey liveKey = new PlaybackHealthGate.SessionKey(
+                live.generation, live.mediaId);
+        ReplayPlaybackRequest request = request(liveKey);
+        PlaybackSessionAuthority.Session replay = authority.begin(
+                PlaybackSessionAuthority.Target.REPLAY, request.mediaId);
+        PlaybackHealthGate.SessionKey replayHealth = new PlaybackHealthGate.SessionKey(
+                replay.generation, replay.mediaId);
+
+        // The accepted VOD click claims authority before the older replay
+        // release-result callback and queued VOD continuation are drained.
+        PlaybackSessionAuthority.Session vod = authority.begin(
+                PlaybackSessionAuthority.Target.VOD, "vod:item-2");
+        assertTrue(authority.isCurrent(vod));
+        assertFalse(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+                9L, 9L, request, null, replay, vod, authority,
+                replayHealth, null));
+        assertTrue(authority.isCurrent(vod));
+        assertEquals(PlaybackSessionAuthority.Target.VOD, authority.current().target);
+    }
+
     @Test public void backgroundedReplayResumesOriginLiveIntentNotReplayTarget() {
         PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
         PlaybackSessionAuthority.Session live = authority.begin(
