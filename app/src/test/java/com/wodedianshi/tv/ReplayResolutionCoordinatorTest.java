@@ -222,6 +222,61 @@ public class ReplayResolutionCoordinatorTest {
         assertEquals(1, r.attempts.size());
     }
 
+    @Test public void rejectsMixedProgrammeRowsBeforeProviderResolution() {
+        AtomicLong now = new AtomicLong(100_000L);
+        final java.util.concurrent.atomic.AtomicInteger calls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        ReplayResolutionCoordinator c = coordinator(Collections.singletonList(
+                new ReplayProviderResolverRegistry.ProviderResolver() {
+                    @Override public String resolverId() { return "resolver-a"; }
+                    @Override public String resolve(ReplayRequestPolicy.Request request) {
+                        calls.incrementAndGet();
+                        return "https://a.example/replay.m3u8";
+                    }
+                }), now);
+        EpgProgrammePolicy.Programme first = new EpgProgrammePolicy.Programme(
+                "cctv1", "新闻联播", 80_000L, 95_000L, "",
+                "provider-a", "news-17");
+        EpgProgrammePolicy.Programme different = new EpgProgrammePolicy.Programme(
+                "cctv1", "天气预报", 80_000L, 95_000L, "",
+                "provider-b", "weather-17");
+        ReplayProgrammeEligibility.Eligible a = ReplayProgrammeEligibility.evaluate(
+                first, ReplayCapabilityPolicy.resolve("provider-a", "cctv1",
+                        "resolver-a", 60_000L, true), now.get()).eligible;
+        ReplayProgrammeEligibility.Eligible b = ReplayProgrammeEligibility.evaluate(
+                different, ReplayCapabilityPolicy.resolve("provider-b", "cctv1",
+                        "resolver-a", 60_000L, true), now.get()).eligible;
+        ReplayResolutionCoordinator.Result r = c.resolveEligible(Arrays.asList(a, b),
+                Arrays.asList(candidate("provider-a", 1), candidate("provider-b", 2)),
+                null, 3, 5_000L, null);
+        assertEquals(ReplayResolutionCoordinator.Status.INVALID_INPUT, r.status);
+        assertFalse(r.isResolved());
+        assertEquals(0, calls.get());
+    }
+
+    @Test public void rejectsConflictingIdsForSameProviderAndProgramme() {
+        AtomicLong now = new AtomicLong(100_000L);
+        ReplayResolutionCoordinator c = coordinator(Collections.singletonList(
+                resolver("resolver-a", "https://a.example/replay.m3u8", null)), now);
+        EpgProgrammePolicy.Programme first = new EpgProgrammePolicy.Programme(
+                "cctv1", "新闻联播", 80_000L, 95_000L, "",
+                "provider-a", "news-17");
+        EpgProgrammePolicy.Programme second = new EpgProgrammePolicy.Programme(
+                "cctv1", "新闻联播", 80_000L, 95_000L, "",
+                "provider-a", "news-18");
+        ReplayProgrammeEligibility.Eligible a = ReplayProgrammeEligibility.evaluate(
+                first, ReplayCapabilityPolicy.resolve("provider-a", "cctv1",
+                        "resolver-a", 60_000L, true), now.get()).eligible;
+        ReplayProgrammeEligibility.Eligible b = ReplayProgrammeEligibility.evaluate(
+                second, ReplayCapabilityPolicy.resolve("provider-a", "cctv1",
+                        "resolver-a", 60_000L, true), now.get()).eligible;
+        ReplayResolutionCoordinator.Result r = c.resolveEligible(Arrays.asList(a, b),
+                Collections.singletonList(candidate("provider-a", 1)),
+                null, 3, 5_000L, null);
+        assertEquals(ReplayResolutionCoordinator.Status.INVALID_INPUT, r.status);
+        assertFalse(r.isResolved());
+    }
+
     @Test public void rejectsUnboundedBudget() {
         AtomicLong now = new AtomicLong(100_000L);
         ReplayResolutionCoordinator c = coordinator(Collections.<ReplayProviderResolverRegistry.ProviderResolver>emptyList(), now);
