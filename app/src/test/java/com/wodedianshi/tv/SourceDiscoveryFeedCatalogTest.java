@@ -47,6 +47,8 @@ public class SourceDiscoveryFeedCatalogTest {
         assertEquals("",SourceDiscoveryFeedCatalog.sourceId(-1));
         assertEquals("",SourceDiscoveryFeedCatalog.sourceId(feeds.length));
         assertEquals("builtin.cn.cctv",SourceDiscoveryFeedCatalog.sourceId(0));
+        assertEquals("builtin.cn.cctv",SourceDiscoveryFeedCatalog.sourceId(feeds[0]));
+        assertEquals("",SourceDiscoveryFeedCatalog.sourceId("https://unknown.invalid/playlist.m3u"));
         assertEquals("builtin.global.iptv-org-index",SourceDiscoveryFeedCatalog.sourceId(feeds.length-1));
     }
 
