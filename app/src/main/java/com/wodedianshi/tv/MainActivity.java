@@ -7477,8 +7477,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(tryStartLibVlcFallback(reason)&&(libVlcEngine!=null||usingLibVlc))status=
           com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
     }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE){
-      advanceToNextSourceAutomatically(reason+"，智能总控切换备用源");
-      if(playbackGeneration!=beforeGeneration)status=
+      if(advanceToNextSourceForCoordinator(reason+"，智能总控切换备用源")
+          &&playbackGeneration!=beforeGeneration)status=
           com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
     }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL){
       advanceToNextChannelAutomatically(reason+"，智能总控切换下一频道");
@@ -7503,40 +7503,37 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
   private void advanceToNextSourceAutomatically(String reason){
-    if(isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return;
-    if(selected<0||selected>=channels.size())return;
+    if(!advanceToNextSourceForCoordinator(reason)){
+      advanceToNextChannelAutomatically(reason+"；本频道备用源已耗尽");
+    }
+  }
+  // Coordinator-only executor: a SWITCH_SOURCE decision may never silently
+  // perform a channel switch. If no endpoint is available, report failure so
+  // the single decision owner can re-evaluate and explicitly choose SWITCH_CHANNEL.
+  private boolean advanceToNextSourceForCoordinator(String reason){
+    if(isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return false;
+    if(selected<0||selected>=channels.size())return false;
     String failedMediaId=currentMediaId;
-    if(failedMediaId.isEmpty()||failedMediaId.equals(lastAutoFailoverMediaId))return;
+    if(failedMediaId.isEmpty()||failedMediaId.equals(lastAutoFailoverMediaId))return false;
     // Every automatic failover path (buffer timeout, silent freeze, ended stream,
-    // track failure or player error) must update the same failure memory. Some
-    // paths arrive here without passing through onPlayerError.
+    // track failure or player error) must update the same failure memory.
     failedEndpointsThisPass.add(SourceSelectionPolicy.endpointKey(currentSourceUrl()));
     recordCurrentSourceFailure();
     lastAutoFailoverMediaId=failedMediaId;
     cancelBufferingFallback();
     cancelPlaybackWatchdog();
     cancelAudioTrackCheck();
-    if(selected<0||selected>=channels.size())return;
+    if(selected<0||selected>=channels.size())return false;
     Channel c=channels.get(selected);
-    if(c.backups.size()<2){
-      advanceToNextChannelAutomatically(reason+"；本频道没有可用备用源");
-      return;
-    }
-    if(automaticSwitchCount>=c.backups.size()-1){
-      advanceToNextChannelAutomatically(reason+"；本频道备用源已全部尝试");
-      return;
-    }
+    if(c.backups.size()<2||automaticSwitchCount>=c.backups.size()-1)return false;
     int next=findNextAutomaticSource(c,c.activeSource);
-    if(next<0){
-      advanceToNextChannelAutomatically(reason+"；本频道其余源均已屏蔽或尝试");
-      return;
-    }
+    if(next<0)return false;
     automaticSwitchCount++;
     sameSourceRecoveryCount=0;
     c.activeSource=next;
-
     info.setText(reason+"，正在自动切换备用源 "+(c.activeSource+1)+"/"+c.backups.size());
     startCurrentSource();
+    return true;
   }
   private void stopFailedLiveSession(String reason){
     clearPendingRemoteZap();
