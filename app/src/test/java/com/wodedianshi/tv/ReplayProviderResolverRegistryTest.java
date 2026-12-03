@@ -12,7 +12,7 @@ public class ReplayProviderResolverRegistryTest {
     }
     private ReplayProviderResolverRegistry.ProviderResolver resolver(final String value) {
         return new ReplayProviderResolverRegistry.ProviderResolver() {
-            public String providerId() { return "demo"; }
+            public String resolverId() { return "demo"; }
             public String resolve(ReplayRequestPolicy.Request request) { return value; }
         };
     }
@@ -42,7 +42,7 @@ public class ReplayProviderResolverRegistryTest {
     }
     @Test public void isolatesProviderException() {
         ReplayProviderResolverRegistry.ProviderResolver broken = new ReplayProviderResolverRegistry.ProviderResolver() {
-            public String providerId() { return "demo"; }
+            public String resolverId() { return "demo"; }
             public String resolve(ReplayRequestPolicy.Request request) throws Exception { throw new Exception("offline"); }
         };
         assertEquals(ReplayProviderResolverRegistry.Status.PROVIDER_FAILURE,
