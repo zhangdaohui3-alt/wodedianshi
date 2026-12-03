@@ -4316,18 +4316,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
          private void showEnded(){if(!isCurrent())return;markVodHistoryEnded(item,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}
          @Override public void onPlaybackStateChanged(int state){if(isCurrent()&&state==Player.STATE_ENDED)showEnded();}
          @Override public void onPlayerError(PlaybackException error){if(!isCurrent()||vodFallbackAttempted)return;
-           recordVodRecoveryShadow(vodSession,error.getErrorCodeName(),extractHttpStatusCode(error.getCause()));
-           if(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry(error.getErrorCodeName(),extractHttpStatusCode(error.getCause()))){
-             vodFallbackAttempted=true;
-             if(vodPlaybackWatchdog!=null){uiHandler.removeCallbacks(vodPlaybackWatchdog);vodPlaybackWatchdog=null;}
-             checkpointVodHistory();
-             releaseVodPlayerSafely(pv);
-             saveLiveDiagnostic("VOD_NETWORK_ERROR_NO_ENGINE_RETRY",error.getErrorCodeName());
-             showVodFallbackFailure.run();
-             endedSubtitle.setText("影片地址暂时不可用，请重试或返回影片列表。");
-             return;
-           }
-           long resume=vodListenerOwner.getCurrentPosition();if(resume<=0L)resume=startPosition;fallbackVodToLibVlc(d,item,pv,vodVlcView,resume,()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure);}
+           long resume=vodListenerOwner.getCurrentPosition();if(resume<=0L)resume=startPosition;
+           String errorName=error.getErrorCodeName();int httpStatus=extractHttpStatusCode(error.getCause());
+           dispatchVodRecoveryDecision(vodSession,errorName,httpStatus,"Media3 VOD playback error",
+               ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,resume,()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
+               ()->{showVodFallbackFailure.run();endedSubtitle.setText("影片地址暂时不可用，请重试或返回影片列表。");});
+         }
        });vodPlayer.play();if(!vodHistoryEnded&&vodPlayerDialog==d&&endedPanel.getVisibility()!=View.VISIBLE){vodProgressSaver=new Runnable(){@Override public void run(){if(vodProgressSaver==this&&activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodPlayerDialog==d&&activeVodItem==item&&d.isShowing()&&!isAnyPlaybackLockActive()&&(vodPlayer!=null||vodFallbackBackend!=null)){checkpointVodHistory();uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
       vodPlaybackWatchdog=new Runnable(){
         @Override public void run(){
@@ -4341,14 +4335,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(vodReadySince[0]==0L){vodReadySince[0]=now;vodLastAdvanceAt[0]=now;vodLastPosition[0]=position;}
             if(vodHasVideoTrack[0]&&!vodRenderedFirstFrame[0]&&now-vodReadySince[0]>=25000L){
               saveLiveDiagnostic("VOD_WATCHDOG_NO_FIRST_FRAME","readyMs="+(now-vodReadySince[0]));
-              fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure);
+              dispatchVodRecoveryDecision(vodSession,"LIVE_PLAYER_START_FAILED",0,"VOD first-frame timeout",
+                  ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
+                  showVodFallbackFailure);
               return;
             }
             if(vodRenderedFirstFrame[0]){
               if(position!=vodLastPosition[0]){vodLastPosition[0]=position;vodLastAdvanceAt[0]=now;}
               else if(now-vodLastAdvanceAt[0]>=20000L){
                 saveLiveDiagnostic("VOD_WATCHDOG_STALLED","positionMs="+position+" stalledMs="+(now-vodLastAdvanceAt[0]));
-                fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure);
+                dispatchVodRecoveryDecision(vodSession,"LIVE_PLAYER_START_FAILED",0,"VOD playback position stalled",
+                    ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
+                    showVodFallbackFailure);
                 return;
               }
             }
@@ -7272,7 +7270,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(changed){
       saveRecoveryShadowDiagnosticAsync(available?"PLAYBACK_NETWORK_AVAILABLE":"PLAYBACK_NETWORK_LOST",
           "active internet-capable route changed; recovery coordinator will re-evaluate pending playback fault");
-      if(available)uiHandler.post(this::reevaluatePendingLiveRecovery);
+      if(available)uiHandler.post(()->{reevaluatePendingLiveRecovery();reevaluatePendingVodRecovery();});
     }
   }
   private void stopPlaybackNetworkMonitor(){
@@ -8459,7 +8457,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // A recovery decision may be waiting for this native decoder lease to
     // finish releasing. Re-evaluate only after every queued handoff callback
     // has run, so a newly started session invalidates the old event by identity.
-    if(activityStarted)reevaluatePendingLiveRecovery();
+    if(activityStarted){reevaluatePendingLiveRecovery();reevaluatePendingVodRecovery();}
     reloadDeferredCatalogueIfIdle();
   }
   private void releaseLibVlcEngine(Runnable afterRelease){
