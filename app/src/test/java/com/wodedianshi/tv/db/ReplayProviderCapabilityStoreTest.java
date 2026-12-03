@@ -9,6 +9,8 @@ import androidx.room.Room;
 import com.wodedianshi.tv.EpgProgrammePolicy;
 import com.wodedianshi.tv.ReplayCapabilityPolicy;
 import com.wodedianshi.tv.ReplayProviderFailoverPlan;
+import com.wodedianshi.tv.ReplayProviderResolverRegistry;
+import com.wodedianshi.tv.ReplayResolutionCoordinator;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -82,6 +84,33 @@ public class ReplayProviderCapabilityStoreTest {
                 null, 3);
         assertEquals("first", plan.providerIds.get(0));
         assertEquals("later", plan.providerIds.get(1));
+    }
+
+    @Test public void coordinatorResolvesPersistedProviderIdentityThroughSeparateResolverId() {
+        store.put("epg-provider", "channel-4", "http-api-resolver", 86_400_000L,
+                true, 1, 1_800_000_000_000L);
+        EpgProgrammePolicy.Programme programme = new EpgProgrammePolicy.Programme(
+                "channel-4", "Late News", 1_799_999_000_000L, 1_800_000_100_000L,
+                "", "epg-provider", "source-programme-42");
+        ReplayProviderResolverRegistry registry = new ReplayProviderResolverRegistry(
+                java.util.Collections.singletonList(new ReplayProviderResolverRegistry.ProviderResolver() {
+                    @Override public String resolverId() { return "http-api-resolver"; }
+                    @Override public String resolve(com.wodedianshi.tv.ReplayRequestPolicy.Request request) {
+                        assertEquals("http-api-resolver", request.resolverId);
+                        assertEquals("source-programme-42", request.programmeId);
+                        return "https://media.example/replay/42.m3u8";
+                    }
+                }));
+        ReplayResolutionCoordinator coordinator = new ReplayResolutionCoordinator(registry,
+                new ReplayResolutionCoordinator.Clock() {
+                    @Override public long nowMillis() { return 1_800_000_000_000L; }
+                });
+
+        ReplayResolutionCoordinator.Result result = coordinator.resolveProgramme(
+                programme, store, null, 3, 30_000L, null);
+        assertTrue(result.isResolved());
+        assertEquals("epg-provider", result.providerId);
+        assertEquals("https://media.example/replay/42.m3u8", result.endpoint);
     }
 
     @Test public void missingCapabilityRemainsMissingAndIsNeverInferredFromEpg() {
