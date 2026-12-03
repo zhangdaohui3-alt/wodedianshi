@@ -14,8 +14,14 @@ public final class ReplayProgrammeEligibility {
         public final String providerId,resolverId,channelId,programmeId,programmeIdentity;
         public final long programmeStartMillis,programmeEndMillis,replayStartMillis,replayEndMillis,retentionMillis;
         private Eligible(ReplayCapabilityPolicy.Capability c,EpgProgrammePolicy.Programme p,ReplayWindowPolicy.Window w){
-            providerId=c.providerId;resolverId=c.resolverId;channelId=p.channelId;programmeId=p.providerProgrammeIdFor(c.providerId);
+            providerId=c.providerId;resolverId=c.resolverId;channelId=p.channelId;
             programmeIdentity=clean(p.channelId)+"|"+p.startMillis+"|"+clean(p.title).toLowerCase(java.util.Locale.ROOT);
+            String providerProgrammeId=p.providerProgrammeIdFor(c.providerId);
+            // Time-template M3U catch-up is keyed by channel + programme window;
+            // it does not require a provider-owned episode ID. Keep a namespaced
+            // canonical identity for request validation without inventing one.
+            programmeId=providerProgrammeId.isEmpty()
+                    ? "xmltv:"+programmeIdentity : providerProgrammeId;
             programmeStartMillis=p.startMillis;programmeEndMillis=p.endMillis;
             replayStartMillis=w.startMillis;replayEndMillis=w.endMillis;retentionMillis=c.retentionMillis;
         }
@@ -32,7 +38,9 @@ public final class ReplayProgrammeEligibility {
         if(!capability.isEnabled())return result(Status.CAPABILITY_DISABLED,null);
         if(!clean(programme.channelId).equals(capability.channelId))return result(Status.CHANNEL_MISMATCH,null);
         String providerProgrammeId=programme.providerProgrammeIdFor(capability.providerId);
-        if(providerProgrammeId.isEmpty())return result(Status.MISSING_PROVIDER_PROGRAMME_ID,null);
+        if(providerProgrammeId.isEmpty()
+                &&!M3uCatchupProviderResolver.RESOLVER_ID.equals(capability.resolverId))
+            return result(Status.MISSING_PROVIDER_PROGRAMME_ID,null);
         ReplayWindowPolicy.Window window=ReplayWindowPolicy.resolve(nowMillis,programme.startMillis,
                 programme.endMillis,capability.retentionMillis,true);
         if(!window.isAvailable())return result(Status.WINDOW_UNAVAILABLE,null);
