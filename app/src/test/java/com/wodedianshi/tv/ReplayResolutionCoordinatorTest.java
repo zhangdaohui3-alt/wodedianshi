@@ -17,7 +17,7 @@ public class ReplayResolutionCoordinatorTest {
     private static ReplayProviderResolverRegistry.ProviderResolver resolver(
             final String id, final String endpoint, final Runnable beforeReturn) {
         return new ReplayProviderResolverRegistry.ProviderResolver() {
-            @Override public String providerId() { return id; }
+            @Override public String resolverId() { return id; }
             @Override public String resolve(ReplayRequestPolicy.Request request) {
                 if (beforeReturn != null) beforeReturn.run();
                 return endpoint;
@@ -63,7 +63,7 @@ public class ReplayResolutionCoordinatorTest {
         assertEquals(ReplayResolutionCoordinator.Status.EXHAUSTED, r.status);
         assertEquals(2, r.attempts.size());
         assertEquals(ReplayProviderResolverRegistry.Status.INVALID_ENDPOINT, r.attempts.get(0).status);
-        assertEquals(ReplayProviderResolverRegistry.Status.UNSUPPORTED_PROVIDER, r.attempts.get(1).status);
+        assertEquals(ReplayProviderResolverRegistry.Status.UNSUPPORTED_RESOLVER, r.attempts.get(1).status);
         try {
             r.attempts.add(null);
             fail("attempt trace must be immutable");
