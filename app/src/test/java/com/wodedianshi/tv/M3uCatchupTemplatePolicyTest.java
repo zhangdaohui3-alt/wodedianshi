@@ -66,6 +66,29 @@ public class M3uCatchupTemplatePolicyTest {
     }
 
 
+
+    @Test public void shiftModeAddsStandardUtcQueryToLiveUrl() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.m3u8", "shift", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/channel.m3u8?utc=1700000000&lutc=1700004000",
+                result.endpoint);
+    }
+
+    @Test public void shiftModeUsesAmpersandWhenLiveUrlAlreadyHasQuery() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.m3u8?token=abc", "shift", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/channel.m3u8?token=abc&utc=1700000000&lutc=1700004000",
+                result.endpoint);
+    }
+
+    @Test public void shiftModeRejectsUnexpectedTemplate() {
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_INPUT,
+                M3uCatchupTemplatePolicy.resolve("https://live.example/a", "shift",
+                        "?from={utc}", request()).status);
+    }
+
     @Test public void expandsOffsetInSecondsAndMinutes() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://live.example/a", "default",
