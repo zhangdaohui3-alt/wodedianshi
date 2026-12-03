@@ -10278,7 +10278,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(info!=null)info.setText("旧播放器仍在释放，自动恢复请求已保留；请稍后重试");
         return;
       }
-      resumePlaybackAfterReleaseTask=()->scheduleResumePlaybackAfterRelease();
+      resumePlaybackAfterReleaseTask=()->{
+        resumePlaybackAfterReleaseTask=null;
+        scheduleResumePlaybackAfterRelease();
+      };
       uiHandler.postDelayed(resumePlaybackAfterReleaseTask,250L);
     };
     uiHandler.postDelayed(resumePlaybackAfterReleaseTask,250L);
