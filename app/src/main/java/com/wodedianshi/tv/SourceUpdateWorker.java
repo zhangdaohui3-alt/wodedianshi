@@ -3448,9 +3448,13 @@ public class SourceUpdateWorker extends Worker {
         item.put("catchup","");item.put("catchupSource","");item.put("catchupDays","");
         item.put("playlistSourceId",incomingId);
       }
-      if(!mode.isEmpty())item.put("catchup",mode);
-      if(!template.isEmpty())item.put("catchupSource",template);
-      if(!days.isEmpty())item.put("catchupDays",days);
+      if(!incomingId.isEmpty()||existingId.isEmpty()){
+        // A known feed record is authoritative, including removal of stale
+        // catch-up attributes. Unknown feeds cannot overwrite known provenance.
+        item.put("catchup",mode==null?"":mode);
+        item.put("catchupSource",template==null?"":template);
+        item.put("catchupDays",days==null?"":days);
+      }
       if(!incomingId.isEmpty())item.put("playlistSourceId",incomingId);
       return;
     }
