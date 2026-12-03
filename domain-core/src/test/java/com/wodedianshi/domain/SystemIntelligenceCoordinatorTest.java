@@ -1,0 +1,92 @@
+package com.wodedianshi.domain;
+
+import com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class SystemIntelligenceCoordinatorTest {
+    private SystemIntelligenceCoordinator.PlaybackFailureEvent event(String id, long generation, String media) {
+        return new SystemIntelligenceCoordinator.PlaybackFailureEvent(id, generation, media,
+                PlaybackRecoveryPolicy.Failure.NETWORK);
+    }
+    private SystemIntelligenceCoordinator.PlaybackSnapshot snapshot(long generation, String media,
+            boolean network, boolean active) {
+        return new SystemIntelligenceCoordinator.PlaybackSnapshot(generation, media, active,
+                network, true, false, true, false, 0, 0, false);
+    }
+
+    @Test public void offlineFailureIsRetainedAndReevaluatedWhenNetworkReturns() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.SystemDecision waiting =
+                c.onPlaybackFailure(event("e1", 7, "m7"), snapshot(7, "m7", false, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.WAIT_FOR_NETWORK, waiting.action);
+        assertTrue(c.hasPendingPlaybackEvent());
+        SystemIntelligenceCoordinator.SystemDecision resumed =
+                c.onEnvironmentChanged(snapshot(7, "m7", true, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, resumed.action);
+        assertTrue(c.isExecutionInFlight());
+    }
+
+    @Test public void oldFailureCannotResumeAgainstNewChannel() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        c.onPlaybackFailure(event("e1", 7, "m7"), snapshot(7, "m7", false, true));
+        SystemIntelligenceCoordinator.SystemDecision stale =
+                c.onEnvironmentChanged(snapshot(8, "m8", true, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT, stale.action);
+        assertFalse(c.hasPendingPlaybackEvent());
+    }
+
+    @Test public void duplicateEventDoesNotCreateSecondExecution() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.PlaybackFailureEvent e = event("e1", 7, "m7");
+        SystemIntelligenceCoordinator.SystemDecision first =
+                c.onPlaybackFailure(e, snapshot(7, "m7", true, true));
+        SystemIntelligenceCoordinator.SystemDecision duplicate =
+                c.onPlaybackFailure(e, snapshot(7, "m7", true, true));
+        assertSame(first, duplicate);
+        assertTrue(c.isExecutionInFlight());
+    }
+
+    @Test public void differentFaultCannotRaceAnOwnedRecovery() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        c.onPlaybackFailure(event("e1", 7, "m7"), snapshot(7, "m7", true, true));
+        SystemIntelligenceCoordinator.SystemDecision second =
+                c.onPlaybackFailure(event("e2", 7, "m7"), snapshot(7, "m7", true, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.NO_OP, second.action);
+    }
+
+    @Test public void executionResultMustMatchEventGenerationAndMediaIdentity() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.SystemDecision d =
+                c.onPlaybackFailure(event("e1", 7, "m7"), snapshot(7, "m7", true, true));
+        assertFalse(c.onExecutionResult(d, SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED, 8, "m8"));
+        assertTrue(c.isExecutionInFlight());
+        assertTrue(c.onExecutionResult(d, SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED, 7, "m7"));
+        assertFalse(c.hasPendingPlaybackEvent());
+    }
+
+    @Test public void failedExecutionCanBeReevaluatedFromFreshOwnerSnapshot() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.SystemDecision d =
+                c.onPlaybackFailure(event("e1", 7, "m7"), snapshot(7, "m7", true, true));
+        assertTrue(c.onExecutionResult(d, SystemIntelligenceCoordinator.ExecutionStatus.FAILED, 7, "m7"));
+        assertFalse(c.isExecutionInFlight());
+        SystemIntelligenceCoordinator.SystemDecision next =
+                c.onEnvironmentChanged(snapshot(7, "m7", true, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, next.action);
+    }
+
+    @Test public void unconfirmedDecoderReleaseRemainsWaitingUntilFreshSnapshotConfirmsIt() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.PlaybackSnapshot unsafe =
+                new SystemIntelligenceCoordinator.PlaybackSnapshot(7, "m7", true, true,
+                        false, true, true, false, 0, 0, false);
+        assertEquals(PlaybackRecoveryPolicy.Action.WAIT_FOR_DECODER_RELEASE,
+                c.onPlaybackFailure(event("e1", 7, "m7"), unsafe).action);
+        SystemIntelligenceCoordinator.PlaybackSnapshot safe =
+                new SystemIntelligenceCoordinator.PlaybackSnapshot(7, "m7", true, true,
+                        true, true, true, false, 0, 0, false);
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_ENGINE,
+                c.onEnvironmentChanged(safe).action);
+    }
+}
