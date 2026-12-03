@@ -7767,12 +7767,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void scheduleAudioTrackCheck(long delay,boolean earlyCheck){
     cancelAudioTrackCheck();
     if(player==null||player.getPlaybackState()!=Player.STATE_READY)return;
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedTarget=activePlaybackSession;
+    if(!isCurrentLivePlaybackTarget(expectedTarget))return;
     final String expectedMediaId=currentMediaId;
     final int expectedChannel=selected;
     audioTrackCheck=()->{
       audioTrackCheck=null;
-      if(player==null||selected!=expectedChannel||!currentMediaId.equals(expectedMediaId)
-          ||player.getPlaybackState()!=Player.STATE_READY||!player.getPlayWhenReady())return;
+      if(!isCurrentLivePlaybackTarget(expectedTarget)||player==null||selected!=expectedChannel
+          ||!currentMediaId.equals(expectedMediaId)||player.getPlaybackState()!=Player.STATE_READY
+          ||!player.getPlayWhenReady())return;
       boolean usableAudioTrack=audioTrackPresent&&audioTrackSupported&&audioTrackSelected;
       boolean usableVideoTrack=videoTrackPresent&&videoTrackSupported&&videoTrackSelected;
       long grace=TrackHealthPolicy.remainingAudioGraceMs(earlyCheck,usableAudioTrack,
@@ -7818,11 +7821,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void schedulePlaybackWatchdog(){
     cancelPlaybackWatchdog();
     if(player==null||player.getPlaybackState()!=Player.STATE_READY||!player.getPlayWhenReady())return;
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedTarget=activePlaybackSession;
+    if(!isCurrentLivePlaybackTarget(expectedTarget))return;
     final String expectedMediaId=currentMediaId;
     final int expectedChannel=selected;
     playbackWatchdog=()->{
       playbackWatchdog=null;
-      if(player==null||selected!=expectedChannel||!currentMediaId.equals(expectedMediaId))return;
+      if(!isCurrentLivePlaybackTarget(expectedTarget)||player==null||selected!=expectedChannel
+          ||!currentMediaId.equals(expectedMediaId))return;
       if(!player.getPlayWhenReady()){pauseStableDiscovery();return;}
       int state=player.getPlaybackState();
       // 缓冲由独立计时器处理；READY 但没有真正推进时间轴也必须继续监测。
@@ -7904,13 +7910,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void recoverFromSilentFreeze(String reason){
     if(liveRecoveryInFlight)return;
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session originTarget=activePlaybackSession;
+    if(!isCurrentLivePlaybackTarget(originTarget))return;
     final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey origin=livePlaybackHealthSession;
     final int originChannel=selected;
     final String originSourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
     // A delayed watchdog must never escalate a recovery after its playback
     // session has been replaced, locked, moved to VOD, or backgrounded.
-    if(origin==null||!origin.mediaId.equals(currentMediaId)||isAnyPlaybackLockActive()
-        ||currentVodPanel!=null||!activityStarted)return;
+    if(origin==null||!origin.mediaId.equals(currentMediaId)||!playbackSessionAuthority.isCurrent(originTarget)
+        ||isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return;
     if(sameSourceRecoveryCount>=1){
       sameSourceRecoveryCount=0;
       if(!tryStartLibVlcFallback(reason+"，Media3 重连无效"))
@@ -8322,8 +8330,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(info!=null)info.setText("频道启动遇到异常，已停止播放器保护主界面；请打开“直播诊断记录”查看原因。");
     }
   }
+  private boolean isCurrentLivePlaybackTarget(com.wodedianshi.tv.PlaybackSessionAuthority.Session target){
+    return target!=null&&target.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.LIVE
+        &&playbackSessionAuthority.isCurrent(target)&&target.mediaId.equals(currentMediaId)
+        &&currentVodPanel==null&&activityStarted&&!isAnyPlaybackLockActive();
+  }
   private boolean isCurrentLiveAnalyticsEvent(AnalyticsListener.EventTime eventTime){
-    if(currentMediaId.isEmpty()||currentVodPanel!=null||!activityStarted)return false;
+    if(!isCurrentLivePlaybackTarget(activePlaybackSession)||currentMediaId.isEmpty()
+        ||currentVodPanel!=null||!activityStarted)return false;
     if(eventTime==null||eventTime.timeline==null||eventTime.windowIndex<0
         ||eventTime.windowIndex>=eventTime.timeline.getWindowCount())return false;
     try{
@@ -8590,8 +8604,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // not only after the first frame arrives; this catches black/no-frame streams.
         }
         private boolean isCurrent(){
-          if(listenerOwner!=MainActivity.this.player||currentMediaId.isEmpty()
-              ||currentVodPanel!=null||!activityStarted)return false;
+          if(listenerOwner!=MainActivity.this.player||!isCurrentLivePlaybackTarget(activePlaybackSession)
+              ||currentMediaId.isEmpty()||currentVodPanel!=null||!activityStarted)return false;
           MediaItem item=listenerOwner.getCurrentMediaItem();
           return item!=null&&currentMediaId.equals(item.mediaId);
         }
