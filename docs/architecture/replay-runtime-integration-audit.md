@@ -119,3 +119,30 @@ of progress without enabling safe route selection.
 This is still Stage 4. The multi-source VOD catalogue expansion remains Stage 5.
 The Stage 5 requirement is retained, but must not be used to bypass playback
 session ownership and recovery validation.
+
+## Re-audit at Stage 4 head 3cddca9
+
+This section supersedes the earlier statements above that the resolver runtime is not registered. The current branch has since added the following verified wiring:
+
+- `MainActivity.initializeReplayRuntime()` obtains the authoritative Room database, constructs `ReplayProviderCapabilityStore`, binds `RoomM3uCatchupSourceLookup` to the Room capability/channel DAOs, registers the explicit `m3u-catchup-template` resolver, and creates `ReplayResolutionCoordinator`.
+- Initialization runs after the startup Room restore on the existing serial background worker, not on the UI thread. A runtime initialization failure leaves replay unavailable and does not block live TV.
+- The playlist identity path now persists `playlistSourceId` from the exact built-in feed identity into backup-source rows; the Room lookup requires the explicitly configured EPG-provider/channel -> playlist-source mapping and exactly one matching catch-up route. Legacy/unknown and ambiguous mappings fail closed.
+- CI run 47083459776 completed successfully on this head: unit tests, universal APK build, universal/ABI APK validation, and all three APK artifact uploads passed. This is automated validation only, not device playback validation.
+
+The runtime is still not a user-accessible replay feature. The following production links remain absent on this head:
+
+1. No application-owned EPG source refresh worker/scheduler invokes `EpgSourceRefreshCoordinator`; the EPG source store, XMLTV importer, and programme store are library/service layers only.
+2. No user-facing EPG source setup/refresh flow currently feeds those services, and no programme guide/list/detail UI reads `EpgProgrammeStore.getWindowWithProviderIds()`.
+3. No production UI callback calls `ReplayResolutionCoordinator.resolveProgramme()`, constructs a `ReplayPlaybackRequest`, and validates it against the current `livePlaybackHealthSession`.
+4. No replay request is consumed by the existing live playback owner. In particular, `startVodPlayback()` is not an acceptable shortcut: it requires the VOD panel and has different history/lifecycle semantics. Do not route a replay endpoint through it or mutate the selected live channel's backup-source list.
+5. Replay stop/end/failure/back restoration through the existing decoder release barrier and live-session health gate remains unimplemented and unverified.
+
+## Next implementation order
+
+1. Integrate the existing EPG source/import services into one bounded background refresh entry point, with cancellation and playback-yield behavior; do not add a parallel catalogue database.
+2. Add a minimal programme-list interaction for the currently selected live channel, backed by Room cached programmes. An empty cache must be shown as “暂无节目单”, not as replay support.
+3. From a selected programme, resolve off the UI thread and capture the exact current `PlaybackHealthGate.SessionKey`; cancel on channel/programme changes and discard late results.
+4. Introduce a narrow replay handoff into the existing live playback owner. It must acquire/release the same decoder ownership, preserve the originating live route/session, and use the existing health gate before declaring replay active.
+5. Implement restore-on-end/failure/back only after release is confirmed and only when the originating live generation is still valid. Add lifecycle tests before exposing the action in the UI.
+
+No commercial catch-up provider API is assumed. The only registered adapter is the standards-based M3U catch-up template resolver, and it remains usable only when explicit source identity and capability configuration exist. Stage 5 VOD catalogue expansion remains out of scope.
