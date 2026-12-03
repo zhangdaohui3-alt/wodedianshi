@@ -16,12 +16,24 @@ public class BackupSourceEntity {
     @NonNull public String url;
     public int priority;
     @NonNull public String scopesJson;
+    @NonNull public String catchup;
+    @NonNull public String catchupSource;
+    @NonNull public String catchupDays;
 
     public BackupSourceEntity(@NonNull String channelId, @NonNull String url,
             int priority, @NonNull String scopesJson) {
+        this(channelId, url, priority, scopesJson, "", "", "");
+    }
+
+    public BackupSourceEntity(@NonNull String channelId, @NonNull String url,
+            int priority, @NonNull String scopesJson, @NonNull String catchup,
+            @NonNull String catchupSource, @NonNull String catchupDays) {
         this.channelId = channelId;
         this.url = url;
         this.priority = priority;
         this.scopesJson = scopesJson;
+        this.catchup = catchup;
+        this.catchupSource = catchupSource;
+        this.catchupDays = catchupDays;
     }
 }
