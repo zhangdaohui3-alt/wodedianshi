@@ -640,8 +640,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // First installs and empty catalogues have nothing to resume.
         startupResumeIndex=resolvedResumeIndex;
         startupResumeChannel=resolvedResumeChannel;
-        startupAutoResumePending=restoreSucceeded && startupResumeChannel!=null
-            && FullDiscoveryProgressPolicy.hasPublishedInitialSnapshot(roomFullRebuildCompletedAt);
+        // A successfully restored Room snapshot is sufficient for exact-identity resume.
+        // Do not make playback depend on the full discovery job finishing: a partial
+        // but trusted catalogue can already contain the saved channel.
+        startupAutoResumePending=restoreSucceeded && startupResumeChannel!=null;
         scheduleStartupAutoResume();
         // Do not show the first-run progress box on later completed launches.
         if(roomFullRebuildCompletedAt>0L&&!initialFinalCataloguePending&&initialDiscoveryProgressPanel!=null){
