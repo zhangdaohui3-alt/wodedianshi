@@ -7824,6 +7824,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     closeFullscreenChannelMenu();
     startCurrentSource();
   }
+  private void signalRecoveryGenerationUnavailable(LiveRecoveryHandoff recoveryOwner){
+    if(recoveryOwner!=null)recoveryOwner.generationStarted.countDown();
+  }
   private void startCurrentSource(){startCurrentSource(null);}
   private void startCurrentSourceForRecovery(LiveRecoveryHandoff recoveryOwner){
     if(recoveryOwner==null||liveRecoveryHandoff!=recoveryOwner
@@ -7838,14 +7841,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void startCurrentSource(LiveRecoveryHandoff recoveryOwner){
     clearPendingRemoteSource();
     pauseStableDiscovery();
-    if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()||currentVodPanel!=null)return;
-    if(decoderReleaseUnconfirmed){toast("播放器资源未确认释放，请强制停止应用后重开");return;}
-    if(vodPlayer!=null||vodFallbackBackend!=null)return;
+    if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()||currentVodPanel!=null){
+      signalRecoveryGenerationUnavailable(recoveryOwner);return;
+    }
+    if(decoderReleaseUnconfirmed){
+      toast("播放器资源未确认释放，请强制停止应用后重开");
+      signalRecoveryGenerationUnavailable(recoveryOwner);return;
+    }
+    if(vodPlayer!=null||vodFallbackBackend!=null){
+      signalRecoveryGenerationUnavailable(recoveryOwner);return;
+    }
     if(!DECODER_OWNERSHIP.availableTo(decoderOwnerToken)
         ||(!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()>0)){
-      toast("旧播放器仍在使用资源，请稍后重试");return;
+      toast("旧播放器仍在使用资源，请稍后重试");
+      signalRecoveryGenerationUnavailable(recoveryOwner);return;
     }
-    if(selected<0||selected>=channels.size())return;
+    if(selected<0||selected>=channels.size()){
+      signalRecoveryGenerationUnavailable(recoveryOwner);return;
+    }
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
     Channel requested=channels.get(selected);
@@ -7853,6 +7866,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       startCurrentSourceInternal(recoveryOwner);
     }catch(Throwable tuneFailure){
+      signalRecoveryGenerationUnavailable(recoveryOwner);
       if(tuneFailure instanceof ThreadDeath)throw (ThreadDeath)tuneFailure;
       if(tuneFailure instanceof VirtualMachineError)throw (VirtualMachineError)tuneFailure;
       android.util.Log.e("MyTVPlayback","uncaught tune setup failure",tuneFailure);
@@ -7883,7 +7897,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }catch(RuntimeException ignored){return false;}
   }
   private void startCurrentSourceInternal(LiveRecoveryHandoff recoveryOwner){
-    if(selected<0||selected>=channels.size())return;
+    if(selected<0||selected>=channels.size()){
+      signalRecoveryGenerationUnavailable(recoveryOwner);return;
+    }
     if(recoveryOwner!=null&&(liveRecoveryHandoff!=recoveryOwner
         ||recoveryOwner.cancellation.isCancelled()
         ||selected!=recoveryOwner.channelIndex
