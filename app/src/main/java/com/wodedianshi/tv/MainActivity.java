@@ -7446,7 +7446,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED;
     long beforeGeneration=playbackGeneration;
     if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE){
-      if(tryStartLibVlcFallback(reason))status=
+      if(tryStartLibVlcFallback(reason)&&(libVlcEngine!=null||usingLibVlc))status=
           com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
     }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE){
       advanceToNextSourceAutomatically(reason+"，智能总控切换备用源");
