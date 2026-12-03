@@ -143,4 +143,18 @@ public final class ReplayPlaybackHandoffPolicy {
                         replayReleaseConfirmed, currentChannelKey, currentSourceKey,
                         activityStarted, playbackLocked);
     }
+
+    /** Runtime restore admission requires the replay engine barrier itself to be RELEASED. */
+    public static boolean mayRestore(ReplayPlaybackRequest request,
+            PlaybackSessionAuthority authority, PlaybackSessionAuthority.Session replayTarget,
+            PlaybackHealthGate.SessionKey currentSession,
+            PlaybackHealthGate.SessionKey replaySession,
+            PlaybackReleaseBarrier releaseBarrier, String currentChannelKey,
+            String currentSourceKey, boolean activityStarted, boolean playbackLocked) {
+        return releaseBarrier != null
+                && releaseBarrier.state() == PlaybackReleaseBarrier.State.RELEASED
+                && mayRestore(request, authority, replayTarget, currentSession, replaySession,
+                        true, currentChannelKey, currentSourceKey, activityStarted, playbackLocked);
+    }
+
 }
