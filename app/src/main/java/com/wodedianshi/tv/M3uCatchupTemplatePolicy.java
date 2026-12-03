@@ -102,7 +102,10 @@ public final class M3uCatchupTemplatePolicy {
         // canonical XMLTV key. Never send a synthetic ID to a provider.
         if (value.contains("{catchup-id}")) {
             String programmeId = clean(request.programmeId);
-            if (programmeId.isEmpty() || programmeId.startsWith("xmltv:")) return "";
+            // A programme label/canonical EPG key is not proof of a provider-owned
+            // catch-up ID. Require the explicit provider-aware request path.
+            if (clean(request.providerId).isEmpty()
+                    || programmeId.isEmpty() || programmeId.startsWith("xmltv:")) return "";
             try {
                 String encoded = java.net.URLEncoder.encode(programmeId, "UTF-8").replace("+", "%20");
                 value = value.replace("{catchup-id}", encoded);
@@ -110,10 +113,6 @@ public final class M3uCatchupTemplatePolicy {
                 return "";
             }
         }
-        // Unknown or unsupported placeholders must fail closed instead of
-        // producing a plausible-looking URL that the provider cannot resolve.
-        if (Pattern.compile("\\{[^{}]*\\}|\\$\\{[^}]*\\}").matcher(value).find()) return "";
-
         Calendar utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
         utc.setTimeInMillis(request.requestStartMillis);
         value = value.replace("{Y}", String.format(Locale.ROOT, "%04d", utc.get(Calendar.YEAR)))
@@ -122,6 +121,11 @@ public final class M3uCatchupTemplatePolicy {
                 .replace("{H}", two(utc.get(Calendar.HOUR_OF_DAY)))
                 .replace("{M}", two(utc.get(Calendar.MINUTE)))
                 .replace("{S}", two(utc.get(Calendar.SECOND)));
+
+        // Unknown or unsupported placeholders must fail closed instead of
+        // producing a plausible-looking URL that the provider cannot resolve.
+        if (Pattern.compile("\\{[^{}]*\\}|\\$\\{[^}]*\\}").matcher(value).find()) return "";
+
         return value;
     }
 
