@@ -126,8 +126,8 @@ public final class PlaybackHealthGate {
             if (isHealthy(now)) {
                 long stableFor = now - healthySinceNanos;
                 long clockProgressFor = lastClockAdvanceNanos - healthySinceNanos;
-                if (stableFor >= stableWindowNanos
-                        && clockProgressFor >= stableWindowNanos) return true;
+                if (stableWindowNanos == 0L || (stableFor >= stableWindowNanos
+                        && clockProgressFor >= stableWindowNanos)) return true;
             }
             long remaining = deadline - now;
             if (remaining <= 0L) return false;
@@ -164,8 +164,8 @@ public final class PlaybackHealthGate {
         refreshHealthWindow(now);
         long stableWindowNanos = stableWindowMillis * 1_000_000L;
         return isHealthy(now)
-                && now - healthySinceNanos >= stableWindowNanos
-                && lastClockAdvanceNanos - healthySinceNanos >= stableWindowNanos;
+                && (stableWindowNanos == 0L || (now - healthySinceNanos >= stableWindowNanos
+                && lastClockAdvanceNanos - healthySinceNanos >= stableWindowNanos));
     }
 
     private boolean isHealthy(long nowNanos) {
