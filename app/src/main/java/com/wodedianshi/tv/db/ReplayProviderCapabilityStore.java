@@ -2,6 +2,7 @@ package com.wodedianshi.tv.db;
 
 import com.wodedianshi.tv.EpgProgrammePolicy;
 import com.wodedianshi.tv.M3uCatchupProviderResolver;
+import com.wodedianshi.tv.PlaylistSourceIdentityPolicy;
 import com.wodedianshi.tv.ReplayCapabilityPolicy;
 import com.wodedianshi.tv.ReplayProgrammeEligibility;
 import com.wodedianshi.tv.ReplayProviderFailoverPlan;
@@ -38,7 +39,7 @@ public final class ReplayProviderCapabilityStore {
             throw new IllegalArgumentException("Invalid replay capability configuration");
         }
         if (enabled && M3uCatchupProviderResolver.RESOLVER_ID.equals(resolver)
-                && source.isEmpty()) {
+                && !PlaylistSourceIdentityPolicy.isUsable(source)) {
             throw new IllegalArgumentException("M3U replay requires an explicit playlist source identity");
         }
         ReplayCapabilityPolicy.Capability checked = ReplayCapabilityPolicy.resolve(
@@ -130,7 +131,7 @@ public final class ReplayProviderCapabilityStore {
 
     private static boolean hasRequiredSourceMapping(ReplayProviderCapabilityEntity row) {
         return row != null && (!M3uCatchupProviderResolver.RESOLVER_ID.equals(clean(row.resolverId))
-                || !clean(row.playlistSourceId).isEmpty());
+                || PlaylistSourceIdentityPolicy.isUsable(row.playlistSourceId));
     }
 
     private static String clean(String value) { return value == null ? "" : value.trim(); }
