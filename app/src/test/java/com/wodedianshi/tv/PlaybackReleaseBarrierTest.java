@@ -1,6 +1,8 @@
 package com.wodedianshi.tv;
 
 import org.junit.Test;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.Assert.*;
 
 public class PlaybackReleaseBarrierTest {
@@ -118,6 +120,43 @@ public class PlaybackReleaseBarrierTest {
         barrier.seal();
         assertEquals(1, calls[0]);
         assertEquals(PlaybackReleaseBarrier.State.RELEASED, barrier.state());
+    }
+
+    @Test public void concurrentTicketCompletionDispatchesExactlyOneTerminalCallback() throws Exception {
+        final PlaybackReleaseBarrier barrier = new PlaybackReleaseBarrier();
+        final PlaybackReleaseBarrier.Ticket ticket = barrier.registerEngine();
+        final AtomicInteger callbacks = new AtomicInteger();
+        barrier.whenComplete(() -> callbacks.incrementAndGet(),
+                () -> callbacks.addAndGet(100));
+        barrier.seal();
+
+        final int workers = 16;
+        final CountDownLatch ready = new CountDownLatch(workers);
+        final CountDownLatch start = new CountDownLatch(1);
+        final CountDownLatch done = new CountDownLatch(workers);
+        for (int i = 0; i < workers; i++) {
+            final boolean fail = (i % 2) == 0;
+            new Thread(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    if (fail) ticket.fail();
+                    else ticket.confirmReleased();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    done.countDown();
+                }
+            }).start();
+        }
+        ready.await();
+        start.countDown();
+        done.await();
+
+        assertTrue(barrier.state() == PlaybackReleaseBarrier.State.RELEASED
+                || barrier.state() == PlaybackReleaseBarrier.State.FAILED);
+        assertEquals(0, barrier.pendingEngineCount());
+        assertTrue(callbacks.get() == 1 || callbacks.get() == 100);
     }
 
 }
