@@ -3208,6 +3208,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // Capture duration/history via the terminal callback before release
           // clears the backend. No native polling or startup timer after EOF.
           stopVodTerminalTimers();
+          // Reaching EOF through the fallback engine is stronger evidence than
+          // an early startup callback; do not strand the coordinator event if
+          // a short clip ends before the five-second health window.
+          if(pendingVodRecoveryDecision!=null)
+            completePendingVodEngineRecovery(
+                com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
           try{if(onEnded!=null)onEnded.run();else markVodHistoryEnded(item,backend.getDurationMs());}
           finally{if(vodFallbackBackend==backend)releaseVodFallback();}
         }
