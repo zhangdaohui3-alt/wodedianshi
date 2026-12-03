@@ -35,6 +35,17 @@ currently select the exact M3U source safely. Choosing the first route, matching
 by channel name, or treating a geographic scope as a provider would risk
 resolving a programme against the wrong broadcaster's catch-up template.
 
+## Identity domains must remain separate
+
+There are two different identities in this flow and they must not be conflated:
+
+- `playlistSourceId`: stable identity of the M3U feed that supplied a playback route.
+- `epgProviderId`: stable identity of the EPG provider that supplied the programme identity.
+
+The current replay capability row is keyed by `epgProviderId + channelId` and stores a `resolverId`. That is not, by itself, enough to identify which M3U feed's catch-up template should be used. Passing the EPG provider ID directly into a lookup over playlist routes is only valid if an explicit, validated mapping exists; equal-looking strings are not proof of identity.
+
+The runtime mapping must therefore be explicit and durable: EPG provider/channel capability -> selected playlist source identity -> exact channel route + its catch-up metadata. If this mapping is absent, stale, or maps to more than one route, resolution returns unsupported/ambiguous and produces no playback URL. Do not derive playlist identity from mutable feed order, display name, catalogue scope, or a guessed URL hash. Built-in feeds need declared stable IDs; user-added feeds need a persisted generated ID that survives URL edits.
+
 ## Required implementation contract
 
 1. Give every imported playlist/feed a stable source identity independent of
