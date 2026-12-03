@@ -21,6 +21,9 @@ public final class ReplayPlaybackHandoffPolicy {
             boolean liveReleaseConfirmed, boolean decoderAvailable,
             boolean activityStarted, boolean playbackLocked) {
         return request != null
+                // A replay must be returnable to the exact original live route.
+                // Never consume the decoder when the origin snapshot is incomplete.
+                && request.hasRestorableOrigin()
                 && request.belongsTo(currentLiveSession)
                 && request.originLiveSession.equals(currentLiveSession)
                 && liveReleaseConfirmed
