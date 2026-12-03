@@ -21,7 +21,8 @@ final class ReplaySourceOwnershipPolicy {
         }
         if (previous == null) return incoming;
         if (same(previous, incoming)) return previous;
-        return new RoomCatalogueWriter.SourceReplayMetadata("", "", "", "__ambiguous__");
+        return new RoomCatalogueWriter.SourceReplayMetadata("", "", "",
+                com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID);
     }
 
     private static boolean same(RoomCatalogueWriter.SourceReplayMetadata left,
