@@ -1,7 +1,5 @@
 package com.wodedianshi.tv;
 
-import java.util.Objects;
-
 /**
  * One-shot, fail-closed barrier for handing the shared decoder from one
  * playback target to another.
