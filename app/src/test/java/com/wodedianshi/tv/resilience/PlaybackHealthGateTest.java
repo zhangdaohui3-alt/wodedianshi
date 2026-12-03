@@ -107,7 +107,24 @@ public class PlaybackHealthGateTest {
         gate.onFirstFrame(key);
         gate.onPlaybackPosition(key, 100);
         gate.onPlaybackPosition(key, 200);
-        assertTrue(gate.awaitHealthy(key, 15, 200));
+
+        // Elapsed wall time alone cannot prove that playback kept moving.
+        assertFalse(gate.awaitHealthy(key, 15, 40));
+
+        java.util.concurrent.atomic.AtomicReference<Boolean> recovered =
+                new java.util.concurrent.atomic.AtomicReference<>(false);
+        Thread waiter = new Thread(() -> {
+            try { recovered.set(gate.awaitHealthy(key, 15, 200)); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+        }, "health-window-test");
+        waiter.start();
+        Thread.sleep(20);
+        gate.onPlaybackPosition(key, 300);
+        Thread.sleep(20);
+        gate.onPlaybackPosition(key, 400);
+        waiter.join(500);
+        assertFalse(waiter.isAlive());
+        assertTrue(recovered.get());
         gate.onAudioOutput(key, false); // ignored because this session does not require audio
         assertTrue(gate.awaitHealthy(key, 0, 10));
     }

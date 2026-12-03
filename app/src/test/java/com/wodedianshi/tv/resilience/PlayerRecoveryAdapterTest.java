@@ -330,4 +330,39 @@ public class PlayerRecoveryAdapterTest {
         }
     }
 
+    @Test public void cancellationBeforeWorkerStartsStillRunsRequestCleanup() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        CountDownLatch blockerStarted = new CountDownLatch(1);
+        CountDownLatch releaseBlocker = new CountDownLatch(1);
+        PlayerRecoveryAdapter adapter = new PlayerRecoveryAdapter(new RecoveryCoordinator(), executor);
+        AtomicInteger cleanupCalls = new AtomicInteger();
+        try {
+            executor.execute(() -> {
+                blockerStarted.countDown();
+                try { releaseBlocker.await(); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            });
+            assertTrue(blockerStarted.await(2, TimeUnit.SECONDS));
+
+            PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(40, "queued");
+            adapter.activateSession(key);
+            PlayerRecoveryAdapter.Request<String> request = adapter.requestRecovery(
+                    key, "playback", String.class, policy(),
+                    cancellation -> "must-not-run", (value, playbackSession) -> true);
+            adapter.cancelCurrentRecovery();
+            // Register after cancellation to exercise the race where the worker
+            // never starts and no task-local cancellation hook could be installed.
+            request.onCancel(cleanupCalls::incrementAndGet);
+
+            assertTrue(request.future.isCancelled());
+            assertEquals("request cleanup must run even though the recovery worker never started",
+                    1, cleanupCalls.get());
+            releaseBlocker.countDown();
+        } finally {
+            releaseBlocker.countDown();
+            adapter.close();
+            executor.shutdownNow();
+        }
+    }
+
 }
