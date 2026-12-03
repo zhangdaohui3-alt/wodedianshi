@@ -210,7 +210,7 @@ public final class ReplayResolutionCoordinator {
             // the resolver ID selects the independently configured URL adapter.
             ReplayRequestPolicy.Request request = ReplayRequestPolicy.create(
                     eligible.resolverId, eligible.channelId, eligible.programmeId,
-                    eligible.replayStartMillis, eligible.replayEndMillis,
+                    eligible.programmeStartMillis, eligible.programmeEndMillis,
                     now, eligible.retentionMillis);
             if (!request.isReady()) {
                 return result(Status.INVALID_INPUT, providerId, "", attempts);
