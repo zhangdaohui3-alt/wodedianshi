@@ -218,3 +218,12 @@ A pure `ReplayPlaybackHandoffPolicy` and JVM tests now define the two safety gat
 - `mayRestore` requires that the current session is still the exact replay session created for this request, replay generation is newer than the origin, replay release is confirmed, the original route remains available, the Activity is foregrounded, and no playback lock is active.
 
 The policy is deliberately not wired into `MainActivity` yet. Its booleans must be supplied only from the existing engine teardown/release barriers, decoder ownership token, lifecycle state, and channel/source identity checks; it must not become a second owner of those facts. The programme UI callsite, capture/cancellation of the live session during asynchronous resolution, engine handoff, and live restoration are still outstanding. CI for the policy and tests is pending; no runtime or device validation is claimed.
+
+
+## Exact live-origin snapshot for replay return (2026-12-03)
+
+`ReplayPlaybackRequest` now optionally captures the exact originating live channel index and normalized playlist source key alongside the live `SessionKey`. The route is all-or-nothing: an absent channel index cannot carry a source key, and a present channel index requires a non-empty exact source key. The legacy constructor intentionally creates a request that cannot restore live because it has no captured route.
+
+`ReplayPlaybackHandoffPolicy.mayRestore` no longer accepts a generic `originRouteAvailable` boolean. It compares the current channel index and source key against the immutable request snapshot, in addition to requiring the exact active replay session, confirmed replay release, foreground Activity, and no playback lock. JVM tests cover channel changes, source changes, stale sessions, lock/lifecycle state, and release confirmation.
+
+This is still a pure safety contract, not production playback wiring. MainActivity must capture `selected`, `SourceSelectionPolicy.endpointKey(currentSourceUrl())`, and `livePlaybackHealthSession` on the UI thread before asynchronous resolution; then it must connect these gates to the actual Media3/LibVLC release completion and existing decoder lease. No EPG row can start replay yet. The CI run triggered by this latest change is pending.
