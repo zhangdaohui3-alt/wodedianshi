@@ -7600,9 +7600,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(pendingLiveRecoveryEvent!=null
         &&(pendingLiveRecoveryEvent.sessionGeneration!=generation
             ||!pendingLiveRecoveryEvent.mediaId.equals(mediaId))){
-      if(pendingLiveRecoveryDecision!=null)
+      if(pendingLiveRecoveryDecision!=null){
         completePendingLiveEngineRecovery(
             com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
+        if(playbackIntelligence.hasPendingPlaybackEvent()){
+          saveLiveDiagnostic("LIVE_RECOVERY_SUPERSEDE_DEFERRED",
+              "old event="+pendingLiveRecoveryEvent.eventId+" remains owned by coordinator");
+          return;
+        }
+      }
       pendingLiveRecoveryEvent=null;
       pendingLiveRecoveryDecision=null;
     }
