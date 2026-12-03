@@ -6588,6 +6588,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 &&expectedHealth.equals(replayPlaybackHealthSession))
               replayPlaybackHealthGate.onAudioOutput(expectedHealth,true);
           }
+          @Override public void onAudioCodecError(AnalyticsListener.EventTime eventTime,Exception error){
+            if(replayPlayer==MainActivity.this.player
+                &&playbackSessionAuthority.isCurrent(expectedTarget)
+                &&expectedHealth.equals(replayPlaybackHealthSession))
+              replayPlaybackHealthGate.onAudioOutput(expectedHealth,false);
+          }
           @Override public void onAudioSinkError(AnalyticsListener.EventTime eventTime,Exception error){
             if(replayPlayer==MainActivity.this.player
                 &&playbackSessionAuthority.isCurrent(expectedTarget)
