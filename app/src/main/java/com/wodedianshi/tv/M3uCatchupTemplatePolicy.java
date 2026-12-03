@@ -50,11 +50,18 @@ public final class M3uCatchupTemplatePolicy {
         if ("default".equals(catchupMode)) {
             endpoint = expanded;
         } else {
-            if (expanded.startsWith("?") && live.indexOf('?') >= 0) expanded = "&" + expanded.substring(1);
-            else if (expanded.startsWith("&") && live.indexOf('?') < 0) expanded = "?" + expanded.substring(1);
+            // Query parameters must be inserted before any URL fragment. A
+            // fragment is client-side metadata and is never sent to the server;
+            // appending after it silently turns catch-up parameters into fragment text.
+            int fragmentIndex = live.indexOf('#');
+            String liveBase = fragmentIndex >= 0 ? live.substring(0, fragmentIndex) : live;
+            String fragment = fragmentIndex >= 0 ? live.substring(fragmentIndex) : "";
+            boolean hasQuery = liveBase.indexOf('?') >= 0;
+            if (expanded.startsWith("?") && hasQuery) expanded = "&" + expanded.substring(1);
+            else if (expanded.startsWith("&") && !hasQuery) expanded = "?" + expanded.substring(1);
             else if (!expanded.startsWith("?") && !expanded.startsWith("&"))
-                expanded = (live.indexOf('?') >= 0 ? "&" : "?") + expanded;
-            endpoint = live + expanded;
+                expanded = (hasQuery ? "&" : "?") + expanded;
+            endpoint = liveBase + expanded + fragment;
         }
         if (endpoint.length() > MAX_ENDPOINT_LENGTH || !isSafeHttpEndpoint(endpoint))
             return result(Status.INVALID_ENDPOINT, "");
