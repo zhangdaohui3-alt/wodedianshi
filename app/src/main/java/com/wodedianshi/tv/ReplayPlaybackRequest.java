@@ -12,7 +12,7 @@ public final class ReplayPlaybackRequest {
     public final String title, endpoint;
     public final long programmeStartMillis, programmeEndMillis, replayStartMillis, replayEndMillis;
     public final PlaybackHealthGate.SessionKey originLiveSession;
-    /** Exact UI/source route captured before async resolution; -1/empty means not restorable. */
+    /** Stable channel identity and exact playlist route captured before async resolution. */
     public final String originChannelKey;
     public final String originSourceKey;
 
