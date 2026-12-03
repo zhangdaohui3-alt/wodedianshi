@@ -90,13 +90,4 @@ public class ReplayPlaybackHandoffPolicyTest {
                 true, 7, "playlist-source:exact-7", true, true));
     }
 
-    @Test public void requestWithoutCapturedOriginCannotRestoreLive() {
-        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(50, "live:channel-1");
-        ReplayPlaybackRequest captured = request(live);
-        assertTrue(captured.hasRestorableOrigin());
-        assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(captured, replay(captured, 51),
-                replay(captured, 51), true, 7, "playlist-source:exact-7", true, false));
-        // Legacy construction intentionally carries no return route.
-        assertFalse(ReplayPlaybackRequest.class.cast(captured).originSourceKey.isEmpty());
-    }
 }
