@@ -3432,7 +3432,7 @@ public class SourceUpdateWorker extends Worker {
       if(item==null||!url.equals(item.optString("url","")))continue;
       String existingId=item.optString("playlistSourceId","");
       String incomingId=sourceId==null?"":sourceId;
-      boolean ambiguous="__ambiguous__".equals(existingId);
+      boolean ambiguous=PlaylistSourceIdentityPolicy.AMBIGUOUS_ID.equals(existingId);
       boolean conflict=!ambiguous&&!existingId.isEmpty()&&!incomingId.isEmpty()
           &&!existingId.equals(incomingId);
       boolean oldMetadataUnattributed=!ambiguous&&existingId.isEmpty()&&!incomingId.isEmpty()
@@ -3443,7 +3443,7 @@ public class SourceUpdateWorker extends Worker {
           &&(!mode.isEmpty()||!template.isEmpty()||!days.isEmpty());
       if(ambiguous||conflict||oldMetadataUnattributed||newMetadataUnattributed){
         item.put("catchup","");item.put("catchupSource","");item.put("catchupDays","");
-        item.put("playlistSourceId","__ambiguous__");
+        item.put("playlistSourceId",PlaylistSourceIdentityPolicy.AMBIGUOUS_ID);
         return;
       }
       if(!mode.isEmpty())item.put("catchup",mode);
