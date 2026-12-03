@@ -59,12 +59,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private volatile com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey livePlaybackHealthSession;
   private static final class LiveRecoveryHandoff {
     final com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Cancellation cancellation;
+    final int channelIndex;
+    final String sourceKey;
     final java.util.concurrent.CountDownLatch generationStarted=new java.util.concurrent.CountDownLatch(1);
     final java.util.concurrent.atomic.AtomicReference<
         com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey> replacementSession=
             new java.util.concurrent.atomic.AtomicReference<>();
-    LiveRecoveryHandoff(com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Cancellation cancellation){
+    LiveRecoveryHandoff(com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Cancellation cancellation,
+        int channelIndex,String sourceKey){
       this.cancellation=cancellation;
+      this.channelIndex=channelIndex;
+      this.sourceKey=sourceKey;
     }
   }
   private volatile LiveRecoveryHandoff liveRecoveryHandoff;
@@ -7470,6 +7475,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void recoverFromSilentFreeze(String reason){
     if(liveRecoveryInFlight)return;
     final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey origin=livePlaybackHealthSession;
+    final int originChannel=selected;
+    final String originSourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
     // A delayed watchdog must never escalate a recovery after its playback
     // session has been replaced, locked, moved to VOD, or backgrounded.
     if(origin==null||!origin.mediaId.equals(currentMediaId)||isAnyPlaybackLockActive()
@@ -7491,7 +7498,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           livePlayerRecoveryAdapter.requestRecovery(origin,"live-playback",
               com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey.class,policy,
               cancellation->{
-                final LiveRecoveryHandoff handoff=new LiveRecoveryHandoff(cancellation);
+                final LiveRecoveryHandoff handoff=
+                    new LiveRecoveryHandoff(cancellation,originChannel,originSourceKey);
                 liveRecoveryHandoff=handoff;
                 cancellation.onCancel(()->{
                   if(liveRecoveryHandoff==handoff)liveRecoveryHandoff=null;
@@ -7502,11 +7510,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   if(cancellation.isCancelled()||!origin.equals(livePlaybackHealthSession)
                       ||!origin.mediaId.equals(currentMediaId)||!activityStarted
                       ||isFinishing()||isDestroyed()||currentVodPanel!=null
-                      ||isAnyPlaybackLockActive()){
+                      ||isAnyPlaybackLockActive()||selected!=originChannel
+                      ||!originSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))){
                     handoff.generationStarted.countDown();
                     return;
                   }
-                  startCurrentSource();
+                  startCurrentSourceForRecovery(handoff);
                 });
                 if(!handoff.generationStarted.await(20L,java.util.concurrent.TimeUnit.SECONDS))
                   throw new IllegalStateException("replacement playback generation did not start");
@@ -7815,7 +7824,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     closeFullscreenChannelMenu();
     startCurrentSource();
   }
-  private void startCurrentSource(){
+  private void startCurrentSource(){startCurrentSource(null);}
+  private void startCurrentSourceForRecovery(LiveRecoveryHandoff recoveryOwner){
+    if(recoveryOwner==null||liveRecoveryHandoff!=recoveryOwner
+        ||recoveryOwner.cancellation.isCancelled()
+        ||selected!=recoveryOwner.channelIndex
+        ||!recoveryOwner.sourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))){
+      if(recoveryOwner!=null)recoveryOwner.generationStarted.countDown();
+      return;
+    }
+    startCurrentSource(recoveryOwner);
+  }
+  private void startCurrentSource(LiveRecoveryHandoff recoveryOwner){
     clearPendingRemoteSource();
     pauseStableDiscovery();
     if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()||currentVodPanel!=null)return;
@@ -7831,7 +7851,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Channel requested=channels.get(selected);
     saveCriticalEngineStage("TUNE_REQUEST","channel="+requested.name+" index="+selected+" backups="+(requested.backups==null?0:requested.backups.size()));
     try{
-      startCurrentSourceInternal();
+      startCurrentSourceInternal(recoveryOwner);
     }catch(Throwable tuneFailure){
       if(tuneFailure instanceof ThreadDeath)throw (ThreadDeath)tuneFailure;
       if(tuneFailure instanceof VirtualMachineError)throw (VirtualMachineError)tuneFailure;
@@ -7862,11 +7882,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return window.mediaItem!=null&&currentMediaId.equals(window.mediaItem.mediaId);
     }catch(RuntimeException ignored){return false;}
   }
-  private void startCurrentSourceInternal(){
+  private void startCurrentSourceInternal(LiveRecoveryHandoff recoveryOwner){
     if(selected<0||selected>=channels.size())return;
-    // Capture the recovery owner before queuing behind native LibVLC teardown.
-    // A timed-out/cancelled recovery must not be resurrected by a late release callback.
-    final LiveRecoveryHandoff recoveryOwner=liveRecoveryHandoff;
+    if(recoveryOwner!=null&&(liveRecoveryHandoff!=recoveryOwner
+        ||recoveryOwner.cancellation.isCancelled()
+        ||selected!=recoveryOwner.channelIndex
+        ||!recoveryOwner.sourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl())))){
+      recoveryOwner.generationStarted.countDown();
+      return;
+    }
     // Cover the outgoing picture before either surface is shown or released.
     coverLivePicture();
     // LibVLC teardown can block on Android 9 vendor decoders. Never start a
@@ -7876,6 +7900,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(libVlcEngine!=null||libVlcReleaseInProgress){
       final long requestSerial=liveTuneRequestSerial;
       final int expectedChannel=selected;
+      final String expectedSourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
       setSourceUpdatePlaybackActive(true);
       revokePendingLiveTune();
       liveVlcReleaseContinuation=()->{
@@ -7885,8 +7910,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(recoveryOwner!=null&&(liveRecoveryHandoff!=recoveryOwner
             ||recoveryOwner.cancellation.isCancelled()))return;
         if(activityStarted&&!isFinishing()&&!isDestroyed()&&currentVodPanel==null
-            &&selected==expectedChannel&&requestSerial==liveTuneRequestSerial)
-          startCurrentSource();
+            &&selected==expectedChannel&&requestSerial==liveTuneRequestSerial
+            &&expectedSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))){
+          if(recoveryOwner!=null)startCurrentSourceForRecovery(recoveryOwner);
+          else startCurrentSource();
+        }
       };
       releaseLibVlcEngine(liveVlcReleaseContinuation);
       return;
@@ -7948,13 +7976,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     livePlaybackHealthGate.begin(livePlaybackHealthSession,false,8000L);
     // A recovery-owned tune must transfer adapter ownership before activateSession;
     // otherwise activation would cancel the very task that initiated this generation.
-    LiveRecoveryHandoff recoveryHandoff=liveRecoveryHandoff;
-    if(recoveryHandoff!=null){
-      if(previousHealthSession!=null&&previousHealthSession.equals(recoveryHandoff.cancellation.playbackSession())
-          &&recoveryHandoff.cancellation.transitionPlaybackSession(livePlaybackHealthSession)){
-        recoveryHandoff.replacementSession.set(livePlaybackHealthSession);
+    if(recoveryOwner!=null){
+      if(liveRecoveryHandoff==recoveryOwner&&!recoveryOwner.cancellation.isCancelled()
+          &&recoveryOwner.channelIndex==selected
+          &&recoveryOwner.sourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))
+          &&previousHealthSession!=null
+          &&previousHealthSession.equals(recoveryOwner.cancellation.playbackSession())
+          &&recoveryOwner.cancellation.transitionPlaybackSession(livePlaybackHealthSession)){
+        recoveryOwner.replacementSession.set(livePlaybackHealthSession);
       }
-      recoveryHandoff.generationStarted.countDown();
+      recoveryOwner.generationStarted.countDown();
     }
     livePlayerRecoveryAdapter.activateSession(livePlaybackHealthSession);
     info.setText("正在尝试："+displayChannelName(c)+"（源 "+(c.activeSource+1)+"/"+c.backups.size()+"）");
