@@ -7336,8 +7336,33 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   &&DECODER_OWNERSHIP.availableTo(decoderOwnerToken),alternateSourceAvailable,
               hasAutomaticChannelFallback(),failure,0,libVlcAttemptedForSource?1:0,false);
       com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Decision decision=policy.decide(snapshot);
+      // Compare the pure policy with the route the existing live owner is about
+      // to take. This is observation only: it must never trigger a second
+      // fallback, retry, source switch, or decoder operation.
+      boolean ownerSkipsSameUrlEngine=PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry(errorName,httpStatus);
+      String ownerRoute=ownerSkipsSameUrlEngine?"SOURCE_FAILOVER":
+          (snapshot.alternateEngineAvailable?"LIBVLC_THEN_SOURCE":"SOURCE_FAILOVER");
+      com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action expectedAction;
+      if(ownerSkipsSameUrlEngine){
+        expectedAction=alternateSourceAvailable
+            ?com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE
+            :(snapshot.alternateChannelAvailable
+                ?com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL
+                :com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.STOP);
+      }else if(snapshot.alternateEngineAvailable){
+        expectedAction=com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE;
+      }else{
+        expectedAction=alternateSourceAvailable
+            ?com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE
+            :(snapshot.alternateChannelAvailable
+                ?com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL
+                :com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.STOP);
+      }
+      boolean routeParity=decision.action==expectedAction;
       saveRecoveryShadowDiagnosticAsync("RECOVERY_SHADOW","generation="+eventGeneration
           +" failure="+failure+" proposed="+decision.action
+          +" ownerRoute="+ownerRoute+" expectedOwnerAction="+expectedAction
+          +" routeParity="+routeParity
           +" delayMs="+decision.delayMs+" reason="+decision.reason);
     }catch(RuntimeException shadowFailure){
       saveRecoveryShadowDiagnosticAsync("RECOVERY_SHADOW_ERROR",shadowFailure.getClass().getSimpleName());
