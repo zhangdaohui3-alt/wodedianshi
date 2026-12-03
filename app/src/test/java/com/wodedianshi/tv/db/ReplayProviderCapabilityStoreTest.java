@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import android.content.Context;
 import androidx.room.Room;
 import com.wodedianshi.tv.EpgProgrammePolicy;
+import com.wodedianshi.tv.M3uCatchupProviderResolver;
 import com.wodedianshi.tv.ReplayCapabilityPolicy;
 import com.wodedianshi.tv.ReplayProviderFailoverPlan;
 import com.wodedianshi.tv.ReplayProviderResolverRegistry;
@@ -115,6 +116,25 @@ public class ReplayProviderCapabilityStoreTest {
         assertTrue(result.isResolved());
         assertEquals("epg-provider", result.providerId);
         assertEquals("https://media.example/replay/42.m3u8", result.endpoint);
+    }
+
+    @Test public void m3uCapabilityRequiresAndPersistsExplicitPlaylistSourceMapping() {
+        ReplayProviderCapabilityEntity row = store.put("epg-provider-m3u", "channel-m3u",
+                "builtin.cn.cctv", M3uCatchupProviderResolver.RESOLVER_ID,
+                86_400_000L, true, 1, 1_800_000_000_000L);
+        assertEquals("builtin.cn.cctv", row.playlistSourceId);
+        assertEquals("builtin.cn.cctv",
+                store.getEnabledConfigurations("channel-m3u").get(0).playlistSourceId);
+
+        boolean rejected = false;
+        try {
+            store.put("epg-provider-no-map", "channel-m3u",
+                    M3uCatchupProviderResolver.RESOLVER_ID, 86_400_000L,
+                    true, 1, 1_800_000_000_000L);
+        } catch (IllegalArgumentException expected) {
+            rejected = true;
+        }
+        assertTrue("Enabled M3U replay must not exist without a playlist mapping", rejected);
     }
 
     @Test public void missingCapabilityRemainsMissingAndIsNeverInferredFromEpg() {
