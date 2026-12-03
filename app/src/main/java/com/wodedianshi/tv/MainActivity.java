@@ -6041,7 +6041,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!errorMessage.isEmpty()){toast(errorMessage);return;}
         if(rows.isEmpty()){
           new AlertDialog.Builder(this).setTitle(channelTitle+" · 节目单")
-              .setMessage("暂无节目单。可先配置 XMLTV 节目单来源；节目单数据不会自动代表该频道支持回看。")
+              .setMessage("当前没有可用节目单数据。节目单来源配置入口尚未开放；节目单数据也不代表该频道已支持回看。")
               .setPositiveButton("知道了",null).show();
           return;
         }
