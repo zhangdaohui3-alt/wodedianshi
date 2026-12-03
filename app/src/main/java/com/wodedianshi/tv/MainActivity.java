@@ -57,6 +57,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       new com.wodedianshi.tv.resilience.PlayerRecoveryAdapter(
           new com.wodedianshi.tv.resilience.RecoveryCoordinator());
   private volatile com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey livePlaybackHealthSession;
+  // Replay resolution is wired into the existing Room database and resolver boundary.
+  // It never owns playback; successful requests must still be handed to the live session.
+  private volatile com.wodedianshi.tv.ReplayResolutionCoordinator replayResolutionCoordinator;
+  private volatile com.wodedianshi.tv.db.ReplayProviderCapabilityStore replayProviderCapabilityStore;
   private static final class LiveRecoveryHandoff {
     final com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Cancellation cancellation;
     final int channelIndex;
@@ -499,6 +503,34 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if((tvgName==null||tvgName.isEmpty())&&displayName!=null&&!displayName.isEmpty())tvgName=displayName;
     }
   }
+  /** Build replay adapters off the UI thread, using the one authoritative Room database. */
+  private void initializeReplayRuntime(){
+    try{
+      com.wodedianshi.tv.db.AppDatabase database=
+          com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+      com.wodedianshi.tv.db.ReplayProviderCapabilityStore capabilities=
+          new com.wodedianshi.tv.db.ReplayProviderCapabilityStore(database.replayProviderCapabilityDao());
+      com.wodedianshi.tv.M3uCatchupProviderResolver m3uResolver=
+          new com.wodedianshi.tv.M3uCatchupProviderResolver(
+              new com.wodedianshi.tv.db.RoomM3uCatchupSourceLookup(
+                  database.replayProviderCapabilityDao(),database.channelDao()));
+      com.wodedianshi.tv.ReplayProviderResolverRegistry registry=
+          new com.wodedianshi.tv.ReplayProviderResolverRegistry(
+              java.util.Collections.singletonList(m3uResolver));
+      com.wodedianshi.tv.ReplayResolutionCoordinator coordinator=
+          new com.wodedianshi.tv.ReplayResolutionCoordinator(registry,
+              new com.wodedianshi.tv.ReplayResolutionCoordinator.Clock(){
+                @Override public long nowMillis(){return System.currentTimeMillis();}
+              });
+      replayProviderCapabilityStore=capabilities;
+      replayResolutionCoordinator=coordinator;
+      android.util.Log.i("MyTVReplay","runtime initialized; resolver=m3u-catchup-template");
+    }catch(RuntimeException failure){
+      replayProviderCapabilityStore=null;
+      replayResolutionCoordinator=null;
+      android.util.Log.e("MyTVReplay","runtime initialization failed; replay remains unavailable",failure);
+    }
+  }
   public void onCreate(Bundle b) {
     super.onCreate(b);
     installCrashDiagnosticsHandler();
@@ -590,6 +622,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         catch(Throwable indexFailure){android.util.Log.e("MyTVStartup","restore recovery index rebuild failed",indexFailure);}
         android.util.Log.e("MyTVStartup","saved catalogue restore failed; retained_channels="+channels.size(),failure);
       }
+      initializeReplayRuntime();
       final boolean restoreSucceeded=restoreFailure==null;
       final long restoredCatalogueVersion=loadedRoomCatalogueVersion;
       // Resolve the saved identity on the restore worker, before enabling
