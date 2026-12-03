@@ -25,7 +25,7 @@ public final class PlaylistFeedIndex {
     private static final int MAX_FIELD_BYTES = 1024 * 1024;
 
     private static boolean supportedMagic(int magic) {
-        return magic == LEGACY_OFFSET_INDEX_MAGIC || magic == OFFSET_INDEX_MAGIC || magic == COVERAGE_INDEX_MAGIC;
+        return magic == LEGACY_OFFSET_INDEX_MAGIC || magic == OFFSET_INDEX_MAGIC || magic == COVERAGE_INDEX_MAGIC || magic == REPLAY_INDEX_MAGIC;
     }
     private static final long OFFSET_HEADER_BYTES = 12L;
 
@@ -266,7 +266,7 @@ public final class PlaylistFeedIndex {
                      new java.io.BufferedOutputStream(recordRaw,32768));
              java.io.DataOutputStream offsetFile = new java.io.DataOutputStream(
                      new java.io.BufferedOutputStream(offsetRaw,32768))) {
-            offsetFile.writeInt(coverage?COVERAGE_INDEX_MAGIC:OFFSET_INDEX_MAGIC);
+            offsetFile.writeInt(coverage?COVERAGE_INDEX_MAGIC:REPLAY_INDEX_MAGIC);
             offsetFile.writeLong(0L); // Filled after the complete index is written.
             PlaylistParser.BoundedLineReader lines=new PlaylistParser.BoundedLineReader(reader);
             String header = lines.readLine(paused);
@@ -369,6 +369,9 @@ public final class PlaylistFeedIndex {
         bytes+=writeField(output,source.group);
         bytes+=writeField(output,source.tvgId);
         bytes+=writeField(output,source.tvgName);
+        bytes+=writeField(output,source.catchup);
+        bytes+=writeField(output,source.catchupSource);
+        bytes+=writeField(output,source.catchupDays);
         return bytes;
     }
 
@@ -412,7 +415,15 @@ public final class PlaylistFeedIndex {
         if(magic==LEGACY_OFFSET_INDEX_MAGIC)
             return PlaylistParser.indexedSource(readLegacyField(input,paused),readLegacyField(input,paused),
                     readLegacyField(input,paused),readLegacyField(input,paused),readLegacyField(input,paused));
-        return PlaylistParser.indexedSource(readField(input,boundary,paused),readField(input,boundary,paused),
-                readField(input,boundary,paused),readField(input,boundary,paused),readField(input,boundary,paused));
+        String name=readField(input,boundary,paused);
+        String url=readField(input,boundary,paused);
+        String group=readField(input,boundary,paused);
+        String tvgId=readField(input,boundary,paused);
+        String tvgName=readField(input,boundary,paused);
+        if(magic==REPLAY_INDEX_MAGIC)
+            return PlaylistParser.indexedSource(name,url,group,tvgId,tvgName,
+                    readField(input,boundary,paused),readField(input,boundary,paused),
+                    readField(input,boundary,paused));
+        return PlaylistParser.indexedSource(name,url,group,tvgId,tvgName);
     }
 }
