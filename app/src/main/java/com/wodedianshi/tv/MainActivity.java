@@ -6145,7 +6145,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         String[] labels=new String[rows.size()];
         for(int i=0;i<rows.size();i++){
           com.wodedianshi.tv.db.EpgSourceEntity row=rows.get(i);
-          labels[i]=(row.enabled?"[启用] ":"[停用] ")+row.displayName+" · "+(row.lastSuccessAtMillis>0?"最近成功 "+new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(row.lastSuccessAtMillis)):"尚未成功刷新")+(row.lastError==null||row.lastError.isEmpty()?"":" · "+row.lastError);
+          labels[i]=(row.enabled?"[启用] ":"[停用] ")+row.displayName+" · 每"+row.refreshIntervalMinutes+"分钟检查 · "+(row.lastSuccessAtMillis>0?"最近成功 "+new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(row.lastSuccessAtMillis)):"尚未成功刷新")+(row.lastError==null||row.lastError.isEmpty()?"":" · "+row.lastError);
         }
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("节目单来源（XMLTV）")
             .setPositiveButton("添加网址",(d,w)->showAddEpgUrlDialog())
@@ -6165,18 +6165,46 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void showEpgSourceActions(com.wodedianshi.tv.db.EpgSourceEntity source){
-    String[] actions={source.enabled?"停用来源":"启用来源","删除来源","立即刷新全部来源"};
+    String[] actions={source.enabled?"停用来源":"启用来源","调整刷新间隔","删除来源","立即刷新全部来源"};
     new AlertDialog.Builder(this).setTitle(source.displayName).setItems(actions,(d,which)->{
+      if(which==1){showEpgRefreshIntervalDialog(source);return;}
       worker.execute(()->{
         com.wodedianshi.tv.db.EpgSourceStore store=new com.wodedianshi.tv.db.EpgSourceStore(
             com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext()).epgSourceDao());
         boolean ok;
         if(which==0)ok=store.setEnabled(source.sourceId,!source.enabled,System.currentTimeMillis());
-        else if(which==1)ok=store.delete(source.sourceId);
+        else if(which==2)ok=store.delete(source.sourceId);
         else{com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());runOnUiThread(()->toast("已加入刷新队列"));return;}
-        runOnUiThread(()->{toast(ok?(which==1?"来源已删除":"来源状态已更新"):"操作未生效");showEpgSourceManager();});
+        runOnUiThread(()->{toast(ok?(which==2?"来源已删除":"来源状态已更新"):"操作未生效");showEpgSourceManager();});
       });
     }).setNegativeButton("返回",null).show();
+  }
+
+  private void showEpgRefreshIntervalDialog(com.wodedianshi.tv.db.EpgSourceEntity source){
+    EditText interval=new EditText(this);
+    interval.setSingleLine(true);
+    interval.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    interval.setText(Integer.toString(source.refreshIntervalMinutes));
+    new AlertDialog.Builder(this).setTitle("自动刷新间隔（分钟）")
+        .setMessage("15–1440 分钟。系统每15分钟检查一次，到期后才刷新该来源。")
+        .setView(interval)
+        .setPositiveButton("保存",(dialog,which)->{
+          int minutes;
+          try{minutes=Integer.parseInt(interval.getText().toString().trim());}
+          catch(NumberFormatException invalid){toast("请输入有效的刷新间隔");return;}
+          if(minutes<15||minutes>1440){toast("刷新间隔必须为15至1440分钟");return;}
+          worker.execute(()->{
+            try{
+              com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+              new com.wodedianshi.tv.db.EpgSourceStore(db.epgSourceDao()).addOrUpdate(
+                  source.displayName,source.sourceType,source.sourceUri,source.enabled,
+                  source.priority,minutes,System.currentTimeMillis());
+              com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
+              runOnUiThread(()->{toast("刷新间隔已更新");showEpgSourceManager();});
+            }catch(IllegalArgumentException invalid){runOnUiThread(()->toast(invalid.getMessage()));}
+            catch(RuntimeException failure){android.util.Log.e("MyTVEPG","refresh interval update failed",failure);runOnUiThread(()->toast("刷新间隔更新失败"));}
+          });
+        }).setNegativeButton("取消",null).show();
   }
 
   private void chooseEpgDocument(){
