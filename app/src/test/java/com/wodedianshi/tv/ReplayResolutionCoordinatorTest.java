@@ -173,6 +173,55 @@ public class ReplayResolutionCoordinatorTest {
         assertTrue(result.attempts.isEmpty());
     }
 
+    @Test public void rejectsResolverResultWhenCancelledDuringResolution() {
+        final java.util.concurrent.atomic.AtomicBoolean cancelled =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        AtomicLong now = new AtomicLong(100_000L);
+        ReplayResolutionCoordinator c = coordinator(Collections.singletonList(
+                resolver("p1", "https://a.example/replay.m3u8", new Runnable() {
+                    @Override public void run() { cancelled.set(true); }
+                })), now);
+        ReplayResolutionCoordinator.Result r = c.resolve("cctv1", "programme-1",
+                80_000L, 95_000L, 60_000L,
+                Collections.singletonList(candidate("p1", 1)), null, 3, 5_000L,
+                new ReplayResolutionCoordinator.Cancellation() {
+                    @Override public boolean isCancelled() { return cancelled.get(); }
+                });
+        assertEquals(ReplayResolutionCoordinator.Status.CANCELLED, r.status);
+        assertFalse(r.isResolved());
+        assertEquals("", r.endpoint);
+        assertEquals(1, r.attempts.size());
+    }
+
+    @Test public void eligibleResolutionRejectsResolverResultWhenCancelledInFlight() {
+        final java.util.concurrent.atomic.AtomicBoolean cancelled =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        AtomicLong now = new AtomicLong(100_000L);
+        ReplayResolutionCoordinator c = coordinator(Collections.singletonList(
+                resolver("resolver-a", "https://a.example/replay.m3u8", new Runnable() {
+                    @Override public void run() { cancelled.set(true); }
+                })), now);
+        EpgProgrammePolicy.Programme programme = new EpgProgrammePolicy.Programme(
+                "cctv1", "新闻联播", 80_000L, 95_000L, "",
+                "epg-source-a", "source-programme-7");
+        ReplayProgrammeEligibility.Eligible eligible = ReplayProgrammeEligibility.evaluate(
+                programme,
+                ReplayCapabilityPolicy.resolve("epg-source-a", "cctv1",
+                        "resolver-a", 60_000L, true),
+                now.get()).eligible;
+        ReplayResolutionCoordinator.Result r = c.resolveEligible(
+                Collections.singletonList(eligible),
+                Collections.singletonList(candidate("epg-source-a", 1)),
+                null, 3, 5_000L,
+                new ReplayResolutionCoordinator.Cancellation() {
+                    @Override public boolean isCancelled() { return cancelled.get(); }
+                });
+        assertEquals(ReplayResolutionCoordinator.Status.CANCELLED, r.status);
+        assertFalse(r.isResolved());
+        assertEquals("", r.endpoint);
+        assertEquals(1, r.attempts.size());
+    }
+
     @Test public void rejectsUnboundedBudget() {
         AtomicLong now = new AtomicLong(100_000L);
         ReplayResolutionCoordinator c = coordinator(Collections.<ReplayProviderResolverRegistry.ProviderResolver>emptyList(), now);
