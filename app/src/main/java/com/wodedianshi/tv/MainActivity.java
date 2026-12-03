@@ -2200,6 +2200,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean vodHistoryEnded;
   private long vodHistoryPendingResumeMs;
   private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent pendingVodRecoveryEvent;
+  private com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision pendingVodRecoveryDecision;
   private Runnable pendingVodEngineFallbackAction,pendingVodStopAction;
   private Runnable vodPendingSeekTask;
   private Runnable vodPlaybackWatchdog;
@@ -3161,7 +3162,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(!acquireDecoderOwnership())return;
       final LibVlcVodBackend backend=new LibVlcVodBackend(this,vlcLayout,libVlcWorker);vodFallbackBackend=backend;vodUsingLibVlc=true;
       final boolean[] resumeSeekRequested={false};
-      final boolean[] fallbackPlaying={false},fallbackVideoOutput={false};
+      final boolean[] fallbackPlaying={false},fallbackVideoOutput={false},fallbackAudioTrackReady={false};
+      final long[] fallbackHealthySince={0L};
       final Runnable restoreResume=()->{
         if(resumeSeekRequested[0]||session!=vodSessionGeneration||vodPlayerDialog!=dialog
             ||activeVodItem!=item||vodFallbackBackend!=backend||vodHistoryPendingResumeMs<=0L
@@ -3176,19 +3178,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       backend.setListener(new VodPlaybackBackend.Listener(){
         private boolean current(){return activityStarted&&!vodHistoryEnded&&session==vodSessionGeneration&&vodPlayerDialog==dialog&&activeVodItem==item&&vodFallbackBackend==backend&&!isFinishing()&&!isDestroyed();}
         private void restorePosition(){if(current())restoreResume.run();}
-        private void confirmStartup(){
-          if(vodFallbackStartupWatchdog==null||!TrackHealthPolicy.vlcVodStartupConfirmed(
-              fallbackPlaying[0],fallbackVideoOutput[0]))return;
-          uiHandler.removeCallbacks(vodFallbackStartupWatchdog);vodFallbackStartupWatchdog=null;
-          saveLiveDiagnostic("VOD_LIBVLC_START_CONFIRMED","session="+session+" playing and video output events received; real picture/audio unverified");
-        }
-        @Override public void onReady(){if(current()){fallbackPlaying[0]=true;saveLiveDiagnostic("VOD_LIBVLC_PLAYING","session="+session+" playing_event=true");confirmStartup();restorePosition();}}
-        @Override public void onVideoOutput(boolean available){if(current()){fallbackVideoOutput[0]=available;saveLiveDiagnostic("VOD_LIBVLC_VIDEO_OUTPUT","session="+session+" available="+available);confirmStartup();if(available)restorePosition();}}
+        @Override public void onReady(){if(current()){fallbackPlaying[0]=true;saveLiveDiagnostic("VOD_LIBVLC_PLAYING","session="+session+" playing_event=true");restorePosition();}}
+        @Override public void onVideoOutput(boolean available){if(current()){fallbackVideoOutput[0]=available;if(!available)fallbackHealthySince[0]=0L;saveLiveDiagnostic("VOD_LIBVLC_VIDEO_OUTPUT","session="+session+" available="+available);if(available)restorePosition();}}
         @Override public void onAudioTrackState(int count,int selected){
-          if(current())saveLiveDiagnostic("VOD_VLC_AUDIO_TRACK_CHECK",
-              "tracks="+count+" selected="+selected+"; speaker output requires device validation");
+          if(current()){
+            fallbackAudioTrackReady[0]=count>0&&selected>=0;
+            if(!fallbackAudioTrackReady[0])fallbackHealthySince[0]=0L;
+            saveLiveDiagnostic("VOD_VLC_AUDIO_TRACK_CHECK",
+                "tracks="+count+" selected="+selected+"; selected audio track is not proof of speaker output");
+          }
         }
-        @Override public void onFailure(String reason){if(current()){saveLiveDiagnostic("VOD_LIBVLC_FAILURE","session="+session+" reason="+safeDiagnosticDetail(reason));checkpointVodHistory();releaseVodFallback();dispatchVodRecoveryDecision(session,"LIVE_PLAYER_START_FAILED",0,"VOD LibVLC backup engine failed",null,()->{if(onFailure!=null)onFailure.run();toast("备用播放器也无法播放："+reason);});}}
+        @Override public void onFailure(String reason){
+          if(!current())return;
+          saveLiveDiagnostic("VOD_LIBVLC_FAILURE","session="+session+" reason="+safeDiagnosticDetail(reason));
+          checkpointVodHistory();releaseVodFallback();
+          if(pendingVodRecoveryDecision!=null){
+            completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
+          }else if(onFailure!=null)onFailure.run();
+          toast("备用播放器也无法播放："+reason);
+        }
         @Override public void onEnded(){
           if(!current())return;
           // Capture duration/history via the terminal callback before release
@@ -3202,10 +3210,29 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void run(){
           if(vodFallbackStartupWatchdog!=this)return;
           if(!activityStarted||session!=vodSessionGeneration||vodPlayerDialog!=dialog||activeVodItem!=item||vodFallbackBackend!=backend||!dialog.isShowing()){vodFallbackStartupWatchdog=null;return;}
-          if(android.os.SystemClock.elapsedRealtime()-fallbackStartedAt>=30000L){
-            saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]);
+          long now=android.os.SystemClock.elapsedRealtime();
+          boolean healthy=fallbackPlaying[0]&&fallbackVideoOutput[0]
+              &&fallbackAudioTrackReady[0]&&backend.isPlaying();
+          if(healthy){
+            if(fallbackHealthySince[0]==0L)fallbackHealthySince[0]=now;
+            if(now-fallbackHealthySince[0]>=5000L){
+              saveLiveDiagnostic("VOD_LIBVLC_HEALTH_CONFIRMED",
+                  "session="+session+" stableMs="+(now-fallbackHealthySince[0])
+                      +" playing=true videoOutput=true audioTrackSelected=true; speaker output remains device-unverified");
+              vodFallbackStartupWatchdog=null;
+              completePendingVodEngineRecovery(
+                  com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
+              return;
+            }
+          }else fallbackHealthySince[0]=0L;
+          if(now-fallbackStartedAt>=30000L){
+            saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]+" audio_track_ready="+fallbackAudioTrackReady[0]);
             releaseVodFallback();
-            dispatchVodRecoveryDecision(session,"LIVE_PLAYER_START_FAILED",0,"VOD LibVLC startup confirmation timeout",null,()->{if(onFailure!=null)onFailure.run();toast("备用播放器等待 30 秒仍未确认播放及视频输出，已停止本次播放");});
+            if(pendingVodRecoveryDecision!=null){
+              completePendingVodEngineRecovery(
+                  com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
+            }else if(onFailure!=null)onFailure.run();
+            toast("备用播放器未能建立持续健康播放，已停止本次播放");
             return;
           }
           uiHandler.postDelayed(this,1000L);
@@ -7435,7 +7462,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           vodSessionGeneration,"vod-inactive-"+vodSessionGeneration,false,playbackNetworkAvailable,
           !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
           false,false,false,0,0,false));
-      pendingVodRecoveryEvent=null;pendingVodEngineFallbackAction=null;pendingVodStopAction=null;
+      pendingVodRecoveryEvent=null;pendingVodRecoveryDecision=null;
+      pendingVodEngineFallbackAction=null;pendingVodStopAction=null;
       return;
     }
     com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=
@@ -7456,9 +7484,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED;
     if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE
         &&engineFallbackAction!=null){
+      // Engine startup is asynchronous. The original decision stays in flight
+      // until the health watchdog proves sustained playback.
+      pendingVodRecoveryDecision=decision;
       engineFallbackAction.run();
-      if(vodFallbackAttempted&&vodUsingLibVlc&&vodFallbackBackend!=null)
-        status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
+      return;
     }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.STOP
         ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE
         ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL){
@@ -7467,8 +7497,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     playbackIntelligence.onExecutionResult(decision,status,event.sessionGeneration,event.mediaId);
     if(status!=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED
         &&pendingVodRecoveryEvent!=null&&pendingVodRecoveryEvent.eventId.equals(event.eventId)){
-      pendingVodRecoveryEvent=null;pendingVodEngineFallbackAction=null;pendingVodStopAction=null;
+      pendingVodRecoveryEvent=null;pendingVodRecoveryDecision=null;
+      pendingVodEngineFallbackAction=null;pendingVodStopAction=null;
     }else if(status==com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED){
+      uiHandler.post(this::reevaluatePendingVodRecovery);
+    }
+  }
+  private void completePendingVodEngineRecovery(
+      com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus status){
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event=pendingVodRecoveryEvent;
+    com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=pendingVodRecoveryDecision;
+    if(event==null||decision==null)return;
+    pendingVodRecoveryDecision=null;
+    boolean accepted=playbackIntelligence.onExecutionResult(decision,status,
+        event.sessionGeneration,event.mediaId);
+    if(!accepted)return;
+    if(status!=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED){
+      pendingVodRecoveryEvent=null;pendingVodEngineFallbackAction=null;pendingVodStopAction=null;
+    }else{
       uiHandler.post(this::reevaluatePendingVodRecovery);
     }
   }
