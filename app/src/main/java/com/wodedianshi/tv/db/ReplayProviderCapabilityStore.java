@@ -77,7 +77,7 @@ public final class ReplayProviderCapabilityStore {
         List<ReplayProgrammeEligibility.Eligible> result =
                 new ArrayList<ReplayProgrammeEligibility.Eligible>();
         for (ReplayProviderCapabilityEntity row : rows) {
-            if (row == null) continue;
+            if (row == null || !hasRequiredSourceMapping(row)) continue;
             ReplayCapabilityPolicy.Capability capability = ReplayCapabilityPolicy.resolve(
                     row.providerId, row.channelId, row.resolverId, row.retentionMillis, row.enabled);
             ReplayProgrammeEligibility.Result eligibility =
@@ -96,7 +96,7 @@ public final class ReplayProviderCapabilityStore {
         List<ReplayProviderFailoverPlan.Candidate> result =
                 new ArrayList<ReplayProviderFailoverPlan.Candidate>(rows.size());
         for (ReplayProviderCapabilityEntity row : rows) {
-            if (row == null) continue;
+            if (row == null || !hasRequiredSourceMapping(row)) continue;
             result.add(new ReplayProviderFailoverPlan.Candidate(
                     row.providerId, row.priority, row.enabled, 0L));
         }
@@ -117,7 +117,8 @@ public final class ReplayProviderCapabilityStore {
         if (provider.isEmpty() || channel.isEmpty() || updatedAtMillis <= 0L) return false;
         ReplayProviderCapabilityEntity existing = dao.get(provider, channel);
         if (existing == null) return false;
-        if (enabled && (clean(existing.resolverId).isEmpty() || existing.retentionMillis <= 0L))
+        if (enabled && (clean(existing.resolverId).isEmpty() || existing.retentionMillis <= 0L
+                || !hasRequiredSourceMapping(existing)))
             return false;
         return dao.setEnabled(provider, channel, enabled, updatedAtMillis) > 0;
     }
@@ -125,6 +126,11 @@ public final class ReplayProviderCapabilityStore {
     public boolean delete(String providerId, String channelId) {
         String provider = clean(providerId), channel = clean(channelId);
         return !provider.isEmpty() && !channel.isEmpty() && dao.delete(provider, channel) > 0;
+    }
+
+    private static boolean hasRequiredSourceMapping(ReplayProviderCapabilityEntity row) {
+        return row != null && (!M3uCatchupProviderResolver.RESOLVER_ID.equals(clean(row.resolverId))
+                || !clean(row.playlistSourceId).isEmpty());
     }
 
     private static String clean(String value) { return value == null ? "" : value.trim(); }
