@@ -68,6 +68,19 @@ public class SystemIntelligenceCoordinatorTest {
         assertTrue(c.isExecutionInFlight());
     }
 
+    @Test public void ownershipCheckProtectsAnotherPlaybackModuleEvent() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.PlaybackFailureEvent vod = event("vod-current", 12, "vod-12");
+        SystemIntelligenceCoordinator.SystemDecision waiting =
+                c.onPlaybackFailure(vod, snapshot(12, "vod-12", false, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.WAIT_FOR_NETWORK, waiting.action);
+
+        assertTrue(c.ownsPendingPlaybackEvent("vod-current", 12, "vod-12"));
+        assertFalse(c.ownsPendingPlaybackEvent("live-old", 7, "live-7"));
+        assertFalse(c.ownsPendingPlaybackEvent("vod-current", 11, "vod-12"));
+        assertFalse(c.ownsPendingPlaybackEvent("vod-current", 12, "other-media"));
+    }
+
     @Test public void staleIncomingEventCannotClearCurrentPendingRecovery() {
         // Evaluate an old event against the current owner's identity, not an old snapshot.
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
