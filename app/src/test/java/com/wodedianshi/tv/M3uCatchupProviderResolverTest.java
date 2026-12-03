@@ -1,0 +1,46 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class M3uCatchupProviderResolverTest {
+    private static ReplayRequestPolicy.Request request() {
+        return ReplayRequestPolicy.create("m3u-catchup-template", "cctv1", "programme-1",
+                90000L, 120000L, 100000L, 60000L);
+    }
+
+    @Test public void resolvesOnlyTheExactProviderChannelSource() throws Exception {
+        final String[] lookedUp = new String[2];
+        M3uCatchupProviderResolver resolver = new M3uCatchupProviderResolver((provider, channel) -> {
+            lookedUp[0] = provider;
+            lookedUp[1] = channel;
+            return new M3uCatchupProviderResolver.ChannelSource(
+                    "https://example.test/live.m3u8", "append", "utc={utc}&duration={duration}");
+        });
+        String endpoint = resolver.resolve(request());
+        assertEquals("m3u-catchup-template", lookedUp[0]);
+        assertEquals("cctv1", lookedUp[1]);
+        assertEquals("https://example.test/live.m3u8?utc=90&duration=10", endpoint);
+    }
+
+    @Test public void missingSourceDoesNotInventAnEndpoint() throws Exception {
+        M3uCatchupProviderResolver resolver = new M3uCatchupProviderResolver((provider, channel) -> null);
+        assertEquals("", resolver.resolve(request()));
+    }
+
+    @Test public void unsupportedModeDoesNotFallBackToGuessedUrl() throws Exception {
+        M3uCatchupProviderResolver resolver = new M3uCatchupProviderResolver((provider, channel) ->
+                new M3uCatchupProviderResolver.ChannelSource(
+                        "https://example.test/live.m3u8", "shift", "{utc}"));
+        assertEquals("", resolver.resolve(request()));
+    }
+
+    @Test public void registryRejectsUnsafeResolvedEndpoint() {
+        ReplayProviderResolverRegistry registry = new ReplayProviderResolverRegistry(
+                java.util.Collections.singletonList(new M3uCatchupProviderResolver(
+                        (provider, channel) -> new M3uCatchupProviderResolver.ChannelSource(
+                                "https://example.test/live.m3u8", "default", "javascript:alert(1)"))));
+        ReplayProviderResolverRegistry.Result result = registry.resolve(request());
+        assertEquals(ReplayProviderResolverRegistry.Status.EMPTY_ENDPOINT, result.status);
+    }
+}
