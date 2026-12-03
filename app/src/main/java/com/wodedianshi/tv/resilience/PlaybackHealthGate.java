@@ -125,14 +125,22 @@ public final class PlaybackHealthGate {
             refreshHealthWindow(now);
             if (isHealthy(now)) {
                 long stableFor = now - healthySinceNanos;
-                if (stableFor >= stableWindowNanos) return true;
+                long clockProgressFor = lastClockAdvanceNanos - healthySinceNanos;
+                if (stableFor >= stableWindowNanos
+                        && clockProgressFor >= stableWindowNanos) return true;
             }
             long remaining = deadline - now;
             if (remaining <= 0L) return false;
             long waitNanos = remaining;
             if (isHealthy(now)) {
                 long stableRemaining = stableWindowNanos - (now - healthySinceNanos);
-                waitNanos = Math.min(waitNanos, Math.max(1L, stableRemaining));
+                if (stableRemaining > 0L) {
+                    waitNanos = Math.min(waitNanos, stableRemaining);
+                }
+                // Once the wall-clock stability window has elapsed, keep waiting
+                // for a playback-position event at or beyond its end. Do not
+                // accept a frozen timeline merely because its last update is
+                // still inside the broader silence timeout.
                 long clockRemaining = maxClockSilenceNanos - (now - lastClockAdvanceNanos);
                 waitNanos = Math.min(waitNanos, Math.max(1L, clockRemaining));
             }
@@ -154,8 +162,10 @@ public final class PlaybackHealthGate {
         if (!isCurrent(session)) return false;
         long now = nanoTime.getAsLong();
         refreshHealthWindow(now);
+        long stableWindowNanos = stableWindowMillis * 1_000_000L;
         return isHealthy(now)
-                && now - healthySinceNanos >= stableWindowMillis * 1_000_000L;
+                && now - healthySinceNanos >= stableWindowNanos
+                && lastClockAdvanceNanos - healthySinceNanos >= stableWindowNanos;
     }
 
     private boolean isHealthy(long nowNanos) {
