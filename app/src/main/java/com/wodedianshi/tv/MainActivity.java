@@ -1549,7 +1549,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       showProvinceDialog();return;
     }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(-1,dp(43)));}
     ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
-    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else if(w==13)configureRemoteParentLock();else if(w==14)showLiveDiagnostics();else if(w==15)stopLiveForInitialDiscovery();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
+    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源","节目单来源管理"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else if(w==13)configureRemoteParentLock();else if(w==14)showLiveDiagnostics();else if(w==15)stopLiveForInitialDiscovery();else if(w==16)showEpgSourceManager();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
     LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.rgb(19,29,47));
     TextView title=new TextView(this);title.setText("频道列表");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(dp(8),dp(10),0,dp(8));channelPane.addView(title);
     search=new EditText(this);search.setSingleLine(true);search.setTextColor(Color.WHITE);search.setHintTextColor(Color.LTGRAY);search.setHint("搜索频道");search.setEnabled(false);channelPane.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -6015,6 +6015,75 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void exportFile(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("*/*");i.putExtra(Intent.EXTRA_TITLE,"mytv.m3u");startActivityForResult(i,11);}
   private void addDialog(){LinearLayout f=new LinearLayout(this);f.setOrientation(1);EditText n=new EditText(this);n.setHint("频道名称");EditText u=new EditText(this);u.setHint("播放网址（http/https，m3u8 等）");f.addView(n);f.addView(u);new AlertDialog.Builder(this).setTitle("添加自建频道").setView(f).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{String name=n.getText().toString().trim(),url=u.getText().toString().trim();if(!name.isEmpty()&&(url.startsWith("http://")||url.startsWith("https://"))){Channel c=new Channel(name,url,"自建频道");c.addBackupSource(url,"custom");int newIndex;synchronized(channels){channels.add(c);newIndex=channels.size()-1;}rebuildChannelIndexes();persist();activeCategory="自建频道";favoriteMode=false;refresh();play(newIndex);}else toast("请填写频道名称和有效网址");}).show();}
+  /** User-owned XMLTV source configuration; all Room work stays off the UI thread. */
+  private void showEpgSourceManager(){
+    worker.execute(()->{
+      java.util.List<com.wodedianshi.tv.db.EpgSourceEntity> sources;
+      try{
+        com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        sources=new com.wodedianshi.tv.db.EpgSourceStore(db.epgSourceDao()).getAll();
+      }catch(RuntimeException error){
+        android.util.Log.e("MyTVEPG","source list read failed",error);
+        runOnUiThread(()->toast("节目单来源读取失败"));
+        return;
+      }
+      final java.util.List<com.wodedianshi.tv.db.EpgSourceEntity> rows=sources;
+      runOnUiThread(()->{
+        if(isFinishing()||isDestroyed())return;
+        String[] labels=new String[rows.size()];
+        for(int i=0;i<rows.size();i++){
+          com.wodedianshi.tv.db.EpgSourceEntity row=rows.get(i);
+          labels[i]=(row.enabled?"[启用] ":"[停用] ")+row.displayName+" · "+(row.lastSuccessAtMillis>0?"最近成功 "+new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(row.lastSuccessAtMillis)):"尚未成功刷新")+(row.lastError==null||row.lastError.isEmpty()?"":" · "+row.lastError);
+        }
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("节目单来源（XMLTV）")
+            .setItems(labels,(d,index)->{if(index>=0&&index<rows.size())showEpgSourceActions(rows.get(index));})
+            .setPositiveButton("添加网址",(d,w)->showAddEpgUrlDialog())
+            .setNeutralButton("立即刷新",(d,w)->{
+              com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
+              toast("已加入节目单刷新队列；直播播放时会自动让路");
+            }).setNegativeButton("关闭",null).create();
+        dialog.show();
+        if(rows.isEmpty())dialog.setMessage("尚未添加节目单来源。添加你有权使用的 XMLTV HTTP/HTTPS 地址后，应用会在后台导入节目数据。节目单不等于回看播放授权。");
+      });
+    });
+  }
+
+  private void showEpgSourceActions(com.wodedianshi.tv.db.EpgSourceEntity source){
+    String[] actions={source.enabled?"停用来源":"启用来源","删除来源","立即刷新全部来源"};
+    new AlertDialog.Builder(this).setTitle(source.displayName).setItems(actions,(d,which)->{
+      worker.execute(()->{
+        com.wodedianshi.tv.db.EpgSourceStore store=new com.wodedianshi.tv.db.EpgSourceStore(
+            com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext()).epgSourceDao());
+        boolean ok;
+        if(which==0)ok=store.setEnabled(source.sourceId,!source.enabled,System.currentTimeMillis());
+        else if(which==1)ok=store.delete(source.sourceId);
+        else{com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());runOnUiThread(()->toast("已加入刷新队列"));return;}
+        runOnUiThread(()->{toast(ok?(which==1?"来源已删除":"来源状态已更新"):"操作未生效");showEpgSourceManager();});
+      });
+    }).setNegativeButton("返回",null).show();
+  }
+
+  private void showAddEpgUrlDialog(){
+    LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),dp(8),dp(20),dp(4));
+    EditText name=new EditText(this);name.setSingleLine(true);name.setHint("来源名称，例如：本地电视节目单");
+    EditText address=new EditText(this);address.setSingleLine(true);address.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);address.setHint("XMLTV 地址（HTTP/HTTPS）");
+    form.addView(name);form.addView(address);
+    new AlertDialog.Builder(this).setTitle("添加 XMLTV 节目单来源").setView(form)
+        .setPositiveButton("保存",(d,w)->{
+          String sourceName=name.getText().toString().trim();
+          String sourceUri=address.getText().toString().trim();
+          worker.execute(()->{
+            try{
+              com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+              new com.wodedianshi.tv.db.EpgSourceStore(db.epgSourceDao()).addOrUpdate(
+                  sourceName,com.wodedianshi.tv.db.EpgSourceStore.TYPE_XMLTV_URL,sourceUri,true,100,360,System.currentTimeMillis());
+              com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
+              runOnUiThread(()->{toast("节目单来源已保存，已加入后台刷新队列");showEpgSourceManager();});
+            }catch(IllegalArgumentException invalid){runOnUiThread(()->toast(invalid.getMessage()));}
+            catch(RuntimeException error){android.util.Log.e("MyTVEPG","source save failed",error);runOnUiThread(()->toast("节目单来源保存失败"));}
+          });
+        }).setNegativeButton("取消",null).show();
+  }
   /** Load the selected channel's cached EPG window off the UI thread. */
   private void showEpgProgrammes(String channelKey,String channelTitle){
     if(channelKey==null||channelKey.trim().isEmpty())return;
