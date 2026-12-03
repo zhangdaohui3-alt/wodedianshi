@@ -1,6 +1,7 @@
 package com.wodedianshi.tv.db;
 
 import com.wodedianshi.tv.M3uCatchupProviderResolver;
+import com.wodedianshi.tv.PlaylistSourceIdentityPolicy;
 import java.util.List;
 
 /**
@@ -31,7 +32,7 @@ public final class RoomM3uCatchupSourceLookup
                 || !M3uCatchupProviderResolver.RESOLVER_ID.equals(clean(capability.resolverId)))
             return null;
         String playlistSourceId = clean(capability.playlistSourceId);
-        if (playlistSourceId.isEmpty()) return null;
+        if (!PlaylistSourceIdentityPolicy.isUsable(playlistSourceId)) return null;
 
         List<BackupSourceEntity> rows = channels.getBackupSourcesForChannel(channel);
         if (rows == null || rows.isEmpty()) return null;
