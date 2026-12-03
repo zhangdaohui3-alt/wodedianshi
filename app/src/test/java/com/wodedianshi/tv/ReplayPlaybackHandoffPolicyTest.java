@@ -200,4 +200,51 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
                 true, "live-channel-key:7", "playlist-source:exact-7", true, false));
     }
+
+    @Test public void barrierAwareStartRequiresEveryEngineToConfirmRelease() {
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session liveTarget = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, "live:channel-1");
+        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(
+                liveTarget.generation, liveTarget.mediaId);
+        ReplayPlaybackRequest request = request(live);
+        PlaybackReleaseBarrier barrier = new PlaybackReleaseBarrier();
+        PlaybackReleaseBarrier.Ticket media3 = barrier.registerEngine();
+        PlaybackReleaseBarrier.Ticket libVlc = barrier.registerEngine();
+        barrier.seal();
+
+        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, authority, liveTarget,
+                live, barrier, true, true, false));
+        media3.confirmReleased();
+        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, authority, liveTarget,
+                live, barrier, true, true, false));
+        libVlc.confirmReleased();
+        assertTrue(ReplayPlaybackHandoffPolicy.mayStart(request, authority, liveTarget,
+                live, barrier, true, true, false));
+        assertNotNull(ReplayPlaybackHandoffPolicy.beginReplayTarget(request, authority,
+                liveTarget, live, barrier, true, true, false));
+    }
+
+    @Test public void barrierAwareStartRejectsAnyEngineReleaseFailure() {
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session liveTarget = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, "live:channel-1");
+        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(
+                liveTarget.generation, liveTarget.mediaId);
+        ReplayPlaybackRequest request = request(live);
+        PlaybackReleaseBarrier barrier = new PlaybackReleaseBarrier();
+        PlaybackReleaseBarrier.Ticket media3 = barrier.registerEngine();
+        PlaybackReleaseBarrier.Ticket libVlc = barrier.registerEngine();
+        barrier.seal();
+
+        media3.fail();
+        libVlc.confirmReleased();
+        assertEquals(PlaybackReleaseBarrier.State.FAILED, barrier.state());
+        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, authority, liveTarget,
+                live, barrier, true, true, false));
+        assertNull(ReplayPlaybackHandoffPolicy.beginReplayTarget(request, authority,
+                liveTarget, live, barrier, true, true, false));
+        assertTrue(authority.isCurrent(liveTarget));
+    }
+
 }
