@@ -11,17 +11,27 @@ import androidx.room.Index;
 public class ReplayProviderCapabilityEntity {
     @NonNull public String providerId;
     @NonNull public String channelId;
+    @NonNull public String playlistSourceId;
     @NonNull public String resolverId;
     public long retentionMillis;
     public boolean enabled;
     public int priority;
     public long updatedAtMillis;
 
+    @androidx.room.Ignore
     public ReplayProviderCapabilityEntity(@NonNull String providerId,
             @NonNull String channelId, @NonNull String resolverId,
             long retentionMillis, boolean enabled, int priority, long updatedAtMillis) {
+        this(providerId,channelId,"",resolverId,retentionMillis,enabled,priority,updatedAtMillis);
+    }
+
+    public ReplayProviderCapabilityEntity(@NonNull String providerId,
+            @NonNull String channelId, @NonNull String playlistSourceId,
+            @NonNull String resolverId, long retentionMillis, boolean enabled,
+            int priority, long updatedAtMillis) {
         this.providerId = providerId;
         this.channelId = channelId;
+        this.playlistSourceId = playlistSourceId;
         this.resolverId = resolverId;
         this.retentionMillis = retentionMillis;
         this.enabled = enabled;
