@@ -11,10 +11,11 @@ public final class ReplayProgrammeEligibility {
         CHANNEL_MISMATCH, MISSING_PROVIDER_PROGRAMME_ID, WINDOW_UNAVAILABLE
     }
     public static final class Eligible {
-        public final String providerId,resolverId,channelId,programmeId;
+        public final String providerId,resolverId,channelId,programmeId,programmeIdentity;
         public final long programmeStartMillis,programmeEndMillis,replayStartMillis,replayEndMillis,retentionMillis;
         private Eligible(ReplayCapabilityPolicy.Capability c,EpgProgrammePolicy.Programme p,ReplayWindowPolicy.Window w){
             providerId=c.providerId;resolverId=c.resolverId;channelId=p.channelId;programmeId=p.providerProgrammeIdFor(c.providerId);
+            programmeIdentity=clean(p.channelId)+"|"+p.startMillis+"|"+clean(p.title).toLowerCase(java.util.Locale.ROOT);
             programmeStartMillis=p.startMillis;programmeEndMillis=p.endMillis;
             replayStartMillis=w.startMillis;replayEndMillis=w.endMillis;retentionMillis=c.retentionMillis;
         }
