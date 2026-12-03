@@ -7864,6 +7864,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void startCurrentSourceInternal(){
     if(selected<0||selected>=channels.size())return;
+    // Capture the recovery owner before queuing behind native LibVLC teardown.
+    // A timed-out/cancelled recovery must not be resurrected by a late release callback.
+    final LiveRecoveryHandoff recoveryOwner=liveRecoveryHandoff;
     // Cover the outgoing picture before either surface is shown or released.
     coverLivePicture();
     // LibVLC teardown can block on Android 9 vendor decoders. Never start a
@@ -7877,6 +7880,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       revokePendingLiveTune();
       liveVlcReleaseContinuation=()->{
         liveVlcReleaseContinuation=null;
+        // The release queue can finish after the recovery's bounded handoff wait.
+        // Only the exact still-active recovery may continue into a new generation.
+        if(recoveryOwner!=null&&(liveRecoveryHandoff!=recoveryOwner
+            ||recoveryOwner.cancellation.isCancelled()))return;
         if(activityStarted&&!isFinishing()&&!isDestroyed()&&currentVodPanel==null
             &&selected==expectedChannel&&requestSerial==liveTuneRequestSerial)
           startCurrentSource();
