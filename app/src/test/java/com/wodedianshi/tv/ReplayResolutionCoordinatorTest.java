@@ -117,20 +117,23 @@ public class ReplayResolutionCoordinatorTest {
         assertTrue(r.attempts.isEmpty());
     }
 
-    @Test public void eligibleResolutionUsesEachProvidersOwnProgrammeId() {
+    @Test public void eligibleResolutionRoutesByResolverIdAndKeepsSourceIdentity() {
         final AtomicLong now = new AtomicLong(100_000L);
+        final java.util.List<String> seenResolvers = new java.util.ArrayList<String>();
         final java.util.List<String> seenIds = new java.util.ArrayList<String>();
         ReplayResolutionCoordinator c = coordinator(Arrays.asList(
                 new ReplayProviderResolverRegistry.ProviderResolver() {
-                    @Override public String providerId() { return "provider-a"; }
+                    @Override public String providerId() { return "resolver-a"; }
                     @Override public String resolve(ReplayRequestPolicy.Request request) {
+                        seenResolvers.add("resolver-a");
                         seenIds.add(request.programmeId);
                         return "";
                     }
                 },
                 new ReplayProviderResolverRegistry.ProviderResolver() {
-                    @Override public String providerId() { return "provider-b"; }
+                    @Override public String providerId() { return "resolver-b"; }
                     @Override public String resolve(ReplayRequestPolicy.Request request) {
+                        seenResolvers.add("resolver-b");
                         seenIds.add(request.programmeId);
                         return "https://b.example/replay.m3u8";
                     }
@@ -138,7 +141,6 @@ public class ReplayResolutionCoordinatorTest {
         EpgProgrammePolicy.Programme programme = new EpgProgrammePolicy.Programme(
                 "cctv1", "新闻联播", 80_000L, 95_000L, "",
                 "provider-a", "provider-a-row-17");
-        // Same programme, independent upstream identity for provider B.
         EpgProgrammePolicy.Programme providerBRow = new EpgProgrammePolicy.Programme(
                 "cctv1", "新闻联播", 80_000L, 95_000L, "",
                 "provider-b", "provider-b-row-92");
@@ -155,6 +157,7 @@ public class ReplayResolutionCoordinatorTest {
                 null, 3, 5_000L, null);
         assertEquals(ReplayResolutionCoordinator.Status.RESOLVED, result.status);
         assertEquals("provider-b", result.providerId);
+        assertEquals(Arrays.asList("resolver-a", "resolver-b"), seenResolvers);
         assertEquals(Arrays.asList("provider-a-row-17", "provider-b-row-92"), seenIds);
     }
 
