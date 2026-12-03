@@ -39,6 +39,25 @@ public class PlaybackHealthGateTest {
         assertTrue(gate.isHealthyFor(key, 0));
     }
 
+    @Test public void audioCodecOrSinkFailureRequiresFreshOutputEvidence() {
+        PlaybackHealthGate gate = new PlaybackHealthGate();
+        PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(15, "audio-loss");
+        gate.begin(key, true);
+        gate.onFirstFrame(key);
+        gate.onPlaybackPosition(key, 100);
+        gate.onPlaybackPosition(key, 200);
+        gate.onAudioOutput(key, true);
+        assertTrue(gate.isHealthyFor(key, 0));
+
+        // Codec/sink failure revokes prior audio evidence. Video clock movement
+        // alone must not make this audio-required replay healthy again.
+        gate.onAudioOutput(key, false);
+        gate.onPlaybackPosition(key, 300);
+        assertFalse(gate.isHealthyFor(key, 0));
+        gate.onAudioOutput(key, true);
+        assertTrue(gate.isHealthyFor(key, 0));
+    }
+
     @Test public void audioRequirementCannotBeChangedByStaleSession() {
         PlaybackHealthGate gate = new PlaybackHealthGate();
         PlaybackHealthGate.SessionKey oldKey = new PlaybackHealthGate.SessionKey(13, "old-replay");
