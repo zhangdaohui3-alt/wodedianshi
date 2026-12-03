@@ -3232,8 +3232,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           long displayed=outputCounters!=null&&outputCounters.length>=2?outputCounters[0]:-1L;
           long audioBuffers=outputCounters!=null&&outputCounters.length>=2?outputCounters[1]:-1L;
           boolean countersValid=displayed>0L&&audioBuffers>0L;
-          boolean countersAdvanced=countersValid&&fallbackLastOutputCounters[0]>=0L
-              &&displayed>fallbackLastOutputCounters[0]&&audioBuffers>fallbackLastOutputCounters[1];
+          boolean countersAdvanced=com.wodedianshi.domain.recovery.PlaybackOutputHealthPolicy
+              .hasAdvancingVideoAndAudioOutput(fallbackLastOutputCounters[0],
+                  fallbackLastOutputCounters[1],displayed,audioBuffers);
           boolean healthy=fallbackPlaying[0]&&fallbackVideoOutput[0]
               &&fallbackAudioTrackReady[0]&&backend.isPlaying()&&countersValid;
           if(healthy){
