@@ -43,4 +43,24 @@ public class M3uCatchupProviderResolverTest {
         ReplayProviderResolverRegistry.Result result = registry.resolve(request());
         assertEquals(ReplayProviderResolverRegistry.Status.EMPTY_ENDPOINT, result.status);
     }
+    @Test public void missingProviderIdentityFailsClosedWithoutLookup() throws Exception {
+        final boolean[] called = {false};
+        M3uCatchupProviderResolver resolver = new M3uCatchupProviderResolver((provider, channel) -> {
+            called[0] = true;
+            return new M3uCatchupProviderResolver.ChannelSource(
+                    "https://example.test/live.m3u8", "append", "utc={utc}");
+        });
+        ReplayRequestPolicy.Request legacy = ReplayRequestPolicy.create(
+                "m3u-catchup-template", "cctv1", "programme-1", 90000L, 120000L, 100000L, 60000L);
+        assertTrue(legacy.isReady());
+        assertEquals("", resolver.resolve(legacy));
+        assertFalse(called[0]);
+    }
+
+    @Test public void ambiguousProviderChannelLookupMustReturnNoSource() throws Exception {
+        // SourceLookup's contract represents zero OR multiple route matches as null.
+        M3uCatchupProviderResolver resolver = new M3uCatchupProviderResolver((provider, channel) -> null);
+        assertEquals("", resolver.resolve(request()));
+    }
+
 }
