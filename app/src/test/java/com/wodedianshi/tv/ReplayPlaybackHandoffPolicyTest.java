@@ -53,6 +53,23 @@ public class ReplayPlaybackHandoffPolicyTest {
                 new PlaybackHealthGate.SessionKey(11, "live:channel-2"), true, true, true, false));
     }
 
+    @Test public void startRequiresCurrentTopLevelLiveAuthority() {
+        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(21, "live:channel-1");
+        ReplayPlaybackRequest request = request(live);
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session target = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, live.mediaId);
+        assertTrue(ReplayPlaybackHandoffPolicy.mayStart(request, authority, target,
+                live, true, true, true, false));
+        authority.begin(PlaybackSessionAuthority.Target.VOD, "vod:item-1");
+        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, authority, target,
+                live, true, true, true, false));
+        PlaybackSessionAuthority.Session wrongTarget = authority.begin(
+                PlaybackSessionAuthority.Target.VOD, live.mediaId);
+        assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, authority, wrongTarget,
+                live, true, true, true, false));
+    }
+
     @Test public void startRejectsStoppedActivityAndPlaybackLocks() {
         PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(20, "live:channel-1");
         ReplayPlaybackRequest request = request(live);
@@ -68,6 +85,25 @@ public class ReplayPlaybackHandoffPolicyTest {
                 true, "live-channel-key:7", "playlist-source:exact-7", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
                 false, "live-channel-key:7", "playlist-source:exact-7", true, false));
+    }
+
+    @Test public void restoreRequiresCurrentTopLevelReplayAuthority() {
+        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(32, "live:channel-1");
+        ReplayPlaybackRequest request = request(live);
+        PlaybackHealthGate.SessionKey replay = replay(request, 33);
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        authority.begin(PlaybackSessionAuthority.Target.LIVE, live.mediaId);
+        PlaybackSessionAuthority.Session replayTarget = authority.begin(
+                PlaybackSessionAuthority.Target.REPLAY, request.mediaId);
+        assertTrue(ReplayPlaybackHandoffPolicy.mayRestore(request, authority, replayTarget,
+                replay, replay, true, "live-channel-key:7", "playlist-source:exact-7", true, false));
+        authority.begin(PlaybackSessionAuthority.Target.LIVE, "live:channel-2");
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, authority, replayTarget,
+                replay, replay, true, "live-channel-key:7", "playlist-source:exact-7", true, false));
+        PlaybackSessionAuthority.Session wrongTarget = authority.begin(
+                PlaybackSessionAuthority.Target.VOD, request.mediaId);
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, authority, wrongTarget,
+                replay, replay, true, "live-channel-key:7", "playlist-source:exact-7", true, false));
     }
 
     @Test public void restoreRequiresExactOriginChannelAndSource() {
