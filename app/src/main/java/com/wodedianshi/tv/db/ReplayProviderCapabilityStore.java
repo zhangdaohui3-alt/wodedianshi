@@ -1,6 +1,7 @@
 package com.wodedianshi.tv.db;
 
 import com.wodedianshi.tv.EpgProgrammePolicy;
+import com.wodedianshi.tv.M3uCatchupProviderResolver;
 import com.wodedianshi.tv.ReplayCapabilityPolicy;
 import com.wodedianshi.tv.ReplayProgrammeEligibility;
 import com.wodedianshi.tv.ReplayProviderFailoverPlan;
@@ -20,12 +21,25 @@ public final class ReplayProviderCapabilityStore {
     public ReplayProviderCapabilityEntity put(String providerId, String channelId,
             String resolverId, long retentionMillis, boolean enabled, int priority,
             long updatedAtMillis) {
-        String provider = clean(providerId), channel = clean(channelId), resolver = clean(resolverId);
+        return put(providerId,channelId,"",resolverId,retentionMillis,enabled,priority,updatedAtMillis);
+    }
+
+    /** Persist the explicit EPG-provider to M3U-playlist identity mapping. */
+    public ReplayProviderCapabilityEntity put(String providerId, String channelId,
+            String playlistSourceId, String resolverId, long retentionMillis,
+            boolean enabled, int priority, long updatedAtMillis) {
+        String provider = clean(providerId), channel = clean(channelId);
+        String source = clean(playlistSourceId), resolver = clean(resolverId);
         if (provider.isEmpty() || provider.length() > 200
                 || channel.isEmpty() || channel.length() > 500
+                || source.length() > 200
                 || resolver.isEmpty() || resolver.length() > 200
                 || retentionMillis <= 0L || updatedAtMillis <= 0L) {
             throw new IllegalArgumentException("Invalid replay capability configuration");
+        }
+        if (enabled && M3uCatchupProviderResolver.RESOLVER_ID.equals(resolver)
+                && source.isEmpty()) {
+            throw new IllegalArgumentException("M3U replay requires an explicit playlist source identity");
         }
         ReplayCapabilityPolicy.Capability checked = ReplayCapabilityPolicy.resolve(
                 provider, channel, resolver, retentionMillis, enabled);
@@ -33,7 +47,7 @@ public final class ReplayProviderCapabilityStore {
             throw new IllegalArgumentException("Replay capability is not valid");
         }
         ReplayProviderCapabilityEntity row = new ReplayProviderCapabilityEntity(
-                provider, channel, resolver, retentionMillis, enabled, priority, updatedAtMillis);
+                provider, channel, source, resolver, retentionMillis, enabled, priority, updatedAtMillis);
         dao.upsert(row);
         return row;
     }
