@@ -35,6 +35,16 @@ public final class PlaybackSessionAuthority {
         return current;
     }
 
+    /**
+     * Atomically replaces an exact current target. This closes the race between
+     * checking the LIVE owner and publishing a REPLAY owner after async release.
+     * A stale resolver/release callback cannot replace a newer user's target.
+     */
+    public synchronized Session beginIfCurrent(Session expected, Target target, String mediaId) {
+        if (!isCurrent(expected)) return null;
+        return begin(target, mediaId);
+    }
+
     public synchronized Session invalidate() {
         current = new Session(++generation, Target.NONE, "");
         return current;
