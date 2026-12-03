@@ -55,17 +55,17 @@ public final class ReplayProviderResolverRegistry {
             return result(Status.INVALID_REQUEST, request == null ? "" : request.resolverId, "");
         }
         ProviderResolver resolver = resolvers.get(clean(request.resolverId));
-        if (resolver == null) return result(Status.UNSUPPORTED_PROVIDER, request.resolverId, "");
+        if (resolver == null) return result(Status.UNSUPPORTED_RESOLVER, request.resolverId, "");
         final String raw;
         try {
             raw = resolver.resolve(request);
         } catch (Exception ignored) {
-            return result(Status.PROVIDER_FAILURE, request.providerId, "");
+            return result(Status.RESOLVER_FAILURE, request.resolverId, "");
         }
         String endpoint = clean(raw);
-        if (endpoint.isEmpty()) return result(Status.EMPTY_ENDPOINT, request.providerId, "");
-        if (!isSafeHttpEndpoint(endpoint)) return result(Status.INVALID_ENDPOINT, request.providerId, "");
-        return result(Status.RESOLVED, request.providerId, endpoint);
+        if (endpoint.isEmpty()) return result(Status.EMPTY_ENDPOINT, request.resolverId, "");
+        if (!isSafeHttpEndpoint(endpoint)) return result(Status.INVALID_ENDPOINT, request.resolverId, "");
+        return result(Status.RESOLVED, request.resolverId, endpoint);
     }
 
     private static boolean isSafeHttpEndpoint(String value) {
