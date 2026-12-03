@@ -10242,6 +10242,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         startupAutoResumePending=false;
         startCurrentSource();
       }else{
+        resumePlaybackReleaseWaitAttempts=0;
         scheduleResumePlaybackAfterRelease();
       }
     }
@@ -10257,7 +10258,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   /** Keep the background-resume intent until the previous decoder really returns. */
   private void scheduleResumePlaybackAfterRelease(){
     if(resumePlaybackAfterReleaseTask!=null||!resumePlaybackOnStart)return;
-    resumePlaybackReleaseWaitAttempts=0;
     resumePlaybackAfterReleaseTask=()->{
       resumePlaybackAfterReleaseTask=null;
       if(!resumePlaybackOnStart||!activityStarted||isFinishing()||isDestroyed()
