@@ -133,6 +133,15 @@ public class PlaybackRecoveryPolicyTest {
             // Expected: recovery decisions require an explicit state snapshot.
         }
     }
+    @Test public void classifiesLegacyLiveOwnerFailoversForCentralDecision() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.ENGINE,
+                PlaybackRecoveryPolicy.classifyFailure("LIVE_PLAYER_START_FAILED", 0));
+        assertEquals(PlaybackRecoveryPolicy.Failure.SOURCE,
+                PlaybackRecoveryPolicy.classifyFailure("LIVE_SOURCE_EMPTY", 0));
+        assertEquals(PlaybackRecoveryPolicy.Failure.UNKNOWN,
+                PlaybackRecoveryPolicy.classifyFailure("LEGACY_OWNER_FAILOVER", 0));
+    }
+
     @Test public void classifiesEndpointMissingAsSourceFailure() {
         assertEquals(PlaybackRecoveryPolicy.Failure.SOURCE,
                 PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_IO_FILE_NOT_FOUND", 404));
