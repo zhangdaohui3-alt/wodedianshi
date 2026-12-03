@@ -7040,9 +7040,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   /** Background teardown invalidates replay callbacks; it never tries to revive LIVE. */
   private void cancelReplayRuntimeState(){
     replayFinishing=false;
-    replayResumeAfterBackground=activeReplayRequest!=null
-        ||(activePlaybackSession!=null
-        &&activePlaybackSession.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY);
+    replayResumeAfterBackground=com.wodedianshi.tv.ReplayPlaybackHandoffPolicy
+        .shouldResumeLiveAfterBackground(activeReplayRequest!=null,activePlaybackSession);
     replayExitRequested=false;
     ++replayHandoffGeneration;
     if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
