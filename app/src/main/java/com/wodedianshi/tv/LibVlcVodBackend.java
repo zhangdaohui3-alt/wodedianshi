@@ -19,6 +19,7 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
     private volatile boolean revoked;
     private volatile boolean playing;
     private volatile long positionMs, durationMs;
+    private volatile long displayedPictures, playedAudioBuffers;
     private final java.util.concurrent.ExecutorService worker;
     private final Runnable poll = this::pollTimeline;
     // Serialize posting the next tick with revocation, so a native poll that
@@ -124,6 +125,11 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                 playing = engine.isPlaying();
                 positionMs = engine.getTimeMs();
                 durationMs = engine.getLengthMs();
+                long[] output = engine.outputCounters();
+                if (output != null && output.length >= 2) {
+                    displayedPictures = output[0];
+                    playedAudioBuffers = output[1];
+                }
                 // Schedule only after the previous poll completes; a slow
                 // decoder cannot accumulate periodic JNI work in the queue.
                 schedulePoll(500L);
@@ -145,6 +151,10 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
 
     @Override public long getPositionMs() { return positionMs; }
     @Override public long getDurationMs() { return durationMs; }
+    @Override public long[] getOutputCounters() {
+        if (revoked || released) return null;
+        return new long[]{displayedPictures, playedAudioBuffers};
+    }
 
     @Override public boolean seekToMs(long target) {
         if (revoked || released || durationMs <= 0L) return false;
