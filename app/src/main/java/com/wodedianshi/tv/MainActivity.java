@@ -3215,7 +3215,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       vodFallbackStartupWatchdog=new Runnable(){
         @Override public void run(){
           if(vodFallbackStartupWatchdog!=this)return;
-          if(!activityStarted||session!=vodSessionGeneration||vodPlayerDialog!=dialog||activeVodItem!=item||vodFallbackBackend!=backend||!dialog.isShowing()){vodFallbackStartupWatchdog=null;return;}
+          if(!activityStarted||session!=vodSessionGeneration||vodPlayerDialog!=dialog||activeVodItem!=item||vodFallbackBackend!=backend||!dialog.isShowing()){
+            vodFallbackStartupWatchdog=null;
+            if(pendingVodRecoveryDecision!=null)
+              completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
+            return;
+          }
           long now=android.os.SystemClock.elapsedRealtime();
           boolean healthy=fallbackPlaying[0]&&fallbackVideoOutput[0]
               &&fallbackAudioTrackReady[0]&&backend.isPlaying();
@@ -7470,6 +7475,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(event.sessionGeneration!=vodSessionGeneration||activeVodItem==null
         ||!event.mediaId.equals(vodRecoveryMediaId())||vodPlayerDialog==null
         ||!vodPlayerDialog.isShowing()){
+      if(pendingVodRecoveryDecision!=null)
+        completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
       playbackIntelligence.onEnvironmentChanged(new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
           vodSessionGeneration,"vod-inactive-"+vodSessionGeneration,false,playbackNetworkAvailable,
           !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
@@ -7500,6 +7507,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // until the health watchdog proves sustained playback.
       pendingVodRecoveryDecision=decision;
       engineFallbackAction.run();
+      // A guarded adapter may decline to start after the snapshot was taken.
+      // Do not leave the coordinator permanently holding an unstarted action.
+      if(pendingVodRecoveryDecision==decision
+          &&(vodFallbackBackend==null||vodFallbackStartupWatchdog==null))
+        completePendingVodEngineRecovery(
+            com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
       return;
     }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.STOP
         ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE
