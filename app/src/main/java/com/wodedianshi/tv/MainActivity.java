@@ -8395,6 +8395,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     }
     if(sourceUpdatePlaybackMayClear())setSourceUpdatePlaybackActive(false);
+    // A recovery decision may be waiting for this native decoder lease to
+    // finish releasing. Re-evaluate only after every queued handoff callback
+    // has run, so a newly started session invalidates the old event by identity.
+    if(activityStarted)reevaluatePendingLiveRecovery();
     reloadDeferredCatalogueIfIdle();
   }
   private void releaseLibVlcEngine(Runnable afterRelease){
