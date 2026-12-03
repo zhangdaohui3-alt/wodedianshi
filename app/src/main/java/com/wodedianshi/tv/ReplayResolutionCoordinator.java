@@ -158,8 +158,10 @@ public final class ReplayResolutionCoordinator {
             long now = clock.nowMillis();
             if (now >= deadline) return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
             ReplayProgrammeEligibility.Eligible eligible = eligibleByProvider.get(providerId);
+            // The EPG source identifies the programme row and failover candidate;
+            // the resolver ID selects the independently configured URL adapter.
             ReplayRequestPolicy.Request request = ReplayRequestPolicy.create(
-                    eligible.providerId, eligible.channelId, eligible.programmeId,
+                    eligible.resolverId, eligible.channelId, eligible.programmeId,
                     eligible.replayStartMillis, eligible.replayEndMillis,
                     now, eligible.retentionMillis);
             if (!request.isReady()) {
