@@ -7508,11 +7508,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||!vodPlayerDialog.isShowing()){
       if(pendingVodRecoveryDecision!=null)
         completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
-      playbackIntelligence.onEnvironmentChanged(new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
-          vodSessionGeneration,"vod-inactive-"+vodSessionGeneration,false,playbackNetworkAvailable,
-          !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
-          false,false,false,0,0,false));
-      if(!playbackIntelligence.hasPendingPlaybackEvent()){
+      boolean stillOwnsVodEvent=playbackIntelligence.ownsPendingPlaybackEvent(
+          event.eventId,event.sessionGeneration,event.mediaId);
+      if(stillOwnsVodEvent){
+        playbackIntelligence.onEnvironmentChanged(new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
+            vodSessionGeneration,"vod-inactive-"+vodSessionGeneration,false,playbackNetworkAvailable,
+            !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
+            false,false,false,0,0,false));
+      }
+      if(!playbackIntelligence.ownsPendingPlaybackEvent(
+          event.eventId,event.sessionGeneration,event.mediaId)){
         pendingVodRecoveryEvent=null;pendingVodRecoveryDecision=null;
         pendingVodEngineFallbackAction=null;pendingVodStopAction=null;
       }else{
@@ -7663,13 +7668,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(pendingLiveRecoveryDecision!=null)
         completePendingLiveEngineRecovery(
             com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
-      playbackIntelligence.onEnvironmentChanged(
-          new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
-              playbackGeneration,currentMediaId==null?"":currentMediaId,false,
-              playbackNetworkAvailable,
-              !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
-              false,false,false,0,0,false));
-      if(!playbackIntelligence.hasPendingPlaybackEvent()){
+      boolean stillOwnsLiveEvent=playbackIntelligence.ownsPendingPlaybackEvent(
+          event.eventId,event.sessionGeneration,event.mediaId);
+      if(stillOwnsLiveEvent){
+        playbackIntelligence.onEnvironmentChanged(
+            new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
+                playbackGeneration,currentMediaId==null?"":currentMediaId,false,
+                playbackNetworkAvailable,
+                !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
+                false,false,false,0,0,false));
+      }
+      if(!playbackIntelligence.ownsPendingPlaybackEvent(
+          event.eventId,event.sessionGeneration,event.mediaId)){
         pendingLiveRecoveryEvent=null;
         pendingLiveRecoveryDecision=null;
         pendingLiveRecoveryErrorName="";
