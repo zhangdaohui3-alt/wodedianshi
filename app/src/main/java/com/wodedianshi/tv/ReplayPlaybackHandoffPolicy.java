@@ -12,6 +12,19 @@ import com.wodedianshi.tv.resilience.PlaybackHealthGate;
 public final class ReplayPlaybackHandoffPolicy {
     private ReplayPlaybackHandoffPolicy() {}
 
+    /** Admit a queued LIVE tune only while its exact user intent is still current. */
+    public static boolean mayRunPendingLiveTune(long expectedTune, long currentTune,
+            int expectedChannel, int currentChannel, String expectedSourceKey,
+            String currentSourceKey, boolean activityStarted, boolean finishing,
+            boolean destroyed, boolean vodPanelActive, boolean decoderReleaseUnconfirmed) {
+        return expectedTune == currentTune
+                && expectedChannel == currentChannel
+                && expectedSourceKey != null && !expectedSourceKey.isEmpty()
+                && expectedSourceKey.equals(currentSourceKey)
+                && activityStarted && !finishing && !destroyed
+                && !vodPanelActive && !decoderReleaseUnconfirmed;
+    }
+
     /** Admit exactly one finish operation for the currently owned replay target. */
     public static boolean mayBeginFinish(ReplayPlaybackRequest request,
             PlaybackSessionAuthority.Session activeTarget, boolean alreadyFinishing) {
