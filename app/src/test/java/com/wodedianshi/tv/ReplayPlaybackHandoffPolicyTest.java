@@ -87,6 +87,25 @@ public class ReplayPlaybackHandoffPolicyTest {
                 false, "live-channel-key:7", "playlist-source:exact-7", true, false));
     }
 
+    @Test public void beginReplayTargetPublishesOnlyAfterConfirmedSafeHandoff() {
+        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(41, "live:channel-1");
+        ReplayPlaybackRequest request = request(live);
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session target = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, live.mediaId);
+        assertNull(ReplayPlaybackHandoffPolicy.beginReplayTarget(request, authority, target,
+                live, false, true, true, false));
+        assertTrue(authority.isCurrent(target));
+        PlaybackSessionAuthority.Session replay = ReplayPlaybackHandoffPolicy.beginReplayTarget(
+                request, authority, target, live, true, true, true, false);
+        assertNotNull(replay);
+        assertEquals(PlaybackSessionAuthority.Target.REPLAY, replay.target);
+        assertTrue(authority.isCurrent(replay));
+        authority.begin(PlaybackSessionAuthority.Target.LIVE, "live:channel-2");
+        assertNull(ReplayPlaybackHandoffPolicy.beginReplayTarget(request, authority, target,
+                live, true, true, true, false));
+    }
+
     @Test public void restoreRequiresCurrentTopLevelReplayAuthority() {
         PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(32, "live:channel-1");
         ReplayPlaybackRequest request = request(live);
