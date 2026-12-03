@@ -3435,16 +3435,18 @@ public class SourceUpdateWorker extends Worker {
       boolean ambiguous=PlaylistSourceIdentityPolicy.AMBIGUOUS_ID.equals(existingId);
       boolean conflict=!ambiguous&&!existingId.isEmpty()&&!incomingId.isEmpty()
           &&!existingId.equals(incomingId);
-      boolean oldMetadataUnattributed=!ambiguous&&existingId.isEmpty()&&!incomingId.isEmpty()
-          &&(!item.optString("catchup","").isEmpty()
-            ||!item.optString("catchupSource","").isEmpty()
-            ||!item.optString("catchupDays","").isEmpty());
       boolean newMetadataUnattributed=!ambiguous&&incomingId.isEmpty()&&!existingId.isEmpty()
           &&(!mode.isEmpty()||!template.isEmpty()||!days.isEmpty());
-      if(ambiguous||conflict||oldMetadataUnattributed||newMetadataUnattributed){
+      if(ambiguous||conflict||newMetadataUnattributed){
         item.put("catchup","");item.put("catchupSource","");item.put("catchupDays","");
         item.put("playlistSourceId",PlaylistSourceIdentityPolicy.AMBIGUOUS_ID);
         return;
+      }
+      // Legacy metadata without provenance is replaced by the freshly parsed
+      // feed record, never silently attached to whichever feed is read first.
+      if(existingId.isEmpty()&&!incomingId.isEmpty()){
+        item.put("catchup","");item.put("catchupSource","");item.put("catchupDays","");
+        item.put("playlistSourceId",incomingId);
       }
       if(!mode.isEmpty())item.put("catchup",mode);
       if(!template.isEmpty())item.put("catchupSource",template);
