@@ -7537,7 +7537,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL){
       if(stopAction!=null){stopAction.run();status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;}
     }
-    playbackIntelligence.onExecutionResult(decision,status,event.sessionGeneration,event.mediaId);
+    boolean accepted=playbackIntelligence.onExecutionResult(
+        decision,status,event.sessionGeneration,event.mediaId);
+    if(!accepted){
+      saveLiveDiagnostic("VOD_RECOVERY_RESULT_REJECTED",
+          "event="+event.eventId+" action="+action+" status="+status
+              +" generation="+event.sessionGeneration);
+      return;
+    }
     if(status!=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED
         &&pendingVodRecoveryEvent!=null&&pendingVodRecoveryEvent.eventId.equals(event.eventId)){
       pendingVodRecoveryEvent=null;pendingVodRecoveryDecision=null;
