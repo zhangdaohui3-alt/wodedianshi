@@ -185,3 +185,26 @@ Still not complete:
 4. The 15-minute WorkManager check honours each feed's configured interval; the current add-source UI uses a six-hour default for network feeds and a 24-hour default for local documents. WorkManager's minimum cadence means checks can occur shortly after the exact due time.
 
 Next: connect selected programme -> background resolution -> exact live-session validation, then implement a narrow handoff using the existing single player and decoder ownership. Add lifecycle tests before exposing replay playback. Stage 5 VOD catalogue work remains out of scope.
+
+## Re-audit of decoder ownership before replay handoff (2026-12-03)
+
+A focused source inspection of the current `MainActivity` playback paths found an important distinction that must be preserved in the implementation contract:
+
+- Live playback is held in the `player` ExoPlayer field and uses `livePlaybackHealthSession`, `playbackGeneration`, the live recovery adapter, and the live release/watchdog path.
+- VOD playback is held in a separate `vodPlayer` ExoPlayer field and uses `vodSessionGeneration`, VOD-specific listeners/watchdogs/history, and a separate LibVLC fallback backend.
+- The code serializes decoder access: live startup refuses while VOD objects are active; VOD startup releases live engines first; both paths use the shared decoder ownership token and LibVLC teardown barriers.
+- Therefore the verified invariant is **one active decoder-owning playback path at a time**, not one shared ExoPlayer instance or one already-unified playback-session controller.
+- `startVodPlayback()` is not a replay handoff: it requires an active VOD catalogue panel/dialog, owns VOD history and VOD-specific terminal UI, and uses the VOD session generation. It cannot safely consume a replay request as-is.
+
+This corrects any overly broad interpretation of “existing single player” in earlier notes. The replay implementation must first consolidate the *session authority and target lifecycle* above the current live/VOD engine-specific adapters, while retaining their proven release barriers and health checks. A single authority may select the appropriate existing engine adapter, but it must never permit both decoder paths to own output concurrently.
+
+Before adding a programme “回看” action, implement and test the narrow session transition contract:
+
+1. Capture the exact live `SessionKey`, selected channel identity, and active source identity when the user requests replay.
+2. Resolve in the background; discard results if the live generation, channel, source, Activity lifecycle, or request token changed.
+3. Revoke live recovery callbacks and release the live engine through its existing confirmed-release barrier.
+4. Start replay under the same decoder lease and a distinct replay session identity; do not mutate the channel's live backup list or route replay through VOD history/catalogue UI.
+5. On end/failure/back, release replay and confirm decoder idle before restoring the exact originating live channel/source. If the user has since changed channel or left the Activity, do not restore stale playback.
+6. Treat real first-frame and sustained audio/video health as playback evidence; resolver success or VLC “playing” events alone are not proof of successful viewing.
+
+This remains a source-level architecture finding. No replay handoff, end-to-live restoration, or Android 9/D6 device behavior is claimed as implemented or tested by this audit update.
