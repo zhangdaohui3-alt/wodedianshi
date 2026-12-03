@@ -92,6 +92,16 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertFalse(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
                 7L, 7L, request, request, replayTarget, replayTarget,
                 authority, null, health));
+        PlaybackHealthGate.SessionKey mismatchedExpectedHealth =
+                new PlaybackHealthGate.SessionKey(health.generation + 1L, health.mediaId);
+        assertFalse(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+                7L, 7L, request, request, replayTarget, replayTarget,
+                authority, mismatchedExpectedHealth, mismatchedExpectedHealth));
+        PlaybackHealthGate.SessionKey wrongReplayMedia =
+                new PlaybackHealthGate.SessionKey(health.generation, "replay:other");
+        assertFalse(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+                7L, 7L, request, request, replayTarget, replayTarget,
+                authority, wrongReplayMedia, wrongReplayMedia));
 
         authority.begin(PlaybackSessionAuthority.Target.VOD, "vod:item-2");
         assertFalse(ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
