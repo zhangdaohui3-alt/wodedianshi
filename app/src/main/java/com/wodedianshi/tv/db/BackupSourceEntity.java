@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.room.Entity;
 import androidx.room.ForeignKey;
 import androidx.room.Index;
+import androidx.room.Ignore;
 
 @Entity(tableName = "backup_sources",
     primaryKeys = {"channelId", "url"},
@@ -20,6 +21,7 @@ public class BackupSourceEntity {
     @NonNull public String catchupSource;
     @NonNull public String catchupDays;
 
+    @Ignore
     public BackupSourceEntity(@NonNull String channelId, @NonNull String url,
             int priority, @NonNull String scopesJson) {
         this(channelId, url, priority, scopesJson, "", "", "");
