@@ -247,4 +247,54 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertTrue(authority.isCurrent(liveTarget));
     }
 
+
+    @Test public void restoreRequiresCompletedReplayReleaseBarrier() {
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session liveTarget = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, "live:channel-1");
+        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(
+                liveTarget.generation, liveTarget.mediaId);
+        ReplayPlaybackRequest request = request(live);
+        PlaybackSessionAuthority.Session replayTarget = authority.begin(
+                PlaybackSessionAuthority.Target.REPLAY, request.mediaId);
+        PlaybackHealthGate.SessionKey replay = new PlaybackHealthGate.SessionKey(
+                replayTarget.generation, replayTarget.mediaId);
+        PlaybackReleaseBarrier barrier = new PlaybackReleaseBarrier();
+        PlaybackReleaseBarrier.Ticket media3 = barrier.registerEngine();
+        PlaybackReleaseBarrier.Ticket libVlc = barrier.registerEngine();
+        barrier.seal();
+
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, authority, replayTarget,
+                replay, replay, barrier, "live-channel-key:7", "playlist-source:exact-7", true, false));
+        media3.confirmReleased();
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, authority, replayTarget,
+                replay, replay, barrier, "live-channel-key:7", "playlist-source:exact-7", true, false));
+        libVlc.confirmReleased();
+        assertTrue(ReplayPlaybackHandoffPolicy.mayRestore(request, authority, replayTarget,
+                replay, replay, barrier, "live-channel-key:7", "playlist-source:exact-7", true, false));
+    }
+
+    @Test public void restoreRejectsFailedReplayReleaseBarrier() {
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session liveTarget = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, "live:channel-1");
+        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(
+                liveTarget.generation, liveTarget.mediaId);
+        ReplayPlaybackRequest request = request(live);
+        PlaybackSessionAuthority.Session replayTarget = authority.begin(
+                PlaybackSessionAuthority.Target.REPLAY, request.mediaId);
+        PlaybackHealthGate.SessionKey replay = new PlaybackHealthGate.SessionKey(
+                replayTarget.generation, replayTarget.mediaId);
+        PlaybackReleaseBarrier barrier = new PlaybackReleaseBarrier();
+        PlaybackReleaseBarrier.Ticket media3 = barrier.registerEngine();
+        PlaybackReleaseBarrier.Ticket libVlc = barrier.registerEngine();
+        barrier.seal();
+
+        media3.fail();
+        libVlc.confirmReleased();
+        assertEquals(PlaybackReleaseBarrier.State.FAILED, barrier.state());
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, authority, replayTarget,
+                replay, replay, barrier, "live-channel-key:7", "playlist-source:exact-7", true, false));
+    }
+
 }
