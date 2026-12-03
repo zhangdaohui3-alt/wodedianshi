@@ -51,6 +51,20 @@ public class SystemIntelligenceCoordinatorTest {
         assertTrue(c.isExecutionInFlight());
     }
 
+    @Test public void staleIncomingEventCannotClearCurrentPendingRecovery() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        c.onPlaybackFailure(event("current", 8, "m8"), snapshot(8, "m8", false, true));
+
+        SystemIntelligenceCoordinator.SystemDecision stale =
+                c.onPlaybackFailure(event("stale", 7, "m7"), snapshot(7, "m7", true, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT, stale.action);
+        assertTrue(c.hasPendingPlaybackEvent());
+
+        SystemIntelligenceCoordinator.SystemDecision resumed =
+                c.onEnvironmentChanged(snapshot(8, "m8", true, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, resumed.action);
+    }
+
     @Test public void duplicateEventDoesNotCreateSecondExecution() {
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
         SystemIntelligenceCoordinator.PlaybackFailureEvent e = event("e1", 7, "m7");
