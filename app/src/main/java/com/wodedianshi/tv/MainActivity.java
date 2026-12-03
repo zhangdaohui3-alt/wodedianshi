@@ -6396,20 +6396,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         try{
           com.wodedianshi.tv.ReplayResolutionCoordinator coordinator=replayResolutionCoordinator;
           com.wodedianshi.tv.db.ReplayProviderCapabilityStore capabilities=replayProviderCapabilityStore;
-          if(coordinator==null||capabilities==null||cancellation.get())return;
-          long now=System.currentTimeMillis();
-          java.util.List<com.wodedianshi.tv.ReplayProgrammeEligibility.Eligible> eligible=
-              capabilities.getEligibleForProgramme(programme,now);
-          java.util.List<com.wodedianshi.tv.ReplayProviderFailoverPlan.Candidate> candidates=
-              capabilities.getFailoverCandidates(programme.channelId);
-          resolution=coordinator.resolveEligible(eligible,candidates,
-              java.util.Collections.<String>emptySet(),3,15000L,()->cancellation.get());
-          if(resolution!=null&&resolution.isResolved()&&!cancellation.get()){
-            for(com.wodedianshi.tv.ReplayProgrammeEligibility.Eligible candidate:eligible){
-              if(candidate!=null&&resolution.providerId.equals(candidate.providerId)){
-                prepared=com.wodedianshi.tv.ReplayPlaybackRequest.create(
-                    resolution,candidate,programme.title,originHealth,originChannelKey,originSourceKey);
-                break;
+          if(coordinator!=null&&capabilities!=null&&!cancellation.get()){
+            long now=System.currentTimeMillis();
+            java.util.List<com.wodedianshi.tv.ReplayProgrammeEligibility.Eligible> eligible=
+                capabilities.getEligibleForProgramme(programme,now);
+            java.util.List<com.wodedianshi.tv.ReplayProviderFailoverPlan.Candidate> candidates=
+                capabilities.getFailoverCandidates(programme.channelId);
+            resolution=coordinator.resolveEligible(eligible,candidates,
+                java.util.Collections.<String>emptySet(),3,15000L,()->cancellation.get());
+            if(resolution!=null&&resolution.isResolved()&&!cancellation.get()){
+              for(com.wodedianshi.tv.ReplayProgrammeEligibility.Eligible candidate:eligible){
+                if(candidate!=null&&resolution.providerId.equals(candidate.providerId)){
+                  prepared=com.wodedianshi.tv.ReplayPlaybackRequest.create(
+                      resolution,candidate,programme.title,originHealth,originChannelKey,originSourceKey);
+                  break;
+                }
               }
             }
           }
