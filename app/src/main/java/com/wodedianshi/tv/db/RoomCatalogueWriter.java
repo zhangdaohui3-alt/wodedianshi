@@ -839,14 +839,7 @@ public final class RoomCatalogueWriter {
                     item.optString("catchupSource", ""), item.optString("catchupDays", ""),
                     item.optString("playlistSourceId", ""));
             SourceReplayMetadata previous = result.get(url);
-            if (previous != null && (!previous.playlistSourceId.equals(incoming.playlistSourceId)
-                    || !previous.catchup.equals(incoming.catchup)
-                    || !previous.catchupSource.equals(incoming.catchupSource)
-                    || !previous.catchupDays.equals(incoming.catchupDays))) {
-                result.put(url, new SourceReplayMetadata("", "", "", "__ambiguous__"));
-            } else if (previous == null) {
-                result.put(url, incoming);
-            }
+            result.put(url, ReplaySourceOwnershipPolicy.merge(previous, incoming));
         }
         return result;
     }
