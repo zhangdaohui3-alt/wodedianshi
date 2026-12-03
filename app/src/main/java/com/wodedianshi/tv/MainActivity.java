@@ -215,10 +215,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       pendingVodStartAfterRelease=null;
     }
   }
-  /** Transfer ownership to an accepted VOD request before replay-release callbacks drain. */
-  private void supersedeReplayForVodTakeover(String mediaId){
-    if(activePlaybackSession==null
-        ||activePlaybackSession.target!=com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY)return;
+  /** Publish the newest VOD intent before any older decoder-release continuation can run. */
+  private void claimVodPlaybackIntentBeforeRelease(String mediaId){
+    ++liveTuneRequestSerial;
+    revokePendingLiveTune();
     ++replayHandoffGeneration;
     replayFinishing=false;
     replayExitRequested=false;
@@ -4525,10 +4525,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     if(libVlcReleaseInProgress){
-      // A VOD click is a newer user intent. Publish its authority before the
-      // replay result callback runs; otherwise that callback can invalidate
-      // REPLAY before this queued VOD continuation validates its captured owner.
-      supersedeReplayForVodTakeover(item.identifier);
+      // A VOD click is the newest playback intent. Claim VOD authority before
+      // older replay/live release continuations drain, so they cannot invalidate
+      // or overtake this queued start.
       final long expectedSession=vodSessionGeneration;
       final LinearLayout expectedPanel=currentVodPanel;
       final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedPlaybackTarget=
