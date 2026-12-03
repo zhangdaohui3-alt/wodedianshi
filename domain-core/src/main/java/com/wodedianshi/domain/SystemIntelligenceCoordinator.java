@@ -87,6 +87,10 @@ public final class SystemIntelligenceCoordinator {
     private PlaybackFailureEvent pendingEvent;
     private SystemDecision lastDecision;
     private boolean executionInFlight;
+    // Keep a small bounded tombstone set so a late duplicate cannot restart a
+    // recovery after its original execution has already completed.
+    private final java.util.LinkedHashSet<String> completedEventIds = new java.util.LinkedHashSet<>();
+    private static final int MAX_COMPLETED_EVENT_IDS = 64;
 
     public SystemIntelligenceCoordinator() { this(new PlaybackRecoveryPolicy()); }
 
@@ -99,6 +103,10 @@ public final class SystemIntelligenceCoordinator {
     public synchronized SystemDecision onPlaybackFailure(
             PlaybackFailureEvent event, PlaybackSnapshot snapshot) {
         if (event == null || snapshot == null) throw new IllegalArgumentException("event and snapshot are required");
+        if (completedEventIds.contains(event.eventId)) {
+            return decision(event, PlaybackRecoveryPolicy.Action.NO_OP,
+                    "event was already completed");
+        }
         if (!matches(event, snapshot)) {
             return decision(event, PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT,
                     "event does not match active playback identity");
@@ -137,6 +145,7 @@ public final class SystemIntelligenceCoordinator {
                 || !pendingEvent.mediaId.equals(decision.mediaId)) return false;
         executionInFlight = false;
         if (status != ExecutionStatus.FAILED) {
+            rememberCompletedEvent(pendingEvent.eventId);
             pendingEvent = null;
             lastDecision = null;
         }
@@ -172,6 +181,15 @@ public final class SystemIntelligenceCoordinator {
                 || action == PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL
                 || action == PlaybackRecoveryPolicy.Action.SWITCH_ENGINE
                 || action == PlaybackRecoveryPolicy.Action.STOP;
+    }
+
+    private void rememberCompletedEvent(String eventId) {
+        completedEventIds.add(eventId);
+        while (completedEventIds.size() > MAX_COMPLETED_EVENT_IDS) {
+            java.util.Iterator<String> iterator = completedEventIds.iterator();
+            iterator.next();
+            iterator.remove();
+        }
     }
 
     private static boolean matches(PlaybackFailureEvent event, PlaybackSnapshot snapshot) {
