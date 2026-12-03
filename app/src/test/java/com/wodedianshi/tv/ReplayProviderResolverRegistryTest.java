@@ -22,7 +22,7 @@ public class ReplayProviderResolverRegistryTest {
         assertTrue(registry.resolve(request()).isResolved());
     }
     @Test public void rejectsUnsupportedProvider() {
-        assertEquals(ReplayProviderResolverRegistry.Status.UNSUPPORTED_PROVIDER,
+        assertEquals(ReplayProviderResolverRegistry.Status.UNSUPPORTED_RESOLVER,
                 new ReplayProviderResolverRegistry(Collections.<ReplayProviderResolverRegistry.ProviderResolver>emptyList())
                         .resolve(request()).status);
     }
@@ -45,7 +45,7 @@ public class ReplayProviderResolverRegistryTest {
             public String resolverId() { return "demo"; }
             public String resolve(ReplayRequestPolicy.Request request) throws Exception { throw new Exception("offline"); }
         };
-        assertEquals(ReplayProviderResolverRegistry.Status.PROVIDER_FAILURE,
+        assertEquals(ReplayProviderResolverRegistry.Status.RESOLVER_FAILURE,
                 new ReplayProviderResolverRegistry(Collections.singletonList(broken)).resolve(request()).status);
     }
     @Test(expected = IllegalArgumentException.class) public void rejectsDuplicateProviders() {
