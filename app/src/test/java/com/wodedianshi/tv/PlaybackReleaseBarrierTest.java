@@ -122,6 +122,48 @@ public class PlaybackReleaseBarrierTest {
         assertEquals(PlaybackReleaseBarrier.State.RELEASED, barrier.state());
     }
 
+
+    @Test public void concurrentEnginesFailureAlwaysDominatesSuccess() throws Exception {
+        final PlaybackReleaseBarrier barrier = new PlaybackReleaseBarrier();
+        final PlaybackReleaseBarrier.Ticket successful = barrier.registerEngine();
+        final PlaybackReleaseBarrier.Ticket failed = barrier.registerEngine();
+        final AtomicInteger callbacks = new AtomicInteger();
+        barrier.whenComplete(() -> callbacks.incrementAndGet(),
+                () -> callbacks.addAndGet(100));
+        barrier.seal();
+
+        final CountDownLatch start = new CountDownLatch(1);
+        final CountDownLatch done = new CountDownLatch(2);
+        Thread successThread = new Thread(() -> {
+            try {
+                start.await();
+                successful.confirmReleased();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                done.countDown();
+            }
+        });
+        Thread failureThread = new Thread(() -> {
+            try {
+                start.await();
+                failed.fail();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                done.countDown();
+            }
+        });
+        successThread.start();
+        failureThread.start();
+        start.countDown();
+        done.await();
+
+        assertEquals(PlaybackReleaseBarrier.State.FAILED, barrier.state());
+        assertEquals(0, barrier.pendingEngineCount());
+        assertEquals(100, callbacks.get());
+    }
+
     @Test public void concurrentTicketCompletionDispatchesExactlyOneTerminalCallback() throws Exception {
         final PlaybackReleaseBarrier barrier = new PlaybackReleaseBarrier();
         final PlaybackReleaseBarrier.Ticket ticket = barrier.registerEngine();
