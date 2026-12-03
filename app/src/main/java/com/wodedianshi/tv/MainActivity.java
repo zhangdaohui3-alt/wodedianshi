@@ -5574,7 +5574,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         Channel latest;
         synchronized(channels){latest=current<channels.size()?channels.get(current):null;if(latest==null||!channelKey.equals(latest.key()))return true;}
         ArrayList<String> sourceUrls=latest.backups==null?new ArrayList<>():new ArrayList<>(latest.backups);
-        new AlertDialog.Builder(this).setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏","查看/选择备用源（"+sourceUrls.size()+"个）","查看节目单","删除频道"},(d,w)->{
+        new AlertDialog.Builder(this).setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏","查看/选择备用源（"+sourceUrls.size()+"个）","查看节目单","配置回看来源","删除频道"},(d,w)->{
           if(w==0){
             boolean nowFavorite=toggleFavoriteMembership(channelKey);
             // Favorite-only changes must not serialize and CAS-write the entire
@@ -5590,6 +5590,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             new AlertDialog.Builder(this).setTitle(title+" · 播放源").setItems(opts,(dd,j)->{if(j>=0&&j<sourceUrls.size())playChannelSourceByKey(channelKey,sourceUrls.get(j));}).setNegativeButton("关闭",null).show();
           }else if(w==2){
             showEpgProgrammes(channelKey,title);
+          }else if(w==3){
+            configureReplaySourceForChannel(channelKey,title);
           }else{
             new AlertDialog.Builder(this).setTitle("删除频道？")
                 .setMessage(title+"。删除时若正在直播，将先安全停止播放器；保留的当前频道会重新播放。")
@@ -6018,6 +6020,113 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void exportFile(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("*/*");i.putExtra(Intent.EXTRA_TITLE,"mytv.m3u");startActivityForResult(i,11);}
   private void addDialog(){LinearLayout f=new LinearLayout(this);f.setOrientation(1);EditText n=new EditText(this);n.setHint("频道名称");EditText u=new EditText(this);u.setHint("播放网址（http/https，m3u8 等）");f.addView(n);f.addView(u);new AlertDialog.Builder(this).setTitle("添加自建频道").setView(f).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{String name=n.getText().toString().trim(),url=u.getText().toString().trim();if(!name.isEmpty()&&(url.startsWith("http://")||url.startsWith("https://"))){Channel c=new Channel(name,url,"自建频道");c.addBackupSource(url,"custom");int newIndex;synchronized(channels){channels.add(c);newIndex=channels.size()-1;}rebuildChannelIndexes();persist();activeCategory="自建频道";favoriteMode=false;refresh();play(newIndex);}else toast("请填写频道名称和有效网址");}).show();}
+  /** Explicitly binds this channel's XMLTV source identity to one M3U catch-up route. */
+  private void configureReplaySourceForChannel(String channelKey,String channelTitle){
+    worker.execute(()->{
+      String channelId;
+      java.util.List<com.wodedianshi.tv.db.EpgSourceEntity> epgSources;
+      java.util.LinkedHashMap<String,com.wodedianshi.tv.db.BackupSourceEntity> routes=
+          new java.util.LinkedHashMap<>();
+      java.util.HashSet<String> ambiguous=new java.util.HashSet<>();
+      try{
+        com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        java.util.List<String> ids=db.channelDao().getChannelIdsByLegacyKey(channelKey);
+        if(ids==null||ids.size()!=1){
+          runOnUiThread(()->toast("频道身份不唯一，已停止配置"));
+          return;
+        }
+        channelId=ids.get(0);
+        epgSources=new com.wodedianshi.tv.db.EpgSourceStore(db.epgSourceDao()).getEnabled();
+        java.util.List<com.wodedianshi.tv.db.BackupSourceEntity> backups=
+            db.channelDao().getBackupSourcesForChannel(channelId);
+        if(backups!=null)for(com.wodedianshi.tv.db.BackupSourceEntity row:backups){
+          if(row==null||row.catchup==null||row.catchup.trim().isEmpty()
+              ||row.catchupSource==null||row.catchupSource.trim().isEmpty()
+              ||!com.wodedianshi.tv.PlaylistSourceIdentityPolicy.isUsable(row.playlistSourceId))continue;
+          String sourceId=row.playlistSourceId.trim();
+          if(routes.containsKey(sourceId))ambiguous.add(sourceId);
+          else routes.put(sourceId,row);
+        }
+        for(String duplicate:ambiguous)routes.remove(duplicate);
+      }catch(RuntimeException failure){
+        android.util.Log.e("MyTVEPG","replay mapping lookup failed",failure);
+        runOnUiThread(()->toast("回看来源读取失败"));
+        return;
+      }
+      final String resolvedChannelId=channelId;
+      final java.util.List<com.wodedianshi.tv.db.EpgSourceEntity> sourceChoices=epgSources;
+      final java.util.LinkedHashMap<String,com.wodedianshi.tv.db.BackupSourceEntity> routeChoices=routes;
+      runOnUiThread(()->{
+        if(isFinishing()||isDestroyed())return;
+        if(sourceChoices==null||sourceChoices.isEmpty()){
+          toast("请先在设置中添加并启用节目单来源");
+          return;
+        }
+        if(routeChoices.isEmpty()){
+          new AlertDialog.Builder(this).setTitle(channelTitle+" · 回看配置")
+              .setMessage("此频道没有唯一、可识别的 M3U 回看模板来源。请先导入包含 catchup/catchup-source 元数据的播放列表；不会猜测回看地址。")
+              .setPositiveButton("知道了",null).show();
+          return;
+        }
+        String[] labels=new String[sourceChoices.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=sourceChoices.get(i).displayName;
+        new AlertDialog.Builder(this).setTitle(channelTitle+" · 选择节目单来源")
+            .setItems(labels,(dialog,index)->{
+              if(index<0||index>=sourceChoices.size())return;
+              chooseReplayPlaylistSource(resolvedChannelId,channelTitle,sourceChoices.get(index),routeChoices);
+            }).setNegativeButton("取消",null).show();
+      });
+    });
+  }
+
+  private void chooseReplayPlaylistSource(String channelId,String channelTitle,
+      com.wodedianshi.tv.db.EpgSourceEntity epgSource,
+      java.util.LinkedHashMap<String,com.wodedianshi.tv.db.BackupSourceEntity> routes){
+    String[] ids=routes.keySet().toArray(new String[0]);
+    String[] labels=new String[ids.length];
+    for(int i=0;i<ids.length;i++){
+      com.wodedianshi.tv.db.BackupSourceEntity row=routes.get(ids[i]);
+      labels[i]="播放源 "+(i+1)+" · "+row.catchup+" · "+row.catchupDays+" 天";
+    }
+    new AlertDialog.Builder(this).setTitle("选择对应的 M3U 回看播放源")
+        .setItems(labels,(dialog,index)->{
+          if(index<0||index>=ids.length)return;
+          showReplayRetentionDialog(channelId,channelTitle,epgSource,routes.get(ids[index]));
+        }).setNegativeButton("返回",null).show();
+  }
+
+  private void showReplayRetentionDialog(String channelId,String channelTitle,
+      com.wodedianshi.tv.db.EpgSourceEntity epgSource,
+      com.wodedianshi.tv.db.BackupSourceEntity route){
+    int suggestedDays=7;
+    try{int parsed=Integer.parseInt(route.catchupDays.trim());if(parsed>=1&&parsed<=365)suggestedDays=parsed;}catch(RuntimeException ignored){}
+    EditText retention=new EditText(this);
+    retention.setSingleLine(true);
+    retention.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    retention.setText(Integer.toString(suggestedDays));
+    new AlertDialog.Builder(this).setTitle(channelTitle+" · 回看保留时间")
+        .setMessage("将节目单来源“"+epgSource.displayName+"”与该频道的 M3U 回看模板绑定。请确认来源确实允许回看，并设置保留天数（1–365）。")
+        .setView(retention)
+        .setPositiveButton("保存配置",(dialog,which)->{
+          int days;
+          try{days=Integer.parseInt(retention.getText().toString().trim());}
+          catch(NumberFormatException invalid){toast("请输入有效的保留天数");return;}
+          if(days<1||days>365){toast("保留天数必须为 1–365");return;}
+          final long retentionMillis=days*86_400_000L;
+          worker.execute(()->{
+            try{
+              com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+              new com.wodedianshi.tv.db.ReplayProviderCapabilityStore(db.replayProviderCapabilityDao()).put(
+                  epgSource.sourceId,channelId,route.playlistSourceId,
+                  com.wodedianshi.tv.M3uCatchupProviderResolver.RESOLVER_ID,
+                  retentionMillis,true,100,System.currentTimeMillis());
+              runOnUiThread(()->toast("回看来源绑定已保存；节目单仍需通过解析与播放验收"));
+            }catch(IllegalArgumentException invalid){runOnUiThread(()->toast(invalid.getMessage()));}
+            catch(RuntimeException failure){android.util.Log.e("MyTVEPG","replay mapping save failed",failure);runOnUiThread(()->toast("回看来源配置保存失败"));}
+          });
+        }).setNegativeButton("取消",null).show();
+  }
+
   /** User-owned XMLTV source configuration; all Room work stays off the UI thread. */
   private void showEpgSourceManager(){
     worker.execute(()->{
@@ -6074,8 +6183,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
     intent.setType("*/*");
     intent.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{
-        "application/xml","text/xml","application/gzip","application/x-gzip",
-        "application/octet-stream"});
+        "application/xml","text/xml","application/octet-stream"});
     intent.addCategory(Intent.CATEGORY_OPENABLE);
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
     startActivityForResult(intent,12);

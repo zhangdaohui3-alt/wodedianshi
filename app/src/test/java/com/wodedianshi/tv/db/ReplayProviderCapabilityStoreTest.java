@@ -138,6 +138,20 @@ public class ReplayProviderCapabilityStoreTest {
         assertTrue("Enabled M3U replay must not exist without a playlist mapping", rejected);
     }
 
+    @Test public void explicitM3uSourceMappingMakesTimeWindowProgrammeEligibleWithoutEpisodeId(){
+        store.put("xmltv-source-id","channel-time-template","builtin.feed.one",
+                M3uCatchupProviderResolver.RESOLVER_ID,86_400_000L,true,1,1_800_000_000_000L);
+        EpgProgrammePolicy.Programme programme=new EpgProgrammePolicy.Programme(
+                "channel-time-template","Evening News",1_799_999_000_000L,
+                1_800_000_100_000L,"","");
+        java.util.List<com.wodedianshi.tv.ReplayProgrammeEligibility.Eligible> eligible=
+                store.getEligibleForProgramme(programme,1_800_000_000_000L);
+        assertEquals(1,eligible.size());
+        assertEquals("xmltv-source-id",eligible.get(0).providerId);
+        assertEquals("xmltv:channel-time-template|1799999000000|evening news",
+                eligible.get(0).programmeId);
+    }
+
     @Test public void legacyM3uCapabilityWithoutMappingIsNotEligibleOrEnableable() {
         store.put("legacy-epg-provider", "legacy-channel",
                 M3uCatchupProviderResolver.RESOLVER_ID, 86_400_000L,
