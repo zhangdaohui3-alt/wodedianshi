@@ -426,6 +426,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean remoteLockUiActive=false;
   private boolean remoteLockTaskActive=false;
   private long playbackGeneration = 0;
+  // One cross-domain target identity; engine-specific generations remain sub-session guards.
+  private final com.wodedianshi.tv.PlaybackSessionAuthority playbackSessionAuthority=
+      new com.wodedianshi.tv.PlaybackSessionAuthority();
+  private volatile com.wodedianshi.tv.PlaybackSessionAuthority.Session activePlaybackSession;
   private String currentMediaId = "";
   // Video-frame metadata callbacks run on the playback thread. Gate one UI handoff
   // per source so no ExoPlayer getter is ever called from that callback thread.
@@ -1787,7 +1791,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     startupAutoResumePending=false;startupResumeIndex=-1;startupResumeChannel=null;
     if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}
     resumePlaybackOnStart=false;resumeLiveAfterVod=false;
-    ++playbackGeneration;currentMediaId="";
+    activePlaybackSession=playbackSessionAuthority.invalidate();
+    playbackGeneration=activePlaybackSession.generation;currentMediaId="";
     stopFailedLiveSession("已停止直播，继续首次抓源；进度保留");
     selected=-1;
     if(fullScreenPlayback)exitFullScreenPlayback();else refresh();
@@ -4473,6 +4478,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     releaseVodFallback();
     if(libVlcReleaseInProgress||decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0)return;
     vodSessionGeneration++;vodFallbackAttempted=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
+    activePlaybackSession=playbackSessionAuthority.begin(
+        com.wodedianshi.tv.PlaybackSessionAuthority.Target.VOD,item.identifier);
+    playbackGeneration=activePlaybackSession.generation;
     activeVodItem=item;saveVodHistory(item,startPosition,0);
     Dialog d=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);vodPlayerDialog=d;
     final SeekBar[] vodSeekHolder=new SeekBar[1];
@@ -4703,7 +4711,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Do not resume live playback here: the VOD catalogue dialog is still
       // visible. Its own dismiss handler restores the channel after the whole
       // nested VOD session has closed.
-      vodSessionGeneration++;activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(vodPlayerDialog==d)vodPlayerDialog=null;if(backVodToCatalogueAction!=null)backVodToCatalogueAction=null;if(revealVodControlsAction!=null)revealVodControlsAction=null;
+      vodSessionGeneration++;
+      if(activePlaybackSession!=null&&playbackSessionAuthority.isCurrent(activePlaybackSession)
+          &&activePlaybackSession.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.VOD){
+        activePlaybackSession=playbackSessionAuthority.invalidate();
+        playbackGeneration=activePlaybackSession.generation;
+      }
+      activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(vodPlayerDialog==d)vodPlayerDialog=null;if(backVodToCatalogueAction!=null)backVodToCatalogueAction=null;if(revealVodControlsAction!=null)revealVodControlsAction=null;
     };
     d.setOnDismissListener(x->cleanupVodSession.run());
     try{
@@ -5169,7 +5183,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // session before a user-requested structural deletion, even when the
     // selected station survives. Do not restart under a different identity.
     if(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null){
-      ++playbackGeneration;currentMediaId="";
+      activePlaybackSession=playbackSessionAuthority.invalidate();
+      playbackGeneration=activePlaybackSession.generation;currentMediaId="";
       stopFailedLiveSession("正在更新频道目录");
     }
     clearPendingRemoteZap();
@@ -8401,8 +8416,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     saveLastChannel();
     final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey previousHealthSession=
         livePlaybackHealthSession;
-    final long generation=++playbackGeneration;
-    currentMediaId=generation+":"+selected+":"+c.activeSource;
+    currentMediaId=(playbackGeneration+1L)+":"+selected+":"+c.activeSource;
+    activePlaybackSession=playbackSessionAuthority.begin(
+        com.wodedianshi.tv.PlaybackSessionAuthority.Target.LIVE,currentMediaId);
+    final long generation=activePlaybackSession.generation;
+    playbackGeneration=generation;
     livePlaybackHealthSession=new com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey(
         generation,currentMediaId);
     // TV live channels are expected to render video; audio-track/output health
@@ -9332,7 +9350,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void stopAllPlayersForLock(){
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
-    ++playbackGeneration;
+    activePlaybackSession=playbackSessionAuthority.invalidate();
+    playbackGeneration=activePlaybackSession.generation;
     currentMediaId="";
     ++vodSessionGeneration;
     resumeLiveAfterVod=false;
