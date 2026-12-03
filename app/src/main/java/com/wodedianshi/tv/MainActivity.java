@@ -6954,7 +6954,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final PlaybackReleaseBarrier.Ticket media3Ticket=barrier.registerEngine();
     final PlaybackReleaseBarrier.Ticket libVlcTicket=barrier.registerEngine();
     barrier.whenComplete(()->{
-      if(handoff!=replayHandoffGeneration)return;
+      // Release completion is asynchronous: a newer LIVE/VOD request may have
+      // superseded this replay without changing the replay handoff token.
+      // Never let a stale success callback clear or restore over that owner.
+      if(handoff!=replayHandoffGeneration
+          ||activeReplayRequest!=request
+          ||activePlaybackSession!=replayTarget
+          ||!playbackSessionAuthority.isCurrent(replayTarget)
+          ||replayHealth==null
+          ||!replayHealth.equals(replayPlaybackHealthSession))return;
       String channelKey=selected>=0&&selected<channels.size()?channels.get(selected).key():"";
       String sourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
       boolean canRestore=restoreLive&&replayHealth!=null
