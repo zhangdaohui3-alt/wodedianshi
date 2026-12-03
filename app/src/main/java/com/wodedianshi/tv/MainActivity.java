@@ -524,6 +524,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               });
       replayProviderCapabilityStore=capabilities;
       replayResolutionCoordinator=coordinator;
+      try{
+        com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
+      }catch(RuntimeException schedulingFailure){
+        android.util.Log.w("MyTVEPG","source refresh scheduling unavailable; live playback unaffected",schedulingFailure);
+      }
       android.util.Log.i("MyTVReplay","runtime initialized; resolver=m3u-catchup-template");
     }catch(RuntimeException failure){
       replayProviderCapabilityStore=null;
