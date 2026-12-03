@@ -7969,12 +7969,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             cancelPlaybackWatchdog();
             if(st==Player.STATE_IDLE)cancelBufferingFallback();
             if(st==Player.STATE_ENDED){
-              // A previously producing stream ending is primarily an endpoint
-              // problem. Preserve a compatibility attempt for unproven output.
-              if(!PlaybackErrorPolicy.shouldTryVlcForEndedLive(sourceFirstFrameRecorded,audioPositionAdvancing)
-                  ||!tryStartLibVlcFallback("Media3 检测到直播流已结束")){
-                advanceToNextSourceAutomatically("当前播放流已结束");
-              }
+              // End-of-stream recovery is a decision, not a callback-owned
+              // engine/source switch. The coordinator preserves the one-time
+              // independent-engine attempt when output has not been proven.
+              advanceToNextSourceAutomatically("当前播放流已结束");
             }
           }
         }
@@ -8000,8 +7998,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String failedMediaId=currentMediaId;
       saveCriticalEngineStage("TUNE_RUNTIME_ERROR",e.getClass().getSimpleName()+": "+e.getMessage());
       releaseLivePlayerSafely();
-      info.setText("直播播放器启动异常，正在尝试备用源…");
-      if(!failedMediaId.isEmpty())advanceToNextSourceAutomatically("直播播放器启动异常");
+      info.setText("直播播放器启动异常，正在尝试智能恢复…");
+      if(!failedMediaId.isEmpty())
+        dispatchLiveRecoveryDecision(generation,failedMediaId,
+            "LIVE_PLAYER_START_FAILED",0,"直播播放器启动异常");
     }
   }
   private boolean tryStartLibVlcFallback(String reason){
