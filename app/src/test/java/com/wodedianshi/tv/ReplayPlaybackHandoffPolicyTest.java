@@ -6,19 +6,36 @@ import static org.junit.Assert.*;
 
 public class ReplayPlaybackHandoffPolicyTest {
     private ReplayPlaybackRequest request(PlaybackHealthGate.SessionKey live) {
+        final long now = 100_000L;
+        EpgProgrammePolicy.Programme programme = new EpgProgrammePolicy.Programme(
+                "channel-1", "Programme", 20_000L, 90_000L, "",
+                "epg-provider", "programme-1");
+        ReplayCapabilityPolicy.Capability capability = ReplayCapabilityPolicy.resolve(
+                "epg-provider", "channel-1", "resolver-a", 100_000L, true);
         ReplayProgrammeEligibility.Eligible eligible =
-                new ReplayProgrammeEligibility.Eligible("epg-provider", "channel-1",
-                        "programme-1", "canonical-1", 1_000L, 2_000L,
-                        1_000L, 2_000L, 86_400_000L, "m3u-catchup-template");
-        ReplayResolutionCoordinator.Result resolved =
-                ReplayResolutionCoordinatorTestFixtures.resolved("epg-provider",
-                        "https://media.example/replay.m3u8");
+                ReplayProgrammeEligibility.evaluate(programme, capability, now).eligible;
+        ReplayProviderResolverRegistry registry = new ReplayProviderResolverRegistry(
+                java.util.Collections.singletonList(new ReplayProviderResolverRegistry.ProviderResolver() {
+                    @Override public String resolverId() { return "resolver-a"; }
+                    @Override public String resolve(ReplayRequestPolicy.Request request) {
+                        return "https://media.example/replay.m3u8";
+                    }
+                }));
+        ReplayResolutionCoordinator coordinator = new ReplayResolutionCoordinator(
+                registry, () -> now);
+        ReplayResolutionCoordinator.Result resolved = coordinator.resolveEligible(
+                java.util.Collections.singletonList(eligible),
+                java.util.Collections.singletonList(
+                        new ReplayProviderFailoverPlan.Candidate("epg-provider", 1, true, 0L)),
+                null, 1, 5_000L, null);
+        assertTrue(resolved.isResolved());
         return ReplayPlaybackRequest.create(resolved, eligible, "Programme", live);
     }
 
     @Test public void startRequiresExactLiveSessionAndConfirmedRelease() {
         PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(10, "live:channel-1");
         ReplayPlaybackRequest request = request(live);
+        assertNotNull(request);
         assertTrue(ReplayPlaybackHandoffPolicy.mayStart(request, live,
                 true, true, true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayStart(request, live,
