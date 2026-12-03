@@ -20,17 +20,17 @@ public final class ReplayProviderResolverRegistry {
     }
 
     public interface ProviderResolver {
-        String providerId();
+        String resolverId();
         String resolve(ReplayRequestPolicy.Request request) throws Exception;
     }
 
     public static final class Result {
         public final Status status;
-        public final String providerId;
+        public final String resolverId;
         public final String endpoint;
-        private Result(Status status, String providerId, String endpoint) {
+        private Result(Status status, String resolverId, String endpoint) {
             this.status = status;
-            this.providerId = providerId;
+            this.resolverId = resolverId;
             this.endpoint = endpoint;
         }
         public boolean isResolved() { return status == Status.RESOLVED; }
@@ -41,9 +41,9 @@ public final class ReplayProviderResolverRegistry {
         if (providers != null) {
             for (ProviderResolver resolver : providers) {
                 if (resolver == null) continue;
-                String id = clean(resolver.providerId());
-                if (id.isEmpty()) throw new IllegalArgumentException("Provider id is empty");
-                if (copy.containsKey(id)) throw new IllegalArgumentException("Duplicate replay provider: " + id);
+                String id = clean(resolver.resolverId());
+                if (id.isEmpty()) throw new IllegalArgumentException("Resolver id is empty");
+                if (copy.containsKey(id)) throw new IllegalArgumentException("Duplicate replay resolver: " + id);
                 copy.put(id, resolver);
             }
         }
@@ -52,7 +52,7 @@ public final class ReplayProviderResolverRegistry {
 
     public Result resolve(ReplayRequestPolicy.Request request) {
         if (request == null || !request.isReady()) {
-            return result(Status.INVALID_REQUEST, request == null ? "" : request.providerId, "");
+            return result(Status.INVALID_REQUEST, request == null ? "" : request.resolverId, "");
         }
         ProviderResolver resolver = resolvers.get(clean(request.providerId));
         if (resolver == null) return result(Status.UNSUPPORTED_PROVIDER, request.providerId, "");
@@ -81,8 +81,8 @@ public final class ReplayProviderResolverRegistry {
         }
     }
 
-    private static Result result(Status status, String provider, String endpoint) {
-        return new Result(status, clean(provider), endpoint);
+    private static Result result(Status status, String resolverId, String endpoint) {
+        return new Result(status, clean(resolverId), endpoint);
     }
     private static String clean(String value) { return value == null ? "" : value.trim(); }
 }
