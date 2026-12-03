@@ -6041,7 +6041,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             db.channelDao().getBackupSourcesForChannel(channelId);
         if(backups!=null)for(com.wodedianshi.tv.db.BackupSourceEntity row:backups){
           if(row==null||row.catchup==null||row.catchup.trim().isEmpty()
-              ||row.catchupSource==null||row.catchupSource.trim().isEmpty()
+              ||(!"shift".equalsIgnoreCase(row.catchup.trim())
+                  &&(row.catchupSource==null||row.catchupSource.trim().isEmpty()))
               ||!com.wodedianshi.tv.PlaylistSourceIdentityPolicy.isUsable(row.playlistSourceId))continue;
           String sourceId=row.playlistSourceId.trim();
           if(routes.containsKey(sourceId))ambiguous.add(sourceId);
