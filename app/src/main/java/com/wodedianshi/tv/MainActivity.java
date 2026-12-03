@@ -7938,7 +7938,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         generation,currentMediaId);
     // TV live channels are expected to render video; audio-track/output health
     // remains independently enforced by TrackHealthPolicy and its grace window.
-    livePlaybackHealthGate.begin(livePlaybackHealthSession,false,3000L);
+    livePlaybackHealthGate.begin(livePlaybackHealthSession,false,8000L);
     // A recovery-owned tune must transfer adapter ownership before activateSession;
     // otherwise activation would cancel the very task that initiated this generation.
     LiveRecoveryHandoff recoveryHandoff=liveRecoveryHandoff;
