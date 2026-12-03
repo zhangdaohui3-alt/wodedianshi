@@ -12,6 +12,16 @@ import com.wodedianshi.tv.resilience.PlaybackHealthGate;
 public final class ReplayPlaybackHandoffPolicy {
     private ReplayPlaybackHandoffPolicy() {}
 
+    /** Admit exactly one finish operation for the currently owned replay target. */
+    public static boolean mayBeginFinish(ReplayPlaybackRequest request,
+            PlaybackSessionAuthority.Session activeTarget, boolean alreadyFinishing) {
+        return !alreadyFinishing
+                && request != null
+                && activeTarget != null
+                && activeTarget.target == PlaybackSessionAuthority.Target.REPLAY
+                && activeTarget.mediaId.equals(request.mediaId);
+    }
+
     /**
      * Backgrounding an in-flight replay records an intent to resume the
      * originating LIVE channel on the next foreground lifecycle. It must
