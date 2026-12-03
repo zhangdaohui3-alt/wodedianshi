@@ -69,11 +69,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final com.wodedianshi.tv.resilience.PlaybackHealthGate replayPlaybackHealthGate=
       new com.wodedianshi.tv.resilience.PlaybackHealthGate();
   private volatile com.wodedianshi.tv.ReplayPlaybackRequest activeReplayRequest;
-  private volatile com.wodedianshi.tv.PlaybackSessionAuthority.Session replayOriginLiveTarget;
   private volatile com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey replayPlaybackHealthSession;
   private Runnable replayPlaybackWatchdog;
   private long replayHandoffGeneration,replayStartedAt,replayLastAdvanceAt,replayLastPosition=-1L;
-  private boolean replayFirstFrame,replayHealthyReported,replayExitRequested,replayResumeAfterBackground;
+  private boolean replayFirstFrame,replayHealthyReported,replayExitRequested,replayResumeAfterBackground,replayFinishing;
   private static final class LiveRecoveryHandoff {
     final com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Cancellation cancellation;
     final int channelIndex;
@@ -6518,8 +6517,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     final long handoff=++replayHandoffGeneration;
     replayExitRequested=false;
+    replayFinishing=false;
     activeReplayRequest=request;
-    replayOriginLiveTarget=originTarget;
     preparedReplayRequest=null;
     livePlayerRecoveryAdapter.cancelCurrentRecovery();
     cancelBufferingFallback();
@@ -6547,8 +6546,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(replayExitRequested){
         replayExitRequested=false;
         activeReplayRequest=null;
-        replayOriginLiveTarget=null;
-        preparedReplayRequest=null;
+            preparedReplayRequest=null;
         startCurrentSource();
         return;
       }
@@ -6689,7 +6687,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey replayHealth=
         replayPlaybackHealthSession;
     if(request==null||replayTarget==null
-        ||replayTarget.target!=com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY)return;
+        ||replayTarget.target!=com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY
+        ||replayFinishing)return;
+    replayFinishing=true;
     final long handoff=++replayHandoffGeneration;
     if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
     cancelBufferingFallback();
@@ -6766,6 +6766,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void abandonReplayHandoff(String message){
+    replayFinishing=false;
     replayExitRequested=false;
     activeReplayRequest=null;
     replayOriginLiveTarget=null;
@@ -6778,6 +6779,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   /** Background teardown invalidates replay callbacks; it never tries to revive LIVE. */
   private void cancelReplayRuntimeState(){
+    replayFinishing=false;
     replayResumeAfterBackground=activeReplayRequest!=null
         ||(activePlaybackSession!=null
         &&activePlaybackSession.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY);
