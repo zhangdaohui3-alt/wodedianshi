@@ -215,6 +215,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       pendingVodStartAfterRelease=null;
     }
   }
+  /** Transfer ownership to an accepted VOD request before replay-release callbacks drain. */
+  private void supersedeReplayForVodTakeover(String mediaId){
+    if(activePlaybackSession==null
+        ||activePlaybackSession.target!=com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY)return;
+    ++replayHandoffGeneration;
+    replayFinishing=false;
+    replayExitRequested=false;
+    if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
+    cancelReplayLibVlcHealthPoll();
+    cancelReplayResolution();
+    activeReplayRequest=null;
+    replayPlaybackHealthSession=null;
+    preparedReplayRequest=null;
+    activePlaybackSession=playbackSessionAuthority.begin(
+        com.wodedianshi.tv.PlaybackSessionAuthority.Target.VOD,mediaId);
+    playbackGeneration=activePlaybackSession.generation;
+  }
   private Runnable liveVlcReleaseContinuation;
   private void revokePendingLiveTune(){
     if(liveVlcReleaseContinuation!=null){
@@ -4508,6 +4525,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     if(libVlcReleaseInProgress){
+      // A VOD click is a newer user intent. Publish its authority before the
+      // replay result callback runs; otherwise that callback can invalidate
+      // REPLAY before this queued VOD continuation validates its captured owner.
+      supersedeReplayForVodTakeover(item.identifier);
       final long expectedSession=vodSessionGeneration;
       final LinearLayout expectedPanel=currentVodPanel;
       final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedPlaybackTarget=
