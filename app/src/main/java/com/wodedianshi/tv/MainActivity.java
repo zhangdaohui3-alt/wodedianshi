@@ -9045,10 +9045,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final int expectedChannel=selected;
         final String expectedSource=SourceSelectionPolicy.endpointKey(currentSourceUrl());
         pendingLiveTuneAfterReplayRelease=()->{
-          if(expectedTune==liveTuneRequestSerial&&activityStarted&&!isFinishing()&&!isDestroyed()
-              &&currentVodPanel==null&&selected==expectedChannel
-              &&expectedSource.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))
-              &&!decoderReleaseUnconfirmed)startCurrentSource();
+          if(com.wodedianshi.tv.ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
+              expectedTune,liveTuneRequestSerial,expectedChannel,selected,expectedSource,
+              SourceSelectionPolicy.endpointKey(currentSourceUrl()),activityStarted,
+              isFinishing(),isDestroyed(),currentVodPanel!=null,decoderReleaseUnconfirmed))
+            startCurrentSource();
         };
         replayRestoreSuppressedByNewPlaybackIntent=true;
         if(!replayFinishing)finishReplayPlayback(false,"正在退出回看并切换直播…");
