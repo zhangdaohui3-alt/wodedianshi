@@ -7462,7 +7462,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
       schedulePlaybackWatchdog();
     };
-    uiHandler.postDelayed(playbackWatchdog,sourceFirstFrameRecorded?10000L:5000L);
+    // During recovery, sample the playback clock frequently enough to prove
+    // the stable-output window; the normal watchdog cadence is intentionally lighter.
+    long watchdogDelay=liveRecoveryInFlight?1000L:(sourceFirstFrameRecorded?10000L:5000L);
+    uiHandler.postDelayed(playbackWatchdog,watchdogDelay);
   }
   private void recoverFromSilentFreeze(String reason){
     if(liveRecoveryInFlight)return;
@@ -7935,7 +7938,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         generation,currentMediaId);
     // TV live channels are expected to render video; audio-track/output health
     // remains independently enforced by TrackHealthPolicy and its grace window.
-    livePlaybackHealthGate.begin(livePlaybackHealthSession,false,15000L);
+    livePlaybackHealthGate.begin(livePlaybackHealthSession,false,3000L);
     // A recovery-owned tune must transfer adapter ownership before activateSession;
     // otherwise activation would cancel the very task that initiated this generation.
     LiveRecoveryHandoff recoveryHandoff=liveRecoveryHandoff;
