@@ -605,7 +605,10 @@ public final class RoomCatalogueWriter {
                 ArrayList<BackupSourceEntity> changedSources=new ArrayList<>();
                 for(BackupSourceEntity next:item.sources) {
                     BackupSourceEntity old=oldSources.remove(next.url);
-                    if(old==null||old.priority!=next.priority||!old.scopesJson.equals(next.scopesJson))
+                    if(old==null||old.priority!=next.priority||!old.scopesJson.equals(next.scopesJson)
+                        ||!old.catchup.equals(next.catchup)||!old.catchupSource.equals(next.catchupSource)
+                        ||!old.catchupDays.equals(next.catchupDays)
+                        ||!old.playlistSourceId.equals(next.playlistSourceId))
                         changedSources.add(next);
                 }
                 for(String staleUrl:oldSources.keySet()) {
@@ -649,7 +652,7 @@ public final class RoomCatalogueWriter {
         if(position<0)return;
         BackupSourceEntity old=oldSources.get(selected);
         BackupSourceEntity restored=new BackupSourceEntity(item.channel.id,selected,position,old.scopesJson,
-            old.catchup,old.catchupSource,old.catchupDays);
+            old.catchup,old.catchupSource,old.catchupDays,old.playlistSourceId);
         // Keep source scope ownership consistent with the restored relation.
         final String mergedScopes;
         try{
