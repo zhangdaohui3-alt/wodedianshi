@@ -98,6 +98,10 @@ public class ReplayProviderCapabilityStoreTest {
                     @Override public String resolve(com.wodedianshi.tv.ReplayRequestPolicy.Request request) {
                         assertEquals("http-api-resolver", request.resolverId);
                         assertEquals("source-programme-42", request.programmeId);
+                        assertEquals(1_799_999_000_000L, request.programmeStartMillis);
+                        assertEquals(1_800_000_100_000L, request.programmeEndMillis);
+                        assertEquals(1_799_999_000_000L, request.requestStartMillis);
+                        assertEquals(1_800_000_000_000L, request.requestEndMillis);
                         return "https://media.example/replay/42.m3u8";
                     }
                 }));
