@@ -51,6 +51,23 @@ public class SystemIntelligenceCoordinatorTest {
         assertTrue(c.isExecutionInFlight());
     }
 
+    @Test public void newSessionFailureSupersedesInFlightOldSessionExecution() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.SystemDecision old =
+                c.onPlaybackFailure(event("old-running", 7, "m7"), snapshot(7, "m7", true, true));
+        assertTrue(c.isExecutionInFlight());
+
+        SystemIntelligenceCoordinator.SystemDecision current =
+                c.onPlaybackFailure(event("new-running", 8, "m8"), snapshot(8, "m8", true, true));
+        assertEquals("new-running", current.eventId);
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, current.action);
+        assertTrue(c.isExecutionInFlight());
+        assertFalse(c.onExecutionResult(old,
+                SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED, 7, "m7"));
+        assertTrue(c.hasPendingPlaybackEvent());
+        assertTrue(c.isExecutionInFlight());
+    }
+
     @Test public void staleIncomingEventCannotClearCurrentPendingRecovery() {
         // Evaluate an old event against the current owner's identity, not an old snapshot.
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
