@@ -89,6 +89,25 @@ public class SystemIntelligenceCoordinatorTest {
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, next.action);
     }
 
+    @Test public void duplicateAfterFailedExecutionWaitsForFreshSnapshotReevaluation() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.PlaybackFailureEvent e = event("e1", 7, "m7");
+        SystemIntelligenceCoordinator.SystemDecision first =
+                c.onPlaybackFailure(e, snapshot(7, "m7", true, true));
+        assertTrue(c.onExecutionResult(first,
+                SystemIntelligenceCoordinator.ExecutionStatus.FAILED, 7, "m7"));
+
+        SystemIntelligenceCoordinator.SystemDecision duplicate =
+                c.onPlaybackFailure(e, snapshot(7, "m7", true, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.NO_OP, duplicate.action);
+        assertFalse(c.isExecutionInFlight());
+
+        SystemIntelligenceCoordinator.SystemDecision reevaluated =
+                c.onEnvironmentChanged(snapshot(7, "m7", true, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, reevaluated.action);
+        assertTrue(c.isExecutionInFlight());
+    }
+
     @Test public void unconfirmedDecoderReleaseRemainsWaitingUntilFreshSnapshotConfirmsIt() {
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
         SystemIntelligenceCoordinator.PlaybackSnapshot unsafe =
