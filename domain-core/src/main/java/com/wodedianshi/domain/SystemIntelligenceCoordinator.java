@@ -152,7 +152,8 @@ public final class SystemIntelligenceCoordinator {
     /** Accept only the result for the exact decision currently awaiting execution. */
     public synchronized boolean onExecutionResult(SystemDecision decision, ExecutionStatus status,
                                                    long sessionGeneration, String mediaId) {
-        if (decision == null || status == null || pendingEvent == null || !executionInFlight
+        if (decision == null || decision != lastDecision || status == null
+                || pendingEvent == null || !executionInFlight
                 || !pendingEvent.eventId.equals(decision.eventId)
                 || decision.sessionGeneration != sessionGeneration
                 || pendingEvent.sessionGeneration != sessionGeneration
