@@ -68,6 +68,36 @@ public final class ReplayPlaybackHandoffPolicy {
                 PlaybackSessionAuthority.Target.REPLAY, request.mediaId);
     }
 
+ 
+    /**
+     * Barrier-aware admission. A caller cannot turn a boolean or a partial
+     * teardown callback into release proof: every registered engine must have
+     * completed and the one-shot barrier must be terminal RELEASED.
+     */
+    public static boolean mayStart(ReplayPlaybackRequest request,
+            PlaybackSessionAuthority authority, PlaybackSessionAuthority.Session liveTarget,
+            PlaybackHealthGate.SessionKey currentLiveSession,
+            PlaybackReleaseBarrier releaseBarrier, boolean decoderAvailable,
+            boolean activityStarted, boolean playbackLocked) {
+        return releaseBarrier != null
+                && releaseBarrier.state() == PlaybackReleaseBarrier.State.RELEASED
+                && mayStart(request, authority, liveTarget, currentLiveSession,
+                        true, decoderAvailable, activityStarted, playbackLocked);
+    }
+
+    /** Atomically publish REPLAY only after the complete engine barrier succeeds. */
+    public static PlaybackSessionAuthority.Session beginReplayTarget(
+            ReplayPlaybackRequest request, PlaybackSessionAuthority authority,
+            PlaybackSessionAuthority.Session capturedLiveTarget,
+            PlaybackHealthGate.SessionKey currentLiveSession,
+            PlaybackReleaseBarrier releaseBarrier, boolean decoderAvailable,
+            boolean activityStarted, boolean playbackLocked) {
+        if (!mayStart(request, authority, capturedLiveTarget, currentLiveSession,
+                releaseBarrier, decoderAvailable, activityStarted, playbackLocked)) return null;
+        return authority.beginIfCurrent(capturedLiveTarget,
+                PlaybackSessionAuthority.Target.REPLAY, request.mediaId);
+    }
+
     /**
      * Restoring live is permitted only for the replay session that actually
      * consumed this request, after its decoder release is confirmed. A newer
