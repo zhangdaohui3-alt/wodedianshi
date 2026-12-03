@@ -29,7 +29,8 @@ public class ReplayPlaybackHandoffPolicyTest {
                         new ReplayProviderFailoverPlan.Candidate("epg-provider", 1, true, 0L)),
                 null, 1, 5_000L, null);
         assertTrue(resolved.isResolved());
-        return ReplayPlaybackRequest.create(resolved, eligible, "Programme", live);
+        return ReplayPlaybackRequest.create(resolved, eligible, "Programme", live,
+                7, "playlist-source:exact-7");
     }
 
     @Test public void startRequiresExactLiveSessionAndConfirmedRelease() {
@@ -64,9 +65,11 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertTrue(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
                 true, true, true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                false, true, true, false));
+                false, true, 7, "playlist-source:exact-7", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                true, false, true, false));
+                true, 8, "playlist-source:exact-7", true, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
+                true, 7, "playlist-source:changed", true, false));
     }
 
     @Test public void restoreNeverRevivesSupersededPlaybackOrUnavailableOrigin() {
