@@ -30,6 +30,26 @@ public final class ReplayPlaybackHandoffPolicy {
     }
 
     /**
+     * Stronger admission overload for the application runtime. In addition to
+     * the engine health key, require the single cross-domain authority to still
+     * own the exact LIVE target. This prevents a late resolver result from
+     * handing off after VOD, replay, or a newer live tune superseded it.
+     */
+    public static boolean mayStart(ReplayPlaybackRequest request,
+            PlaybackSessionAuthority authority, PlaybackSessionAuthority.Session liveTarget,
+            PlaybackHealthGate.SessionKey currentLiveSession,
+            boolean liveReleaseConfirmed, boolean decoderAvailable,
+            boolean activityStarted, boolean playbackLocked) {
+        return authority != null && liveTarget != null
+                && liveTarget.target == PlaybackSessionAuthority.Target.LIVE
+                && currentLiveSession != null
+                && liveTarget.mediaId.equals(currentLiveSession.mediaId)
+                && authority.isCurrent(liveTarget)
+                && mayStart(request, currentLiveSession, liveReleaseConfirmed,
+                        decoderAvailable, activityStarted, playbackLocked);
+    }
+
+    /**
      * Restoring live is permitted only for the replay session that actually
      * consumed this request, after its decoder release is confirmed. A newer
      * session, lock, stopped Activity, or unavailable original route cancels
@@ -52,5 +72,25 @@ public final class ReplayPlaybackHandoffPolicy {
                 && request.originSourceKey.equals(currentSourceKey == null ? "" : currentSourceKey.trim())
                 && activityStarted
                 && !playbackLocked;
+    }
+
+    /**
+     * Runtime-safe restore admission: the same top-level authority must still
+     * own this exact REPLAY target as well as the matching engine health key.
+     */
+    public static boolean mayRestore(ReplayPlaybackRequest request,
+            PlaybackSessionAuthority authority, PlaybackSessionAuthority.Session replayTarget,
+            PlaybackHealthGate.SessionKey currentSession,
+            PlaybackHealthGate.SessionKey replaySession,
+            boolean replayReleaseConfirmed, String currentChannelKey,
+            String currentSourceKey, boolean activityStarted, boolean playbackLocked) {
+        return authority != null && replayTarget != null
+                && replayTarget.target == PlaybackSessionAuthority.Target.REPLAY
+                && currentSession != null
+                && replayTarget.mediaId.equals(currentSession.mediaId)
+                && authority.isCurrent(replayTarget)
+                && mayRestore(request, currentSession, replaySession,
+                        replayReleaseConfirmed, currentChannelKey, currentSourceKey,
+                        activityStarted, playbackLocked);
     }
 }
