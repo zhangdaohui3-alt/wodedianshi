@@ -6581,6 +6581,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey expectedHealth=
             replayPlaybackHealthSession;
         replayPlayer.addAnalyticsListener(new AnalyticsListener(){
+          @Override public void onAudioPositionAdvancing(AnalyticsListener.EventTime eventTime,
+              long playoutStartSystemTimeMs){
+            if(replayPlayer==MainActivity.this.player
+                &&playbackSessionAuthority.isCurrent(expectedTarget)
+                &&expectedHealth.equals(replayPlaybackHealthSession))
+              replayPlaybackHealthGate.onAudioOutput(expectedHealth,true);
+          }
+          @Override public void onAudioSinkError(AnalyticsListener.EventTime eventTime,Exception error){
+            if(replayPlayer==MainActivity.this.player
+                &&playbackSessionAuthority.isCurrent(expectedTarget)
+                &&expectedHealth.equals(replayPlaybackHealthSession))
+              replayPlaybackHealthGate.onAudioOutput(expectedHealth,false);
+          }
           @Override public void onRenderedFirstFrame(AnalyticsListener.EventTime eventTime,
               Object output,long renderTimeMs){
             if(replayPlayer!=MainActivity.this.player
@@ -6594,6 +6607,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
         });
         replayPlayer.addListener(new Player.Listener(){
+          @Override public void onTracksChanged(Tracks tracks){
+            if(replayPlayer!=MainActivity.this.player
+                ||!playbackSessionAuthority.isCurrent(expectedTarget)
+                ||!expectedHealth.equals(replayPlaybackHealthSession))return;
+            boolean audioSupported=false,audioSelected=false;
+            for(Tracks.Group group:tracks.getGroups()){
+              if(group.getType()==C.TRACK_TYPE_AUDIO){
+                if(group.isSupported())audioSupported=true;
+                if(group.isSelected())audioSelected=true;
+              }
+            }
+            replayPlaybackHealthGate.setAudioRequired(expectedHealth,audioSupported&&audioSelected);
+          }
           @Override public void onPlayerError(PlaybackException error){
             if(replayPlayer==MainActivity.this.player
                 &&playbackSessionAuthority.isCurrent(expectedTarget))
