@@ -6,6 +6,10 @@ import static org.junit.Assert.*;
 
 public class ReplayPlaybackHandoffPolicyTest {
     private ReplayPlaybackRequest request(PlaybackHealthGate.SessionKey live) {
+        return request(live, true);
+    }
+
+    private ReplayPlaybackRequest request(PlaybackHealthGate.SessionKey live, boolean captureOrigin) {
         final long now = 100_000L;
         EpgProgrammePolicy.Programme programme = new EpgProgrammePolicy.Programme(
                 "channel-1", "Programme", 20_000L, 90_000L, "",
@@ -30,7 +34,8 @@ public class ReplayPlaybackHandoffPolicyTest {
                 null, 1, 5_000L, null);
         assertTrue(resolved.isResolved());
         return ReplayPlaybackRequest.create(resolved, eligible, "Programme", live,
-                "live-channel-key:7", "playlist-source:exact-7");
+                captureOrigin ? "live-channel-key:7" : "",
+                captureOrigin ? "playlist-source:exact-7" : "");
     }
 
     private PlaybackHealthGate.SessionKey replay(ReplayPlaybackRequest request, long generation) {
@@ -88,6 +93,15 @@ public class ReplayPlaybackHandoffPolicyTest {
                 true, "live-channel-key:7", "playlist-source:exact-7", false, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
                 true, "live-channel-key:7", "playlist-source:exact-7", true, true));
+    }
+
+    @Test public void legacyRequestWithoutOriginRouteCannotRestoreLive() {
+        PlaybackHealthGate.SessionKey live = new PlaybackHealthGate.SessionKey(60, "live:channel-1");
+        ReplayPlaybackRequest request = request(live, false);
+        PlaybackHealthGate.SessionKey replay = replay(request, 61);
+        assertFalse(request.hasRestorableOrigin());
+        assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
+                true, "live-channel-key:7", "playlist-source:exact-7", true, false));
     }
 
 }
