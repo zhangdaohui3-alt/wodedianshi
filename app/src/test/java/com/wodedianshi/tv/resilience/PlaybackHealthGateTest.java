@@ -120,6 +120,8 @@ public class PlaybackHealthGateTest {
         waiter.start();
         Thread.sleep(20);
         gate.onPlaybackPosition(key, 300);
+        Thread.sleep(20);
+        gate.onPlaybackPosition(key, 400);
         waiter.join(500);
         assertFalse(waiter.isAlive());
         assertTrue(recovered.get());
