@@ -41,6 +41,14 @@ public class M3uCatchupTemplatePolicyTest {
         assertEquals("https://live.example/channel.m3u8?token=abc&start=1700000000", result.endpoint);
     }
 
+    @Test public void expandsFormattedUtcAndUtcEndTokens() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/a", "default",
+                "https://archive.example/{utc:Ymd-H-M}?end=${end:YmdHM}", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://archive.example/20231114-22-13?end=202311142313", result.endpoint);
+    }
+
     @Test public void rejectsUnsupportedModesAndMissingTemplates() {
         assertEquals(M3uCatchupTemplatePolicy.Status.UNSUPPORTED_MODE,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/a", "flussonic", "x", request()).status);
