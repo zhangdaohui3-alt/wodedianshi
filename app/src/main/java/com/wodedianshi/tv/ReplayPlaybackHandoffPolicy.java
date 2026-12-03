@@ -25,6 +25,32 @@ public final class ReplayPlaybackHandoffPolicy {
                 && !vodPanelActive && !decoderReleaseUnconfirmed;
     }
 
+    /**
+     * A cancelled pre-start handoff may resume the latest LIVE selection only
+     * after both engines are released and the original LIVE authority remains current.
+     */
+    public static boolean mayResumeLiveAfterCancelledHandoff(
+            PlaybackSessionAuthority authority,
+            PlaybackSessionAuthority.Session originTarget,
+            PlaybackSessionAuthority.Session currentTarget,
+            PlaybackHealthGate.SessionKey originHealth,
+            PlaybackHealthGate.SessionKey currentHealth,
+            PlaybackReleaseBarrier releaseBarrier, boolean decoderAvailable,
+            boolean activityStarted, boolean finishing, boolean destroyed,
+            boolean playbackLocked) {
+        return authority != null && originTarget != null
+                && originTarget == currentTarget
+                && originTarget.target == PlaybackSessionAuthority.Target.LIVE
+                && authority.isCurrent(originTarget)
+                && originHealth != null && originHealth.equals(currentHealth)
+                && originHealth.generation == originTarget.generation
+                && originHealth.mediaId.equals(originTarget.mediaId)
+                && releaseBarrier != null
+                && releaseBarrier.state() == PlaybackReleaseBarrier.State.RELEASED
+                && decoderAvailable && activityStarted && !finishing && !destroyed
+                && !playbackLocked;
+    }
+
     /** Admit exactly one finish operation for the currently owned replay target. */
     public static boolean mayBeginFinish(ReplayPlaybackRequest request,
             PlaybackSessionAuthority.Session activeTarget, boolean alreadyFinishing) {
