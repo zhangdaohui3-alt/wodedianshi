@@ -50,6 +50,23 @@ public final class ReplayPlaybackHandoffPolicy {
     }
 
     /**
+     * Publish the REPLAY owner only if the captured LIVE target still owns
+     * playback after the caller's engine-release barrier has confirmed release.
+     * Returns null when a newer playback intent superseded the request.
+     */
+    public static PlaybackSessionAuthority.Session beginReplayTarget(
+            ReplayPlaybackRequest request, PlaybackSessionAuthority authority,
+            PlaybackSessionAuthority.Session capturedLiveTarget,
+            PlaybackHealthGate.SessionKey currentLiveSession,
+            boolean liveReleaseConfirmed, boolean decoderAvailable,
+            boolean activityStarted, boolean playbackLocked) {
+        if (!mayStart(request, authority, capturedLiveTarget, currentLiveSession,
+                liveReleaseConfirmed, decoderAvailable, activityStarted, playbackLocked)) return null;
+        return authority.beginIfCurrent(capturedLiveTarget,
+                PlaybackSessionAuthority.Target.REPLAY, request.mediaId);
+    }
+
+    /**
      * Restoring live is permitted only for the replay session that actually
      * consumed this request, after its decoder release is confirmed. A newer
      * session, lock, stopped Activity, or unavailable original route cancels
