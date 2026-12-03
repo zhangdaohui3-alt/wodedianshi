@@ -2994,7 +2994,7 @@ public class SourceUpdateWorker extends Worker {
     if(feeds!=null)for(String feed:feeds)appendFingerprintPart(value,feed);
     return CatalogueFingerprint.sha256(value.toString());
   }
-  private String discoveryFingerprint(List<Entry> entries){
+  static String discoveryFingerprint(List<Entry> entries){
     StringBuilder value=new StringBuilder(entries.size()*96);
     for(Entry entry:entries){
       appendFingerprintPart(value,entry.endpoint());
@@ -3006,10 +3006,11 @@ public class SourceUpdateWorker extends Worker {
       appendFingerprintPart(value,entry.catchup);
       appendFingerprintPart(value,entry.catchupSource);
       appendFingerprintPart(value,entry.catchupDays);
+      appendFingerprintPart(value,entry.playlistSourceId);
     }
     return CatalogueFingerprint.sha256(value.toString())+":"+entries.size();
   }
-  private void appendFingerprintPart(StringBuilder target,String raw){
+  private static void appendFingerprintPart(StringBuilder target,String raw){
     String value=raw==null?"":raw;
     target.append(value.length()).append(':').append(value);
   }
