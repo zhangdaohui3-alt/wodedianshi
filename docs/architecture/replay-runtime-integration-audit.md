@@ -255,3 +255,24 @@ A focused inspection of the actual MainActivity EPG entry point found a concrete
 Next implementation slice is deliberately ordered: (1) change the EPG selection model to retain the canonical programme plus provider IDs and add tests for UI-to-store identity mapping; (2) capture the exact current LIVE target, health SessionKey, stable channel key, and source key on the UI thread; (3) resolve on the existing background worker with a per-request cancellation token and reject stale results; (4) only then implement replay handoff using the existing confirmed-release and decoder-ownership barriers. No replay control should be shown as playable before steps 2–4 are wired and tested.
 
 The current PR's GitHub Actions build is green, but that is a compile/build result only. It does not establish replay runtime behavior, provider availability, or Android 9 / D6 device success. No APK release or device validation is claimed by this audit.
+
+
+## Re-audit at current Stage 4 head ea367aa (2026-12-03)
+
+This section supersedes stale statements in earlier audit sections where the current branch has since added runtime setup and source identity support.
+
+Verified on the current head:
+
+- `MainActivity.initializeReplayRuntime()` constructs the Room-backed `ReplayProviderCapabilityStore`, binds `RoomM3uCatchupSourceLookup` to the capability and channel DAOs, registers `M3uCatchupProviderResolver.RESOLVER_ID`, and creates `ReplayResolutionCoordinator`. Initialization failure leaves replay unavailable without blocking live TV.
+- The M3U lookup uses the explicit `playlistSourceId` on the capability row and requires exactly one matching backup route. Missing, disabled, legacy-unmapped, unsupported, and ambiguous mappings fail closed.
+- The EPG store already exposes `getWindowWithProviderIds()`, backed by the Room LEFT JOIN projection, and the coordinator already exposes `resolveProgramme()`.
+- The EPG UI still calls `EpgProgrammeStore.getWindow()`, returning only canonical `EpgProgrammeEntity` rows. Selecting a row opens a detail dialog only. The provider-enriched projection and resolver are not connected to that UI callback.
+- No production call site currently constructs `ReplayPlaybackRequest` from a selected programme. No resolved request is consumed by the existing live playback owner, and no replay stop/failure/back restoration path exists.
+
+The current head workflow run 47149958597 completed successfully. Its job passed unit tests, universal APK build, universal/ABI APK validation, and upload of universal, arm64, and armv7 artifacts. This is CI evidence only; it is not a replay-service test or Android 9 / D6 device validation.
+
+### Immediate next code boundary
+
+Do not expose a playable replay action yet. The next production change must replace the EPG list's entity-only selection state with a stable selected-programme model that retains the canonical programme identity and provider-specific IDs from `getWindowWithProviderIds()`. It must prove the selected list index maps to the exact Room projection row after normalization/merge, including programmes with no provider ID and programmes with conflicting IDs. Only after this identity mapping is tested should the UI capture the live `SessionKey` and route snapshot and start cancellable background resolution. The handoff remains blocked until the same existing decoder release/ownership path can consume and later restore a replay session.
+
+The PR remains Draft. Stage 4 remains incomplete; Stage 5 VOD catalogue expansion remains out of scope.
