@@ -5994,6 +5994,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         String content=read(in);runOnUiThread(()->finishImport(content));
       }catch(Exception e){runOnUiThread(()->toast("读取失败"));}});
     }
+    if(req==12&&result==RESULT_OK&&data!=null){
+      saveEpgDocumentSource(data.getData(),data.getFlags());
+    }
     if(req==11&&result==RESULT_OK&&data!=null){
       Uri target=data.getData();
       worker.execute(()->{try(OutputStream o=getContentResolver().openOutputStream(target)){
@@ -6037,12 +6040,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("节目单来源（XMLTV）")
             .setPositiveButton("添加网址",(d,w)->showAddEpgUrlDialog())
-            .setNeutralButton("立即刷新",(d,w)->{
+            .setNeutralButton("选择本地文件",(d,w)->chooseEpgDocument())
+            .setNegativeButton("立即刷新",(d,w)->{
               com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
               toast("已加入节目单刷新队列；直播播放时会自动让路");
-            }).setNegativeButton("关闭",null);
+            });
         if(rows.isEmpty()){
-          builder.setMessage("尚未添加节目单来源。添加你有权使用的 XMLTV HTTP/HTTPS 地址后，应用会在后台导入节目数据。节目单不等于回看播放授权。");
+          builder.setMessage("尚未添加节目单来源。可添加你有权使用的 XMLTV 网络地址，或选择本地 XMLTV 文件。节目单不等于回看播放授权。");
         }else{
           builder.setItems(labels,(d,index)->{if(index>=0&&index<rows.size())showEpgSourceActions(rows.get(index));});
         }
@@ -6064,6 +6068,49 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         runOnUiThread(()->{toast(ok?(which==1?"来源已删除":"来源状态已更新"):"操作未生效");showEpgSourceManager();});
       });
     }).setNegativeButton("返回",null).show();
+  }
+
+  private void chooseEpgDocument(){
+    Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    intent.setType("*/*");
+    intent.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{
+        "application/xml","text/xml","application/gzip","application/x-gzip",
+        "application/octet-stream"});
+    intent.addCategory(Intent.CATEGORY_OPENABLE);
+    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+    startActivityForResult(intent,12);
+  }
+
+  private void saveEpgDocumentSource(Uri uri,int grantFlags){
+    if(uri==null)return;
+    try{
+      int readGrant=grantFlags&Intent.FLAG_GRANT_READ_URI_PERMISSION;
+      if(readGrant==0)throw new SecurityException("系统未授予文件读取权限");
+      getContentResolver().takePersistableUriPermission(uri,readGrant);
+    }catch(SecurityException denied){
+      toast("无法保存本地文件读取权限，请重新选择文件");
+      return;
+    }
+    worker.execute(()->{
+      String displayName=uri.getLastPathSegment();
+      try(android.database.Cursor cursor=getContentResolver().query(
+          uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+        if(cursor!=null&&cursor.moveToFirst()){
+          int column=cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+          if(column>=0){String value=cursor.getString(column);if(value!=null&&!value.trim().isEmpty())displayName=value.trim();}
+        }
+      }catch(RuntimeException ignored){ }
+      if(displayName==null||displayName.trim().isEmpty())displayName="本地XMLTV节目单";
+      try{
+        com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        new com.wodedianshi.tv.db.EpgSourceStore(db.epgSourceDao()).addOrUpdate(
+            displayName,com.wodedianshi.tv.db.EpgSourceStore.TYPE_LOCAL_URI,
+            uri.toString(),true,100,1440,System.currentTimeMillis());
+        com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
+        runOnUiThread(()->{toast("本地节目单已保存，已加入后台刷新队列");showEpgSourceManager();});
+      }catch(IllegalArgumentException invalid){runOnUiThread(()->toast(invalid.getMessage()));}
+      catch(RuntimeException error){android.util.Log.e("MyTVEPG","local source save failed",error);runOnUiThread(()->toast("本地节目单保存失败"));}
+    });
   }
 
   private void showAddEpgUrlDialog(){
