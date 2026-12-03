@@ -35,6 +35,9 @@ public final class PlaybackRecoveryPolicy {
                 || "ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED".equals(name)) return Failure.ENGINE;
         if ("ERROR_CODE_DECODING_FAILED".equals(name)
                 || "ERROR_CODE_DECODER_INIT_FAILED".equals(name)) return Failure.DECODER;
+        // Legacy playback-owner failover callbacks now enter the same coordinator.
+        if ("LIVE_PLAYER_START_FAILED".equals(name)) return Failure.ENGINE;
+        if ("LIVE_SOURCE_EMPTY".equals(name)) return Failure.SOURCE;
         return Failure.UNKNOWN;
     }
     public enum Action {
