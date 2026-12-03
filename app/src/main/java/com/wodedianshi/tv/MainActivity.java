@@ -7584,6 +7584,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void dispatchLiveRecoveryDecision(long generation,String mediaId,String errorName,
       int httpStatus,String reason){
     if(generation!=playbackGeneration||mediaId==null||!mediaId.equals(currentMediaId))return;
+    // A newly active playback identity supersedes any old local execution token.
+    if(pendingLiveRecoveryEvent!=null
+        &&(pendingLiveRecoveryEvent.sessionGeneration!=generation
+            ||!pendingLiveRecoveryEvent.mediaId.equals(mediaId))){
+      if(pendingLiveRecoveryDecision!=null)
+        completePendingLiveEngineRecovery(
+            com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
+      pendingLiveRecoveryEvent=null;
+      pendingLiveRecoveryDecision=null;
+    }
     // A failure callback from the active LibVLC fallback belongs to the
     // original engine-switch execution. Complete that exact decision first;
     // a fresh event would otherwise be rejected as a competing recovery.
@@ -7621,6 +7631,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         completePendingLiveEngineRecovery(
             com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
       pendingLiveRecoveryEvent=null;
+      pendingLiveRecoveryDecision=null;
       return;
     }
     com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision decision=
