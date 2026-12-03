@@ -42,6 +42,25 @@ public class ReplayPlaybackHandoffPolicyTest {
         return new PlaybackHealthGate.SessionKey(generation, request.mediaId);
     }
 
+    @Test public void replayFinishIsIdempotentAndRequiresMatchingCurrentTarget() {
+        PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
+        PlaybackSessionAuthority.Session live = authority.begin(
+                PlaybackSessionAuthority.Target.LIVE, "live:channel-1");
+        PlaybackHealthGate.SessionKey liveKey = new PlaybackHealthGate.SessionKey(
+                live.generation, live.mediaId);
+        ReplayPlaybackRequest request = request(liveKey);
+        assertFalse(ReplayPlaybackHandoffPolicy.mayBeginFinish(request, live, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayBeginFinish(request, null, false));
+
+        PlaybackSessionAuthority.Session replay = authority.begin(
+                PlaybackSessionAuthority.Target.REPLAY, request.mediaId);
+        assertTrue(ReplayPlaybackHandoffPolicy.mayBeginFinish(request, replay, false));
+        assertFalse(ReplayPlaybackHandoffPolicy.mayBeginFinish(request, replay, true));
+        PlaybackSessionAuthority.Session wrongReplay = authority.begin(
+                PlaybackSessionAuthority.Target.REPLAY, "replay:another-programme");
+        assertFalse(ReplayPlaybackHandoffPolicy.mayBeginFinish(request, wrongReplay, false));
+    }
+
     @Test public void backgroundedReplayResumesOriginLiveIntentNotReplayTarget() {
         PlaybackSessionAuthority authority = new PlaybackSessionAuthority();
         PlaybackSessionAuthority.Session live = authority.begin(
