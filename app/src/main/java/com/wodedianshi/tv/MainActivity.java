@@ -7664,7 +7664,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void reevaluatePendingLiveRecovery(){
     com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent event=pendingLiveRecoveryEvent;
-    if(event==null||event.sessionGeneration!=playbackGeneration||!event.mediaId.equals(currentMediaId)){
+    if(event==null)return;
+    if(event.sessionGeneration!=playbackGeneration||!event.mediaId.equals(currentMediaId)){
       if(pendingLiveRecoveryDecision!=null)
         completePendingLiveEngineRecovery(
             com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
