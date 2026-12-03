@@ -111,15 +111,16 @@ public class SystemIntelligenceCoordinatorTest {
     @Test public void inactiveOwnerSnapshotClearsPendingRecoveryWithoutExecutingIt() {
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
         SystemIntelligenceCoordinator.PlaybackFailureEvent e = event("inactive-owner", 7, "m7");
-        SystemIntelligenceCoordinator.SystemDecision first =
-                c.onPlaybackFailure(e, snapshot(7, "m7", true, true));
+        SystemIntelligenceCoordinator.SystemDecision waiting =
+                c.onPlaybackFailure(e, snapshot(7, "m7", false, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.WAIT_FOR_NETWORK, waiting.action);
         assertTrue(c.hasPendingPlaybackEvent());
         SystemIntelligenceCoordinator.SystemDecision inactive =
-                c.onEnvironmentChanged(snapshot(7, "m7", false, true));
+                c.onEnvironmentChanged(snapshot(7, "m7", true, false));
         assertEquals(PlaybackRecoveryPolicy.Action.NO_OP, inactive.action);
         assertFalse(c.isExecutionInFlight());
         assertFalse(c.hasPendingPlaybackEvent());
-        assertFalse(c.onExecutionResult(first,
+        assertFalse(c.onExecutionResult(waiting,
                 SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED, 7, "m7"));
     }
 
