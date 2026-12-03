@@ -160,6 +160,17 @@ public final class RoomDatabaseProvider {
         }
     };
 
+    private static final Migration MIGRATION_15_16 = new Migration(15, 16) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS replay_provider_capabilities ("
+                + "providerId TEXT NOT NULL, channelId TEXT NOT NULL, resolverId TEXT NOT NULL, "
+                + "retentionMillis INTEGER NOT NULL, enabled INTEGER NOT NULL, priority INTEGER NOT NULL, "
+                + "updatedAtMillis INTEGER NOT NULL, PRIMARY KEY(providerId,channelId))");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_replay_provider_capabilities_enabled_priority "
+                + "ON replay_provider_capabilities(enabled,priority)");
+        }
+    };
+
     private RoomDatabaseProvider() {}
 
     public static AppDatabase get(Context context) {
@@ -172,7 +183,7 @@ public final class RoomDatabaseProvider {
                             context.getApplicationContext(),
                             AppDatabase.class,
                             "mytv_catalogue_clean_v1.db"
-                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12,MIGRATION_12_13,MIGRATION_13_14,MIGRATION_14_15).build();
+                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12,MIGRATION_12_13,MIGRATION_13_14,MIGRATION_14_15,MIGRATION_15_16).build();
                     instance = local;
                 }
             }
