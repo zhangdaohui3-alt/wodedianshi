@@ -30,7 +30,7 @@ public class ReplayPlaybackHandoffPolicyTest {
                 null, 1, 5_000L, null);
         assertTrue(resolved.isResolved());
         return ReplayPlaybackRequest.create(resolved, eligible, "Programme", live,
-                7, "playlist-source:exact-7");
+                "live-channel-key:7", "playlist-source:exact-7");
     }
 
     private PlaybackHealthGate.SessionKey replay(ReplayPlaybackRequest request, long generation) {
@@ -60,7 +60,7 @@ public class ReplayPlaybackHandoffPolicyTest {
         ReplayPlaybackRequest request = request(live);
         PlaybackHealthGate.SessionKey replay = replay(request, 31);
         assertTrue(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                true, 7, "playlist-source:exact-7", true, false));
+                true, "live-channel-key:7", "playlist-source:exact-7", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
                 false, 7, "playlist-source:exact-7", true, false));
     }
@@ -70,9 +70,9 @@ public class ReplayPlaybackHandoffPolicyTest {
         ReplayPlaybackRequest request = request(live);
         PlaybackHealthGate.SessionKey replay = replay(request, 36);
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                true, 8, "playlist-source:exact-7", true, false));
+                true, "live-channel-key:8", "playlist-source:exact-7", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                true, 7, "playlist-source:changed", true, false));
+                true, "live-channel-key:7", "playlist-source:changed", true, false));
     }
 
     @Test public void restoreNeverRevivesSupersededPlaybackOrUnavailableOrigin() {
@@ -81,9 +81,9 @@ public class ReplayPlaybackHandoffPolicyTest {
         PlaybackHealthGate.SessionKey replay = replay(request, 41);
         PlaybackHealthGate.SessionKey newer = new PlaybackHealthGate.SessionKey(42, "live:channel-2");
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, newer, replay,
-                true, 7, "playlist-source:exact-7", true, false));
+                true, "live-channel-key:7", "playlist-source:exact-7", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
-                true, -1, "", true, false));
+                true, "", "", true, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
                 true, 7, "playlist-source:exact-7", false, false));
         assertFalse(ReplayPlaybackHandoffPolicy.mayRestore(request, replay, replay,
