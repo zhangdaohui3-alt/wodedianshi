@@ -6223,18 +6223,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void showAddEpgUrlDialog(){
     LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),dp(8),dp(20),dp(4));
-    EditText name=new EditText(this);name.setSingleLine(true);name.setHint("来源名称，例如：本地电视节目单");
+    EditText name=new EditText(this);name.setSingleLine(true);name.setHint("来源名称，例如：中国节目单");
     EditText address=new EditText(this);address.setSingleLine(true);address.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);address.setHint("XMLTV 地址（HTTP/HTTPS）");
-    form.addView(name);form.addView(address);
+    EditText interval=new EditText(this);interval.setSingleLine(true);interval.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);interval.setHint("自动刷新间隔（15–1440 分钟）");interval.setText("360");
+    form.addView(name);form.addView(address);form.addView(interval);
     new AlertDialog.Builder(this).setTitle("添加 XMLTV 节目单来源").setView(form)
         .setPositiveButton("保存",(d,w)->{
           String sourceName=name.getText().toString().trim();
           String sourceUri=address.getText().toString().trim();
+          int refreshMinutes;
+          try{refreshMinutes=Integer.parseInt(interval.getText().toString().trim());}
+          catch(NumberFormatException invalid){toast("请输入有效的刷新间隔");return;}
+          if(refreshMinutes<15||refreshMinutes>1440){toast("刷新间隔必须为15至1440分钟");return;}
           worker.execute(()->{
             try{
               com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
               new com.wodedianshi.tv.db.EpgSourceStore(db.epgSourceDao()).addOrUpdate(
-                  sourceName,com.wodedianshi.tv.db.EpgSourceStore.TYPE_XMLTV_URL,sourceUri,true,100,360,System.currentTimeMillis());
+                  sourceName,com.wodedianshi.tv.db.EpgSourceStore.TYPE_XMLTV_URL,sourceUri,true,100,refreshMinutes,System.currentTimeMillis());
               com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
               runOnUiThread(()->{toast("节目单来源已保存，已加入后台刷新队列");showEpgSourceManager();});
             }catch(IllegalArgumentException invalid){runOnUiThread(()->toast(invalid.getMessage()));}
