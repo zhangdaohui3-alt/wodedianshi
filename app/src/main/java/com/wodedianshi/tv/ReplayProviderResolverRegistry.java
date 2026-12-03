@@ -6,7 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Provider plug-in boundary for replay URL resolution.
+ * Resolver plug-in boundary for replay URL resolution.
  * Implementations may call a provider API, but must return a URL rather than
  * starting playback. Network, parsing and player lifecycles stay outside policy.
  */
@@ -15,8 +15,8 @@ public final class ReplayProviderResolverRegistry {
     private final Map<String, ProviderResolver> resolvers;
 
     public enum Status {
-        RESOLVED, INVALID_REQUEST, UNSUPPORTED_PROVIDER, EMPTY_ENDPOINT,
-        INVALID_ENDPOINT, PROVIDER_FAILURE
+        RESOLVED, INVALID_REQUEST, UNSUPPORTED_RESOLVER, EMPTY_ENDPOINT,
+        INVALID_ENDPOINT, RESOLVER_FAILURE
     }
 
     public interface ProviderResolver {
@@ -54,8 +54,8 @@ public final class ReplayProviderResolverRegistry {
         if (request == null || !request.isReady()) {
             return result(Status.INVALID_REQUEST, request == null ? "" : request.resolverId, "");
         }
-        ProviderResolver resolver = resolvers.get(clean(request.providerId));
-        if (resolver == null) return result(Status.UNSUPPORTED_PROVIDER, request.providerId, "");
+        ProviderResolver resolver = resolvers.get(clean(request.resolverId));
+        if (resolver == null) return result(Status.UNSUPPORTED_PROVIDER, request.resolverId, "");
         final String raw;
         try {
             raw = resolver.resolve(request);
