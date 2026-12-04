@@ -1635,8 +1635,21 @@ public class MainActivity extends Activity {
 
         // Collect independent direct-play providers by completion order.
         String commonsQuery=null;
-        if("中国电影".equals(category)||"中国老电影".equals(category)||"华语经典".equals(category))commonsQuery="Chinese film";
-        else if("中国经典影像".equals(category))commonsQuery="Chinese classic feature film";
+        ArrayList<String> commonsQueries=new ArrayList<>();
+        if("中国电影".equals(category)){
+          commonsQueries.add("Chinese film");
+          commonsQueries.add("Mainland Chinese feature film");
+          commonsQueries.add("Hong Kong film");
+          commonsQueries.add("Taiwanese film");
+        }else if("中国老电影".equals(category)){
+          commonsQueries.add("Chinese classic film");
+          commonsQueries.add("Chinese black and white film");
+          commonsQueries.add("Hong Kong classic film");
+        }else if("华语经典".equals(category)){
+          commonsQueries.add("Chinese-language classic film");
+          commonsQueries.add("Hong Kong cinema classic");
+          commonsQueries.add("Taiwanese cinema classic");
+        }else if("中国经典影像".equals(category))commonsQuery="Chinese classic feature film";
         else if("中国历史影像".equals(category))commonsQuery="Chinese historical newsreel archive footage";
         else if("中国动画".equals(category)||"中文动画".equals(category))commonsQuery="Chinese animation";
         else if("中国纪录片".equals(category))commonsQuery="China documentary";
@@ -1649,8 +1662,20 @@ public class MainActivity extends Activity {
         else if("恐怖片".equals(category))commonsQuery="horror film";
         else if("动作片".equals(category))commonsQuery="action film";
         else if(!Arrays.asList("我的收藏","播放记录","多源精选","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))commonsQuery=category;
-        if(titleSearch)commonsQuery=searchTerm+("中国".equals(requestRegion)?" Chinese film":" international film");
-         if(commonsQuery!=null&&found.size()<80){final String term=commonsQuery;sourceFutures.add(sourceCompletion.submit(()->fetchCommonsSearchVod(term)));}
+        if(titleSearch){
+          commonsQueries.add(searchTerm);
+          commonsQueries.add(searchTerm+" film");
+          if("中国".equals(requestRegion))commonsQueries.add(searchTerm+" Chinese film");
+          else commonsQueries.add(searchTerm+" international film");
+        }else if(commonsQuery!=null)commonsQueries.add(commonsQuery);
+        // Run a small, bounded set of independent catalogue searches concurrently.
+        // All results still share the coordinator's single 6.5-second deadline.
+        LinkedHashSet<String> uniqueCommonsQueries=new LinkedHashSet<>(commonsQueries);
+        for(String term:uniqueCommonsQueries){
+          if(found.size()>=80||Thread.currentThread().isInterrupted())break;
+          final String query=term;
+          sourceFutures.add(sourceCompletion.submit(()->fetchCommonsSearchVod(query)));
+        }
         long sourceDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
         for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
           long remaining=sourceDeadline-android.os.SystemClock.elapsedRealtime();
