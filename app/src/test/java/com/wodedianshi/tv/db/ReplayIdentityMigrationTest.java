@@ -49,17 +49,21 @@ public class ReplayIdentityMigrationTest {
 
         try {
             SupportSQLiteDatabase db = helper.getWritableDatabase();
+            RoomDatabaseProvider.MIGRATION_16_17.migrate(db);
             RoomDatabaseProvider.MIGRATION_17_18.migrate(db);
             RoomDatabaseProvider.MIGRATION_18_19.migrate(db);
 
-            Cursor source = db.query("SELECT channelId,url,priority,playlistSourceId "
-                    + "FROM backup_sources");
+            Cursor source = db.query("SELECT channelId,url,priority,catchup,catchupSource,"
+                    + "catchupDays,playlistSourceId FROM backup_sources");
             try {
                 assertTrue(source.moveToFirst());
                 assertEquals("legacy-channel", source.getString(0));
                 assertEquals("https://legacy.example/live.m3u8", source.getString(1));
                 assertEquals(3, source.getInt(2));
                 assertEquals("", source.getString(3));
+                assertEquals("", source.getString(4));
+                assertEquals("", source.getString(5));
+                assertEquals("", source.getString(6));
                 assertFalse(source.moveToNext());
             } finally {
                 source.close();
