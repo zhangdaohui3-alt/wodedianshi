@@ -320,3 +320,29 @@ The remaining integration gap is now specifically the request-consumption bounda
 Implement one narrow replay handoff coordinator at the existing MainActivity playback-owner boundary. It must capture the exact prepared request and LIVE target; register every applicable engine teardown with `PlaybackReleaseBarrier` before starting releases; fail closed on any unconfirmed release or decoder quarantine; after the barrier succeeds, revalidate Activity/lock/session/route and atomically call `ReplayPlaybackHandoffPolicy.beginReplayTarget()`; then start the endpoint through the existing serialized decoder owner. Do not add a new player instance. Add lifecycle tests for stale resolution, release failure, cancellation during release, replay first-frame timeout, end/failure/back, and exact original route restoration before enabling playback in the UI.
 
 The current head CI run 47189993368 is still in progress at the time of this audit: unit tests are running; APK build, ABI validation, and artifact uploads have not yet started. No CI pass, replay playback, or Android 9 / D6 device validation is claimed here.
+
+
+## Re-audit at Stage 4 head f8ca79c (2026-12-03)
+
+This update supersedes the older audit sections above that describe the programme UI, replay request construction, or playback handoff as absent. Those sections were accurate at their recorded historical heads, but are no longer an accurate description of the current branch.
+
+Verified directly in the current source:
+
+- `MainActivity.showEpgProgrammes()` reads provider-enriched rows using `EpgProgrammeStore.getWindowWithProviderIds()`. Programme details expose **检查回看源**; this is a source-check action, not a claim that every channel supports catch-up.
+- `resolveReplayRequestForProgramme()` captures the exact current LIVE authority session, live health `SessionKey`, stable channel key, and normalized source endpoint before asynchronous resolution. It uses a request cancellation token/generation, checks configured provider eligibility and bounded failover on the existing worker, creates an immutable `ReplayPlaybackRequest`, and rejects completion if Activity, session, health, channel, or route changed.
+- `startReplayPlayback()` consumes only the exact prepared request, verifies the captured LIVE origin, registers Media3 and LibVLC teardown tickets before releasing either engine, and publishes REPLAY only after the complete release barrier and decoder ownership checks succeed.
+- Replay has a dedicated Media3/LibVLC playback path and replay-specific first-frame/health watchdogs. It does not route through the VOD player or mutate the LIVE channel's backup list.
+- `finishReplayPlayback()` validates the captured replay handoff/session/health identity, waits for the replay release barrier, and restores only the exact originating channel/source if still eligible. A newer LIVE/VOD intent suppresses old restoration.
+- On background stop, `cancelReplayRuntimeState()` increments the replay handoff generation, clears pending replay/LIVE continuation state, and records only a LIVE-resume intent. `onStart()` waits for decoder release/ownership availability before resuming; it does not revive the REPLAY player. Existing policy tests cover stale generation, lifecycle admission, release-pending, and release-failed cases.
+- The newest regression test additionally asserts that a failed native release barrier cannot resume a queued LIVE tune. Latest head is `f8ca79c3c32cdf62201602edfb86708c3701fa1f`.
+
+CI evidence: both Push run 47232112008 and PR run 47232101945 completed successfully. Unit tests, Universal APK build, Universal/ARM64/ARMv7 validation, and all three artifact uploads passed. This proves automated build/test success only.
+
+### Remaining Stage 4 acceptance gaps
+
+1. No known-good real M3U catch-up provider/channel has yet been configured and verified end-to-end from programme selection through returned endpoint, actual video frame, advancing timeline, and audible audio. Resolver success is not playback proof.
+2. No physical Android 9 / 当贝 D6 replay test has been reported. Do not claim device acceptance.
+3. Verify repeated user actions and background/foreground transitions on a real device, including rapid replay exit -> LIVE tune -> VOD takeover, and confirm no stale route or decoder overlap.
+4. Keep the PR Draft until provider and device acceptance evidence exists. Stage 5 VOD expansion remains out of scope.
+
+The code path is now integrated; the remaining work is real provider/runtime acceptance and any defects those tests expose, not another redesign of the already-wired programme-to-replay path.
