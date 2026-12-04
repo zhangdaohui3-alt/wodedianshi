@@ -83,8 +83,6 @@ public class M3uCatchupTemplatePolicyTest {
                         "https://archive.example/{unknown}", request()).status);
     }
 
-
-
     @Test public void shiftModeAddsStandardUtcQueryToLiveUrl() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://live.example/channel.m3u8", "shift", "", request());
@@ -152,5 +150,26 @@ public class M3uCatchupTemplatePolicyTest {
         assertTrue(result.isResolved());
         assertTrue(result.endpoint.contains("duration=60"));
         assertTrue(result.endpoint.contains("now=1700004000"));
+    }
+
+    /** A provider-supplied Flussonic-style path template is expanded, not guessed. */
+    @Test public void expandsExplicitFlussonicStyleAbsoluteTimePathTemplate() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/live/channel.m3u8", "default",
+                "https://edge.example/live/channel/timeshift_abs-{utc}/3600.m3u8", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/live/channel/timeshift_abs-1700000000/3600.m3u8",
+                result.endpoint);
+    }
+
+    /** Xtream-style path layouts work only when the source supplies the complete route. */
+    @Test public void expandsExplicitXtreamStyleTimeshiftPathTemplate() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://panel.example/live/stream.m3u8", "default",
+                "https://panel.example/timeshift/demo-user/demo-pass/{duration}/{utc}/42.ts",
+                request());
+        assertTrue(result.isResolved());
+        assertEquals("https://panel.example/timeshift/demo-user/demo-pass/3600/1700000000/42.ts",
+                result.endpoint);
     }
 }
