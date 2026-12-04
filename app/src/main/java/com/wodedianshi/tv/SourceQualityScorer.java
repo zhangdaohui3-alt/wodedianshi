@@ -77,8 +77,10 @@ public final class SourceQualityScorer {
             // The public Migu playlist uses channel-ID resolver URLs on this
             // GitHub Pages path; the final cmvideo URL is only known after redirect.
             String path = uri.getPath();
+            // Only numeric channel-ID resolver paths are Migu streams.
+            // The feed's interface.txt index is not itself a playable channel.
             if (host.equals("develop202.github.io") && path != null
-                    && path.startsWith("/migu_video/") && path.length() > "/migu_video/".length())
+                    && path.matches("/migu_video/[0-9]{5,}"))
                 return true;
             return host.equals("cmvideo.cn") || host.endsWith(".cmvideo.cn")
                     || host.equals("migu.cn") || host.endsWith(".migu.cn")
