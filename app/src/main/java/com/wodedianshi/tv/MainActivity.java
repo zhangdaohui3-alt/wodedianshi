@@ -6917,7 +6917,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(replayLibVlcAudioRequired){
               // Require fresh audio-buffer progress during each health interval;
               // one early buffer must not certify a later silent/stalled stream.
-              boolean audioAdvanced=playedAudio>=0L&&playedAudio>replayLibVlcLastAudioCounter;
+              boolean audioAdvanced=ReplayPlaybackHandoffPolicy.hasAudioBufferAdvanced(
+                  replayLibVlcLastAudioCounter,playedAudio);
               if(playedAudio>=0L)replayLibVlcLastAudioCounter=playedAudio;
               replayPlaybackHealthGate.onAudioOutput(health,audioAdvanced);
             }
