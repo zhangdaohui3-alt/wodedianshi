@@ -2108,6 +2108,11 @@ public class MainActivity extends Activity {
       recordDecoderInventoryOnce();
       vodPlayer=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled());
       final ExoPlayer vodListenerOwner=vodPlayer;
+      final String vodSourceId=item.identifier==null?"":item.identifier;
+      final String[] decodedVideoFormat={"unknown"};
+      final boolean[] firstFrameRendered={false};
+      final boolean[] sustainedPlaybackRecorded={false};
+      final long[] continuousPlayingSince={0L};
       vodPlayer.addAnalyticsListener(new AnalyticsListener(){
         private boolean isCurrentVod(){return vodListenerOwner==MainActivity.this.vodPlayer;}
         @Override public void onVideoDecoderInitialized(AnalyticsListener.EventTime eventTime,String decoderName,long initializedTimestampMs,long initializationDurationMs){
@@ -2117,23 +2122,29 @@ public class MainActivity extends Activity {
           if(isCurrentVod())saveLiveDiagnostic("VOD_AUDIO_DECODER","name="+safeDiagnosticDetail(decoderName)+" initMs="+initializationDurationMs);
         }
         @Override public void onVideoInputFormatChanged(AnalyticsListener.EventTime eventTime,Format format,androidx.media3.exoplayer.DecoderReuseEvaluation evaluation){
-          if(isCurrentVod()&&format!=null)saveLiveDiagnostic("VOD_VIDEO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" size="+format.width+"x"+format.height+" fps="+format.frameRate);
+          if(isCurrentVod()&&format!=null){
+            decodedVideoFormat[0]=format.width+"x"+format.height+" "+safeDiagnosticDetail(format.codecs);
+            saveLiveDiagnostic("VOD_VIDEO_FORMAT","source="+safeDiagnosticDetail(vodSourceId)+" mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" size="+format.width+"x"+format.height+" fps="+format.frameRate);
+          }
         }
         @Override public void onAudioInputFormatChanged(AnalyticsListener.EventTime eventTime,Format format,androidx.media3.exoplayer.DecoderReuseEvaluation evaluation){
           if(isCurrentVod()&&format!=null)saveLiveDiagnostic("VOD_AUDIO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" sampleRate="+format.sampleRate+" channels="+format.channelCount);
         }
         @Override public void onRenderedFirstFrame(AnalyticsListener.EventTime eventTime,Object output,long renderTimeMs){
-          if(isCurrentVod())saveLiveDiagnostic("VOD_FIRST_FRAME","renderTimeMs="+renderTimeMs);
+          if(isCurrentVod()){
+            firstFrameRendered[0]=true;
+            saveLiveDiagnostic("VOD_FIRST_FRAME","source="+safeDiagnosticDetail(vodSourceId)+" format="+safeDiagnosticDetail(decodedVideoFormat[0])+" renderTimeMs="+renderTimeMs);
+          }
         }
         @Override public void onDroppedVideoFrames(AnalyticsListener.EventTime eventTime,int droppedFrames,long elapsedMs){
           if(isCurrentVod()&&droppedFrames>0)saveLiveDiagnostic("VOD_DROPPED_FRAMES","count="+droppedFrames+" windowMs="+elapsedMs);
         }
         @Override public void onPlayerError(AnalyticsListener.EventTime eventTime,PlaybackException error){
-          if(isCurrentVod())saveLiveDiagnostic("VOD_PLAYER_ERROR","code="+error.errorCode+" name="+error.getErrorCodeName()+" cause="+(error.getCause()==null?"":error.getCause().getClass().getSimpleName()));
+          if(isCurrentVod())saveLiveDiagnostic("VOD_PLAYER_ERROR","source="+safeDiagnosticDetail(vodSourceId)+" firstFrame="+firstFrameRendered[0]+" code="+error.errorCode+" name="+error.getErrorCodeName()+" cause="+(error.getCause()==null?"":error.getCause().getClass().getSimpleName()));
         }
       });
       pv.setPlayer(vodPlayer);pv.setKeepScreenOn(true);
-       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier);vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){@Override public void onPlaybackStateChanged(int state){if(state==Player.STATE_ENDED&&activeVodItem!=null){saveVodHistory(activeVodItem,0,vodPlayer==null?0:vodPlayer.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}}});vodPlayer.play();vodProgressSaver=new Runnable(){@Override public void run(){if(vodPlayer!=null&&activeVodItem!=null){saveVodHistory(activeVodItem,vodPlayer.getCurrentPosition(),vodPlayer.getDuration());uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
+       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier);vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){@Override public void onIsPlayingChanged(boolean isPlaying){if(isCurrentVod()){continuousPlayingSince[0]=isPlaying?android.os.SystemClock.elapsedRealtime():0L;if(!isPlaying)sustainedPlaybackRecorded[0]=false;saveLiveDiagnostic("VOD_PLAYING_STATE","source="+safeDiagnosticDetail(vodSourceId)+" playing="+isPlaying+" firstFrame="+firstFrameRendered[0]);}}@Override public void onPlaybackStateChanged(int state){if(state==Player.STATE_ENDED&&activeVodItem!=null){saveVodHistory(activeVodItem,0,vodPlayer==null?0:vodPlayer.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}}});vodPlayer.play();vodProgressSaver=new Runnable(){@Override public void run(){if(vodPlayer!=null&&activeVodItem!=null){saveVodHistory(activeVodItem,vodPlayer.getCurrentPosition(),vodPlayer.getDuration());if(vodPlayer.isPlaying()&&firstFrameRendered[0]&&!sustainedPlaybackRecorded[0]&&continuousPlayingSince[0]>0L&&android.os.SystemClock.elapsedRealtime()-continuousPlayingSince[0]>=30000L){sustainedPlaybackRecorded[0]=true;saveLiveDiagnostic("VOD_SUSTAINED_PLAYBACK","source="+safeDiagnosticDetail(vodSourceId)+" continuousMs="+(android.os.SystemClock.elapsedRealtime()-continuousPlayingSince[0])+" positionMs="+vodPlayer.getCurrentPosition()+" format="+safeDiagnosticDetail(decodedVideoFormat[0]));}uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
       getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
       d.show();d.getWindow().setLayout(-1,-1);stage.post(()->{controls.setVisibility(View.VISIBLE);controls.bringToFront();vodSeekBar.requestFocus();});d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);d.getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);uiHandler.post(vodUiUpdater);
     }catch(Exception e){toast("影片无法播放："+e.getMessage());d.dismiss();}
