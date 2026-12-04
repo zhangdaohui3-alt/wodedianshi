@@ -94,3 +94,17 @@ Never delete shared playback, live-TV, or reliability infrastructure based only 
 5. 单独移除本地/云端家长锁的 MainActivity 生命周期、计时和 UI 逻辑，再删除对应实现、测试和说明文档。
 
 本轮没有修改播放器或 MainActivity 源码，没有运行 Gradle 构建，没有生成 APK，也没有进行当贝 D6 真机验证。
+
+
+## 2026-12-04 独立家长控制模块退出
+
+本轮在 4.0 分支实际移除了独立家长控制功能及其运行依赖：
+
+- 从 `MainActivity` 移除本地儿童锁密码、时段限制、每日时长统计、锁屏弹窗与前后台计时器。
+- 移除云端家长锁管理器初始化、轮询/生命周期钩子、管理员锁屏覆盖层，以及对遥控器按键和返回键的拦截。
+- 清除播放入口、频道切换入口对儿童锁状态的拦截，避免已经退出的功能继续影响直播播放。
+- 删除 `ChildLockPolicy`、`ParentRemoteLockManager`、`ParentRemoteLockPolicy` 及对应单元测试和专属说明文档。
+
+本轮源码变更已提交到 `feature/4.0-tvbox-entry`。删除前核对了 MainActivity 中的初始化、播放入口、按键分发与生命周期引用；提交后还需执行完整 Gradle 编译和测试，确认无遗漏引用。用户数据中历史儿童锁偏好键不会再被读取，但本轮没有主动清除 SharedPreferences 中的旧键值。
+
+这轮没有移除 TVBox 入口所需的直播播放器、频道管理、播放恢复或后台直播源更新能力。旧自建点播目录和独立 VOD 播放器仍待 TVBox 替换后拆除。
