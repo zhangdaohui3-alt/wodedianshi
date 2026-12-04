@@ -76,7 +76,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean replayRestoreSuppressedByNewPlaybackIntent=false;
   // One REPLAY-only Media3 -> LibVLC attempt; never enters LIVE failover policy.
   private boolean replayLibVlcFallbackAttempted,replayLibVlcAudioRequired;
-  private long replayLibVlcVideoBaseline,replayLibVlcAudioBaseline;
+  private long replayLibVlcVideoBaseline,replayLibVlcAudioBaseline,replayLibVlcLastAudioCounter;
   private Runnable replayLibVlcHealthPoll,replayLibVlcAudioTrackRetry;
   private int replayLibVlcAudioTrackChecks;
   private static final class LiveRecoveryHandoff {
@@ -6859,6 +6859,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(!isCurrentReplaySession(request,target,health)||libVlcEngine!=engine)return;
             replayLibVlcVideoBaseline=videoBase;
             replayLibVlcAudioBaseline=audioBase;
+            replayLibVlcLastAudioCounter=audioBase;
             saveLiveDiagnostic("REPLAY_ENGINE_FALLBACK",
                 "Media3 -> LibVLC; endpoint identity retained; "+String.valueOf(reason));
             scheduleReplayLibVlcHealthPoll(request,target,health,engine);
@@ -6914,8 +6915,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               replayLastAdvanceAt=now;
               replayPlaybackHealthGate.onPlaybackPosition(health,position);
             }
-            if(replayLibVlcAudioRequired&&playedAudio>replayLibVlcAudioBaseline)
-              replayPlaybackHealthGate.onAudioOutput(health,true);
+            if(replayLibVlcAudioRequired){
+              // Require fresh audio-buffer progress during each health interval;
+              // one early buffer must not certify a later silent/stalled stream.
+              boolean audioAdvanced=playedAudio>=0L&&playedAudio>replayLibVlcLastAudioCounter;
+              if(playedAudio>=0L)replayLibVlcLastAudioCounter=playedAudio;
+              replayPlaybackHealthGate.onAudioOutput(health,audioAdvanced);
+            }
             if(!reportsPlaying&&now-replayStartedAt>5000L){
               finishReplayPlayback(true,"回看备用引擎未能持续播放，正在恢复原直播");
               return;
