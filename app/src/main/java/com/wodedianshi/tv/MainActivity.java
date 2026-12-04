@@ -3325,7 +3325,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       org.json.JSONObject root=cctvGetJson(endpoint);
       JSONArray rows=root.optJSONArray("list");
       if(rows==null)return found;
-      HashSet<String> ids=new HashSet<>(),titles=new HashSet<>();
+      HashSet<String> ids=new HashSet<>();
       long deadline=android.os.SystemClock.elapsedRealtime()+18000L;
       for(int i=0;i<rows.length()&&found.size()<3&&android.os.SystemClock.elapsedRealtime()<deadline;i++){
         if(Thread.currentThread().isInterrupted())return found;
@@ -3340,7 +3340,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         if(!CctvSearchResultPolicy.isGuid(guid)||!ids.add(guid))continue;
         VodItem item=resolveCctvVideo(guid,title);
-        if(item!=null&&titles.add(normalizeVodTitle(item.title)))found.add(item);
+        if(item!=null)found.add(item);
       }
     }catch(Exception ignored){}
     return found;
