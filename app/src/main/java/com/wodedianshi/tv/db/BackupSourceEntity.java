@@ -21,6 +21,7 @@ public class BackupSourceEntity {
     @NonNull @ColumnInfo(defaultValue = "''") public String catchup;
     @NonNull @ColumnInfo(defaultValue = "''") public String catchupSource;
     @NonNull @ColumnInfo(defaultValue = "''") public String catchupDays;
+    @NonNull @ColumnInfo(defaultValue = "''") public String catchupCorrection;
     @NonNull @ColumnInfo(defaultValue = "''") public String playlistSourceId;
 
     @Ignore
@@ -33,13 +34,20 @@ public class BackupSourceEntity {
     public BackupSourceEntity(@NonNull String channelId, @NonNull String url,
             int priority, @NonNull String scopesJson, @NonNull String catchup,
             @NonNull String catchupSource, @NonNull String catchupDays) {
-        this(channelId,url,priority,scopesJson,catchup,catchupSource,catchupDays,"");
+        this(channelId,url,priority,scopesJson,catchup,catchupSource,catchupDays,"","");
     }
 
     public BackupSourceEntity(@NonNull String channelId, @NonNull String url,
             int priority, @NonNull String scopesJson, @NonNull String catchup,
             @NonNull String catchupSource, @NonNull String catchupDays,
             @NonNull String playlistSourceId) {
+        this(channelId,url,priority,scopesJson,catchup,catchupSource,catchupDays,"",playlistSourceId);
+    }
+
+    public BackupSourceEntity(@NonNull String channelId, @NonNull String url,
+            int priority, @NonNull String scopesJson, @NonNull String catchup,
+            @NonNull String catchupSource, @NonNull String catchupDays,
+            @NonNull String catchupCorrection, @NonNull String playlistSourceId) {
         this.channelId = channelId;
         this.url = url;
         this.priority = priority;
@@ -47,6 +55,7 @@ public class BackupSourceEntity {
         this.catchup = catchup;
         this.catchupSource = catchupSource;
         this.catchupDays = catchupDays;
+        this.catchupCorrection = catchupCorrection;
         this.playlistSourceId = playlistSourceId;
     }
 }
