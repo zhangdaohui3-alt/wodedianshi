@@ -719,7 +719,7 @@ public class MainActivity extends Activity {
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
-    String[] categories={"我的收藏","播放记录","电影","4K超高清","电视剧","综艺","纪录片","动漫","正版平台"};
+    String[] categories={"我的收藏","播放记录","电影","开放授权电影","4K超高清","电视剧","综艺","纪录片","动漫","正版平台"};
     // Hover is tracked by the dialog root so leaving the strip is observable.
     HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
     categoryScroll.setHorizontalScrollBarEnabled(false);categoryScroll.addView(filters);
@@ -1536,6 +1536,46 @@ public class MainActivity extends Activity {
        return new VodItem(title,id,playbackUrl,license);
     }catch(Exception ignored){return null;}
   }
+  // Reviewed direct-play catalogue from Blender's official Open Movies channel.
+  // Every candidate is preflighted concurrently off the UI thread before admission.
+  private ArrayList<VodItem> fetchBlenderOpenMovieVod(String category,String searchTerm,boolean titleSearch){
+    ArrayList<VodItem> found=new ArrayList<>();
+    boolean openLicenseOnly="开放授权电影".equals(category);
+    if(!openLicenseOnly&&!Arrays.asList("多源精选","精选电影","电影","动画","动漫","喜剧","科幻","剧情","短片").contains(category)&&!titleSearch)return found;
+    ArrayList<BlenderOpenMovieCatalog.Entry> candidates=new ArrayList<>();
+    for(BlenderOpenMovieCatalog.Entry entry:BlenderOpenMovieCatalog.entries()){
+      if(!BlenderOpenMovieCatalog.isReviewedDirectSource(entry))continue;
+      if(titleSearch&&!entry.title.toLowerCase(Locale.ROOT).contains(searchTerm.toLowerCase(Locale.ROOT)))continue;
+      candidates.add(entry);
+    }
+    ExecutorCompletionService<VodItem> completion=new ExecutorCompletionService<>(vodMetadataWorker);
+    ArrayList<Future<VodItem>> checks=new ArrayList<>();
+    for(BlenderOpenMovieCatalog.Entry entry:candidates){
+      checks.add(completion.submit(()->{
+        if(Thread.currentThread().isInterrupted())return null;
+        if(!VodMediaPreflightValidator.isReachableMedia(entry.playbackUrl))return null;
+        return new VodItem(entry.title,"blender:"+entry.id,entry.playbackUrl,
+            entry.license+" · Blender Open Movies · "+entry.licenseEvidence);
+      }));
+    }
+    long deadline=android.os.SystemClock.elapsedRealtime()+5800L;
+    int completed=0;
+    while(completed<checks.size()&&!Thread.currentThread().isInterrupted()){
+      long remaining=deadline-android.os.SystemClock.elapsedRealtime();
+      if(remaining<=0L)break;
+      try{
+        Future<VodItem> future=completion.poll(Math.min(300L,remaining),TimeUnit.MILLISECONDS);
+        if(future==null)continue;
+        completed++;
+        VodItem item=future.get();
+        if(item!=null)found.add(item);
+      }catch(InterruptedException interrupted){Thread.currentThread().interrupt();break;}
+      catch(Exception ignored){completed++;}
+    }
+    for(Future<VodItem> check:checks)if(!check.isDone())check.cancel(true);
+    return found;
+  }
+
   private ArrayList<VodItem> fetchCommonsPublicDomainVod(boolean chineseOnly){
     ArrayList<VodItem> items=new ArrayList<>();
     try{
@@ -1633,6 +1673,7 @@ public class MainActivity extends Activity {
           for(VodItem item:cctvItems)if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
         }
 
+        boolean openLicenseOnly="开放授权电影".equals(category);
         String q="mediatype:movies";
         if(titleSearch){
           String term=searchTerm.replace("\\"," ").replace("\""," ").replaceAll("[\\r\\n]+"," ").trim();
@@ -1677,8 +1718,10 @@ public class MainActivity extends Activity {
         else if(!titleSearch&&!Arrays.asList("世界公版电影","精选电影","多源精选","电影","公开电视剧","公开综艺","纪录片·历史","纪录片·自然","纪录片·科学","中国电影","中国老电影","华语经典","中国经典影像","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","戏曲","1080P高清电影","4K超高清","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","战争片","恐怖片","动作片","动画","喜剧","科幻","剧情","欧美经典","默片经典","短片","国产短片").contains(category))q+=" AND title:("+category.replace(" "," AND ")+")";
 
         ArrayList<String> queries=new ArrayList<>();
-        if(titleSearch)queries.addAll(VodSearchPlan.archiveQueries(searchTerm,requestRegion));
-        else queries.add(q);
+        if(!openLicenseOnly){
+          if(titleSearch)queries.addAll(VodSearchPlan.archiveQueries(searchTerm,requestRegion));
+          else queries.add(q);
+        }
         if("戏曲".equals(category)){
           queries.add("mediatype:movies AND (title:Chinese opera OR title:traditional Chinese opera OR subject:Chinese opera OR title:Peking opera)");
           queries.add("mediatype:movies AND (title:京剧 OR title:越剧 OR title:黄梅戏 OR title:豫剧 OR title:粤剧 OR title:戏曲)");
@@ -1797,6 +1840,8 @@ public class MainActivity extends Activity {
         // each Future in submission order can accidentally add three full timeouts
         // together when the first provider is slow.
         // Metadata search is already running in parallel with direct-stream search.
+        boolean useBlenderOpenMovies=found.size()<80&&(openLicenseOnly||titleSearch||Arrays.asList("多源精选","精选电影","电影","动画","动漫","喜剧","科幻","剧情","短片").contains(category));
+        if(useBlenderOpenMovies)sourceFutures.add(sourceCompletion.submit(()->fetchBlenderOpenMovieVod(category,searchTerm,titleSearch)));
         boolean useCommonsPublic=Arrays.asList("世界公版电影","精选电影","中国电影","中国老电影","华语经典","中国动画","中文动画").contains(category)&&found.size()<48;
         if(useCommonsPublic)sourceFutures.add(sourceCompletion.submit(()->fetchCommonsPublicDomainVod(!"世界公版电影".equals(category))));
         String commonsQuery=null;
