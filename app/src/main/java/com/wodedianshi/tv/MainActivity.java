@@ -3360,8 +3360,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean allowed=low.contains("creativecommons.org/licenses/by/")||low.contains("creativecommons.org/licenses/by-sa/")||low.contains("creativecommons.org/publicdomain/")||low.contains("creativecommons.org/zero/")||low.contains("public domain");
       if(!allowed)return null;
       org.json.JSONArray files=meta.optJSONArray("files");if(files==null)return null;
-      String fileName=null;
-      long bestFileScore=Long.MIN_VALUE;
+      ArrayList<android.util.Pair<Long,String>> rankedFiles=new ArrayList<>();
       for(int j=0;j<files.length();j++){
         org.json.JSONObject file=files.optJSONObject(j);if(file==null||file.optBoolean("private",false))continue;
         String name=file.optString("name",""),lowerName=name.toLowerCase(Locale.ROOT),format=file.optString("format","").toLowerCase(Locale.US);
@@ -3375,23 +3374,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         boolean verified1080=width>=1920&&height>=1080;
         boolean explicit1080=lowerName.matches(".*(?:1080p|1080i|1920x1080).*");
         if(require1080p&&!verified1080&&!explicit1080)continue;
-        // Prefer a broadly compatible 1080p MP4 when available; do not simply
-        // take the first file in the archive (often a tiny preview or low-res copy).
         int qualityClass=(verified1080||explicit1080)?5:(height>=720||lowerName.matches(".*(?:720p|1280x720).*"))?4:1;
         if(hls)qualityClass=Math.max(qualityClass,3);
         if(dash)qualityClass=Math.max(qualityClass,2);
         if(height>1080||width>1920)qualityClass=Math.min(qualityClass,2);
         long size=Math.max(0L,file.optLong("size",0L));
         long score=(long)qualityClass*1000000000000L+Math.min(size,999999999L);
-        if(score>bestFileScore){bestFileScore=score;fileName=name;}
+        rankedFiles.add(new android.util.Pair<>(score,name));
       }
-      if(fileName==null)return null;
-      String streamUrl="https://archive.org/download/"+URLEncoder.encode(id,"UTF-8")+"/"+encodeArchivePath(fileName);
-      // Catalogue metadata and a listed MP4 are not proof of a reachable media
-      // stream. Keep the record out of the visible catalogue unless a bounded
-      // range preflight receives a recognizable video/playlist payload.
-      if(!VodMediaPreflight.probe(streamUrl))return null;
-      return new VodItem(title,id,streamUrl,license);
+      java.util.Collections.sort(rankedFiles,(left,right)->Long.compare(right.first,left.first));
+      // Try a few ranked alternatives: the largest/highest-resolution file can
+      // be stale or blocked while a lower rendition of the same title is healthy.
+      int attempts=Math.min(4,rankedFiles.size());
+      for(int i=0;i<attempts;i++){
+        String fileName=rankedFiles.get(i).second;
+        String streamUrl="https://archive.org/download/"+URLEncoder.encode(id,"UTF-8")+"/"+encodeArchivePath(fileName);
+        if(VodMediaPreflight.probe(streamUrl))return new VodItem(title,id,streamUrl,license);
+      }
+      return null;
     }catch(Exception ignored){return null;}
   }
   private ArrayList<VodItem> fetchCommonsPublicDomainVod(boolean chineseOnly){
