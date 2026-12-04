@@ -74,7 +74,7 @@ public final class TVBoxCmsClient {
     }
 
     private static boolean containsLineBreak(String value) {
-        return value.indexOf('\\r') >= 0 || value.indexOf('\\n') >= 0;
+        return value.indexOf(13) >= 0 || value.indexOf(10) >= 0;
     }
 
     private static byte[] readBounded(InputStream input, int maximumBytes) throws IOException {
