@@ -88,7 +88,7 @@ public final class OfficialMovieNavigation {
         heading.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         TextView subtitle = new TextView(activity);
-        subtitle.setText("正版电视客户端入口；影片海报请在点播搜索结果中查看");
+        subtitle.setText("官方客户端优先；未安装时尝试打开平台网页");
         subtitle.setTextColor(Color.rgb(160, 181, 207));
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         subtitle.setPadding(0, dp(activity, 4), 0, 0);
@@ -204,7 +204,7 @@ public final class OfficialMovieNavigation {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         TextView footnote = new TextView(activity);
-        footnote.setText("说明：此处是平台入口，不是电影片库。1905未安装客户端时可打开官方网页片库；影片海报和资料在点播搜索结果中展示。");
+        footnote.setText("说明：优先打开官方客户端；未安装时尝试打开官方网页。网页播放能力、登录和会员要求以平台实际页面为准。");
         footnote.setTextColor(Color.rgb(126, 148, 174));
         footnote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         footnote.setPadding(dp(activity, 2), dp(activity, 6), dp(activity, 2), 0);
@@ -244,21 +244,19 @@ public final class OfficialMovieNavigation {
                 Log.w(TAG, "app_launch_failed platform=" + index + " package=" + packageName, e);
             }
         }
-        // 1905's official catalogue can be opened in a browser on Android TV.
-        // Playback remains on the provider's own page; never extract or download its stream.
-        if (index == 0) {
-            try {
-                Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(URLS[index]));
-                activity.startActivity(browser);
-                Log.i(TAG, "open_official_web_catalog platform=" + index);
-                return;
-            } catch (Exception e) {
-                Log.w(TAG, "official_web_open_failed platform=" + index, e);
-            }
+        // If the TV client is absent, try the provider's own HTTPS website.
+        // This keeps playback and any account checks on the provider; no stream extraction.
+        try {
+            Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(URLS[index]));
+            activity.startActivity(browser);
+            Log.i(TAG, "open_official_web_fallback platform=" + index);
+            return;
+        } catch (Exception e) {
+            Log.w(TAG, "official_web_open_failed platform=" + index, e);
         }
         new android.app.AlertDialog.Builder(activity)
             .setTitle(NAMES[index])
-            .setMessage("当前设备没有检测到该平台的官方客户端。\\n\\n请通过当贝应用市场或平台官方渠道安装电视版客户端，再从这里进入。")
+            .setMessage("无法打开该平台的官方客户端或网页。请检查网络，或通过当贝应用市场安装电视版客户端。")
             .setPositiveButton("知道了", null)
             .show();
     }
