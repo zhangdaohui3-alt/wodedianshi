@@ -30,12 +30,32 @@ public final class RoomCatalogueWriter {
         }
     }
 
+    public static final class SourceReplayMetadata {
+        public final String catchup, catchupSource, catchupDays, catchupCorrection, playlistSourceId;
+        public SourceReplayMetadata(String catchup, String catchupSource, String catchupDays) {
+            this(catchup,catchupSource,catchupDays,"","");
+        }
+        public SourceReplayMetadata(String catchup, String catchupSource, String catchupDays,
+                String playlistSourceId) {
+            this(catchup,catchupSource,catchupDays,"",playlistSourceId);
+        }
+        public SourceReplayMetadata(String catchup, String catchupSource, String catchupDays,
+                String catchupCorrection, String playlistSourceId) {
+            this.catchup = catchup == null ? "" : catchup;
+            this.catchupSource = catchupSource == null ? "" : catchupSource;
+            this.catchupDays = catchupDays == null ? "" : catchupDays;
+            this.catchupCorrection = catchupCorrection == null ? "" : catchupCorrection;
+            this.playlistSourceId = playlistSourceId == null ? "" : playlistSourceId;
+        }
+    }
+
     public static final class ChannelSnapshot {
         public String name, url, group, tvgId, tvgName;
         public int activeSource;
         public final ArrayList<String> sources = new ArrayList<>();
         public final HashSet<String> sourceScopes = new HashSet<>();
         public final HashMap<String, HashSet<String>> backupSourceScopes = new HashMap<>();
+        public final HashMap<String, SourceReplayMetadata> backupSourceReplay = new HashMap<>();
     }
 
     /** The precise checkpoint created by a successful optimistic Room commit.
@@ -400,7 +420,13 @@ public final class RoomCatalogueWriter {
                     if (owned != null) {
                         for (String scope : new java.util.TreeSet<>(owned)) scopes.put(scope);
                     }
-                    sourceRows.add(new BackupSourceEntity(id, url, i, scopes.toString()));
+                    SourceReplayMetadata replay = item.backupSourceReplay.get(url);
+                    sourceRows.add(new BackupSourceEntity(id, url, i, scopes.toString(),
+                            replay == null ? "" : replay.catchup,
+                            replay == null ? "" : replay.catchupSource,
+                            replay == null ? "" : replay.catchupDays,
+                            replay == null ? "" : replay.catchupCorrection,
+                            replay == null ? "" : replay.playlistSourceId));
                 }
                 pendingChannels.add(new PreparedChannel(channel,sourceRows));
                 if (pendingChannels.size() == SOURCE_QUERY_BATCH_SIZE) {
@@ -585,7 +611,10 @@ public final class RoomCatalogueWriter {
                 ArrayList<BackupSourceEntity> changedSources=new ArrayList<>();
                 for(BackupSourceEntity next:item.sources) {
                     BackupSourceEntity old=oldSources.remove(next.url);
-                    if(old==null||old.priority!=next.priority||!old.scopesJson.equals(next.scopesJson))
+                    if(old==null||old.priority!=next.priority||!old.scopesJson.equals(next.scopesJson)
+                        ||!old.catchup.equals(next.catchup)||!old.catchupSource.equals(next.catchupSource)
+                        ||!old.catchupDays.equals(next.catchupDays)
+                        ||!old.playlistSourceId.equals(next.playlistSourceId))
                         changedSources.add(next);
                 }
                 for(String staleUrl:oldSources.keySet()) {
@@ -628,7 +657,8 @@ public final class RoomCatalogueWriter {
         int position=selectionRetentionSlot(item,oldSources);
         if(position<0)return;
         BackupSourceEntity old=oldSources.get(selected);
-        BackupSourceEntity restored=new BackupSourceEntity(item.channel.id,selected,position,old.scopesJson);
+        BackupSourceEntity restored=new BackupSourceEntity(item.channel.id,selected,position,old.scopesJson,
+            old.catchup,old.catchupSource,old.catchupDays,old.playlistSourceId);
         // Keep source scope ownership consistent with the restored relation.
         final String mergedScopes;
         try{
@@ -790,6 +820,7 @@ public final class RoomCatalogueWriter {
                 }
             }
             channel.backupSourceScopes.putAll(readOwnership(item.optJSONArray("backupSourceScopes")));
+            channel.backupSourceReplay.putAll(readReplayOwnership(item.optJSONArray("backupSourceReplay")));
             rows.add(channel);
         }
         // Validate the decoded row count as well as the JSON array count. Otherwise
@@ -800,6 +831,23 @@ public final class RoomCatalogueWriter {
         }
         return writeRecords(context, rows, favoriteKeys, expectedCatalogueVersion,
                 clearBuildRowsOnCommit, false, null, paused, progress,manualOwner,reconciledStructure);
+    }
+
+    private static Map<String, SourceReplayMetadata> readReplayOwnership(JSONArray ownership) {
+        HashMap<String, SourceReplayMetadata> result = new HashMap<>();
+        if (ownership == null) return result;
+        for (int i = 0; i < ownership.length(); i++) {
+            JSONObject item = ownership.optJSONObject(i);
+            if (item == null) continue;
+            String url = item.optString("url", "");
+            if (url.isEmpty()) continue;
+            SourceReplayMetadata incoming = new SourceReplayMetadata(item.optString("catchup", ""),
+                    item.optString("catchupSource", ""), item.optString("catchupDays", ""),
+                    item.optString("catchupCorrection", ""), item.optString("playlistSourceId", ""));
+            SourceReplayMetadata previous = result.get(url);
+            result.put(url, ReplaySourceOwnershipPolicy.merge(previous, incoming));
+        }
+        return result;
     }
 
     private static Map<String, HashSet<String>> readOwnership(JSONArray ownership) {

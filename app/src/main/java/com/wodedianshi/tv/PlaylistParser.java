@@ -14,6 +14,10 @@ public final class PlaylistParser {
     private static final Pattern TVG_NAME = Pattern.compile("(?i)(?:^|\\s)tvg-name\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern TVG_ID = Pattern.compile("(?i)(?:^|\\s)tvg-id\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern GROUP_TITLE = Pattern.compile("(?i)(?:^|\\s)group-title\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP = Pattern.compile("(?i)(?:^|\\s)catchup\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP_SOURCE = Pattern.compile("(?i)(?:^|\\s)catchup-source\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP_DAYS = Pattern.compile("(?i)(?:^|\\s)catchup-days\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP_CORRECTION = Pattern.compile("(?i)(?:^|\\s)catchup-correction\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
 
     private PlaylistParser() {}
 
@@ -66,13 +70,22 @@ public final class PlaylistParser {
         public final String group;
         public final String tvgId;
         public final String tvgName;
+        public final String catchup;
+        public final String catchupSource;
+        public final String catchupDays;
+        public final String catchupCorrection;
 
-        private ChannelSource(String name, String url, String group, String tvgId, String tvgName) {
+        private ChannelSource(String name, String url, String group, String tvgId, String tvgName,
+                String catchup, String catchupSource, String catchupDays, String catchupCorrection) {
             this.name = name;
             this.url = url;
             this.group = group;
             this.tvgId = tvgId;
             this.tvgName = tvgName;
+            this.catchup = catchup;
+            this.catchupSource = catchupSource;
+            this.catchupDays = catchupDays;
+            this.catchupCorrection = catchupCorrection;
         }
     }
 
@@ -83,7 +96,19 @@ public final class PlaylistParser {
     /** Recreate a parser record from the private on-disk playlist index. */
     public static ChannelSource indexedSource(String name, String url, String group,
                                               String tvgId, String tvgName) {
-        return new ChannelSource(name, url, group, tvgId, tvgName);
+        return indexedSource(name,url,group,tvgId,tvgName,"","","","");
+    }
+
+    /** Recreate a versioned index record, retaining replay attributes. */
+    public static ChannelSource indexedSource(String name, String url, String group,
+            String tvgId, String tvgName, String catchup, String catchupSource, String catchupDays) {
+        return indexedSource(name,url,group,tvgId,tvgName,catchup,catchupSource,catchupDays,"");
+    }
+
+    public static ChannelSource indexedSource(String name, String url, String group,
+            String tvgId, String tvgName, String catchup, String catchupSource, String catchupDays,
+            String catchupCorrection) {
+        return new ChannelSource(name,url,group,tvgId,tvgName,catchup,catchupSource,catchupDays,catchupCorrection);
     }
 
     public static List<ChannelSource> parse(String data, int maxEntries) {
@@ -135,6 +160,10 @@ public final class PlaylistParser {
         boolean groupTitlePresent = false;
         String tvgId = "";
         String tvgName = "";
+        String catchup = "";
+        String catchupSource = "";
+        String catchupDays = "";
+        String catchupCorrection = "";
         ChannelSource lastEntry = null;
         int emitted = 0;
         int skipped = 0;
@@ -151,7 +180,9 @@ public final class PlaylistParser {
                 String backupUrl = line.substring("#EXTBURL:".length()).trim();
                 if (lastEntry != null && isHttpUrl(backupUrl)) {
                     ChannelSource backup = new ChannelSource(lastEntry.name, backupUrl,
-                            lastEntry.group, lastEntry.tvgId, lastEntry.tvgName);
+                            lastEntry.group, lastEntry.tvgId, lastEntry.tvgName,
+                            lastEntry.catchup, lastEntry.catchupSource, lastEntry.catchupDays,
+                            lastEntry.catchupCorrection);
                     if (skipped < skipEntries) {
                         skipped++;
                     } else {
@@ -183,6 +214,14 @@ public final class PlaylistParser {
                 if (name.isEmpty()) name = "未命名频道";
                 Matcher idMatcher = TVG_ID.matcher(line).region(0,attributeEnd);
                 tvgId = idMatcher.find() ? attributeValue(idMatcher).trim() : "";
+                Matcher catchupMatcher = CATCHUP.matcher(line).region(0,attributeEnd);
+                catchup = catchupMatcher.find() ? attributeValue(catchupMatcher).trim() : "";
+                Matcher catchupSourceMatcher = CATCHUP_SOURCE.matcher(line).region(0,attributeEnd);
+                catchupSource = catchupSourceMatcher.find() ? attributeValue(catchupSourceMatcher).trim() : "";
+                Matcher catchupDaysMatcher = CATCHUP_DAYS.matcher(line).region(0,attributeEnd);
+                catchupDays = catchupDaysMatcher.find() ? attributeValue(catchupDaysMatcher).trim() : "";
+                Matcher correctionMatcher = CATCHUP_CORRECTION.matcher(line).region(0,attributeEnd);
+                catchupCorrection = correctionMatcher.find() ? attributeValue(correctionMatcher).trim() : "";
                 group = pendingGroup;
                 pendingGroup = "";
                 groupTitlePresent = false;
@@ -194,7 +233,7 @@ public final class PlaylistParser {
             } else if (!line.startsWith("#")
                     && (line.startsWith("http://") || line.startsWith("https://"))) {
                 if (name != null && !name.trim().isEmpty()) {
-                    lastEntry = new ChannelSource(name, line, group, tvgId, tvgName);
+                    lastEntry = new ChannelSource(name, line, group, tvgId, tvgName, catchup, catchupSource, catchupDays, catchupCorrection);
                     if (skipped < skipEntries) {
                         skipped++;
                     } else {
@@ -207,6 +246,10 @@ public final class PlaylistParser {
                 groupTitlePresent = false;
                 tvgId = "";
                 tvgName = "";
+                catchup = "";
+                catchupSource = "";
+                catchupDays = "";
+                catchupCorrection = "";
             }
         }
         SourceProbeTimePolicy.checkPaused(paused);

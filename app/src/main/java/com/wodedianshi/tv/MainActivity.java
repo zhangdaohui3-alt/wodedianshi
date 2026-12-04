@@ -57,6 +57,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       new com.wodedianshi.tv.resilience.PlayerRecoveryAdapter(
           new com.wodedianshi.tv.resilience.RecoveryCoordinator());
   private volatile com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey livePlaybackHealthSession;
+  // Replay resolution is wired into the existing Room database and resolver boundary.
+  // It never owns playback; successful requests must still be handed to the live session.
+  private volatile com.wodedianshi.tv.ReplayResolutionCoordinator replayResolutionCoordinator;
+  private volatile com.wodedianshi.tv.db.ReplayProviderCapabilityStore replayProviderCapabilityStore;
+  // One cancellable programme-resolution request at a time; playback handoff remains a separate, confirmed-release step.
+  private volatile java.util.concurrent.atomic.AtomicBoolean replayResolutionCancellation;
+  private volatile com.wodedianshi.tv.ReplayPlaybackRequest preparedReplayRequest;
+  private long replayResolutionGeneration;
+  // Replay uses the same Media3 decoder owner, but never the LIVE health/failover callbacks.
+  private final com.wodedianshi.tv.resilience.PlaybackHealthGate replayPlaybackHealthGate=
+      new com.wodedianshi.tv.resilience.PlaybackHealthGate();
+  private volatile com.wodedianshi.tv.ReplayPlaybackRequest activeReplayRequest;
+  private volatile com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey replayPlaybackHealthSession;
+  private Runnable replayPlaybackWatchdog;
+  private long replayHandoffGeneration,replayStartedAt,replayLastAdvanceAt,replayLastPosition=-1L;
+  private boolean replayFirstFrame,replayHealthyReported,replayExitRequested,replayResumeAfterBackground,replayFinishing;
+  private boolean replayRestoreSuppressedByNewPlaybackIntent=false;
+  // One REPLAY-only Media3 -> LibVLC attempt; never enters LIVE failover policy.
+  private boolean replayLibVlcFallbackAttempted,replayLibVlcAudioRequired;
+  private long replayLibVlcVideoBaseline,replayLibVlcLastAudioCounter;
+  private Runnable replayLibVlcHealthPoll,replayLibVlcAudioTrackRetry;
+  private int replayLibVlcAudioTrackChecks;
   private static final class LiveRecoveryHandoff {
     final com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Cancellation cancellation;
     final int channelIndex;
@@ -130,6 +152,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
     }catch(RuntimeException failure){quarantineMedia3Release("release listener registration failed");}
   }
+  // Detaching a surface is part of decoder ownership transfer, not cosmetic UI work.
+  // If it throws or consumes the Media3 detach timeout, fail closed before a new engine starts.
+  private long detachMedia3SurfaceSafely(androidx.media3.ui.PlayerView view,String mode){
+    if(view==null)return 0L;
+    long started=android.os.SystemClock.elapsedRealtime();
+    try{
+      if(view.getPlayer()!=null){
+        noteUiDecoderStage(mode+" surface detach begin");
+        view.setPlayer(null);
+      }
+    }catch(RuntimeException|LinkageError failure){
+      quarantineMedia3Release(mode+" surface detach unconfirmed: "+failure.getClass().getSimpleName());
+      saveLiveDiagnostic(mode+"_VIEW_DETACH_ERROR",failure.getClass().getSimpleName());
+    }
+    long elapsed=android.os.SystemClock.elapsedRealtime()-started;
+    if(elapsed>=androidx.media3.exoplayer.ExoPlayer.Builder.DEFAULT_DETACH_SURFACE_TIMEOUT_MS){
+      quarantineMedia3Release(mode+" surface detach reached timeout budget");
+    }
+    return elapsed;
+  }
   // stop() releases loaded playback resources; release() disposes the player.
   // Clearing the playlist on every successful stop sends an unnecessary
   // timeline mutation to the playback thread. Keep it as a recovery step
@@ -175,6 +217,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       pendingVodStartAfterRelease=null;
     }
   }
+  /** Publish the newest VOD intent before any older decoder-release continuation can run. */
+  private void claimVodPlaybackIntentBeforeRelease(String mediaId){
+    ++liveTuneRequestSerial;
+    revokePendingLiveTune();
+    ++replayHandoffGeneration;
+    replayFinishing=false;
+    replayExitRequested=false;
+    pendingLiveTuneAfterReplayRelease=null;
+    replayRestoreSuppressedByNewPlaybackIntent=false;
+    if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
+    cancelReplayLibVlcHealthPoll();
+    cancelReplayResolution();
+    activeReplayRequest=null;
+    replayPlaybackHealthSession=null;
+    preparedReplayRequest=null;
+    activePlaybackSession=playbackSessionAuthority.begin(
+        com.wodedianshi.tv.PlaybackSessionAuthority.Target.VOD,mediaId);
+    playbackGeneration=activePlaybackSession.generation;
+  }
+  // Latest user-requested LIVE tune waits for the replay release barrier before taking the decoder.
+  private Runnable pendingLiveTuneAfterReplayRelease;
   private Runnable liveVlcReleaseContinuation;
   private void revokePendingLiveTune(){
     if(liveVlcReleaseContinuation!=null){
@@ -184,6 +247,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private Runnable libVlcReleaseNotice;
   private final ArrayList<Runnable> libVlcReleaseCallbacks=new ArrayList<>();
+  // Result-aware waiters are separate from legacy success-only continuations.
+  private final ArrayList<java.util.function.Consumer<Boolean>> libVlcReleaseResultCallbacks=new ArrayList<>();
+  private boolean libVlcReleaseBatchFailed=false;
   private boolean usingLibVlc=false;
   private boolean libVlcVideoOutputReady=false;
   private int libVlcAudioTrackCheckAttempts=0;
@@ -422,6 +488,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean remoteLockUiActive=false;
   private boolean remoteLockTaskActive=false;
   private long playbackGeneration = 0;
+  // One cross-domain target identity; engine-specific generations remain sub-session guards.
+  private final com.wodedianshi.tv.PlaybackSessionAuthority playbackSessionAuthority=
+      new com.wodedianshi.tv.PlaybackSessionAuthority();
+  private volatile com.wodedianshi.tv.PlaybackSessionAuthority.Session activePlaybackSession;
   private String currentMediaId = "";
   // Video-frame metadata callbacks run on the playback thread. Gate one UI handoff
   // per source so no ExoPlayer getter is ever called from that callback thread.
@@ -446,6 +516,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private static class Channel {
     String name, url, group, tvgId="", tvgName="";
+    HashMap<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> backupSourceReplay;
     volatile LocalDirectoryFacts localDirectoryFacts;
     // Catalogue filter snapshots never use playback/source ownership. Keep these
     // collections lazy for those short-lived copies to avoid three extra objects
@@ -485,6 +556,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(sourceScopes==null)sourceScopes=new HashSet<>();
       if(backupSourceScopes==null)backupSourceScopes=new HashMap<>();
       if(other.sourceScopes!=null)sourceScopes.addAll(other.sourceScopes);
+      if(other.backupSourceReplay!=null&&!other.backupSourceReplay.isEmpty()){
+        if(backupSourceReplay==null)backupSourceReplay=new HashMap<>();
+        for(Map.Entry<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> entry:other.backupSourceReplay.entrySet()){
+          if(entry.getKey()==null||entry.getValue()==null)continue;
+          com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata prior=backupSourceReplay.get(entry.getKey());
+          com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=entry.getValue();
+          if(prior==null)backupSourceReplay.put(entry.getKey(),incoming);
+          else if(!prior.catchup.equals(incoming.catchup)
+              ||!prior.catchupSource.equals(incoming.catchupSource)
+              ||!prior.catchupDays.equals(incoming.catchupDays)
+              ||!prior.catchupCorrection.equals(incoming.catchupCorrection)
+              ||!prior.playlistSourceId.equals(incoming.playlistSourceId)){
+            backupSourceReplay.put(entry.getKey(),new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+                prior.catchup,prior.catchupSource,prior.catchupDays,"",
+                com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID));
+          }
+        }
+      }
       if(other.backupSourceScopes==null)return;
       for(Map.Entry<String,HashSet<String>> entry:other.backupSourceScopes.entrySet()){
         if(entry.getKey()==null||entry.getValue()==null)continue;
@@ -497,6 +586,62 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void mergeMetadata(String id,String displayName){
       if((tvgId==null||tvgId.isEmpty())&&id!=null&&!id.isEmpty())tvgId=id;
       if((tvgName==null||tvgName.isEmpty())&&displayName!=null&&!displayName.isEmpty())tvgName=displayName;
+    }
+    void mergeReplayMetadata(String sourceUrl,PlaylistParser.ChannelSource entry,String playlistSourceId){
+      if(sourceUrl==null||sourceUrl.isEmpty()||entry==null
+          ||!com.wodedianshi.tv.PlaylistSourceIdentityPolicy.isUsable(playlistSourceId)
+          ||((entry.catchup==null||entry.catchup.trim().isEmpty())
+              &&(entry.catchupSource==null||entry.catchupSource.trim().isEmpty())
+              &&(entry.catchupDays==null||entry.catchupDays.trim().isEmpty())
+              &&(entry.catchupCorrection==null||entry.catchupCorrection.trim().isEmpty())))return;
+      com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=
+          new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+              entry.catchup,entry.catchupSource,entry.catchupDays,entry.catchupCorrection,playlistSourceId);
+      if(backupSourceReplay==null)backupSourceReplay=new HashMap<>();
+      com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata previous=backupSourceReplay.get(sourceUrl);
+      if(previous==null){backupSourceReplay.put(sourceUrl,incoming);return;}
+      if(!previous.catchup.equals(incoming.catchup)
+          ||!previous.catchupSource.equals(incoming.catchupSource)
+          ||!previous.catchupDays.equals(incoming.catchupDays)
+          ||!previous.catchupCorrection.equals(incoming.catchupCorrection)
+          ||!previous.playlistSourceId.equals(incoming.playlistSourceId)){
+        backupSourceReplay.put(sourceUrl,new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+            previous.catchup,previous.catchupSource,previous.catchupDays,"",
+            com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID));
+      }
+    }
+  }
+  /** Build replay adapters off the UI thread, using the one authoritative Room database. */
+  private void initializeReplayRuntime(){
+    try{
+      com.wodedianshi.tv.db.AppDatabase database=
+          com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+      com.wodedianshi.tv.db.ReplayProviderCapabilityStore capabilities=
+          new com.wodedianshi.tv.db.ReplayProviderCapabilityStore(database.replayProviderCapabilityDao());
+      com.wodedianshi.tv.M3uCatchupProviderResolver m3uResolver=
+          new com.wodedianshi.tv.M3uCatchupProviderResolver(
+              new com.wodedianshi.tv.db.RoomM3uCatchupSourceLookup(
+                  database.replayProviderCapabilityDao(),database.channelDao()));
+      com.wodedianshi.tv.ReplayProviderResolverRegistry registry=
+          new com.wodedianshi.tv.ReplayProviderResolverRegistry(
+              java.util.Collections.singletonList(m3uResolver));
+      com.wodedianshi.tv.ReplayResolutionCoordinator coordinator=
+          new com.wodedianshi.tv.ReplayResolutionCoordinator(registry,
+              new com.wodedianshi.tv.ReplayResolutionCoordinator.Clock(){
+                @Override public long nowMillis(){return System.currentTimeMillis();}
+              });
+      replayProviderCapabilityStore=capabilities;
+      replayResolutionCoordinator=coordinator;
+      try{
+        com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
+      }catch(RuntimeException schedulingFailure){
+        android.util.Log.w("MyTVEPG","source refresh scheduling unavailable; live playback unaffected",schedulingFailure);
+      }
+      android.util.Log.i("MyTVReplay","runtime initialized; resolver=m3u-catchup-template");
+    }catch(RuntimeException failure){
+      replayProviderCapabilityStore=null;
+      replayResolutionCoordinator=null;
+      android.util.Log.e("MyTVReplay","runtime initialization failed; replay remains unavailable",failure);
     }
   }
   public void onCreate(Bundle b) {
@@ -590,6 +735,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         catch(Throwable indexFailure){android.util.Log.e("MyTVStartup","restore recovery index rebuild failed",indexFailure);}
         android.util.Log.e("MyTVStartup","saved catalogue restore failed; retained_channels="+channels.size(),failure);
       }
+      initializeReplayRuntime();
       final boolean restoreSucceeded=restoreFailure==null;
       final long restoredCatalogueVersion=loadedRoomCatalogueVersion;
       // Resolve the saved identity on the restore worker, before enabling
@@ -954,6 +1100,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         Channel channel=new Channel(row.name,row.url,row.group);
         channel.tvgId=row.tvgId;
         channel.tvgName=row.tvgName;
+         if(!row.backupSourceReplay.isEmpty()){
+           channel.backupSourceReplay=new HashMap<>(row.backupSourceReplay);
+         }
         channel.backups.clear();
         channel.backups.addAll(row.sources);
         channel.sourceScopes.addAll(row.sourceScopes);
@@ -1092,7 +1241,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               for(Map.Entry<String,HashSet<String>> entry:channel.backupSourceScopes.entrySet())
                 row.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
             }
-            rows.add(row);
+            if(channel.backupSourceReplay!=null)
+               row.backupSourceReplay.putAll(channel.backupSourceReplay);
+             rows.add(row);
           }
         }
       }
@@ -1511,7 +1662,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       showProvinceDialog();return;
     }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(-1,dp(43)));}
     ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
-    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else if(w==13)configureRemoteParentLock();else if(w==14)showLiveDiagnostics();else if(w==15)stopLiveForInitialDiscovery();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
+    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源","节目单来源管理"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else if(w==13)configureRemoteParentLock();else if(w==14)showLiveDiagnostics();else if(w==15)stopLiveForInitialDiscovery();else if(w==16)showEpgSourceManager();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
     LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.rgb(19,29,47));
     TextView title=new TextView(this);title.setText("频道列表");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(dp(8),dp(10),0,dp(8));channelPane.addView(title);
     search=new EditText(this);search.setSingleLine(true);search.setTextColor(Color.WHITE);search.setHintTextColor(Color.LTGRAY);search.setHint("搜索频道");search.setEnabled(false);channelPane.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -1749,7 +1900,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     startupAutoResumePending=false;startupResumeIndex=-1;startupResumeChannel=null;
     if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}
     resumePlaybackOnStart=false;resumeLiveAfterVod=false;
-    ++playbackGeneration;currentMediaId="";
+    cancelReplayResolution();
+    activePlaybackSession=playbackSessionAuthority.invalidate();
+    playbackGeneration=activePlaybackSession.generation;currentMediaId="";
     stopFailedLiveSession("已停止直播，继续首次抓源；进度保留");
     selected=-1;
     if(fullScreenPlayback)exitFullScreenPlayback();else refresh();
@@ -2724,6 +2877,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     vodGridHoverTarget[0]=vodGrid;
     vodGrid.setId(View.generateViewId());
     panel.addView(results,new LinearLayout.LayoutParams(-1,0,1));
+    // Opening the VOD catalogue is a newer navigation intent. Cancel an in-flight
+    // replay lookup before its UI callback can present a stale result dialog over it.
+    cancelReplayResolution();
     clearPendingRemoteZap();
     livePlayerRecoveryAdapter.cancelCurrentRecovery();
     currentVodPanel=panel;currentVodStatus=status;currentVodResults=results;
@@ -2831,6 +2987,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     panel.post(()->{
       if(!activityStarted||isFinishing()||isDestroyed()||!dialog.isShowing()
           ||currentVodPanel!=panel||isAnyPlaybackLockActive())return;
+      final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedPlaybackTarget=
+          activePlaybackSession;
       // Pause happened before construction; now that the VOD window is visible,
       // release both live decoder backends before starting catalogue work.
       releaseLivePlayerSafely();
@@ -2838,8 +2996,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // firmware blocks during decoder teardown. Do not expose playable VOD
       // cards until the live backend has actually released its audio session.
       releaseLibVlcEngine(()->{
-        if(activityStarted&&!isFinishing()&&!isDestroyed()&&dialog.isShowing()
-            &&currentVodPanel==panel&&!isAnyPlaybackLockActive()
+        boolean playbackTargetStillCurrent=expectedPlaybackTarget==null
+            ?activePlaybackSession==null
+            :playbackSessionAuthority.isCurrent(expectedPlaybackTarget);
+        if(playbackTargetStillCurrent&&activityStarted&&!isFinishing()&&!isDestroyed()
+            &&dialog.isShowing()&&currentVodPanel==panel&&!isAnyPlaybackLockActive()
             &&initialCatalogueRequest==vodRequestId)
           loadVodCatalogue("电影",panel,status,results);
       });
@@ -3495,9 +3656,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     watchMedia3Release(old);
     if(view!=null){
       try{view.setKeepScreenOn(false);}catch(RuntimeException ignored){}
-      try{if(view.getPlayer()!=null){noteUiDecoderStage("VOD surface detach begin");view.setPlayer(null);}}catch(RuntimeException error){
-        saveLiveDiagnostic("VOD_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
-      }
+      detachMedia3SurfaceSafely(view,"VOD");
     }
     if(old==null){releaseDecoderOwnershipIfIdle();return;}
     try{old.setPlayWhenReady(false);}catch(RuntimeException error){
@@ -3518,7 +3677,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }else releaseDecoderOwnershipIfIdle();
   }
   private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,long resumePosition,Runnable onEnded,Runnable onFailure){
-    if(isAnyPlaybackLockActive()||!activityStarted||vodHistoryEnded||vodFallbackAttempted||vodPlayerDialog!=dialog||activeVodItem!=item||dialog==null||!dialog.isShowing())return;
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session targetSession=activePlaybackSession;
+    if(targetSession==null||!playbackSessionAuthority.isCurrent(targetSession)
+        ||targetSession.target!=com.wodedianshi.tv.PlaybackSessionAuthority.Target.VOD
+        ||!targetSession.mediaId.equals(item==null?"":item.identifier)
+        ||isAnyPlaybackLockActive()||!activityStarted||vodHistoryEnded||vodFallbackAttempted
+        ||vodPlayerDialog!=dialog||activeVodItem!=item||dialog==null||!dialog.isShowing())return;
     final long session=vodSessionGeneration;final long fallbackStartedAt=android.os.SystemClock.elapsedRealtime();vodFallbackAttempted=true;
     // Stop the Media3 watchdog before releasing its player; no stale tick may race the LibVLC session.
     if(vodPlaybackWatchdog!=null){uiHandler.removeCallbacks(vodPlaybackWatchdog);vodPlaybackWatchdog=null;}
@@ -3540,7 +3704,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final boolean[] resumeSeekRequested={false};
       final boolean[] fallbackPlaying={false},fallbackVideoOutput={false};
       final Runnable restoreResume=()->{
-        if(resumeSeekRequested[0]||session!=vodSessionGeneration||vodPlayerDialog!=dialog
+        if(resumeSeekRequested[0]||!playbackSessionAuthority.isCurrent(targetSession)||session!=vodSessionGeneration||vodPlayerDialog!=dialog
             ||activeVodItem!=item||vodFallbackBackend!=backend||vodHistoryPendingResumeMs<=0L
             ||backend.getDurationMs()<=0L)return;
         long target=VodTimelinePolicy.clampPosition(vodHistoryPendingResumeMs,backend.getDurationMs());
@@ -3551,7 +3715,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       };
       backend.setListener(new VodPlaybackBackend.Listener(){
-        private boolean current(){return activityStarted&&!vodHistoryEnded&&session==vodSessionGeneration&&vodPlayerDialog==dialog&&activeVodItem==item&&vodFallbackBackend==backend&&!isFinishing()&&!isDestroyed();}
+        private boolean current(){return playbackSessionAuthority.isCurrent(targetSession)&&activityStarted&&!vodHistoryEnded&&session==vodSessionGeneration&&vodPlayerDialog==dialog&&activeVodItem==item&&vodFallbackBackend==backend&&!isFinishing()&&!isDestroyed();}
         private void restorePosition(){if(current())restoreResume.run();}
         private void confirmStartup(){
           if(vodFallbackStartupWatchdog==null||!TrackHealthPolicy.vlcVodStartupConfirmed(
@@ -3590,7 +3754,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       vodFallbackStartupWatchdog=new Runnable(){
         @Override public void run(){
           if(vodFallbackStartupWatchdog!=this)return;
-          if(!activityStarted||session!=vodSessionGeneration||vodPlayerDialog!=dialog||activeVodItem!=item||vodFallbackBackend!=backend||!dialog.isShowing()){vodFallbackStartupWatchdog=null;return;}
+          if(!playbackSessionAuthority.isCurrent(targetSession)||!activityStarted||session!=vodSessionGeneration||vodPlayerDialog!=dialog||activeVodItem!=item||vodFallbackBackend!=backend||!dialog.isShowing()){vodFallbackStartupWatchdog=null;return;}
           if(android.os.SystemClock.elapsedRealtime()-fallbackStartedAt>=30000L){
             saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]);
             if(item.sourcePlaybackRequest!=null)
@@ -3610,7 +3774,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(vodHistoryPendingResumeMs>0L){
         final int[] attempts={0};
         vodPendingSeekTask=new Runnable(){@Override public void run(){
-          if(session!=vodSessionGeneration||vodFallbackBackend!=backend||!vodUsingLibVlc||vodPendingSeekTask!=this)return;
+          if(!playbackSessionAuthority.isCurrent(targetSession)||session!=vodSessionGeneration||vodFallbackBackend!=backend||!vodUsingLibVlc||vodPendingSeekTask!=this)return;
           restoreResume.run();
           if(vodPendingSeekTask!=this)return;
           if(vodHistoryPendingResumeMs>0L&&!resumeSeekRequested[0]&&++attempts[0]<20)uiHandler.postDelayed(this,500L);
@@ -4417,12 +4581,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     if(libVlcReleaseInProgress){
+      // A VOD click is the newest playback intent. Claim VOD authority before
+      // older replay/live release continuations drain, so they cannot invalidate
+      // or overtake this queued start.
+      claimVodPlaybackIntentBeforeRelease(item.identifier);
       final long expectedSession=vodSessionGeneration;
       final LinearLayout expectedPanel=currentVodPanel;
+      final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedPlaybackTarget=
+          activePlaybackSession;
       if(pendingVodStartAfterRelease!=null)libVlcReleaseCallbacks.remove(pendingVodStartAfterRelease);
       pendingVodStartAfterRelease=()->{
         pendingVodStartAfterRelease=null;
-        if(request==vodStartRequestGeneration&&activityStarted
+        boolean playbackTargetStillCurrent=expectedPlaybackTarget==null
+            ?activePlaybackSession==null
+            :playbackSessionAuthority.isCurrent(expectedPlaybackTarget);
+        if(playbackTargetStillCurrent&&request==vodStartRequestGeneration&&activityStarted
             &&expectedSession==vodSessionGeneration&&currentVodPanel==expectedPanel
             &&!isAnyPlaybackLockActive())startVodPlayback(item,startPosition);
       };
@@ -4434,7 +4607,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // native pause commands from the UI during the ownership handoff.
     releaseVodFallback();
     if(libVlcReleaseInProgress||decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0)return;
+    cancelReplayResolution();
     vodSessionGeneration++;vodFallbackAttempted=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
+    activePlaybackSession=playbackSessionAuthority.begin(
+        com.wodedianshi.tv.PlaybackSessionAuthority.Target.VOD,item.identifier);
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session vodTargetSession=activePlaybackSession;
+    playbackGeneration=vodTargetSession.generation;
     activeVodItem=item;saveVodHistory(item,startPosition,0);
     Dialog d=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);vodPlayerDialog=d;
     final SeekBar[] vodSeekHolder=new SeekBar[1];
@@ -4665,7 +4843,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Do not resume live playback here: the VOD catalogue dialog is still
       // visible. Its own dismiss handler restores the channel after the whole
       // nested VOD session has closed.
-      vodSessionGeneration++;activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(vodPlayerDialog==d)vodPlayerDialog=null;if(backVodToCatalogueAction!=null)backVodToCatalogueAction=null;if(revealVodControlsAction!=null)revealVodControlsAction=null;
+      vodSessionGeneration++;
+      if(activePlaybackSession!=null&&playbackSessionAuthority.isCurrent(activePlaybackSession)
+          &&activePlaybackSession.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.VOD){
+        cancelReplayResolution();
+        activePlaybackSession=playbackSessionAuthority.invalidate();
+        playbackGeneration=activePlaybackSession.generation;
+      }
+      activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(vodPlayerDialog==d)vodPlayerDialog=null;if(backVodToCatalogueAction!=null)backVodToCatalogueAction=null;if(revealVodControlsAction!=null)revealVodControlsAction=null;
     };
     d.setOnDismissListener(x->cleanupVodSession.run());
     try{
@@ -4733,7 +4918,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
       pv.setPlayer(vodPlayer);pv.setKeepScreenOn(true);
        MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier);vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
-         private boolean isCurrent(){return activityStarted&&!vodHistoryEnded&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
+         private boolean isCurrent(){return playbackSessionAuthority.isCurrent(vodTargetSession)&&activityStarted&&!vodHistoryEnded&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
          private void showEnded(){if(!isCurrent())return;markVodHistoryEnded(item,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}
          @Override public void onPlaybackStateChanged(int state){if(isCurrent()&&state==Player.STATE_ENDED)showEnded();}
          @Override public void onPlayerError(PlaybackException error){if(!isCurrent()||vodFallbackAttempted)return;
@@ -4751,10 +4936,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
              return;
            }
            long resume=vodListenerOwner.getCurrentPosition();if(resume<=0L)resume=startPosition;fallbackVodToLibVlc(d,item,pv,vodVlcView,resume,()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure);}
-       });vodPlayer.play();if(!vodHistoryEnded&&vodPlayerDialog==d&&endedPanel.getVisibility()!=View.VISIBLE){vodProgressSaver=new Runnable(){@Override public void run(){if(vodProgressSaver==this&&activityStarted&&!vodHistoryEnded&&vodPlayerDialog==d&&activeVodItem==item&&d.isShowing()&&!isAnyPlaybackLockActive()&&(vodPlayer!=null||vodFallbackBackend!=null)){checkpointVodHistory();uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
+       });vodPlayer.play();if(!vodHistoryEnded&&vodPlayerDialog==d&&endedPanel.getVisibility()!=View.VISIBLE){vodProgressSaver=new Runnable(){@Override public void run(){if(vodProgressSaver==this&&playbackSessionAuthority.isCurrent(vodTargetSession)&&activityStarted&&!vodHistoryEnded&&vodPlayerDialog==d&&activeVodItem==item&&d.isShowing()&&!isAnyPlaybackLockActive()&&(vodPlayer!=null||vodFallbackBackend!=null)){checkpointVodHistory();uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
       vodPlaybackWatchdog=new Runnable(){
         @Override public void run(){
-          if(vodPlaybackWatchdog!=this||!activityStarted||vodHistoryEnded||vodListenerOwner!=vodPlayer||vodPlayerDialog!=d||activeVodItem!=item||!d.isShowing()||vodFallbackAttempted||vodUsingLibVlc)return;
+          if(vodPlaybackWatchdog!=this||!playbackSessionAuthority.isCurrent(vodTargetSession)||!activityStarted||vodHistoryEnded||vodListenerOwner!=vodPlayer||vodPlayerDialog!=d||activeVodItem!=item||!d.isShowing()||vodFallbackAttempted||vodUsingLibVlc)return;
           long now=android.os.SystemClock.elapsedRealtime();
           int state=vodListenerOwner.getPlaybackState();
           long position=Math.max(0L,vodListenerOwner.getCurrentPosition());
@@ -5131,7 +5316,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // session before a user-requested structural deletion, even when the
     // selected station survives. Do not restart under a different identity.
     if(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null){
-      ++playbackGeneration;currentMediaId="";
+      cancelReplayResolution();
+      activePlaybackSession=playbackSessionAuthority.invalidate();
+      playbackGeneration=activePlaybackSession.generation;currentMediaId="";
       stopFailedLiveSession("正在更新频道目录");
     }
     clearPendingRemoteZap();
@@ -5536,7 +5723,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         Channel latest;
         synchronized(channels){latest=current<channels.size()?channels.get(current):null;if(latest==null||!channelKey.equals(latest.key()))return true;}
         ArrayList<String> sourceUrls=latest.backups==null?new ArrayList<>():new ArrayList<>(latest.backups);
-        new AlertDialog.Builder(this).setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏","查看/选择备用源（"+sourceUrls.size()+"个）","删除频道"},(d,w)->{
+        new AlertDialog.Builder(this).setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏","查看/选择备用源（"+sourceUrls.size()+"个）","查看节目单","配置回看来源","删除频道"},(d,w)->{
           if(w==0){
             boolean nowFavorite=toggleFavoriteMembership(channelKey);
             // Favorite-only changes must not serialize and CAS-write the entire
@@ -5550,6 +5737,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             String[] opts=new String[sourceUrls.size()];
             for(int j=0;j<opts.length;j++)opts[j]="播放源 "+(j+1)+(j==0?"（主源）":"（备用）");
             new AlertDialog.Builder(this).setTitle(title+" · 播放源").setItems(opts,(dd,j)->{if(j>=0&&j<sourceUrls.size())playChannelSourceByKey(channelKey,sourceUrls.get(j));}).setNegativeButton("关闭",null).show();
+          }else if(w==2){
+            showEpgProgrammes(channelKey,title);
+          }else if(w==3){
+            configureReplaySourceForChannel(channelKey,title);
           }else{
             new AlertDialog.Builder(this).setTitle("删除频道？")
                 .setMessage(title+"。删除时若正在直播，将先安全停止播放器；保留的当前频道会重新播放。")
@@ -5825,17 +6016,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void urlDialog(){EditText e=new EditText(this);e.setSingleLine(true);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);e.setHint("https://网站或 /playlist.m3u");e.setText(getSharedPreferences("mytv",0).getString("last_playlist_url",""));e.setSelection(e.getText().length());new AlertDialog.Builder(this).setTitle("输入网站 / 播放列表入口").setMessage("支持可直接访问的 M3U/M3U8 播放列表网址；普通网页需提供实际播放列表或视频地址。").setView(e).setNegativeButton("取消",null).setPositiveButton("导入",(d,w)->{String url=e.getText().toString().trim();getSharedPreferences("mytv",0).edit().putString("last_playlist_url",url).apply();download(url);}).show();}
   private void download(String address){
     if(!address.startsWith("https://")&&!address.startsWith("http://")){toast("网址格式不正确");return;}info.setText("正在下载播放列表…");
-    worker.execute(()->{try{HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(25000);c.setInstanceFollowRedirects(true);c.setRequestProperty("User-Agent","MyTV/1.2 Android");c.setRequestProperty("Accept","*/*");int code=c.getResponseCode();if(code<200||code>=300)throw new IOException("HTTP "+code);try(InputStream in=c.getInputStream()){String data=read(in);runOnUiThread(()->finishImport(data));}finally{c.disconnect();}}catch(Exception e){runOnUiThread(()->info.setText("导入失败："+e.getMessage()));}});
+    worker.execute(()->{try{HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(25000);c.setInstanceFollowRedirects(true);c.setRequestProperty("User-Agent","MyTV/1.2 Android");c.setRequestProperty("Accept","*/*");int code=c.getResponseCode();if(code<200||code>=300)throw new IOException("HTTP "+code);try(InputStream in=c.getInputStream()){String data=read(in);String playlistSourceId=com.wodedianshi.tv.PlaylistSourceIdentityPolicy.customId(address);runOnUiThread(()->finishImport(data,playlistSourceId));}finally{c.disconnect();}}catch(Exception e){runOnUiThread(()->info.setText("导入失败："+e.getMessage()));}});
   }
   private String read(InputStream in)throws Exception{ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[8192];int n,total=0;while((n=in.read(buf))!=-1){total+=n;if(total>50*1024*1024)throw new IOException("播放列表超过 50 MB，已停止导入");b.write(buf,0,n);}return b.toString("UTF-8");}
-  private void finishImport(String data){
+  private void finishImport(String data,String playlistSourceId){
     if(info!=null)info.setText("正在整理频道数据…");
     // Parsing, de-duplication and JSON persistence can involve tens of thousands
     // of rows. Never run this work on the UI thread: doing so caused long freezes
     // and process kills on phones/low-memory TV boxes.
     worker.execute(()->{
       try{
-        int added=parse(data);
+        int added=parse(data,null,"custom",playlistSourceId);
         if(!persist())throw new IllegalStateException("频道配置保存失败");
 
         runOnUiThread(()->{
@@ -5864,7 +6055,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     });
   }
   private int parse(String data){
-    return parse(data,null,"custom");
+    return parse(data,null,"custom","");
   }
   // Destination filtering and source ownership belong to each parse invocation,
   // never to Activity-wide mutable state: imports and refreshes can overlap.
@@ -5872,10 +6063,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return parse(data,destinationKeys,"custom");
   }
   private int parse(String data,Set<String> destinationKeys,String sourceScope){
+    return parse(data,destinationKeys,sourceScope,"");
+  }
+  private int parse(String data,Set<String> destinationKeys,String sourceScope,String playlistSourceId){
     if(data==null)return 0;
     final int[] added={0};
     PlaylistParser.parseEach(data,Integer.MAX_VALUE,entry->{
-      if(mergePlaylistEntry(entry,destinationKeys,sourceScope))added[0]++;
+      if(mergePlaylistEntry(entry,destinationKeys,sourceScope,playlistSourceId))added[0]++;
     });
     return added[0];
   }
@@ -5893,6 +6087,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return added[0];
   }
   private boolean mergePlaylistEntry(PlaylistParser.ChannelSource entry,Set<String> destinationKeys,String sourceScope){
+    return mergePlaylistEntry(entry,destinationKeys,sourceScope,"");
+  }
+  private boolean mergePlaylistEntry(PlaylistParser.ChannelSource entry,Set<String> destinationKeys,String sourceScope,String playlistSourceId){
     String name=entry.name==null?"":entry.name.trim();
     String line=entry.url;
     boolean added=false;
@@ -5912,12 +6109,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // channelsByUrl.containsKey(line) was false above, so this URL cannot
           // already be present in the channel's backup list.
           same.addBackupSource(line,channelScope);
+          same.mergeReplayMetadata(line,entry,playlistSourceId);
           channelsByUrl.put(line,same);
           added=true;
         }else{
           Channel fresh=new Channel(name,line,entry.group);
           fresh.mergeMetadata(entry.tvgId,entry.tvgName);
           fresh.addBackupSource(line,channelScope);
+          fresh.mergeReplayMetadata(line,entry,playlistSourceId);
           normalizeBroadcasterLabel(fresh);
           channels.add(fresh);
           channelsByIdentity.put(key,fresh);
@@ -5929,6 +6128,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(existing!=null){
           existing.mergeMetadata(entry.tvgId,entry.tvgName);
           existing.addBackupSource(line,channelScope);
+          existing.mergeReplayMetadata(line,entry,playlistSourceId);
           normalizeBroadcasterLabel(existing);
         }
       }
@@ -5951,8 +6151,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(req==10&&result==RESULT_OK&&data!=null){
       Uri u=data.getData();
       worker.execute(()->{try(InputStream in=getContentResolver().openInputStream(u)){
-        String content=read(in);runOnUiThread(()->finishImport(content));
+        String content=read(in);String playlistSourceId=com.wodedianshi.tv.PlaylistSourceIdentityPolicy.customId(u.toString());
+        runOnUiThread(()->finishImport(content,playlistSourceId));
       }catch(Exception e){runOnUiThread(()->toast("读取失败"));}});
+    }
+    if(req==12&&result==RESULT_OK&&data!=null){
+      saveEpgDocumentSource(data.getData(),data.getFlags());
     }
     if(req==11&&result==RESULT_OK&&data!=null){
       Uri target=data.getData();
@@ -5975,6 +6179,1056 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void exportFile(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("*/*");i.putExtra(Intent.EXTRA_TITLE,"mytv.m3u");startActivityForResult(i,11);}
   private void addDialog(){LinearLayout f=new LinearLayout(this);f.setOrientation(1);EditText n=new EditText(this);n.setHint("频道名称");EditText u=new EditText(this);u.setHint("播放网址（http/https，m3u8 等）");f.addView(n);f.addView(u);new AlertDialog.Builder(this).setTitle("添加自建频道").setView(f).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{String name=n.getText().toString().trim(),url=u.getText().toString().trim();if(!name.isEmpty()&&(url.startsWith("http://")||url.startsWith("https://"))){Channel c=new Channel(name,url,"自建频道");c.addBackupSource(url,"custom");int newIndex;synchronized(channels){channels.add(c);newIndex=channels.size()-1;}rebuildChannelIndexes();persist();activeCategory="自建频道";favoriteMode=false;refresh();play(newIndex);}else toast("请填写频道名称和有效网址");}).show();}
+  /** Explicitly binds this channel's XMLTV source identity to one M3U catch-up route. */
+  private void configureReplaySourceForChannel(String channelKey,String channelTitle){
+    worker.execute(()->{
+      String channelId;
+      java.util.List<com.wodedianshi.tv.db.EpgSourceEntity> epgSources;
+      java.util.LinkedHashMap<String,com.wodedianshi.tv.db.BackupSourceEntity> routes=
+          new java.util.LinkedHashMap<>();
+      java.util.HashSet<String> ambiguous=new java.util.HashSet<>();
+      try{
+        com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        java.util.List<String> ids=db.channelDao().getChannelIdsByLegacyKey(channelKey);
+        if(ids==null||ids.size()!=1){
+          runOnUiThread(()->toast("频道身份不唯一，已停止配置"));
+          return;
+        }
+        channelId=ids.get(0);
+        epgSources=new com.wodedianshi.tv.db.EpgSourceStore(db.epgSourceDao()).getEnabled();
+        java.util.List<com.wodedianshi.tv.db.BackupSourceEntity> backups=
+            db.channelDao().getBackupSourcesForChannel(channelId);
+        if(backups!=null)for(com.wodedianshi.tv.db.BackupSourceEntity row:backups){
+          if(row==null||row.catchup==null||row.catchup.trim().isEmpty()
+              ||(!"shift".equalsIgnoreCase(row.catchup.trim())
+                  &&(row.catchupSource==null||row.catchupSource.trim().isEmpty()))
+              ||!com.wodedianshi.tv.PlaylistSourceIdentityPolicy.isUsable(row.playlistSourceId))continue;
+          String sourceId=row.playlistSourceId.trim();
+          if(routes.containsKey(sourceId))ambiguous.add(sourceId);
+          else routes.put(sourceId,row);
+        }
+        for(String duplicate:ambiguous)routes.remove(duplicate);
+      }catch(RuntimeException failure){
+        android.util.Log.e("MyTVEPG","replay mapping lookup failed",failure);
+        runOnUiThread(()->toast("回看来源读取失败"));
+        return;
+      }
+      final String resolvedChannelId=channelId;
+      final java.util.List<com.wodedianshi.tv.db.EpgSourceEntity> sourceChoices=epgSources;
+      final java.util.LinkedHashMap<String,com.wodedianshi.tv.db.BackupSourceEntity> routeChoices=routes;
+      runOnUiThread(()->{
+        if(isFinishing()||isDestroyed())return;
+        if(sourceChoices==null||sourceChoices.isEmpty()){
+          toast("请先在设置中添加并启用节目单来源");
+          return;
+        }
+        if(routeChoices.isEmpty()){
+          new AlertDialog.Builder(this).setTitle(channelTitle+" · 回看配置")
+              .setMessage("此频道没有唯一、可识别的 M3U 回看模板来源。请先导入包含 catchup/catchup-source 元数据的播放列表；不会猜测回看地址。")
+              .setPositiveButton("知道了",null).show();
+          return;
+        }
+        String[] labels=new String[sourceChoices.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=sourceChoices.get(i).displayName;
+        new AlertDialog.Builder(this).setTitle(channelTitle+" · 选择节目单来源")
+            .setItems(labels,(dialog,index)->{
+              if(index<0||index>=sourceChoices.size())return;
+              chooseReplayPlaylistSource(resolvedChannelId,channelTitle,sourceChoices.get(index),routeChoices);
+            }).setNegativeButton("取消",null).show();
+      });
+    });
+  }
+
+  private void chooseReplayPlaylistSource(String channelId,String channelTitle,
+      com.wodedianshi.tv.db.EpgSourceEntity epgSource,
+      java.util.LinkedHashMap<String,com.wodedianshi.tv.db.BackupSourceEntity> routes){
+    String[] ids=routes.keySet().toArray(new String[0]);
+    String[] labels=new String[ids.length];
+    for(int i=0;i<ids.length;i++){
+      com.wodedianshi.tv.db.BackupSourceEntity row=routes.get(ids[i]);
+      labels[i]="播放源 "+(i+1)+" · "+row.catchup+" · "+row.catchupDays+" 天";
+    }
+    new AlertDialog.Builder(this).setTitle("选择对应的 M3U 回看播放源")
+        .setItems(labels,(dialog,index)->{
+          if(index<0||index>=ids.length)return;
+          showReplayRetentionDialog(channelId,channelTitle,epgSource,routes.get(ids[index]));
+        }).setNegativeButton("返回",null).show();
+  }
+
+  private void showReplayRetentionDialog(String channelId,String channelTitle,
+      com.wodedianshi.tv.db.EpgSourceEntity epgSource,
+      com.wodedianshi.tv.db.BackupSourceEntity route){
+    int suggestedDays=7;
+    try{int parsed=Integer.parseInt(route.catchupDays.trim());if(parsed>=1&&parsed<=365)suggestedDays=parsed;}catch(RuntimeException ignored){}
+    EditText retention=new EditText(this);
+    retention.setSingleLine(true);
+    retention.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    retention.setText(Integer.toString(suggestedDays));
+    new AlertDialog.Builder(this).setTitle(channelTitle+" · 回看保留时间")
+        .setMessage("将节目单来源“"+epgSource.displayName+"”与该频道的 M3U 回看模板绑定。请确认来源确实允许回看，并设置保留天数（1–365）。")
+        .setView(retention)
+        .setPositiveButton("保存配置",(dialog,which)->{
+          int days;
+          try{days=Integer.parseInt(retention.getText().toString().trim());}
+          catch(NumberFormatException invalid){toast("请输入有效的保留天数");return;}
+          if(days<1||days>365){toast("保留天数必须为 1–365");return;}
+          final long retentionMillis=days*86_400_000L;
+          worker.execute(()->{
+            try{
+              com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+              new com.wodedianshi.tv.db.ReplayProviderCapabilityStore(db.replayProviderCapabilityDao()).put(
+                  epgSource.sourceId,channelId,route.playlistSourceId,
+                  com.wodedianshi.tv.M3uCatchupProviderResolver.RESOLVER_ID,
+                  retentionMillis,true,100,System.currentTimeMillis());
+              runOnUiThread(()->toast("回看来源绑定已保存；节目单仍需通过解析与播放验收"));
+            }catch(IllegalArgumentException invalid){runOnUiThread(()->toast(invalid.getMessage()));}
+            catch(RuntimeException failure){android.util.Log.e("MyTVEPG","replay mapping save failed",failure);runOnUiThread(()->toast("回看来源配置保存失败"));}
+          });
+        }).setNegativeButton("取消",null).show();
+  }
+
+  /** User-owned XMLTV source configuration; all Room work stays off the UI thread. */
+  private void showEpgSourceManager(){
+    worker.execute(()->{
+      java.util.List<com.wodedianshi.tv.db.EpgSourceEntity> sources;
+      try{
+        com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        sources=new com.wodedianshi.tv.db.EpgSourceStore(db.epgSourceDao()).getAll();
+      }catch(RuntimeException error){
+        android.util.Log.e("MyTVEPG","source list read failed",error);
+        runOnUiThread(()->toast("节目单来源读取失败"));
+        return;
+      }
+      final java.util.List<com.wodedianshi.tv.db.EpgSourceEntity> rows=sources;
+      runOnUiThread(()->{
+        if(isFinishing()||isDestroyed())return;
+        String[] labels=new String[rows.size()];
+        for(int i=0;i<rows.size();i++){
+          com.wodedianshi.tv.db.EpgSourceEntity row=rows.get(i);
+          labels[i]=(row.enabled?"[启用] ":"[停用] ")+row.displayName+" · 每"+row.refreshIntervalMinutes+"分钟检查 · "+(row.lastSuccessAtMillis>0?"最近成功 "+new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(row.lastSuccessAtMillis)):"尚未成功刷新")+(row.lastError==null||row.lastError.isEmpty()?"":" · "+row.lastError);
+        }
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("节目单来源（XMLTV）")
+            .setPositiveButton("添加网址",(d,w)->showAddEpgUrlDialog())
+            .setNeutralButton("选择本地文件",(d,w)->chooseEpgDocument())
+            .setNegativeButton("立即刷新",(d,w)->{
+              com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
+              toast("已加入节目单刷新队列；直播播放时会自动让路");
+            });
+        if(rows.isEmpty()){
+          builder.setMessage("尚未添加节目单来源。可添加你有权使用的 XMLTV 网络地址，或选择本地 XMLTV 文件。节目单不等于回看播放授权。");
+        }else{
+          builder.setItems(labels,(d,index)->{if(index>=0&&index<rows.size())showEpgSourceActions(rows.get(index));});
+        }
+        builder.show();
+      });
+    });
+  }
+
+  private void showEpgSourceActions(com.wodedianshi.tv.db.EpgSourceEntity source){
+    String[] actions={source.enabled?"停用来源":"启用来源","调整刷新间隔","删除来源","立即刷新全部来源"};
+    new AlertDialog.Builder(this).setTitle(source.displayName).setItems(actions,(d,which)->{
+      if(which==1){showEpgRefreshIntervalDialog(source);return;}
+      worker.execute(()->{
+        com.wodedianshi.tv.db.EpgSourceStore store=new com.wodedianshi.tv.db.EpgSourceStore(
+            com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext()).epgSourceDao());
+        boolean ok;
+        if(which==0)ok=store.setEnabled(source.sourceId,!source.enabled,System.currentTimeMillis());
+        else if(which==2)ok=store.delete(source.sourceId);
+        else{com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());runOnUiThread(()->toast("已加入刷新队列"));return;}
+        runOnUiThread(()->{toast(ok?(which==2?"来源已删除":"来源状态已更新"):"操作未生效");showEpgSourceManager();});
+      });
+    }).setNegativeButton("返回",null).show();
+  }
+
+  private void showEpgRefreshIntervalDialog(com.wodedianshi.tv.db.EpgSourceEntity source){
+    EditText interval=new EditText(this);
+    interval.setSingleLine(true);
+    interval.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    interval.setText(Integer.toString(source.refreshIntervalMinutes));
+    new AlertDialog.Builder(this).setTitle("自动刷新间隔（分钟）")
+        .setMessage("15–1440 分钟。系统每15分钟检查一次，到期后才刷新该来源。")
+        .setView(interval)
+        .setPositiveButton("保存",(dialog,which)->{
+          int minutes;
+          try{minutes=Integer.parseInt(interval.getText().toString().trim());}
+          catch(NumberFormatException invalid){toast("请输入有效的刷新间隔");return;}
+          if(minutes<15||minutes>1440){toast("刷新间隔必须为15至1440分钟");return;}
+          worker.execute(()->{
+            try{
+              com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+              new com.wodedianshi.tv.db.EpgSourceStore(db.epgSourceDao()).addOrUpdate(
+                  source.displayName,source.sourceType,source.sourceUri,source.enabled,
+                  source.priority,minutes,System.currentTimeMillis());
+              com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
+              runOnUiThread(()->{toast("刷新间隔已更新");showEpgSourceManager();});
+            }catch(IllegalArgumentException invalid){runOnUiThread(()->toast(invalid.getMessage()));}
+            catch(RuntimeException failure){android.util.Log.e("MyTVEPG","refresh interval update failed",failure);runOnUiThread(()->toast("刷新间隔更新失败"));}
+          });
+        }).setNegativeButton("取消",null).show();
+  }
+
+  private void chooseEpgDocument(){
+    Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    intent.setType("*/*");
+    intent.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{
+        "application/xml","text/xml","application/octet-stream"});
+    intent.addCategory(Intent.CATEGORY_OPENABLE);
+    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+    startActivityForResult(intent,12);
+  }
+
+  private void saveEpgDocumentSource(Uri uri,int grantFlags){
+    if(uri==null)return;
+    try{
+      int readGrant=grantFlags&Intent.FLAG_GRANT_READ_URI_PERMISSION;
+      if(readGrant==0)throw new SecurityException("系统未授予文件读取权限");
+      getContentResolver().takePersistableUriPermission(uri,readGrant);
+    }catch(SecurityException denied){
+      toast("无法保存本地文件读取权限，请重新选择文件");
+      return;
+    }
+    worker.execute(()->{
+      String displayName=uri.getLastPathSegment();
+      try(android.database.Cursor cursor=getContentResolver().query(
+          uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+        if(cursor!=null&&cursor.moveToFirst()){
+          int column=cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+          if(column>=0){String value=cursor.getString(column);if(value!=null&&!value.trim().isEmpty())displayName=value.trim();}
+        }
+      }catch(RuntimeException ignored){ }
+      if(displayName==null||displayName.trim().isEmpty())displayName="本地XMLTV节目单";
+      try{
+        com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        new com.wodedianshi.tv.db.EpgSourceStore(db.epgSourceDao()).addOrUpdate(
+            displayName,com.wodedianshi.tv.db.EpgSourceStore.TYPE_LOCAL_URI,
+            uri.toString(),true,100,1440,System.currentTimeMillis());
+        com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
+        runOnUiThread(()->{toast("本地节目单已保存，已加入后台刷新队列");showEpgSourceManager();});
+      }catch(IllegalArgumentException invalid){runOnUiThread(()->toast(invalid.getMessage()));}
+      catch(RuntimeException error){android.util.Log.e("MyTVEPG","local source save failed",error);runOnUiThread(()->toast("本地节目单保存失败"));}
+    });
+  }
+
+  private void showAddEpgUrlDialog(){
+    LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),dp(8),dp(20),dp(4));
+    EditText name=new EditText(this);name.setSingleLine(true);name.setHint("来源名称，例如：中国节目单");
+    EditText address=new EditText(this);address.setSingleLine(true);address.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);address.setHint("XMLTV 地址（HTTP/HTTPS）");
+    EditText interval=new EditText(this);interval.setSingleLine(true);interval.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);interval.setHint("自动刷新间隔（15–1440 分钟）");interval.setText("360");
+    form.addView(name);form.addView(address);form.addView(interval);
+    new AlertDialog.Builder(this).setTitle("添加 XMLTV 节目单来源").setView(form)
+        .setPositiveButton("保存",(d,w)->{
+          String sourceName=name.getText().toString().trim();
+          String sourceUri=address.getText().toString().trim();
+          int refreshMinutes;
+          try{refreshMinutes=Integer.parseInt(interval.getText().toString().trim());}
+          catch(NumberFormatException invalid){toast("请输入有效的刷新间隔");return;}
+          if(refreshMinutes<15||refreshMinutes>1440){toast("刷新间隔必须为15至1440分钟");return;}
+          worker.execute(()->{
+            try{
+              com.wodedianshi.tv.db.AppDatabase db=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+              new com.wodedianshi.tv.db.EpgSourceStore(db.epgSourceDao()).addOrUpdate(
+                  sourceName,com.wodedianshi.tv.db.EpgSourceStore.TYPE_XMLTV_URL,sourceUri,true,100,refreshMinutes,System.currentTimeMillis());
+              com.wodedianshi.tv.epg.EpgSourceRefreshWorker.enqueue(getApplicationContext());
+              runOnUiThread(()->{toast("节目单来源已保存，已加入后台刷新队列");showEpgSourceManager();});
+            }catch(IllegalArgumentException invalid){runOnUiThread(()->toast(invalid.getMessage()));}
+            catch(RuntimeException error){android.util.Log.e("MyTVEPG","source save failed",error);runOnUiThread(()->toast("节目单来源保存失败"));}
+          });
+        }).setNegativeButton("取消",null).show();
+  }
+  /** Load the selected channel's cached EPG window off the UI thread. */
+  private void showEpgProgrammes(String channelKey,String channelTitle){
+    if(channelKey==null||channelKey.trim().isEmpty())return;
+    toast("正在读取节目单…");
+    worker.execute(()->{
+      java.util.List<com.wodedianshi.tv.EpgProgrammePolicy.Programme> programmes=java.util.Collections.emptyList();
+      String failure="";
+      try{
+        com.wodedianshi.tv.db.AppDatabase database=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        java.util.List<String> ids=database.channelDao().getChannelIdsByLegacyKey(channelKey);
+        if(ids==null||ids.size()!=1)failure="频道身份不唯一，已停止匹配";
+        else{
+          long now=System.currentTimeMillis();
+          // Keep provider-scoped replay IDs attached to the exact canonical row.
+          // EPG metadata alone is not replay authorization; capability is checked on selection.
+          programmes=new com.wodedianshi.tv.db.EpgProgrammeStore(database.epgProgrammeDao())
+              .getWindowWithProviderIds(ids.get(0),now-2L*60L*60L*1000L,now+24L*60L*60L*1000L);
+        }
+      }catch(RuntimeException error){
+        failure="节目单读取失败";
+        android.util.Log.e("MyTVEPG","programme window read failed",error);
+      }
+      final java.util.List<com.wodedianshi.tv.EpgProgrammePolicy.Programme> rows=programmes;
+      final String errorMessage=failure;
+      runOnUiThread(()->{
+        if(!activityStarted||isFinishing()||isDestroyed())return;
+        if(!errorMessage.isEmpty()){toast(errorMessage);return;}
+        if(rows.isEmpty()){
+          new AlertDialog.Builder(this).setTitle(channelTitle+" · 节目单")
+              .setMessage("当前没有可用节目单数据。可在“设置 → 节目单来源管理”添加 XMLTV 来源；节目单数据也不代表该频道已支持回看。")
+              .setPositiveButton("知道了",null).show();
+          return;
+        }
+        java.text.SimpleDateFormat clock=new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.getDefault());
+        String[] labels=new String[rows.size()];
+        for(int i=0;i<rows.size();i++){
+          com.wodedianshi.tv.EpgProgrammePolicy.Programme row=rows.get(i);
+          labels[i]=clock.format(new java.util.Date(row.startMillis))+"  "+row.title;
+        }
+        new AlertDialog.Builder(this).setTitle(channelTitle+" · 节目单")
+            .setItems(labels,(dialog,index)->{
+              if(index<0||index>=rows.size())return;
+              com.wodedianshi.tv.EpgProgrammePolicy.Programme row=rows.get(index);
+              String description=row.description==null||row.description.trim().isEmpty()?"暂无节目简介":row.description;
+              new AlertDialog.Builder(this).setTitle(row.title)
+                  .setMessage(clock.format(new java.util.Date(row.startMillis))+" — "+clock.format(new java.util.Date(row.endMillis))+"\n\n"+description)
+                  .setNeutralButton("检查回看源",(detail,which)->resolveReplayRequestForProgramme(row,channelKey))
+                  .setPositiveButton("关闭",null).show();
+            }).setNegativeButton("返回",null).show();
+      });
+    });
+  }
+  /**
+   * Resolve a selected EPG programme into an immutable replay request without
+   * touching either decoder. The request is accepted only while the exact
+   * originating LIVE target, health key, channel identity and source route remain current.
+   */
+  private void resolveReplayRequestForProgramme(
+      com.wodedianshi.tv.EpgProgrammePolicy.Programme programme,String requestedChannelKey){
+    if(programme==null||requestedChannelKey==null||requestedChannelKey.trim().isEmpty())return;
+    if(!activityStarted||isFinishing()||isDestroyed()||!isCurrentLivePlaybackTarget(activePlaybackSession)
+        ||selected<0||selected>=channels.size()){
+      toast("请先播放该频道，再检查回看源");
+      return;
+    }
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session originTarget=activePlaybackSession;
+    final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey originHealth=livePlaybackHealthSession;
+    final String originChannelKey;
+    final String originSourceKey;
+    synchronized(channels){
+      if(selected<0||selected>=channels.size()||!requestedChannelKey.equals(channels.get(selected).key())){
+        toast("当前播放频道与节目单不一致，已取消回看解析");
+        return;
+      }
+      originChannelKey=channels.get(selected).key();
+      originSourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
+    }
+    if(originHealth==null||!originTarget.mediaId.equals(originHealth.mediaId)||originSourceKey.isEmpty()){
+      toast("当前直播会话尚未就绪，无法安全检查回看");
+      return;
+    }
+    cancelReplayResolution();
+    final long requestGeneration=++replayResolutionGeneration;
+    final java.util.concurrent.atomic.AtomicBoolean cancellation=
+        new java.util.concurrent.atomic.AtomicBoolean(false);
+    replayResolutionCancellation=cancellation;
+    preparedReplayRequest=null;
+    toast("正在检查回看来源…");
+    try{
+      worker.execute(()->{
+        com.wodedianshi.tv.ReplayPlaybackRequest prepared=null;
+        com.wodedianshi.tv.ReplayResolutionCoordinator.Result resolution=null;
+        try{
+          com.wodedianshi.tv.ReplayResolutionCoordinator coordinator=replayResolutionCoordinator;
+          com.wodedianshi.tv.db.ReplayProviderCapabilityStore capabilities=replayProviderCapabilityStore;
+          if(coordinator!=null&&capabilities!=null&&!cancellation.get()){
+            long now=System.currentTimeMillis();
+            java.util.List<com.wodedianshi.tv.ReplayProgrammeEligibility.Eligible> eligible=
+                capabilities.getEligibleForProgramme(programme,now);
+            java.util.List<com.wodedianshi.tv.ReplayProviderFailoverPlan.Candidate> candidates=
+                capabilities.getFailoverCandidates(programme.channelId);
+            resolution=coordinator.resolveEligible(eligible,candidates,
+                java.util.Collections.<String>emptySet(),3,15000L,()->cancellation.get());
+            if(resolution!=null&&resolution.isResolved()&&!cancellation.get()){
+              for(com.wodedianshi.tv.ReplayProgrammeEligibility.Eligible candidate:eligible){
+                if(candidate!=null&&resolution.providerId.equals(candidate.providerId)){
+                  prepared=com.wodedianshi.tv.ReplayPlaybackRequest.create(
+                      resolution,candidate,programme.title,originHealth,originChannelKey,originSourceKey);
+                  break;
+                }
+              }
+            }
+          }
+        }catch(RuntimeException failure){
+          android.util.Log.w("MyTVReplay","programme replay resolution failed",failure);
+        }
+        final com.wodedianshi.tv.ReplayPlaybackRequest resultRequest=prepared;
+        final com.wodedianshi.tv.ReplayResolutionCoordinator.Result resultResolution=resolution;
+        runOnUiThread(()->{
+          if(cancellation.get()||requestGeneration!=replayResolutionGeneration
+              ||replayResolutionCancellation!=cancellation||!activityStarted
+              ||isFinishing()||isDestroyed()||!playbackSessionAuthority.isCurrent(originTarget)
+              ||activePlaybackSession!=originTarget||!originHealth.equals(livePlaybackHealthSession)
+              ||selected<0||selected>=channels.size()
+              ||!originChannelKey.equals(channels.get(selected).key())
+              ||!originSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl())))return;
+          replayResolutionCancellation=null;
+          if(resultRequest==null){
+            String reason=resultResolution==null?"回看解析失败":
+                resultResolution.status==com.wodedianshi.tv.ReplayResolutionCoordinator.Status.NO_ELIGIBLE_PROVIDER
+                    ?"该节目没有已配置且有效的回看来源":"没有找到可用的回看地址";
+            toast(reason);
+            return;
+          }
+          preparedReplayRequest=resultRequest;
+          new AlertDialog.Builder(this).setTitle("回看来源已找到")
+              .setMessage("已找到该节目的回看地址。开始前会先完整释放直播播放器；若释放未确认，将自动停止交接。")
+              .setPositiveButton("开始回看",(dialog,which)->
+                  startReplayPlayback(resultRequest,originTarget,originHealth)).setNegativeButton("取消",null).show();
+        });
+      });
+    }catch(java.util.concurrent.RejectedExecutionException rejected){
+      cancellation.set(true);
+      replayResolutionCancellation=null;
+      toast("回看检查任务暂不可用，请稍后重试");
+    }
+  }
+  /**
+   * Consume a prepared replay request through the existing decoder owner.
+   * Both engine teardowns are registered before either release is initiated;
+   * REPLAY authority is published only after the complete barrier succeeds.
+   */
+  private void startReplayPlayback(
+      com.wodedianshi.tv.ReplayPlaybackRequest request,
+      com.wodedianshi.tv.PlaybackSessionAuthority.Session originTarget,
+      com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey originHealth){
+    if(request==null||request!=preparedReplayRequest||originTarget==null||originHealth==null
+        ||!isCurrentLivePlaybackTarget(originTarget)
+        ||!originHealth.equals(livePlaybackHealthSession)
+        ||!request.belongsTo(originHealth)||!request.hasRestorableOrigin()
+        ||selected<0||selected>=channels.size()
+        ||!request.originChannelKey.equals(channels.get(selected).key())
+        ||!request.originSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))
+        ||!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()){
+      toast("直播状态已变化，回看交接已取消");
+      return;
+    }
+    if(activeReplayRequest!=null||currentVodPanel!=null||vodPlayer!=null||vodFallbackBackend!=null){
+      toast("当前播放状态不允许启动回看");
+      return;
+    }
+    final long handoff=++replayHandoffGeneration;
+    replayExitRequested=false;
+    replayFinishing=false;
+    replayLibVlcFallbackAttempted=false;
+    replayLibVlcAudioRequired=false;
+    replayLibVlcAudioTrackChecks=0;
+    cancelReplayLibVlcAudioTrackRetry();
+    activeReplayRequest=request;
+    preparedReplayRequest=null;
+    livePlayerRecoveryAdapter.cancelCurrentRecovery();
+    cancelBufferingFallback();
+    cancelPlaybackWatchdog();
+    cancelAudioTrackCheck();
+    coverLivePicture();
+    info.setText("正在安全切换到回看…");
+
+    final PlaybackReleaseBarrier barrier=new PlaybackReleaseBarrier();
+    final PlaybackReleaseBarrier.Ticket media3Ticket=barrier.registerEngine();
+    final PlaybackReleaseBarrier.Ticket libVlcTicket=barrier.registerEngine();
+    barrier.whenComplete(()->{
+      if(handoff!=replayHandoffGeneration||activeReplayRequest!=request)return;
+      if(replayExitRequested){
+        // A manual LIVE tune may change channel/source while both old engines
+        // release. The original LIVE session and full barrier remain mandatory;
+        // only the now-obsolete origin route check is bypassed.
+        if(!com.wodedianshi.tv.ReplayPlaybackHandoffPolicy.mayResumeLiveAfterCancelledHandoff(
+            playbackSessionAuthority,originTarget,activePlaybackSession,originHealth,
+            livePlaybackHealthSession,barrier,!decoderReleaseUnconfirmed
+                &&DECODER_OWNERSHIP.availableTo(decoderOwnerToken),activityStarted,
+            isFinishing(),isDestroyed(),isAnyPlaybackLockActive())){
+          abandonReplayHandoff("直播状态已变化，未启动回看");
+          return;
+        }
+        replayExitRequested=false;
+        activeReplayRequest=null;
+        preparedReplayRequest=null;
+        startCurrentSource();
+        return;
+      }
+      if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()
+          ||!playbackSessionAuthority.isCurrent(originTarget)
+          ||activePlaybackSession!=originTarget
+          ||!originHealth.equals(livePlaybackHealthSession)
+          ||selected<0||selected>=channels.size()
+          ||!request.originChannelKey.equals(channels.get(selected).key())
+          ||!request.originSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))
+          ||decoderReleaseUnconfirmed||!DECODER_OWNERSHIP.availableTo(decoderOwnerToken)){
+        abandonReplayHandoff("直播状态已变化，未启动回看");
+        return;
+      }
+      if(!acquireDecoderOwnership()){
+        abandonReplayHandoff("播放器资源尚未空闲，回看已停止");
+        return;
+      }
+      com.wodedianshi.tv.PlaybackSessionAuthority.Session replayTarget=
+          ReplayPlaybackHandoffPolicy.beginReplayTarget(request,playbackSessionAuthority,
+              originTarget,originHealth,barrier,true,activityStarted,isAnyPlaybackLockActive());
+      if(replayTarget==null){
+        releaseDecoderOwnershipIfIdle();
+        abandonReplayHandoff("播放会话已被更新请求取代，回看已取消");
+        return;
+      }
+      activePlaybackSession=replayTarget;
+      currentMediaId=request.mediaId;
+      replayPlaybackHealthSession=new com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey(
+          replayTarget.generation,request.mediaId);
+      replayPlaybackHealthGate.begin(replayPlaybackHealthSession,false,12000L);
+      replayFirstFrame=false;
+      replayHealthyReported=false;
+      replayStartedAt=android.os.SystemClock.elapsedRealtime();
+      replayLastAdvanceAt=replayStartedAt;
+      replayLastPosition=-1L;
+      try{
+        player=PlaybackPlayerFactory.createLivePlayer(this,isDecoderFallbackEnabled());
+        video.setPlayer(player);
+        normalizeFrameLayoutChildren(liveStage);
+        final ExoPlayer replayPlayer=player;
+        final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedTarget=replayTarget;
+        final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey expectedHealth=
+            replayPlaybackHealthSession;
+        replayPlayer.addAnalyticsListener(new AnalyticsListener(){
+          @Override public void onAudioPositionAdvancing(AnalyticsListener.EventTime eventTime,
+              long playoutStartSystemTimeMs){
+            if(replayPlayer==MainActivity.this.player
+                &&playbackSessionAuthority.isCurrent(expectedTarget)
+                &&expectedHealth.equals(replayPlaybackHealthSession))
+              replayPlaybackHealthGate.onAudioOutput(expectedHealth,true);
+          }
+          @Override public void onAudioCodecError(AnalyticsListener.EventTime eventTime,Exception error){
+            if(replayPlayer==MainActivity.this.player
+                &&playbackSessionAuthority.isCurrent(expectedTarget)
+                &&expectedHealth.equals(replayPlaybackHealthSession))
+              replayPlaybackHealthGate.onAudioOutput(expectedHealth,false);
+          }
+          @Override public void onAudioSinkError(AnalyticsListener.EventTime eventTime,Exception error){
+            if(replayPlayer==MainActivity.this.player
+                &&playbackSessionAuthority.isCurrent(expectedTarget)
+                &&expectedHealth.equals(replayPlaybackHealthSession))
+              replayPlaybackHealthGate.onAudioOutput(expectedHealth,false);
+          }
+          @Override public void onRenderedFirstFrame(AnalyticsListener.EventTime eventTime,
+              Object output,long renderTimeMs){
+            if(replayPlayer!=MainActivity.this.player
+                ||!playbackSessionAuthority.isCurrent(expectedTarget)
+                ||!expectedHealth.equals(replayPlaybackHealthSession)||replayFirstFrame)return;
+            if(!revealLivePicture(replayPlayer,request.mediaId,renderTimeMs))return;
+            replayFirstFrame=true;
+            replayPlaybackHealthGate.onFirstFrame(expectedHealth);
+            replayLastAdvanceAt=android.os.SystemClock.elapsedRealtime();
+            if(info!=null)info.setText("正在回看："+request.title);
+          }
+        });
+        replayPlayer.addListener(new Player.Listener(){
+          @Override public void onTracksChanged(Tracks tracks){
+            if(replayPlayer!=MainActivity.this.player
+                ||!playbackSessionAuthority.isCurrent(expectedTarget)
+                ||!expectedHealth.equals(replayPlaybackHealthSession))return;
+            boolean audioSupported=false,audioSelected=false;
+            for(Tracks.Group group:tracks.getGroups()){
+              if(group.getType()==C.TRACK_TYPE_AUDIO){
+                if(group.isSupported())audioSupported=true;
+                if(group.isSelected())audioSelected=true;
+              }
+            }
+            replayPlaybackHealthGate.setAudioRequired(expectedHealth,audioSupported&&audioSelected);
+          }
+          @Override public void onPlayerError(PlaybackException error){
+            if(replayPlayer==MainActivity.this.player
+                &&playbackSessionAuthority.isCurrent(expectedTarget)
+                &&expectedHealth.equals(replayPlaybackHealthSession)
+                &&!startReplayLibVlcFallback(request,expectedTarget,expectedHealth,
+                    "Media3 回看错误："+error.getErrorCodeName()))
+              finishReplayPlayback(true,"回看播放失败，正在恢复原直播");
+          }
+          @Override public void onPlaybackStateChanged(int state){
+            if(replayPlayer!=MainActivity.this.player
+                ||!playbackSessionAuthority.isCurrent(expectedTarget)
+                ||!expectedHealth.equals(replayPlaybackHealthSession))return;
+            if(state==Player.STATE_ENDED)
+              finishReplayPlayback(true,"节目回看结束，正在恢复原直播");
+          }
+        });
+        livePictureGate.arm(replayPlayer,request.mediaId,android.os.SystemClock.elapsedRealtime());
+        replayPlayer.setMediaItem(PlaybackPlayerFactory.buildMediaItem(request.endpoint,request.mediaId));
+        replayPlayer.prepare();
+        replayPlayer.play();
+        info.setText("正在连接回看："+request.title);
+        scheduleReplayPlaybackWatchdog(expectedTarget,expectedHealth);
+      }catch(RuntimeException failure){
+        android.util.Log.e("MyTVReplay","replay player start failed",failure);
+        finishReplayPlayback(true,"回看启动失败，正在恢复原直播");
+      }
+    },()->{
+      if(handoff!=replayHandoffGeneration||activeReplayRequest!=request)return;
+      abandonReplayHandoff("旧播放器释放未确认，已阻止回看启动");
+    });
+
+    // Media3 release is synchronous from this owner boundary; LibVLC reports its
+    // terminal result only after the native teardown queue has completed.
+    try{
+      releaseLivePlayerSafely();
+      if(decoderReleaseUnconfirmed)media3Ticket.fail();
+      else media3Ticket.confirmReleased();
+    }catch(Throwable releaseFailure){
+      media3Ticket.fail();
+    }
+    try{
+      releaseLibVlcEngineWithResult(released->{
+        if(released)libVlcTicket.confirmReleased();
+        else libVlcTicket.fail();
+      });
+    }catch(RuntimeException releaseFailure){
+      libVlcTicket.fail();
+    }
+    barrier.seal();
+  }
+
+
+  private boolean isCurrentReplaySession(
+      com.wodedianshi.tv.ReplayPlaybackRequest request,
+      com.wodedianshi.tv.PlaybackSessionAuthority.Session target,
+      com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey health){
+    return request!=null&&target!=null&&health!=null
+        &&activeReplayRequest==request&&activePlaybackSession==target
+        &&target.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY
+        &&playbackSessionAuthority.isCurrent(target)
+        &&health.equals(replayPlaybackHealthSession)
+        &&health.generation==target.generation&&health.mediaId.equals(request.mediaId)
+        &&activityStarted&&!isFinishing()&&!isDestroyed()
+        &&!isAnyPlaybackLockActive()&&!replayFinishing;
+  }
+
+  /**
+   * Replay-only one-shot fallback. It retains REPLAY authority and the exact
+   * resolved endpoint; it never invokes LIVE channel/source failover.
+   */
+  private boolean startReplayLibVlcFallback(
+      com.wodedianshi.tv.ReplayPlaybackRequest request,
+      com.wodedianshi.tv.PlaybackSessionAuthority.Session target,
+      com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey health,
+      String reason){
+    if(!isCurrentReplaySession(request,target,health)||replayLibVlcFallbackAttempted
+        ||vlcVideoLayout==null||currentVodPanel!=null||vodPlayer!=null||vodFallbackBackend!=null)
+      return false;
+    replayLibVlcFallbackAttempted=true;
+    if(replayPlaybackWatchdog!=null){
+      uiHandler.removeCallbacks(replayPlaybackWatchdog);
+      replayPlaybackWatchdog=null;
+    }
+    coverLivePicture();
+    if(info!=null)info.setText("回看主播放器异常，正在安全切换备用引擎…");
+    try{
+      // Media3 must be fully detached/released before the shared decoder is reassigned.
+      releaseLivePlayerSafely();
+    }catch(RuntimeException|LinkageError releaseFailure){
+      finishReplayPlayback(true,"回看播放器释放异常，正在恢复原直播");
+      return true;
+    }
+    if(player!=null||decoderReleaseUnconfirmed||!acquireDecoderOwnership()){
+      finishReplayPlayback(true,"回看播放器资源未确认释放，已停止备用接管");
+      return true;
+    }
+    if(video!=null)video.setVisibility(View.GONE);
+    vlcVideoLayout.setVisibility(View.VISIBLE);
+    final LibVlcPlaybackEngine engine=new LibVlcPlaybackEngine(this,vlcVideoLayout);
+    libVlcEngine=engine;
+    usingLibVlc=true;
+    // Until native track inspection completes after Playing, assume audio is required.
+    // A zero-track result before media parsing must not certify a silent stream.
+    replayLibVlcAudioRequired=true;
+    replayPlaybackHealthGate.begin(health,true,12000L);
+    replayFirstFrame=false;
+    replayHealthyReported=false;
+    replayStartedAt=android.os.SystemClock.elapsedRealtime();
+    replayLastAdvanceAt=replayStartedAt;
+    replayLastPosition=-1L;
+    livePictureGate.arm(engine,request.mediaId);
+    engine.setListener(new LibVlcPlaybackEngine.Listener(){
+      private boolean current(){return libVlcEngine==engine
+          &&isCurrentReplaySession(request,target,health);}
+      @Override public void onPlaying(){
+        uiHandler.post(()->{
+          if(!current())return;
+          if(info!=null)info.setText("备用引擎已连接，正在确认真实画面与声音…");
+          // Inspect only after VLC reports Playing. The immediate post-play query
+          // can observe an unparsed media item with zero tracks and falsely classify
+          // an audio stream as video-only.
+          try{
+            libVlcWorker.execute(()->{
+              if(libVlcEngine==engine)engine.inspectAudioTrack();
+            });
+          }catch(RuntimeException rejected){
+            if(current())finishReplayPlayback(true,"回看备用引擎音轨检测中断，正在恢复原直播");
+          }
+        });
+      }
+      @Override public void onVideoOutput(int count){
+        // Vout means an output exists, not that a frame was actually rendered.
+        uiHandler.post(()->{if(current()&&count>0&&info!=null)
+          info.setText("回看备用引擎已建立视频输出，正在核验画面…");});
+      }
+      @Override public void onBuffering(float percent){
+        uiHandler.post(()->{if(current()&&info!=null)
+          info.setText("回看备用引擎缓冲中："+Math.round(percent)+"%");});
+      }
+      @Override public void onFailure(String failure){
+        uiHandler.post(()->{if(current())
+          finishReplayPlayback(true,"回看备用引擎失败，正在恢复原直播");});
+      }
+      @Override public void onAudioTrackState(int trackCount,int selectedTrackId){
+        uiHandler.post(()->{
+          if(!current())return;
+          // A zero-track result can still mean LibVLC has not finished parsing.
+          // Ignore duplicate zero/unknown notifications while a bounded recheck
+          // is already queued; otherwise an event burst could consume all checks
+          // without performing distinct native inspections.
+          if(trackCount<=0&&replayLibVlcAudioTrackRetry!=null)return;
+          if(trackCount>0)cancelReplayLibVlcAudioTrackRetry();
+          replayLibVlcAudioTrackChecks++;
+          if(com.wodedianshi.tv.ReplayPlaybackHandoffPolicy
+              .shouldRetryReplayAudioTrackInspection(trackCount,replayLibVlcAudioTrackChecks)){
+            replayLibVlcAudioRequired=true;
+            replayPlaybackHealthGate.setAudioRequired(health,true);
+            scheduleReplayLibVlcAudioTrackInspection(request,target,health,engine,
+                1200L*replayLibVlcAudioTrackChecks);
+            return;
+          }
+          replayLibVlcAudioRequired=trackCount!=0;
+          replayPlaybackHealthGate.setAudioRequired(health,replayLibVlcAudioRequired);
+        });
+      }
+      @Override public void onStopped(){
+        uiHandler.post(()->{if(current())
+          finishReplayPlayback(true,"回看备用引擎已停止，正在恢复原直播");});
+      }
+      @Override public void onEndReached(){
+        uiHandler.post(()->{if(current())
+          finishReplayPlayback(true,"节目回看结束，正在恢复原直播");});
+      }
+    });
+    try{
+      libVlcWorker.execute(()->{
+        if(libVlcEngine!=engine){engine.release();return;}
+        try{
+          engine.initialize();
+          long[] baseline=engine.outputCounters();
+          final long videoBase=baseline==null?0L:Math.max(0L,baseline[0]);
+          final long audioBase=baseline==null?0L:Math.max(0L,baseline[1]);
+          engine.play(request.endpoint);
+          uiHandler.post(()->{
+            if(!isCurrentReplaySession(request,target,health)||libVlcEngine!=engine)return;
+            replayLibVlcVideoBaseline=videoBase;
+            replayLibVlcLastAudioCounter=audioBase;
+            saveLiveDiagnostic("REPLAY_ENGINE_FALLBACK",
+                "Media3 -> LibVLC; endpoint identity retained; "+String.valueOf(reason));
+            scheduleReplayLibVlcHealthPoll(request,target,health,engine);
+          });
+        }catch(Throwable failure){
+          android.util.Log.e("MyTVReplay","LibVLC replay fallback start failed",failure);
+          uiHandler.post(()->{
+            if(isCurrentReplaySession(request,target,health)&&libVlcEngine==engine)
+              finishReplayPlayback(true,"回看备用引擎启动失败，正在恢复原直播");
+          });
+        }
+      });
+    }catch(RuntimeException rejected){
+      finishReplayPlayback(true,"回看备用引擎任务不可用，正在恢复原直播");
+    }
+    return true;
+  }
+
+  /** Poll native counters on the existing serialized VLC worker; no Vout-only health claims. */
+  private void scheduleReplayLibVlcHealthPoll(
+      com.wodedianshi.tv.ReplayPlaybackRequest request,
+      com.wodedianshi.tv.PlaybackSessionAuthority.Session target,
+      com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey health,
+      LibVlcPlaybackEngine engine){
+    if(replayLibVlcHealthPoll!=null)uiHandler.removeCallbacks(replayLibVlcHealthPoll);
+    replayLibVlcHealthPoll=()->{
+      replayLibVlcHealthPoll=null;
+      if(!isCurrentReplaySession(request,target,health)||libVlcEngine!=engine)return;
+      try{
+        libVlcWorker.execute(()->{
+          if(libVlcEngine!=engine)return;
+          boolean playing=false;
+          long clock=0L;
+          long[] counters=null;
+          try{playing=engine.isPlaying();clock=engine.getTimeMs();counters=engine.outputCounters();}
+          catch(RuntimeException|LinkageError ignored){}
+          final boolean reportsPlaying=playing;
+          final long position=clock;
+          final long displayed=counters==null?-1L:counters[0];
+          final long playedAudio=counters==null?-1L:counters[1];
+          uiHandler.post(()->{
+            if(!isCurrentReplaySession(request,target,health)||libVlcEngine!=engine)return;
+            final long now=android.os.SystemClock.elapsedRealtime();
+            if(displayed>replayLibVlcVideoBaseline&&!replayFirstFrame){
+              if(revealLivePicture(engine,request.mediaId,0L)){
+                replayFirstFrame=true;
+                replayPlaybackHealthGate.onFirstFrame(health);
+                replayLastAdvanceAt=now;
+              }
+            }
+            if(position>replayLastPosition){
+              replayLastPosition=position;
+              replayLastAdvanceAt=now;
+              replayPlaybackHealthGate.onPlaybackPosition(health,position);
+            }
+            if(replayLibVlcAudioRequired){
+              // Require fresh audio-buffer progress during each health interval;
+              // one early buffer must not certify a later silent/stalled stream.
+              boolean audioAdvanced=ReplayPlaybackHandoffPolicy.hasAudioBufferAdvanced(
+                  replayLibVlcLastAudioCounter,playedAudio);
+              if(playedAudio>=0L)replayLibVlcLastAudioCounter=playedAudio;
+              replayPlaybackHealthGate.onAudioOutput(health,audioAdvanced);
+            }
+            if(!reportsPlaying&&now-replayStartedAt>5000L){
+              finishReplayPlayback(true,"回看备用引擎未能持续播放，正在恢复原直播");
+              return;
+            }
+            // A fallback that never proves the complete health contract must
+            // terminate within a bounded window; do not leave a silent spinner.
+            if(!replayHealthyReported&&now-replayStartedAt>12000L){
+              finishReplayPlayback(true,"回看备用引擎未通过画面、时钟或声音验证，正在恢复原直播");
+              return;
+            }
+            if(!replayFirstFrame&&now-replayStartedAt>20000L){
+              finishReplayPlayback(true,"回看备用引擎画面超时，正在恢复原直播");
+              return;
+            }
+            if(replayFirstFrame&&now-replayLastAdvanceAt>15000L){
+              finishReplayPlayback(true,"回看备用引擎播放停滞，正在恢复原直播");
+              return;
+            }
+            if(!replayHealthyReported&&replayPlaybackHealthGate.isHealthyFor(health,1500L)){
+              replayHealthyReported=true;
+              if(info!=null)info.setText("正在回看："+request.title);
+            }
+            scheduleReplayLibVlcHealthPoll(request,target,health,engine);
+          });
+        });
+      }catch(RuntimeException rejected){
+        if(isCurrentReplaySession(request,target,health)&&libVlcEngine==engine)
+          finishReplayPlayback(true,"回看备用引擎检测任务中断，正在恢复原直播");
+      }
+    };
+    uiHandler.postDelayed(replayLibVlcHealthPoll,1000L);
+  }
+
+  private void cancelReplayLibVlcHealthPoll(){
+    if(replayLibVlcHealthPoll!=null){
+      uiHandler.removeCallbacks(replayLibVlcHealthPoll);
+      replayLibVlcHealthPoll=null;
+    }
+    cancelReplayLibVlcAudioTrackRetry();
+  }
+
+  private void scheduleReplayLibVlcAudioTrackInspection(
+      com.wodedianshi.tv.ReplayPlaybackRequest request,
+      com.wodedianshi.tv.PlaybackSessionAuthority.Session target,
+      com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey health,
+      LibVlcPlaybackEngine engine,long delayMs){
+    cancelReplayLibVlcAudioTrackRetry();
+    replayLibVlcAudioTrackRetry=()->{
+      replayLibVlcAudioTrackRetry=null;
+      if(!isCurrentReplaySession(request,target,health)||libVlcEngine!=engine)return;
+      try{
+        libVlcWorker.execute(()->{
+          if(libVlcEngine==engine&&isCurrentReplaySession(request,target,health))
+            engine.inspectAudioTrack();
+        });
+      }catch(RuntimeException rejected){
+        if(isCurrentReplaySession(request,target,health)&&libVlcEngine==engine)
+          finishReplayPlayback(true,"回看备用引擎音轨复核中断，正在恢复原直播");
+      }
+    };
+    uiHandler.postDelayed(replayLibVlcAudioTrackRetry,Math.max(0L,delayMs));
+  }
+
+  private void cancelReplayLibVlcAudioTrackRetry(){
+    if(replayLibVlcAudioTrackRetry!=null){
+      uiHandler.removeCallbacks(replayLibVlcAudioTrackRetry);
+      replayLibVlcAudioTrackRetry=null;
+    }
+  }
+
+  private void scheduleReplayPlaybackWatchdog(
+      com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedTarget,
+      com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey expectedHealth){
+    if(replayPlaybackWatchdog!=null)uiHandler.removeCallbacks(replayPlaybackWatchdog);
+    replayPlaybackWatchdog=()->{
+      replayPlaybackWatchdog=null;
+      if(activeReplayRequest==null||player==null
+          ||!playbackSessionAuthority.isCurrent(expectedTarget)
+          ||!expectedHealth.equals(replayPlaybackHealthSession))return;
+      long now=android.os.SystemClock.elapsedRealtime();
+      if(!replayFirstFrame&&now-replayStartedAt>20000L){
+        if(startReplayLibVlcFallback(activeReplayRequest,expectedTarget,expectedHealth,
+            "Media3 回看首帧超时"))return;
+        finishReplayPlayback(true,"回看画面连接超时，正在恢复原直播");
+        return;
+      }
+      int state=player.getPlaybackState();
+      if(state==Player.STATE_ENDED){
+        finishReplayPlayback(true,"节目回看结束，正在恢复原直播");
+        return;
+      }
+      long position=player.getCurrentPosition();
+      if(position!=replayLastPosition){
+        replayLastPosition=position;
+        replayLastAdvanceAt=now;
+        replayPlaybackHealthGate.onPlaybackPosition(expectedHealth,position);
+      }else if(replayFirstFrame&&state==Player.STATE_READY
+          &&now-replayLastAdvanceAt>15000L){
+        if(startReplayLibVlcFallback(activeReplayRequest,expectedTarget,expectedHealth,
+            "Media3 回看时钟停滞"))return;
+        finishReplayPlayback(true,"回看播放停滞，正在恢复原直播");
+        return;
+      }
+      if(!replayHealthyReported&&replayPlaybackHealthGate.isHealthyFor(expectedHealth,1500L)){
+        replayHealthyReported=true;
+        if(info!=null)info.setText("正在回看："+activeReplayRequest.title);
+      }
+      replayPlaybackWatchdog=()->scheduleReplayPlaybackWatchdog(expectedTarget,expectedHealth);
+      uiHandler.postDelayed(replayPlaybackWatchdog,1000L);
+    };
+    uiHandler.postDelayed(replayPlaybackWatchdog,1000L);
+  }
+
+  /** Exit replay only after its player has also crossed the shared release barrier. */
+  private void finishReplayPlayback(boolean restoreLive,String message){
+    final com.wodedianshi.tv.ReplayPlaybackRequest request=activeReplayRequest;
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session replayTarget=activePlaybackSession;
+    final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey replayHealth=
+        replayPlaybackHealthSession;
+    if(!com.wodedianshi.tv.ReplayPlaybackHandoffPolicy
+        .mayBeginFinish(request,replayTarget,replayFinishing))return;
+    replayFinishing=true;
+    cancelReplayLibVlcHealthPoll();
+    final long handoff=++replayHandoffGeneration;
+    if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
+    cancelBufferingFallback();
+    cancelPlaybackWatchdog();
+    cancelAudioTrackCheck();
+    coverLivePicture();
+    if(info!=null)info.setText(message==null?"正在退出回看…":message);
+
+    final PlaybackReleaseBarrier barrier=new PlaybackReleaseBarrier();
+    final PlaybackReleaseBarrier.Ticket media3Ticket=barrier.registerEngine();
+    final PlaybackReleaseBarrier.Ticket libVlcTicket=barrier.registerEngine();
+    barrier.whenComplete(()->{
+      // Release completion is asynchronous: a newer LIVE/VOD request may have
+      // superseded this replay without changing the replay handoff token.
+      // Never let a stale success callback clear or restore over that owner.
+      if(!ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+          handoff,replayHandoffGeneration,request,activeReplayRequest,
+          replayTarget,activePlaybackSession,playbackSessionAuthority,
+          replayHealth,replayPlaybackHealthSession))return;
+      String channelKey=selected>=0&&selected<channels.size()?channels.get(selected).key():"";
+      String sourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
+      boolean canRestore=restoreLive&&!replayRestoreSuppressedByNewPlaybackIntent&&replayHealth!=null
+          &&ReplayPlaybackHandoffPolicy.mayRestore(request,playbackSessionAuthority,
+              replayTarget,replayHealth,replayHealth,barrier,channelKey,sourceKey,
+              activityStarted&&!isFinishing()&&!isDestroyed(),isAnyPlaybackLockActive());
+      activeReplayRequest=null;
+      replayPlaybackHealthSession=null;
+      preparedReplayRequest=null;
+      if(canRestore){
+        int channelIndex=-1,sourceIndex=-1;
+        for(int i=0;i<channels.size();i++){
+          Channel channel=channels.get(i);
+          if(!request.originChannelKey.equals(channel.key()))continue;
+          channelIndex=i;
+          for(int j=0;j<channel.backups.size();j++){
+            if(request.originSourceKey.equals(SourceSelectionPolicy.endpointKey(channel.backups.get(j)))){
+              sourceIndex=j;break;
+            }
+          }
+          break;
+        }
+        if(channelIndex>=0&&sourceIndex>=0){
+          int previous=selected;
+          selected=channelIndex;
+          channels.get(channelIndex).activeSource=sourceIndex;
+          updateLiveChannelSelection(previous);
+          startCurrentSource();
+          return;
+        }
+      }
+      playbackSessionAuthority.invalidate();
+      activePlaybackSession=playbackSessionAuthority.current();
+      currentMediaId="";
+      if(info!=null)info.setText(restoreLive&&!replayRestoreSuppressedByNewPlaybackIntent
+          ?"原直播线路已变化，未自动恢复":"回看已退出");
+      replayRestoreSuppressedByNewPlaybackIntent=false;
+      releaseDecoderOwnershipIfIdle();
+      Runnable nextLiveTune=pendingLiveTuneAfterReplayRelease;
+      pendingLiveTuneAfterReplayRelease=null;
+      if(nextLiveTune!=null)nextLiveTune.run();
+    },()->{
+      // A delayed native-release failure must not invalidate a newer LIVE/VOD
+      // target that has already superseded this replay session.
+      if(!ReplayPlaybackHandoffPolicy.isCurrentReleaseContinuation(
+          handoff,replayHandoffGeneration,request,activeReplayRequest,
+          replayTarget,activePlaybackSession,playbackSessionAuthority,
+          replayHealth,replayPlaybackHealthSession))return;
+      activeReplayRequest=null;
+      replayPlaybackHealthSession=null;
+      pendingLiveTuneAfterReplayRelease=null;
+      replayRestoreSuppressedByNewPlaybackIntent=false;
+      playbackSessionAuthority.invalidate();
+      activePlaybackSession=playbackSessionAuthority.current();
+      currentMediaId="";
+      if(info!=null)info.setText("回看播放器释放未确认，已隔离解码器，不能恢复直播");
+    });
+
+    try{
+      releaseLivePlayerSafely();
+      if(decoderReleaseUnconfirmed)media3Ticket.fail();
+      else media3Ticket.confirmReleased();
+    }catch(Throwable releaseFailure){media3Ticket.fail();}
+    try{
+      releaseLibVlcEngineWithResult(released->{
+        if(released)libVlcTicket.confirmReleased();
+        else libVlcTicket.fail();
+      });
+    }catch(RuntimeException releaseFailure){libVlcTicket.fail();}
+    barrier.seal();
+  }
+
+  private void abandonReplayHandoff(String message){
+    replayFinishing=false;
+    replayExitRequested=false;
+    activeReplayRequest=null;
+    replayPlaybackHealthSession=null;
+    preparedReplayRequest=null;
+    if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
+    if(info!=null)info.setText(message);
+    else toast(message);
+  }
+
+  /** Background teardown invalidates replay callbacks; it never tries to revive LIVE. */
+  private void cancelReplayRuntimeState(){
+    replayFinishing=false;
+    replayResumeAfterBackground=com.wodedianshi.tv.ReplayPlaybackHandoffPolicy
+        .shouldResumeLiveAfterBackground(activeReplayRequest!=null,activePlaybackSession);
+    replayExitRequested=false;
+    pendingLiveTuneAfterReplayRelease=null;
+    replayRestoreSuppressedByNewPlaybackIntent=false;
+    ++replayHandoffGeneration;
+    if(replayPlaybackWatchdog!=null){uiHandler.removeCallbacks(replayPlaybackWatchdog);replayPlaybackWatchdog=null;}
+    cancelReplayLibVlcHealthPoll();
+    activeReplayRequest=null;
+    replayPlaybackHealthSession=null;
+  }
+
+  private void cancelReplayResolution(){
+    java.util.concurrent.atomic.AtomicBoolean pending=replayResolutionCancellation;
+    if(pending!=null)pending.set(true);
+    replayResolutionCancellation=null;
+    preparedReplayRequest=null;
+    replayResolutionGeneration++;
+  }
   private void showFullscreenChannelMenu(){
     pauseStableDiscovery();
     if(!activityStarted||isFinishing()||isDestroyed()||!fullScreenPlayback
@@ -7106,6 +8360,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   @Override public void onBackPressed(){
     if(isAnyPlaybackLockActive())return;
+    if(activeReplayRequest!=null){
+      if(activePlaybackSession!=null
+          &&activePlaybackSession.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY){
+        finishReplayPlayback(true,"正在退出回看并恢复原直播…");
+      }else{
+        // The release barrier is still draining the old LIVE engines. Defer
+        // cancellation until it completes, then restore the exact LIVE route.
+        replayExitRequested=true;
+        if(info!=null)info.setText("正在取消回看切换并恢复直播…");
+      }
+      return;
+    }
     View focused=rootLayout==null?null:rootLayout.findFocus();
     boolean liveAvailable=activityStarted&&!isFinishing()&&!isDestroyed()
         &&currentVodPanel==null&&vodPlayer==null&&vodFallbackBackend==null
@@ -7369,6 +8635,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Start the no-first-frame deadline only once a supported video track is selected.
   private long videoTrackSelectedAt=0L;
   private boolean resumePlaybackOnStart=false;
+  private Runnable resumePlaybackAfterReleaseTask;
+  private int resumePlaybackReleaseWaitAttempts=0;
+  // A slow native teardown may outlive the bounded polling window; resume on its terminal result.
+  private boolean resumePlaybackReleaseResultCallbackRegistered=false;
   private boolean sourceReadyRecorded=false;
   private boolean sourceStableRecorded=false;
   private volatile boolean sourceFirstFrameRecorded=false;
@@ -7397,12 +8667,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void scheduleAudioTrackCheck(long delay,boolean earlyCheck){
     cancelAudioTrackCheck();
     if(player==null||player.getPlaybackState()!=Player.STATE_READY)return;
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedTarget=activePlaybackSession;
+    if(!isCurrentLivePlaybackTarget(expectedTarget))return;
     final String expectedMediaId=currentMediaId;
     final int expectedChannel=selected;
     audioTrackCheck=()->{
       audioTrackCheck=null;
-      if(player==null||selected!=expectedChannel||!currentMediaId.equals(expectedMediaId)
-          ||player.getPlaybackState()!=Player.STATE_READY||!player.getPlayWhenReady())return;
+      if(!isCurrentLivePlaybackTarget(expectedTarget)||player==null||selected!=expectedChannel
+          ||!currentMediaId.equals(expectedMediaId)||player.getPlaybackState()!=Player.STATE_READY
+          ||!player.getPlayWhenReady())return;
       boolean usableAudioTrack=audioTrackPresent&&audioTrackSupported&&audioTrackSelected;
       boolean usableVideoTrack=videoTrackPresent&&videoTrackSupported&&videoTrackSelected;
       long grace=TrackHealthPolicy.remainingAudioGraceMs(earlyCheck,usableAudioTrack,
@@ -7448,11 +8721,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void schedulePlaybackWatchdog(){
     cancelPlaybackWatchdog();
     if(player==null||player.getPlaybackState()!=Player.STATE_READY||!player.getPlayWhenReady())return;
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedTarget=activePlaybackSession;
+    if(!isCurrentLivePlaybackTarget(expectedTarget))return;
     final String expectedMediaId=currentMediaId;
     final int expectedChannel=selected;
     playbackWatchdog=()->{
       playbackWatchdog=null;
-      if(player==null||selected!=expectedChannel||!currentMediaId.equals(expectedMediaId))return;
+      if(!isCurrentLivePlaybackTarget(expectedTarget)||player==null||selected!=expectedChannel
+          ||!currentMediaId.equals(expectedMediaId))return;
       if(!player.getPlayWhenReady()){pauseStableDiscovery();return;}
       int state=player.getPlaybackState();
       // 缓冲由独立计时器处理；READY 但没有真正推进时间轴也必须继续监测。
@@ -7534,13 +8810,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void recoverFromSilentFreeze(String reason){
     if(liveRecoveryInFlight)return;
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session originTarget=activePlaybackSession;
+    if(!isCurrentLivePlaybackTarget(originTarget))return;
     final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey origin=livePlaybackHealthSession;
     final int originChannel=selected;
     final String originSourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
     // A delayed watchdog must never escalate a recovery after its playback
     // session has been replaced, locked, moved to VOD, or backgrounded.
-    if(origin==null||!origin.mediaId.equals(currentMediaId)||isAnyPlaybackLockActive()
-        ||currentVodPanel!=null||!activityStarted)return;
+    if(origin==null||!origin.mediaId.equals(currentMediaId)||!playbackSessionAuthority.isCurrent(originTarget)
+        ||isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return;
     if(sameSourceRecoveryCount>=1){
       sameSourceRecoveryCount=0;
       if(!tryStartLibVlcFallback(reason+"，Media3 重连无效"))
@@ -7567,7 +8845,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   handoff.generationStarted.countDown();
                 });
                 uiHandler.post(()->{
-                  if(cancellation.isCancelled()||!origin.equals(livePlaybackHealthSession)
+                  if(cancellation.isCancelled()||!playbackSessionAuthority.isCurrent(originTarget)
+                      ||!isCurrentLivePlaybackTarget(originTarget)||!origin.equals(livePlaybackHealthSession)
                       ||!origin.mediaId.equals(currentMediaId)||!activityStarted
                       ||isFinishing()||isDestroyed()||currentVodPanel!=null
                       ||isAnyPlaybackLockActive()||selected!=originChannel
@@ -7586,6 +8865,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   throw new IllegalStateException("recovery did not acquire replacement session ownership");
                 if(!livePlaybackHealthGate.awaitHealthy(replacement,5000L,30000L))
                   throw new IllegalStateException("replacement playback did not pass the stable output health window");
+                com.wodedianshi.tv.PlaybackSessionAuthority.Session currentTarget=activePlaybackSession;
+                if(currentTarget==null||currentTarget.target!=com.wodedianshi.tv.PlaybackSessionAuthority.Target.LIVE
+                    ||currentTarget.generation!=replacement.generation||!currentTarget.mediaId.equals(replacement.mediaId)
+                    ||!playbackSessionAuthority.isCurrent(currentTarget))
+                  throw new IllegalStateException("replacement playback target was superseded");
                 return replacement;
               },
               (replacement,ownedSession)->replacement!=null&&replacement.equals(ownedSession)
@@ -7673,10 +8957,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final long begun=android.os.SystemClock.elapsedRealtime();
     final boolean onUiThread=android.os.Looper.myLooper()==android.os.Looper.getMainLooper();
     if(old==null){
-      if(video!=null&&video.getPlayer()!=null){try{noteUiDecoderStage("live orphan view detach");video.setPlayer(null);}catch(RuntimeException error){
-        saveLiveDiagnostic("LIVE_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
-      }}
-      long detachMs=android.os.SystemClock.elapsedRealtime()-begun;
+      long detachMs=detachMedia3SurfaceSafely(video,"LIVE_ORPHAN");
       if(detachMs>=150L){
         android.util.Log.w("MyTVPlayback","media3_empty_detach_ms="+detachMs
             +" uiThread="+onUiThread);
@@ -7693,10 +8974,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     long disableMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
     // pause() is equivalent to setPlayWhenReady(false); do not issue it twice.
     checkpoint=android.os.SystemClock.elapsedRealtime();
-    if(video!=null&&video.getPlayer()!=null){try{noteUiDecoderStage("live surface detach begin");video.setPlayer(null);}catch(RuntimeException error){
-      saveLiveDiagnostic("LIVE_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
-    }}
-    long detachMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
+    long detachMs=detachMedia3SurfaceSafely(video,"LIVE");
     // Share the stop/recovery path with VOD. Normal stop does not need a
     // separate playlist clear before the final decoder release.
     checkpoint=android.os.SystemClock.elapsedRealtime();
@@ -7899,6 +9177,30 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     startCurrentSource(recoveryOwner);
   }
   private void startCurrentSource(LiveRecoveryHandoff recoveryOwner){
+    // A new LIVE tune supersedes an unresolved replay lookup immediately,
+    // before asynchronous decoder release can delay the next playback generation.
+    cancelReplayResolution();
+    if(activeReplayRequest!=null){
+      if(recoveryOwner!=null){signalRecoveryGenerationUnavailable(recoveryOwner);return;}
+      if(activePlaybackSession!=null
+          &&activePlaybackSession.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.REPLAY){
+        final long expectedTune=++liveTuneRequestSerial;
+        final int expectedChannel=selected;
+        final String expectedSource=SourceSelectionPolicy.endpointKey(currentSourceUrl());
+        pendingLiveTuneAfterReplayRelease=()->{
+          if(com.wodedianshi.tv.ReplayPlaybackHandoffPolicy.mayRunPendingLiveTune(
+              expectedTune,liveTuneRequestSerial,expectedChannel,selected,expectedSource,
+              SourceSelectionPolicy.endpointKey(currentSourceUrl()),activityStarted,
+              isFinishing(),isDestroyed(),currentVodPanel!=null,decoderReleaseUnconfirmed))
+            startCurrentSource();
+        };
+        replayRestoreSuppressedByNewPlaybackIntent=true;
+        if(!replayFinishing)finishReplayPlayback(false,"正在退出回看并切换直播…");
+        return;
+      }
+      replayExitRequested=true;
+      return;
+    }
     clearPendingRemoteSource();
     pauseStableDiscovery();
     if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()||currentVodPanel!=null){
@@ -7946,8 +9248,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(info!=null)info.setText("频道启动遇到异常，已停止播放器保护主界面；请打开“直播诊断记录”查看原因。");
     }
   }
+  private boolean isCurrentLivePlaybackTarget(com.wodedianshi.tv.PlaybackSessionAuthority.Session target){
+    return target!=null&&target.target==com.wodedianshi.tv.PlaybackSessionAuthority.Target.LIVE
+        &&playbackSessionAuthority.isCurrent(target)&&target.mediaId.equals(currentMediaId)
+        &&currentVodPanel==null&&activityStarted&&!isAnyPlaybackLockActive();
+  }
   private boolean isCurrentLiveAnalyticsEvent(AnalyticsListener.EventTime eventTime){
-    if(currentMediaId.isEmpty()||currentVodPanel!=null||!activityStarted)return false;
+    if(!isCurrentLivePlaybackTarget(activePlaybackSession)||currentMediaId.isEmpty()
+        ||currentVodPanel!=null||!activityStarted)return false;
     if(eventTime==null||eventTime.timeline==null||eventTime.windowIndex<0
         ||eventTime.windowIndex>=eventTime.timeline.getWindowCount())return false;
     try{
@@ -7977,6 +9285,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final long requestSerial=liveTuneRequestSerial;
       final int expectedChannel=selected;
       final String expectedSourceKey=SourceSelectionPolicy.endpointKey(currentSourceUrl());
+      // The queued continuation must not revive LIVE after another top-level
+      // target (notably a future REPLAY handoff) has taken playback ownership.
+      final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedPlaybackTarget=
+          activePlaybackSession;
       setSourceUpdatePlaybackActive(true);
       revokePendingLiveTune();
       liveVlcReleaseContinuation=()->{
@@ -7985,7 +9297,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Only the exact still-active recovery may continue into a new generation.
         if(recoveryOwner!=null&&(liveRecoveryHandoff!=recoveryOwner
             ||recoveryOwner.cancellation.isCancelled()))return;
-        if(activityStarted&&!isFinishing()&&!isDestroyed()&&currentVodPanel==null
+        boolean playbackTargetStillCurrent=expectedPlaybackTarget==null
+            ?activePlaybackSession==null
+            :playbackSessionAuthority.isCurrent(expectedPlaybackTarget);
+        if(playbackTargetStillCurrent&&activityStarted&&!isFinishing()&&!isDestroyed()&&currentVodPanel==null
             &&selected==expectedChannel&&requestSerial==liveTuneRequestSerial
             &&expectedSourceKey.equals(SourceSelectionPolicy.endpointKey(currentSourceUrl()))){
           if(recoveryOwner!=null)startCurrentSourceForRecovery(recoveryOwner);
@@ -8052,8 +9367,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     saveLastChannel();
     final com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey previousHealthSession=
         livePlaybackHealthSession;
-    final long generation=++playbackGeneration;
-    currentMediaId=generation+":"+selected+":"+c.activeSource;
+    cancelReplayResolution();
+    currentMediaId=(playbackGeneration+1L)+":"+selected+":"+c.activeSource;
+    activePlaybackSession=playbackSessionAuthority.begin(
+        com.wodedianshi.tv.PlaybackSessionAuthority.Target.LIVE,currentMediaId);
+    final long generation=activePlaybackSession.generation;
+    playbackGeneration=generation;
     livePlaybackHealthSession=new com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey(
         generation,currentMediaId);
     // TV live channels are expected to render video; audio-track/output health
@@ -8211,8 +9530,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // not only after the first frame arrives; this catches black/no-frame streams.
         }
         private boolean isCurrent(){
-          if(listenerOwner!=MainActivity.this.player||currentMediaId.isEmpty()
-              ||currentVodPanel!=null||!activityStarted)return false;
+          if(listenerOwner!=MainActivity.this.player||!isCurrentLivePlaybackTarget(activePlaybackSession)
+              ||currentMediaId.isEmpty()||currentVodPanel!=null||!activityStarted)return false;
           MediaItem item=listenerOwner.getCurrentMediaItem();
           return item!=null&&currentMediaId.equals(item.mediaId);
         }
@@ -8338,7 +9657,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
   private boolean tryStartLibVlcFallback(String reason){
-    if(isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return false;
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedTarget=activePlaybackSession;
+    if(!isCurrentLivePlaybackTarget(expectedTarget)||isAnyPlaybackLockActive()
+        ||currentVodPanel!=null||!activityStarted)return false;
     if(libVlcAttemptedForSource||selected<0||selected>=channels.size()||currentSourceUrl().isEmpty())return false;
     coverLivePicture();
     libVlcAttemptedForSource=true;
@@ -8369,7 +9690,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Native VLC events may already be queued on the UI thread when an engine is
         // released. Match both the channel generation and the exact engine instance so
         // a late callback from an old native player cannot revive or fail over a new tune.
-        private boolean isCurrent(){return libVlcEngine==engine&&selected==expectedChannel
+        private boolean isCurrent(){return isCurrentLivePlaybackTarget(expectedTarget)
+            &&libVlcEngine==engine&&selected==expectedChannel
             &&expectedMediaId.equals(currentMediaId)&&libVlcAttemptedForSource
             &&activityStarted&&currentVodPanel==null&&!isAnyPlaybackLockActive();}
         public void onPlaying(){uiHandler.post(()->{
@@ -8555,16 +9877,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void scheduleLibVlcWatchdog(String expectedMediaId,int expectedChannel){
     cancelLibVlcWatchdog();
+    final com.wodedianshi.tv.PlaybackSessionAuthority.Session expectedTarget=activePlaybackSession;
+    if(!isCurrentLivePlaybackTarget(expectedTarget)||!expectedTarget.mediaId.equals(expectedMediaId))return;
     libVlcWatchdog=()->{
       libVlcWatchdog=null;
-      if(!usingLibVlc||selected!=expectedChannel||!currentMediaId.equals(expectedMediaId)||libVlcEngine==null)return;
+      if(!isCurrentLivePlaybackTarget(expectedTarget)||!usingLibVlc||selected!=expectedChannel
+          ||!currentMediaId.equals(expectedMediaId)||libVlcEngine==null)return;
       final LibVlcPlaybackEngine expectedEngine=libVlcEngine;
       final long sampleEpoch=libVlcHealthEpoch;
       // Native health queries may block behind a vendor decoder. Run one
       // outstanding check on the serial lifecycle worker, with a UI deadline.
       final Runnable timeout=()->{
-        if(libVlcEngine!=expectedEngine||!currentMediaId.equals(expectedMediaId)
-            ||selected!=expectedChannel||!usingLibVlc)return;
+        if(!isCurrentLivePlaybackTarget(expectedTarget)||libVlcEngine!=expectedEngine
+            ||!currentMediaId.equals(expectedMediaId)||selected!=expectedChannel||!usingLibVlc)return;
         libVlcWatchdog=null;
         saveLiveDiagnostic("VLC_HEALTH_TIMEOUT","native health check exceeded 8 seconds");
         releaseLibVlcEngine();
@@ -8593,8 +9918,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final long displayed=output==null?-1L:output[0];
         final long playedAudio=output==null?-1L:output[1];
         uiHandler.post(()->{
-          if(libVlcWatchdog!=timeout||libVlcEngine!=expectedEngine
-              ||!currentMediaId.equals(expectedMediaId)||selected!=expectedChannel)return;
+          if(libVlcWatchdog!=timeout||!isCurrentLivePlaybackTarget(expectedTarget)
+              ||libVlcEngine!=expectedEngine||!currentMediaId.equals(expectedMediaId)
+              ||selected!=expectedChannel)return;
           cancelLibVlcWatchdog();
           if(sampleEpoch!=libVlcHealthEpoch){
             // Buffering/Vout/audio changed while this native query was in flight.
@@ -8609,6 +9935,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     uiHandler.postDelayed(libVlcWatchdog,12000L);
   }
   private void finishLibVlcHealthCheck(String expectedMediaId,int expectedChannel,boolean reportsPlaying,long playbackClock,boolean currentAudioSelected,long displayed,long playedAudio){
+      if(!isCurrentLivePlaybackTarget(activePlaybackSession)
+          ||!activePlaybackSession.mediaId.equals(expectedMediaId)||selected!=expectedChannel)return;
       if(libVlcVideoOutputReady&&libVlcRebuffering){
         // Rebuffering follows the user's timeout setting, not this health poll.
         resetLibVlcHealthEvidence();
@@ -8697,6 +10025,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     releaseLibVlcEngine(null);
   }
   private void finishLibVlcRelease(boolean released){
+    if(!released)libVlcReleaseBatchFailed=true;
     if(pendingVlcTeardowns>0)--pendingVlcTeardowns;
     // A terminal failure is not an in-flight operation. Discard pending starts,
     // never execute them, and leave process-wide decoder quarantine closed.
@@ -8715,6 +10044,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(pendingVlcTeardowns!=0)return;
     libVlcReleaseInProgress=false;
     releaseDecoderOwnershipIfIdle();
+    final boolean batchReleased=!libVlcReleaseBatchFailed&&!decoderReleaseUnconfirmed;
+    libVlcReleaseBatchFailed=false;
+    ArrayList<java.util.function.Consumer<Boolean>> resultCallbacks=
+        new ArrayList<>(libVlcReleaseResultCallbacks);
+    libVlcReleaseResultCallbacks.clear();
+    for(java.util.function.Consumer<Boolean> callback:resultCallbacks){
+      try{callback.accept(batchReleased);}
+      catch(RuntimeException failure){
+        saveLiveDiagnostic("VLC_RELEASE_RESULT_CALLBACK_ERROR",failure.getClass().getSimpleName());
+      }
+    }
     if(libVlcReleaseNotice!=null){uiHandler.removeCallbacks(libVlcReleaseNotice);libVlcReleaseNotice=null;}
     if(decoderReleaseUnconfirmed)return;
     // Keep playback admission closed across the release -> next tune handoff.
@@ -8729,6 +10069,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(sourceUpdatePlaybackMayClear())setSourceUpdatePlaybackActive(false);
     reloadDeferredCatalogueIfIdle();
+  }
+  // Unlike legacy Runnable continuations, this API reports both success and failure.
+  // The result is for the complete in-flight teardown batch, not one native engine.
+  private void releaseLibVlcEngineWithResult(java.util.function.Consumer<Boolean> afterRelease){
+    if(afterRelease==null)throw new IllegalArgumentException("release result callback is required");
+    if(decoderReleaseUnconfirmed){
+      afterRelease.accept(false);
+      return;
+    }
+    if(libVlcReleaseInProgress){
+      libVlcReleaseResultCallbacks.add(afterRelease);
+      return;
+    }
+    LibVlcPlaybackEngine current=libVlcEngine;
+    if(current==null&&!usingLibVlc){
+      releaseDecoderOwnershipIfIdle();
+      afterRelease.accept(!decoderReleaseUnconfirmed);
+      return;
+    }
+    libVlcReleaseResultCallbacks.add(afterRelease);
+    releaseLibVlcEngine((Runnable)null);
   }
   private void releaseLibVlcEngine(Runnable afterRelease){
     cancelLibVlcStartTimeout();cancelLibVlcWatchdog();cancelLibVlcBufferingTimeout();
@@ -8746,6 +10107,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   /** In-flight accounting is separate from terminal decoder quarantine. */
   private void queueVlcTeardown(java.util.function.BooleanSupplier release){
+    if(pendingVlcTeardowns==0&&!libVlcReleaseInProgress)libVlcReleaseBatchFailed=false;
     ++pendingVlcTeardowns;
     PROCESS_VLC_TEARDOWNS.incrementAndGet();
     libVlcReleaseInProgress=true;
@@ -8983,7 +10345,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void stopAllPlayersForLock(){
     cancelSingleChannelRefresh();
     ++liveTuneRequestSerial;
-    ++playbackGeneration;
+    cancelReplayResolution();
+    activePlaybackSession=playbackSessionAuthority.invalidate();
+    playbackGeneration=activePlaybackSession.generation;
     currentMediaId="";
     ++vodSessionGeneration;
     resumeLiveAfterVod=false;
@@ -9289,12 +10653,80 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     updateNetworkSpeedMonitor();
     if(resumePlaybackOnStart&&currentVodPanel==null&&!resumeLiveAfterVod
         &&selected>=0&&selected<channels.size()&&!isChildLockCurrentlyActive()){
-      resumePlaybackOnStart=false;
-      startupAutoResumePending=false;
-      startCurrentSource();
+      if(canResumeLiveAfterRelease()){
+        resumePlaybackOnStart=false;
+        replayResumeAfterBackground=false;
+        startupAutoResumePending=false;
+        startCurrentSource();
+      }else{
+        resumePlaybackReleaseWaitAttempts=0;
+        scheduleResumePlaybackAfterRelease();
+      }
     }
     scheduleStartupAutoResume();
     startInitialDiscoveryProgressTicker();
+  }
+  private boolean canResumeLiveAfterRelease(){
+    return !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress
+        &&PROCESS_VLC_TEARDOWNS.get()==0
+        &&DECODER_OWNERSHIP.availableTo(decoderOwnerToken)
+        &&player==null&&libVlcEngine==null&&vodPlayer==null&&vodFallbackBackend==null;
+  }
+  /** Keep the background-resume intent until the previous decoder really returns. */
+  private void scheduleResumePlaybackAfterRelease(){
+    if(resumePlaybackAfterReleaseTask!=null||!resumePlaybackOnStart)return;
+    resumePlaybackAfterReleaseTask=()->{
+      resumePlaybackAfterReleaseTask=null;
+      if(!resumePlaybackOnStart||!activityStarted||isFinishing()||isDestroyed()
+          ||currentVodPanel!=null||resumeLiveAfterVod||selected<0||selected>=channels.size()
+          ||isChildLockCurrentlyActive())return;
+      if(canResumeLiveAfterRelease()){
+        resumePlaybackOnStart=false;
+        replayResumeAfterBackground=false;
+        startupAutoResumePending=false;
+        startCurrentSource();
+        return;
+      }
+      if(decoderReleaseUnconfirmed){
+        if(info!=null)info.setText("旧播放器释放未确认，已保护解码器；自动恢复暂缓");
+        return;
+      }
+      if(++resumePlaybackReleaseWaitAttempts>=40){
+        if(info!=null)info.setText("旧播放器仍在释放，自动恢复请求已保留；等待释放结果");
+        // Do not lose the resume intent when native teardown takes longer than
+        // the bounded 10-second polling window. The result callback is one-shot,
+        // runs after the complete release batch, and still rechecks Activity state.
+        if(libVlcReleaseInProgress&&!resumePlaybackReleaseResultCallbackRegistered){
+          resumePlaybackReleaseResultCallbackRegistered=true;
+          releaseLibVlcEngineWithResult(released->{
+            resumePlaybackReleaseResultCallbackRegistered=false;
+            if(!released){
+              if(activityStarted&&!isFinishing()&&!isDestroyed()&&info!=null)
+                info.setText("旧播放器释放未确认，已保护解码器；自动恢复暂缓");
+              return;
+            }
+            if(resumePlaybackOnStart&&activityStarted&&!isFinishing()&&!isDestroyed()
+                &&currentVodPanel==null&&!resumeLiveAfterVod){
+              resumePlaybackReleaseWaitAttempts=0;
+              scheduleResumePlaybackAfterRelease();
+            }
+          });
+        }
+        return;
+      }
+      resumePlaybackAfterReleaseTask=()->{
+        resumePlaybackAfterReleaseTask=null;
+        scheduleResumePlaybackAfterRelease();
+      };
+      uiHandler.postDelayed(resumePlaybackAfterReleaseTask,250L);
+    };
+    uiHandler.postDelayed(resumePlaybackAfterReleaseTask,250L);
+  }
+  private void cancelResumePlaybackAfterRelease(){
+    if(resumePlaybackAfterReleaseTask!=null){
+      uiHandler.removeCallbacks(resumePlaybackAfterReleaseTask);
+      resumePlaybackAfterReleaseTask=null;
+    }
   }
   private void scheduleStartupAutoResume(){
     if(!startupAutoResumePending||!activityStarted||isFinishing())return;
@@ -9761,6 +11193,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     SourceUpdateActivityPolicy.notePressure(android.os.SystemClock.elapsedRealtime());
     SourceUpdateActivityPolicy.setPlaybackActive(active||!sourceUpdatePlaybackMayClear());
   }
-  protected void onStop(){livePlayerRecoveryAdapter.cancelCurrentRecovery();cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
-  protected void onDestroy(){livePlayerRecoveryAdapter.close();cancelSingleChannelRefresh();activityStarted=false;++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onStop(){cancelResumePlaybackAfterRelease();cancelReplayResolution();cancelReplayRuntimeState();livePlayerRecoveryAdapter.cancelCurrentRecovery();cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=replayResumeAfterBackground||FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onDestroy(){cancelResumePlaybackAfterRelease();cancelReplayResolution();cancelReplayRuntimeState();livePlayerRecoveryAdapter.close();cancelSingleChannelRefresh();activityStarted=false;++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
 }

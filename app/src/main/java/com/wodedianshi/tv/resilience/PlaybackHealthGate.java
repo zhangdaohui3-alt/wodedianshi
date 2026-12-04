@@ -102,6 +102,22 @@ public final class PlaybackHealthGate {
         return true;
     }
 
+    /**
+     * Updates whether this session's selected tracks require audible output.
+     * Enabling the requirement clears earlier audio evidence so a prior silent
+     * interval cannot satisfy the newly selected audio track.
+     */
+    public synchronized boolean setAudioRequired(SessionKey session, boolean required) {
+        if (!isCurrent(session)) return false;
+        if (audioRequired != required) {
+            audioRequired = required;
+            if (required) audioOutput = false;
+            refreshHealthWindow();
+            notifyAll();
+        }
+        return true;
+    }
+
     public synchronized boolean onAudioOutput(SessionKey session, boolean audible) {
         if (!isCurrent(session)) return false;
         audioOutput = audible;

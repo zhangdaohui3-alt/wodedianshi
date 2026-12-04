@@ -50,6 +50,24 @@ public final class EpgSourceStore {
                 : Collections.unmodifiableList(rows);
     }
 
+    /** Returns enabled feeds whose own refresh interval has elapsed. */
+    public List<EpgSourceEntity> getDueEnabled(long nowMillis) {
+        if (nowMillis <= 0L) return Collections.emptyList();
+        List<EpgSourceEntity> enabled = getEnabled();
+        java.util.ArrayList<EpgSourceEntity> due = new java.util.ArrayList<EpgSourceEntity>();
+        for (EpgSourceEntity source : enabled) {
+            if (source == null || source.lastAttemptAtMillis <= 0L) {
+                if (source != null) due.add(source);
+                continue;
+            }
+            if (nowMillis < source.lastAttemptAtMillis) continue;
+            long intervalMillis = Math.max(MIN_REFRESH_MINUTES,
+                    Math.min(MAX_REFRESH_MINUTES, source.refreshIntervalMinutes)) * 60_000L;
+            if (nowMillis - source.lastAttemptAtMillis >= intervalMillis) due.add(source);
+        }
+        return Collections.unmodifiableList(due);
+    }
+
     public boolean setEnabled(String sourceId, boolean enabled, long nowMillis) {
         return !clean(sourceId).isEmpty() && dao.setEnabled(sourceId, enabled, nowMillis) > 0;
     }

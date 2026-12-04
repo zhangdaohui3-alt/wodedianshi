@@ -46,6 +46,23 @@ public interface EpgProgrammeDao {
     List<EpgProgrammeEntity> getProgrammeWindow(
             String channelId, long fromMillis, long untilMillis);
 
+    /**
+     * Reads the canonical programme and every provider-scoped replay ID in one
+     * Room query. LEFT JOIN preserves programmes that have no replay provider.
+     */
+    @Query("SELECT p.channelId AS channelId, p.startMillis AS startMillis, "
+            + "p.titleKey AS titleKey, p.title AS title, p.description AS description, "
+            + "p.endMillis AS endMillis, p.updatedAtMillis AS updatedAtMillis, "
+            + "ids.providerId AS providerId, ids.programmeId AS providerProgrammeId "
+            + "FROM epg_programmes AS p LEFT JOIN epg_provider_programme_ids AS ids "
+            + "ON ids.channelId = p.channelId AND ids.startMillis = p.startMillis "
+            + "AND ids.titleKey = p.titleKey "
+            + "WHERE p.channelId = :channelId AND p.startMillis < :untilMillis "
+            + "AND p.endMillis > :fromMillis "
+            + "ORDER BY p.startMillis, p.titleKey, ids.providerId")
+    List<EpgProgrammeProviderProjection> getProgrammeWindowWithProviderIds(
+            String channelId, long fromMillis, long untilMillis);
+
     @Query("SELECT * FROM epg_provider_programme_ids WHERE providerId = :providerId "
             + "AND channelId = :channelId AND startMillis = :startMillis "
             + "AND titleKey = :titleKey LIMIT 1")

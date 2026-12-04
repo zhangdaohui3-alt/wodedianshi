@@ -52,8 +52,59 @@ public final class SourceDiscoveryFeedCatalog {
         "https://iptv-org.github.io/iptv/index.m3u"
     };
 
+
+    // Explicit URL-to-ID bindings survive feed reordering and URL-independent identity.
+    // A URL edit is a source-definition change and must receive a deliberate stable ID.
+    private static final String[][] SOURCE_BINDINGS = {
+        {"https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_cctv.m3u8", "builtin.cn.cctv"},
+        {"https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_cctv_status.m3u8", "builtin.cn.cctv-status"},
+        {"https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_province.m3u8", "builtin.cn.province"},
+        {"https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_province_status.m3u8", "builtin.cn.province-status"},
+        {"https://raw.githubusercontent.com/cs3306/IPTV-Sources/main/data/output/iptv_collection.m3u", "builtin.cn.community-collection"},
+        {"https://raw.githubusercontent.com/iptv-org/iptv/master/streams/cn.m3u", "builtin.cn.iptv-org"},
+        {"https://iptv-org.github.io/iptv/countries/cn.m3u", "builtin.cn.country"},
+        {"https://iptv-org.github.io/iptv/languages/zho.m3u", "builtin.zh.language"},
+        {"https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u", "builtin.cn.guovin"},
+        {"https://live.zbds.top/tv/iptv4.m3u", "builtin.cn.zbds"},
+        {"https://iptv-org.github.io/iptv/countries/hk.m3u", "builtin.hk.country"},
+        {"https://iptv-org.github.io/iptv/countries/mo.m3u", "builtin.mo.country"},
+        {"https://iptv-org.github.io/iptv/countries/tw.m3u", "builtin.tw.country"},
+        {"https://iptv-org.github.io/iptv/countries/us.m3u", "builtin.us.country"},
+        {"https://iptv-org.github.io/iptv/categories/news.m3u", "builtin.category.news"},
+        {"https://iptv-org.github.io/iptv/categories/entertainment.m3u", "builtin.category.entertainment"},
+        {"https://iptv-org.github.io/iptv/categories/movies.m3u", "builtin.category.movies"},
+        {"https://iptv-org.github.io/iptv/categories/music.m3u", "builtin.category.music"},
+        {"https://iptv-org.github.io/iptv/categories/kids.m3u", "builtin.category.kids"},
+        {"https://iptv-org.github.io/iptv/categories/documentary.m3u", "builtin.category.documentary"},
+        {"https://iptv-org.github.io/iptv/categories/weather.m3u", "builtin.category.weather"},
+        {"https://iptv-org.github.io/iptv/categories/education.m3u", "builtin.category.education"},
+        {"https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8", "builtin.global.free-tv"},
+        {"https://biskyt.github.io/legalFreeIPTVplaylist/live.m3u", "builtin.global.legal-free"},
+        {"https://raw.githubusercontent.com/freecasthub/public-iptv/main/playlist.m3u", "builtin.global.public-cast"},
+        {"https://iptv-org.github.io/iptv/index.m3u", "builtin.global.iptv-org-index"}
+    };
+
+    public static String sourceId(String feedUrl) {
+        if (feedUrl == null || feedUrl.trim().isEmpty()) return "";
+        for (String[] binding : SOURCE_BINDINGS) {
+            if (binding[0].equals(feedUrl.trim())) return binding[1];
+        }
+        return "";
+    }
+
+    public static String sourceId(int feedIndex) {
+        return feedIndex < 0 || feedIndex >= FEEDS.length ? "" : sourceId(FEEDS[feedIndex]);
+    }
+
     static {
-        if (FEEDS.length <= CHINESE_REGION_FEED_COUNT
+        java.util.HashSet<String> sourceIds = new java.util.HashSet<>();
+        for (String feed : FEEDS) {
+            String sourceId = sourceId(feed);
+            if (sourceId.isEmpty() || !sourceIds.add(sourceId))
+                throw new IllegalStateException("Missing or duplicate stable playlist source identity");
+        }
+        if (sourceIds.size() != SOURCE_BINDINGS.length
+                || FEEDS.length <= CHINESE_REGION_FEED_COUNT
                 || CHINESE_REGION_FEED_COUNT <= MAINLAND_FEED_COUNT
                 || MIXED_MAINLAND_FEED_INDEX >= MAINLAND_FEED_COUNT
                 || !FEEDS[MIXED_MAINLAND_FEED_INDEX].contains("/cs3306/IPTV-Sources/"))

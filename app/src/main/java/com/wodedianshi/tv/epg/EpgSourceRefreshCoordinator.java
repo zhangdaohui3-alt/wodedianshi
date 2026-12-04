@@ -60,8 +60,15 @@ public final class EpgSourceRefreshCoordinator {
     }
 
     public List<SourceResult> refreshEnabledSources(BooleanSupplier cancelled) {
+        return refreshEnabledSources(cancelled, false);
+    }
+
+    /** Periodic work honors each feed's interval; explicit one-time refresh can force all feeds. */
+    public List<SourceResult> refreshEnabledSources(BooleanSupplier cancelled, boolean dueOnly) {
         BooleanSupplier stop = cancelled == null ? () -> false : cancelled;
-        List<EpgSourceEntity> sources = sourceStore.getEnabled();
+        List<EpgSourceEntity> sources = dueOnly
+                ? sourceStore.getDueEnabled(System.currentTimeMillis())
+                : sourceStore.getEnabled();
         List<SourceResult> results = new ArrayList<SourceResult>();
         List<EpgChannelMappingPolicy.ChannelDefinition> definitions =
                 channelCatalog.loadDefinitions();

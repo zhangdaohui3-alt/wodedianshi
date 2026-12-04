@@ -57,6 +57,39 @@ public final class EpgProgrammeStore {
                 : Collections.unmodifiableList(new ArrayList<EpgProgrammeEntity>(rows));
     }
 
+    /**
+     * Runtime replay input: canonical EPG rows enriched with every provider's
+     * own programme ID. This is a read projection only; XMLTV metadata is never
+     * promoted to a provider ID and capability configuration remains separate.
+     */
+    public List<EpgProgrammePolicy.Programme> getWindowWithProviderIds(
+            String channelId, long fromMillis, long untilMillis) {
+        if (clean(channelId).isEmpty() || fromMillis <= 0L || untilMillis <= fromMillis) {
+            return Collections.emptyList();
+        }
+        List<EpgProgrammeProviderProjection> rows =
+                dao.getProgrammeWindowWithProviderIds(channelId, fromMillis, untilMillis);
+        if (rows == null || rows.isEmpty()) return Collections.emptyList();
+
+        List<EpgProgrammePolicy.Programme> expanded =
+                new ArrayList<EpgProgrammePolicy.Programme>(rows.size());
+        for (EpgProgrammeProviderProjection row : rows) {
+            if (row == null) continue;
+            String providerId = clean(row.providerId);
+            String providerProgrammeId = clean(row.providerProgrammeId);
+            if (providerId.isEmpty() || providerProgrammeId.isEmpty()) {
+                expanded.add(new EpgProgrammePolicy.Programme(
+                        row.channelId, row.title, row.startMillis, row.endMillis,
+                        row.description, ""));
+            } else {
+                expanded.add(new EpgProgrammePolicy.Programme(
+                        row.channelId, row.title, row.startMillis, row.endMillis,
+                        row.description, providerId, providerProgrammeId));
+            }
+        }
+        return EpgProgrammePolicy.normalizeAndMerge(expanded);
+    }
+
     public String getProviderProgrammeId(EpgProgrammeEntity programme, String providerId) {
         if (programme == null || clean(providerId).isEmpty()) return "";
         EpgProviderProgrammeIdEntity row = dao.getProviderProgrammeId(
