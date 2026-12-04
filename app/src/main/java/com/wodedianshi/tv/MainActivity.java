@@ -3386,7 +3386,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(score>bestFileScore){bestFileScore=score;fileName=name;}
       }
       if(fileName==null)return null;
-      return new VodItem(title,id,"https://archive.org/download/"+URLEncoder.encode(id,"UTF-8")+"/"+encodeArchivePath(fileName),license);
+      String streamUrl="https://archive.org/download/"+URLEncoder.encode(id,"UTF-8")+"/"+encodeArchivePath(fileName);
+      // Catalogue metadata and a listed MP4 are not proof of a reachable media
+      // stream. Keep the record out of the visible catalogue unless a bounded
+      // range preflight receives a recognizable video/playlist payload.
+      if(!VodMediaPreflight.probe(streamUrl))return null;
+      return new VodItem(title,id,streamUrl,license);
     }catch(Exception ignored){return null;}
   }
   private ArrayList<VodItem> fetchCommonsPublicDomainVod(boolean chineseOnly){
