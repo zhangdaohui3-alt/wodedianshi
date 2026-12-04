@@ -179,7 +179,7 @@ public final class RoomDatabaseProvider {
         }
     };
 
-    private static final Migration MIGRATION_17_18 = new Migration(17, 18) {
+    static final Migration MIGRATION_17_18 = new Migration(17, 18) {
         @Override public void migrate(SupportSQLiteDatabase database) {
             // Existing rows intentionally remain unknown; never infer feed identity
             // from URL, source order, display name or catalogue scope.
@@ -187,7 +187,7 @@ public final class RoomDatabaseProvider {
         }
     };
 
-    private static final Migration MIGRATION_18_19 = new Migration(18, 19) {
+    static final Migration MIGRATION_18_19 = new Migration(18, 19) {
         @Override public void migrate(SupportSQLiteDatabase database) {
             // Legacy EPG capability rows have no proven M3U feed association.
             database.execSQL("ALTER TABLE replay_provider_capabilities ADD COLUMN playlistSourceId TEXT NOT NULL DEFAULT ''");
