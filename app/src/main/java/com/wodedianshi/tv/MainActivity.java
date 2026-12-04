@@ -1487,13 +1487,16 @@ public class MainActivity extends Activity {
     return found;
   }
 
-  private VodItem fetchAuthorizedVod(org.json.JSONObject doc){return fetchAuthorizedVod(doc,false);}
-  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p){
+  private VodItem fetchAuthorizedVod(org.json.JSONObject doc){return fetchAuthorizedVod(doc,false,false);}
+  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p){return fetchAuthorizedVod(doc,require1080p,false);}
+  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p,boolean explicitTitleSearch){
     String id=doc.optString("identifier",""),title=doc.optString("title",id);
     if(id.isEmpty())return null;
     try{
       org.json.JSONObject meta=new org.json.JSONObject(httpGetFast("https://archive.org/metadata/"+URLEncoder.encode(id,"UTF-8")));
       org.json.JSONObject md=meta.optJSONObject("metadata");if(md==null)return null;
+      String releaseDate=md.optString("year",md.optString("date",""));
+      if(VodArchiveAgePolicy.isLegacyForDefaultShelf(releaseDate,explicitTitleSearch))return null;
       String license=md.optString("licenseurl",md.optString("rights",""));
       String low=license.toLowerCase(Locale.US);
       boolean allowed=low.contains("creativecommons.org/licenses/by/")||low.contains("creativecommons.org/licenses/by-sa/")||low.contains("creativecommons.org/publicdomain/")||low.contains("creativecommons.org/zero/")||low.contains("public domain");
