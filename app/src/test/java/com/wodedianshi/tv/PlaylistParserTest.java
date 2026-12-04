@@ -283,6 +283,7 @@ public class PlaylistParserTest {
             assertEquals("append",row.catchup);
             assertEquals("?utc={utc}&lutc={lutc}",row.catchupSource);
             assertEquals("7",row.catchupDays);
+            assertEquals("-4.0",row.catchupCorrection);
         }
     }
 
