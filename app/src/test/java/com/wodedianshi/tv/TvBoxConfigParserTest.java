@@ -26,10 +26,10 @@ public class TvBoxConfigParserTest {
     }
 
     @Test public void scriptAndT4SitesAreNeverCountedAsNativeCmsCalls() {
-        String json="{\\"spider\\":\\"https://example.org/spider.jar\\","
-                +"\\"sites\\":["
-                +"{\\"key\\":\\"spider\\",\\"type\\":3,\\"api\\":\\"csp_Demo\\",\\"searchable\\":1},"
-                +"{\\"key\\":\\"t4\\",\\"type\\":4,\\"api\\":\\"https://scripts.example/t4.js\\",\\"searchable\\":1}]}";
+        String json="{\"spider\":\"https://example.org/spider.jar\","
+                +"\"sites\":["
+                +"{\"key\":\"spider\",\"type\":3,\"api\":\"csp_Demo\",\"searchable\":1},"
+                +"{\"key\":\"t4\",\"type\":4,\"api\":\"https://scripts.example/t4.js\",\"searchable\":1}]}";
         TvBoxConfigParser.Config config=TvBoxConfigParser.parse(json);
         assertEquals(0,config.searchableSiteCount());
         assertTrue(config.sites.get(0).requiresPluginRuntime());
