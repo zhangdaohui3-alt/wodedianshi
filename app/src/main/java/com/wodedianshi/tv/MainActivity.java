@@ -3301,13 +3301,51 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       org.json.JSONObject info=cctvGetJson("https://vdn.apps.cntv.cn/api/getHttpVideoInfo.do?pid="+URLEncoder.encode(guid,"UTF-8"));
       String status=info.optString("status","");
-      String stream=info.optString("hls_url","");
-      if(stream.isEmpty())stream=info.optString("hls_url_high","");
-      if(!stream.startsWith("https://")||(!status.isEmpty()&&!"001".equals(status)))return null;
+      if(!status.isEmpty()&&!"001".equals(status))return null;
       String title=info.optString("title",fallbackTitle==null?"央视节目":fallbackTitle);
-      return new VodItem(title,"cctv:"+guid,stream,"央视网公开节目 · 官方播放地址");
+      String[] streams={info.optString("hls_url_high",""),info.optString("hls_url","")};
+      for(String stream:streams){
+        if(stream.startsWith("https://")&&VodMediaPreflight.probeOfficialCctv(stream))
+          return new VodItem(title,"cctv:"+guid,stream,"央视网公开节目 · 官方播放地址");
+      }
+      return null;
     }catch(Exception ignored){return null;}
   }
+  // Official CCTV search expands title search beyond the small set of
+  // hard-coded programme columns. Search metadata is only a candidate:
+  // resolve the official GUID and preflight the returned HLS before display.
+  private ArrayList<VodItem> fetchCctvSearchVod(String rawQuery){
+    ArrayList<VodItem> found=new ArrayList<>();
+    String query=rawQuery==null?"":rawQuery.trim();
+    if(query.isEmpty())return found;
+    try{
+      String encoded=URLEncoder.encode(query.substring(0,Math.min(query.length(),64)),"UTF-8");
+      String endpoint="https://search.cctv.com/ifsearch.php?page=1&qtext="+encoded
+          +"&sort=relevance&pageSize=12&type=video&vtime=-1&datepid=1&channel=&pageflag=0&qtext_str="+encoded;
+      org.json.JSONObject root=cctvGetJson(endpoint);
+      JSONArray rows=root.optJSONArray("list");
+      if(rows==null)return found;
+      HashSet<String> ids=new HashSet<>(),titles=new HashSet<>();
+      long deadline=android.os.SystemClock.elapsedRealtime()+18000L;
+      for(int i=0;i<rows.length()&&found.size()<3&&android.os.SystemClock.elapsedRealtime()<deadline;i++){
+        if(Thread.currentThread().isInterrupted())return found;
+        org.json.JSONObject row=rows.optJSONObject(i);if(row==null)continue;
+        String title=row.optString("title","").trim();
+        String page=row.optString("urllink","");
+        if(title.isEmpty()||!CctvSearchResultPolicy.isOfficialVideoPage(page))continue;
+        String guid=row.optString("id","");
+        if(!CctvSearchResultPolicy.isGuid(guid)){
+          String html=httpGetFast(page);
+          guid=CctvSearchResultPolicy.guidFromHtml(html);
+        }
+        if(!CctvSearchResultPolicy.isGuid(guid)||!ids.add(guid))continue;
+        VodItem item=resolveCctvVideo(guid,title);
+        if(item!=null&&titles.add(normalizeVodTitle(item.title)))found.add(item);
+      }
+    }catch(Exception ignored){}
+    return found;
+  }
+
   private ArrayList<VodItem> fetchCctvVod(String category){
     ArrayList<VodItem> found=new ArrayList<>();
     String channelId=CctvVodCategoryPolicy.channelIdFor(category);
@@ -3762,6 +3800,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         else if("动作片".equals(category))commonsQuery="action film";
         else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))commonsQuery=category;
         if(titleSearch)commonsQuery=searchTerm+("中国".equals(requestRegion)?" Chinese film":" international film");
+        boolean cctvSearch=titleSearch&&"中国".equals(requestRegion);
+        if(cctvSearch)sourceFutures.add(sourceCompletion.submit(()->fetchCctvSearchVod(searchTerm)));
+        else if(Arrays.asList("中国电影","中国老电影","华语经典","中国纪录片","中文纪录片","中国动画","中文动画","中国历史影像","中国经典影像").contains(category))
+          sourceFutures.add(sourceCompletion.submit(()->fetchCctvSearchVod(category)));
          if(commonsQuery!=null&&found.size()<80){final String term=commonsQuery;sourceFutures.add(sourceCompletion.submit(()->fetchCommonsSearchVod(term)));}
         String locQuery=null;
         if("中国电影".equals(category)||"华语经典".equals(category)||"中国老电影".equals(category))locQuery="Chinese film";
