@@ -60,17 +60,41 @@ public final class SourceQualityScorer {
             +SourceQoeScoringPolicy.recentSuccessBonus(m.optLong("lastFirstFrame",0L),m.optLong("lastStable",0L),now);
     }
 
+    /**
+     * Migu/China Mobile Video is a preferred live-TV origin. The bonus is only
+     * a ranking hint: a failed current probe remains failed and is never rescued
+     * by this label. Measured playback health still contributes independently.
+     */
+    public static boolean isMiguSource(String source) {
+        if (source == null || source.trim().isEmpty()) return false;
+        try {
+            java.net.URI uri = java.net.URI.create(source.trim());
+            String host = uri.getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(Locale.ROOT);
+            return host.equals("cmvideo.cn") || host.endsWith(".cmvideo.cn")
+                    || host.equals("migu.cn") || host.endsWith(".migu.cn")
+                    || host.equals("migu.com") || host.endsWith(".migu.com")
+                    || host.equals("miguvideo.cn") || host.endsWith(".miguvideo.cn")
+                    || host.equals("miguvideo.com") || host.endsWith(".miguvideo.com");
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
     public static int labelScore(String source) {
         if (source == null) return 0;
         String u = source.toLowerCase(Locale.ROOT);
-        if (u.matches(".*(?:1080p|1080i|fullhd|full-hd).*")) return 1200;
-        if (u.contains("master_5000") || u.contains("5000k") || u.contains("5000kbps")) return 1150;
-        if (u.matches(".*(?:720p|720i|hd720).*")) return 1000;
-        if (u.contains("master_4000") || u.contains("4000k") || u.contains("4000kbps")) return 950;
-        if (u.contains("master_3000") || u.contains("3000k") || u.contains("3000kbps")) return 900;
-        if (u.contains("master_2300") || u.contains("2300k") || u.contains("2300kbps")) return 850;
-        if (u.matches(".*(?:576p|576i|480p|480i).*")) return 600;
-        if (u.matches(".*(?:360p|240p).*")) return 300;
-        return 0;
+        int score = 0;
+        if (u.matches(".*(?:1080p|1080i|fullhd|full-hd).*")) score = 1200;
+        else if (u.contains("master_5000") || u.contains("5000k") || u.contains("5000kbps")) score = 1150;
+        else if (u.matches(".*(?:720p|720i|hd720).*")) score = 1000;
+        else if (u.contains("master_4000") || u.contains("4000k") || u.contains("4000kbps")) score = 950;
+        else if (u.contains("master_3000") || u.contains("3000k") || u.contains("3000kbps")) score = 900;
+        else if (u.contains("master_2300") || u.contains("2300k") || u.contains("2300kbps")) score = 850;
+        else if (u.matches(".*(?:576p|576i|480p|480i).*")) score = 600;
+        else if (u.matches(".*(?:360p|240p).*")) score = 300;
+        // Migu is a first-choice source when present, but not a playback guarantee.
+        return score + (isMiguSource(source) ? 1600 : 0);
     }
 }
