@@ -99,8 +99,7 @@ public final class M3uCatchupTemplatePolicy {
             String last = path.substring(slash + 1);
             if (channelPath.isEmpty() || last.isEmpty()) return "";
 
-            boolean transportStream = "flussonic-ts".equals(mode) || "fs".equals(mode)
-                    || "mpegts".equals(last);
+            boolean transportStream = "flussonic-ts".equals(mode) || "mpegts".equals(last);
             String archivePath;
             if (transportStream) {
                 archivePath = channelPath + "/timeshift_abs-${start}.ts";
