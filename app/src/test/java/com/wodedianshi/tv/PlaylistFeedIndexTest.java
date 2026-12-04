@@ -798,6 +798,7 @@ public class PlaylistFeedIndexTest {
         assertEquals("append",page.get(0).catchup);
         assertEquals("?utc={utc}&lutc={lutc}",page.get(0).catchupSource);
         assertEquals("7",page.get(0).catchupDays);
+        assertEquals("-4.0",page.get(0).catchupCorrection);
         page.clear();
         assertEquals(1,PlaylistFeedIndex.readExistingPage(feed,0,1,page::add,()->false));
         assertEquals("append",page.get(0).catchup);
