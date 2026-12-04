@@ -3372,12 +3372,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!(mp4||hls||dash||webm||quicktime))continue;
         int width=file.optInt("width",0),height=file.optInt("height",0);
         boolean verified1080=width>=1920&&height>=1080;
-        boolean explicit1080=lowerName.matches(".*(?:1080p|1080i|1920x1080).*");
-        if(require1080p&&!verified1080&&!explicit1080)continue;
-        int qualityClass=(verified1080||explicit1080)?5:(height>=720||lowerName.matches(".*(?:720p|1280x720).*"))?4:1;
+        // A filename containing "1080p" is not resolution evidence. The
+        // dedicated 1080P category requires dimensions from catalogue metadata.
+        if(require1080p&&!verified1080)continue;
+        int qualityClass=verified1080?5:(width>=1280&&height>=720)?4:1;
         if(hls)qualityClass=Math.max(qualityClass,3);
         if(dash)qualityClass=Math.max(qualityClass,2);
-        if(height>1080||width>1920)qualityClass=Math.min(qualityClass,2);
         long size=Math.max(0L,file.optLong("size",0L));
         long score=(long)qualityClass*1000000000000L+Math.min(size,999999999L);
         rankedFiles.add(new android.util.Pair<>(score,name));
