@@ -22,6 +22,56 @@ public class RoomReplayMetadataPersistenceTest {
                 .build();
     }
 
+    @Test public void persistedCapabilityResolvesOnlyExactRouteAfterReopen() {
+        Context context = RuntimeEnvironment.getApplication();
+        context.deleteDatabase(DATABASE);
+
+        AppDatabase first = open(context);
+        try {
+            ChannelDao dao = first.channelDao();
+            dao.writeChannelWithSources(new CategoryEntity("live", "Live", 0),
+                    new ChannelEntity("channel-2", "CCTV2|live", "CCTV-2",
+                            "https://live.example/cctv2.m3u8", "CCTV", "live",
+                            "cctv2", "CCTV-2", "[]", 0, 0),
+                    java.util.Arrays.asList(
+                            new BackupSourceEntity("channel-2",
+                                    "https://live.example/cctv2.m3u8", 0, "[]",
+                                    "append", "utc={utc}&duration={duration}",
+                                    "7", "custom.feed-a"),
+                            new BackupSourceEntity("channel-2",
+                                    "https://backup.example/cctv2.m3u8", 1, "[]",
+                                    "append", "utc={utc}", "2",
+                                    com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID)));
+            first.replayProviderCapabilityDao().upsert(
+                    new ReplayProviderCapabilityEntity("epg-a", "channel-2",
+                            "custom.feed-a", com.wodedianshi.tv.M3uCatchupProviderResolver.RESOLVER_ID,
+                            7L * 24L * 60L * 60L * 1000L, true, 0, 1L));
+            first.replayProviderCapabilityDao().upsert(
+                    new ReplayProviderCapabilityEntity("epg-ambiguous", "channel-2",
+                            com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID,
+                            com.wodedianshi.tv.M3uCatchupProviderResolver.RESOLVER_ID,
+                            7L * 24L * 60L * 60L * 1000L, true, 1, 1L));
+        } finally {
+            first.close();
+        }
+
+        AppDatabase reopened = open(context);
+        try {
+            RoomM3uCatchupSourceLookup lookup = new RoomM3uCatchupSourceLookup(
+                    reopened.replayProviderCapabilityDao(), reopened.channelDao());
+            com.wodedianshi.tv.M3uCatchupProviderResolver.ChannelSource resolved =
+                    lookup.find("epg-a", "channel-2");
+            assertNotNull(resolved);
+            assertEquals("https://live.example/cctv2.m3u8", resolved.liveUrl);
+            assertEquals("utc={utc}&duration={duration}", resolved.catchupSource);
+            assertNull("Ambiguous persisted playlist identity must fail closed",
+                    lookup.find("epg-ambiguous", "channel-2"));
+        } finally {
+            reopened.close();
+            context.deleteDatabase(DATABASE);
+        }
+    }
+
     @Test public void replayMetadataSurvivesDatabaseCloseAndReopen() {
         Context context = RuntimeEnvironment.getApplication();
         context.deleteDatabase(DATABASE);
