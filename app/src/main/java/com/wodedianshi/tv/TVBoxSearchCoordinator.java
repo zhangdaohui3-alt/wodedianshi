@@ -36,7 +36,7 @@ public final class TVBoxSearchCoordinator {
         public final String sourceName;
         public final TVBoxCmsResponseParser.Video video;
 
-        private Candidate(TVBoxConfigParser.Site source, TVBoxCmsResponseParser.Video video) {
+        Candidate(TVBoxConfigParser.Site source, TVBoxCmsResponseParser.Video video) {
             this.sourceKey = source.key;
             this.sourceName = source.name;
             this.video = video;
