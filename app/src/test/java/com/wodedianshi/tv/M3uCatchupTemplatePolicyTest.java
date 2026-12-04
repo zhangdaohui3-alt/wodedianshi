@@ -67,7 +67,7 @@ public class M3uCatchupTemplatePolicyTest {
         assertEquals("https://archive.example/20231114-22-13?end=202311142313", result.endpoint);
     }
 
-    @Test public void rejectsUnsupportedModesAndMissingTemplates() {
+    @Test public void expandsFormattedUtcPathWithSlashAndColonSeparators() {\n        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(\n                "https://live.example/a", "default",\n                "https://archive.example/{utc:Y/m/d/H:M:S}.m3u8", request());\n        assertTrue(result.isResolved());\n        assertEquals("https://archive.example/2023/11/14/22:13:20.m3u8", result.endpoint);\n    }\n\n    @Test public void rejectsUnsupportedModesAndMissingTemplates() {
         assertEquals(M3uCatchupTemplatePolicy.Status.UNSUPPORTED_MODE,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/a", "flussonic", "x", request()).status);
         assertEquals(M3uCatchupTemplatePolicy.Status.MISSING_TEMPLATE,
