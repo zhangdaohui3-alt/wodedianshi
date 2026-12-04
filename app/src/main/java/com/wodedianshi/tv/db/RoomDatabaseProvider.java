@@ -171,7 +171,7 @@ public final class RoomDatabaseProvider {
         }
     };
 
-    private static final Migration MIGRATION_16_17 = new Migration(16, 17) {
+    static final Migration MIGRATION_16_17 = new Migration(16, 17) {
         @Override public void migrate(SupportSQLiteDatabase database) {
             database.execSQL("ALTER TABLE backup_sources ADD COLUMN catchup TEXT NOT NULL DEFAULT ''");
             database.execSQL("ALTER TABLE backup_sources ADD COLUMN catchupSource TEXT NOT NULL DEFAULT ''");
