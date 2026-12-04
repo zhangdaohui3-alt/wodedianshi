@@ -2499,7 +2499,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=0;i<a.length();i++){
         org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;
         VodItem item=vodItemFromJson(o);
-        if(!item.title.isEmpty()&&!item.identifier.isEmpty()&&(item.url.startsWith("https://")||item.identifier.startsWith("meta:")))snapshot.items.add(item);
+        if(!item.title.isEmpty()&&VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url))snapshot.items.add(item);
       }
     }catch(Exception ignored){snapshot.savedAt=0L;}
     return snapshot;
@@ -2511,9 +2511,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return key.replaceAll("[^\\p{L}\\p{N}]","");
   }
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
-    if(item==null||item.identifier==null||item.identifier.isEmpty()||ids.contains(item.identifier))return false;
+    if(item==null||!VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url)||ids.contains(item.identifier))return false;
     String titleKey=vodTitleIdentity(item.title);
-    boolean incomingPlayable=item.url!=null&&!item.url.trim().isEmpty()&&!item.identifier.startsWith("meta:");
+    boolean incomingPlayable=VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url);
     // Very short names are common labels rather than reliable film identities.
     if(titleKey.length()>=6&&titles.contains(titleKey)){
       // Provider completion order is nondeterministic. Never let a metadata-only
@@ -2521,8 +2521,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=0;i<items.size();i++){
         VodItem existing=items.get(i);
         if(!titleKey.equals(vodTitleIdentity(existing.title)))continue;
-        boolean existingPlayable=existing.url!=null&&!existing.url.trim().isEmpty()
-            &&!existing.identifier.startsWith("meta:");
+        boolean existingPlayable=VodResultMergePolicy.isDisplayableDirectCandidate(existing.identifier,existing.url);
         if(VodResultMergePolicy.shouldReplace(existingPlayable,incomingPlayable)){
           ids.remove(existing.identifier);
           items.set(i,item);
@@ -2543,7 +2542,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       org.json.JSONArray a=new org.json.JSONArray();
       for(VodItem item:items){
-        a.put(vodItemJson(item));
+        if(VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url))
+          a.put(vodItemJson(item));
       }
       // Cache rows and freshness metadata commit together in Room.
       long savedAt=complete?System.currentTimeMillis():0L;
@@ -2962,7 +2962,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=0;i<a.length();i++){
         org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;
         VodItem item=vodItemFromJson(o);
-        if(!item.identifier.isEmpty()&&!item.identifier.startsWith("meta:")&&item.url.startsWith("https://"))items.add(item);
+        if(VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url))items.add(item);
       }
     }catch(Exception ignored){}
     return items;
@@ -2981,7 +2981,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(item.identifier.equals(saved.identifier)){removed=true;continue;}
         out.put(vodItemJson(saved));
       }
-      if(!removed&&!item.identifier.startsWith("meta:")&&item.url.startsWith("https://"))out.put(vodItemJson(item));
+      if(!removed&&VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url))out.put(vodItemJson(item));
       saveRoomVodFavorites(out.toString());
     }catch(Exception ignored){}
   }
@@ -3489,18 +3489,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return new VodItem(title,"loc:"+id,urls.get(0),"Library of Congress · "+rights.trim());
     }catch(Exception ignored){return null;}
   }
-  private ArrayList<VodItem> fetchMetadataVod(String query,String region){
-    ArrayList<VodItem> items=new ArrayList<>();
-    try{
-      for(VodTitleRecord record:VodMetadataSearch.search(query,region)){
-        if(record==null||record.title.isEmpty())continue;
-        String metadataPage=record.metadataUrl;
-        items.add(new VodItem(record.title,"meta:"+record.id,"",
-            "影片资料 · "+record.metadataProvider+" · 暂无已验证直播放源"+(metadataPage.isEmpty()?"":" · "+metadataPage),record.posterUrl));
-      }
-    }catch(Exception ignored){}
-    return items;
-  }
 
   private ArrayList<VodItem> fetchLocPublicDomainVod(String query){
     ArrayList<VodItem> items=new ArrayList<>();
@@ -3578,7 +3566,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       CompletionService<ArrayList<VodItem>> sourceCompletion=new PurgeableCompletionService<>(vodSourceWorker);
       boolean titleSearch=category.startsWith("搜索：");
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
-      if(titleSearch&&!searchTerm.isEmpty())sourceFutures.add(sourceCompletion.submit(()->fetchMetadataVod(searchTerm,requestRegion)));
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
 
