@@ -30,6 +30,19 @@ public class SourceQualityScorerTest {
                 > SourceQualityScorer.labelScore(migu720));
     }
 
+    @Test public void miguResolverRanksAheadOfEquivalentUnprobedSourceButFailedProbeStaysFailed() throws Exception {
+        String migu="https://develop202.github.io/migu_video/608807420";
+        String ordinary="https://cdn.example.org/live.m3u8";
+        org.json.JSONObject probes=new org.json.JSONObject();
+        java.util.function.Function<String,org.json.JSONObject> noHistory=key->null;
+        long now=System.currentTimeMillis();
+        assertTrue(SourceQualityScorer.rankScore(migu,probes,noHistory,now)
+                > SourceQualityScorer.rankScore(ordinary,probes,noHistory,now));
+        probes.put(StableKey.url(migu),-500.0d);
+        assertTrue(SourceQualityScorer.rankScore(migu,probes,noHistory,now)
+                < SourceQualityScorer.rankScore(ordinary,probes,noHistory,now));
+    }
+
     @Test public void pacedValidationDoesNotPretendToMeasureNetworkSpeed() {
         assertEquals(150,SourceQualityScorer.preflightSpeedBonus(true,32768,20L));
         assertEquals(150,SourceQualityScorer.preflightSpeedBonus(true,32768,5000L));
