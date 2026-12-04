@@ -504,4 +504,14 @@ public class ReplayPlaybackHandoffPolicyTest {
                 replay, replay, barrier, "live-channel-key:7", "playlist-source:exact-7", true, false));
     }
 
+
+    @Test public void replayAudioTrackInspectionRetriesProvisionalZeroAndUnknown() {
+        assertTrue(ReplayPlaybackHandoffPolicy.shouldRetryReplayAudioTrackInspection(0, 1));
+        assertTrue(ReplayPlaybackHandoffPolicy.shouldRetryReplayAudioTrackInspection(0, 2));
+        assertFalse(ReplayPlaybackHandoffPolicy.shouldRetryReplayAudioTrackInspection(0, 3));
+        assertTrue(ReplayPlaybackHandoffPolicy.shouldRetryReplayAudioTrackInspection(-1, 1));
+        assertTrue(ReplayPlaybackHandoffPolicy.shouldRetryReplayAudioTrackInspection(-1, 2));
+        assertFalse(ReplayPlaybackHandoffPolicy.shouldRetryReplayAudioTrackInspection(-1, 3));
+        assertFalse(ReplayPlaybackHandoffPolicy.shouldRetryReplayAudioTrackInspection(1, 1));
+    }
 }
