@@ -1486,36 +1486,35 @@ public class MainActivity extends Activity {
     return found;
   }
 
-  private ArrayList<VodItem> fetchCommonsPublicDomainVod(boolean chineseOnly){
-    ArrayList<VodItem> items=new ArrayList<>();
+  // A catalogue URL is not enough: reject dead links, HTML error pages and
+  // files whose first bytes do not match a supported video container.
+  // This is a fast admission check, not a substitute for decoder-level playback proof.
+  private boolean passesVideoContainerProbe(String address){
+    HttpURLConnection connection=null;
     try{
-      String category="Category:Videos_of_films_in_the_public_domain";
-      String api="https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle="+URLEncoder.encode(category,"UTF-8")+"&gcmtype=file&gcmlimit=100&prop=imageinfo&iiprop=url|extmetadata&iiextmetadatalanguage=en&format=json";
-      org.json.JSONObject root=new org.json.JSONObject(httpGetFast(api));
-      org.json.JSONObject query=root.optJSONObject("query");
-      org.json.JSONObject pages=query==null?null:query.optJSONObject("pages");
-      if(pages==null)return items;
-      java.util.Iterator<String> keys=pages.keys();
-      while(keys.hasNext()&&items.size()<48){
-        org.json.JSONObject page=pages.optJSONObject(keys.next());if(page==null)continue;
-        String title=page.optString("title","");String lower=title.toLowerCase(Locale.ROOT);
-        if(!(lower.endsWith(".mp4")||lower.endsWith(".webm")))continue;
-        if(chineseOnly&&!title.matches(".*[\\u3400-\\u9fff].*"))continue;
-        org.json.JSONArray info=page.optJSONArray("imageinfo");if(info==null||info.length()==0)continue;
-        org.json.JSONObject ii=info.optJSONObject(0);if(ii==null)continue;
-        org.json.JSONObject ext=ii.optJSONObject("extmetadata");if(ext==null)continue;
-        org.json.JSONObject license=ext.optJSONObject("LicenseShortName");
-        String licenseName=license==null?"":android.text.Html.fromHtml(license.optString("value",""),android.text.Html.FROM_HTML_MODE_LEGACY).toString();
-        String l=licenseName.toLowerCase(Locale.ROOT);
-        if(!(l.contains("public domain")||l.equals("cc0")||l.contains("cc by")||l.contains("cc-by")))continue;
-        String url=ii.optString("url","");if(!url.startsWith("https://"))continue;
-        String clean=title.substring(title.lastIndexOf(':')+1).replaceAll("\\.(mp4|webm)$","");
-        items.add(new VodItem(clean,"commons:"+title,url,licenseName));
+      connection=(HttpURLConnection)new URL(address).openConnection();
+      connection.setConnectTimeout(1800);
+      connection.setReadTimeout(1800);
+      connection.setInstanceFollowRedirects(true);
+      connection.setRequestMethod("GET");
+      connection.setRequestProperty("Range","bytes=0-31");
+      connection.setRequestProperty("User-Agent","MyTV/4.0 Android TV");
+      int status=connection.getResponseCode();
+      if(status!=HttpURLConnection.HTTP_OK&&status!=HttpURLConnection.HTTP_PARTIAL)return false;
+      long length=connection.getContentLengthLong();
+      if(length>0&&length<1024)return false;
+      byte[] head=new byte[16];int count=0;
+      try(InputStream in=connection.getInputStream()){
+        while(count<head.length){int n=in.read(head,count,head.length-count);if(n<0)break;count+=n;}
       }
-    }catch(Exception ignored){}
-    return items;
+      if(count<8)return false;
+      boolean mp4=count>=8&&head[4]=='f'&&head[5]=='t'&&head[6]=='y'&&head[7]=='p';
+      boolean webm=count>=4&&(head[0]&255)==0x1A&&(head[1]&255)==0x45&&(head[2]&255)==0xDF&&(head[3]&255)==0xA3;
+      boolean ogg=count>=4&&head[0]=='O'&&head[1]=='g'&&head[2]=='g'&&head[3]=='S';
+      return mp4||webm||ogg;
+    }catch(Exception ignored){return false;}
+    finally{if(connection!=null)connection.disconnect();}
   }
-
 
   // Commons search is independent from its curated public-domain category listing.
   // Keep only direct video files carrying a public-domain or Creative Commons license.
@@ -1540,6 +1539,7 @@ public class MainActivity extends Activity {
         String l=licenseName.toLowerCase(Locale.ROOT);
         if(!(l.contains("public domain")||l.equals("cc0")||l.contains("cc by")||l.contains("cc-by")))continue;
         String url=ii.optString("url","");if(!url.startsWith("https://"))continue;
+        if(!passesVideoContainerProbe(url))continue;
         String clean=title.substring(title.lastIndexOf(':')+1).replaceAll("\\.(mp4|webm|ogv|mov)$","");
         items.add(new VodItem(clean,"commons-search:"+title,url,licenseName));
       }
