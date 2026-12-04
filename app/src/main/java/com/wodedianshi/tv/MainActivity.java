@@ -897,7 +897,7 @@ public class MainActivity extends Activity {
   }
   private String vodTitleIdentity(String title){
     if(title==null)return "";
-    String key=title.toLowerCase(Locale.ROOT).replaceAll("\\(.*?\\)|（.*?）|\\[.*?\\]|【.*?】","");
+    String key=title.toLowerCase(Locale.ROOT).replaceAll("\\((?!19\\d{2}|20\\d{2})[^)]*\\)|（(?!19\\d{2}|20\\d{2})[^）]*）|\\[(?!19\\d{2}|20\\d{2})[^]]*\\]|【(?!19\\d{2}|20\\d{2})[^】]*】","");
     // Keep release years: remakes with the same Chinese title are different works.
     // Remove only presentation/edition tags that describe a source variant.
     key=key.replaceAll("(?:2160p?|1080p?|720p?|480p?|4k|uhd|高清|超清|国语|粤语|中字)","");
