@@ -89,7 +89,7 @@ public final class VodMediaPreflight {
     private static boolean startsWithAsciiIgnoreCase(byte[] data, int offset, String value) {
         if (offset < 0 || offset + value.length() > data.length) return false;
         for (int i = 0; i < value.length(); i++) {
-            if (Character.toLowerCase((char) (data[offset + i] & 0xff)) != value.charAt(i)) return false;
+            if (Character.toLowerCase((char) (data[offset + i] & 0xff)) != Character.toLowerCase(value.charAt(i))) return false;
         }
         return true;
     }
