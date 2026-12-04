@@ -556,6 +556,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(sourceScopes==null)sourceScopes=new HashSet<>();
       if(backupSourceScopes==null)backupSourceScopes=new HashMap<>();
       if(other.sourceScopes!=null)sourceScopes.addAll(other.sourceScopes);
+      if(other.backupSourceReplay!=null&&!other.backupSourceReplay.isEmpty()){
+        if(backupSourceReplay==null)backupSourceReplay=new HashMap<>();
+        for(Map.Entry<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> entry:other.backupSourceReplay.entrySet()){
+          if(entry.getKey()==null||entry.getValue()==null)continue;
+          com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata prior=backupSourceReplay.get(entry.getKey());
+          com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=entry.getValue();
+          if(prior==null)backupSourceReplay.put(entry.getKey(),incoming);
+          else if(!prior.catchup.equals(incoming.catchup)
+              ||!prior.catchupSource.equals(incoming.catchupSource)
+              ||!prior.catchupDays.equals(incoming.catchupDays)
+              ||!prior.playlistSourceId.equals(incoming.playlistSourceId)){
+            backupSourceReplay.put(entry.getKey(),new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+                prior.catchup,prior.catchupSource,prior.catchupDays,
+                com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID));
+          }
+        }
+      }
       if(other.backupSourceScopes==null)return;
       for(Map.Entry<String,HashSet<String>> entry:other.backupSourceScopes.entrySet()){
         if(entry.getKey()==null||entry.getValue()==null)continue;
