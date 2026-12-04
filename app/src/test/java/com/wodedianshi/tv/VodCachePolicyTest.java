@@ -12,7 +12,7 @@ public class VodCachePolicyTest {
         String foreign=VodCachePolicy.cacheKey(category,"国外");
         assertNotEquals(china,foreign);
         assertEquals(china,VodCachePolicy.cacheKey(category,"中国"));
-        assertTrue(china.startsWith("vod_cache_v10_"));
+        assertTrue(china.startsWith("vod_cache_v11_"));
     }
 
     @Test public void differentSearchesWithSameLegacyHashDoNotCollide() {
