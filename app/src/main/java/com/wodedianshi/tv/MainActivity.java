@@ -901,26 +901,53 @@ public class MainActivity extends Activity {
     key=key.replaceAll("(19|20)\\d{2}","").replaceAll("(?:1080p|720p|4k|高清|超清|国语|粤语|中字)","");
     return key.replaceAll("[^\\p{L}\\p{N}]","");
   }
+  // Keep different providers and quality variants for the same film. A title is
+  // the work identity; provider+quality is the playable-variant identity.
+  private String vodSourceVariantIdentity(VodItem item){
+    if(item==null)return "";
+    String id=item.identifier==null?"":item.identifier;
+    int separator=id.indexOf(':');
+    String provider=separator>0?id.substring(0,separator):id;
+    String descriptor=((item.title==null?"":item.title)+" "+id+" "+(item.url==null?"":item.url)).toLowerCase(Locale.ROOT);
+    String quality=descriptor.matches("(?s).*(2160p?|4k|uhd).*")?"4k":
+        descriptor.matches("(?s).*1080p?.*")?"1080p":
+        descriptor.matches("(?s).*720p?.*")?"720p":
+        descriptor.matches("(?s).*480p?.*")?"480p":"auto";
+    return provider+"|"+quality;
+  }
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
     if(item==null||item.identifier==null||item.identifier.isEmpty()||ids.contains(item.identifier))return false;
     String titleKey=vodTitleIdentity(item.title);
     boolean incomingPlayable=item.url!=null&&!item.url.trim().isEmpty()&&!item.identifier.startsWith("meta:");
     // Very short names are common labels rather than reliable film identities.
     if(titleKey.length()>=6&&titles.contains(titleKey)){
-      // Provider completion order is nondeterministic. Never let a metadata-only
-      // card hide a real direct video that arrives later for the same title.
+      boolean sameTitleFound=false;
+      String incomingVariant=vodSourceVariantIdentity(item);
       for(int i=0;i<items.size();i++){
         VodItem existing=items.get(i);
         if(!titleKey.equals(vodTitleIdentity(existing.title)))continue;
+        sameTitleFound=true;
         boolean existingPlayable=existing.url!=null&&!existing.url.trim().isEmpty()
             &&!existing.identifier.startsWith("meta:");
+        // Replace a metadata-only placeholder with the first playable candidate.
         if(VodResultMergePolicy.shouldReplace(existingPlayable,incomingPlayable)){
           ids.remove(existing.identifier);
           items.set(i,item);
           ids.add(item.identifier);
           return true;
         }
+        if(existingPlayable&&incomingPlayable){
+          // Retain another provider or resolution, but suppress the same variant.
+          if(vodSourceVariantIdentity(existing).equals(incomingVariant))return false;
+          continue;
+        }
         return false;
+      }
+      // Existing playable variants do not block a new provider/quality variant.
+      if(sameTitleFound&&incomingPlayable){
+        ids.add(item.identifier);
+        items.add(item);
+        return true;
       }
       return false;
     }
@@ -1207,7 +1234,7 @@ public class MainActivity extends Activity {
         card.setBackground(makeButtonBg(Color.rgb(25,39,59),false));card.setFocusable(true);card.setClickable(true);
         ImageView poster=new ImageView(MainActivity.this);poster.setScaleType(ImageView.ScaleType.CENTER_CROP);poster.setBackgroundColor(Color.rgb(43,61,82));poster.setImageResource(android.R.drawable.ic_media_play);poster.setAdjustViewBounds(false);card.addView(poster,new LinearLayout.LayoutParams(-1,dp(78)));
         TextView title=new TextView(MainActivity.this);title.setTextColor(Color.WHITE);title.setTextSize(12);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setGravity(Gravity.CENTER_VERTICAL);title.setPadding(dp(4),0,dp(4),0);card.addView(title,new LinearLayout.LayoutParams(-1,dp(42)));
-        TextView meta=new TextView(MainActivity.this);meta.setText("开放授权 · 可尝试播放");meta.setTextColor(Color.rgb(154,190,220));meta.setTextSize(10);meta.setSingleLine(true);meta.setEllipsize(android.text.TextUtils.TruncateAt.END);meta.setGravity(Gravity.CENTER_VERTICAL);meta.setPadding(dp(4),0,dp(4),0);card.addView(meta,new LinearLayout.LayoutParams(-1,dp(24)));
+        TextView meta=new TextView(MainActivity.this);meta.setText("来源与清晰度待核验");meta.setTextColor(Color.rgb(154,190,220));meta.setTextSize(10);meta.setSingleLine(true);meta.setEllipsize(android.text.TextUtils.TruncateAt.END);meta.setGravity(Gravity.CENTER_VERTICAL);meta.setPadding(dp(4),0,dp(4),0);card.addView(meta,new LinearLayout.LayoutParams(-1,dp(24)));
         holder=new VodCardHolder(poster,title,meta);card.setTag(holder);
       }
       card.setOnFocusChangeListener((v,focused)->{
@@ -1221,7 +1248,7 @@ public class MainActivity extends Activity {
         }
       });
       holder.title.setText((favoriteIds.contains(item.identifier)?"★ ":"☆ ")+item.title);
-      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无已验证直播放源":(item.identifier.startsWith("cctv:")?"央视网官方节目 · HLS":"开放授权 · 可尝试播放"));
+      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无直播放源":(item.identifier.startsWith("cctv:")?"央视网官方节目 · HLS入口":(item.identifier.startsWith("commons-search:")?"Wikimedia Commons · "+item.license:(item.license==null||item.license.isEmpty()?"播放源待核验":item.license))));
       card.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.poster.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.title.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
