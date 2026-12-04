@@ -177,6 +177,38 @@ public class PlaybackHealthGateTest {
     }
 
 
+    @Test public void replayAudioInterruptionRestartsTheEntireStableHealthWindow() {
+        java.util.concurrent.atomic.AtomicLong clock =
+                new java.util.concurrent.atomic.AtomicLong(1_000_000L);
+        PlaybackHealthGate gate = new PlaybackHealthGate(clock::get);
+        PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(17, "replay-audio-window");
+        gate.begin(key, true, 1_000L);
+        gate.onFirstFrame(key);
+        gate.onPlaybackPosition(key, 100L);
+        gate.onPlaybackPosition(key, 200L);
+        gate.onAudioOutput(key, true);
+
+        clock.addAndGet(60_000_000L);
+        gate.onPlaybackPosition(key, 300L);
+        assertTrue(gate.isHealthyFor(key, 50L));
+
+        // A single stalled/unknown audio sample revokes health immediately.
+        gate.onAudioOutput(key, false);
+        assertFalse(gate.isHealthyFor(key, 0L));
+        clock.addAndGet(500_000_000L);
+        assertFalse(gate.isHealthyFor(key, 0L));
+
+        // Recovery starts a new window; old healthy time cannot be reused.
+        gate.onAudioOutput(key, true);
+        gate.onPlaybackPosition(key, 400L);
+        clock.addAndGet(49_000_000L);
+        gate.onPlaybackPosition(key, 500L);
+        assertFalse(gate.isHealthyFor(key, 50L));
+        clock.addAndGet(1_000_000L);
+        gate.onPlaybackPosition(key, 600L);
+        assertTrue(gate.isHealthyFor(key, 50L));
+    }
+
     @Test public void replayFallbackRequiresAudioUntilPostPlayingTrackInspection() {
         PlaybackHealthGate gate = new PlaybackHealthGate();
         PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(16, "replay-vlc-audio-probe");
