@@ -12,8 +12,8 @@ public final class SourceDiscoveryFeedCatalog {
 
     // Ordered phases. Moving or adding an entry requires updating the boundary
     // and triggers the worker's existing feed fingerprint reset on upgrade.
-    public static final int MAINLAND_FEED_COUNT = 10;
-    public static final int CHINESE_REGION_FEED_COUNT = 13;
+    public static final int MAINLAND_FEED_COUNT = 11;
+    public static final int CHINESE_REGION_FEED_COUNT = 14;
     // This public aggregator contains both mainland and foreign rows.
     // It is visited early for county stations, but only its verified mainland
     // metadata is probed in the first-build China priority phase.
@@ -32,6 +32,9 @@ public final class SourceDiscoveryFeedCatalog {
         "https://iptv-org.github.io/iptv/languages/zho.m3u",
         "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u",
         "https://live.zbds.top/tv/iptv4.m3u",
+        // Dedicated Migu IPTV playlist. Its stream URLs are still individually
+        // probed; unavailable, expired or region-inaccessible entries are not published.
+        "https://develop202.github.io/migu_video/interface.txt",
         "https://iptv-org.github.io/iptv/countries/hk.m3u",
         "https://iptv-org.github.io/iptv/countries/mo.m3u",
         "https://iptv-org.github.io/iptv/countries/tw.m3u",
