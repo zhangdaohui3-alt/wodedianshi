@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -28,10 +30,11 @@ public final class TVBoxConfigParser {
         public final String playUrl;
         public final String ext;
         public final String playerType;
+        public final Map<String, String> headers;
 
         private Site(String key, String name, String type, String api,
                      boolean searchable, boolean quickSearch, boolean filterable,
-                     String playUrl, String ext, String playerType) {
+                     String playUrl, String ext, String playerType, Map<String, String> headers) {
             this.key = key;
             this.name = name;
             this.type = type;
@@ -42,6 +45,7 @@ public final class TVBoxConfigParser {
             this.playUrl = playUrl;
             this.ext = ext;
             this.playerType = playerType;
+            this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
         }
     }
 
@@ -92,15 +96,32 @@ public final class TVBoxConfigParser {
                 String playUrl = text(item, "playUrl");
                 String ext = scalarText(item, "ext");
                 String playerType = scalarText(item, "playerType");
+                Map<String, String> headers = readHeaders(item.optJSONObject("header"));
 
                 sites.add(new Site(key, name, type.trim(), api.trim(),
                         searchable, quickSearch, filterable,
-                        playUrl, ext, playerType));
+                        playUrl, ext, playerType, headers));
             }
             return new Config(sites);
         } catch (JSONException error) {
             throw new IllegalArgumentException("Malformed TVBox JSON config", error);
         }
+    }
+
+    private static Map<String, String> readHeaders(JSONObject object) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        if (object == null) return headers;
+        java.util.Iterator<String> keys = object.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            String value = text(object, key);
+            String name = key == null ? "" : key.trim();
+            if (name.isEmpty() || value.isEmpty()
+                    || name.indexOf('\r') >= 0 || name.indexOf('\n') >= 0
+                    || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) continue;
+            headers.put(name, value);
+        }
+        return headers;
     }
 
     private static String text(JSONObject object, String key) {
