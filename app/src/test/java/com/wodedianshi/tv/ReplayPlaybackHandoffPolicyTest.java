@@ -505,6 +505,14 @@ public class ReplayPlaybackHandoffPolicyTest {
     }
 
 
+    @Test public void replayAudioHealthRequiresKnownIncreasingBufferCounter() {
+        assertTrue(ReplayPlaybackHandoffPolicy.hasAudioBufferAdvanced(10L, 11L));
+        assertFalse(ReplayPlaybackHandoffPolicy.hasAudioBufferAdvanced(10L, 10L));
+        assertFalse(ReplayPlaybackHandoffPolicy.hasAudioBufferAdvanced(10L, 9L));
+        assertFalse(ReplayPlaybackHandoffPolicy.hasAudioBufferAdvanced(10L, -1L));
+        assertFalse(ReplayPlaybackHandoffPolicy.hasAudioBufferAdvanced(-1L, 1L));
+    }
+
     @Test public void replayAudioTrackInspectionRetriesProvisionalZeroAndUnknown() {
         assertTrue(ReplayPlaybackHandoffPolicy.shouldRetryReplayAudioTrackInspection(0, 1));
         assertTrue(ReplayPlaybackHandoffPolicy.shouldRetryReplayAudioTrackInspection(0, 2));
