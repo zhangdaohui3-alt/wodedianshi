@@ -25,4 +25,15 @@ public class PlaylistSourceIdentityPolicyTest {
                 SourceUpdateWorker.discoveryFingerprint(java.util.Collections.singletonList(first)),
                 SourceUpdateWorker.discoveryFingerprint(java.util.Collections.singletonList(second)));
     }
+    @Test public void customPlaylistIdentityIsStableAndDoesNotExposeOrigin() {
+        String origin = "https://playlist.example/list.m3u?token=private";
+        String first = PlaylistSourceIdentityPolicy.customId(origin);
+        assertEquals(first, PlaylistSourceIdentityPolicy.customId(origin));
+        assertNotEquals(first, PlaylistSourceIdentityPolicy.customId("https://other.example/list.m3u"));
+        assertTrue(first.startsWith("custom."));
+        assertFalse(first.contains("private"));
+        assertEquals("", PlaylistSourceIdentityPolicy.customId(" "));
+        assertTrue(PlaylistSourceIdentityPolicy.isUsable(first));
+    }
+
 }
