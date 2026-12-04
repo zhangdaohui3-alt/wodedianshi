@@ -76,7 +76,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean replayRestoreSuppressedByNewPlaybackIntent=false;
   // One REPLAY-only Media3 -> LibVLC attempt; never enters LIVE failover policy.
   private boolean replayLibVlcFallbackAttempted,replayLibVlcAudioRequired;
-  private long replayLibVlcVideoBaseline,replayLibVlcAudioBaseline,replayLibVlcLastAudioCounter;
+  private long replayLibVlcVideoBaseline,replayLibVlcLastAudioCounter;
   private Runnable replayLibVlcHealthPoll,replayLibVlcAudioTrackRetry;
   private int replayLibVlcAudioTrackChecks;
   private static final class LiveRecoveryHandoff {
@@ -6858,7 +6858,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           uiHandler.post(()->{
             if(!isCurrentReplaySession(request,target,health)||libVlcEngine!=engine)return;
             replayLibVlcVideoBaseline=videoBase;
-            replayLibVlcAudioBaseline=audioBase;
             replayLibVlcLastAudioCounter=audioBase;
             saveLiveDiagnostic("REPLAY_ENGINE_FALLBACK",
                 "Media3 -> LibVLC; endpoint identity retained; "+String.valueOf(reason));
