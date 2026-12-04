@@ -36,6 +36,27 @@ public class SystemIntelligenceCoordinatorTest {
         assertFalse(c.hasPendingPlaybackEvent());
     }
 
+    @Test public void staleInFlightRecoveryReleasesExecutionOwnershipForNewSession() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        SystemIntelligenceCoordinator.SystemDecision old =
+                c.onPlaybackFailure(event("old-in-flight", 7, "m7"), snapshot(7, "m7", true, true));
+        assertTrue(c.isExecutionInFlight());
+
+        SystemIntelligenceCoordinator.SystemDecision expired =
+                c.onEnvironmentChanged(snapshot(8, "m8", true, true));
+        assertEquals(PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT, expired.action);
+        assertFalse(c.hasPendingPlaybackEvent());
+        assertFalse(c.isExecutionInFlight());
+        assertFalse(c.onExecutionResult(old,
+                SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED, 7, "m7"));
+
+        SystemIntelligenceCoordinator.SystemDecision current =
+                c.onPlaybackFailure(event("new-session", 8, "m8"), snapshot(8, "m8", true, true));
+        assertEquals("new-session", current.eventId);
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, current.action);
+        assertTrue(c.isExecutionInFlight());
+    }
+
     @Test public void newSessionFailureSupersedesWaitingOldSessionEvent() {
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
         SystemIntelligenceCoordinator.SystemDecision oldWaiting =
