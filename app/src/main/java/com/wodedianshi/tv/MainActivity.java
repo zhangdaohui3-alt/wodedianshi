@@ -1583,8 +1583,6 @@ public class MainActivity extends Activity {
         }
 
         // Collect independent direct-play providers by completion order.
-        boolean useCommonsPublic=Arrays.asList("精选电影","中国电影","中国老电影","华语经典","中国动画","中文动画").contains(category)&&found.size()<48;
-        if(useCommonsPublic)sourceFutures.add(sourceCompletion.submit(()->fetchCommonsPublicDomainVod(true)));
         String commonsQuery=null;
         if("中国电影".equals(category)||"中国老电影".equals(category)||"华语经典".equals(category))commonsQuery="Chinese film";
         else if("中国经典影像".equals(category))commonsQuery="Chinese classic feature film";
@@ -1596,11 +1594,10 @@ public class MainActivity extends Activity {
         else if("戏曲".equals(category))commonsQuery="Chinese traditional opera performance film";
          else if("1080P高清电影".equals(category))commonsQuery="1080p full HD feature film";
          else if("多源精选".equals(category))commonsQuery="public domain documentary animation short film";
-        else if("精选电影".equals(category))commonsQuery="public domain feature film";
         else if("战争片".equals(category))commonsQuery="war film";
         else if("恐怖片".equals(category))commonsQuery="horror film";
         else if("动作片".equals(category))commonsQuery="action film";
-        else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))commonsQuery=category;
+        else if(!Arrays.asList("我的收藏","播放记录","多源精选","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))commonsQuery=category;
         if(titleSearch)commonsQuery=searchTerm+("中国".equals(requestRegion)?" Chinese film":" international film");
          if(commonsQuery!=null&&found.size()<80){final String term=commonsQuery;sourceFutures.add(sourceCompletion.submit(()->fetchCommonsSearchVod(term)));}
         for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
