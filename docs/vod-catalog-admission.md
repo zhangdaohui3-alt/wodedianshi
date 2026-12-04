@@ -6,13 +6,13 @@ A VOD card may enter the visible catalogue, cache, or favorites only when it has
 
 The retired Library of Congress provider is excluded from discovery. Existing cached and favorited `loc:` records are filtered at read time so upgrades do not keep displaying them. Dated Internet Archive records earlier than 1980 are excluded from default shelves; an explicit title search may still retrieve a requested older title.
 
-## Source discovery
+## Source discovery and actual-playback admission
 
-The dedicated **开放授权电影** shelf uses a reviewed starter catalogue of eight Blender Open Movies. Each record carries a direct MP4 candidate, a Blender source page, a license label, and a license-evidence URL. Candidates are preflighted concurrently on the existing VOD metadata executor; they are not admitted solely because a repository lists them.
+The Blender Open Movies catalogue is retained only as an internal source-candidate registry. It is not exposed as a user-facing category and its entries are not added to visible VOD results merely because their direct MP4 URLs pass network preflight.
 
-The Blender catalogue is intentionally small and animation-heavy. It proves a second, non-Internet-Archive source path and provides several genuine alternate encodes in the upstream source catalogue, but the current Android VOD item model still selects one encode per title. It does not yet satisfy the broader goal of a large modern feature-film catalogue or user-selectable quality variants.
+A network response, container signature, manifest parse, or HTTP 200 is not proof that a film can play. A visible movie must first pass an actual playback validation using the app playback engine: media preparation succeeds, a first video frame is rendered, audio/video remain healthy for a defined observation window, and no fatal decoder or stream error occurs. Until this end-to-end gate is implemented, new unverified candidates remain hidden from the movie catalogue.
 
-Manual source submission and GitHub repository discovery must use the same admission boundary. A repository URL, metadata record, trailer, or third-party watch page is not itself a playable movie. Only reviewed/licensed direct media candidates may proceed to media preflight.
+Manual source submission and GitHub repository discovery must use the same admission boundary. A repository URL, metadata record, trailer, or third-party watch page is not itself a playable movie. License/source evidence remains internal compliance metadata and must not be presented as a user-facing movie badge.
 
 ## Verification boundary
 
