@@ -8,9 +8,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Resolves only the explicit M3U catchup-source forms documented by IPTV Simple:
- * default (complete URL) and append (query appended to the live URL).
- * It never invents a provider URL or guesses unsupported modes.
+ * Resolves explicit M3U catch-up templates and documented provider URL modes.
+ * Unsupported or ambiguous provider URL shapes fail closed; this class never
+ * probes a server or invents account/channel identities.
  */
 public final class M3uCatchupTemplatePolicy {
     private static final int MAX_ENDPOINT_LENGTH = 8192;
@@ -41,6 +41,12 @@ public final class M3uCatchupTemplatePolicy {
             source = "?utc={utc}&lutc={lutc}";
             catchupMode = "append";
         }
+        if (isFlussonicMode(catchupMode)) {
+            if (!source.isEmpty()) return result(Status.INVALID_INPUT, "");
+            source = buildFlussonicTemplate(live, catchupMode);
+            if (source.isEmpty()) return result(Status.INVALID_ENDPOINT, "");
+            catchupMode = "default";
+        }
         if (!"default".equals(catchupMode) && !"append".equals(catchupMode))
             return result(Status.UNSUPPORTED_MODE, "");
         if (source.isEmpty()) return result(Status.MISSING_TEMPLATE, "");
@@ -66,6 +72,55 @@ public final class M3uCatchupTemplatePolicy {
         if (endpoint.length() > MAX_ENDPOINT_LENGTH || !isSafeHttpEndpoint(endpoint))
             return result(Status.INVALID_ENDPOINT, "");
         return result(Status.RESOLVED, endpoint);
+    }
+
+    private static boolean isFlussonicMode(String mode) {
+        return "flussonic".equals(mode) || "flussonic-hls".equals(mode)
+                || "flussonic-ts".equals(mode) || "fs".equals(mode);
+    }
+
+    /**
+     * Flussonic URL layouts follow IPTV Simple's documented path conventions.
+     * HLS uses a relative offset; MPEG-TS uses an absolute UTC start timestamp.
+     * Query credentials/tokens are retained verbatim and never logged here.
+     */
+    private static String buildFlussonicTemplate(String liveUrl, String mode) {
+        try {
+            URI uri = new URI(liveUrl);
+            String scheme = uri.getScheme();
+            String authority = uri.getRawAuthority();
+            String path = uri.getRawPath();
+            if (!uri.isAbsolute() || uri.getHost() == null || authority == null
+                    || uri.getRawUserInfo() != null
+                    || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    || path == null || path.length() < 2 || path.endsWith("/")) return "";
+            int slash = path.lastIndexOf('/');
+            String channelPath = slash > 0 ? path.substring(0, slash) : "";
+            String last = path.substring(slash + 1);
+            if (channelPath.isEmpty() || last.isEmpty()) return "";
+
+            boolean transportStream = "flussonic-ts".equals(mode) || "fs".equals(mode)
+                    || "mpegts".equals(last);
+            String archivePath;
+            if (transportStream) {
+                archivePath = channelPath + "/timeshift_abs-${start}.ts";
+            } else if (last.endsWith(".m3u8")) {
+                String listType = last.substring(0, last.length() - ".m3u8".length());
+                String archiveName = "index".equals(listType)
+                        ? "timeshift_rel-{offset:1}.m3u8"
+                        : listType + "-timeshift_rel-{offset:1}.m3u8";
+                archivePath = channelPath + "/" + archiveName;
+            } else {
+                archivePath = channelPath + "/timeshift_rel-{offset:1}.m3u8";
+            }
+            StringBuilder endpoint = new StringBuilder()
+                    .append(scheme).append("://").append(authority).append(archivePath);
+            if (uri.getRawQuery() != null) endpoint.append('?').append(uri.getRawQuery());
+            if (uri.getRawFragment() != null) endpoint.append('#').append(uri.getRawFragment());
+            return endpoint.toString();
+        } catch (Exception invalid) {
+            return "";
+        }
     }
 
     private static String expand(String template, ReplayRequestPolicy.Request request) {
