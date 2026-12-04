@@ -516,7 +516,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private static class Channel {
     String name, url, group, tvgId="", tvgName="";
-    final HashMap<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> backupSourceReplay=new HashMap<>();
+    HashMap<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> backupSourceReplay;
     volatile LocalDirectoryFacts localDirectoryFacts;
     // Catalogue filter snapshots never use playback/source ownership. Keep these
     // collections lazy for those short-lived copies to avoid three extra objects
@@ -578,6 +578,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=
           new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
               entry.catchup,entry.catchupSource,entry.catchupDays,playlistSourceId);
+      if(backupSourceReplay==null)backupSourceReplay=new HashMap<>();
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata previous=backupSourceReplay.get(sourceUrl);
       if(previous==null){backupSourceReplay.put(sourceUrl,incoming);return;}
       if(!previous.catchup.equals(incoming.catchup)
@@ -1079,7 +1080,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         Channel channel=new Channel(row.name,row.url,row.group);
         channel.tvgId=row.tvgId;
         channel.tvgName=row.tvgName;
-         channel.backupSourceReplay.putAll(row.backupSourceReplay);
+         if(!row.backupSourceReplay.isEmpty()){
+           channel.backupSourceReplay=new HashMap<>(row.backupSourceReplay);
+         }
         channel.backups.clear();
         channel.backups.addAll(row.sources);
         channel.sourceScopes.addAll(row.sourceScopes);
@@ -1217,9 +1220,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(channel.backupSourceScopes!=null){
               for(Map.Entry<String,HashSet<String>> entry:channel.backupSourceScopes.entrySet())
                 row.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
-             row.backupSourceReplay.putAll(channel.backupSourceReplay);
             }
-            rows.add(row);
+            if(channel.backupSourceReplay!=null)
+               row.backupSourceReplay.putAll(channel.backupSourceReplay);
+             rows.add(row);
           }
         }
       }
