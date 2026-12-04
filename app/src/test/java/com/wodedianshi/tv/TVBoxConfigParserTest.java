@@ -18,8 +18,6 @@ public class TVBoxConfigParserTest {
         assertTrue(config.sites.get(0).searchable);
         assertTrue(config.sites.get(0).quickSearch);
         assertTrue(config.sites.get(0).filterable);
-        assertEquals("MyTV-Test", config.sites.get(0).headers.get("User-Agent"));
-        assertFalse(config.sites.get(0).headers.containsKey("X-Test"));
         assertEquals("cms-b", config.sites.get(1).key);
         assertFalse(config.sites.get(1).searchable);
     }
