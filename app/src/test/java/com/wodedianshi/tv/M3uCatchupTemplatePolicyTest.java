@@ -77,7 +77,7 @@ public class M3uCatchupTemplatePolicyTest {
 
     @Test public void rejectsUnsupportedModesAndMissingTemplates() {
         assertEquals(M3uCatchupTemplatePolicy.Status.UNSUPPORTED_MODE,
-                M3uCatchupTemplatePolicy.resolve("https://live.example/a", "flussonic", "x", request()).status);
+                M3uCatchupTemplatePolicy.resolve("https://live.example/a", "xc", "", request()).status);
         assertEquals(M3uCatchupTemplatePolicy.Status.MISSING_TEMPLATE,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/a", "default", "", request()).status);
     }
@@ -158,6 +158,48 @@ public class M3uCatchupTemplatePolicyTest {
         assertTrue(result.isResolved());
         assertTrue(result.endpoint.contains("duration=60"));
         assertTrue(result.endpoint.contains("now=1700004000"));
+    }
+
+
+    @Test public void flussonicHlsIndexUsesRelativeArchiveAndPreservesToken() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/325/index.m3u8?token=secret", "flussonic", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/325/timeshift_rel-4000.m3u8?token=secret",
+                result.endpoint);
+    }
+
+    @Test public void flussonicNamedHlsPlaylistPreservesPlaylistName() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/325/mono.m3u8?token=secret", "flussonic-hls", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/325/mono-timeshift_rel-4000.m3u8?token=secret",
+                result.endpoint);
+    }
+
+    @Test public void flussonicMpegTsUsesAbsoluteProgrammeStart() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/151/mpegts?token=secret", "flussonic", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/151/timeshift_abs-1700000000.ts?token=secret",
+                result.endpoint);
+    }
+
+    @Test public void flussonicTsAliasUsesAbsoluteProgrammeStart() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/325/live?token=secret", "flussonic-ts", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/325/timeshift_abs-1700000000.ts?token=secret",
+                result.endpoint);
+    }
+
+    @Test public void flussonicRejectsCustomTemplateAndMalformedPath() {
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_INPUT,
+                M3uCatchupTemplatePolicy.resolve("https://edge.example/325/index.m3u8",
+                        "flussonic", "?utc={utc}", request()).status);
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
+                M3uCatchupTemplatePolicy.resolve("https://edge.example/", "flussonic", "",
+                        request()).status);
     }
 
     /** A provider-supplied Flussonic-style path template is expanded, not guessed. */
