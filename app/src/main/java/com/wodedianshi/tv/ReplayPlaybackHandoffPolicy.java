@@ -12,6 +12,16 @@ import com.wodedianshi.tv.resilience.PlaybackHealthGate;
 public final class ReplayPlaybackHandoffPolicy {
     private ReplayPlaybackHandoffPolicy() {}
 
+    /**
+     * Zero/unknown audio-track metadata is provisional during native media
+     * parsing. Permit two bounded rechecks; unknown remains audio-required
+     * after the limit, while three confirmed zero-track samples may be video-only.
+     */
+    public static boolean shouldRetryReplayAudioTrackInspection(
+            int trackCount, int completedChecks) {
+        return trackCount <= 0 && completedChecks < 3;
+    }
+
     /** Admit a queued LIVE tune only while its exact user intent is still current. */
     public static boolean mayRunPendingLiveTune(long expectedTune, long currentTune,
             int expectedChannel, int currentChannel, String expectedSourceKey,
