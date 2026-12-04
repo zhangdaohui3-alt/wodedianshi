@@ -652,7 +652,7 @@ public class MainActivity extends Activity {
     TextView summary=new TextView(this);summary.setTextColor(Color.LTGRAY);summary.setTextSize(13);
     TVBoxConfigParser.Config current=TVBoxSourceStore.load(this);
     StringBuilder names=new StringBuilder();
-    for(TVBoxConfigParser.Site site:current.sites){if(names.length()>0)names.append("\\n");names.append("• ").append(site.name).append("  (CMS ").append(site.type).append(")");}
+    for(TVBoxConfigParser.Site site:current.sites){if(names.length()>0)names.append("\n");names.append("• ").append(site.name).append("  (CMS ").append(site.type).append(")");}
     summary.setText(current.sites.isEmpty()?"尚未导入影视源。请粘贴 TVBox 兼容配置 JSON。":"当前已保存 "+current.sites.size()+" 个可用 CMS 源：\\n"+names);
     content.addView(summary,new LinearLayout.LayoutParams(-1,-2));
     EditText configInput=new EditText(this);configInput.setTextColor(Color.WHITE);configInput.setHintTextColor(Color.LTGRAY);
@@ -672,7 +672,7 @@ public class MainActivity extends Activity {
       try{
         TVBoxConfigParser.Config saved=TVBoxSourceStore.save(this,configInput.getText().toString());
         StringBuilder savedNames=new StringBuilder();
-        for(TVBoxConfigParser.Site site:saved.sites){if(savedNames.length()>0)savedNames.append("\\n");savedNames.append("• ").append(site.name).append("  (CMS ").append(site.type).append(")");}
+        for(TVBoxConfigParser.Site site:saved.sites){if(savedNames.length()>0)savedNames.append("\n");savedNames.append("• ").append(site.name).append("  (CMS ").append(site.type).append(")");}
         summary.setText("已保存 "+saved.sites.size()+" 个可用 CMS 源：\\n"+savedNames);
         toast("影视源配置已保存，当前 "+saved.sites.size()+" 个源");
       }catch(IllegalArgumentException error){
@@ -3289,7 +3289,7 @@ public class MainActivity extends Activity {
       android.content.SharedPreferences p=getSharedPreferences("mytv",0);
       String old=p.getString("live_diagnostics_v1","");
       ArrayList<String> entries=new ArrayList<>();
-      if(old!=null&&!old.isEmpty())entries.addAll(Arrays.asList(old.split("\\n")));
+      if(old!=null&&!old.isEmpty())entries.addAll(Arrays.asList(old.split("\n")));
       entries.add(line);
       while(entries.size()>30)entries.remove(0);
       p.edit().putString("live_diagnostics_v1",android.text.TextUtils.join("\n",entries)).apply();
