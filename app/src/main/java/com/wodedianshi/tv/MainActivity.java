@@ -8637,6 +8637,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean resumePlaybackOnStart=false;
   private Runnable resumePlaybackAfterReleaseTask;
   private int resumePlaybackReleaseWaitAttempts=0;
+  // A slow native teardown may outlive the bounded polling window; resume on its terminal result.
+  private boolean resumePlaybackReleaseResultCallbackRegistered=false;
   private boolean sourceReadyRecorded=false;
   private boolean sourceStableRecorded=false;
   private volatile boolean sourceFirstFrameRecorded=false;
@@ -10690,7 +10692,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         return;
       }
       if(++resumePlaybackReleaseWaitAttempts>=40){
-        if(info!=null)info.setText("旧播放器仍在释放，自动恢复请求已保留；请稍后重试");
+        if(info!=null)info.setText("旧播放器仍在释放，自动恢复请求已保留；等待释放结果");
+        // Do not lose the resume intent when native teardown takes longer than
+        // the bounded 10-second polling window. The result callback is one-shot,
+        // runs after the complete release batch, and still rechecks Activity state.
+        if(libVlcReleaseInProgress&&!resumePlaybackReleaseResultCallbackRegistered){
+          resumePlaybackReleaseResultCallbackRegistered=true;
+          releaseLibVlcEngineWithResult(released->{
+            resumePlaybackReleaseResultCallbackRegistered=false;
+            if(!released){
+              if(activityStarted&&!isFinishing()&&!isDestroyed()&&info!=null)
+                info.setText("旧播放器释放未确认，已保护解码器；自动恢复暂缓");
+              return;
+            }
+            if(resumePlaybackOnStart&&activityStarted&&!isFinishing()&&!isDestroyed()
+                &&currentVodPanel==null&&!resumeLiveAfterVod){
+              resumePlaybackReleaseWaitAttempts=0;
+              scheduleResumePlaybackAfterRelease();
+            }
+          });
+        }
         return;
       }
       resumePlaybackAfterReleaseTask=()->{
