@@ -60,6 +60,18 @@ public class RoomM3uCatchupSourceLookupTest {
         assertEquals("utc={utc}&duration={duration}", found.catchupSource);
     }
 
+    @Test public void returnsStoredCatchupCorrectionWithExactRoute() {
+        BackupSourceEntity corrected = new BackupSourceEntity(CHANNEL,
+                "https://cctv.example/live.m3u8", 0, "[]", "append", "utc={utc}",
+                "7", "-4.0", SOURCE);
+        RoomM3uCatchupSourceLookup lookup = new RoomM3uCatchupSourceLookup(
+                capabilityDao(capability(true, SOURCE, M3uCatchupProviderResolver.RESOLVER_ID)),
+                channelDao(Collections.singletonList(corrected)));
+        M3uCatchupProviderResolver.ChannelSource found = lookup.find(PROVIDER, CHANNEL);
+        assertNotNull(found);
+        assertEquals("-4.0", found.catchupCorrection);
+    }
+
     @Test public void missingCapabilityOrPlaylistIdentityFailsClosed() {
         assertNull(new RoomM3uCatchupSourceLookup(capabilityDao(null),
                 channelDao(Collections.singletonList(source("https://x.example/live.m3u8",
