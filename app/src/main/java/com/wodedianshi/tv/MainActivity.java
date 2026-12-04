@@ -898,7 +898,7 @@ public class MainActivity extends Activity {
   private String vodTitleIdentity(String title){
     if(title==null)return "";
     String key=title.toLowerCase(Locale.ROOT).replaceAll("\\(.*?\\)|（.*?）|\\[.*?\\]|【.*?】","");
-    key=key.replaceAll("(19|20)\\d{2}","").replaceAll("(?:1080p|720p|4k|高清|超清|国语|粤语|中字)","");
+    key=key.replaceAll("(19|20)\\d{2}","").replaceAll("(?:2160p?|1080p?|720p?|480p?|4k|uhd|高清|超清|国语|粤语|中字)","");
     return key.replaceAll("[^\\p{L}\\p{N}]","");
   }
   // Keep different providers and quality variants for the same film. A title is
