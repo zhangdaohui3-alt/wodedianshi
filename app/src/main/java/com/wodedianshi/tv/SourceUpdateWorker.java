@@ -3455,6 +3455,7 @@ public class SourceUpdateWorker extends Worker {
       // feed record, never silently attached to whichever feed is read first.
       if(existingId.isEmpty()&&!incomingId.isEmpty()){
         item.put("catchup","");item.put("catchupSource","");item.put("catchupDays","");
+        item.put("catchupCorrection","");
         item.put("playlistSourceId",incomingId);
       }
       if(!incomingId.isEmpty()||existingId.isEmpty()){
@@ -3463,7 +3464,6 @@ public class SourceUpdateWorker extends Worker {
         item.put("catchup",mode==null?"":mode);
         item.put("catchupSource",template==null?"":template);
         item.put("catchupDays",days==null?"":days);
-    item.put("catchupCorrection",correction==null?"":correction);
         item.put("catchupCorrection",correction==null?"":correction);
       }
       if(!incomingId.isEmpty())item.put("playlistSourceId",incomingId);
@@ -3473,6 +3473,7 @@ public class SourceUpdateWorker extends Worker {
     item.put("catchup",mode==null?"":mode);
     item.put("catchupSource",template==null?"":template);
     item.put("catchupDays",days==null?"":days);
+    item.put("catchupCorrection",correction==null?"":correction);
     item.put("playlistSourceId",sourceId==null?"":sourceId);
     ownership.put(item);
   }
