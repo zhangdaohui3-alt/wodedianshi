@@ -49,8 +49,13 @@ public final class M3uCatchupProviderResolver
         if (request == null || !request.isReady() || clean(request.providerId).isEmpty()) return "";
         ChannelSource source = sourceLookup.find(request.providerId, request.channelId);
         if (source == null) return "";
+        Long correctionMillis = CatchupCorrectionPolicy.parseMillis(source.catchupCorrection);
+        if (correctionMillis == null) return "";
+        ReplayRequestPolicy.Request corrected =
+                ReplayRequestPolicy.withTimeCorrection(request, correctionMillis);
+        if (corrected == null || !corrected.isReady()) return "";
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
-                source.liveUrl, source.catchupMode, source.catchupSource, request);
+                source.liveUrl, source.catchupMode, source.catchupSource, corrected);
         return result.isResolved() ? result.endpoint : "";
     }
 
