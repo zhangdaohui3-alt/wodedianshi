@@ -19,11 +19,18 @@ public final class M3uCatchupProviderResolver
         public final String liveUrl;
         public final String catchupMode;
         public final String catchupSource;
+        public final String catchupCorrection;
 
         public ChannelSource(String liveUrl, String catchupMode, String catchupSource) {
+            this(liveUrl,catchupMode,catchupSource,"");
+        }
+
+        public ChannelSource(String liveUrl, String catchupMode, String catchupSource,
+                String catchupCorrection) {
             this.liveUrl = clean(liveUrl);
             this.catchupMode = clean(catchupMode);
             this.catchupSource = clean(catchupSource);
+            this.catchupCorrection = clean(catchupCorrection);
         }
     }
 
