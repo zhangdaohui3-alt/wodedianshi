@@ -530,9 +530,9 @@ public class MainActivity extends Activity {
     TextView logo=new TextView(this);logo.setText("我的\\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(-1,dp(64)));
     // "中国" was an empty duplicate entry; China channels are already grouped by CCTV,
     // satellite and local areas. Keep one clear "地方" entry.
-    String[] names={"收藏","点播","央视","卫视","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
+    String[] names={"收藏","点播","央视","卫视","地方","港澳台","电影直播","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
     LinearLayout catItems=new LinearLayout(this);categoryMenuItems=catItems;catItems.setOrientation(1);
-    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleTvButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{if(!startupDataReady){toast("正在恢复频道数据，请稍候");return;}if(name.equals("点播")){vodDialog();return;}activeGeoChannelKeys=null;localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("国家地区"))showCountryDialog();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视")||name.equals("地方"))loadChinaChannels();if(name.equals("地方"))showProvinceDialog();for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeButtonBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}refresh();focusFirstChannelInMenu();});catItems.addView(x,new LinearLayout.LayoutParams(-1,dp(43)));}
+    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleTvButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{if(!startupDataReady){toast("正在恢复频道数据，请稍候");return;}if(name.equals("点播")){vodDialog();return;}activeGeoChannelKeys=null;localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("国家地区"))showCountryDialog();if(name.equals("娱乐频道")||name.equals("电影直播"))loadEntertainmentChannels();if(name.equals("港澳台"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视")||name.equals("地方"))loadChinaChannels();if(name.equals("地方"))showProvinceDialog();for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeButtonBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}refresh();focusFirstChannelInMenu();});catItems.addView(x,new LinearLayout.LayoutParams(-1,dp(43)));}
     ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
     Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady){toast("正在恢复频道数据，请稍候");return;}new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else configureRemoteParentLock();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
     LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.rgb(19,29,47));
@@ -719,7 +719,7 @@ public class MainActivity extends Activity {
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
-    String[] categories={"我的收藏","播放记录","电影","电视剧","综艺","纪录片","动漫","正版平台"};
+    String[] categories={"我的收藏","播放记录","电影","4K超高清","电视剧","综艺","纪录片","动漫","正版平台"};
     // Hover is tracked by the dialog root so leaving the strip is observable.
     HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
     categoryScroll.setHorizontalScrollBarEnabled(false);categoryScroll.addView(filters);
@@ -868,7 +868,7 @@ public class MainActivity extends Activity {
   private String vodCacheKey(String category){
     // These two catalogue categories had an incorrect CCTV documentary mapping.
     // Use a fresh cache namespace so an older, duplicated result list is not reused.
-    String revision=("多源精选".equals(category)||"精选电影".equals(category))?"9":"8";
+    String revision="10";
     String regionKey=category.startsWith("搜索：")?"_"+activeVodRegion:"";
     return "vod_cache_v"+revision+"_"+Integer.toHexString(category.hashCode())+regionKey;
   }
@@ -889,7 +889,7 @@ public class MainActivity extends Activity {
       for(int i=0;i<a.length();i++){
         org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;
         String title=o.optString("title",""),id=o.optString("id",""),url=o.optString("url",""),license=o.optString("license",""),poster=o.optString("poster","");
-        if(!title.isEmpty()&&!id.isEmpty()&&(url.startsWith("https://")||id.startsWith("meta:")))items.add(new VodItem(title,id,url,license,poster));
+        if(!title.isEmpty()&&VodListingEligibilityPolicy.isDisplayCandidate(id,url))items.add(new VodItem(title,id,url,license,poster));
       }
     }catch(Exception ignored){}
     return items;
@@ -901,7 +901,7 @@ public class MainActivity extends Activity {
     return key.replaceAll("[^\\p{L}\\p{N}]","");
   }
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
-    if(item==null||item.identifier==null||item.identifier.isEmpty()||ids.contains(item.identifier))return false;
+    if(item==null||!VodListingEligibilityPolicy.isDisplayCandidate(item.identifier,item.url)||ids.contains(item.identifier))return false;
     String titleKey=vodTitleIdentity(item.title);
     boolean incomingPlayable=item.url!=null&&!item.url.trim().isEmpty()&&!item.identifier.startsWith("meta:");
     // Very short names are common labels rather than reliable film identities.
@@ -933,6 +933,7 @@ public class MainActivity extends Activity {
     try{
       org.json.JSONArray a=new org.json.JSONArray();
       for(VodItem item:items){
+        if(item==null||!VodListingEligibilityPolicy.isDisplayCandidate(item.identifier,item.url))continue;
         org.json.JSONObject o=new org.json.JSONObject();o.put("title",item.title);o.put("id",item.identifier);o.put("url",item.url);o.put("license",item.license);o.put("poster",item.posterUrl);a.put(o);
       }
       android.content.SharedPreferences.Editor edit=getSharedPreferences("mytv",0).edit()
@@ -1220,7 +1221,7 @@ public class MainActivity extends Activity {
         }
       });
       holder.title.setText((favoriteIds.contains(item.identifier)?"★ ":"☆ ")+item.title);
-      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无已验证直播放源":(item.identifier.startsWith("cctv:")?"央视网官方节目 · HLS":"开放授权 · 可尝试播放"));
+      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无已验证直播放源":(item.identifier.startsWith("cctv:")?"央视网 · HLS媒体响应已核验":"开放授权 · 媒体响应已核验"));
       card.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.poster.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.title.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
@@ -1332,7 +1333,7 @@ public class MainActivity extends Activity {
     ArrayList<VodItem> items=new ArrayList<>();
     try{
       org.json.JSONArray a=new org.json.JSONArray(getSharedPreferences("mytv",0).getString(VOD_FAVORITES_KEY,"[]"));
-      for(int i=0;i<a.length();i++){org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;String title=o.optString("title",""),id=o.optString("id",""),url=o.optString("url",""),license=o.optString("license","");if(!id.isEmpty()&&url.startsWith("https://"))items.add(new VodItem(title,id,url,license));}
+      for(int i=0;i<a.length();i++){org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;String title=o.optString("title",""),id=o.optString("id",""),url=o.optString("url",""),license=o.optString("license","");if(VodListingEligibilityPolicy.isDisplayCandidate(id,url))items.add(new VodItem(title,id,url,license));}
     }catch(Exception ignored){}
     return items;
   }
@@ -1442,6 +1443,7 @@ public class MainActivity extends Activity {
       if(stream.isEmpty())stream=info.optString("hls_url_high","");
       if(!stream.startsWith("https://")||(!status.isEmpty()&&!"001".equals(status)))return null;
       String title=info.optString("title",fallbackTitle==null?"央视节目":fallbackTitle);
+      if(!VodMediaPreflightValidator.isReachableMedia(stream))return null;
       return new VodItem(title,"cctv:"+guid,stream,"央视网公开节目 · 官方播放地址");
     }catch(Exception ignored){return null;}
   }
@@ -1485,13 +1487,17 @@ public class MainActivity extends Activity {
     return found;
   }
 
-  private VodItem fetchAuthorizedVod(org.json.JSONObject doc){return fetchAuthorizedVod(doc,false);}
-  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p){
+  private VodItem fetchAuthorizedVod(org.json.JSONObject doc){return fetchAuthorizedVod(doc,false,false,false);}
+  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p){return fetchAuthorizedVod(doc,require1080p,false,false);}
+  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p,boolean explicitTitleSearch){return fetchAuthorizedVod(doc,require1080p,false,explicitTitleSearch);}
+  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p,boolean require4k,boolean explicitTitleSearch){
     String id=doc.optString("identifier",""),title=doc.optString("title",id);
     if(id.isEmpty())return null;
     try{
       org.json.JSONObject meta=new org.json.JSONObject(httpGetFast("https://archive.org/metadata/"+URLEncoder.encode(id,"UTF-8")));
       org.json.JSONObject md=meta.optJSONObject("metadata");if(md==null)return null;
+      String releaseDate=md.optString("year",md.optString("date",""));
+      if(VodArchiveAgePolicy.isLegacyForDefaultShelf(releaseDate,explicitTitleSearch))return null;
       String license=md.optString("licenseurl",md.optString("rights",""));
       String low=license.toLowerCase(Locale.US);
       boolean allowed=low.contains("creativecommons.org/licenses/by/")||low.contains("creativecommons.org/licenses/by-sa/")||low.contains("creativecommons.org/publicdomain/")||low.contains("creativecommons.org/zero/")||low.contains("public domain");
@@ -1509,21 +1515,25 @@ public class MainActivity extends Activity {
         boolean quicktime=lowerName.endsWith(".mov")&&(format.contains("quicktime")||format.contains("video"));
         if(!(mp4||hls||dash||webm||quicktime))continue;
         int width=file.optInt("width",0),height=file.optInt("height",0);
+        boolean verified4k=width>=3840&&height>=2160;
         boolean verified1080=width>=1920&&height>=1080;
         boolean explicit1080=lowerName.matches(".*(?:1080p|1080i|1920x1080).*");
+        if(require4k&&!verified4k)continue;
         if(require1080p&&!verified1080&&!explicit1080)continue;
         // Prefer a broadly compatible 1080p MP4 when available; do not simply
         // take the first file in the archive (often a tiny preview or low-res copy).
-        int qualityClass=(verified1080||explicit1080)?5:(height>=720||lowerName.matches(".*(?:720p|1280x720).*"))?4:1;
+        int qualityClass=verified4k?6:(verified1080||explicit1080)?5:(height>=720||lowerName.matches(".*(?:720p|1280x720).*"))?4:1;
         if(hls)qualityClass=Math.max(qualityClass,3);
         if(dash)qualityClass=Math.max(qualityClass,2);
-        if(height>1080||width>1920)qualityClass=Math.min(qualityClass,2);
+        if(!verified4k&&(height>1080||width>1920))qualityClass=Math.min(qualityClass,2);
         long size=Math.max(0L,file.optLong("size",0L));
         long score=(long)qualityClass*1000000000000L+Math.min(size,999999999L);
         if(score>bestFileScore){bestFileScore=score;fileName=name;}
       }
       if(fileName==null)return null;
-      return new VodItem(title,id,"https://archive.org/download/"+URLEncoder.encode(id,"UTF-8")+"/"+encodeArchivePath(fileName),license);
+      String playbackUrl="https://archive.org/download/"+URLEncoder.encode(id,"UTF-8")+"/"+encodeArchivePath(fileName);
+       if(!VodMediaPreflightValidator.isReachableMedia(playbackUrl))return null;
+       return new VodItem(title,id,playbackUrl,license);
     }catch(Exception ignored){return null;}
   }
   private ArrayList<VodItem> fetchCommonsPublicDomainVod(boolean chineseOnly){
@@ -1548,7 +1558,7 @@ public class MainActivity extends Activity {
         String licenseName=license==null?"":android.text.Html.fromHtml(license.optString("value",""),android.text.Html.FROM_HTML_MODE_LEGACY).toString();
         String l=licenseName.toLowerCase(Locale.ROOT);
         if(!(l.contains("public domain")||l.equals("cc0")||l.contains("cc by")||l.contains("cc-by")))continue;
-        String url=ii.optString("url","");if(!url.startsWith("https://"))continue;
+        String url=ii.optString("url","");if(!url.startsWith("https://")||!VodMediaPreflightValidator.isReachableMedia(url))continue;
         String clean=title.substring(title.lastIndexOf(':')+1).replaceAll("\\.(mp4|webm)$","");
         items.add(new VodItem(clean,"commons:"+title,url,licenseName));
       }
@@ -1579,89 +1589,10 @@ public class MainActivity extends Activity {
         String licenseName=license==null?"":android.text.Html.fromHtml(license.optString("value",""),android.text.Html.FROM_HTML_MODE_LEGACY).toString();
         String l=licenseName.toLowerCase(Locale.ROOT);
         if(!(l.contains("public domain")||l.equals("cc0")||l.contains("cc by")||l.contains("cc-by")))continue;
-        String url=ii.optString("url","");if(!url.startsWith("https://"))continue;
+        String url=ii.optString("url","");if(!url.startsWith("https://")||!VodMediaPreflightValidator.isReachableMedia(url))continue;
         String clean=title.substring(title.lastIndexOf(':')+1).replaceAll("\\.(mp4|webm|ogv|mov)$","");
         items.add(new VodItem(clean,"commons-search:"+title,url,licenseName));
       }
-    }catch(Exception ignored){}
-    return items;
-  }
-
-  // Independent Library of Congress film/video catalogue. Require explicit public-domain
-  // or no-known-restrictions wording plus a downloadable video file marked unrestricted.
-  private void collectLocVideoFiles(Object node,ArrayList<String> urls){
-    if(node instanceof org.json.JSONObject){
-      org.json.JSONObject o=(org.json.JSONObject)node;
-      String mime=o.optString("mimetype","").toLowerCase(Locale.ROOT);
-      boolean unrestricted=o.has("rights_restricted")&&!o.optBoolean("rights_restricted",true);
-      if(unrestricted&&mime.startsWith("video/")){
-        String[] fields={"url","video_stream","video"};
-        for(String field:fields){String u=o.optString(field,"");if(u.startsWith("https://")&&!urls.contains(u))urls.add(u);}
-      }
-      java.util.Iterator<String> it=o.keys();
-      while(it.hasNext())collectLocVideoFiles(o.opt(it.next()),urls);
-    }else if(node instanceof org.json.JSONArray){
-      org.json.JSONArray a=(org.json.JSONArray)node;
-      for(int i=0;i<a.length();i++)collectLocVideoFiles(a.opt(i),urls);
-    }
-  }
-  private VodItem fetchLocVideoItem(String itemId,String fallbackTitle){
-    try{
-      String endpoint=itemId.startsWith("http://")?"https://"+itemId.substring(7):itemId;
-      if(!endpoint.startsWith("https://www.loc.gov/"))return null;
-      org.json.JSONObject root=new org.json.JSONObject(httpGetFast(endpoint+(endpoint.contains("?")?"&":"?")+"fo=json"));
-      org.json.JSONObject item=root.optJSONObject("item");if(item==null)return null;
-      String rights=item.optString("rights","")+" "+item.optString("rights_advisory","")+" "+item.optString("rights_information","");
-      org.json.JSONArray rightsArray=item.optJSONArray("rights");
-      if(rightsArray!=null)for(int i=0;i<rightsArray.length();i++)rights+=" "+rightsArray.optString(i,"");
-      String low=rights.toLowerCase(Locale.ROOT);
-      boolean allowed=low.contains("public domain")||low.contains("no known restrictions")||low.contains("no known copyright restrictions")||low.contains("u.s. government work")||low.contains("united states government work");
-      if(!allowed)return null;
-      ArrayList<String> urls=new ArrayList<>();
-      collectLocVideoFiles(root.opt("resources"),urls);
-      if(urls.isEmpty())collectLocVideoFiles(root.opt("resource"),urls);
-      if(urls.isEmpty())return null;
-      String title=item.optString("title",fallbackTitle);
-      String id=item.optString("id",itemId);
-      return new VodItem(title,"loc:"+id,urls.get(0),"Library of Congress · "+rights.trim());
-    }catch(Exception ignored){return null;}
-  }
-  private ArrayList<VodItem> fetchMetadataVod(String query,String region){
-    ArrayList<VodItem> items=new ArrayList<>();
-    try{
-      for(VodTitleRecord record:VodMetadataSearch.search(query,region)){
-        if(record==null||record.title.isEmpty())continue;
-        String metadataPage=record.metadataUrl;
-        items.add(new VodItem(record.title,"meta:"+record.id,"",
-            "影片资料 · "+record.metadataProvider+" · 暂无已验证直播放源"+(metadataPage.isEmpty()?"":" · "+metadataPage),record.posterUrl));
-      }
-    }catch(Exception ignored){}
-    return items;
-  }
-
-  private ArrayList<VodItem> fetchLocPublicDomainVod(String query){
-    ArrayList<VodItem> items=new ArrayList<>();
-    try{
-      String api="https://www.loc.gov/film-and-videos/?q="+URLEncoder.encode(query,"UTF-8")+"&fo=json&c=18&sp=1";
-      org.json.JSONObject root=new org.json.JSONObject(httpGetFast(api));
-      org.json.JSONArray docs=root.optJSONArray("results");if(docs==null)return items;
-      ExecutorCompletionService<VodItem> completion=new ExecutorCompletionService<>(vodMetadataWorker);
-      ArrayList<Future<VodItem>> tasks=new ArrayList<>();
-      int submitted=0;
-      for(int i=0;i<docs.length()&&submitted<12;i++){
-        org.json.JSONObject doc=docs.optJSONObject(i);if(doc==null)continue;
-        String id=doc.optString("id","");if(!id.startsWith("http"))continue;
-        String title=doc.optString("title","公开影像");
-        tasks.add(completion.submit(()->fetchLocVideoItem(id,title)));submitted++;
-      }
-      long deadline=android.os.SystemClock.elapsedRealtime()+7000L;
-      while(items.size()<8&&submitted>0&&android.os.SystemClock.elapsedRealtime()<deadline&&!Thread.currentThread().isInterrupted()){
-        Future<VodItem> f=completion.poll(350,TimeUnit.MILLISECONDS);
-        if(f==null)continue;
-        submitted--;
-        try{VodItem v=f.get();if(v!=null)items.add(v);}catch(Exception ignored){}
-      }
-      for(Future<VodItem> task:tasks)if(!task.isDone())task.cancel(true);
     }catch(Exception ignored){}
     return items;
   }
@@ -1693,7 +1624,6 @@ public class MainActivity extends Activity {
       CompletionService<ArrayList<VodItem>> sourceCompletion=new ExecutorCompletionService<>(vodSourceWorker);
       boolean titleSearch=category.startsWith("搜索：");
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
-      if(titleSearch&&!searchTerm.isEmpty())sourceFutures.add(sourceCompletion.submit(()->fetchMetadataVod(searchTerm,requestRegion)));
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
 
@@ -1718,6 +1648,7 @@ public class MainActivity extends Activity {
         else if("纪录片·科学".equals(category))q="mediatype:movies AND subject:documentary AND (subject:science OR title:science OR subject:technology)";
         else if("戏曲".equals(category))q="mediatype:movies AND (title:Chinese opera OR title:traditional opera OR subject:Chinese opera OR title:Peking opera OR title:Beijing opera OR title:黄梅戏 OR title:京剧 OR title:越剧 OR title:豫剧)";
         else if("1080P高清电影".equals(category))q="mediatype:movies AND (title:1080p OR title:1080 OR description:1080p OR description:1920x1080)";
+         else if("4K超高清".equals(category))q="mediatype:movies AND (title:4k OR title:2160p OR description:2160p OR description:3840x2160)";
         else if("多源精选".equals(category))q="mediatype:movies AND (subject:documentary OR subject:animation OR subject:comedy OR subject:science_fiction OR subject:short film) AND (language:English OR language:eng)";
         else if("精选电影".equals(category))q="collection:feature_films AND mediatype:movies AND (language:English OR language:eng) AND (subject:classic OR title:classic OR subject:feature film)";
         else if("中国经典影像".equals(category))q="mediatype:movies AND (language:Chinese OR language:chi OR language:zho OR title:中国 OR title:中文 OR title:华语 OR title:国语 OR title:Mandarin OR subject:Chinese OR subject:China) AND (subject:classic OR title:classic OR title:feature OR subject:cinema OR title:电影)";
@@ -1743,7 +1674,7 @@ public class MainActivity extends Activity {
         else if("欧美经典".equals(category))q+=" AND (language:English OR language:eng) AND (collection:feature_films OR subject:classic)";
         else if("默片经典".equals(category))q+=" AND (subject:silent film OR title:silent)";
         else if("短片".equals(category))q+=" AND (subject:short film OR subject:shorts)";
-        else if(!titleSearch&&!Arrays.asList("世界公版电影","精选电影","多源精选","电影","公开电视剧","公开综艺","纪录片·历史","纪录片·自然","纪录片·科学","中国电影","中国老电影","华语经典","中国经典影像","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","戏曲","1080P高清电影","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","战争片","恐怖片","动作片","动画","喜剧","科幻","剧情","欧美经典","默片经典","短片","国产短片").contains(category))q+=" AND title:("+category.replace(" "," AND ")+")";
+        else if(!titleSearch&&!Arrays.asList("世界公版电影","精选电影","多源精选","电影","公开电视剧","公开综艺","纪录片·历史","纪录片·自然","纪录片·科学","中国电影","中国老电影","华语经典","中国经典影像","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","戏曲","1080P高清电影","4K超高清","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","战争片","恐怖片","动作片","动画","喜剧","科幻","剧情","欧美经典","默片经典","短片","国产短片").contains(category))q+=" AND title:("+category.replace(" "," AND ")+")";
 
         ArrayList<String> queries=new ArrayList<>();
         if(titleSearch)queries.addAll(VodSearchPlan.archiveQueries(searchTerm,requestRegion));
@@ -1817,7 +1748,7 @@ public class MainActivity extends Activity {
               String id=doc.optString("identifier","");
               if(id.isEmpty()||!submittedIds.add(id))continue;
               final org.json.JSONObject candidate=doc;
-              pendingVodChecks.add(completion.submit(()->fetchAuthorizedVod(candidate,"1080P高清电影".equals(category))));
+              pendingVodChecks.add(completion.submit(()->fetchAuthorizedVod(candidate,"1080P高清电影".equals(category),"4K超高清".equals(category),titleSearch)));
               submitted++;
             }
           }catch(Exception ignored){}
@@ -1886,27 +1817,6 @@ public class MainActivity extends Activity {
         else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))commonsQuery=category;
         if(titleSearch)commonsQuery=searchTerm+("中国".equals(requestRegion)?" Chinese film":" international film");
          if(commonsQuery!=null&&found.size()<80){final String term=commonsQuery;sourceFutures.add(sourceCompletion.submit(()->fetchCommonsSearchVod(term)));}
-        String locQuery=null;
-        if("中国电影".equals(category)||"华语经典".equals(category)||"中国老电影".equals(category))locQuery="Chinese film";
-        else if("中国经典影像".equals(category))locQuery="Chinese classic feature film";
-        else if("中国历史影像".equals(category))locQuery="China historical documentary newsreel";
-        else if("中国动画".equals(category)||"中文动画".equals(category))locQuery="Chinese animation";
-        else if("中国纪录片".equals(category))locQuery="China documentary";
-        else if("中文纪录片".equals(category))locQuery="Chinese language documentary";
-        else if("纪录片".equals(category))locQuery="documentary film";
-        else if("历史纪录片".equals(category))locQuery="historical documentary";
-        else if("自然纪录片".equals(category)||"科学纪录片".equals(category))locQuery="nature science documentary";
-        else if("戏曲".equals(category))locQuery="Chinese opera traditional opera film";
-         else if("1080P高清电影".equals(category))locQuery="1080p full HD feature film";
-         else if("多源精选".equals(category))locQuery="documentary animation short film";
-        else if("世界公版电影".equals(category)||"精选电影".equals(category))locQuery="public domain feature film";
-        else if("欧美经典".equals(category)||"默片经典".equals(category))locQuery="silent film";
-        else if("战争片".equals(category))locQuery="war film";
-        else if("恐怖片".equals(category))locQuery="horror film";
-        else if("动作片".equals(category))locQuery="action film";
-        else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))locQuery=category;
-        if(titleSearch)locQuery=searchTerm;
-         if(locQuery!=null&&found.size()<80){final String term=locQuery;sourceFutures.add(sourceCompletion.submit(()->fetchLocPublicDomainVod(term)));}
         long sourceDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
         for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
           long remaining=sourceDeadline-android.os.SystemClock.elapsedRealtime();
@@ -1942,7 +1852,7 @@ public class MainActivity extends Activity {
         if(!result.isEmpty()){
           writeVodCache(category,result,true);
           renderVodItems(category,result,status,results,false);
-          status.setText("「"+category+"」 · 多目录聚合 "+result.size()+" 部（含公开馆藏；首次播放会验证链接）");
+          status.setText("「"+category+"」 · "+result.size()+" 部（媒体响应预检通过；首播继续核验设备解码）");
         }else if(cached.isEmpty()){
           status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
         }else{
@@ -2604,7 +2514,8 @@ public class MainActivity extends Activity {
     String[] provinceNames={"北京","天津","河北","山西","内蒙古","辽宁","吉林","黑龙江","上海","江苏","浙江","安徽","福建","江西","山东","河南","湖北","湖南","广东","广西","海南","重庆","四川","贵州","云南","西藏","陕西","甘肃","青海","宁夏","新疆"};
     for(String province:provinceNames)if(cat.equals(province))return matchesProvinceLocal(c,province);
     if(cat.equals("全球频道"))return true;
-    if(cat.equals("娱乐频道"))return g.contains("entertainment")||g.contains("comedy")||g.contains("music")||g.contains("lifestyle")||g.contains("movies")||g.contains("animation")||g.contains("series")||g.contains("culture")||g.contains("family")||g.contains("kids")||g.contains("children")||g.contains("documentary")||g.contains("cartoon")||g.contains("娱乐")||g.contains("综艺")||g.contains("音乐")||g.contains("电影")||g.contains("喜剧")||g.contains("生活")||g.contains("少儿")||g.contains("动画")||g.contains("纪录");
+    if(cat.equals("电影直播"))return g.contains("movie")||x.contains("电影频道")||x.contains("电影台")||x.contains("chc电影")||x.contains("cinema");
+     if(cat.equals("娱乐频道"))return g.contains("entertainment")||g.contains("comedy")||g.contains("music")||g.contains("lifestyle")||g.contains("movies")||g.contains("animation")||g.contains("series")||g.contains("culture")||g.contains("family")||g.contains("kids")||g.contains("children")||g.contains("documentary")||g.contains("cartoon")||g.contains("娱乐")||g.contains("综艺")||g.contains("音乐")||g.contains("电影")||g.contains("喜剧")||g.contains("生活")||g.contains("少儿")||g.contains("动画")||g.contains("纪录");
     if(cat.equals("央视"))return identity(c.name,c.group).startsWith("CCTV-")||x.contains("cctv")||x.contains("央视")||x.contains("中央电视台")||g.equals("cctv");
     if(cat.equals("卫视"))return x.contains("卫视")||g.equals("卫视")||g.contains("satellite");
     if(cat.equals("港澳台"))return RegionCategoryPolicy.isHongKongMacauTaiwan(c.name,c.group);
