@@ -1570,7 +1570,7 @@ public class MainActivity extends Activity {
         VodItem item=future.get();
         if(item!=null)found.add(item);
       }catch(InterruptedException interrupted){Thread.currentThread().interrupt();break;}
-      catch(Exception ignored){completed++;}
+      catch(Exception ignored){}
     }
     for(Future<VodItem> check:checks)if(!check.isDone())check.cancel(true);
     return found;
