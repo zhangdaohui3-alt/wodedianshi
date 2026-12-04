@@ -117,8 +117,8 @@ public final class TVBoxConfigParser {
             String value = text(object, key);
             String name = key == null ? "" : key.trim();
             if (name.isEmpty() || value.isEmpty()
-                    || name.indexOf('\r') >= 0 || name.indexOf('\n') >= 0
-                    || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) continue;
+                    || name.indexOf(13) >= 0 || name.indexOf(10) >= 0
+                    || value.indexOf(13) >= 0 || value.indexOf(10) >= 0) continue;
             headers.put(name, value);
         }
         return headers;
