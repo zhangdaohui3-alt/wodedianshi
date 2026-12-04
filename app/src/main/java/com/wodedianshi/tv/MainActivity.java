@@ -6819,8 +6819,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         uiHandler.post(()->{
           if(!current())return;
           // A zero-track result can still mean LibVLC has not finished parsing.
-          // Retry twice on the same serialized native worker before accepting
-          // a confirmed video-only stream; unknown (-1) remains audio-required.
+          // Ignore duplicate zero/unknown notifications while a bounded recheck
+          // is already queued; otherwise an event burst could consume all checks
+          // without performing distinct native inspections.
+          if(trackCount<=0&&replayLibVlcAudioTrackRetry!=null)return;
+          if(trackCount>0)cancelReplayLibVlcAudioTrackRetry();
           replayLibVlcAudioTrackChecks++;
           if(com.wodedianshi.tv.ReplayPlaybackHandoffPolicy
               .shouldRetryReplayAudioTrackInspection(trackCount,replayLibVlcAudioTrackChecks)){
