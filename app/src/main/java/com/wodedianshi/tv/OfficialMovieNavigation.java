@@ -204,7 +204,7 @@ public final class OfficialMovieNavigation {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         TextView footnote = new TextView(activity);
-        footnote.setText("说明：此处仅显示平台入口，不是电影片库。未安装官方客户端时不会跳转浏览器；影片海报和资料在点播搜索结果中展示。");
+        footnote.setText("说明：此处是平台入口，不是电影片库。1905未安装客户端时可打开官方网页片库；影片海报和资料在点播搜索结果中展示。");
         footnote.setTextColor(Color.rgb(126, 148, 174));
         footnote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         footnote.setPadding(dp(activity, 2), dp(activity, 6), dp(activity, 2), 0);
