@@ -719,7 +719,7 @@ public class MainActivity extends Activity {
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
-    String[] categories={"我的收藏","播放记录","电影","开放授权电影","4K超高清","电视剧","综艺","纪录片","动漫","正版平台"};
+    String[] categories={"我的收藏","播放记录","电影","4K超高清","电视剧","综艺","纪录片","动漫","正版平台"};
     // Hover is tracked by the dialog root so leaving the strip is observable.
     HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
     categoryScroll.setHorizontalScrollBarEnabled(false);categoryScroll.addView(filters);
@@ -1840,8 +1840,7 @@ public class MainActivity extends Activity {
         // each Future in submission order can accidentally add three full timeouts
         // together when the first provider is slow.
         // Metadata search is already running in parallel with direct-stream search.
-        boolean useBlenderOpenMovies=found.size()<80&&(openLicenseOnly||titleSearch||Arrays.asList("多源精选","精选电影","电影","动画","动漫","喜剧","科幻","剧情","短片").contains(category));
-        if(useBlenderOpenMovies)sourceFutures.add(sourceCompletion.submit(()->fetchBlenderOpenMovieVod(category,searchTerm,titleSearch)));
+        // Candidate sources are not visible catalogue entries until real player validation is implemented.
         boolean useCommonsPublic=Arrays.asList("世界公版电影","精选电影","中国电影","中国老电影","华语经典","中国动画","中文动画").contains(category)&&found.size()<48;
         if(useCommonsPublic)sourceFutures.add(sourceCompletion.submit(()->fetchCommonsPublicDomainVod(!"世界公版电影".equals(category))));
         String commonsQuery=null;
