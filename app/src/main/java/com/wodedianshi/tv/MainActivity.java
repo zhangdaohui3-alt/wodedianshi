@@ -3456,7 +3456,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!(l.contains("public domain")||l.equals("cc0")||l.contains("cc by")||l.contains("cc-by")))continue;
         String url=ii.optString("url","");if(!url.startsWith("https://"))continue;
         String clean=title.substring(title.lastIndexOf(':')+1).replaceAll("\\.(mp4|webm)$","");
-        items.add(new VodItem(clean,"commons:"+title,url,licenseName));
+        if(VodMediaPreflight.probe(url))
+          items.add(new VodItem(clean,"commons:"+title,url,licenseName));
       }
     }catch(Exception ignored){}
     return items;
@@ -3487,7 +3488,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!(l.contains("public domain")||l.equals("cc0")||l.contains("cc by")||l.contains("cc-by")))continue;
         String url=ii.optString("url","");if(!url.startsWith("https://"))continue;
         String clean=title.substring(title.lastIndexOf(':')+1).replaceAll("\\.(mp4|webm|ogv|mov)$","");
-        items.add(new VodItem(clean,"commons-search:"+title,url,licenseName));
+        if(VodMediaPreflight.probe(url))
+          items.add(new VodItem(clean,"commons-search:"+title,url,licenseName));
       }
     }catch(Exception ignored){}
     return items;
@@ -3529,7 +3531,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(urls.isEmpty())return null;
       String title=item.optString("title",fallbackTitle);
       String id=item.optString("id",itemId);
-      return new VodItem(title,"loc:"+id,urls.get(0),"Library of Congress · "+rights.trim());
+      // A catalogue record or downloadable URL is not enough: test alternate
+      // public video renditions and publish only a URL with a media payload.
+      int checked=0;
+      for(String candidate:urls){
+        if(checked++>=4||Thread.currentThread().isInterrupted())break;
+        if(VodMediaPreflight.probe(candidate))
+          return new VodItem(title,"loc:"+id,candidate,"Library of Congress · "+rights.trim());
+      }
+      return null;
     }catch(Exception ignored){return null;}
   }
 
