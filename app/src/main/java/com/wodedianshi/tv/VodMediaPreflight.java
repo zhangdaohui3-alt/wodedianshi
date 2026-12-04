@@ -46,12 +46,10 @@ public final class VodMediaPreflight {
             connection.setRequestProperty("User-Agent", "MyTV-Android/4.0");
             int status = connection.getResponseCode();
             if (status != HttpURLConnection.HTTP_OK && status != HttpURLConnection.HTTP_PARTIAL) return false;
+            String finalAddress = connection.getURL().toString();
             String host = connection.getURL().getHost().toLowerCase(Locale.ROOT);
             boolean trustedArchive = host.equals("archive.org") || host.endsWith(".archive.org");
-            boolean trustedCctv = host.equals("cntv.cn") || host.endsWith(".cntv.cn")
-                    || host.equals("cctv.com") || host.endsWith(".cctv.com")
-                    || host.equals("cctv.cn") || host.endsWith(".cctv.cn");
-            if (cctv ? !trustedCctv : !trustedArchive) return false;
+            if (cctv ? !isOfficialCctvMediaAddress(finalAddress) : !trustedArchive) return false;
             String type = connection.getContentType();
             if (type != null && type.toLowerCase(Locale.ROOT).startsWith("text/html")) return false;
             try (InputStream input = connection.getInputStream();
@@ -70,6 +68,20 @@ public final class VodMediaPreflight {
             return false;
         } finally {
             if (connection != null) connection.disconnect();
+        }
+    }
+
+    public static boolean isOfficialCctvMediaAddress(String address) {
+        if (address == null) return false;
+        try {
+            java.net.URI uri = java.net.URI.create(address);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) return false;
+            String host = uri.getHost().toLowerCase(Locale.ROOT);
+            return host.equals("cntv.cn") || host.endsWith(".cntv.cn")
+                    || host.equals("cctv.com") || host.endsWith(".cctv.com")
+                    || host.equals("cctv.cn") || host.endsWith(".cctv.cn");
+        } catch (RuntimeException ignored) {
+            return false;
         }
     }
 
