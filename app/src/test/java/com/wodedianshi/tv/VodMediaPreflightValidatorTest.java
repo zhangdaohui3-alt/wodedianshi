@@ -11,6 +11,11 @@ public class VodMediaPreflightValidatorTest {
                 "https://cdn.example/movie.m3u8", "application/vnd.apple.mpegurl", body));
     }
 
+    @Test public void rejectsHlsPlaylistWithoutSegmentOrVariantReference() {
+        byte[] body = "#EXTM3U\\n#EXTINF:6.0,\\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertFalse(VodMediaPreflightValidator.isPlausibleMediaResponse(
+                "https://cdn.example/movie.m3u8", "application/vnd.apple.mpegurl", body));
+    }
     @Test public void rejectsHtmlErrorPageEvenWhenUrlLooksLikeVideo() {
         byte[] body = "<html><body>Access denied</body></html>"
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
