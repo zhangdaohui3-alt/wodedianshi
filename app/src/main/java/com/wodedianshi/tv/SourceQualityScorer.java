@@ -72,6 +72,12 @@ public final class SourceQualityScorer {
             String host = uri.getHost();
             if (host == null) return false;
             host = host.toLowerCase(Locale.ROOT);
+            // The public Migu playlist uses channel-ID resolver URLs on this
+            // GitHub Pages path; the final cmvideo URL is only known after redirect.
+            String path = uri.getPath();
+            if (host.equals("develop202.github.io") && path != null
+                    && path.startsWith("/migu_video/") && path.length() > "/migu_video/".length())
+                return true;
             return host.equals("cmvideo.cn") || host.endsWith(".cmvideo.cn")
                     || host.equals("migu.cn") || host.endsWith(".migu.cn")
                     || host.equals("migu.com") || host.endsWith(".migu.com")
