@@ -19,7 +19,7 @@ public final class TvBoxConfigParser {
 
     private TvBoxConfigParser() {}
 
-    public enum Capability { CMS_XML, CMS_JSON, T4, SPIDER_ENGINE_REQUIRED, UNSUPPORTED }
+    public enum Capability { CMS_XML, CMS_JSON, T4_ENGINE_REQUIRED, SPIDER_ENGINE_REQUIRED, UNSUPPORTED }
 
     public static final class Site {
         public final String key, name, api, jar, ext;
@@ -31,10 +31,17 @@ public final class TvBoxConfigParser {
             this.type=type;this.searchable=searchable;this.quickSearch=quickSearch;
             this.filterable=filterable;this.capability=capability;
         }
+        /** The core may call ordinary CMS APIs directly; script engines are never implied. */
         public boolean canSearch() {
-            return searchable != 0 && api.length() > 0
-                    && capability != Capability.UNSUPPORTED;
+            return searchable != 0 && isHttpUrl(api)
+                    && (capability == Capability.CMS_XML || capability == Capability.CMS_JSON);
         }
+        public boolean requiresPluginRuntime() {
+            return capability == Capability.SPIDER_ENGINE_REQUIRED
+                    || capability == Capability.T4_ENGINE_REQUIRED;
+        }
+        public boolean hasJarReference() { return isHttpUrl(jar); }
+        public boolean hasScriptReference() { return !ext.isEmpty(); }
     }
 
     public static final class LiveChannel {
@@ -99,7 +106,7 @@ public final class TvBoxConfigParser {
                     String key=item.optString("key","site-"+i);
                     String name=item.optString("name",key);
                     String siteJar=item.optString("jar","").trim();
-                    if(siteJar.isEmpty())siteJar=spider;
+                    if(siteJar.isEmpty()&&cap==Capability.SPIDER_ENGINE_REQUIRED)siteJar=spider;
                     sites.add(new Site(key,name,item.optString("api",""),
                             siteJar,item.optString("ext",""),type,
                             item.optInt("searchable",0),item.optInt("quickSearch",0),
@@ -152,7 +159,7 @@ public final class TvBoxConfigParser {
             case 0:return Capability.CMS_XML;
             case 1:return Capability.CMS_JSON;
             case 3:return Capability.SPIDER_ENGINE_REQUIRED;
-            case 4:return Capability.T4;
+            case 4:return Capability.T4_ENGINE_REQUIRED;
             default:return Capability.UNSUPPORTED;
         }
     }
