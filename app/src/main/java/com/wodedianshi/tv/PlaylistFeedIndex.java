@@ -23,13 +23,15 @@ public final class PlaylistFeedIndex {
     private static final int COVERAGE_INDEX_MAGIC = 0x4D54564B; // MTVK: station-first initial index
     private static final int REPLAY_INDEX_MAGIC = 0x4D54564C; // MTVL: catch-up attributes
     private static final int COVERAGE_REPLAY_INDEX_MAGIC = 0x4D54564D; // MTVM: station-first + catch-up
+    private static final int REPLAY_CORRECTION_INDEX_MAGIC = 0x4D54564E; // MTVN: catch-up + correction
+    private static final int COVERAGE_REPLAY_CORRECTION_INDEX_MAGIC = 0x4D54564F; // MTVO: station-first + catch-up + correction
     private static final int COVERAGE_IDENTITY_LIMIT = 16384;
     private static final int MAX_FIELD_BYTES = 1024 * 1024;
 
-    private static boolean isCoverageMagic(int magic) { return magic == COVERAGE_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC; }
+    private static boolean isCoverageMagic(int magic) { return magic == COVERAGE_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC || magic == COVERAGE_REPLAY_CORRECTION_INDEX_MAGIC; }
 
     private static boolean supportedMagic(int magic) {
-        return magic == LEGACY_OFFSET_INDEX_MAGIC || magic == OFFSET_INDEX_MAGIC || magic == COVERAGE_INDEX_MAGIC || magic == REPLAY_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC;
+        return magic == LEGACY_OFFSET_INDEX_MAGIC || magic == OFFSET_INDEX_MAGIC || magic == COVERAGE_INDEX_MAGIC || magic == REPLAY_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC || magic == REPLAY_CORRECTION_INDEX_MAGIC || magic == COVERAGE_REPLAY_CORRECTION_INDEX_MAGIC;
     }
     private static final long OFFSET_HEADER_BYTES = 12L;
 
@@ -270,7 +272,7 @@ public final class PlaylistFeedIndex {
                      new java.io.BufferedOutputStream(recordRaw,32768));
              java.io.DataOutputStream offsetFile = new java.io.DataOutputStream(
                      new java.io.BufferedOutputStream(offsetRaw,32768))) {
-            offsetFile.writeInt(coverage?COVERAGE_REPLAY_INDEX_MAGIC:REPLAY_INDEX_MAGIC);
+            offsetFile.writeInt(coverage?COVERAGE_REPLAY_CORRECTION_INDEX_MAGIC:REPLAY_CORRECTION_INDEX_MAGIC);
             offsetFile.writeLong(0L); // Filled after the complete index is written.
             PlaylistParser.BoundedLineReader lines=new PlaylistParser.BoundedLineReader(reader);
             String header = lines.readLine(paused);
@@ -376,6 +378,7 @@ public final class PlaylistFeedIndex {
         bytes+=writeField(output,source.catchup);
         bytes+=writeField(output,source.catchupSource);
         bytes+=writeField(output,source.catchupDays);
+        bytes+=writeField(output,source.catchupCorrection);
         return bytes;
     }
 
@@ -428,6 +431,10 @@ public final class PlaylistFeedIndex {
             return PlaylistParser.indexedSource(name,url,group,tvgId,tvgName,
                     readField(input,boundary,paused),readField(input,boundary,paused),
                     readField(input,boundary,paused));
+        if(magic==REPLAY_CORRECTION_INDEX_MAGIC||magic==COVERAGE_REPLAY_CORRECTION_INDEX_MAGIC)
+            return PlaylistParser.indexedSource(name,url,group,tvgId,tvgName,
+                    readField(input,boundary,paused),readField(input,boundary,paused),
+                    readField(input,boundary,paused),readField(input,boundary,paused));
         return PlaylistParser.indexedSource(name,url,group,tvgId,tvgName);
     }
 }
