@@ -63,3 +63,34 @@ Never delete shared playback, live-TV, or reliability infrastructure based only 
 - The TVBox-compatible source manager/adapter has not yet been implemented or connected. Protocol research and the safe initial adapter boundary are recorded in `docs/tvbox-compatibility-research.md`.
 - Parental-control classes and lifecycle hooks remain in the code and need dependency-aware removal.
 - No APK build, CI run, or real-device validation is claimed by these commits.
+
+
+## 2026-12-04 源码调用链复核（本轮实查）
+
+复核分支：`feature/4.0-tvbox-entry`。本轮重新读取了当前分支的 `MainActivity.java` 和相关策略类；以下是源码现状，不代表功能已迁移。
+
+### 已确认的旧点播耦合
+
+- 直播分类按钮仍直接调用 `vodDialog()`；该弹窗仍是旧自建目录，并非 TVBox。
+- `vodDialog()` 打开时会暂停直播主播放器；关闭时依据 `resumeLiveAfterVod` 再调用 `startCurrentSource()`。因此旧点播弹窗与直播播放器存在明确交接关系，不能仅删除弹窗方法而不替换会话交接。
+- 旧点播有独立的 `ExoPlayer vodPlayer`、`startVodPlayback()`、点播进度/历史/收藏和独立控制界面。它尚未接入统一的 Media3/LibVLC 播放会话协调链路。
+- 旧目录仍调用 CCTV/CNTV 专用目录解析、Commons 搜索和旧分类建议；这些不属于 TVBox 源适配器。
+- `VodCachePolicy`、`VodGridNavigationPolicy`、`VodResultMergePolicy`、`CctvVodCategoryPolicy` 仍有 MainActivity 调用点，当前不能只删除策略文件或测试。
+
+### 已确认的家长锁残留
+
+- 设置入口此前已移除，但 `MainActivity` 仍创建并持有 `ParentRemoteLockManager`，并在生命周期回调中启动/停止或关闭它。
+- 本地儿童锁逻辑仍被点播入口、播放入口和生命周期使用；`ChildLockPolicy` 仍有真实调用点。
+- 因此“用户可见入口已移除”不等于“家长锁代码已退出”。后续必须先拆除 MainActivity 中的锁状态、弹窗、计时和生命周期调用，再删除 Manager/Policy/Test/文档；不能留下悬空引用。
+
+### 本轮清理决策
+
+本轮不做盲目删除：先保留上述仍有调用点的类，避免造成编译失败或播放器回归。下一阶段按以下顺序实施：
+
+1. 先建立 TVBox 源配置解析和 CMS XML/JSON 适配器，完成 fixtures 与单元测试。
+2. 将 TVBox 播放请求交给现有统一播放会话入口，验证播放/退出/直播恢复的交接边界。
+3. 用 TVBox 源管理与搜索替换旧 `vodDialog()`，不保留自建电影分类和自建电影目录。
+4. 删除旧点播独立播放器、CCTV/Commons 自建目录、旧缓存/网格/合并策略及专属测试。
+5. 单独移除本地/云端家长锁的 MainActivity 生命周期、计时和 UI 逻辑，再删除对应实现、测试和说明文档。
+
+本轮没有修改播放器或 MainActivity 源码，没有运行 Gradle 构建，没有生成 APK，也没有进行当贝 D6 真机验证。
