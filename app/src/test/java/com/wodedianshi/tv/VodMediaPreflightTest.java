@@ -5,6 +5,14 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.Assert.*;
 
 public class VodMediaPreflightTest {
+    @Test public void officialCctvMediaMustRemainOnTrustedHttpsHosts() {
+        assertTrue(VodMediaPreflight.isOfficialCctvMediaAddress("https://hls.cntv.cn/live/index.m3u8"));
+        assertTrue(VodMediaPreflight.isOfficialCctvMediaAddress("https://cdn.cctv.com/video/index.m3u8"));
+        assertFalse(VodMediaPreflight.isOfficialCctvMediaAddress("http://hls.cntv.cn/live/index.m3u8"));
+        assertFalse(VodMediaPreflight.isOfficialCctvMediaAddress("https://cntv.cn.evil.example/video.m3u8"));
+        assertFalse(VodMediaPreflight.isOfficialCctvMediaAddress("https://example.com/video.m3u8"));
+    }
+
     @Test public void acceptsHlsAndDashHeaders() {
         assertTrue(VodMediaPreflight.hasRecognizableMediaSignature(
                 "#EXTM3U\n#EXT-X-VERSION:3".getBytes(StandardCharsets.UTF_8)));
