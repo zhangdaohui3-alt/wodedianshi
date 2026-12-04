@@ -9175,6 +9175,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     startCurrentSource(recoveryOwner);
   }
   private void startCurrentSource(LiveRecoveryHandoff recoveryOwner){
+    // A new LIVE tune supersedes an unresolved replay lookup immediately,
+    // before asynchronous decoder release can delay the next playback generation.
+    cancelReplayResolution();
     if(activeReplayRequest!=null){
       if(recoveryOwner!=null){signalRecoveryGenerationUnavailable(recoveryOwner);return;}
       if(activePlaybackSession!=null
