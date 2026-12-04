@@ -16,12 +16,12 @@ final class ReplaySourceOwnershipPolicy {
             RoomCatalogueWriter.SourceReplayMetadata incoming) {
         if (incoming == null) {
             return previous == null
-                    ? new RoomCatalogueWriter.SourceReplayMetadata("", "", "", "")
+                    ? new RoomCatalogueWriter.SourceReplayMetadata("", "", "", "", "")
                     : previous;
         }
         if (previous == null) return incoming;
         if (same(previous, incoming)) return previous;
-        return new RoomCatalogueWriter.SourceReplayMetadata("", "", "",
+        return new RoomCatalogueWriter.SourceReplayMetadata("", "", "", "",
                 com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID);
     }
 
@@ -30,6 +30,7 @@ final class ReplaySourceOwnershipPolicy {
         return left.playlistSourceId.equals(right.playlistSourceId)
                 && left.catchup.equals(right.catchup)
                 && left.catchupSource.equals(right.catchupSource)
-                && left.catchupDays.equals(right.catchupDays);
+                && left.catchupDays.equals(right.catchupDays)
+                && left.catchupCorrection.equals(right.catchupCorrection);
     }
 }
