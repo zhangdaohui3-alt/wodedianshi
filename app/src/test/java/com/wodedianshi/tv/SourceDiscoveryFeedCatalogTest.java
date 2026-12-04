@@ -29,12 +29,15 @@ public class SourceDiscoveryFeedCatalogTest {
             assertFalse("Global world index inside mainland stage: "+feeds[i],
                 feeds[i].contains("/iptv/index.m3u"));
         }
-        assertTrue(feeds[china].contains("/migu_video/interface.txt"));
-        assertTrue(feeds[china+1].contains("/live-sources/refs/heads/main/"));
-        assertTrue(feeds[china+1].contains("%E5%87%A0%E4%B8%87%E7%94%B5%E5%BD%B1%E9%A2%91%E9%81%93.m3u"));
-        assertTrue(feeds[china+2].contains("/countries/hk.m3u"));
-        assertTrue(feeds[china+3].contains("/countries/mo.m3u"));
-        assertTrue(feeds[china+4].contains("/countries/tw.m3u"));
+        int migu=indexOf(feeds,"/migu_video/interface.txt");
+        int movies=indexOf(feeds,"%E5%87%A0%E4%B8%87%E7%94%B5%E5%BD%B1%E9%A2%91%E9%81%93.m3u");
+        int hk=indexOf(feeds,"/countries/hk.m3u");
+        assertTrue(migu>=0&&migu<china);
+        assertEquals(migu+1,movies);
+        assertEquals(china,hk);
+        assertTrue(feeds[movies].contains("/live-sources/refs/heads/main/"));
+        assertTrue(feeds[hk+1].contains("/countries/mo.m3u"));
+        assertTrue(feeds[hk+2].contains("/countries/tw.m3u"));
         assertTrue(feeds[hmt].contains("/countries/us.m3u"));
     }
 
