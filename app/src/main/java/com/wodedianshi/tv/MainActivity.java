@@ -719,7 +719,7 @@ public class MainActivity extends Activity {
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
-    String[] categories={"我的收藏","播放记录","电影","电视剧","综艺","纪录片","动漫","正版平台"};
+    String[] categories={"我的收藏","播放记录","电影","4K超高清","电视剧","综艺","纪录片","动漫","正版平台"};
     // Hover is tracked by the dialog root so leaving the strip is observable.
     HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
     categoryScroll.setHorizontalScrollBarEnabled(false);categoryScroll.addView(filters);
@@ -1487,9 +1487,10 @@ public class MainActivity extends Activity {
     return found;
   }
 
-  private VodItem fetchAuthorizedVod(org.json.JSONObject doc){return fetchAuthorizedVod(doc,false,false);}
-  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p){return fetchAuthorizedVod(doc,require1080p,false);}
-  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p,boolean explicitTitleSearch){
+  private VodItem fetchAuthorizedVod(org.json.JSONObject doc){return fetchAuthorizedVod(doc,false,false,false);}
+  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p){return fetchAuthorizedVod(doc,require1080p,false,false);}
+  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p,boolean explicitTitleSearch){return fetchAuthorizedVod(doc,require1080p,false,explicitTitleSearch);}
+  private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p,boolean require4k,boolean explicitTitleSearch){
     String id=doc.optString("identifier",""),title=doc.optString("title",id);
     if(id.isEmpty())return null;
     try{
@@ -1514,15 +1515,17 @@ public class MainActivity extends Activity {
         boolean quicktime=lowerName.endsWith(".mov")&&(format.contains("quicktime")||format.contains("video"));
         if(!(mp4||hls||dash||webm||quicktime))continue;
         int width=file.optInt("width",0),height=file.optInt("height",0);
+        boolean verified4k=width>=3840&&height>=2160;
         boolean verified1080=width>=1920&&height>=1080;
         boolean explicit1080=lowerName.matches(".*(?:1080p|1080i|1920x1080).*");
+        if(require4k&&!verified4k)continue;
         if(require1080p&&!verified1080&&!explicit1080)continue;
         // Prefer a broadly compatible 1080p MP4 when available; do not simply
         // take the first file in the archive (often a tiny preview or low-res copy).
-        int qualityClass=(verified1080||explicit1080)?5:(height>=720||lowerName.matches(".*(?:720p|1280x720).*"))?4:1;
+        int qualityClass=verified4k?6:(verified1080||explicit1080)?5:(height>=720||lowerName.matches(".*(?:720p|1280x720).*"))?4:1;
         if(hls)qualityClass=Math.max(qualityClass,3);
         if(dash)qualityClass=Math.max(qualityClass,2);
-        if(height>1080||width>1920)qualityClass=Math.min(qualityClass,2);
+        if(!verified4k&&(height>1080||width>1920))qualityClass=Math.min(qualityClass,2);
         long size=Math.max(0L,file.optLong("size",0L));
         long score=(long)qualityClass*1000000000000L+Math.min(size,999999999L);
         if(score>bestFileScore){bestFileScore=score;fileName=name;}
@@ -1645,6 +1648,7 @@ public class MainActivity extends Activity {
         else if("纪录片·科学".equals(category))q="mediatype:movies AND subject:documentary AND (subject:science OR title:science OR subject:technology)";
         else if("戏曲".equals(category))q="mediatype:movies AND (title:Chinese opera OR title:traditional opera OR subject:Chinese opera OR title:Peking opera OR title:Beijing opera OR title:黄梅戏 OR title:京剧 OR title:越剧 OR title:豫剧)";
         else if("1080P高清电影".equals(category))q="mediatype:movies AND (title:1080p OR title:1080 OR description:1080p OR description:1920x1080)";
+         else if("4K超高清".equals(category))q="mediatype:movies AND (title:4k OR title:2160p OR description:2160p OR description:3840x2160)";
         else if("多源精选".equals(category))q="mediatype:movies AND (subject:documentary OR subject:animation OR subject:comedy OR subject:science_fiction OR subject:short film) AND (language:English OR language:eng)";
         else if("精选电影".equals(category))q="collection:feature_films AND mediatype:movies AND (language:English OR language:eng) AND (subject:classic OR title:classic OR subject:feature film)";
         else if("中国经典影像".equals(category))q="mediatype:movies AND (language:Chinese OR language:chi OR language:zho OR title:中国 OR title:中文 OR title:华语 OR title:国语 OR title:Mandarin OR subject:Chinese OR subject:China) AND (subject:classic OR title:classic OR title:feature OR subject:cinema OR title:电影)";
@@ -1670,7 +1674,7 @@ public class MainActivity extends Activity {
         else if("欧美经典".equals(category))q+=" AND (language:English OR language:eng) AND (collection:feature_films OR subject:classic)";
         else if("默片经典".equals(category))q+=" AND (subject:silent film OR title:silent)";
         else if("短片".equals(category))q+=" AND (subject:short film OR subject:shorts)";
-        else if(!titleSearch&&!Arrays.asList("世界公版电影","精选电影","多源精选","电影","公开电视剧","公开综艺","纪录片·历史","纪录片·自然","纪录片·科学","中国电影","中国老电影","华语经典","中国经典影像","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","戏曲","1080P高清电影","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","战争片","恐怖片","动作片","动画","喜剧","科幻","剧情","欧美经典","默片经典","短片","国产短片").contains(category))q+=" AND title:("+category.replace(" "," AND ")+")";
+        else if(!titleSearch&&!Arrays.asList("世界公版电影","精选电影","多源精选","电影","公开电视剧","公开综艺","纪录片·历史","纪录片·自然","纪录片·科学","中国电影","中国老电影","华语经典","中国经典影像","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","戏曲","1080P高清电影","4K超高清","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","战争片","恐怖片","动作片","动画","喜剧","科幻","剧情","欧美经典","默片经典","短片","国产短片").contains(category))q+=" AND title:("+category.replace(" "," AND ")+")";
 
         ArrayList<String> queries=new ArrayList<>();
         if(titleSearch)queries.addAll(VodSearchPlan.archiveQueries(searchTerm,requestRegion));
@@ -1744,7 +1748,7 @@ public class MainActivity extends Activity {
               String id=doc.optString("identifier","");
               if(id.isEmpty()||!submittedIds.add(id))continue;
               final org.json.JSONObject candidate=doc;
-              pendingVodChecks.add(completion.submit(()->fetchAuthorizedVod(candidate,"1080P高清电影".equals(category))));
+              pendingVodChecks.add(completion.submit(()->fetchAuthorizedVod(candidate,"1080P高清电影".equals(category),"4K超高清".equals(category),titleSearch)));
               submitted++;
             }
           }catch(Exception ignored){}
