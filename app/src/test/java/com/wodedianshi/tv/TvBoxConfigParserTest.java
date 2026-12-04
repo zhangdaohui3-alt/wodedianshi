@@ -25,6 +25,20 @@ public class TvBoxConfigParserTest {
         assertEquals("CCTV-1",config.lives.get(0).channels.get(0).name);
     }
 
+    @Test public void scriptAndT4SitesAreNeverCountedAsNativeCmsCalls() {
+        String json="{\\"spider\\":\\"https://example.org/spider.jar\\","
+                +"\\"sites\\":["
+                +"{\\"key\\":\\"spider\\",\\"type\\":3,\\"api\\":\\"csp_Demo\\",\\"searchable\\":1},"
+                +"{\\"key\\":\\"t4\\",\\"type\\":4,\\"api\\":\\"https://scripts.example/t4.js\\",\\"searchable\\":1}]}";
+        TvBoxConfigParser.Config config=TvBoxConfigParser.parse(json);
+        assertEquals(0,config.searchableSiteCount());
+        assertTrue(config.sites.get(0).requiresPluginRuntime());
+        assertTrue(config.sites.get(1).requiresPluginRuntime());
+        assertTrue(config.sites.get(0).hasJarReference());
+        assertTrue(config.sites.get(1).hasScriptReference());
+        assertFalse(config.sites.get(1).hasJarReference());
+    }
+
     @Test public void supportsSingleLiveUrlAndMultiRepositoryManifest() {
         String json="{\"urls\":[{\"name\":\"仓库A\",\"url\":\"https://a.example/tvbox.json\"}],"
                 +"\"lives\":[{\"name\":\"地方台\",\"channels\":[{\"name\":\"新闻综合\",\"url\":\"http://live.example/news.m3u8\"}]}]}";
