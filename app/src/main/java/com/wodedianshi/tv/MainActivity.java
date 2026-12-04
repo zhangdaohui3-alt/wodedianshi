@@ -1520,6 +1520,10 @@ public class MainActivity extends Activity {
   // Keep only direct video files carrying a public-domain or Creative Commons license.
   private ArrayList<VodItem> fetchCommonsSearchVod(String query){
     ArrayList<VodItem> items=new ArrayList<>();
+    // Bound sequential byte probes below the catalogue coordinator's shared
+    // deadline, and stop between probes when the parent search is cancelled.
+    // Otherwise a stale search can occupy a source worker for up to 32 URLs.
+    final long probeDeadline=android.os.SystemClock.elapsedRealtime()+5800L;
     try{
       String api="https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch="+URLEncoder.encode(query,"UTF-8")+"&gsrnamespace=6&gsrlimit=50&prop=imageinfo&iiprop=url|extmetadata&iiextmetadatalanguage=en&format=json";
       org.json.JSONObject root=new org.json.JSONObject(httpGetFast(api));
@@ -1527,7 +1531,9 @@ public class MainActivity extends Activity {
       org.json.JSONObject pages=queryObject==null?null:queryObject.optJSONObject("pages");
       if(pages==null)return items;
       java.util.Iterator<String> keys=pages.keys();
-      while(keys.hasNext()&&items.size()<32){
+      while(keys.hasNext()&&items.size()<32
+          &&!Thread.currentThread().isInterrupted()
+          &&android.os.SystemClock.elapsedRealtime()<probeDeadline){
         org.json.JSONObject page=pages.optJSONObject(keys.next());if(page==null)continue;
         String title=page.optString("title",""),lower=title.toLowerCase(Locale.ROOT);
         if(!(lower.endsWith(".mp4")||lower.endsWith(".webm")||lower.endsWith(".ogv")||lower.endsWith(".mov")))continue;
@@ -1539,6 +1545,8 @@ public class MainActivity extends Activity {
         String l=licenseName.toLowerCase(Locale.ROOT);
         if(!(l.contains("public domain")||l.equals("cc0")||l.contains("cc by")||l.contains("cc-by")))continue;
         String url=ii.optString("url","");if(!url.startsWith("https://"))continue;
+        if(Thread.currentThread().isInterrupted()
+            ||android.os.SystemClock.elapsedRealtime()>=probeDeadline)break;
         if(!passesVideoContainerProbe(url))continue;
         String clean=title.substring(title.lastIndexOf(':')+1).replaceAll("\\.(mp4|webm|ogv|mov)$","");
         items.add(new VodItem(clean,"commons-search:"+title,url,licenseName));
