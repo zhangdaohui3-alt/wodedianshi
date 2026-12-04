@@ -1,7 +1,7 @@
 package com.wodedianshi.tv;
 
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
+import java.io.UnsupportedEncodingException;
 
 /** Builds conventional CMS list/search URLs without altering configured endpoint paths. */
 public final class TVBoxCmsRequestBuilder {
@@ -56,6 +56,7 @@ public final class TVBoxCmsRequestBuilder {
     }
 
     private static String encode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+        try { return URLEncoder.encode(value, "UTF-8"); }
+        catch (UnsupportedEncodingException impossible) { throw new IllegalStateException(impossible); }
     }
 }
