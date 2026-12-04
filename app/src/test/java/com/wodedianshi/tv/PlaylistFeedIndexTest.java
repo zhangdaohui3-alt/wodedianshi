@@ -790,7 +790,7 @@ public class PlaylistFeedIndexTest {
 
     @Test public void replayAttributesSurviveRandomAccessIndexPages() throws Exception {
         File feed=playlist("#EXTM3U\n"
-                +"#EXTINF:-1 tvg-id=\"c1\" catchup=\"append\" catchup-source=\"?utc={utc}&lutc={lutc}\" catchup-days=\"7\",频道一\n"
+                +"#EXTINF:-1 tvg-id=\"c1\" catchup=\"append\" catchup-source=\"?utc={utc}&lutc={lutc}\" catchup-days=\"7\" catchup-correction=\"-4.0\",频道一\n"
                 +"https://one.example/live\n"
                 +"#EXTINF:-1,频道二\nhttps://two.example/live\n");
         List<PlaylistParser.ChannelSource> page=new ArrayList<>();
