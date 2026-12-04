@@ -10,6 +10,8 @@ public class VodMediaPreflightTest {
                 "#EXTM3U\n#EXT-X-VERSION:3".getBytes(StandardCharsets.UTF_8)));
         assertTrue(VodMediaPreflight.hasRecognizableMediaSignature(
                 "<?xml version=\"1.0\"?><MPD".getBytes(StandardCharsets.UTF_8)));
+        assertTrue(VodMediaPreflight.hasRecognizableMediaSignature(
+                "<mpd".getBytes(StandardCharsets.UTF_8)));
     }
 
     @Test public void acceptsIsoBmffAndWebmHeaders() {
