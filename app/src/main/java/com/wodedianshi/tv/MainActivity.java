@@ -1600,6 +1600,7 @@ public class MainActivity extends Activity {
         else if(!Arrays.asList("我的收藏","播放记录","多源精选","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))commonsQuery=category;
         if(titleSearch)commonsQuery=searchTerm+("中国".equals(requestRegion)?" Chinese film":" international film");
          if(commonsQuery!=null&&found.size()<80){final String term=commonsQuery;sourceFutures.add(sourceCompletion.submit(()->fetchCommonsSearchVod(term)));}
+        long sourceDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
         for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
           long remaining=sourceDeadline-android.os.SystemClock.elapsedRealtime();
           if(remaining<=0L)break;
@@ -1633,7 +1634,7 @@ public class MainActivity extends Activity {
         if(!result.isEmpty()){
           writeVodCache(category,result,true);
           renderVodItems(category,result,status,results,false);
-          status.setText("「"+category+"」 · 已发现直播放源 +result.size()+" 部（仅收录直播放源）");
+          status.setText("「"+category+"」 · 已发现 "+result.size()+" 部直播放源（仅收录直播放源）");
         }else if(cached.isEmpty()){
           status.setText(err==null?"暂时没有检索到可用的直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
         }else{
