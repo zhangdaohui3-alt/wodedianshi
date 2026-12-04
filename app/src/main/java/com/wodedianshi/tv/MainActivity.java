@@ -653,7 +653,7 @@ public class MainActivity extends Activity {
     TVBoxConfigParser.Config current=TVBoxSourceStore.load(this);
     StringBuilder names=new StringBuilder();
     for(TVBoxConfigParser.Site site:current.sites){if(names.length()>0)names.append("\n");names.append("• ").append(site.name).append("  (CMS ").append(site.type).append(")");}
-    summary.setText(current.sites.isEmpty()?"尚未导入影视源。请粘贴 TVBox 兼容配置 JSON。":"当前已保存 "+current.sites.size()+" 个可用 CMS 源：\\n"+names);
+    summary.setText(current.sites.isEmpty()?"尚未导入影视源。请粘贴 TVBox 兼容配置 JSON。":"当前已保存 "+current.sites.size()+" 个可用 CMS 源：\n"+names);
     content.addView(summary,new LinearLayout.LayoutParams(-1,-2));
     EditText configInput=new EditText(this);configInput.setTextColor(Color.WHITE);configInput.setHintTextColor(Color.LTGRAY);
     configInput.setHint("粘贴包含 sites 数组的 TVBox JSON 配置");
@@ -673,7 +673,7 @@ public class MainActivity extends Activity {
         TVBoxConfigParser.Config saved=TVBoxSourceStore.save(this,configInput.getText().toString());
         StringBuilder savedNames=new StringBuilder();
         for(TVBoxConfigParser.Site site:saved.sites){if(savedNames.length()>0)savedNames.append("\n");savedNames.append("• ").append(site.name).append("  (CMS ").append(site.type).append(")");}
-        summary.setText("已保存 "+saved.sites.size()+" 个可用 CMS 源：\\n"+savedNames);
+        summary.setText("已保存 "+saved.sites.size()+" 个可用 CMS 源：\n"+savedNames);
         toast("影视源配置已保存，当前 "+saved.sites.size()+" 个源");
       }catch(IllegalArgumentException error){
         toast("导入失败："+error.getMessage());
