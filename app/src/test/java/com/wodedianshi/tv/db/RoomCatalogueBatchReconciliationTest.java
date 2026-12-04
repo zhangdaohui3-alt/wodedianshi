@@ -141,4 +141,23 @@ public class RoomCatalogueBatchReconciliationTest {
         assertTrue(r.sourceWrites.isEmpty());
         assertTrue(r.deletes.isEmpty());
     }
+
+    @Test public void readerRestoresReplayMetadataPerExactBackupUrl(){
+        BackupSourceEntity replaySource=new BackupSourceEntity("a","replay-route",0,"[]",
+            "append","https://catchup.example/{utc}", "5","custom.abc123");
+        BackupSourceEntity liveOnlySource=source("a","live-only-route",1,"[]");
+        RoomCatalogueWriter.PreparedChannel prepared=channel("a",replaySource,liveOnlySource);
+        RoomCatalogueReader.ChannelRecord restored=
+            new RoomCatalogueReader.ChannelRecord(prepared.channel,Arrays.asList(replaySource,liveOnlySource));
+        assertEquals(1,restored.backupSourceReplay.size());
+        RoomCatalogueWriter.SourceReplayMetadata metadata=
+            restored.backupSourceReplay.get("replay-route");
+        assertNotNull(metadata);
+        assertEquals("append",metadata.catchup);
+        assertEquals("https://catchup.example/{utc}",metadata.catchupSource);
+        assertEquals("5",metadata.catchupDays);
+        assertEquals("custom.abc123",metadata.playlistSourceId);
+        assertFalse(restored.backupSourceReplay.containsKey("live-only-route"));
+    }
+
 }
