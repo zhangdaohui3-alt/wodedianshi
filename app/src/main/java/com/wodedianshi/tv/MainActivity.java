@@ -868,7 +868,7 @@ public class MainActivity extends Activity {
   private String vodCacheKey(String category){
     // These two catalogue categories had an incorrect CCTV documentary mapping.
     // Use a fresh cache namespace so an older, duplicated result list is not reused.
-    String revision=("多源精选".equals(category)||"精选电影".equals(category))?"10":"10";
+    String revision="10";
     String regionKey=category.startsWith("搜索：")?"_"+activeVodRegion:"";
     return "vod_cache_v"+revision+"_"+Integer.toHexString(category.hashCode())+regionKey;
   }
@@ -1221,7 +1221,7 @@ public class MainActivity extends Activity {
         }
       });
       holder.title.setText((favoriteIds.contains(item.identifier)?"★ ":"☆ ")+item.title);
-      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无已验证直播放源":(item.identifier.startsWith("cctv:")?"央视网 · HLS响应已核验":"开放授权 · 媒体响应已核验"));
+      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无已验证直播放源":(item.identifier.startsWith("cctv:")?"央视网 · HLS媒体响应已核验":"开放授权 · 媒体响应已核验"));
       card.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.poster.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.title.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
