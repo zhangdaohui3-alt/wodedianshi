@@ -23,7 +23,7 @@ public class M3uCatchupProviderResolverTest {
         assertEquals("https://example.test/live.m3u8?utc=90&duration=10", endpoint);
     }
 
-    @Test public void appliesCatchupCorrectionToProgrammeAndCurrentTimeTokens() throws Exception {
+    @Test public void appliesKodiCatchupCorrectionToProgrammeAndCurrentTimeTokens() throws Exception {
         ReplayRequestPolicy.Request dated = ReplayRequestPolicy.create(
                 "provider", M3uCatchupProviderResolver.RESOLVER_ID, "c1", "p1",
                 1700000000000L, 1700003600000L, 1700004000000L, 86400000L);
@@ -31,7 +31,7 @@ public class M3uCatchupProviderResolverTest {
                 new M3uCatchupProviderResolver.ChannelSource(
                         "https://example.test/live.m3u8", "append",
                         "?utc={utc}&lutc={lutc}", "-4.0"));
-        assertEquals("https://example.test/live.m3u8?utc=1699985600&lutc=1699989600",
+        assertEquals("https://example.test/live.m3u8?utc=1700014400&lutc=1700018400",
                 resolver.resolve(dated));
     }
 
