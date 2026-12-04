@@ -14,4 +14,8 @@ Temporary network failures and region restrictions must be distinguished from pe
 
 ## Quality policy
 
-Do not use catalogue size as a success metric. Prefer current, relevant, well-described titles and genuine HD/4K evidence. Exclude low-value legacy archive material from primary shelves. Never infer 4K from a title string alone.
+Do not use catalogue size as a success metric. Prefer current, relevant, well-described titles and genuine HD/4K evidence. Exclude low-value legacy archive material from primary shelves. The 4K shelf requires source metadata dimensions of at least 3840×2160; title or filename labels alone do not qualify. The normal catalogue still selects a single best available file for each archive item; per-title multi-resolution selection remains a follow-up task.
+
+## Live movie channels
+
+Movie channels remain part of live TV, not the VOD catalogue. The live sidebar exposes a dedicated movie-live filter over the movie-category playlist, while VOD cards are admitted through the media-preflight path.
