@@ -185,6 +185,14 @@ public class M3uCatchupTemplatePolicyTest {
                 result.endpoint);
     }
 
+    @Test public void fsAliasInfersHlsFromLiveManifest() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/325/index.m3u8?token=secret", "fs", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/325/timeshift_rel-4000.m3u8?token=secret",
+                result.endpoint);
+    }
+
     @Test public void flussonicTsAliasUsesAbsoluteProgrammeStart() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://edge.example/325/live?token=secret", "flussonic-ts", "", request());
