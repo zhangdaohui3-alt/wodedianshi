@@ -2563,37 +2563,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     }catch(Exception ignored){}
   }
-  // Mouse-wheel events are often dispatched to the card/image under the pointer,
-  // not to the GridView. Forward them so users can scroll without moving to the edge.
-  private void attachVodSwipeScroll(View target,GridView grid){
-    final float[] lastY={0f},downX={0f},downY={0f};
-    final boolean[] scrolling={false};
-    final int slop=android.view.ViewConfiguration.get(this).getScaledTouchSlop();
-    target.setOnTouchListener((view,event)->{
-      int action=event.getActionMasked();
-      if(action==android.view.MotionEvent.ACTION_DOWN){
-        downX[0]=event.getX();downY[0]=event.getY();lastY[0]=event.getY();scrolling[0]=false;
-        // Keep the gesture with this card surface. Otherwise GridView may
-        // intercept ACTION_MOVE before this listener can forward the swipe,
-        // which is especially noticeable on touch phones.
-        ViewParent parent=view.getParent();
-        if(parent!=null)parent.requestDisallowInterceptTouchEvent(true);
-        return false;
-      }
-      if(action==android.view.MotionEvent.ACTION_MOVE){
-        float dx=event.getX()-downX[0],dy=event.getY()-downY[0];
-        if(!scrolling[0]&&Math.abs(dy)>slop&&Math.abs(dy)>Math.abs(dx)*1.15f)scrolling[0]=true;
-        if(scrolling[0]){float y=event.getY();grid.scrollListBy(Math.round(lastY[0]-y));lastY[0]=y;return true;}
-      }
-      if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL){
-        boolean consumed=scrolling[0];scrolling[0]=false;
-        ViewParent parent=view.getParent();
-        if(parent!=null)parent.requestDisallowInterceptTouchEvent(false);
-        return consumed;
-      }
-      return scrolling[0];
-    });
-  }
   private boolean handleVodGridScroll(View source,android.view.MotionEvent event){
     if(event==null||event.getAction()!=android.view.MotionEvent.ACTION_SCROLL)return false;
     float wheel=event.getAxisValue(android.view.MotionEvent.AXIS_VSCROLL);
@@ -2862,8 +2831,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       holder.poster.setClickable(true);
       holder.title.setClickable(true);
       holder.meta.setClickable(true);
-      GridView swipeGrid=parent instanceof GridView?(GridView)parent:null;
-      if(swipeGrid!=null){attachVodSwipeScroll(card,swipeGrid);attachVodSwipeScroll(holder.poster,swipeGrid);attachVodSwipeScroll(holder.title,swipeGrid);attachVodSwipeScroll(holder.meta,swipeGrid);}
+      // Keep Android's native AbsListView gesture arbitration. It reliably
+      // intercepts vertical swipes on phones while preserving card clicks and
+      // D-pad focus navigation on TV; do not disallow GridView interception here.
       View.OnClickListener openItem=v->card.performClick();
       holder.poster.setOnClickListener(openItem);
       holder.title.setOnClickListener(openItem);
