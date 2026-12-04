@@ -41,7 +41,11 @@ public final class TvBoxConfigParser {
                     || capability == Capability.T4_ENGINE_REQUIRED;
         }
         public boolean hasJarReference() { return isHttpUrl(jar); }
-        public boolean hasScriptReference() { return !ext.isEmpty(); }
+        /** T4 descriptors commonly put their script URL in api rather than ext. */
+        public boolean hasScriptReference() {
+            return !ext.isEmpty() || (capability == Capability.T4_ENGINE_REQUIRED
+                    && isHttpUrl(api));
+        }
     }
 
     public static final class LiveChannel {
