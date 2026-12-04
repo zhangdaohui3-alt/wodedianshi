@@ -143,6 +143,7 @@ public final class SystemIntelligenceCoordinator {
             PlaybackFailureEvent expired = pendingEvent;
             pendingEvent = null;
             lastDecision = null;
+            executionInFlight = false;
             return decision(expired, PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT,
                     "pending recovery expired because playback identity changed");
         }
