@@ -274,7 +274,7 @@ public class PlaylistParserTest {
     }
     @Test public void parsesCatchupAttributesAndCarriesThemToBackupUrls() {
         String m3u="#EXTM3U\n"
-                +"#EXTINF:-1 tvg-id=one catchup=append catchup-source=\"?utc={utc}&lutc={lutc}\" catchup-days=7,频道一\n"
+                +"#EXTINF:-1 tvg-id=one catchup=append catchup-source=\"?utc={utc}&lutc={lutc}\" catchup-days=7 catchup-correction=\"-4.0\",频道一\n"
                 +"https://primary.example/live.m3u8\n"
                 +"#EXTBURL:https://backup.example/live.m3u8\n";
         List<PlaylistParser.ChannelSource> rows=PlaylistParser.parse(m3u,10);
