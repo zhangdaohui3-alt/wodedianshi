@@ -54,11 +54,12 @@ Never delete shared playback, live-TV, or reliability infrastructure based only 
 - Added this product-boundary and migration specification.
 - Removed the standalone commercial-platform shortcut from the settings UI and deleted OfficialMovieNavigation.java.
 - Removed the obsolete "正版平台" tab from the legacy VOD dialog. The dialog itself is still legacy and is **not** a TVBox implementation.
+- Deleted unused metadata-only classes `VodMetadataSearch` and `VodTitleRecord`, plus the test that existed only for the removed record. These classes had no call sites in MainActivity.
 - Removed the settings shortcuts for the global movie catalogue and parental-control screens. The underlying legacy VOD and parental-control implementation has not yet been fully deleted.
 
 ## Remaining known work
 
 - MainActivity still contains the legacy vodDialog(), VOD catalogue discovery, and a separate VOD player path. Do not claim these have been removed.
-- The TVBox-compatible source manager/adapter has not yet been implemented or connected.
+- The TVBox-compatible source manager/adapter has not yet been implemented or connected. Protocol research and the safe initial adapter boundary are recorded in `docs/tvbox-compatibility-research.md`.
 - Parental-control classes and lifecycle hooks remain in the code and need dependency-aware removal.
 - No APK build, CI run, or real-device validation is claimed by these commits.
