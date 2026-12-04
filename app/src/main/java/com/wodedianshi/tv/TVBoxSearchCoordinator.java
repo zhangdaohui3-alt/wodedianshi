@@ -154,7 +154,6 @@ public final class TVBoxSearchCoordinator {
                 break;
             } catch (ExecutionException | RuntimeException error) {
                 failed++;
-                completed++;
             }
         }
 
