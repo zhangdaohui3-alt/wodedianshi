@@ -889,7 +889,7 @@ public class MainActivity extends Activity {
       for(int i=0;i<a.length();i++){
         org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;
         String title=o.optString("title",""),id=o.optString("id",""),url=o.optString("url",""),license=o.optString("license",""),poster=o.optString("poster","");
-        if(!title.isEmpty()&&!id.isEmpty()&&(url.startsWith("https://")||id.startsWith("meta:")))items.add(new VodItem(title,id,url,license,poster));
+        if(!title.isEmpty()&&VodListingEligibilityPolicy.isDisplayCandidate(id,url))items.add(new VodItem(title,id,url,license,poster));
       }
     }catch(Exception ignored){}
     return items;
@@ -901,7 +901,7 @@ public class MainActivity extends Activity {
     return key.replaceAll("[^\\p{L}\\p{N}]","");
   }
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
-    if(item==null||item.identifier==null||item.identifier.isEmpty()||ids.contains(item.identifier))return false;
+    if(item==null||!VodListingEligibilityPolicy.isDisplayCandidate(item.identifier,item.url)||ids.contains(item.identifier))return false;
     String titleKey=vodTitleIdentity(item.title);
     boolean incomingPlayable=item.url!=null&&!item.url.trim().isEmpty()&&!item.identifier.startsWith("meta:");
     // Very short names are common labels rather than reliable film identities.
@@ -933,6 +933,7 @@ public class MainActivity extends Activity {
     try{
       org.json.JSONArray a=new org.json.JSONArray();
       for(VodItem item:items){
+        if(item==null||!VodListingEligibilityPolicy.isDisplayCandidate(item.identifier,item.url))continue;
         org.json.JSONObject o=new org.json.JSONObject();o.put("title",item.title);o.put("id",item.identifier);o.put("url",item.url);o.put("license",item.license);o.put("poster",item.posterUrl);a.put(o);
       }
       android.content.SharedPreferences.Editor edit=getSharedPreferences("mytv",0).edit()
@@ -1332,7 +1333,7 @@ public class MainActivity extends Activity {
     ArrayList<VodItem> items=new ArrayList<>();
     try{
       org.json.JSONArray a=new org.json.JSONArray(getSharedPreferences("mytv",0).getString(VOD_FAVORITES_KEY,"[]"));
-      for(int i=0;i<a.length();i++){org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;String title=o.optString("title",""),id=o.optString("id",""),url=o.optString("url",""),license=o.optString("license","");if(!id.isEmpty()&&url.startsWith("https://"))items.add(new VodItem(title,id,url,license));}
+      for(int i=0;i<a.length();i++){org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;String title=o.optString("title",""),id=o.optString("id",""),url=o.optString("url",""),license=o.optString("license","");if(VodListingEligibilityPolicy.isDisplayCandidate(id,url))items.add(new VodItem(title,id,url,license));}
     }catch(Exception ignored){}
     return items;
   }
@@ -1587,85 +1588,6 @@ public class MainActivity extends Activity {
     return items;
   }
 
-  // Independent Library of Congress film/video catalogue. Require explicit public-domain
-  // or no-known-restrictions wording plus a downloadable video file marked unrestricted.
-  private void collectLocVideoFiles(Object node,ArrayList<String> urls){
-    if(node instanceof org.json.JSONObject){
-      org.json.JSONObject o=(org.json.JSONObject)node;
-      String mime=o.optString("mimetype","").toLowerCase(Locale.ROOT);
-      boolean unrestricted=o.has("rights_restricted")&&!o.optBoolean("rights_restricted",true);
-      if(unrestricted&&mime.startsWith("video/")){
-        String[] fields={"url","video_stream","video"};
-        for(String field:fields){String u=o.optString(field,"");if(u.startsWith("https://")&&!urls.contains(u))urls.add(u);}
-      }
-      java.util.Iterator<String> it=o.keys();
-      while(it.hasNext())collectLocVideoFiles(o.opt(it.next()),urls);
-    }else if(node instanceof org.json.JSONArray){
-      org.json.JSONArray a=(org.json.JSONArray)node;
-      for(int i=0;i<a.length();i++)collectLocVideoFiles(a.opt(i),urls);
-    }
-  }
-  private VodItem fetchLocVideoItem(String itemId,String fallbackTitle){
-    try{
-      String endpoint=itemId.startsWith("http://")?"https://"+itemId.substring(7):itemId;
-      if(!endpoint.startsWith("https://www.loc.gov/"))return null;
-      org.json.JSONObject root=new org.json.JSONObject(httpGetFast(endpoint+(endpoint.contains("?")?"&":"?")+"fo=json"));
-      org.json.JSONObject item=root.optJSONObject("item");if(item==null)return null;
-      String rights=item.optString("rights","")+" "+item.optString("rights_advisory","")+" "+item.optString("rights_information","");
-      org.json.JSONArray rightsArray=item.optJSONArray("rights");
-      if(rightsArray!=null)for(int i=0;i<rightsArray.length();i++)rights+=" "+rightsArray.optString(i,"");
-      String low=rights.toLowerCase(Locale.ROOT);
-      boolean allowed=low.contains("public domain")||low.contains("no known restrictions")||low.contains("no known copyright restrictions")||low.contains("u.s. government work")||low.contains("united states government work");
-      if(!allowed)return null;
-      ArrayList<String> urls=new ArrayList<>();
-      collectLocVideoFiles(root.opt("resources"),urls);
-      if(urls.isEmpty())collectLocVideoFiles(root.opt("resource"),urls);
-      if(urls.isEmpty())return null;
-      String title=item.optString("title",fallbackTitle);
-      String id=item.optString("id",itemId);
-      return new VodItem(title,"loc:"+id,urls.get(0),"Library of Congress · "+rights.trim());
-    }catch(Exception ignored){return null;}
-  }
-  private ArrayList<VodItem> fetchMetadataVod(String query,String region){
-    ArrayList<VodItem> items=new ArrayList<>();
-    try{
-      for(VodTitleRecord record:VodMetadataSearch.search(query,region)){
-        if(record==null||record.title.isEmpty())continue;
-        String metadataPage=record.metadataUrl;
-        items.add(new VodItem(record.title,"meta:"+record.id,"",
-            "影片资料 · "+record.metadataProvider+" · 暂无已验证直播放源"+(metadataPage.isEmpty()?"":" · "+metadataPage),record.posterUrl));
-      }
-    }catch(Exception ignored){}
-    return items;
-  }
-
-  private ArrayList<VodItem> fetchLocPublicDomainVod(String query){
-    ArrayList<VodItem> items=new ArrayList<>();
-    try{
-      String api="https://www.loc.gov/film-and-videos/?q="+URLEncoder.encode(query,"UTF-8")+"&fo=json&c=18&sp=1";
-      org.json.JSONObject root=new org.json.JSONObject(httpGetFast(api));
-      org.json.JSONArray docs=root.optJSONArray("results");if(docs==null)return items;
-      ExecutorCompletionService<VodItem> completion=new ExecutorCompletionService<>(vodMetadataWorker);
-      ArrayList<Future<VodItem>> tasks=new ArrayList<>();
-      int submitted=0;
-      for(int i=0;i<docs.length()&&submitted<12;i++){
-        org.json.JSONObject doc=docs.optJSONObject(i);if(doc==null)continue;
-        String id=doc.optString("id","");if(!id.startsWith("http"))continue;
-        String title=doc.optString("title","公开影像");
-        tasks.add(completion.submit(()->fetchLocVideoItem(id,title)));submitted++;
-      }
-      long deadline=android.os.SystemClock.elapsedRealtime()+7000L;
-      while(items.size()<8&&submitted>0&&android.os.SystemClock.elapsedRealtime()<deadline&&!Thread.currentThread().isInterrupted()){
-        Future<VodItem> f=completion.poll(350,TimeUnit.MILLISECONDS);
-        if(f==null)continue;
-        submitted--;
-        try{VodItem v=f.get();if(v!=null)items.add(v);}catch(Exception ignored){}
-      }
-      for(Future<VodItem> task:tasks)if(!task.isDone())task.cancel(true);
-    }catch(Exception ignored){}
-    return items;
-  }
-
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results){
     loadVodCatalogue(category,panel,status,results,false);
   }
@@ -1693,7 +1615,6 @@ public class MainActivity extends Activity {
       CompletionService<ArrayList<VodItem>> sourceCompletion=new ExecutorCompletionService<>(vodSourceWorker);
       boolean titleSearch=category.startsWith("搜索：");
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
-      if(titleSearch&&!searchTerm.isEmpty())sourceFutures.add(sourceCompletion.submit(()->fetchMetadataVod(searchTerm,requestRegion)));
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
 
@@ -1886,27 +1807,6 @@ public class MainActivity extends Activity {
         else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))commonsQuery=category;
         if(titleSearch)commonsQuery=searchTerm+("中国".equals(requestRegion)?" Chinese film":" international film");
          if(commonsQuery!=null&&found.size()<80){final String term=commonsQuery;sourceFutures.add(sourceCompletion.submit(()->fetchCommonsSearchVod(term)));}
-        String locQuery=null;
-        if("中国电影".equals(category)||"华语经典".equals(category)||"中国老电影".equals(category))locQuery="Chinese film";
-        else if("中国经典影像".equals(category))locQuery="Chinese classic feature film";
-        else if("中国历史影像".equals(category))locQuery="China historical documentary newsreel";
-        else if("中国动画".equals(category)||"中文动画".equals(category))locQuery="Chinese animation";
-        else if("中国纪录片".equals(category))locQuery="China documentary";
-        else if("中文纪录片".equals(category))locQuery="Chinese language documentary";
-        else if("纪录片".equals(category))locQuery="documentary film";
-        else if("历史纪录片".equals(category))locQuery="historical documentary";
-        else if("自然纪录片".equals(category)||"科学纪录片".equals(category))locQuery="nature science documentary";
-        else if("戏曲".equals(category))locQuery="Chinese opera traditional opera film";
-         else if("1080P高清电影".equals(category))locQuery="1080p full HD feature film";
-         else if("多源精选".equals(category))locQuery="documentary animation short film";
-        else if("世界公版电影".equals(category)||"精选电影".equals(category))locQuery="public domain feature film";
-        else if("欧美经典".equals(category)||"默片经典".equals(category))locQuery="silent film";
-        else if("战争片".equals(category))locQuery="war film";
-        else if("恐怖片".equals(category))locQuery="horror film";
-        else if("动作片".equals(category))locQuery="action film";
-        else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))locQuery=category;
-        if(titleSearch)locQuery=searchTerm;
-         if(locQuery!=null&&found.size()<80){final String term=locQuery;sourceFutures.add(sourceCompletion.submit(()->fetchLocPublicDomainVod(term)));}
         long sourceDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
         for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
           long remaining=sourceDeadline-android.os.SystemClock.elapsedRealtime();
