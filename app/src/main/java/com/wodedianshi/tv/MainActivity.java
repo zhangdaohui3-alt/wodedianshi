@@ -516,6 +516,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private static class Channel {
     String name, url, group, tvgId="", tvgName="";
+    final HashMap<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> backupSourceReplay=new HashMap<>();
     volatile LocalDirectoryFacts localDirectoryFacts;
     // Catalogue filter snapshots never use playback/source ownership. Keep these
     // collections lazy for those short-lived copies to avoid three extra objects
@@ -567,6 +568,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void mergeMetadata(String id,String displayName){
       if((tvgId==null||tvgId.isEmpty())&&id!=null&&!id.isEmpty())tvgId=id;
       if((tvgName==null||tvgName.isEmpty())&&displayName!=null&&!displayName.isEmpty())tvgName=displayName;
+    }
+    void mergeReplayMetadata(String sourceUrl,PlaylistParser.ChannelSource entry,String playlistSourceId){
+      if(sourceUrl==null||sourceUrl.isEmpty()||entry==null
+          ||!com.wodedianshi.tv.PlaylistSourceIdentityPolicy.isUsable(playlistSourceId)
+          ||((entry.catchup==null||entry.catchup.trim().isEmpty())
+              &&(entry.catchupSource==null||entry.catchupSource.trim().isEmpty())
+              &&(entry.catchupDays==null||entry.catchupDays.trim().isEmpty())))return;
+      com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=
+          new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+              entry.catchup,entry.catchupSource,entry.catchupDays,playlistSourceId);
+      com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata previous=backupSourceReplay.get(sourceUrl);
+      if(previous==null){backupSourceReplay.put(sourceUrl,incoming);return;}
+      if(!previous.catchup.equals(incoming.catchup)
+          ||!previous.catchupSource.equals(incoming.catchupSource)
+          ||!previous.catchupDays.equals(incoming.catchupDays)
+          ||!previous.playlistSourceId.equals(incoming.playlistSourceId)){
+        backupSourceReplay.put(sourceUrl,new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+            previous.catchup,previous.catchupSource,previous.catchupDays,
+            com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID));
+      }
     }
   }
   /** Build replay adapters off the UI thread, using the one authoritative Room database. */
@@ -1058,6 +1079,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         Channel channel=new Channel(row.name,row.url,row.group);
         channel.tvgId=row.tvgId;
         channel.tvgName=row.tvgName;
+         channel.backupSourceReplay.putAll(row.backupSourceReplay);
         channel.backups.clear();
         channel.backups.addAll(row.sources);
         channel.sourceScopes.addAll(row.sourceScopes);
@@ -1195,6 +1217,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(channel.backupSourceScopes!=null){
               for(Map.Entry<String,HashSet<String>> entry:channel.backupSourceScopes.entrySet())
                 row.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
+             row.backupSourceReplay.putAll(channel.backupSourceReplay);
             }
             rows.add(row);
           }
@@ -5966,17 +5989,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void urlDialog(){EditText e=new EditText(this);e.setSingleLine(true);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);e.setHint("https://网站或 /playlist.m3u");e.setText(getSharedPreferences("mytv",0).getString("last_playlist_url",""));e.setSelection(e.getText().length());new AlertDialog.Builder(this).setTitle("输入网站 / 播放列表入口").setMessage("支持可直接访问的 M3U/M3U8 播放列表网址；普通网页需提供实际播放列表或视频地址。").setView(e).setNegativeButton("取消",null).setPositiveButton("导入",(d,w)->{String url=e.getText().toString().trim();getSharedPreferences("mytv",0).edit().putString("last_playlist_url",url).apply();download(url);}).show();}
   private void download(String address){
     if(!address.startsWith("https://")&&!address.startsWith("http://")){toast("网址格式不正确");return;}info.setText("正在下载播放列表…");
-    worker.execute(()->{try{HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(25000);c.setInstanceFollowRedirects(true);c.setRequestProperty("User-Agent","MyTV/1.2 Android");c.setRequestProperty("Accept","*/*");int code=c.getResponseCode();if(code<200||code>=300)throw new IOException("HTTP "+code);try(InputStream in=c.getInputStream()){String data=read(in);runOnUiThread(()->finishImport(data));}finally{c.disconnect();}}catch(Exception e){runOnUiThread(()->info.setText("导入失败："+e.getMessage()));}});
+    worker.execute(()->{try{HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(25000);c.setInstanceFollowRedirects(true);c.setRequestProperty("User-Agent","MyTV/1.2 Android");c.setRequestProperty("Accept","*/*");int code=c.getResponseCode();if(code<200||code>=300)throw new IOException("HTTP "+code);try(InputStream in=c.getInputStream()){String data=read(in);String playlistSourceId=com.wodedianshi.tv.PlaylistSourceIdentityPolicy.customId(address);runOnUiThread(()->finishImport(data,playlistSourceId));}finally{c.disconnect();}}catch(Exception e){runOnUiThread(()->info.setText("导入失败："+e.getMessage()));}});
   }
   private String read(InputStream in)throws Exception{ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[8192];int n,total=0;while((n=in.read(buf))!=-1){total+=n;if(total>50*1024*1024)throw new IOException("播放列表超过 50 MB，已停止导入");b.write(buf,0,n);}return b.toString("UTF-8");}
-  private void finishImport(String data){
+  private void finishImport(String data,String playlistSourceId){
     if(info!=null)info.setText("正在整理频道数据…");
     // Parsing, de-duplication and JSON persistence can involve tens of thousands
     // of rows. Never run this work on the UI thread: doing so caused long freezes
     // and process kills on phones/low-memory TV boxes.
     worker.execute(()->{
       try{
-        int added=parse(data);
+        int added=parse(data,null,"custom",playlistSourceId);
         if(!persist())throw new IllegalStateException("频道配置保存失败");
 
         runOnUiThread(()->{
@@ -6005,7 +6028,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     });
   }
   private int parse(String data){
-    return parse(data,null,"custom");
+    return parse(data,null,"custom","");
   }
   // Destination filtering and source ownership belong to each parse invocation,
   // never to Activity-wide mutable state: imports and refreshes can overlap.
@@ -6013,10 +6036,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return parse(data,destinationKeys,"custom");
   }
   private int parse(String data,Set<String> destinationKeys,String sourceScope){
+    return parse(data,destinationKeys,sourceScope,"");
+  }
+  private int parse(String data,Set<String> destinationKeys,String sourceScope,String playlistSourceId){
     if(data==null)return 0;
     final int[] added={0};
     PlaylistParser.parseEach(data,Integer.MAX_VALUE,entry->{
-      if(mergePlaylistEntry(entry,destinationKeys,sourceScope))added[0]++;
+      if(mergePlaylistEntry(entry,destinationKeys,sourceScope,playlistSourceId))added[0]++;
     });
     return added[0];
   }
@@ -6034,6 +6060,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return added[0];
   }
   private boolean mergePlaylistEntry(PlaylistParser.ChannelSource entry,Set<String> destinationKeys,String sourceScope){
+    return mergePlaylistEntry(entry,destinationKeys,sourceScope,"");
+  }
+  private boolean mergePlaylistEntry(PlaylistParser.ChannelSource entry,Set<String> destinationKeys,String sourceScope,String playlistSourceId){
     String name=entry.name==null?"":entry.name.trim();
     String line=entry.url;
     boolean added=false;
@@ -6053,12 +6082,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // channelsByUrl.containsKey(line) was false above, so this URL cannot
           // already be present in the channel's backup list.
           same.addBackupSource(line,channelScope);
+          same.mergeReplayMetadata(line,entry,playlistSourceId);
           channelsByUrl.put(line,same);
           added=true;
         }else{
           Channel fresh=new Channel(name,line,entry.group);
           fresh.mergeMetadata(entry.tvgId,entry.tvgName);
           fresh.addBackupSource(line,channelScope);
+          fresh.mergeReplayMetadata(line,entry,playlistSourceId);
           normalizeBroadcasterLabel(fresh);
           channels.add(fresh);
           channelsByIdentity.put(key,fresh);
@@ -6070,6 +6101,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(existing!=null){
           existing.mergeMetadata(entry.tvgId,entry.tvgName);
           existing.addBackupSource(line,channelScope);
+          existing.mergeReplayMetadata(line,entry,playlistSourceId);
           normalizeBroadcasterLabel(existing);
         }
       }
@@ -6092,7 +6124,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(req==10&&result==RESULT_OK&&data!=null){
       Uri u=data.getData();
       worker.execute(()->{try(InputStream in=getContentResolver().openInputStream(u)){
-        String content=read(in);runOnUiThread(()->finishImport(content));
+        String content=read(in);String playlistSourceId=com.wodedianshi.tv.PlaylistSourceIdentityPolicy.customId(u.toString());
+        runOnUiThread(()->finishImport(content,playlistSourceId));
       }catch(Exception e){runOnUiThread(()->toast("读取失败"));}});
     }
     if(req==12&&result==RESULT_OK&&data!=null){
