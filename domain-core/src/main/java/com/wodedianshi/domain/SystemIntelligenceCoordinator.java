@@ -138,7 +138,7 @@ public final class SystemIntelligenceCoordinator {
     /** Re-evaluate a waiting event after network, release, lock, or playback-state changes. */
     public synchronized SystemDecision onEnvironmentChanged(PlaybackSnapshot snapshot) {
         if (snapshot == null) throw new IllegalArgumentException("snapshot is required");
-        if (pendingEvent == null || executionInFlight) return null;
+        if (pendingEvent == null) return null;
         if (!matches(pendingEvent, snapshot)) {
             PlaybackFailureEvent expired = pendingEvent;
             pendingEvent = null;
@@ -147,6 +147,7 @@ public final class SystemIntelligenceCoordinator {
             return decision(expired, PlaybackRecoveryPolicy.Action.IGNORE_STALE_EVENT,
                     "pending recovery expired because playback identity changed");
         }
+        if (executionInFlight) return null;
         return evaluate(snapshot);
     }
 
