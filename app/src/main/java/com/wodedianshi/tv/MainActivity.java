@@ -647,6 +647,43 @@ public class MainActivity extends Activity {
   private Runnable vodProgressSaver;
   private boolean resumeLiveAfterVod=false;
   private View vodCategoryFocusTarget;
+  private void showTVBoxSourceManagerDialog(){
+    LinearLayout content=new LinearLayout(this);content.setOrientation(1);content.setPadding(dp(16),dp(8),dp(16),dp(4));
+    TextView summary=new TextView(this);summary.setTextColor(Color.LTGRAY);summary.setTextSize(13);
+    TVBoxConfigParser.Config current=TVBoxSourceStore.load(this);
+    StringBuilder names=new StringBuilder();
+    for(TVBoxConfigParser.Site site:current.sites){if(names.length()>0)names.append("\\n");names.append("• ").append(site.name).append("  (CMS ").append(site.type).append(")");}
+    summary.setText(current.sites.isEmpty()?"尚未导入影视源。请粘贴 TVBox 兼容配置 JSON。":"当前已保存 "+current.sites.size()+" 个可用 CMS 源：\\n"+names);
+    content.addView(summary,new LinearLayout.LayoutParams(-1,-2));
+    EditText configInput=new EditText(this);configInput.setTextColor(Color.WHITE);configInput.setHintTextColor(Color.LTGRAY);
+    configInput.setHint("粘贴包含 sites 数组的 TVBox JSON 配置");
+    configInput.setGravity(Gravity.TOP|Gravity.LEFT);configInput.setTextSize(12);
+    configInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    configInput.setSingleLine(false);configInput.setMinLines(8);configInput.setMaxLines(16);
+    configInput.setText(TVBoxSourceStore.loadRaw(this));
+    ScrollView scroll=new ScrollView(this);scroll.addView(configInput);
+    content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(250)));
+    TextView note=new TextView(this);note.setText("首版仅接纳 CMS type 0/1/4；Spider/JAR 不执行。导入只校验配置结构和接口格式，不代表源可访问或影片可播放。");
+    note.setTextColor(Color.rgb(170,190,210));note.setTextSize(11);note.setPadding(0,dp(6),0,0);
+    content.addView(note,new LinearLayout.LayoutParams(-1,-2));
+    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("TVBox 影视源管理")
+        .setView(content).setPositiveButton("校验并保存",null).setNegativeButton("关闭",null).create();
+    dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+      try{
+        TVBoxConfigParser.Config saved=TVBoxSourceStore.save(this,configInput.getText().toString());
+        StringBuilder savedNames=new StringBuilder();
+        for(TVBoxConfigParser.Site site:saved.sites){if(savedNames.length()>0)savedNames.append("\\n");savedNames.append("• ").append(site.name).append("  (CMS ").append(site.type).append(")");}
+        summary.setText("已保存 "+saved.sites.size()+" 个可用 CMS 源：\\n"+savedNames);
+        toast("影视源配置已保存，当前 "+saved.sites.size()+" 个源");
+      }catch(IllegalArgumentException error){
+        toast("导入失败："+error.getMessage());
+      }catch(RuntimeException error){
+        toast("保存失败，请检查配置内容");
+      }
+    }));
+    dialog.show();
+  }
+
   private void vodDialog(){
     // 点播期间暂停直播，避免目录和电影播放时主频道仍在后台发声/占用解码器。
     resumeLiveAfterVod=player!=null&&player.isPlaying();
@@ -696,6 +733,8 @@ public class MainActivity extends Activity {
     panel.setOrientation(1);panel.setPadding(dp(8),0,dp(8),dp(2));panel.setBackgroundColor(Color.rgb(12,20,34));
     LinearLayout titleBar=new LinearLayout(this);titleBar.setOrientation(0);titleBar.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
     Button backToVodCategories=new Button(this);backToVodCategories.setText("返回分类");backToVodCategories.setAllCaps(false);backToVodCategories.setTextSize(12);backToVodCategories.setMinWidth(0);backToVodCategories.setMinHeight(0);backToVodCategories.setPadding(dp(6),0,dp(6),0);styleTvButton(backToVodCategories,Color.rgb(35,78,112));titleBar.addView(backToVodCategories,new LinearLayout.LayoutParams(dp(88),dp(38)));
+    Button tvBoxSourceButton=new Button(this);tvBoxSourceButton.setText("管理源");tvBoxSourceButton.setAllCaps(false);tvBoxSourceButton.setTextSize(12);tvBoxSourceButton.setMinWidth(0);tvBoxSourceButton.setMinHeight(0);tvBoxSourceButton.setPadding(dp(6),0,dp(6),0);styleTvButton(tvBoxSourceButton,Color.rgb(32,112,96));titleBar.addView(tvBoxSourceButton,new LinearLayout.LayoutParams(dp(82),dp(38)));
+    tvBoxSourceButton.setOnClickListener(v->showTVBoxSourceManagerDialog());
     Button refreshVodButton=new Button(this);refreshVodButton.setText("重新抓取");refreshVodButton.setAllCaps(false);refreshVodButton.setTextSize(12);refreshVodButton.setMinWidth(0);refreshVodButton.setMinHeight(0);refreshVodButton.setPadding(dp(6),0,dp(6),0);styleTvButton(refreshVodButton,Color.rgb(26,100,160));titleBar.addView(refreshVodButton,new LinearLayout.LayoutParams(dp(88),dp(38)));
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
