@@ -21,7 +21,17 @@ public final class VodMediaPreflight {
     private VodMediaPreflight() {}
 
     public static boolean probe(String address) {
-        if (address == null || !(address.startsWith("https://") || address.startsWith("http://"))) {
+        return probeWithOrigin(address, false);
+    }
+
+    /** CCTV search results are accepted only when the resolved media remains
+     * on an official CCTV/CNTV HTTPS host and returns a real media signature. */
+    public static boolean probeOfficialCctv(String address) {
+        return probeWithOrigin(address, true);
+    }
+
+    private static boolean probeWithOrigin(String address, boolean cctv) {
+        if (address == null || !(address.startsWith("https://") || (!cctv && address.startsWith("http://")))) {
             return false;
         }
         HttpURLConnection connection = null;
@@ -37,7 +47,11 @@ public final class VodMediaPreflight {
             int status = connection.getResponseCode();
             if (status != HttpURLConnection.HTTP_OK && status != HttpURLConnection.HTTP_PARTIAL) return false;
             String host = connection.getURL().getHost().toLowerCase(Locale.ROOT);
-            if (!(host.equals("archive.org") || host.endsWith(".archive.org"))) return false;
+            boolean trustedArchive = host.equals("archive.org") || host.endsWith(".archive.org");
+            boolean trustedCctv = host.equals("cntv.cn") || host.endsWith(".cntv.cn")
+                    || host.equals("cctv.com") || host.endsWith(".cctv.com")
+                    || host.equals("cctv.cn") || host.endsWith(".cctv.cn");
+            if (cctv ? !trustedCctv : !trustedArchive) return false;
             String type = connection.getContentType();
             if (type != null && type.toLowerCase(Locale.ROOT).startsWith("text/html")) return false;
             try (InputStream input = connection.getInputStream();
