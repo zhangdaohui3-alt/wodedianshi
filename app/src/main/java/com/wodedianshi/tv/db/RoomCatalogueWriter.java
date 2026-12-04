@@ -31,15 +31,20 @@ public final class RoomCatalogueWriter {
     }
 
     public static final class SourceReplayMetadata {
-        public final String catchup, catchupSource, catchupDays, playlistSourceId;
+        public final String catchup, catchupSource, catchupDays, catchupCorrection, playlistSourceId;
         public SourceReplayMetadata(String catchup, String catchupSource, String catchupDays) {
-            this(catchup,catchupSource,catchupDays,"");
+            this(catchup,catchupSource,catchupDays,"","");
         }
         public SourceReplayMetadata(String catchup, String catchupSource, String catchupDays,
                 String playlistSourceId) {
+            this(catchup,catchupSource,catchupDays,"",playlistSourceId);
+        }
+        public SourceReplayMetadata(String catchup, String catchupSource, String catchupDays,
+                String catchupCorrection, String playlistSourceId) {
             this.catchup = catchup == null ? "" : catchup;
             this.catchupSource = catchupSource == null ? "" : catchupSource;
             this.catchupDays = catchupDays == null ? "" : catchupDays;
+            this.catchupCorrection = catchupCorrection == null ? "" : catchupCorrection;
             this.playlistSourceId = playlistSourceId == null ? "" : playlistSourceId;
         }
     }
@@ -420,6 +425,7 @@ public final class RoomCatalogueWriter {
                             replay == null ? "" : replay.catchup,
                             replay == null ? "" : replay.catchupSource,
                             replay == null ? "" : replay.catchupDays,
+                            replay == null ? "" : replay.catchupCorrection,
                             replay == null ? "" : replay.playlistSourceId));
                 }
                 pendingChannels.add(new PreparedChannel(channel,sourceRows));
@@ -837,7 +843,7 @@ public final class RoomCatalogueWriter {
             if (url.isEmpty()) continue;
             SourceReplayMetadata incoming = new SourceReplayMetadata(item.optString("catchup", ""),
                     item.optString("catchupSource", ""), item.optString("catchupDays", ""),
-                    item.optString("playlistSourceId", ""));
+                    item.optString("catchupCorrection", ""), item.optString("playlistSourceId", ""));
             SourceReplayMetadata previous = result.get(url);
             result.put(url, ReplaySourceOwnershipPolicy.merge(previous, incoming));
         }
