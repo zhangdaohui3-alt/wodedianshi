@@ -1,8 +1,11 @@
 package com.wodedianshi.tv;
 
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
 import static org.junit.Assert.*;
 
+@RunWith(RobolectricTestRunner.class)
 public class SourceQualityScorerTest {
     @Test public void ranksResolutionLabelsAsSmallHintsNotPlaybackProof() {
         assertTrue(SourceQualityScorer.labelScore("https://cdn.example/live_1080p.m3u8")
@@ -24,6 +27,8 @@ public class SourceQualityScorerTest {
         assertFalse(SourceQualityScorer.isMiguSource(ordinary1080));
         assertFalse(SourceQualityScorer.isMiguSource(
                 "https://develop202.github.io/migu_video/interface.txt"));
+        assertFalse(SourceQualityScorer.isMiguSource(
+                "https://develop202.github.io/migu_video/not-a-channel"));
         assertTrue(SourceQualityScorer.labelScore(migu720)
                 > SourceQualityScorer.labelScore(ordinary1080));
         assertTrue(SourceQualityScorer.labelScore(migu1080)
