@@ -1546,19 +1546,6 @@ public class MainActivity extends Activity {
     return items;
   }
 
-  private ArrayList<VodItem> fetchMetadataVod(String query,String region){
-    ArrayList<VodItem> items=new ArrayList<>();
-    try{
-      for(VodTitleRecord record:VodMetadataSearch.search(query,region)){
-        if(record==null||record.title.isEmpty())continue;
-        String metadataPage=record.metadataUrl;
-        items.add(new VodItem(record.title,"meta:"+record.id,"",
-            "影片资料 · "+record.metadataProvider+" · 暂无已验证直播放源"+(metadataPage.isEmpty()?"":" · "+metadataPage),record.posterUrl));
-      }
-    }catch(Exception ignored){}
-    return items;
-  }
-
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results){
     loadVodCatalogue(category,panel,status,results,false);
   }
@@ -1580,14 +1567,13 @@ public class MainActivity extends Activity {
     if(forceRefresh)invalidateVodCacheFreshness(category);
     activeVodCatalogueTask=vodWorker.submit(()->{
       ArrayList<VodItem> found=new ArrayList<>();String error=null;
-      ArrayList<Future<VodItem>> pendingVodChecks=new ArrayList<>();
-      ArrayList<Future<org.json.JSONArray>> pageTasks=new ArrayList<>();
+
       ArrayList<Future<ArrayList<VodItem>>> sourceFutures=new ArrayList<>();
       CompletionService<ArrayList<VodItem>> sourceCompletion=new ExecutorCompletionService<>(vodSourceWorker);
       boolean titleSearch=category.startsWith("搜索：");
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
-      if(titleSearch&&!searchTerm.isEmpty())sourceFutures.add(sourceCompletion.submit(()->fetchMetadataVod(searchTerm,requestRegion)));
-      HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
+      // Metadata-only catalogue hits are not exposed as playable entries.
+      HashSet<String> foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
 
         // Prefer official CCTV catalogue for Chinese documentary/animation categories.
@@ -1597,8 +1583,8 @@ public class MainActivity extends Activity {
         }
 
         // Collect independent direct-play providers by completion order.
-        boolean useCommonsPublic=Arrays.asList("世界公版电影","精选电影","中国电影","中国老电影","华语经典","中国动画","中文动画").contains(category)&&found.size()<48;
-        if(useCommonsPublic)sourceFutures.add(sourceCompletion.submit(()->fetchCommonsPublicDomainVod(!"世界公版电影".equals(category))));
+        boolean useCommonsPublic=Arrays.asList("精选电影","中国电影","中国老电影","华语经典","中国动画","中文动画").contains(category)&&found.size()<48;
+        if(useCommonsPublic)sourceFutures.add(sourceCompletion.submit(()->fetchCommonsPublicDomainVod(true)));
         String commonsQuery=null;
         if("中国电影".equals(category)||"中国老电影".equals(category)||"华语经典".equals(category))commonsQuery="Chinese film";
         else if("中国经典影像".equals(category))commonsQuery="Chinese classic feature film";
@@ -1610,11 +1596,11 @@ public class MainActivity extends Activity {
         else if("戏曲".equals(category))commonsQuery="Chinese traditional opera performance film";
          else if("1080P高清电影".equals(category))commonsQuery="1080p full HD feature film";
          else if("多源精选".equals(category))commonsQuery="public domain documentary animation short film";
-        else if("精选电影".equals(category)||"世界公版电影".equals(category))commonsQuery="public domain feature film";
+        else if("精选电影".equals(category))commonsQuery="public domain feature film";
         else if("战争片".equals(category))commonsQuery="war film";
         else if("恐怖片".equals(category))commonsQuery="horror film";
         else if("动作片".equals(category))commonsQuery="action film";
-        else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))commonsQuery=category;
+        else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))commonsQuery=category;
         if(titleSearch)commonsQuery=searchTerm+("中国".equals(requestRegion)?" Chinese film":" international film");
          if(commonsQuery!=null&&found.size()<80){final String term=commonsQuery;sourceFutures.add(sourceCompletion.submit(()->fetchCommonsSearchVod(term)));}
         for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
@@ -1634,8 +1620,7 @@ public class MainActivity extends Activity {
         // A cancelled catalogue request must release every child request too.
         // Otherwise stale metadata/page/provider tasks can occupy the bounded pools
         // and delay the user's next category or title search.
-        for(Future<org.json.JSONArray> task:pageTasks)if(!task.isDone())task.cancel(true);
-        for(Future<VodItem> task:pendingVodChecks)if(!task.isDone())task.cancel(true);
+
         for(Future<ArrayList<VodItem>> task:sourceFutures)if(!task.isDone())task.cancel(true);
         // Fixed thread pools retain cancelled FutureTasks in their work queues
         // until dequeued. Purge them immediately so rapid category changes cannot
@@ -1651,9 +1636,9 @@ public class MainActivity extends Activity {
         if(!result.isEmpty()){
           writeVodCache(category,result,true);
           renderVodItems(category,result,status,results,false);
-          status.setText("「"+category+"」 · 多目录聚合 "+result.size()+" 部（含公开馆藏；首次播放会验证链接）");
+          status.setText("「"+category+"」 · 已发现直播放源 +result.size()+" 部（仅收录直播放源）");
         }else if(cached.isEmpty()){
-          status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
+          status.setText(err==null?"暂时没有检索到可用的直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
         }else{
           status.setText("显示上次缓存的 "+cached.size()+" 部影片；本次多源检索暂不可用。");
         }
