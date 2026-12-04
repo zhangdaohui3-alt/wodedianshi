@@ -2877,6 +2877,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     vodGridHoverTarget[0]=vodGrid;
     vodGrid.setId(View.generateViewId());
     panel.addView(results,new LinearLayout.LayoutParams(-1,0,1));
+    // Opening the VOD catalogue is a newer navigation intent. Cancel an in-flight
+    // replay lookup before its UI callback can present a stale result dialog over it.
+    cancelReplayResolution();
     clearPendingRemoteZap();
     livePlayerRecoveryAdapter.cancelCurrentRecovery();
     currentVodPanel=panel;currentVodStatus=status;currentVodResults=results;
