@@ -46,7 +46,9 @@ public final class SourceQualityScorer {
             java.util.function.Function<String,org.json.JSONObject> history,long now){
         String key=StableKey.url(url);
         double probe=probes.optDouble(key,0.0);
-        double score=probe+labelScore(url)*0.01;
+        // Give Migu a meaningful preference among comparable healthy routes.
+        // The measured resolution/throughput score still decides when the gap is real.
+        double score=probe+labelScore(url)*0.01+(isMiguSource(url)?180.0d:0.0d);
         // A failed current media probe must not be rescued by old playback history.
         if(isFailedProbeScore(probe))return score;
         org.json.JSONObject m=history.apply(key);
