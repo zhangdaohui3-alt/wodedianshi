@@ -98,8 +98,10 @@ public final class TvBoxConfigParser {
                     if(cap==Capability.SPIDER_ENGINE_REQUIRED)required++;
                     String key=item.optString("key","site-"+i);
                     String name=item.optString("name",key);
+                    String siteJar=item.optString("jar","").trim();
+                    if(siteJar.isEmpty())siteJar=spider;
                     sites.add(new Site(key,name,item.optString("api",""),
-                            item.optString("jar",spider),item.optString("ext",""),type,
+                            siteJar,item.optString("ext",""),type,
                             item.optInt("searchable",0),item.optInt("quickSearch",0),
                             item.optInt("filterable",0),cap));
                 }
