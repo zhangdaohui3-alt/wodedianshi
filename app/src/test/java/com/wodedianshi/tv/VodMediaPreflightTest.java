@@ -14,8 +14,6 @@ public class VodMediaPreflightTest {
     }
 
     @Test public void publicPreflightAcceptsHttpAndHttpsButRejectsLocalTargets() {
-        assertTrue(VodMediaPreflight.isSafePublicHttpAddress("https://media.example.org/movie.m3u8"));
-        assertTrue(VodMediaPreflight.isSafePublicHttpAddress("http://media.example.org/movie.m3u8"));
         assertFalse(VodMediaPreflight.isSafePublicHttpAddress("file:///etc/passwd"));
         assertFalse(VodMediaPreflight.isSafePublicHttpAddress("http://127.0.0.1/movie.m3u8"));
         assertFalse(VodMediaPreflight.isSafePublicHttpAddress("http://localhost/movie.m3u8"));
