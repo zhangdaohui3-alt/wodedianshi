@@ -36,6 +36,17 @@ public class ReplaySourceOwnershipPolicyTest {
                 merged.playlistSourceId));
     }
 
+    @Test public void differentCatchupCorrectionsOnSameRouteBecomeAmbiguous() {
+        RoomCatalogueWriter.SourceReplayMetadata first =
+                new RoomCatalogueWriter.SourceReplayMetadata("append", "utc={utc}", "7", "-4.0", "feed.alpha");
+        RoomCatalogueWriter.SourceReplayMetadata second =
+                new RoomCatalogueWriter.SourceReplayMetadata("append", "utc={utc}", "7", "+2.0", "feed.alpha");
+        RoomCatalogueWriter.SourceReplayMetadata merged =
+                ReplaySourceOwnershipPolicy.merge(first, second);
+        assertEquals("__ambiguous__", merged.playlistSourceId);
+        assertEquals("", merged.catchupCorrection);
+    }
+
     @Test public void legacyUnknownOwnershipCannotBePromotedByASecondConflictingRecord() {
         RoomCatalogueWriter.SourceReplayMetadata merged =
                 ReplaySourceOwnershipPolicy.merge(
