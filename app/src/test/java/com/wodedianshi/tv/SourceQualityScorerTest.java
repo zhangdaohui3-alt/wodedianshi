@@ -12,6 +12,20 @@ public class SourceQualityScorerTest {
         assertEquals(0, SourceQualityScorer.labelScore("https://cdn.example/live.m3u8"));
     }
 
+    @Test public void prefersMiguChinaMobileHostsWhenAvailable() {
+        String migu720="http://gslbserv.itv.cmvideo.cn/index.m3u8?channel-id=example";
+        String migu1080="http://live.hcs.cmvideo.cn:8088/live/1080p/index.m3u8";
+        String ordinary1080="https://cdn.example.org/live_1080p.m3u8";
+        assertTrue(SourceQualityScorer.isMiguSource(migu720));
+        assertTrue(SourceQualityScorer.isMiguSource(migu1080));
+        assertFalse(SourceQualityScorer.isMiguSource("https://migu.example.org.evil.test/live.m3u8"));
+        assertFalse(SourceQualityScorer.isMiguSource(ordinary1080));
+        assertTrue(SourceQualityScorer.labelScore(migu720)
+                > SourceQualityScorer.labelScore(ordinary1080));
+        assertTrue(SourceQualityScorer.labelScore(migu1080)
+                > SourceQualityScorer.labelScore(migu720));
+    }
+
     @Test public void pacedValidationDoesNotPretendToMeasureNetworkSpeed() {
         assertEquals(150,SourceQualityScorer.preflightSpeedBonus(true,32768,20L));
         assertEquals(150,SourceQualityScorer.preflightSpeedBonus(true,32768,5000L));
