@@ -18,8 +18,12 @@ public class SourceQualityScorerTest {
         String ordinary1080="https://cdn.example.org/live_1080p.m3u8";
         assertTrue(SourceQualityScorer.isMiguSource(migu720));
         assertTrue(SourceQualityScorer.isMiguSource(migu1080));
+        assertTrue(SourceQualityScorer.isMiguSource(
+                "https://develop202.github.io/migu_video/608807420"));
         assertFalse(SourceQualityScorer.isMiguSource("https://migu.example.org.evil.test/live.m3u8"));
         assertFalse(SourceQualityScorer.isMiguSource(ordinary1080));
+        assertFalse(SourceQualityScorer.isMiguSource(
+                "https://develop202.github.io/migu_video/interface.txt"));
         assertTrue(SourceQualityScorer.labelScore(migu720)
                 > SourceQualityScorer.labelScore(ordinary1080));
         assertTrue(SourceQualityScorer.labelScore(migu1080)
