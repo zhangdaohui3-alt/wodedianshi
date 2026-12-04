@@ -22,7 +22,7 @@ import androidx.room.RoomDatabase;
     VodCatalogSourceItemEntity.class,
     VodPlaybackLineEntity.class,
     VodPlaybackEpisodeEntity.class
-}, version = 19, exportSchema = true)
+}, version = 20, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
     public abstract ChannelDao channelDao();
     public abstract AppStateDao appStateDao();
