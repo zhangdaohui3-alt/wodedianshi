@@ -2571,9 +2571,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int slop=android.view.ViewConfiguration.get(this).getScaledTouchSlop();
     target.setOnTouchListener((view,event)->{
       int action=event.getActionMasked();
-      if(action==android.view.MotionEvent.ACTION_DOWN){downX[0]=event.getX();downY[0]=event.getY();lastY[0]=event.getY();scrolling[0]=false;return false;}
-      if(action==android.view.MotionEvent.ACTION_MOVE){float dx=event.getX()-downX[0],dy=event.getY()-downY[0];if(!scrolling[0]&&Math.abs(dy)>slop&&Math.abs(dy)>Math.abs(dx)*1.15f)scrolling[0]=true;if(scrolling[0]){float y=event.getY();grid.scrollListBy(Math.round(lastY[0]-y));lastY[0]=y;return true;}}
-      if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL){boolean consumed=scrolling[0];scrolling[0]=false;return consumed;}
+      if(action==android.view.MotionEvent.ACTION_DOWN){
+        downX[0]=event.getX();downY[0]=event.getY();lastY[0]=event.getY();scrolling[0]=false;
+        // Keep the gesture with this card surface. Otherwise GridView may
+        // intercept ACTION_MOVE before this listener can forward the swipe,
+        // which is especially noticeable on touch phones.
+        ViewParent parent=view.getParent();
+        if(parent!=null)parent.requestDisallowInterceptTouchEvent(true);
+        return false;
+      }
+      if(action==android.view.MotionEvent.ACTION_MOVE){
+        float dx=event.getX()-downX[0],dy=event.getY()-downY[0];
+        if(!scrolling[0]&&Math.abs(dy)>slop&&Math.abs(dy)>Math.abs(dx)*1.15f)scrolling[0]=true;
+        if(scrolling[0]){float y=event.getY();grid.scrollListBy(Math.round(lastY[0]-y));lastY[0]=y;return true;}
+      }
+      if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL){
+        boolean consumed=scrolling[0];scrolling[0]=false;
+        ViewParent parent=view.getParent();
+        if(parent!=null)parent.requestDisallowInterceptTouchEvent(false);
+        return consumed;
+      }
       return scrolling[0];
     });
   }
