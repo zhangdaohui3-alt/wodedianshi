@@ -6603,7 +6603,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(c.backups==null||c.backups.isEmpty()){toast("当前频道没有可用播放源");return;}
     // Re-rank whenever the picker opens so the latest playback results are reflected.
     // The sorter preserves the currently playing URL; ordering stays in memory.
-    sortSourcesByObservedQuality(c);
+    sortSourcesByObservedQuality(c,true);
     final String displayedActiveUrl=currentSourceUrl();
     final long displayedTuneSerial=liveTuneRequestSerial;
     ArrayList<String> labels=new ArrayList<>();
@@ -8807,20 +8807,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return scores;
   }
   private void sortSourcesByObservedQuality(Channel c){
+    sortSourcesByObservedQuality(c,false);
+  }
+  private void sortSourcesByObservedQuality(Channel c,boolean preserveActive){
     if(c==null||c.backups==null||c.backups.size()<2)return;
     String active=c.activeSource>=0&&c.activeSource<c.backups.size()?c.backups.get(c.activeSource):c.url;
     ArrayList<String> ordered=new ArrayList<>(c.backups);
     HashMap<String,Double> scores=observedSourceScores(ordered);
     ordered.sort((a,b)->Double.compare(scores.get(b),scores.get(a)));
-    if(ordered.equals(c.backups))return;
-    c.backups.clear();c.backups.addAll(ordered);
-    int ix=c.backups.indexOf(active);c.activeSource=ix>=0?ix:0;
-    // Quality re-ranking is a transient playback preference, not a channel
-    // catalogue edit. Persisting here rewrote the entire Room directory during
-    // every channel zap whose source scores changed, causing I/O contention.
-    // SourceMemoryStore and QoE scores preserve real success/failure history;
-    // the order is reconstructed from those metrics when the channel is tuned.
-
+    if(!ordered.equals(c.backups)){
+      c.backups.clear();c.backups.addAll(ordered);
+    }
+    // During a channel tune, actually start the highest-ranked candidate
+    // (Migu wins ties through its source-origin bonus). While the picker is
+    // open during playback, keep the live URL active and only reorder choices.
+    int ix=preserveActive?c.backups.indexOf(active):0;
+    c.activeSource=ix>=0?ix:0;
+    // Quality re-ranking is transient and never rewrites the Room directory.
   }
   private void toggleNetworkSpeed(){
     boolean enabled=!getSharedPreferences("mytv",0).getBoolean("show_network_speed",false);
