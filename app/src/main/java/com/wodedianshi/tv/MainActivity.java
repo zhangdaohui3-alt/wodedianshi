@@ -6770,8 +6770,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final LibVlcPlaybackEngine engine=new LibVlcPlaybackEngine(this,vlcVideoLayout);
     libVlcEngine=engine;
     usingLibVlc=true;
-    replayLibVlcAudioRequired=false;
-    replayPlaybackHealthGate.begin(health,false,12000L);
+    // Until native track inspection completes after Playing, assume audio is required.
+    // A zero-track result before media parsing must not certify a silent stream.
+    replayLibVlcAudioRequired=true;
+    replayPlaybackHealthGate.begin(health,true,12000L);
     replayFirstFrame=false;
     replayHealthyReported=false;
     replayStartedAt=android.os.SystemClock.elapsedRealtime();
@@ -6782,7 +6784,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       private boolean current(){return libVlcEngine==engine
           &&isCurrentReplaySession(request,target,health);}
       @Override public void onPlaying(){
-        uiHandler.post(()->{if(current()&&info!=null)info.setText("备用引擎已连接，正在确认真实画面与声音…");});
+        uiHandler.post(()->{
+          if(!current())return;
+          if(info!=null)info.setText("备用引擎已连接，正在确认真实画面与声音…");
+          // Inspect only after VLC reports Playing. The immediate post-play query
+          // can observe an unparsed media item with zero tracks and falsely classify
+          // an audio stream as video-only.
+          try{
+            libVlcWorker.execute(()->{
+              if(libVlcEngine==engine)engine.inspectAudioTrack();
+            });
+          }catch(RuntimeException rejected){
+            if(current())finishReplayPlayback(true,"回看备用引擎音轨检测中断，正在恢复原直播");
+          }
+        });
       }
       @Override public void onVideoOutput(int count){
         // Vout means an output exists, not that a frame was actually rendered.
@@ -6823,7 +6838,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           final long videoBase=baseline==null?0L:Math.max(0L,baseline[0]);
           final long audioBase=baseline==null?0L:Math.max(0L,baseline[1]);
           engine.play(request.endpoint);
-          engine.inspectAudioTrack();
           uiHandler.post(()->{
             if(!isCurrentReplaySession(request,target,health)||libVlcEngine!=engine)return;
             replayLibVlcVideoBaseline=videoBase;
