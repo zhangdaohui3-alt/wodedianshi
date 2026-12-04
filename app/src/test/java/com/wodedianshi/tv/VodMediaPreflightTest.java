@@ -13,6 +13,16 @@ public class VodMediaPreflightTest {
         assertFalse(VodMediaPreflight.isOfficialCctvMediaAddress("https://example.com/video.m3u8"));
     }
 
+    @Test public void publicPreflightAcceptsHttpAndHttpsButRejectsLocalTargets() {
+        assertTrue(VodMediaPreflight.isSafePublicHttpAddress("https://media.example.org/movie.m3u8"));
+        assertTrue(VodMediaPreflight.isSafePublicHttpAddress("http://media.example.org/movie.m3u8"));
+        assertFalse(VodMediaPreflight.isSafePublicHttpAddress("file:///etc/passwd"));
+        assertFalse(VodMediaPreflight.isSafePublicHttpAddress("http://127.0.0.1/movie.m3u8"));
+        assertFalse(VodMediaPreflight.isSafePublicHttpAddress("http://localhost/movie.m3u8"));
+        assertFalse(VodMediaPreflight.isSafePublicHttpAddress("http://192.168.1.8/movie.m3u8"));
+        assertFalse(VodMediaPreflight.isSafePublicHttpAddress("http://169.254.1.1/latest/meta-data"));
+    }
+
     @Test public void acceptsHlsAndDashHeaders() {
         assertTrue(VodMediaPreflight.hasRecognizableMediaSignature(
                 "#EXTM3U\n#EXT-X-VERSION:3".getBytes(StandardCharsets.UTF_8)));
