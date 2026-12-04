@@ -901,19 +901,34 @@ public class MainActivity extends Activity {
     key=key.replaceAll("(19|20)\\d{2}","").replaceAll("(?:2160p?|1080p?|720p?|480p?|4k|uhd|高清|超清|国语|粤语|中字)","");
     return key.replaceAll("[^\\p{L}\\p{N}]","");
   }
-  // Keep different providers and quality variants for the same film. A title is
-  // the work identity; provider+quality is the playable-variant identity.
+  private String vodQualityLabel(VodItem item){
+    String descriptor=((item==null||item.title==null?"":item.title)+" "+
+        (item==null||item.identifier==null?"":item.identifier)+" "+
+        (item==null||item.url==null?"":item.url)).toLowerCase(Locale.ROOT);
+    return descriptor.matches("(?s).*(2160p?|4k|uhd).*")?"4K":
+        descriptor.matches("(?s).*1080p?.*")?"1080P":
+        descriptor.matches("(?s).*720p?.*")?"720P":
+        descriptor.matches("(?s).*480p?.*")?"480P":"清晰度待确认";
+  }
   private String vodSourceVariantIdentity(VodItem item){
     if(item==null)return "";
     String id=item.identifier==null?"":item.identifier;
     int separator=id.indexOf(':');
     String provider=separator>0?id.substring(0,separator):id;
-    String descriptor=((item.title==null?"":item.title)+" "+id+" "+(item.url==null?"":item.url)).toLowerCase(Locale.ROOT);
-    String quality=descriptor.matches("(?s).*(2160p?|4k|uhd).*")?"4k":
-        descriptor.matches("(?s).*1080p?.*")?"1080p":
-        descriptor.matches("(?s).*720p?.*")?"720p":
-        descriptor.matches("(?s).*480p?.*")?"480p":"auto";
-    return provider+"|"+quality;
+    return provider+"|"+vodQualityLabel(item);
+  }
+  private String vodVariantDisplayLabel(VodItem item){
+    if(item==null)return "播放源待核验";
+    String id=item.identifier==null?"":item.identifier;
+    String provider=id.startsWith("cctv:")?"央视网":
+        id.startsWith("commons-search:")?"Wikimedia Commons":
+        id.startsWith("migu:")?"咪咕视频":
+        id.startsWith("1905:")?"1905电影网":
+        id.contains(":")?id.substring(0,id.indexOf(':')):"未知来源";
+    String label=provider+" · "+vodQualityLabel(item);
+    if(id.startsWith("commons-search:")&&item.license!=null&&!item.license.isEmpty())
+      label+=" · "+item.license;
+    return label;
   }
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
     if(item==null||item.identifier==null||item.identifier.isEmpty()||ids.contains(item.identifier))return false;
@@ -1248,7 +1263,7 @@ public class MainActivity extends Activity {
         }
       });
       holder.title.setText((favoriteIds.contains(item.identifier)?"★ ":"☆ ")+item.title);
-      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无直播放源":(item.identifier.startsWith("cctv:")?"央视网官方节目 · HLS入口":(item.identifier.startsWith("commons-search:")?"Wikimedia Commons · "+item.license:(item.license==null||item.license.isEmpty()?"播放源待核验":item.license))));
+      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无直播放源":vodVariantDisplayLabel(item));
       card.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.poster.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.title.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
