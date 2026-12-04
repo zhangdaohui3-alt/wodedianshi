@@ -1685,9 +1685,9 @@ public class MainActivity extends Activity {
         if(!result.isEmpty()){
           writeVodCache(category,result,true);
           renderVodItems(category,result,status,results,false);
-          status.setText("「"+category+"」 · 已发现 "+result.size()+" 部直播放源（仅收录直播放源）");
+          status.setText("「"+category+"」 · 找到 "+result.size()+" 个视频直链候选；文件头探测通过，尚未完成播放器首帧验证");
         }else if(cached.isEmpty()){
-          status.setText(err==null?"暂时没有检索到可用的直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
+          status.setText(err==null?"暂时没有检索到通过基础文件探测的视频候选。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
         }else{
           status.setText("显示上次缓存的 "+cached.size()+" 部影片；本次多源检索暂不可用。");
         }
