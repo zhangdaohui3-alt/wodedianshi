@@ -30,7 +30,8 @@ public class SourceDiscoveryFeedCatalogTest {
                 feeds[i].contains("/iptv/index.m3u"));
         }
         assertTrue(feeds[china].contains("/migu_video/interface.txt"));
-        assertTrue(feeds[china+1].contains("/几万电影频道.m3u"));
+        assertTrue(feeds[china+1].contains("/live-sources/refs/heads/main/"));
+        assertTrue(feeds[china+1].contains("%E5%87%A0%E4%B8%87%E7%94%B5%E5%BD%B1%E9%A2%91%E9%81%93.m3u"));
         assertTrue(feeds[china+2].contains("/countries/hk.m3u"));
         assertTrue(feeds[china+3].contains("/countries/mo.m3u"));
         assertTrue(feeds[china+4].contains("/countries/tw.m3u"));
