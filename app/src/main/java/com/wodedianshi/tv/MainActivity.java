@@ -108,15 +108,6 @@ public class MainActivity extends Activity {
   private boolean favoriteMode = false;
   private int selected = -1;
   // Local parental controls: elapsed-time accounting is monotonic and only runs while the app is foregrounded.
-  private long childLockLastElapsed=0L;
-  private long childLockLastWall=0L;
-  private Runnable childLockTicker;
-  private AlertDialog childLockDialog;
-  private ParentRemoteLockManager remoteParentLockManager;
-  private AlertDialog remoteParentLockDialog;
-  private boolean remoteLockOverlayShowing=false;
-  private boolean remoteLockUiActive=false;
-  private boolean remoteLockTaskActive=false;
   private long playbackGeneration = 0;
   private String currentMediaId = "";
   // Video-frame metadata callbacks run on the playback thread. Gate one UI handoff
@@ -134,15 +125,6 @@ public class MainActivity extends Activity {
     // Render the shell immediately. Parsing a large saved playlist and rebuilding
     // channel indexes can be expensive on older TV boxes, so do it off the UI thread.
     makeUi();
-    remoteParentLockManager = new ParentRemoteLockManager(this, new ParentRemoteLockManager.Listener() {
-      @Override public void onLockStateChanged(boolean locked, String reason) {
-        if (locked) { if(remoteLockUiActive)enforceRemoteParentLock(reason); }
-        else dismissRemoteParentLock();
-      }
-      @Override public void onStatus(String message) {
-        android.util.Log.i("MyTVRemoteLock", message);
-      }
-    });
     worker.execute(()->{
       long restoreStarted=android.os.SystemClock.elapsedRealtime();
       restore();
@@ -666,7 +648,6 @@ public class MainActivity extends Activity {
   private boolean resumeLiveAfterVod=false;
   private View vodCategoryFocusTarget;
   private void vodDialog(){
-    if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     // 点播期间暂停直播，避免目录和电影播放时主频道仍在后台发声/占用解码器。
     resumeLiveAfterVod=player!=null&&player.isPlaying();
     // A VOD catalogue session owns the screen; explicitly revoke live audio before
@@ -837,7 +818,7 @@ public class MainActivity extends Activity {
     loadVodCatalogue("电影",panel,status,results);
     dialog.setOnDismissListener(d->{
       cancelActiveVodCatalogue();
-      if(resumeLiveAfterVod&&selected>=0&&selected<channels.size()&&!isChildLockCurrentlyActive()){
+      if(resumeLiveAfterVod&&selected>=0&&selected<channels.size()){
         // Recreate the live player only after VOD releases its decoder resources.
         startCurrentSource();
       }
@@ -1885,7 +1866,6 @@ public class MainActivity extends Activity {
         .setNegativeButton("取消",null).show();
   }
   private void playVodInside(VodItem item){
-    if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     long resumeAt=0;for(org.json.JSONObject o:readVodHistory())if(item.identifier.equals(o.optString("id",""))){resumeAt=o.optLong("position",0);break;}
     final long savedPosition=resumeAt;
     if(savedPosition>10000){new AlertDialog.Builder(this).setTitle("继续观看？").setMessage("《"+item.title+"》上次看到 "+formatVodTime(savedPosition)+"，要从上次位置继续吗？").setPositiveButton("继续观看",(x,y)->startVodPlayback(item,savedPosition)).setNegativeButton("从头播放",(x,y)->startVodPlayback(item,0)).setNeutralButton("取消",null).show();return;}
@@ -1908,7 +1888,6 @@ public class MainActivity extends Activity {
     return null;
   }
   private void startVodPlayback(VodItem item,long startPosition){
-    if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     activeVodItem=item;saveVodHistory(item,startPosition,0);
     Dialog d=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);vodPlayerDialog=d;
     final SeekBar[] vodSeekHolder=new SeekBar[1];
@@ -3037,9 +3016,6 @@ public class MainActivity extends Activity {
   }
   // 全屏播放时的遥控器快捷键；频道菜单打开后，方向键和确认键交给菜单控件。
   @Override public boolean dispatchKeyEvent(KeyEvent event){
-    // While the parental overlay is active, consume all keys delivered to this app window.
-    // Android reserves HOME for the system; ordinary apps cannot reliably intercept it.
-    if(remoteParentLockManager!=null&&remoteParentLockManager.isLocked())return true;
     if(fullScreenPlayback&&event.getKeyCode()==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_DOWN){if(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing())closeFullscreenChannelMenu();else exitFullScreenPlayback();}return true;}
     if(fullScreenPlayback&&!fullscreenRemoteDialogOpen&&(fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())){
       int key=event.getKeyCode();
@@ -3246,7 +3222,6 @@ public class MainActivity extends Activity {
     if(categoryMenuItems.getChildCount()>0)categoryMenuItems.getChildAt(0).requestFocus();
   }
   @Override public void onBackPressed(){
-    if(remoteParentLockManager!=null&&remoteParentLockManager.isLocked())return;
     if(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing()){closeFullscreenChannelMenu();return;}
     if(fullScreenPlayback){exitFullScreenPlayback();return;}
     // First Back from the channel pane returns focus to the left category menu.
@@ -3524,7 +3499,6 @@ public class MainActivity extends Activity {
   }
   private void play(int ix){
     if(ix<0||ix>=channels.size())return;
-    if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     automaticSwitchCount=0;
     automaticChannelSwitchCount=0;
     sameSourceRecoveryCount=0;
@@ -3540,7 +3514,6 @@ public class MainActivity extends Activity {
   }
   private void startCurrentSource(){
     if(selected<0||selected>=channels.size())return;
-    if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     setSourceUpdatePlaybackActive(true);
     closeFullscreenChannelMenu();
     enterFullScreenPlayback();
@@ -3906,367 +3879,53 @@ public class MainActivity extends Activity {
       }).setNegativeButton("关闭",null).show();
   }
 
-  // ---------------- Local parental controls ----------------
-  private android.content.SharedPreferences childPrefs(){return getSharedPreferences("mytv",0);}
-  private String hashChildPin(String pin){
-    android.content.SharedPreferences p=childPrefs();
-    String salt=p.getString("child_pin_salt","");
-    if(salt.isEmpty()){
-      byte[] bytes=new byte[16];new java.security.SecureRandom().nextBytes(bytes);
-      StringBuilder out=new StringBuilder(32);for(byte b:bytes)out.append(String.format(Locale.ROOT,"%02x",b&0xff));
-      salt=out.toString();p.edit().putString("child_pin_salt",salt).apply();
-    }
-    return ChildLockPolicy.hashPin(pin,salt);
-  }
-  private String childTodayKey(){
-    Calendar cal=Calendar.getInstance();
-    return cal.get(Calendar.YEAR)+"-"+cal.get(Calendar.DAY_OF_YEAR);
-  }
-  private int childDayBit(Calendar cal){return 1<<(cal.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY);}
-  private boolean childQuietTimeNow(){
-    android.content.SharedPreferences p=childPrefs();
-    if(!p.getBoolean("child_block_enabled",false))return false;
-    Calendar now=Calendar.getInstance();
-    return ChildLockPolicy.isBlocked(now,p.getInt("child_block_start",22*60),
-        p.getInt("child_block_end",3*60),p.getInt("child_block_days",0x7f));
-  }
-  private long childTodayUsage(){
-    android.content.SharedPreferences p=childPrefs();
-    String day=childTodayKey();
-    // Reading the limit must not reset the stored date. updateChildUsage() owns
-    // rollover accounting so it can split a foreground interval at midnight.
-    return ChildLockPolicy.usageForDate(
-        p.getString("child_usage_day",""),day,p.getLong("child_usage_ms",0L));
-  }
-  private void updateChildUsage(){
-    long now=android.os.SystemClock.elapsedRealtime();
-    long wall=System.currentTimeMillis();
-    if(childLockLastElapsed<=0L){childLockLastElapsed=now;childLockLastWall=wall;return;}
-    long delta=Math.max(0L,Math.min(43200000L,now-childLockLastElapsed));
-    childLockLastElapsed=now;
-    childLockLastWall=wall;
-    if(delta==0L)return;
-    android.content.SharedPreferences p=childPrefs();
-    String day=childTodayKey();
-    String saved=p.getString("child_usage_day","");
-    long used;
-    if(saved.equals(day)){
-      used=Math.max(0L,p.getLong("child_usage_ms",0L))+delta;
-    }else{
-      Calendar midnight=Calendar.getInstance();
-      midnight.set(Calendar.HOUR_OF_DAY,0);midnight.set(Calendar.MINUTE,0);
-      midnight.set(Calendar.SECOND,0);midnight.set(Calendar.MILLISECOND,0);
-      long sinceMidnight=Math.max(0L,wall-midnight.getTimeInMillis());
-      // If the foreground session crossed midnight, attribute only the post-midnight
-      // portion to the new day; the previous day's saved total remains separate.
-      used=Math.min(delta,sinceMidnight);
-    }
-    p.edit().putString("child_usage_day",day).putLong("child_usage_ms",used).apply();
-  }
-  private boolean isChildLockCurrentlyActive(){
-    android.content.SharedPreferences p=childPrefs();
-    if(p.getString("child_pin_hash","").isEmpty())return false;
-    if(p.getLong("child_unlock_until",0L)>System.currentTimeMillis())return false;
-    if(childQuietTimeNow())return true;
-    if(!p.getBoolean("child_daily_limit_enabled",false))return false;
-    int limit=p.getInt("child_daily_limit_min",0);
-    return childTodayUsage()>=limit*60000L;
-  }
-  private String childLockReason(){
-    android.content.SharedPreferences p=childPrefs();
-    if(childQuietTimeNow())return "当前处于家长设置的禁止使用时段";
-    int limit=p.getInt("child_daily_limit_min",0);
-    if(limit==0)return "家长已将每日观看时长设为 0，今天禁止观看";
-    return "今天的观看时长已达到 "+formatChildDuration(limit);
-  }
-  private void refreshChildLockState(){
-    if(isChildLockCurrentlyActive()){enforceChildLock();return;}
-    if(childLockDialog!=null&&childLockDialog.isShowing()){
-      childLockDialog.dismiss();childLockDialog=null;
-      toast("限制时段已结束，可以继续使用");
-      if(!resumeLiveAfterVod&&selected>=0&&selected<channels.size()){resumePlaybackOnStart=false;startCurrentSource();}
-    }
-  }
-  private void enforceChildLock(){
-    if(!isChildLockCurrentlyActive()||isFinishing()||isDestroyed())return;
-    if(player!=null){try{player.pause();player.stop();}catch(Exception ignored){}}
-    if(vodPlayer!=null){try{vodPlayer.pause();vodPlayer.stop();}catch(Exception ignored){}}
-    if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();
-    if(fullScreenPlayback)exitFullScreenPlayback();
-    if(childLockDialog!=null&&childLockDialog.isShowing())return;
-    EditText pin=new EditText(this);
-    pin.setSingleLine(true);
-    pin.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-    pin.setHint("输入家长密码");
-    pin.setPadding(dp(14),dp(10),dp(14),dp(10));
-    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("儿童锁已启用")
-        .setMessage(childLockReason()+"。需要家长密码才能临时解锁。")
-        .setView(pin).setCancelable(false)
-        .setPositiveButton("家长解锁 15 分钟",null).create();
-    childLockDialog=dialog;
-    dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
-      String saved=childPrefs().getString("child_pin_hash","");
-      if(saved.equals(hashChildPin(pin.getText().toString().trim()))){
-        childPrefs().edit().putLong("child_unlock_until",System.currentTimeMillis()+15L*60L*1000L).apply();
-        childLockDialog=null;dialog.dismiss();toast("已临时解锁 15 分钟");
-        if(selected>=0&&selected<channels.size())startCurrentSource();
-      }else{pin.setText("");pin.setError("密码不正确");}
-    }));
-    dialog.show();
-    dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-  }
-  private void childLockSettingsDialog(){
-    String hash=childPrefs().getString("child_pin_hash","");
-    if(hash.isEmpty()){setChildParentPin();return;}
-    requireChildParentPin(this::showChildLockOptions);
-  }
-  private void setChildParentPin(){
-    LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(20),dp(8),dp(20),dp(4));
-    EditText first=new EditText(this);first.setSingleLine(true);first.setHint("设置 4–8 位数字密码");first.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-    EditText second=new EditText(this);second.setSingleLine(true);second.setHint("再次输入密码");second.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-    box.addView(first);box.addView(second);
-    new AlertDialog.Builder(this).setTitle("设置家长密码").setMessage("首次使用儿童锁，请先设置家长密码。")
-        .setView(box).setPositiveButton("保存", (d,w)->{
-          String a=first.getText().toString().trim(),b=second.getText().toString().trim();
-          if(!a.matches("[0-9]{4,8}")||!a.equals(b)){toast("密码需为相同的 4–8 位数字");return;}
-          childPrefs().edit().putString("child_pin_hash",hashChildPin(a)).putLong("child_unlock_until",0L).apply();
-          toast("家长密码已设置");showChildLockOptions();
-        }).setNegativeButton("取消",null).show();
-  }
-  private void requireChildParentPin(Runnable accepted){
-    EditText pin=new EditText(this);pin.setSingleLine(true);pin.setHint("输入家长密码");
-    pin.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-    new AlertDialog.Builder(this).setTitle("家长验证").setView(pin)
-        .setPositiveButton("验证",(d,w)->{
-          if(childPrefs().getString("child_pin_hash","").equals(hashChildPin(pin.getText().toString().trim())))accepted.run();
-          else toast("家长密码不正确");
-        }).setNegativeButton("取消",null).show();
-  }
-  private void showChildLockOptions(){
-    android.content.SharedPreferences p=childPrefs();
-    int start=p.getInt("child_block_start",22*60),end=p.getInt("child_block_end",3*60);
-    int limit=p.getInt("child_daily_limit_min",0);
-    String[] items={
-      "禁止时段："+(p.getBoolean("child_block_enabled",false)?"已启用":"未启用"),
-      "设置开始时间："+String.format(Locale.ROOT,"%02d:%02d",start/60,start%60),
-      "设置结束时间："+String.format(Locale.ROOT,"%02d:%02d",end/60,end%60)+"（跨午夜自动算到次日）",
-      "设置每周重复日",
-      "每日观看限额："+(!p.getBoolean("child_daily_limit_enabled",false)?"不限制":formatChildDuration(limit)) ,
-      "修改家长密码",
-      "查看今日观看时长"
-    };
-    new AlertDialog.Builder(this).setTitle("儿童锁与时段管理").setItems(items,(d,which)->{
-      if(which==0){
-        boolean enabled=!p.getBoolean("child_block_enabled",false);
-        p.edit().putBoolean("child_block_enabled",enabled).apply();
-        toast(enabled?"禁止时段已启用":"禁止时段已停用");
-        showChildLockOptions();
-      }else if(which==1||which==2){
-        int value=which==1?start:end;
-        new TimePickerDialog(this,(view,hour,minute)->{
-          p.edit().putInt(which==1?"child_block_start":"child_block_end",hour*60+minute).apply();
-          showChildLockOptions();
-        },value/60,value%60,true).show();
-      }else if(which==3){
-        String[] days={"星期日","星期一","星期二","星期三","星期四","星期五","星期六"};
-        int mask=p.getInt("child_block_days",0x7f);
-        boolean[] checked=new boolean[7];
-        for(int i=0;i<7;i++)checked[i]=(mask&(1<<i))!=0;
-        new AlertDialog.Builder(this).setTitle("选择重复日期").setMultiChoiceItems(days,checked,(dd,index,isChecked)->checked[index]=isChecked)
-            .setPositiveButton("保存",(dd,w)->{
-              int result=0;for(int i=0;i<7;i++)if(checked[i])result|=1<<i;
-              p.edit().putInt("child_block_days",result).apply();showChildLockOptions();
-            }).setNegativeButton("取消",null).show();
-      }else if(which==4){
-        editChildDailyLimit();
-      }else if(which==5){
-        changeChildParentPin();
-      }else{
-        long used=childTodayUsage()/60000L;
-        int max=p.getInt("child_daily_limit_min",0);
-        toast("今日已使用约 "+formatChildDuration((int)used)+(p.getBoolean("child_daily_limit_enabled",false)?" / 限额 "+formatChildDuration(max):" / 不限制"));
-      }
-    }).setNegativeButton("关闭",null).show();
-  }
-  private String formatChildDuration(int minutes){
-    if(minutes<=0)return "0 分钟";
-    int hours=minutes/60,mins=minutes%60;
-    if(hours==0)return mins+" 分钟";
-    if(mins==0)return hours+" 小时";
-    return hours+" 小时 "+mins+" 分钟";
-  }
-  private void editChildDailyLimit(){
-    android.content.SharedPreferences p=childPrefs();
-    boolean unlimited=!p.getBoolean("child_daily_limit_enabled",false);
-    int current=p.getInt("child_daily_limit_min",120);
-    LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(20),dp(8),dp(20),dp(4));
-    CheckBox noLimit=new CheckBox(this);noLimit.setText("不限制每日使用时长");noLimit.setChecked(unlimited);
-    LinearLayout fields=new LinearLayout(this);fields.setOrientation(0);
-    EditText hours=new EditText(this);hours.setSingleLine(true);hours.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);hours.setHint("小时");hours.setText(unlimited?"2":String.valueOf(current/60));hours.setEms(4);
-    EditText minutes=new EditText(this);minutes.setSingleLine(true);minutes.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);minutes.setHint("分钟");minutes.setText(unlimited?"0":String.valueOf(current%60));minutes.setEms(4);
-    TextView hourLabel=new TextView(this);hourLabel.setText(" 小时  ");
-    TextView minuteLabel=new TextView(this);minuteLabel.setText(" 分钟");
-    fields.addView(hours);fields.addView(hourLabel);fields.addView(minutes);fields.addView(minuteLabel);
-    TextView hint=new TextView(this);hint.setText("可自定义 0 分钟至 24 小时。设为 0 分钟表示当天禁止观看。");
-    hint.setPadding(0,dp(8),0,0);
-    box.addView(noLimit);box.addView(fields);box.addView(hint);
-    Runnable updateFields=()->{boolean enabled=!noLimit.isChecked();hours.setEnabled(enabled);minutes.setEnabled(enabled);};
-    noLimit.setOnCheckedChangeListener((button,checked)->updateFields.run());updateFields.run();
-    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("自定义每日使用时长").setView(box)
-        .setPositiveButton("保存",null).setNegativeButton("取消",null).create();
-    dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
-      if(noLimit.isChecked()){
-        p.edit().putBoolean("child_daily_limit_enabled",false).apply();
-      }else{
-        int h,m;
-        try{h=Integer.parseInt(hours.getText().toString().trim());m=Integer.parseInt(minutes.getText().toString().trim());}
-        catch(Exception e){toast("请输入小时和分钟");return;}
-        if(h<0||h>24||m<0||m>59||(h==24&&m!=0)){toast("范围为 0–24 小时，分钟为 0–59；24 小时不能再加分钟");return;}
-        p.edit().putInt("child_daily_limit_min",h*60+m).putBoolean("child_daily_limit_enabled",true).apply();
-      }
-      dialog.dismiss();showChildLockOptions();refreshChildLockState();
-    }));
-    dialog.show();
-  }
-  private void changeChildParentPin(){
-    LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(20),dp(8),dp(20),dp(4));
-    EditText first=new EditText(this);first.setSingleLine(true);first.setHint("新密码（4–8 位数字）");first.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-    EditText second=new EditText(this);second.setSingleLine(true);second.setHint("再次输入新密码");second.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-    box.addView(first);box.addView(second);
-    new AlertDialog.Builder(this).setTitle("修改家长密码").setView(box).setPositiveButton("保存",(d,w)->{
-      String a=first.getText().toString().trim(),b=second.getText().toString().trim();
-      if(!a.matches("[0-9]{4,8}")||!a.equals(b)){toast("密码需为相同的 4–8 位数字");return;}
-      childPrefs().edit().putString("child_pin_hash",hashChildPin(a)).apply();toast("家长密码已修改");
-    }).setNegativeButton("取消",null).show();
-  }
-
-  private void configureRemoteParentLock(){
-    LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);fields.setPadding(dp(20),dp(8),dp(20),dp(4));
-    EditText endpoint=new EditText(this);
-    endpoint.setSingleLine(true);
-    endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
-    endpoint.setHint("HTTPS 接口地址");
-    endpoint.setText(getSharedPreferences("mytv_remote_parent_lock",0).getString("endpoint",""));
-    EditText token=new EditText(this);
-    token.setSingleLine(true);
-    token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-    token.setHint("可选：设备 API 令牌（加密保存）");
-    if(remoteParentLockManager!=null)token.setText(remoteParentLockManager.getApiToken());
-    fields.addView(endpoint);fields.addView(token);
-    new AlertDialog.Builder(this).setTitle("云端家长锁接口")
-      .setMessage("填写 HTTPS 配置接口地址和可选设备令牌。服务端需支持 GET 配置，建议同时支持 POST 离线时长上报。")
-      .setView(fields).setPositiveButton("保存",(d,w)->{
-        String url=endpoint.getText().toString().trim();
-        if(!url.isEmpty()&&!url.toLowerCase(Locale.ROOT).startsWith("https://")){
-          toast("为保护管理员密码，只允许 HTTPS 接口");return;
-        }
-        getSharedPreferences("mytv_remote_parent_lock",0).edit()
-          .putString("endpoint",url).putBoolean("remote_enabled",!url.isEmpty()).apply();
-        if(remoteParentLockManager!=null){
-          remoteParentLockManager.setApiToken(token.getText().toString());
-          remoteParentLockManager.requestPoll();
-        }
-        toast(url.isEmpty()?"已关闭云端家长锁":"云端家长锁接口已保存");
-      }).setNegativeButton("取消",null).show();
-  }
-
-  private void enforceRemoteParentLock(String reason){
-    if(isFinishing()||isDestroyed())return;
-    remoteLockOverlayShowing=true;
-    // If the device administrator has pre-authorized this package for kiosk mode,
-    // enter Lock Task while locked. Ordinary installations simply skip this.
-    if(!remoteLockTaskActive&&android.os.Build.VERSION.SDK_INT>=21){
-      try{
-        android.app.admin.DevicePolicyManager dpm=(android.app.admin.DevicePolicyManager)getSystemService(Context.DEVICE_POLICY_SERVICE);
-        if(dpm!=null&&dpm.isLockTaskPermitted(getPackageName())){startLockTask();remoteLockTaskActive=true;}
-      }catch(Exception e){android.util.Log.w("MyTVRemoteLock","Lock Task unavailable");}
-    }
-    if(player!=null){try{player.pause();player.stop();}catch(Exception ignored){}}
-    if(vodPlayer!=null){try{vodPlayer.pause();vodPlayer.stop();}catch(Exception ignored){}}
-    if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();
-    if(fullScreenPlayback)exitFullScreenPlayback();
-    if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())return;
-    EditText pin=new EditText(this);
-    pin.setSingleLine(true);
-    pin.setGravity(Gravity.CENTER);
-    pin.setTextColor(Color.WHITE);
-    pin.setHintTextColor(Color.LTGRAY);
-    pin.setHint("输入管理员数字密码");
-    pin.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-    pin.setTextSize(22);
-    pin.setPadding(dp(24),dp(18),dp(24),dp(18));
-    pin.setSelectAllOnFocus(false);
-    AlertDialog dialog=new AlertDialog.Builder(this).setView(pin).setCancelable(false).create();
-    remoteParentLockDialog=dialog;
-    dialog.setCanceledOnTouchOutside(false);
-    dialog.setOnShowListener(v->{
-      android.view.Window win=dialog.getWindow();
-      if(win!=null){
-        win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.BLACK));
-        win.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,android.view.WindowManager.LayoutParams.MATCH_PARENT);
-        win.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN|android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-        android.view.WindowManager.LayoutParams lp=win.getAttributes();lp.dimAmount=1f;win.setAttributes(lp);
-      }
-      pin.requestFocus();
-      pin.setOnEditorActionListener((view,action,event)->{
-        submitRemoteParentPin(pin,dialog);return true;
-      });
-      pin.setOnKeyListener((view,key,event)->{
-        if(event.getAction()==KeyEvent.ACTION_DOWN&&(key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER)){
-          submitRemoteParentPin(pin,dialog);return true;
-        }
-        return false;
-      });
-    });
-    dialog.show();
-    android.view.Window win=dialog.getWindow();
-    if(win!=null)win.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,android.view.WindowManager.LayoutParams.MATCH_PARENT);
-    android.util.Log.w("MyTVRemoteLock","show full-screen lock: "+safeDiagnosticDetail(reason));
-  }
-
-  private void submitRemoteParentPin(EditText pin, AlertDialog dialog){
-    String entered=pin.getText().toString().trim();
-    if(remoteParentLockManager!=null&&remoteParentLockManager.verifyAdminPassword(entered)){
-      remoteParentLockManager.grantAdminUnlock(15L*60L*1000L);
-      remoteLockOverlayShowing=false;remoteParentLockDialog=null;dialog.dismiss();
-      toast("管理员验证成功，临时解锁 15 分钟");
-      if(selected>=0&&selected<channels.size()&&!isChildLockCurrentlyActive())startCurrentSource();
-    }else{
-      pin.setText("");pin.setError("密码不正确");
-    }
-  }
-
-  private void dismissRemoteParentLock(){
-    boolean wasShowing=remoteLockOverlayShowing;
-    if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}
-    remoteLockOverlayShowing=false;
-    if(remoteParentLockDialog!=null){
-      AlertDialog old=remoteParentLockDialog;remoteParentLockDialog=null;
-      if(old.isShowing())old.dismiss();
-    }
-    if(wasShowing&&selected>=0&&selected<channels.size()&&!isChildLockCurrentlyActive()){
-      resumePlaybackOnStart=false;startCurrentSource();
-    }
-  }
-
   private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
   protected void onStart(){
     super.onStart();
-    remoteLockUiActive=true;
-    if(remoteParentLockManager!=null){remoteParentLockManager.start();if(remoteParentLockManager.isLocked())enforceRemoteParentLock(remoteParentLockManager.getLockReason());}
-    childLockLastElapsed=android.os.SystemClock.elapsedRealtime();
-    childLockLastWall=System.currentTimeMillis();
-    if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);
-    childLockTicker=()->{if(isFinishing())return;updateChildUsage();refreshChildLockState();uiHandler.postDelayed(childLockTicker,30000L);};
-    uiHandler.postDelayed(childLockTicker,30000L);
-    refreshChildLockState();
     updateNetworkSpeedMonitor();
-    if(resumePlaybackOnStart&&selected>=0&&selected<channels.size()&&!isChildLockCurrentlyActive()){resumePlaybackOnStart=false;startCurrentSource();}
+    if(resumePlaybackOnStart&&selected>=0&&selected<channels.size()){
+      resumePlaybackOnStart=false;
+      startCurrentSource();
+    }
   }
   private void setSourceUpdatePlaybackActive(boolean active){
     getSharedPreferences("mytv",0).edit().putBoolean("source_update_playback_active",active).apply();
   }
-  protected void onStop(){remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(video!=null)video.setKeepScreenOn(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}resumeLiveAfterVod=false;if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();setSourceUpdatePlaybackActive(false);super.onStop();saveLastChannel();resumePlaybackOnStart=selected>=0&&selected<channels.size();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(video!=null)video.setPlayer(null);releaseLivePlayerSafely();if(vodPlayer!=null){vodPlayer.pause();vodPlayer.stop();vodPlayer.clearMediaItems();vodPlayer.release();vodPlayer=null;}}
-  protected void onDestroy(){if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();if(video!=null)video.setKeepScreenOn(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();if(video!=null)video.setPlayer(null);if(vodPlayer!=null){vodPlayer.pause();vodPlayer.stop();vodPlayer.clearMediaItems();vodPlayer.release();vodPlayer=null;}releaseLivePlayerSafely();super.onDestroy();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);cancelPlaybackWatchdog();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();}
+  protected void onStop(){
+    if(video!=null)video.setKeepScreenOn(false);
+    cancelActiveVodCatalogue();
+    if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}
+    resumeLiveAfterVod=false;
+    if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();
+    setSourceUpdatePlaybackActive(false);
+    super.onStop();
+    saveLastChannel();
+    resumePlaybackOnStart=selected>=0&&selected<channels.size();
+    cancelBufferingFallback();
+    cancelPlaybackWatchdog();
+    cancelAudioTrackCheck();
+    if(video!=null)video.setPlayer(null);
+    releaseLivePlayerSafely();
+    if(vodPlayer!=null){
+      vodPlayer.pause();vodPlayer.stop();vodPlayer.clearMediaItems();vodPlayer.release();vodPlayer=null;
+    }
+  }
+  protected void onDestroy(){
+    if(video!=null)video.setKeepScreenOn(false);
+    if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();
+    if(video!=null)video.setPlayer(null);
+    if(vodPlayer!=null){
+      vodPlayer.pause();vodPlayer.stop();vodPlayer.clearMediaItems();vodPlayer.release();vodPlayer=null;
+    }
+    releaseLivePlayerSafely();
+    super.onDestroy();
+    if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);
+    cancelPlaybackWatchdog();
+    worker.shutdownNow();
+    posterWorker.shutdownNow();
+    vodWorker.shutdownNow();
+    vodMetadataWorker.shutdownNow();
+    vodSourceWorker.shutdownNow();
+  }
+
 }
