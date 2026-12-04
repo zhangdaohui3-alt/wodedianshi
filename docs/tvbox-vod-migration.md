@@ -2,57 +2,63 @@
 
 ## Final product boundary
 
-The user has explicitly narrowed the product to exactly two user-facing functions:
+The product has exactly two user-facing functions:
 
-1. **直播** — live television, including live movie channels as a live-TV category.
-2. **TVBox 式影视入口** — one unified on-demand entry based on compatible, user-configured content sources.
+1. **直播** — live television, including movie channels grouped under live TV.
+2. **TVBox 式影视入口** — one unified on-demand entry backed by compatible, user-configured content sources.
 
-Everything else as a standalone product feature is out of scope and should be removed from the 4.0 user experience and, after dependency checks, from the codebase.
-
-This supersedes earlier plans for a self-built VOD catalogue, metadata movie browser, official-platform directory, and separate global movie catalogue.
+Everything else as a standalone feature is out of scope. This supersedes the self-built VOD catalogue, metadata movie browser, official-platform directory, and separate global movie catalogue.
 
 ## Keep
 
-- Live channel browsing, search, categories, favorites, channel lists/import/export, and live playback.
-- Live movie channels, within the live channel model.
-- One TVBox-style VOD entry: compatible source configuration, source list management, search, category browsing supplied by sources, result aggregation/deduplication, route selection, and playback.
-- Shared playback infrastructure required by both retained functions: Media3/ExoPlayer primary, LibVLC fallback, single decoder ownership, playback session authority, release barriers, health monitoring, bounded recovery, and source failover.
-- Shared platform plumbing required for reliability: networking, persistence, background scheduling, logging, crash protection, and Android 9 / D-pad compatibility.
-- Only minimal settings necessary to configure the two retained functions and maintain playback reliability.
+- Live channel browsing, search, categories, favorites, playlist import/export, and live playback.
+- Live movie channels, inside the live channel model.
+- One TVBox-style entry: source configuration, search, source-provided categories, aggregation/deduplication, route selection, and playback.
+- Shared playback infrastructure: Media3 primary, LibVLC fallback, single decoder ownership, playback session authority, release barriers, health monitoring, bounded recovery, and source failover.
+- Shared platform plumbing required by the two retained functions: networking, persistence, background scheduling, logging, crash protection, Android 9 and D-pad support.
+- Minimal settings required to configure sources and maintain playback reliability.
 
-## Remove from product scope
+## Remove
 
-- Self-built movie/series catalogue and its curated movie categories.
-- Metadata-only movie discovery, poster catalogues, movie recommendation shelves, and legacy Commons/CCTV VOD harvesting.
-- Separate official streaming-platform navigation and commercial platform shortcut pages, including 1905.
-- Standalone “global genuine movie VOD” catalogue.
-- Any other independent entertainment, content, or navigation module unrelated to live TV or the TVBox-style entry.
-- Redundant settings, menus, screens, background jobs, dependencies, and storage that exist only for removed features.
+- Self-built movie/series catalogue and curated movie categories.
+- Metadata-only movie discovery, poster catalogues, recommendation shelves, and legacy Commons/CCTV VOD harvesting.
+- Standalone commercial streaming-platform directory and shortcuts, including 1905.
+- Separate global movie catalogue.
+- Parental-control and other independent feature screens/settings unless the user later explicitly restores them.
+- Redundant menus, screens, jobs, dependencies, and storage used only by removed features.
 
-Do not remove a shared library or infrastructure component merely because it is used by a removed screen. First prove by call-graph/reference search that it is not needed by live TV, the TVBox entry, or shared playback.
+Never delete shared playback, live-TV, or reliability infrastructure based only on a filename. Verify call sites and dependencies first.
 
-## TVBox-style entry contract
+## TVBox entry contract
 
-- A single visible entry called **影视入口** (or **TVBox** if the UI needs the explicit name).
-- Source configuration is distinct from live M3U channel lists.
-- Support only documented/compatible source formats and APIs; source configuration is user-controlled.
-- Search and categories are driven by configured sources, not hard-coded empty movie genres.
-- Aggregate across configured sources, deduplicate titles, preserve provider provenance and multiple legitimate playback routes.
-- Validate route resolution and playback payload; do not show metadata-only or trailer-only records as playable.
-- Reuse the existing playback coordinator and Media3/LibVLC ownership model; never create a parallel player lifecycle.
-- Do not bypass subscriptions, login, DRM, geo-controls, or provider restrictions. Publicly reachable does not automatically mean authorized for integration.
+- One visible entry called **影视入口**.
+- Source configuration remains distinct from live M3U channel lists.
+- Support documented/compatible source formats and APIs; source configuration is user-controlled.
+- Search and categories are driven by configured sources, not hard-coded empty genres.
+- Aggregate results, deduplicate titles, preserve source provenance and multiple legitimate routes.
+- Do not show metadata-only, poster-only, trailer-only, or unresolved records as playable.
+- Reuse the existing playback coordinator; never create a parallel player lifecycle.
+- Do not bypass subscriptions, login, DRM, geo-controls, or provider restrictions.
 
-## Migration / deletion order
+## Migration sequence
 
-1. Map all current top-level navigation, settings, screens, jobs, storage, and dependencies into **keep / remove / shared** groups.
-2. Build the TVBox source adapter and connect one entry to it; keep live TV untouched.
-3. Verify the TVBox entry uses the existing playback handoff and that live playback still owns the decoder correctly when switching.
-4. Remove old VOD catalogue screens, metadata discovery, legacy movie harvesting, official-platform shortcuts, and their now-unused settings/jobs/storage.
-5. Remove any remaining standalone feature outside the two-feature boundary, only after confirming no shared dependency.
-6. Run unit/CI/build checks. Real-device playback on the Android 9 target remains a separate user-confirmed test; never claim it was performed without evidence.
+1. Remove unrelated user-facing navigation and standalone directories.
+2. Implement the TVBox source manager and adapter.
+3. Connect the unified entry to search/aggregation and the existing playback handoff.
+4. Remove legacy VOD catalogue, harvesting, metadata-only UI, and their exclusive jobs/storage after call-graph verification.
+5. Remove remaining out-of-scope features and dead dependencies after confirming no shared dependency.
+6. Run unit tests, CI, and build checks. Real-device Android 9 playback requires separate actual device testing.
 
-## Current implementation status (honest baseline)
+## Work completed on feature/4.0-tvbox-entry
 
-The repository's current MainActivity still routes the 点播 category to legacy vodDialog(). Settings still expose official-platform navigation and a separate global VOD catalogue. OfficialMovieNavigation still contains 1905 and commercial streaming shortcuts. These are known removal targets, not completed deletions.
+- Added this product-boundary and migration specification.
+- Removed the standalone commercial-platform shortcut from the settings UI and deleted OfficialMovieNavigation.java.
+- Removed the obsolete "正版平台" tab from the legacy VOD dialog. The dialog itself is still legacy and is **not** a TVBox implementation.
+- Removed the settings shortcuts for the global movie catalogue and parental-control screens. The underlying legacy VOD and parental-control implementation has not yet been fully deleted.
 
-A migration note/branch is not a functional implementation. No TVBox-compatible source adapter, replacement UI, cleanup, APK build, or real-device validation is claimed by this document.
+## Remaining known work
+
+- MainActivity still contains the legacy vodDialog(), VOD catalogue discovery, and a separate VOD player path. Do not claim these have been removed.
+- The TVBox-compatible source manager/adapter has not yet been implemented or connected.
+- Parental-control classes and lifecycle hooks remain in the code and need dependency-aware removal.
+- No APK build, CI run, or real-device validation is claimed by these commits.
