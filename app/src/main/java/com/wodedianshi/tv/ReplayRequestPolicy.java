@@ -72,6 +72,25 @@ public final class ReplayRequestPolicy {
                 programmeEndMillis, start, end, cutoff, nowMillis);
     }
 
+    /** Shift all request timestamps together so programme duration and offsets remain stable. */
+    static Request withTimeCorrection(Request request, long correctionMillis) {
+        if (request == null || !request.isReady()) return null;
+        if (correctionMillis == 0L) return request;
+        try {
+            return new Request(Status.READY, request.providerId, request.resolverId,
+                    request.channelId, request.programmeId,
+                    Math.addExact(request.programmeStartMillis, correctionMillis),
+                    Math.addExact(request.programmeEndMillis, correctionMillis),
+                    Math.addExact(request.requestStartMillis, correctionMillis),
+                    Math.addExact(request.requestEndMillis, correctionMillis),
+                    Math.addExact(request.retentionCutoffMillis, correctionMillis),
+                    Math.addExact(request.nowMillis, correctionMillis));
+        } catch (ArithmeticException overflow) {
+            return failed(Status.INVALID_TIME_RANGE, request.providerId, request.resolverId,
+                    request.channelId, request.programmeId);
+        }
+    }
+
     private static Request failed(Status status, String providerId, String resolverId,
             String channelId, String programmeId) {
         return new Request(status, providerId, resolverId, channelId, programmeId,
