@@ -22,6 +22,11 @@ public final class ReplayPlaybackHandoffPolicy {
         return trackCount <= 0 && completedChecks < 3;
     }
 
+    /** A fresh, known LibVLC audio-buffer count is required for each health sample. */
+    public static boolean hasAudioBufferAdvanced(long previousCount, long currentCount) {
+        return previousCount >= 0L && currentCount > previousCount;
+    }
+
     /** Admit a queued LIVE tune only while its exact user intent is still current. */
     public static boolean mayRunPendingLiveTune(long expectedTune, long currentTune,
             int expectedChannel, int currentChannel, String expectedSourceKey,
