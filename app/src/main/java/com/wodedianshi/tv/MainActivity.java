@@ -868,7 +868,7 @@ public class MainActivity extends Activity {
   private String vodCacheKey(String category){
     // These two catalogue categories had an incorrect CCTV documentary mapping.
     // Use a fresh cache namespace so an older, duplicated result list is not reused.
-    String revision=("多源精选".equals(category)||"精选电影".equals(category))?"9":"8";
+    String revision=("多源精选".equals(category)||"精选电影".equals(category))?"10":"10";
     String regionKey=category.startsWith("搜索：")?"_"+activeVodRegion:"";
     return "vod_cache_v"+revision+"_"+Integer.toHexString(category.hashCode())+regionKey;
   }
@@ -1221,7 +1221,7 @@ public class MainActivity extends Activity {
         }
       });
       holder.title.setText((favoriteIds.contains(item.identifier)?"★ ":"☆ ")+item.title);
-      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无已验证直播放源":(item.identifier.startsWith("cctv:")?"央视网官方节目 · HLS":"开放授权 · 可尝试播放"));
+      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无已验证直播放源":(item.identifier.startsWith("cctv:")?"央视网 · HLS响应已核验":"开放授权 · 媒体响应已核验"));
       card.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.poster.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.title.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
@@ -1443,6 +1443,7 @@ public class MainActivity extends Activity {
       if(stream.isEmpty())stream=info.optString("hls_url_high","");
       if(!stream.startsWith("https://")||(!status.isEmpty()&&!"001".equals(status)))return null;
       String title=info.optString("title",fallbackTitle==null?"央视节目":fallbackTitle);
+      if(!VodMediaPreflightValidator.isReachableMedia(stream))return null;
       return new VodItem(title,"cctv:"+guid,stream,"央视网公开节目 · 官方播放地址");
     }catch(Exception ignored){return null;}
   }
@@ -1524,7 +1525,9 @@ public class MainActivity extends Activity {
         if(score>bestFileScore){bestFileScore=score;fileName=name;}
       }
       if(fileName==null)return null;
-      return new VodItem(title,id,"https://archive.org/download/"+URLEncoder.encode(id,"UTF-8")+"/"+encodeArchivePath(fileName),license);
+      String playbackUrl="https://archive.org/download/"+URLEncoder.encode(id,"UTF-8")+"/"+encodeArchivePath(fileName);
+       if(!VodMediaPreflightValidator.isReachableMedia(playbackUrl))return null;
+       return new VodItem(title,id,playbackUrl,license);
     }catch(Exception ignored){return null;}
   }
   private ArrayList<VodItem> fetchCommonsPublicDomainVod(boolean chineseOnly){
@@ -1549,7 +1552,7 @@ public class MainActivity extends Activity {
         String licenseName=license==null?"":android.text.Html.fromHtml(license.optString("value",""),android.text.Html.FROM_HTML_MODE_LEGACY).toString();
         String l=licenseName.toLowerCase(Locale.ROOT);
         if(!(l.contains("public domain")||l.equals("cc0")||l.contains("cc by")||l.contains("cc-by")))continue;
-        String url=ii.optString("url","");if(!url.startsWith("https://"))continue;
+        String url=ii.optString("url","");if(!url.startsWith("https://")||!VodMediaPreflightValidator.isReachableMedia(url))continue;
         String clean=title.substring(title.lastIndexOf(':')+1).replaceAll("\\.(mp4|webm)$","");
         items.add(new VodItem(clean,"commons:"+title,url,licenseName));
       }
@@ -1580,7 +1583,7 @@ public class MainActivity extends Activity {
         String licenseName=license==null?"":android.text.Html.fromHtml(license.optString("value",""),android.text.Html.FROM_HTML_MODE_LEGACY).toString();
         String l=licenseName.toLowerCase(Locale.ROOT);
         if(!(l.contains("public domain")||l.equals("cc0")||l.contains("cc by")||l.contains("cc-by")))continue;
-        String url=ii.optString("url","");if(!url.startsWith("https://"))continue;
+        String url=ii.optString("url","");if(!url.startsWith("https://")||!VodMediaPreflightValidator.isReachableMedia(url))continue;
         String clean=title.substring(title.lastIndexOf(':')+1).replaceAll("\\.(mp4|webm|ogv|mov)$","");
         items.add(new VodItem(clean,"commons-search:"+title,url,licenseName));
       }
@@ -1842,7 +1845,7 @@ public class MainActivity extends Activity {
         if(!result.isEmpty()){
           writeVodCache(category,result,true);
           renderVodItems(category,result,status,results,false);
-          status.setText("「"+category+"」 · 多目录聚合 "+result.size()+" 部（含公开馆藏；首次播放会验证链接）");
+          status.setText("「"+category+"」 · "+result.size()+" 部（媒体响应预检通过；首播继续核验设备解码）");
         }else if(cached.isEmpty()){
           status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
         }else{
