@@ -60,8 +60,8 @@ Never delete shared playback, live-TV, or reliability infrastructure based only 
 ## Remaining known work
 
 - MainActivity still contains the legacy vodDialog(), VOD catalogue discovery, and a separate VOD player path. Do not claim these have been removed.
-- The TVBox-compatible source manager/adapter has not yet been implemented or connected. Protocol research and the safe initial adapter boundary are recorded in `docs/tvbox-compatibility-research.md`.
-- Parental-control classes and lifecycle hooks remain in the code and need dependency-aware removal.
+- The TVBox source import, CMS parser/client, and multi-source search aggregation are now implemented as code, but visible search results and playback are not yet connected to the unified playback session.
+- The independent parental-control classes and MainActivity lifecycle hooks have since been removed in a later commit; a full Gradle build is still required to verify the entire project.
 - No APK build, CI run, or real-device validation is claimed by these commits.
 
 
@@ -108,3 +108,28 @@ Never delete shared playback, live-TV, or reliability infrastructure based only 
 本轮源码变更已提交到 `feature/4.0-tvbox-entry`。删除前核对了 MainActivity 中的初始化、播放入口、按键分发与生命周期引用；提交后还需执行完整 Gradle 编译和测试，确认无遗漏引用。用户数据中历史儿童锁偏好键不会再被读取，但本轮没有主动清除 SharedPreferences 中的旧键值。
 
 这轮没有移除 TVBox 入口所需的直播播放器、频道管理、播放恢复或后台直播源更新能力。旧自建点播目录和独立 VOD 播放器仍待 TVBox 替换后拆除。
+
+
+## 2026-12-04 TVBox adapter implementation update
+
+The following implementation has now been committed to `feature/4.0-tvbox-entry`:
+
+- `TVBoxSourcePolicy`: initial allowlist for CMS types 0/1/4, HTTP endpoint validation, and playback-URI candidate checks.
+- `TVBoxConfigParser`: parses a TVBox `sites` JSON array, validates required fields, preserves search flags and safe per-site headers, and skips unsupported/invalid/duplicate entries.
+- `TVBoxSourceStore`: persists only a configuration containing at least one supported CMS site.
+- `TVBoxCmsRequestBuilder`: builds conventional list and keyword-search requests while preserving existing query parameters.
+- `TVBoxCmsResponseParser`: parses common CMS JSON and MacCMS-style XML responses, retaining separate play lines and episodes.
+- `TVBoxCmsClient`: performs bounded HTTP requests with connect/read timeouts and a 2 MiB response cap.
+- `TVBoxSearchCoordinator`: searches enabled sources concurrently through a caller-owned executor, returns partial results on timeout, groups matching titles, and retains distinct source candidates. Metadata-only records are excluded.
+- MainActivity now exposes a **管理源** dialog to paste, validate, and save TVBox JSON source configuration.
+
+Important remaining boundary:
+
+- The source manager currently imports and saves configuration; it does not yet display live CMS search results.
+- The search coordinator is implemented but not yet wired into the visible TVBox results page.
+- The legacy `vodDialog()`, its self-built catalogue and its separate `vodPlayer` remain. They must not be represented as migrated or deleted.
+- TVBox playback has not yet been routed through the single playback-session authority. Do not start TVBox media through the legacy independent VOD player as a shortcut.
+- Unit tests have been added for config parsing, request construction, XML/JSON response parsing, source policy, and result aggregation, but they have not been run in this environment.
+- No Gradle build, APK generation, CI run, or Android 9 device validation is claimed.
+
+Next implementation stage: connect the TVBox search coordinator to a dedicated source-driven results view, preserve source/line selection, then route the selected episode through the existing unified playback-session handoff before removing the legacy VOD player and catalogue.
