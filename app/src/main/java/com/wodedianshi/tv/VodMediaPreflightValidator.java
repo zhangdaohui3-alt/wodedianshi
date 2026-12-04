@@ -67,7 +67,8 @@ public final class VodMediaPreflightValidator {
         if (path.contains(".m3u8") || type.contains("mpegurl")) {
             String playlist = new String(prefix, StandardCharsets.UTF_8).trim();
             return playlist.startsWith("#EXTM3U")
-                    && (playlist.contains("#EXTINF:") || playlist.contains("#EXT-X-STREAM-INF:"));
+                    && (playlist.contains("#EXTINF:") || playlist.contains("#EXT-X-STREAM-INF:"))
+                    && hasPlaylistMediaReference(playlist);
         }
         if (path.contains(".mpd") || type.contains("dash+xml")) {
             String manifest = new String(prefix, StandardCharsets.UTF_8).trim();
@@ -83,6 +84,15 @@ public final class VodMediaPreflightValidator {
                     && (prefix[1] & 0xff) == 0x45
                     && (prefix[2] & 0xff) == 0xdf
                     && (prefix[3] & 0xff) == 0xa3;
+        }
+        return false;
+    }
+
+    private static boolean hasPlaylistMediaReference(String playlist) {
+        String[] lines = playlist.split("\\r?\\n");
+        for (String line : lines) {
+            String candidate = line.trim();
+            if (!candidate.isEmpty() && !candidate.startsWith("#")) return true;
         }
         return false;
     }
