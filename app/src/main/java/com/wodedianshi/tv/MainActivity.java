@@ -898,7 +898,9 @@ public class MainActivity extends Activity {
   private String vodTitleIdentity(String title){
     if(title==null)return "";
     String key=title.toLowerCase(Locale.ROOT).replaceAll("\\(.*?\\)|（.*?）|\\[.*?\\]|【.*?】","");
-    key=key.replaceAll("(19|20)\\d{2}","").replaceAll("(?:2160p?|1080p?|720p?|480p?|4k|uhd|高清|超清|国语|粤语|中字)","");
+    // Keep release years: remakes with the same Chinese title are different works.
+    // Remove only presentation/edition tags that describe a source variant.
+    key=key.replaceAll("(?:2160p?|1080p?|720p?|480p?|4k|uhd|高清|超清|国语|粤语|中字)","");
     return key.replaceAll("[^\\p{L}\\p{N}]","");
   }
   private String vodQualityLabel(VodItem item){
@@ -915,7 +917,9 @@ public class MainActivity extends Activity {
     String id=item.identifier==null?"":item.identifier;
     int separator=id.indexOf(':');
     String provider=separator>0?id.substring(0,separator):id;
-    return provider+"|"+vodQualityLabel(item);
+    // Distinct identifiers from one provider may be alternate encodes or mirrors.
+    // Keep them selectable; exact duplicate identifiers are rejected by addUniqueVodItem.
+    return provider+"|"+id+"|"+vodQualityLabel(item);
   }
   private String vodVariantDisplayLabel(VodItem item){
     if(item==null)return "播放源待核验";
@@ -1290,7 +1294,7 @@ public class MainActivity extends Activity {
           new AlertDialog.Builder(MainActivity.this).setTitle(item.title)
               .setMessage("已找到影片资料"+(item.posterUrl.isEmpty()?"，暂时没有取得海报":"和影片缩略图")+"。\n\n目前没有查到可直接播放的公开授权视频源，因此不会把资料页或平台网页冒充成影片播放。你可以查看影片信息，或在已安装的正版电视客户端中搜索片名。")
               .setPositiveButton("知道了",null).show();
-        }else playVodInside(item);
+        }else showVodSourceChoices(item,parent);
       });
       // Deterministic D-pad navigation: up/down preserve the current column.
       card.setOnKeyListener((v,keyCode,event)->{
@@ -1849,6 +1853,36 @@ public class MainActivity extends Activity {
   }
   private String httpGet(String address)throws Exception{
     HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();c.setConnectTimeout(12000);c.setReadTimeout(18000);c.setRequestProperty("User-Agent","MyTV/1.19 (Android TV)");try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);return out.toString("UTF-8");}finally{c.disconnect();}
+  }
+  // A film card represents a work; its click opens the available source/quality choices.
+  // The displayed quality is only a source hint until Media3 reports the decoded format.
+  private void showVodSourceChoices(VodItem selected,View parent){
+    if(selected==null)return;
+    ArrayList<VodItem> variants=new ArrayList<>();
+    String identity=vodTitleIdentity(selected.title);
+    if(parent instanceof GridView){
+      android.widget.ListAdapter adapter=((GridView)parent).getAdapter();
+      if(adapter!=null)for(int i=0;i<adapter.getCount();i++){
+        Object value=adapter.getItem(i);
+        if(value instanceof VodItem){
+          VodItem candidate=(VodItem)value;
+          if(candidate.url!=null&&!candidate.url.trim().isEmpty()
+              &&!candidate.identifier.startsWith("meta:")
+              &&identity.equals(vodTitleIdentity(candidate.title)))variants.add(candidate);
+        }
+      }
+    }
+    if(variants.isEmpty()){playVodInside(selected);return;}
+    if(variants.size()==1){playVodInside(variants.get(0));return;}
+    String[] labels=new String[variants.size()];
+    for(int i=0;i<variants.size();i++){
+      VodItem candidate=variants.get(i);
+      labels[i]=(i+1)+". "+vodVariantDisplayLabel(candidate)+" · 播放源候选";
+    }
+    new AlertDialog.Builder(this).setTitle(selected.title+" · 多来源/清晰度")
+        .setMessage("同一影片找到 "+variants.size()+" 个直链候选。清晰度标签来自源信息，实际分辨率以播放器解码格式为准。")
+        .setItems(labels,(dialog,which)->playVodInside(variants.get(which)))
+        .setNegativeButton("取消",null).show();
   }
   private void playVodInside(VodItem item){
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
