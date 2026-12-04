@@ -97,4 +97,15 @@ public class RoomM3uCatchupSourceLookupTest {
                         source("https://x.example/live.m3u8", SOURCE, "", ""))));
         assertNull(lookup.find(PROVIDER, CHANNEL));
     }
+
+    @Test public void ambiguousPlaylistIdentityCannotResolveAnyRoute(){
+        RoomM3uCatchupSourceLookup lookup=new RoomM3uCatchupSourceLookup(
+                capabilityDao(capability(true,com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID,
+                        M3uCatchupProviderResolver.RESOLVER_ID)),
+                channelDao(Collections.singletonList(source("https://x.example/live.m3u8",
+                        com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID,
+                        "append","utc={utc}"))));
+        assertNull(lookup.find(PROVIDER,CHANNEL));
+    }
+
 }
