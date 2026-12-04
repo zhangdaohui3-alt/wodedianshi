@@ -77,7 +77,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // One REPLAY-only Media3 -> LibVLC attempt; never enters LIVE failover policy.
   private boolean replayLibVlcFallbackAttempted,replayLibVlcAudioRequired;
   private long replayLibVlcVideoBaseline,replayLibVlcAudioBaseline;
-  private Runnable replayLibVlcHealthPoll;
+  private Runnable replayLibVlcHealthPoll,replayLibVlcAudioTrackRetry;
+  private int replayLibVlcAudioTrackChecks;
   private static final class LiveRecoveryHandoff {
     final com.wodedianshi.tv.resilience.PlayerRecoveryAdapter.Cancellation cancellation;
     final int channelIndex;
@@ -6550,6 +6551,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     replayFinishing=false;
     replayLibVlcFallbackAttempted=false;
     replayLibVlcAudioRequired=false;
+    replayLibVlcAudioTrackChecks=0;
+    cancelReplayLibVlcAudioTrackRetry();
     activeReplayRequest=request;
     preparedReplayRequest=null;
     livePlayerRecoveryAdapter.cancelCurrentRecovery();
@@ -6815,7 +6818,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       @Override public void onAudioTrackState(int trackCount,int selectedTrackId){
         uiHandler.post(()->{
           if(!current())return;
-          // Unknown track metadata is not proof that the stream is video-only.
+          // A zero-track result can still mean LibVLC has not finished parsing.
+          // Retry twice on the same serialized native worker before accepting
+          // a confirmed video-only stream; unknown (-1) remains audio-required.
+          replayLibVlcAudioTrackChecks++;
+          if(com.wodedianshi.tv.ReplayPlaybackHandoffPolicy
+              .shouldRetryReplayAudioTrackInspection(trackCount,replayLibVlcAudioTrackChecks)){
+            replayLibVlcAudioRequired=true;
+            replayPlaybackHealthGate.setAudioRequired(health,true);
+            scheduleReplayLibVlcAudioTrackInspection(request,target,health,engine,
+                1200L*replayLibVlcAudioTrackChecks);
+            return;
+          }
           replayLibVlcAudioRequired=trackCount!=0;
           replayPlaybackHealthGate.setAudioRequired(health,replayLibVlcAudioRequired);
         });
@@ -6936,6 +6950,36 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(replayLibVlcHealthPoll!=null){
       uiHandler.removeCallbacks(replayLibVlcHealthPoll);
       replayLibVlcHealthPoll=null;
+    }
+    cancelReplayLibVlcAudioTrackRetry();
+  }
+
+  private void scheduleReplayLibVlcAudioTrackInspection(
+      com.wodedianshi.tv.ReplayPlaybackRequest request,
+      com.wodedianshi.tv.PlaybackSessionAuthority.Session target,
+      com.wodedianshi.tv.resilience.PlaybackHealthGate.SessionKey health,
+      LibVlcPlaybackEngine engine,long delayMs){
+    cancelReplayLibVlcAudioTrackRetry();
+    replayLibVlcAudioTrackRetry=()->{
+      replayLibVlcAudioTrackRetry=null;
+      if(!isCurrentReplaySession(request,target,health)||libVlcEngine!=engine)return;
+      try{
+        libVlcWorker.execute(()->{
+          if(libVlcEngine==engine&&isCurrentReplaySession(request,target,health))
+            engine.inspectAudioTrack();
+        });
+      }catch(RuntimeException rejected){
+        if(isCurrentReplaySession(request,target,health)&&libVlcEngine==engine)
+          finishReplayPlayback(true,"回看备用引擎音轨复核中断，正在恢复原直播");
+      }
+    };
+    uiHandler.postDelayed(replayLibVlcAudioTrackRetry,Math.max(0L,delayMs));
+  }
+
+  private void cancelReplayLibVlcAudioTrackRetry(){
+    if(replayLibVlcAudioTrackRetry!=null){
+      uiHandler.removeCallbacks(replayLibVlcAudioTrackRetry);
+      replayLibVlcAudioTrackRetry=null;
     }
   }
 
