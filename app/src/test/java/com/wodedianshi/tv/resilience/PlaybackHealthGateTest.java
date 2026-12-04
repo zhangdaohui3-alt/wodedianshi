@@ -175,4 +175,22 @@ public class PlaybackHealthGateTest {
         gate.onAudioOutput(key, false); // ignored because this session does not require audio
         assertTrue(gate.awaitHealthy(key, 0, 10));
     }
+
+
+    @Test public void replayFallbackRequiresAudioUntilPostPlayingTrackInspection() {
+        PlaybackHealthGate gate = new PlaybackHealthGate();
+        PlaybackHealthGate.SessionKey key = new PlaybackHealthGate.SessionKey(16, "replay-vlc-audio-probe");
+        // A native track query made before VLC reports Playing may return zero
+        // while media metadata is still being parsed. Do not accept video-only yet.
+        gate.begin(key, true);
+        gate.onFirstFrame(key);
+        gate.onPlaybackPosition(key, 100);
+        gate.onPlaybackPosition(key, 200);
+        assertFalse(gate.isHealthyFor(key, 0));
+
+        // Only the later, post-Playing inspection may confirm a genuine
+        // video-only stream and remove the audio requirement.
+        assertTrue(gate.setAudioRequired(key, false));
+        assertTrue(gate.isHealthyFor(key, 0));
+    }
 }
