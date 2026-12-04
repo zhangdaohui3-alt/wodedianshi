@@ -30,7 +30,7 @@ public final class OfficialMovieNavigation {
         "哔哩哔哩放映厅", "咪咕视频", "央视频"
     };
     private static final String[] DESCRIPTIONS = {
-        "CCTV-6官方电影平台，大量国产老电影与经典译制片",
+        "电影频道官方片库，可浏览免费影片与会员点播内容",
         "院线新片、国产电影、悬疑题材丰富",
         "好莱坞引进片与海外影片资源较丰富",
         "港片、怀旧老片与经典影视内容",
@@ -39,7 +39,7 @@ public final class OfficialMovieNavigation {
         "央视正版影片与节目，适合家庭观看；内容分级以平台为准"
     };
     private static final String[] URLS = {
-        "https://www.1905.com/",
+        "https://vip.1905.com/list/a_1_t_10_r_free/p1o1.shtml",
         "https://www.iqiyi.com/",
         "https://v.qq.com/",
         "https://youku.com/",
@@ -244,10 +244,21 @@ public final class OfficialMovieNavigation {
                 Log.w(TAG, "app_launch_failed platform=" + index + " package=" + packageName, e);
             }
         }
-        // Do not force a TV user into a browser when no native client is installed.
+        // 1905's official catalogue can be opened in a browser on Android TV.
+        // Playback remains on the provider's own page; never extract or download its stream.
+        if (index == 0) {
+            try {
+                Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(URLS[index]));
+                activity.startActivity(browser);
+                Log.i(TAG, "open_official_web_catalog platform=" + index);
+                return;
+            } catch (Exception e) {
+                Log.w(TAG, "official_web_open_failed platform=" + index, e);
+            }
+        }
         new android.app.AlertDialog.Builder(activity)
             .setTitle(NAMES[index])
-            .setMessage("当前设备没有检测到该平台的官方客户端。\n\n为保持电视端原生观看体验，这里不会打开网页。请先通过当贝应用市场或平台官方渠道安装电视版客户端，再从这里进入。")
+            .setMessage("当前设备没有检测到该平台的官方客户端。\\n\\n请通过当贝应用市场或平台官方渠道安装电视版客户端，再从这里进入。")
             .setPositiveButton("知道了", null)
             .show();
     }
