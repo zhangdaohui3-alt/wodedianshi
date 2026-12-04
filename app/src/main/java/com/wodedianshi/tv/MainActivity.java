@@ -566,9 +566,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           else if(!prior.catchup.equals(incoming.catchup)
               ||!prior.catchupSource.equals(incoming.catchupSource)
               ||!prior.catchupDays.equals(incoming.catchupDays)
+              ||!prior.catchupCorrection.equals(incoming.catchupCorrection)
               ||!prior.playlistSourceId.equals(incoming.playlistSourceId)){
             backupSourceReplay.put(entry.getKey(),new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
-                prior.catchup,prior.catchupSource,prior.catchupDays,
+                prior.catchup,prior.catchupSource,prior.catchupDays,"",
                 com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID));
           }
         }
@@ -591,19 +592,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           ||!com.wodedianshi.tv.PlaylistSourceIdentityPolicy.isUsable(playlistSourceId)
           ||((entry.catchup==null||entry.catchup.trim().isEmpty())
               &&(entry.catchupSource==null||entry.catchupSource.trim().isEmpty())
-              &&(entry.catchupDays==null||entry.catchupDays.trim().isEmpty())))return;
+              &&(entry.catchupDays==null||entry.catchupDays.trim().isEmpty())
+              &&(entry.catchupCorrection==null||entry.catchupCorrection.trim().isEmpty())))return;
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=
           new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
-              entry.catchup,entry.catchupSource,entry.catchupDays,playlistSourceId);
+              entry.catchup,entry.catchupSource,entry.catchupDays,entry.catchupCorrection,playlistSourceId);
       if(backupSourceReplay==null)backupSourceReplay=new HashMap<>();
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata previous=backupSourceReplay.get(sourceUrl);
       if(previous==null){backupSourceReplay.put(sourceUrl,incoming);return;}
       if(!previous.catchup.equals(incoming.catchup)
           ||!previous.catchupSource.equals(incoming.catchupSource)
           ||!previous.catchupDays.equals(incoming.catchupDays)
+          ||!previous.catchupCorrection.equals(incoming.catchupCorrection)
           ||!previous.playlistSourceId.equals(incoming.playlistSourceId)){
         backupSourceReplay.put(sourceUrl,new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
-            previous.catchup,previous.catchupSource,previous.catchupDays,
+            previous.catchup,previous.catchupSource,previous.catchupDays,"",
             com.wodedianshi.tv.PlaylistSourceIdentityPolicy.AMBIGUOUS_ID));
       }
     }
