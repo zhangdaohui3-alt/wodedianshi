@@ -1932,6 +1932,8 @@ public class MainActivity extends Activity {
     final LinearLayout[] vodControlsHolder=new LinearLayout[1];
     final Runnable[] hideVodSeekTask=new Runnable[1];
     final View[] vodTopControls=new View[4];
+    // Bind teardown to this dialog's player; a late dismiss must never release a newer session.
+    final ExoPlayer[] vodSessionOwner=new ExoPlayer[1];
     FrameLayout stage=new FrameLayout(this){
       private void revealVodSeekBar(){
         boolean controlsWereHidden=vodControlsHolder[0]!=null&&vodControlsHolder[0].getVisibility()!=View.VISIBLE;
@@ -2120,10 +2122,11 @@ public class MainActivity extends Activity {
     Button back=new Button(this);back.setText("返回目录");back.setAllCaps(false);back.setTextSize(14);back.setFocusable(true);back.setFocusableInTouchMode(true);styleVodTopControl(back);back.setOnClickListener(v->d.dismiss());FrameLayout.LayoutParams backParams=new FrameLayout.LayoutParams(-2,dp(48),Gravity.TOP|Gravity.RIGHT);backParams.topMargin=dp(4);backParams.rightMargin=dp(8);stage.addView(back,backParams);vodTopControls[2]=back;
      Button aspect=new Button(this);aspect.setText("画面比例");aspect.setAllCaps(false);aspect.setTextSize(14);aspect.setFocusable(true);aspect.setFocusableInTouchMode(true);styleVodTopControl(aspect);aspect.setOnClickListener(v->showAspectRatioDialog(pv,"vod_aspect_mode"));FrameLayout.LayoutParams aspectParams=new FrameLayout.LayoutParams(-2,dp(48),Gravity.TOP|Gravity.RIGHT);aspectParams.topMargin=dp(4);aspectParams.rightMargin=dp(220);stage.addView(aspect,aspectParams);vodTopControls[3]=aspect;
     d.setOnKeyListener((dialog,keyCode,event)->{if(keyCode==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP){d.dismiss();}return true;}return false;});
-     d.setContentView(stage);d.setOnDismissListener(x->{if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);vodSeekHolder[0]=null;vodControlsHolder[0]=null;if(vodProgressSaver!=null){uiHandler.removeCallbacks(vodProgressSaver);vodProgressSaver=null;}if(vodUiUpdater!=null){uiHandler.removeCallbacks(vodUiUpdater);vodUiUpdater=null;}vodSeekBar=null;vodPositionLabel=null;vodDurationLabel=null;if(player!=null){if(activeVodItem!=null)saveVodHistory(activeVodItem,player.getCurrentPosition(),player.getDuration());pv.setKeepScreenOn(false);pv.setPlayer(null);player.pause();player.stop();player.clearMediaItems();player.release();player=null;}activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(vodPlayerDialog==d)vodPlayerDialog=null;});
+     d.setContentView(stage);d.setOnDismissListener(x->{if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);vodSeekHolder[0]=null;vodControlsHolder[0]=null;if(vodProgressSaver!=null){uiHandler.removeCallbacks(vodProgressSaver);vodProgressSaver=null;}if(vodUiUpdater!=null){uiHandler.removeCallbacks(vodUiUpdater);vodUiUpdater=null;}vodSeekBar=null;vodPositionLabel=null;vodDurationLabel=null;ExoPlayer owner=vodSessionOwner[0];if(owner!=null){if(activeVodItem==item)saveVodHistory(item,owner.getCurrentPosition(),owner.getDuration());if(pv.getPlayer()==owner){pv.setKeepScreenOn(false);pv.setPlayer(null);}try{owner.pause();owner.stop();owner.clearMediaItems();}catch(RuntimeException ignored){}try{owner.release();}catch(RuntimeException ignored){}if(player==owner)player=null;}if(activeVodItem==item)activeVodItem=null;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(vodPlayerDialog==d)vodPlayerDialog=null;});
     try{
       recordDecoderInventoryOnce();
       player=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled());
+      vodSessionOwner[0]=player;
       final ExoPlayer vodListenerOwner=player;
       final String vodSourceId=item.identifier==null?"":item.identifier;
       final String[] decodedVideoFormat={"unknown"};
