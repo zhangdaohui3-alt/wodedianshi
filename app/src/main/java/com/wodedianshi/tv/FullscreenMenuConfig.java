@@ -56,13 +56,9 @@ public final class FullscreenMenuConfig {
         Category manage = new Category("manage", "频道管理");
         manage.items.add(new Item("category", "频道分类"));
         manage.items.add(new Item("refresh", "更新频道目录"));
-        Category vod = new Category("vod", "点播操作");
-        vod.items.add(new Item("vod_controls", "播放控制"));
-        vod.items.add(new Item("vod_catalogue", "返回点播目录"));
         config.categories.add(live);
         config.categories.add(picture);
         config.categories.add(manage);
-        config.categories.add(vod);
         return config;
     }
 
@@ -196,6 +192,8 @@ public final class FullscreenMenuConfig {
                 } else return defaults();
             }
             if (current != null || result.categories.isEmpty()) return defaults();
+            result.removeCategory("vod");
+            if (result.categories.isEmpty()) return defaults();
             return result;
         } catch (RuntimeException malformed) {
             return defaults();
