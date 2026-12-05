@@ -7,10 +7,7 @@ import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.drawable.GradientDrawable;
-import android.util.LruCache;
 import android.view.*;
 import android.widget.*;
 import androidx.media3.common.*;
@@ -84,11 +81,6 @@ public class MainActivity extends Activity {
   private final HashMap<String,Channel> channelsByUrl = new HashMap<>();
   private final HashMap<String,Channel> channelsByIdentity = new HashMap<>();
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
-  // Bound queued thumbnail work: fast scrolling must not build an unbounded
-  // network/decode backlog on Android TV. Rejected cards use the local fallback poster.
-  private final ExecutorService posterWorker = new ThreadPoolExecutor(
-      2,2,0L,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<Runnable>(48),
-      new ThreadPoolExecutor.AbortPolicy());
   // Bounded executor for live playlist fetches; this pool is shared by channel discovery only.
   private final ExecutorService playlistFetchWorker = Executors.newFixedThreadPool(4);
   private final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -2312,7 +2304,6 @@ public class MainActivity extends Activity {
     if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);
     cancelPlaybackWatchdog();
     worker.shutdownNow();
-    posterWorker.shutdownNow();
     playlistFetchWorker.shutdownNow();
   }
 
