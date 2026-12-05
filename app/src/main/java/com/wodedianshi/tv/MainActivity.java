@@ -871,12 +871,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return false;
     });
   }
+  private GradientDrawable makeButtonBg(int color,boolean focused){
     GradientDrawable d=new GradientDrawable(); d.setColor(focused?Color.rgb(22,105,185):color);
     d.setCornerRadius(dp(7));
     d.setStroke(dp(focused?3:1),focused?Color.rgb(80,190,255):Color.rgb(76,91,112));
     return d;
   }
-  // Keep live TV and VOD on the same decoder policy. Hardware decoders remain preferred;
+  // Keep live TV on the same decoder policy. Hardware decoders remain preferred;
   // Media3 falls back to another available system decoder only when the selected decoder fails.
   private boolean isDecoderFallbackEnabled(){
     return DecoderPolicy.isDecoderFallbackEnabled(
