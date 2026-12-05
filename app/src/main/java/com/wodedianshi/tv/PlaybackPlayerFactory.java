@@ -11,16 +11,15 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 /**
- * Centralizes player construction while keeping live and VOD network/buffer
- * policies intentionally separate. Playback listeners and lifecycle remain
- * owned by MainActivity.
+ * Centralizes live-player construction and media-item typing. Playback listeners
+ * and lifecycle remain owned by MainActivity.
  */
 @UnstableApi
 public final class PlaybackPlayerFactory {
     private PlaybackPlayerFactory() {}
 
     /**
-     * Builds the same correctly typed MediaItem for both live and VOD.
+     * Builds a correctly typed MediaItem for a live stream.
      * Unknown/progressive containers deliberately retain Media3 extractor
      * sniffing; only unambiguous streaming formats receive an explicit MIME.
      * RTSP is routed by URI scheme when the Media3 RTSP module is present.
@@ -58,16 +57,4 @@ public final class PlaybackPlayerFactory {
                 .build();
     }
 
-    public static ExoPlayer createVodPlayer(Context context, boolean decoderFallback) {
-        DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
-                .setUserAgent("Mozilla/5.0 MyTV/1.17")
-                .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(15000)
-                .setReadTimeoutMs(30000);
-
-        return new ExoPlayer.Builder(context, renderers(context, decoderFallback))
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(context)
-                        .setDataSourceFactory(httpFactory))
-                .build();
-    }
 }
