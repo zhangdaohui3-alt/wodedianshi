@@ -40,6 +40,7 @@ import java.util.concurrent.TimeUnit;
 @UnstableApi
 public class MainActivity extends Activity {
   private ExoPlayer player;
+  private boolean activityStarted=false;
   private boolean decoderInventoryRecorded=false;
   private PlayerView video;
   private LinearLayout rootLayout, categoryPane, channelPane, mainPane;
@@ -2052,7 +2053,7 @@ public class MainActivity extends Activity {
     endedPanel.addView(endedTitle,new LinearLayout.LayoutParams(-1,-2));endedPanel.addView(endedSubtitle,new LinearLayout.LayoutParams(-1,-2));endedPanel.addView(endedActions,new LinearLayout.LayoutParams(-1,-2));
     FrameLayout.LayoutParams endedParams=new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER);endedParams.leftMargin=dp(24);endedParams.rightMargin=dp(24);stage.addView(endedPanel,endedParams);
     replayEnded.setOnClickListener(v->{endedPanel.setVisibility(View.GONE);if(player!=null){player.seekTo(0);player.play();saveVodHistory(item,0,player.getDuration());}stage.requestFocus();});
-    nextEnded.setOnClickListener(v->{VodItem next=findNextVodItem(item);if(next==null){toast("当前列表没有下一部影片");return;}d.dismiss();stage.postDelayed(()->startVodPlayback(next,0),250);});
+    nextEnded.setOnClickListener(v->{VodItem next=findNextVodItem(item);if(next==null){toast("当前列表没有下一部影片");return;}d.dismiss();stage.postDelayed(()->{if(activityStarted&&!isFinishing()&&!isDestroyed()&&vodPlayerDialog==null)startVodPlayback(next,0);},250);});
     backEnded.setOnClickListener(v->d.dismiss());
     LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.HORIZONTAL);controls.setGravity(Gravity.CENTER_VERTICAL);controls.setPadding(dp(10),dp(4),dp(10),dp(4));controls.setBackgroundColor(0xDD101820);
     TextView playPauseIndicator=new TextView(this);playPauseIndicator.setText("Ⅱ");playPauseIndicator.setTextColor(Color.WHITE);playPauseIndicator.setTextSize(15);playPauseIndicator.setGravity(Gravity.CENTER);playPauseIndicator.setPadding(0,0,0,0);android.graphics.drawable.GradientDrawable playPauseCircle=new android.graphics.drawable.GradientDrawable();playPauseCircle.setShape(android.graphics.drawable.GradientDrawable.OVAL);playPauseCircle.setColor(0xCC263746);playPauseCircle.setStroke(dp(1),0xFF8FA7BA);playPauseIndicator.setBackground(playPauseCircle);playPauseIndicator.setFocusable(false);playPauseIndicator.setClickable(true);playPauseIndicator.setOnClickListener(v->{if(player!=null){if(player.isPlaying())player.pause();else player.play();playPauseIndicator.setText(player.isPlaying()?"Ⅱ":"▶");}});
@@ -3924,6 +3925,7 @@ public class MainActivity extends Activity {
   private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
   protected void onStart(){
     super.onStart();
+    activityStarted=true;
     updateNetworkSpeedMonitor();
     if(resumePlaybackOnStart&&selected>=0&&selected<channels.size()){
       resumePlaybackOnStart=false;
@@ -3934,6 +3936,7 @@ public class MainActivity extends Activity {
     getSharedPreferences("mytv",0).edit().putBoolean("source_update_playback_active",active).apply();
   }
   protected void onStop(){
+    activityStarted=false;
     if(video!=null)video.setKeepScreenOn(false);
     cancelActiveVodCatalogue();
     if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}
