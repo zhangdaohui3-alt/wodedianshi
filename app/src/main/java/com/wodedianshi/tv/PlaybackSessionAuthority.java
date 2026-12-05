@@ -3,12 +3,11 @@ package com.wodedianshi.tv;
 /**
  * Single cross-domain playback target authority.
  *
- * Engine-specific generations (for example VOD Media3 -> LibVLC fallback)
- * remain local sub-session guards. This token identifies which top-level
- * playback target currently owns the user's playback intent.
+ * This token identifies which top-level playback target currently owns the
+ * user's playback intent. Engine-specific fallback generations remain local.
  */
 public final class PlaybackSessionAuthority {
-    public enum Target { NONE, LIVE, VOD, REPLAY }
+    public enum Target { NONE, LIVE, REPLAY }
 
     public static final class Session {
         public final long generation;
