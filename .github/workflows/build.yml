@@ -10,6 +10,7 @@ on:
       - 'feat/**'
       - 'feature/**'
       - 'architecture/**'
+      - 'work/**'
   pull_request:
     branches:
       - main
