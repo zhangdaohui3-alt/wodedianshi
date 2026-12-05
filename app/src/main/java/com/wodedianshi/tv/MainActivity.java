@@ -3945,19 +3945,14 @@ public class MainActivity extends Activity {
     cancelBufferingFallback();
     cancelPlaybackWatchdog();
     cancelAudioTrackCheck();
-    if(video!=null)video.setPlayer(null);
     releaseLivePlayerSafely();
-    if(player!=null){
-      player.pause();player.stop();player.clearMediaItems();player.release();player=null;
-    }
   }
   protected void onDestroy(){
     if(video!=null)video.setKeepScreenOn(false);
+    // Prevent a catalogue dialog's delayed dismiss callback from restarting live
+    // playback while this Activity is being destroyed.
+    resumeLiveAfterVod=false;
     if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();
-    if(video!=null)video.setPlayer(null);
-    if(player!=null){
-      player.pause();player.stop();player.clearMediaItems();player.release();player=null;
-    }
     releaseLivePlayerSafely();
     super.onDestroy();
     if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);
