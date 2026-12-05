@@ -4927,14 +4927,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     getSharedPreferences("mytv",0).edit()
         .putString("fullscreen_menu_config_v1",config.encode()).apply();
   }
-  private void showLivePlaybackActions(){showFullscreenRemoteMenu(false);}
-  private void showFullscreenRemoteMenu(boolean vodMode){
-    if(!vodMode&&(selected<0||selected>=channels.size())){toast("请先选择频道");return;}
+  private void showLivePlaybackActions(){showFullscreenRemoteMenu();}
+  private void showFullscreenRemoteMenu(){
+    if(selected<0||selected>=channels.size()){toast("请先选择频道");return;}
     final FullscreenMenuConfig config=loadFullscreenMenuConfig();
     final Dialog dialog=new Dialog(this);
     LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
     shell.setPadding(dp(12),dp(10),dp(12),dp(10));shell.setBackgroundColor(Color.argb(208,8,13,24));
-    TextView heading=new TextView(this);heading.setText(vodMode?"点播全屏菜单":"直播全屏菜单");heading.setTextColor(Color.WHITE);
+    TextView heading=new TextView(this);heading.setText("直播全屏菜单");heading.setTextColor(Color.WHITE);
     heading.setTextSize(19);heading.setPadding(dp(8),dp(4),dp(8),dp(10));shell.addView(heading);
     LinearLayout columns=new LinearLayout(this);columns.setOrientation(LinearLayout.HORIZONTAL);
     LinearLayout left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);
@@ -4942,7 +4942,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ScrollView leftScroll=new ScrollView(this);leftScroll.addView(left);
     ScrollView rightScroll=new ScrollView(this);rightScroll.addView(right);
     // The phone's landscape viewport may be shorter than the TV menu.
-    int columnHeight=vodMode?dp(284):Math.min(dp(284),Math.max(dp(80),
+    int columnHeight=Math.min(dp(284),Math.max(dp(80),
         getResources().getDisplayMetrics().heightPixels-dp(176)));
     columns.addView(leftScroll,new LinearLayout.LayoutParams(0,columnHeight,1.0f));
     columns.addView(rightScroll,new LinearLayout.LayoutParams(0,columnHeight,1.45f));
@@ -4960,8 +4960,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     renderRight[0]=()->{
       right.removeAllViews();rightActionButtons.clear();
       List<FullscreenMenuConfig.Category> categories=new ArrayList<>();
-      for(FullscreenMenuConfig.Category candidate:config.getCategories())
-        if(!vodMode||candidate.id.equals("vod"))categories.add(candidate);
+      categories.addAll(config.getCategories());
       if(categories.isEmpty())return;
       int index=Math.max(0,Math.min(selectedCategory[0],categories.size()-1));
       FullscreenMenuConfig.Category category=categories.get(index);
@@ -4983,15 +4982,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         rightActionButtons.add(action);
         action.setOnClickListener(v->{
           String id=item.id;dialog.dismiss();
-          if("favorite".equals(id)){if(vodMode)toast("收藏频道请返回直播后操作");else toggleCurrentLiveFavorite();}
-          else if("sources".equals(id)){if(vodMode)toast("备用直播源请返回直播后操作");else showSourcePicker();}
-          else if("channel_list".equals(id)||"category".equals(id)){if(vodMode)vodDialog();else showFullscreenChannelMenu();}
-          else if("aspect".equals(id)){if(vodMode)toast("画面比例设置请在直播菜单中调整");else showAspectRatioDialog(video,"live_aspect_mode");}
+          if("favorite".equals(id))toggleCurrentLiveFavorite();
+          else if("sources".equals(id))showSourcePicker();
+          else if("channel_list".equals(id)||"category".equals(id))showFullscreenChannelMenu();
+          else if("aspect".equals(id))showAspectRatioDialog(video,"live_aspect_mode");
           else if("decoder".equals(id))decoderSettingsDialog();
-          else if("refresh_channel".equals(id)){if(!vodMode)requestSingleChannelRefresh();}
+          else if("refresh_channel".equals(id))requestSingleChannelRefresh();
           else if("refresh".equals(id))startManualSourceUpdate();
-          else if("vod_catalogue".equals(id)){if(vodMode&&backVodToCatalogueAction!=null)backVodToCatalogueAction.run();else vodDialog();}
-          else if("vod_controls".equals(id)){if(revealVodControlsAction!=null)revealVodControlsAction.run();else toast("点播控制暂不可用");}
           else toast("此快捷项目尚未绑定操作："+item.title);
         });
         right.addView(action,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -5003,7 +5000,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     };
     List<FullscreenMenuConfig.Category> visibleCategories=new ArrayList<>();
     for(FullscreenMenuConfig.Category candidate:config.getCategories())
-      if(!vodMode||candidate.id.equals("vod"))visibleCategories.add(candidate);
+      visibleCategories.add(candidate);
     for(int i=0;i<visibleCategories.size();i++){
       final int index=i;FullscreenMenuConfig.Category category=visibleCategories.get(i);
       Button button=new Button(this);button.setText(category.title);button.setAllCaps(false);
@@ -5066,9 +5063,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // just to add a working fullscreen menu entry.
     final String[] names={"收藏当前频道","选择备用播放源","打开频道列表",
         "画面比例","解码与声音设置","频道分类","更新频道目录","刷新当前频道",
-        "播放控制","返回点播目录","新建自定义主项目…"};
+        "新建自定义主项目…"};
     final String[] ids={"favorite","sources","channel_list","aspect","decoder",
-        "category","refresh","refresh_channel","vod_controls","vod_catalogue"};
+        "category","refresh","refresh_channel",};
     new AlertDialog.Builder(this).setTitle("选择要添加的菜单功能")
         .setItems(names,(actionDialog,actionIndex)->{
           if(actionIndex==ids.length){
@@ -5085,10 +5082,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           final ArrayList<FullscreenMenuConfig.Category> destinations=new ArrayList<>();
           final ArrayList<String> destinationLabels=new ArrayList<>();
           for(FullscreenMenuConfig.Category category:config.getCategories()){
-            // Point VOD controls to the VOD section and live functions to a
-            // live section, to avoid adding an invisible or unusable action.
-            boolean vodAction=ids[actionIndex].startsWith("vod_");
-            if(vodAction!=category.id.equals("vod"))continue;
             destinations.add(category);
             destinationLabels.add(category.title);
           }
@@ -5109,8 +5102,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     new AlertDialog.Builder(this).setTitle(category.title+" · 编辑")
       .setItems(actions,(d,which)->{
         if(which==0){
-          String[] names={"收藏当前频道","选择备用播放源","打开频道列表","画面比例","解码与声音设置","频道分类","更新频道目录","返回点播目录"};
-          String[] actionIds={"favorite","sources","channel_list","aspect","decoder","category","refresh","vod_catalogue"};
+          String[] names={"收藏当前频道","选择备用播放源","打开频道列表","画面比例","解码与声音设置","频道分类","更新频道目录"};
+          String[] actionIds={"favorite","sources","channel_list","aspect","decoder","category","refresh"};
           new AlertDialog.Builder(this).setTitle("添加子项目").setItems(names,(x,n)->{
             if(config.addItem(categoryId,actionIds[n],names[n])){saveFullscreenMenuConfig(config);toast("子项目已添加");}
             else toast("添加失败：项目已存在或数量已达上限");
