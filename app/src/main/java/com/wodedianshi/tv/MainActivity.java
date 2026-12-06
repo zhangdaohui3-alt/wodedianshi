@@ -2843,7 +2843,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     dialog.setContentView(root);
     dialog.setOnKeyListener((d,keyCode,event)->{
       if(keyCode==android.view.KeyEvent.KEYCODE_BACK&&event.getAction()==android.view.KeyEvent.ACTION_UP){
-        if(fullscreenView[0]!=null){((android.webkit.WebChromeClient)webView.getWebChromeClient()).onHideCustomView();return true;}
+        if(fullscreenView[0]!=null){
+          customFullscreen.removeView(fullscreenView[0]);fullscreenView[0]=null;
+          customFullscreen.setVisibility(View.GONE);webView.setVisibility(View.VISIBLE);
+          for(View bar:topBars)bar.setVisibility(View.VISIBLE);
+          android.webkit.WebChromeClient.CustomViewCallback callback=fullscreenCallback[0];
+          fullscreenCallback[0]=null;if(callback!=null)callback.onCustomViewHidden();
+          return true;
+        }
         if(webView.canGoBack()){webView.goBack();return true;}
         dialog.dismiss();return true;
       }
