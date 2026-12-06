@@ -2560,23 +2560,49 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         try{
           vodSourceWorker.submit(()->{
             try{
-              java.util.List<com.wodedianshi.tv.db.VodSourceEntity> rows=
-                  getVodCatalogRepository().getSources();
-              StringBuilder summary=new StringBuilder("已保存来源：").append(rows.size()).append(" 个");
+              final java.util.List<com.wodedianshi.tv.db.VodSourceEntity> sourceRows=
+                  new java.util.ArrayList<>(getVodCatalogRepository().getSources());
               int enabled=0;
-              for(com.wodedianshi.tv.db.VodSourceEntity row:rows)if(row.enabled)enabled++;
-              summary.append("，启用 ").append(enabled).append(" 个");
-              for(com.wodedianshi.tv.db.VodSourceEntity row:rows){
-                if(summary.length()>2600){summary.append("\n…其余来源省略");break;}
-                summary.append("\n").append(row.enabled?"● ":"○ ").append(row.displayName)
-                    .append(" · ").append(row.sourceKind);
+              String[] labels=new String[sourceRows.size()];
+              for(int i=0;i<sourceRows.size();i++){
+                com.wodedianshi.tv.db.VodSourceEntity row=sourceRows.get(i);
+                if(row.enabled)enabled++;
+                labels[i]=(row.enabled?"● 启用 · ":"○ 停用 · ")+row.displayName
+                    +"  ["+row.sourceKind+"]";
               }
-              String text=summary.toString();
-              uiHandler.post(()->{if(dialog.isShowing())status.setText(text);});
+              final String summary="已保存来源："+sourceRows.size()+" 个，启用 "+enabled+" 个。点击来源可切换启停。";
+              uiHandler.post(()->{
+                if(!dialog.isShowing())return;
+                status.setText(summary);
+                if(sourceRows.isEmpty())return;
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("影视来源管理")
+                    .setItems(labels,(list,which)->{
+                      if(which<0||which>=sourceRows.size())return;
+                      com.wodedianshi.tv.db.VodSourceEntity selected=sourceRows.get(which);
+                      boolean enable=!selected.enabled;
+                      status.setText("正在"+(enable?"启用":"停用")+"："+selected.displayName);
+                      try{
+                        vodSourceWorker.submit(()->{
+                          boolean changed=getVodCatalogRepository().setSourceEnabled(
+                              selected.sourceId,enable,System.currentTimeMillis());
+                          uiHandler.post(()->{
+                            if(dialog.isShowing())status.setText(changed
+                                ?selected.displayName+(enable?" 已启用":" 已停用")+"。再次刷新可查看最新状态。"
+                                :"来源状态未改变，请稍后重试。");
+                          });
+                        });
+                      }catch(RejectedExecutionException busy){
+                        status.setText("来源任务繁忙，请稍后重试。");
+                      }
+                    }).setNegativeButton("关闭",null).show();
+              });
             }catch(Exception error){
               uiHandler.post(()->{if(dialog.isShowing())status.setText("读取失败："+error.getClass().getSimpleName());});
             }
           });
+        }catch(RejectedExecutionException busy){status.setText("来源任务繁忙，请稍后重试。");}
+      });
         }catch(RejectedExecutionException busy){status.setText("来源任务繁忙，请稍后重试。");}
       });
     });
