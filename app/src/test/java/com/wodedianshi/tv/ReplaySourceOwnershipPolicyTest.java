@@ -34,6 +34,21 @@ public class ReplaySourceOwnershipPolicyTest {
         assertEquals(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID,later.playlistSourceId);
     }
 
+    @Test public void sourceEpgIdentityIsRetainedWithItsExactRoute() {
+        RoomCatalogueWriter.SourceReplayMetadata withEpg=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","https://replay.example/{utc}.m3u8","7","feed-a","cctv1.cn","CCTV-1");
+        RoomCatalogueWriter.SourceReplayMetadata same=ReplaySourceOwnershipPolicy.merge(withEpg,
+                new RoomCatalogueWriter.SourceReplayMetadata("append","https://replay.example/{utc}.m3u8",
+                        "7","feed-a","cctv1.cn","CCTV-1"));
+        assertEquals("cctv1.cn",same.tvgId);
+        assertEquals("CCTV-1",same.tvgName);
+        RoomCatalogueWriter.SourceReplayMetadata conflict=ReplaySourceOwnershipPolicy.merge(withEpg,
+                new RoomCatalogueWriter.SourceReplayMetadata("append","https://replay.example/{utc}.m3u8",
+                        "7","feed-a","cctv2.cn","CCTV-2"));
+        assertEquals("",conflict.tvgId);
+        assertEquals(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID,conflict.playlistSourceId);
+    }
+
     @Test public void firstKnownMetadataCanPopulateAnEmptyLegacyRoute() {
         RoomCatalogueWriter.SourceReplayMetadata merged=ReplaySourceOwnershipPolicy.merge(
                 metadata("","","",""),metadata("append","https://replay.example/{utc}.m3u8",

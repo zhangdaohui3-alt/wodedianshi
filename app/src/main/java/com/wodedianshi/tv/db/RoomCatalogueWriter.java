@@ -31,13 +31,19 @@ public final class RoomCatalogueWriter {
     }
 
     public static final class SourceReplayMetadata {
-        public final String catchup, catchupSource, catchupDays, playlistSourceId;
+        public final String catchup, catchupSource, catchupDays, playlistSourceId, tvgId, tvgName;
         public SourceReplayMetadata(String catchup, String catchupSource, String catchupDays,
                 String playlistSourceId) {
+            this(catchup,catchupSource,catchupDays,playlistSourceId,"","");
+        }
+        public SourceReplayMetadata(String catchup, String catchupSource, String catchupDays,
+                String playlistSourceId, String tvgId, String tvgName) {
             this.catchup = catchup == null ? "" : catchup;
             this.catchupSource = catchupSource == null ? "" : catchupSource;
             this.catchupDays = catchupDays == null ? "" : catchupDays;
             this.playlistSourceId = playlistSourceId == null ? "" : playlistSourceId;
+            this.tvgId = tvgId == null ? "" : tvgId.trim();
+            this.tvgName = tvgName == null ? "" : tvgName.trim();
         }
     }
 
@@ -417,7 +423,9 @@ public final class RoomCatalogueWriter {
                             replay == null ? "" : replay.catchup,
                             replay == null ? "" : replay.catchupSource,
                             replay == null ? "" : replay.catchupDays,
-                            replay == null ? "" : replay.playlistSourceId));
+                            replay == null ? "" : replay.playlistSourceId,
+                            replay == null ? "" : replay.tvgId,
+                            replay == null ? "" : replay.tvgName));
                 }
                 pendingChannels.add(new PreparedChannel(channel,sourceRows));
                 if (pendingChannels.size() == SOURCE_QUERY_BATCH_SIZE) {
@@ -605,7 +613,8 @@ public final class RoomCatalogueWriter {
                     if(old==null||old.priority!=next.priority||!old.scopesJson.equals(next.scopesJson)
                         ||!old.catchup.equals(next.catchup)||!old.catchupSource.equals(next.catchupSource)
                         ||!old.catchupDays.equals(next.catchupDays)
-                        ||!old.playlistSourceId.equals(next.playlistSourceId))
+                        ||!old.playlistSourceId.equals(next.playlistSourceId)
+                        ||!old.tvgId.equals(next.tvgId)||!old.tvgName.equals(next.tvgName))
                         changedSources.add(next);
                 }
                 for(String staleUrl:oldSources.keySet()) {
@@ -649,7 +658,7 @@ public final class RoomCatalogueWriter {
         if(position<0)return;
         BackupSourceEntity old=oldSources.get(selected);
         BackupSourceEntity restored=new BackupSourceEntity(item.channel.id,selected,position,old.scopesJson,
-            old.catchup,old.catchupSource,old.catchupDays,old.playlistSourceId);
+            old.catchup,old.catchupSource,old.catchupDays,old.playlistSourceId,old.tvgId,old.tvgName);
         // Keep source scope ownership consistent with the restored relation.
         final String mergedScopes;
         try{
@@ -855,7 +864,8 @@ public final class RoomCatalogueWriter {
             if (url.isEmpty()) continue;
             SourceReplayMetadata incoming = new SourceReplayMetadata(
                     item.optString("catchup", ""), item.optString("catchupSource", ""),
-                    item.optString("catchupDays", ""), item.optString("playlistSourceId", ""));
+                    item.optString("catchupDays", ""), item.optString("playlistSourceId", ""),
+                    item.optString("tvgId", ""), item.optString("tvgName", ""));
             SourceReplayMetadata previous = result.get(url);
             result.put(url, previous == null ? incoming
                     : com.wodedianshi.tv.ReplaySourceOwnershipPolicy.merge(previous, incoming));

@@ -482,6 +482,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     }
     String key(){return (name==null?"":name)+"|"+(url==null?"":url);}
+    void mergeSourceMetadata(String source,PlaylistParser.ChannelSource entry){
+      if(source==null||source.isEmpty()||entry==null)return;
+      if(backupSourceReplay==null)backupSourceReplay=new HashMap<>();
+      com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=
+          new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+              entry.catchup,entry.catchupSource,entry.catchupDays,"",entry.tvgId,entry.tvgName);
+      backupSourceReplay.put(source,ReplaySourceOwnershipPolicy.merge(backupSourceReplay.get(source),incoming));
+    }
     void mergeMetadata(String id,String displayName){
       if((tvgId==null||tvgId.isEmpty())&&id!=null&&!id.isEmpty())tvgId=id;
       if((tvgName==null||tvgName.isEmpty())&&displayName!=null&&!displayName.isEmpty())tvgName=displayName;
@@ -5582,12 +5590,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // channelsByUrl.containsKey(line) was false above, so this URL cannot
           // already be present in the channel's backup list.
           same.addBackupSource(line,channelScope);
+          same.mergeSourceMetadata(line,entry);
           channelsByUrl.put(line,same);
           added=true;
         }else{
           Channel fresh=new Channel(name,line,entry.group);
           fresh.mergeMetadata(entry.tvgId,entry.tvgName);
           fresh.addBackupSource(line,channelScope);
+          fresh.mergeSourceMetadata(line,entry);
           normalizeBroadcasterLabel(fresh);
           channels.add(fresh);
           channelsByIdentity.put(key,fresh);
@@ -5599,6 +5609,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(existing!=null){
           existing.mergeMetadata(entry.tvgId,entry.tvgName);
           existing.addBackupSource(line,channelScope);
+          existing.mergeSourceMetadata(line,entry);
           normalizeBroadcasterLabel(existing);
         }
       }
