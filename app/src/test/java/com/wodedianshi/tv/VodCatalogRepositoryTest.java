@@ -149,4 +149,32 @@ public class VodCatalogRepositoryTest {
         assertEquals(1,requests.get());
     }
 
+    @Test public void importedM3uPlaylistSearchesAndPersistsVODRoutes(){
+        String playlist="#EXTM3U\\n"
+                +"#EXTINF:-1 group-title=\\"电影\\",测试影片\\n"
+                +"https://media.example/test-film.m3u8\\n"
+                +"#EXTINF:-1 group-title=\\"新闻\\",新闻直播\\n"
+                +"https://media.example/live.m3u8\\n";
+        VodCatalogRepository m3uRepository=new VodCatalogRepository(
+                new VodSourceStore(database.vodSourceDao()),
+                new TvBoxCmsSourceClient(url->"{}"),new VodSourceHealthTracker(),
+                new VodM3uPlaylistClient(url->playlist));
+        VodCatalogRepository.ImportReport imported=m3uRepository.importM3uUrl(
+                "https://media.example/list.m3u","个人电影片单",System.currentTimeMillis());
+        assertEquals(1,imported.saved);
+        com.wodedianshi.tv.db.VodCatalogStore catalog=
+                new com.wodedianshi.tv.db.VodCatalogStore(database.vodCatalogDao());
+        VodCatalogRepository.SearchAndPersistResult result=m3uRepository.searchM3uAndPersist(
+                "测试影片",catalog,System.currentTimeMillis());
+        assertEquals(1,result.searchResult.searchedSources);
+        assertEquals(1,result.searchResult.movies.size());
+        assertEquals(1,result.persistedSourceItems);
+        assertEquals(1,database.vodCatalogDao().countItems());
+        assertEquals(1,database.vodCatalogDao().countLines());
+        com.wodedianshi.tv.db.VodCatalogItemEntity item=catalog.recent(5).get(0);
+        com.wodedianshi.tv.db.VodPlaybackLineEntity line=catalog.lines(item.catalogId).get(0);
+        assertEquals("https://media.example/test-film.m3u8",
+                catalog.episodes(line.lineId).get(0).playbackUrl);
+    }
+
 }
