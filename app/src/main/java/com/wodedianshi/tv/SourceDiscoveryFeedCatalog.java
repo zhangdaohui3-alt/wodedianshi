@@ -65,6 +65,13 @@ public final class SourceDiscoveryFeedCatalog {
             throw new IllegalStateException("Invalid China-first feed boundaries");
     }
 
+    /** Stable identity for the exact configured playlist URL; not a provider entitlement. */
+    public static String sourceId(String feedUrl) {
+        if (feedUrl == null || feedUrl.trim().isEmpty()) return "";
+        String normalized = feedUrl.trim();
+        return "m3u-" + CatalogueFingerprint.sha256(normalized).substring(0, 24);
+    }
+
     public static boolean isMixedMainlandFeed(int index) {
         return index == MIXED_MAINLAND_FEED_INDEX;
     }
