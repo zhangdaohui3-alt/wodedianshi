@@ -2686,10 +2686,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             java.util.HashMap<String,String> sourceNames=new java.util.HashMap<>();
             for(com.wodedianshi.tv.db.VodSourceEntity source:
                 new com.wodedianshi.tv.db.VodSourceStore(database.vodSourceDao()).getAll())
-              sourceNames.put(source.sourceId,source.displayName);
+              if(source.enabled)sourceNames.put(source.sourceId,source.displayName);
             for(com.wodedianshi.tv.db.VodPlaybackLineEntity line:catalog.lines(catalogId)){
               String sourceName=sourceNames.get(line.sourceId);
-              if(sourceName==null||sourceName.isEmpty())sourceName=line.sourceId;
+              if(sourceName==null)continue;
+              if(sourceName.isEmpty())sourceName=line.sourceId;
               for(com.wodedianshi.tv.db.VodPlaybackEpisodeEntity episode:catalog.episodes(line.lineId)){
                 VodCatalogPlaybackBridge.PlaybackRequest request=
                     VodCatalogPlaybackBridge.create(canonical,line,episode);
