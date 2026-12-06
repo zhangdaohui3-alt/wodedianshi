@@ -2791,6 +2791,19 @@ public class SourceUpdateWorker extends Worker {
     appendFingerprintPart(value,Integer.toString(sources==null?0:sources.length()));
     if(sources!=null)for(int i=0;i<sources.length();i++)appendFingerprintPart(value,sources.optString(i));
     appendManualScopes(value,row.optJSONArray("sourceScopes"));
+    JSONArray replayOwnership=row.optJSONArray("backupSourceReplay");
+    TreeMap<String,String> replayByUrl=new TreeMap<>();
+    if(replayOwnership!=null)for(int i=0;i<replayOwnership.length();i++){
+      JSONObject item=replayOwnership.optJSONObject(i);if(item==null)continue;
+      String url=item.optString("url","");
+      if(!url.isEmpty())replayByUrl.put(url,item.optString("catchup","")+"|"+
+          item.optString("catchupSource","")+"|"+item.optString("catchupDays","")+"|"+
+          item.optString("playlistSourceId",""));
+    }
+    appendFingerprintPart(value,Integer.toString(replayByUrl.size()));
+    for(Map.Entry<String,String> replay:replayByUrl.entrySet()){
+      appendFingerprintPart(value,replay.getKey());appendFingerprintPart(value,replay.getValue());
+    }
     TreeMap<String,TreeSet<String>> owned=new TreeMap<>();
     JSONArray ownership=row.optJSONArray("backupSourceScopes");
     if(ownership!=null)for(int i=0;i<ownership.length();i++){
@@ -3124,7 +3137,7 @@ public class SourceUpdateWorker extends Worker {
     private String canonicalMergeIdentity;
     private String canonicalHost;
     private String canonicalOrigin;
-    List<String> exactRecordFields(){return Arrays.asList(name,url,group,tvgId,tvgName,scope);}
+    List<String> exactRecordFields(){return Arrays.asList(name,url,group,tvgId,tvgName,scope,catchup,catchupSource,catchupDays,playlistSourceId);}
     // Immutable original URL, owner-confined lazy identities. Preserve the
     // existing independent host and scheme/port semantics.
     String host(){
@@ -3264,6 +3277,16 @@ public class SourceUpdateWorker extends Worker {
           addBackupSourceScope(old,keptUrl,oldScopes.optString(j,""));
       }
     }
+    JSONArray freshReplay=fresh.optJSONArray("backupSourceReplay");
+    if(freshReplay!=null)for(int i=0;i<freshReplay.length();i++){
+      JSONObject replay=freshReplay.optJSONObject(i);
+      if(replay==null)continue;
+      String retainedUrl=keptByEndpoint.get(SourceSelectionPolicy.endpointKey(replay.optString("url","")));
+      if(retainedUrl==null)continue;
+      addBackupSourceReplay(old,retainedUrl,replay.optString("catchup",""),
+          replay.optString("catchupSource",""),replay.optString("catchupDays",""),
+          replay.optString("playlistSourceId",""));
+    }
     JSONArray freshOwnership=fresh.optJSONArray("backupSourceScopes");
     if(freshOwnership!=null&&freshOwnership.length()>0){
       for(int i=0;i<freshOwnership.length();i++){
@@ -3291,6 +3314,7 @@ public class SourceUpdateWorker extends Worker {
     old.put("sources",kept);
     old.put("activeSource",retained.activeIndex);
     retainBackupSourceScopes(old,kept);
+    retainBackupSourceReplay(old,kept);
     return old;
   }
 
