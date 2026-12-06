@@ -1,9 +1,14 @@
 package com.wodedianshi.tv;
 
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 import java.util.List;
 import static org.junit.Assert.*;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=28)
 public class VodM3uPlaylistClientTest {
     @Test public void parsesOnlyVODGroupsAndFileMedia(){
         String playlist="#EXTM3U\n"
