@@ -1708,7 +1708,7 @@ public class SourceUpdateWorker extends Worker {
           target.put("name",canonicalDisplayName(e));target.put("url",e.url);target.put("group",e.group);
           target.put("tvgId",e.tvgId);target.put("tvgName",e.tvgName);target.put("sources",sources);
           addBackupSourceScope(target,e.url,e.scope);
-          addBackupSourceReplay(target,e.url,e.catchup,e.catchupSource,e.catchupDays,e.playlistSourceId);
+          addBackupSourceReplay(target,e.url,e.catchup,e.catchupSource,e.catchupDays,e.playlistSourceId,e.tvgId,e.tvgName);
           if(initialDiscoveryChain||manualRefresh)stagedPositions.put(target,saved.length());
           saved.put(target);byIdentity.put(key,target);added++;
         }else{
@@ -1761,7 +1761,7 @@ public class SourceUpdateWorker extends Worker {
           }
           if(!retainedEndpointUrl.isEmpty()){
             addBackupSourceScope(target,retainedEndpointUrl,e.scope);
-            addBackupSourceReplay(target,retainedEndpointUrl,e.catchup,e.catchupSource,e.catchupDays,e.playlistSourceId);
+            addBackupSourceReplay(target,retainedEndpointUrl,e.catchup,e.catchupSource,e.catchupDays,e.playlistSourceId,e.tvgId,e.tvgName);
           }
         }
         if(initialDiscoveryChain||manualRefresh)touchedStagedRows.add(stagedPositions.get(target));
@@ -3057,6 +3057,8 @@ public class SourceUpdateWorker extends Worker {
         item.put("catchupSource",entry.getValue().catchupSource);
         item.put("catchupDays",entry.getValue().catchupDays);
         item.put("playlistSourceId",entry.getValue().playlistSourceId);
+        item.put("tvgId",entry.getValue().tvgId);
+        item.put("tvgName",entry.getValue().tvgName);
         replayOwnership.put(item);
       }
       channel.put("backupSourceReplay",replayOwnership);
@@ -3285,7 +3287,7 @@ public class SourceUpdateWorker extends Worker {
       if(retainedUrl==null)continue;
       addBackupSourceReplay(old,retainedUrl,replay.optString("catchup",""),
           replay.optString("catchupSource",""),replay.optString("catchupDays",""),
-          replay.optString("playlistSourceId",""));
+          replay.optString("playlistSourceId",""),replay.optString("tvgId",""),replay.optString("tvgName",""));
     }
     JSONArray freshOwnership=fresh.optJSONArray("backupSourceScopes");
     if(freshOwnership!=null&&freshOwnership.length()>0){
@@ -3438,12 +3440,20 @@ public class SourceUpdateWorker extends Worker {
 
   private void addBackupSourceReplay(JSONObject channel,String url,String catchup,
       String catchupSource,String catchupDays,String playlistSourceId)throws JSONException{
+    addBackupSourceReplay(channel,url,catchup,catchupSource,catchupDays,playlistSourceId,"","");
+  }
+
+  private void addBackupSourceReplay(JSONObject channel,String url,String catchup,
+      String catchupSource,String catchupDays,String playlistSourceId,String tvgId,String tvgName)throws JSONException{
     if(channel==null||url==null||url.isEmpty())return;
     String mode=catchup==null?"":catchup.trim();
     String template=catchupSource==null?"":catchupSource.trim();
     String days=catchupDays==null?"":catchupDays.trim();
     String sourceId=playlistSourceId==null?"":playlistSourceId.trim();
-    if(mode.isEmpty()&&template.isEmpty()&&days.isEmpty()&&sourceId.isEmpty())return;
+    String providerTvgId=tvgId==null?"":tvgId.trim();
+    String providerTvgName=tvgName==null?"":tvgName.trim();
+    if(mode.isEmpty()&&template.isEmpty()&&days.isEmpty()&&sourceId.isEmpty()
+        &&providerTvgId.isEmpty()&&providerTvgName.isEmpty())return;
     JSONArray ownership=channel.optJSONArray("backupSourceReplay");
     if(ownership==null){ownership=new JSONArray();channel.put("backupSourceReplay",ownership);}
     JSONObject found=null;
@@ -3455,16 +3465,19 @@ public class SourceUpdateWorker extends Worker {
     com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata previous =
         new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
             found.optString("catchup",""),found.optString("catchupSource",""),
-            found.optString("catchupDays",""),found.optString("playlistSourceId",""));
+            found.optString("catchupDays",""),found.optString("playlistSourceId",""),
+            found.optString("tvgId",""),found.optString("tvgName",""));
     com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming =
         new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
-            mode,template,days,sourceId);
+            mode,template,days,sourceId,providerTvgId,providerTvgName);
     com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata merged =
         ReplaySourceOwnershipPolicy.merge(previous,incoming);
     found.put("catchup",merged.catchup);
     found.put("catchupSource",merged.catchupSource);
     found.put("catchupDays",merged.catchupDays);
     found.put("playlistSourceId",merged.playlistSourceId);
+    found.put("tvgId",merged.tvgId);
+    found.put("tvgName",merged.tvgName);
   }
 
   private void retainBackupSourceReplay(JSONObject channel,JSONArray retainedSources)throws JSONException{
