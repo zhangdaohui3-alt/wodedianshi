@@ -60,6 +60,16 @@ public final class RoomDatabaseProvider {
         }
     };
 
+    private static final Migration MIGRATION_11_12 = new Migration(11, 12) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            // Unknown legacy rows remain empty; never infer replay support from EPG.
+            database.execSQL("ALTER TABLE backup_sources ADD COLUMN catchup TEXT NOT NULL DEFAULT ''");
+            database.execSQL("ALTER TABLE backup_sources ADD COLUMN catchupSource TEXT NOT NULL DEFAULT ''");
+            database.execSQL("ALTER TABLE backup_sources ADD COLUMN catchupDays TEXT NOT NULL DEFAULT ''");
+            database.execSQL("ALTER TABLE backup_sources ADD COLUMN playlistSourceId TEXT NOT NULL DEFAULT ''");
+        }
+    };
+
     private RoomDatabaseProvider() {}
 
     public static AppDatabase get(Context context) {
@@ -72,7 +82,7 @@ public final class RoomDatabaseProvider {
                             context.getApplicationContext(),
                             AppDatabase.class,
                             "mytv_catalogue_clean_v1.db"
-                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11).build();
+                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12).build();
                     instance = local;
                 }
             }
