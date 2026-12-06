@@ -2579,11 +2579,29 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     dialog.show();
   }
 
-  private VodItem preflightCmsMovie(VodMultiSourceSearchCoordinator.Movie movie){
+  private VodItem preflightCmsMovie(VodMultiSourceSearchCoordinator.Movie movie,
+      VodCatalogRepository repository,com.wodedianshi.tv.db.VodCatalogStore catalog){
     if(movie==null||movie.sources==null)return null;
     for(VodMultiSourceSearchCoordinator.SourceResult source:movie.sources){
-      if(source==null||source.item==null||source.item.playLines==null)continue;
-      for(TvBoxCmsApiAdapter.PlayLine line:source.item.playLines){
+      if(Thread.currentThread().isInterrupted())return null;
+      if(source==null||source.item==null)continue;
+      TvBoxCmsApiAdapter.VodItem sourceItem=source.item;
+      // Many CMS search endpoints omit vod_play_url. Resolve detail lazily for
+      // only the returned candidates, then persist the discovered route snapshot.
+      if(sourceItem.playLines==null||sourceItem.playLines.isEmpty()){
+        try{
+          java.util.List<TvBoxCmsApiAdapter.VodItem> details=
+              repository.detail(source.sourceId,source.item.id);
+          if(details!=null&&!details.isEmpty()){
+            sourceItem=details.get(0);
+            String catalogId=catalog.catalogIdFor(source.sourceId,source.item.id);
+            catalog.persistDetail(catalogId,source.sourceId,source.item.id,
+                sourceItem,System.currentTimeMillis());
+          }
+        }catch(Exception ignored){}
+      }
+      if(sourceItem.playLines==null)continue;
+      for(TvBoxCmsApiAdapter.PlayLine line:sourceItem.playLines){
         if(line==null||line.episodes==null)continue;
         int checked=0;
         for(TvBoxCmsApiAdapter.Episode episode:line.episodes){
@@ -2592,7 +2610,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(++checked>3)break;
           if(VodMediaPreflight.probe(episode.url)){
             return new VodItem(movie.title,"cms:"+source.sourceId+":"+source.item.id,
-                episode.url,"CMS来源 · "+source.sourceName,source.item.poster);
+                episode.url,"CMS来源 · "+source.sourceName,sourceItem.poster);
           }
         }
       }
@@ -2624,7 +2642,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       int count=Math.min(24,searched.searchResult.movies.size());
       for(int i=0;i<count;i++){
         final VodMultiSourceSearchCoordinator.Movie movie=searched.searchResult.movies.get(i);
-        tasks.add(completion.submit(()->preflightCmsMovie(movie)));
+        tasks.add(completion.submit(()->preflightCmsMovie(movie,repository,catalog)));
       }
       long deadline=android.os.SystemClock.elapsedRealtime()+9000L;
       int received=0;
