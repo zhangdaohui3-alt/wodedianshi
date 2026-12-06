@@ -58,6 +58,17 @@ public final class VodCatalogStore {
         return saved;
     }
 
+    public String catalogIdFor(String sourceId,String sourceItemId) {
+        if(sourceId==null||sourceItemId==null)return "";
+        String id=dao.findCatalogId(sourceId,sourceItemId);
+        return id==null?"":id;
+    }
+
+    public VodCatalogItemEntity item(String catalogId) {
+        if(catalogId==null||catalogId.trim().isEmpty())return null;
+        return dao.getItem(catalogId);
+    }
+
     public List<VodCatalogItemEntity> recent(int limit) {
         return Collections.unmodifiableList(dao.getRecent(Math.max(1,Math.min(500,limit))));
     }
