@@ -22,6 +22,10 @@ import java.util.TimeZone;
 /**
  * Bounded, network-independent XMLTV programme parser.
  *
+ * <p>XMLTV timestamps with an explicit offset are converted to epoch time.
+ * Timestamps without an offset are interpreted as UTC, as required by the
+ * XMLTV format. Device and viewer timezones belong only to presentation.</p>
+ *
  * <p>Channel IDs remain provider identifiers. Mapping them to MyTV's canonical
  * channel identity is a separate, explicit step; display names are never used
  * as an implicit identity fallback.</p>
@@ -30,6 +34,7 @@ public final class XmlTvProgrammeParser {
     public static final int MAX_DOCUMENT_BYTES = 16 * 1024 * 1024;
     public static final int MAX_PROGRAMMES = 50000;
     private static final int MAX_TEXT_LENGTH = 2048;
+    private static final TimeZone XMLTV_DEFAULT_TIME_ZONE = TimeZone.getTimeZone("UTC");
 
     private XmlTvProgrammeParser() {}
 
@@ -51,16 +56,15 @@ public final class XmlTvProgrammeParser {
     }
 
     /**
-     * Parses one XMLTV document. Timestamps without an explicit UTC offset use
-     * the caller-supplied timezone; the device default timezone is never read.
+     * Parses one XMLTV document. An omitted timezone offset means UTC; local
+     * timezone conversion must happen only when displaying the programme.
      *
      * @throws IOException if the document exceeds the byte limit or cannot be read
      * @throws SAXException if XML is malformed, unsafe, or exceeds the record limit
      */
-    public static List<Programme> parse(InputStream input, TimeZone defaultTimeZone,
-                                        int maxProgrammes) throws IOException, SAXException {
+    public static List<Programme> parse(InputStream input, int maxProgrammes)
+            throws IOException, SAXException {
         if (input == null) throw new IllegalArgumentException("input is required");
-        if (defaultTimeZone == null) throw new IllegalArgumentException("defaultTimeZone is required");
         if (maxProgrammes < 1 || maxProgrammes > MAX_PROGRAMMES) {
             throw new IllegalArgumentException("maxProgrammes must be between 1 and " + MAX_PROGRAMMES);
         }
@@ -76,7 +80,7 @@ public final class XmlTvProgrammeParser {
             reader.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
             reader.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
             reader.setEntityResolver((publicId, systemId) -> new InputSource(new java.io.StringReader("")));
-            ProgrammeHandler handler = new ProgrammeHandler(defaultTimeZone, maxProgrammes);
+            ProgrammeHandler handler = new ProgrammeHandler(maxProgrammes);
             reader.setContentHandler(handler);
             reader.parse(new InputSource(new BoundedInputStream(input, MAX_DOCUMENT_BYTES)));
             return Collections.unmodifiableList(new ArrayList<>(handler.programmes));
@@ -86,7 +90,6 @@ public final class XmlTvProgrammeParser {
     }
 
     private static final class ProgrammeHandler extends DefaultHandler {
-        private final TimeZone defaultTimeZone;
         private final int maxProgrammes;
         private final ArrayList<Programme> programmes = new ArrayList<>();
         private boolean inProgramme;
@@ -100,8 +103,7 @@ public final class XmlTvProgrammeParser {
         private String currentLanguage;
         private StringBuilder text;
 
-        ProgrammeHandler(TimeZone defaultTimeZone, int maxProgrammes) {
-            this.defaultTimeZone = (TimeZone) defaultTimeZone.clone();
+        ProgrammeHandler(int maxProgrammes) {
             this.maxProgrammes = maxProgrammes;
         }
 
@@ -145,8 +147,8 @@ public final class XmlTvProgrammeParser {
                 text = null;
             }
             if ("programme".equals(qName) && inProgramme) {
-                long startMillis = parseTimestamp(start, defaultTimeZone);
-                long endMillis = parseTimestamp(stop, defaultTimeZone);
+                long startMillis = parseTimestamp(start);
+                long endMillis = parseTimestamp(stop);
                 if (!channelId.isEmpty() && !title.isEmpty()
                         && startMillis >= 0L && endMillis > startMillis) {
                     if (programmes.size() >= maxProgrammes) {
@@ -168,7 +170,7 @@ public final class XmlTvProgrammeParser {
         return 1;
     }
 
-    private static long parseTimestamp(String value, TimeZone defaultTimeZone) {
+    private static long parseTimestamp(String value) {
         String input = clean(value);
         if (input.isEmpty()) return -1L;
         String pattern;
@@ -184,7 +186,7 @@ public final class XmlTvProgrammeParser {
         }
         SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.ROOT);
         format.setLenient(false);
-        format.setTimeZone((TimeZone) defaultTimeZone.clone());
+        format.setTimeZone((TimeZone) XMLTV_DEFAULT_TIME_ZONE.clone());
         ParsePosition position = new ParsePosition(0);
         Date parsed = format.parse(timestamp, position);
         return parsed != null && position.getIndex() == timestamp.length()

@@ -5,13 +5,10 @@ import org.junit.Test;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.TimeZone;
 
 import static org.junit.Assert.*;
 
 public class XmlTvProgrammeParserTest {
-    private static final TimeZone CHINA = TimeZone.getTimeZone("GMT+08:00");
-
     @Test public void parsesChineseTitleAndExplicitOffsets() throws Exception {
         String xml = "<tv><programme channel=\"cctv1\" start=\"20261206120000 +0800\" "
                 + "stop=\"20261206130000 +0800\">"
@@ -26,12 +23,23 @@ public class XmlTvProgrammeParserTest {
         assertEquals(60L * 60L * 1000L, row.endMillis - row.startMillis);
     }
 
-    @Test public void usesExplicitCallerTimezoneWhenOffsetIsAbsent() throws Exception {
+    @Test public void interpretsMissingOffsetAsUtcNotChinaLocalTime() throws Exception {
         String xml = "<tv><programme channel=\"cctv1\" start=\"20261206120000\" "
                 + "stop=\"20261206130000\"><title>午间新闻</title></programme></tv>";
         List<XmlTvProgrammeParser.Programme> rows = parse(xml, 10);
         assertEquals(1, rows.size());
+        long expectedUtcStart = parse("20261206120000 +0000");
+        assertEquals(expectedUtcStart, rows.get(0).startMillis);
         assertEquals(60L * 60L * 1000L, rows.get(0).endMillis - rows.get(0).startMillis);
+    }
+
+    @Test public void equivalentExplicitAndImplicitUtcTimestampsResolveToSameInstant() throws Exception {
+        String implicit = "<tv><programme channel=\"cctv1\" start=\"20261206120000\" "
+                + "stop=\"20261206130000\"><title>节目</title></programme></tv>";
+        String explicit = "<tv><programme channel=\"cctv1\" start=\"20261206120000 +0000\" "
+                + "stop=\"20261206130000 +0000\"><title>节目</title></programme></tv>";
+        assertEquals(parse(implicit, 10).get(0).startMillis,
+                parse(explicit, 10).get(0).startMillis);
     }
 
     @Test public void skipsInvalidIntervalsAndMissingIdentityOrTitle() throws Exception {
@@ -71,6 +79,14 @@ public class XmlTvProgrammeParserTest {
     private static List<XmlTvProgrammeParser.Programme> parse(String xml, int limit)
             throws Exception {
         return XmlTvProgrammeParser.parse(
-                new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), CHINA, limit);
+                new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), limit);
+    }
+
+    private static long parse(String timestamp) throws Exception {
+        String xml = "<tv><programme channel=\"cctv1\" start=\"" + timestamp + "\" "
+                + "stop=\"20261206130000 +0000\"><title>节目</title></programme></tv>";
+        return XmlTvProgrammeParser.parse(
+                new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), 1)
+                .get(0).startMillis;
     }
 }
