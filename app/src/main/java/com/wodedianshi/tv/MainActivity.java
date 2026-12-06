@@ -2501,14 +2501,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     content.setOrientation(1);
     content.setPadding(dp(16),dp(8),dp(16),dp(4));
     TextView guidance=new TextView(this);
-    guidance.setText("导入 TVBox 风格 JSON 配置中的常规 CMS JSON API 来源。不会执行远程 JAR、Spider 或 T4 脚本；不支持的来源会被跳过。");
+    guidance.setText("支持导入 TVBox 常规 CMS JSON API 配置，或直接粘贴 M3U/M3U8 播放列表地址。不会执行远程 JAR、Spider 或 T4 脚本；直播频道不会混入点播电影目录。");
     guidance.setTextColor(Color.LTGRAY);
     guidance.setTextSize(13);
     content.addView(guidance,new LinearLayout.LayoutParams(-1,-2));
     EditText config=new EditText(this);
     config.setTextColor(Color.WHITE);
     config.setHintTextColor(Color.GRAY);
-    config.setHint("在此粘贴包含 sites 数组的 JSON 配置");
+    config.setHint("粘贴 TVBox JSON（包含 sites 数组）或 https://.../movies.m3u 地址");
     config.setGravity(Gravity.TOP|Gravity.START);
     config.setSingleLine(false);
     config.setMinLines(5);
@@ -2535,8 +2535,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           vodSourceWorker.submit(()->{
             try{
               VodCatalogRepository repository=getVodCatalogRepository();
+              String trimmed=raw.trim();
               VodCatalogRepository.ImportReport report=
-                  repository.importTvBoxConfig(raw,System.currentTimeMillis());
+                  (trimmed.regionMatches(true,0,"https://",0,8)
+                      ||trimmed.regionMatches(true,0,"http://",0,7))
+                      ?repository.importM3uUrl(trimmed,"个人 M3U 片单",System.currentTimeMillis())
+                      :repository.importTvBoxConfig(raw,System.currentTimeMillis());
               int total=repository.getSources().size();
               uiHandler.post(()->{
                 if(isFinishing()||isDestroyed()||!dialog.isShowing())return;
@@ -2631,7 +2635,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new com.wodedianshi.tv.db.VodCatalogStore(database.vodCatalogDao());
       VodCatalogRepository.SearchAndPersistResult searched=repository.searchAndPersist(
           keyword,1,24,6500L,catalog,System.currentTimeMillis());
-      if(searched.searchResult.movies.isEmpty())return result;
+      VodCatalogRepository.SearchAndPersistResult m3uSearched=
+          repository.searchM3uAndPersist(keyword,catalog,System.currentTimeMillis());
+      if(searched.searchResult.movies.isEmpty()&&m3uSearched.searchResult.movies.isEmpty())return result;
       probes=Executors.newFixedThreadPool(4,task->{
         Thread thread=new Thread(task,"mytv-vod-cms-preflight");
         thread.setDaemon(true);
@@ -2659,6 +2665,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }catch(Exception ignored){}
       }
       for(Future<VodItem> task:tasks)if(!task.isDone())task.cancel(true);
+      // M3U VOD entries already contain their media URL. Probe the selected
+      // candidate before exposing it; never trust a playlist title alone.
+      for(VodMultiSourceSearchCoordinator.Movie movie:m3uSearched.searchResult.movies){
+        if(Thread.currentThread().isInterrupted())break;
+        if(movie==null||movie.sources==null)continue;
+        for(VodMultiSourceSearchCoordinator.SourceResult source:movie.sources){
+          if(source==null||source.item==null||source.item.playLines==null)continue;
+          boolean accepted=false;
+          for(TvBoxCmsApiAdapter.PlayLine line:source.item.playLines){
+            if(line==null||line.episodes==null)continue;
+            for(TvBoxCmsApiAdapter.Episode episode:line.episodes){
+              if(episode==null||!VodMediaPreflight.probe(episode.url))continue;
+              VodItem item=new VodItem(movie.title,"m3u:"+source.sourceId+":"+source.item.id,
+                  episode.url,"M3U 来源 · "+source.sourceName,source.item.poster);
+              addUniqueVodItem(result,cmsIds,cmsTitles,item);
+              accepted=true;break;
+            }
+            if(accepted)break;
+          }
+        }
+      }
     }catch(Exception ignored){
       // CMS sources are optional providers; failures must not suppress other catalogues.
     }finally{
