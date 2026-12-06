@@ -434,12 +434,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // refresh from deleting or misclassifying another catalogue's backup.
     HashSet<String> sourceScopes;
     HashMap<String,HashSet<String>> backupSourceScopes;
+    // Replay capability belongs to an exact backup URL, never to the whole channel.
+    HashMap<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> backupSourceReplay;
     int activeSource = 0;
     Channel(String n,String u,String g){this(n,u,g,false);}
     Channel(String n,String u,String g,boolean filterSnapshot){
       name=n==null?"":n;url=u==null?"":u;group=g==null?"":g;
-      if(filterSnapshot){backups=null;sourceScopes=null;backupSourceScopes=null;}
-      else{backups=new ArrayList<>();if(!url.isEmpty())backups.add(url);sourceScopes=new HashSet<>();backupSourceScopes=new HashMap<>();}
+      if(filterSnapshot){backups=null;sourceScopes=null;backupSourceScopes=null;backupSourceReplay=null;}
+      else{backups=new ArrayList<>();if(!url.isEmpty())backups.add(url);sourceScopes=new HashSet<>();backupSourceScopes=new HashMap<>();backupSourceReplay=new HashMap<>();}
     }
     void addBackupSource(String source,String scope){
       if(source==null||source.isEmpty())return;
@@ -464,12 +466,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(sourceScopes==null)sourceScopes=new HashSet<>();
       if(backupSourceScopes==null)backupSourceScopes=new HashMap<>();
       if(other.sourceScopes!=null)sourceScopes.addAll(other.sourceScopes);
-      if(other.backupSourceScopes==null)return;
-      for(Map.Entry<String,HashSet<String>> entry:other.backupSourceScopes.entrySet()){
+      if(other.backupSourceScopes!=null)for(Map.Entry<String,HashSet<String>> entry:other.backupSourceScopes.entrySet()){
         if(entry.getKey()==null||entry.getValue()==null)continue;
         HashSet<String> scopes=backupSourceScopes.get(entry.getKey());
         if(scopes==null){scopes=new HashSet<>();backupSourceScopes.put(entry.getKey(),scopes);}
         scopes.addAll(entry.getValue());
+      }
+      if(backupSourceReplay==null)backupSourceReplay=new HashMap<>();
+      if(other.backupSourceReplay!=null){
+        for(Map.Entry<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> entry:other.backupSourceReplay.entrySet()){
+          if(entry.getKey()==null||entry.getValue()==null)continue;
+          backupSourceReplay.put(entry.getKey(),ReplaySourceOwnershipPolicy.merge(
+              backupSourceReplay.get(entry.getKey()),entry.getValue()));
+        }
       }
     }
     String key(){return (name==null?"":name)+"|"+(url==null?"":url);}
@@ -903,6 +912,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(Map.Entry<String,HashSet<String>> entry:row.backupSourceScopes.entrySet()){
           channel.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
         }
+        channel.backupSourceReplay.putAll(row.backupSourceReplay);
         channel.activeSource=Math.max(0,Math.min(row.activeSource,channel.backups.size()-1));
         prepared.add(channel);
       }
@@ -1022,6 +1032,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               for(Map.Entry<String,HashSet<String>> entry:channel.backupSourceScopes.entrySet())
                 row.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
             }
+            if(channel.backupSourceReplay!=null)row.backupSourceReplay.putAll(channel.backupSourceReplay);
             rows.add(row);
           }
         }
@@ -9539,6 +9550,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   for(Map.Entry<String,HashSet<String>> entry:row.backupSourceScopes.entrySet()){
                     channel.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
                   }
+                  channel.backupSourceReplay.putAll(row.backupSourceReplay);
                   channel.activeSource=Math.max(0,Math.min(row.activeSource,channel.backups.size()-1));
                   refreshed.add(channel);
                 }
