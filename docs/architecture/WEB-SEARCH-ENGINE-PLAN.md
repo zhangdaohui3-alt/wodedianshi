@@ -130,3 +130,31 @@ Release gates:
 8. Telemetry, failure recovery, remote/phone UX, and mainland network/device validation.
 
 Do not jump to WebView playback before search/result quality and session contracts are proven. Do not modify the current player-cleanup stage just to make this feature appear sooner.
+
+
+## VOD rebuild and compatibility-first requirement
+
+The previous VOD presentation may have been removed from the current app experience. Treat this work as rebuilding the VOD capability, not merely adding a search button to an assumed-existing VOD screen. Reuse surviving, verified backend primitives where appropriate; do not assume that old UI wiring or end-to-end flows still exist.
+
+The current feature branch contains residual VOD-related source files, including `VodTitleRecord`, `VodSearchPlan`, `VodResultMergePolicy`, `VodMediaPreflight`, `VodPlaybackBackend`, `LibVlcVodBackend`, and `TvBoxConfigParser`, plus corresponding tests for several policies. Their presence is evidence of reusable code, not proof that the VOD UI or complete playback flow is currently connected. Audit call sites and lifecycle before reuse; avoid creating duplicate models, parsers, playback backends, or coordinators.
+
+Compatibility is a coverage objective implemented through explicit adapters and capability reporting:
+
+| Input / source family | Intended handling |
+|---|---|
+| TVBox-style JSON descriptors | Parse site metadata and standard CMS endpoints; keep each source isolated |
+| Common CMS JSON and XML APIs | Native adapters for supported query/detail/play-url conventions |
+| M3U / M3U8 catalogues | Parse entries and classify live versus on-demand; do not assume every M3U item is a VOD title |
+| Direct HTTP(S) media | Preflight supported containers and manifests, then hand off to the existing unified playback session |
+| HLS / DASH | Use supported Media3 paths where compatible with Android 9 and the device |
+| Progressive MP4 and common media files | Use Media3 or LibVLC according to measured device compatibility |
+| Public web pages | Search and display as web-page candidates; use an isolated browser session only when safe and technically supported |
+| Public indexes and Git repositories | Discover and normalize metadata/index leads; never execute arbitrary downloaded code |
+| T4 / Spider / JAR / script-based sources | Detect and report the required runtime. Do not silently execute scripts or claim compatibility; consider an isolated, explicitly reviewed optional runtime only if it can be safely supported |
+| Login, subscription, DRM, CAPTCHA, geo/access restrictions | Respect the restriction and report the capability state; no bypass |
+
+Every adapter must declare: accepted input shape, search/detail/play-url capabilities, authentication requirements, supported pagination/filtering, timeout/cancellation behavior, provenance, and known limitations. Unsupported features must be visible as unsupported rather than silently misinterpreted.
+
+The rebuilt VOD experience must provide two distinct discovery entry points—TVBox/CMS sources and broad web search—while sharing title identity, source grouping, favorites/history, quality evidence, and the existing single playback-session authority. Rebuild the user-facing VOD navigation and result experience only after the core contracts are audited; do not assume removed screens still exist.
+
+Compatibility is measured by a maintained fixture corpus and per-adapter tests, not by a marketing claim of supporting everything. Include malformed descriptors, missing fields, duplicate titles, same-title/different-year works, pagination, stale links, unsupported codecs, redirects, and Android 9 limitations. A source format is “supported” only when parsing, search, playback handoff, failure reporting, and relevant tests all work.
