@@ -50,6 +50,16 @@ public class SourceDiscoveryFeedCatalogTest {
         assertEquals(expected,SourceDiscoveryFeedCatalog.feeds()[0]);
     }
 
+    @Test public void feedIdentityIsStableAndDifferentFeedsDoNotShareReplayOwnership() {
+        String[] feeds=SourceDiscoveryFeedCatalog.feeds();
+        String first=SourceDiscoveryFeedCatalog.sourceId(feeds[0]);
+        String second=SourceDiscoveryFeedCatalog.sourceId(feeds[1]);
+        assertTrue(first.startsWith("m3u-"));
+        assertEquals(first,SourceDiscoveryFeedCatalog.sourceId(feeds[0]));
+        assertNotEquals(first,second);
+        assertEquals("",SourceDiscoveryFeedCatalog.sourceId(" "));
+    }
+
     private static int indexOf(String[] feeds,String match) {
         for(int i=0;i<feeds.length;i++)if(feeds[i].contains(match))return i;
         return -1;
