@@ -117,7 +117,17 @@ public final class VodCatalogRepository {
     }
 
 
-    /** Searches enabled M3U sources and persists their VOD-only matches beside CMS results. */
+    private static final class M3uCompleted {
+        final VodSourceDefinitionParser.Source source;
+        final List<VodM3uPlaylistClient.Item> items;
+        final Exception error;
+        M3uCompleted(VodSourceDefinitionParser.Source source,
+                List<VodM3uPlaylistClient.Item> items,Exception error){
+            this.source=source;this.items=items;this.error=error;
+        }
+    }
+
+    /** Searches enabled M3U sources with bounded concurrency and a global deadline. */
     public SearchAndPersistResult searchM3uAndPersist(String keyword,
             com.wodedianshi.tv.db.VodCatalogStore catalogStore,long nowMillis) {
         if(catalogStore==null)throw new IllegalArgumentException("catalogue store is required");
@@ -126,40 +136,105 @@ public final class VodCatalogRepository {
                 new VodMultiSourceSearchCoordinator.SearchResult(
                         Collections.<VodMultiSourceSearchCoordinator.Movie>emptyList(),
                         Collections.<VodMultiSourceSearchCoordinator.SourceFailure>emptyList(),0,0),0);
+        ArrayList<VodSourceDefinitionParser.Source> eligible=new ArrayList<>();
+        for(VodSourceEntity row:sourceStore.getEnabled()){
+            if(eligible.size()>=12)break;
+            if(!"M3U_PLAYLIST".equals(row.sourceKind))continue;
+            try{eligible.add(restore(row));}catch(IllegalArgumentException invalid){ }
+        }
         ArrayList<VodMultiSourceSearchCoordinator.Movie> movies=new ArrayList<>();
         ArrayList<VodMultiSourceSearchCoordinator.SourceFailure> failures=new ArrayList<>();
-        int searched=0;
-        for(VodSourceEntity row:sourceStore.getEnabled()){
-            if(!"M3U_PLAYLIST".equals(row.sourceKind))continue;
-            if(Thread.currentThread().isInterrupted())break;
-            VodSourceDefinitionParser.Source source;
-            try{source=restore(row);}catch(IllegalArgumentException invalid){continue;}
-            searched++;
-            try{
-                List<VodM3uPlaylistClient.Item> items=m3uClient.search(source,query);
-                for(VodM3uPlaylistClient.Item item:items){
-                    if(movies.size()>=500)break;
-                    TvBoxCmsApiAdapter.Episode episode=
-                            new TvBoxCmsApiAdapter.Episode(item.name,item.url);
-                    TvBoxCmsApiAdapter.PlayLine line=
-                            new TvBoxCmsApiAdapter.PlayLine(source.name,Collections.singletonList(episode));
-                    TvBoxCmsApiAdapter.VodItem vodItem=new TvBoxCmsApiAdapter.VodItem(
-                            item.id,item.name,item.poster,"","","",item.category,"",
-                            Collections.singletonList(line));
-                    VodMultiSourceSearchCoordinator.SourceResult sourceResult=
-                            new VodMultiSourceSearchCoordinator.SourceResult(source,vodItem);
-                    movies.add(new VodMultiSourceSearchCoordinator.Movie(vodItem,
-                            VodCatalogIdentityPolicy.MediaType.UNKNOWN,
-                            Collections.singletonList(sourceResult)));
-                }
-            }catch(Exception error){
-                failures.add(new VodMultiSourceSearchCoordinator.SourceFailure(
-                        source.id,source.name,error.getMessage()==null?"M3U 来源读取失败":error.getMessage()));
+        if(eligible.isEmpty()){
+            VodMultiSourceSearchCoordinator.SearchResult empty=
+                    new VodMultiSourceSearchCoordinator.SearchResult(movies,failures,0,0);
+            return new SearchAndPersistResult(empty,0);
+        }
+        java.util.concurrent.ExecutorService executor=
+                java.util.concurrent.Executors.newFixedThreadPool(Math.min(4,eligible.size()));
+        java.util.concurrent.CompletionService<M3uCompleted> completion=
+                new java.util.concurrent.ExecutorCompletionService<>(executor);
+        ArrayList<java.util.concurrent.Future<M3uCompleted>> futures=new ArrayList<>();
+        java.util.HashSet<String> completedIds=new java.util.HashSet<>();
+        long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(7500L);
+        int received=0,timedOut=0;
+        try{
+            for(VodSourceDefinitionParser.Source source:eligible){
+                futures.add(completion.submit(()->{
+                    try{return new M3uCompleted(source,m3uClient.search(source,query),null);}
+                    catch(Exception error){return new M3uCompleted(source,
+                            Collections.<VodM3uPlaylistClient.Item>emptyList(),error);}
+                }));
             }
+            while(received<eligible.size()&&!Thread.currentThread().isInterrupted()){
+                long remaining=deadline-System.nanoTime();
+                if(remaining<=0L)break;
+                java.util.concurrent.Future<M3uCompleted> future=
+                        completion.poll(remaining,java.util.concurrent.TimeUnit.NANOSECONDS);
+                if(future==null)break;
+                received++;
+                try{
+                    M3uCompleted done=future.get();
+                    completedIds.add(done.source.id);
+                    if(done.error!=null){
+                        failures.add(new VodMultiSourceSearchCoordinator.SourceFailure(
+                                done.source.id,done.source.name,done.error.getMessage()==null
+                                ?"M3U 来源读取失败":done.error.getMessage()));
+                        continue;
+                    }
+                    appendM3uMovies(movies,done.source,done.items);
+                }catch(Exception error){
+                    failures.add(new VodMultiSourceSearchCoordinator.SourceFailure(
+                            "","M3U 来源","结果解析失败"));
+                }
+            }
+        }catch(InterruptedException interrupted){
+            Thread.currentThread().interrupt();
+        }finally{
+            for(int i=0;i<futures.size();i++){
+                java.util.concurrent.Future<M3uCompleted> future=futures.get(i);
+                if(completedIds.contains(eligible.get(i).id))continue;
+                if(future.isDone()&&!future.isCancelled()){
+                    try{
+                        M3uCompleted done=future.get();
+                        completedIds.add(done.source.id);
+                        if(done.error==null)appendM3uMovies(movies,done.source,done.items);
+                        else failures.add(new VodMultiSourceSearchCoordinator.SourceFailure(
+                                done.source.id,done.source.name,"M3U 来源读取失败"));
+                    }catch(Exception error){ }
+                }else{
+                    future.cancel(true);timedOut++;
+                    failures.add(new VodMultiSourceSearchCoordinator.SourceFailure(
+                            eligible.get(i).id,eligible.get(i).name,"M3U 来源超时或已取消"));
+                }
+            }
+            executor.shutdownNow();
         }
         VodMultiSourceSearchCoordinator.SearchResult result=
-                new VodMultiSourceSearchCoordinator.SearchResult(movies,failures,searched,0);
+                new VodMultiSourceSearchCoordinator.SearchResult(movies,failures,
+                        completedIds.size(),timedOut);
         return new SearchAndPersistResult(result,catalogStore.persist(result,nowMillis));
+    }
+
+    private static void appendM3uMovies(
+            List<VodMultiSourceSearchCoordinator.Movie> movies,
+            VodSourceDefinitionParser.Source source,List<VodM3uPlaylistClient.Item> items){
+        if(items==null)return;
+        for(VodM3uPlaylistClient.Item item:items){
+            if(movies.size()>=500)break;
+            TvBoxCmsApiAdapter.Episode episode=
+                    new TvBoxCmsApiAdapter.Episode(item.name,item.url);
+            TvBoxCmsApiAdapter.PlayLine line=
+                    new TvBoxCmsApiAdapter.PlayLine(source.name,
+                            Collections.singletonList(episode));
+            TvBoxCmsApiAdapter.VodItem vodItem=new TvBoxCmsApiAdapter.VodItem(
+                    item.id,item.name,item.poster,"","","",item.category,"",
+                    Collections.singletonList(line));
+            VodMultiSourceSearchCoordinator.SourceResult sourceResult=
+                    new VodMultiSourceSearchCoordinator.SourceResult(source,vodItem);
+            movies.add(new VodMultiSourceSearchCoordinator.Movie(vodItem,
+                    VodCatalogIdentityPolicy.MediaType.UNKNOWN,
+                    Collections.singletonList(sourceResult)));
+        }
     }
 
     private List<VodSourceDefinitionParser.Source> enabledCmsSources() {
