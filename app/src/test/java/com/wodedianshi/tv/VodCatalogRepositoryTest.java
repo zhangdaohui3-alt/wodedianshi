@@ -151,9 +151,9 @@ public class VodCatalogRepositoryTest {
 
     @Test public void importedM3uPlaylistSearchesAndPersistsVODRoutes(){
         String playlist="#EXTM3U\n"
-                +"#EXTINF:-1 group-title=\\"电影\\",测试影片\n"
+                +"#EXTINF:-1 group-title=\"电影\",测试影片\n"
                 +"https://media.example/test-film.m3u8\n"
-                +"#EXTINF:-1 group-title=\\"新闻\\",新闻直播\n"
+                +"#EXTINF:-1 group-title=\"新闻\",新闻直播\n"
                 +"https://media.example/live.m3u8\n";
         VodCatalogRepository m3uRepository=new VodCatalogRepository(
                 new VodSourceStore(database.vodSourceDao()),
@@ -176,5 +176,4 @@ public class VodCatalogRepositoryTest {
         assertEquals("https://media.example/test-film.m3u8",
                 catalog.episodes(line.lineId).get(0).playbackUrl);
     }
-
 }
