@@ -2,6 +2,11 @@ package com.wodedianshi.tv.db;
 
 import android.app.Application;
 import android.content.Context;
+import androidx.sqlite.db.SupportSQLiteDatabase;
+import androidx.sqlite.db.SupportSQLiteOpenHelper;
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory;
+import androidx.room.migration.Migration;
+
 import com.wodedianshi.tv.SourceProbeTimePolicy;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -55,6 +60,71 @@ public class RoomPublicationIntegrationTest {
     private static JSONObject channel(String name,String url)throws Exception {
         return new JSONObject().put("name",name).put("url",url)
                 .put("group","央视").put("sources",new JSONArray().put(url));
+    }
+
+
+    @Test public void replayMetadataSurvivesRoomSnapshotAndProcessRestart()throws Exception {
+        isolated(context->{
+            RoomCatalogueWriter.initializeEmptyCatalogue(context);
+            long base=RoomCatalogueReader.read(context).catalogueVersion;
+            JSONObject metadata=new JSONObject()
+                    .put("catchup","append")
+                    .put("catchupSource","https://replay.example/{utc}.m3u8")
+                    .put("catchupDays","7")
+                    .put("playlistSourceId","m3u-0123456789abcdef01234567");
+            JSONObject row=channel("CCTV-1","https://live.example/cctv1.m3u8")
+                    .put("backupSourceReplay",new JSONArray().put(metadata.put("url","https://live.example/cctv1.m3u8")));
+            RoomCatalogueWriter.writeSnapshotWithProgress(context,new JSONArray().put(row),base,
+                    false,()->false,new AppStateEditor(context));
+            closeProvider();
+            RoomCatalogueReader.ChannelRecord restored=RoomCatalogueReader.read(context).channels.get(0);
+            RoomCatalogueWriter.SourceReplayMetadata replay=restored.backupSourceReplay.get(restored.url);
+            assertNotNull(replay);
+            assertEquals("append",replay.catchup);
+            assertEquals("https://replay.example/{utc}.m3u8",replay.catchupSource);
+            assertEquals("7",replay.catchupDays);
+            assertEquals("m3u-0123456789abcdef01234567",replay.playlistSourceId);
+        });
+    }
+
+    @Test public void migrationElevenToTwelveAddsReplayColumnsWithoutLosingExistingRows()throws Exception {
+        Context context=RuntimeEnvironment.getApplication();
+        SupportSQLiteOpenHelper.Configuration configuration=SupportSQLiteOpenHelper.Configuration
+                .builder(context).name("replay_migration_test.db")
+                .callback(new SupportSQLiteOpenHelper.Callback(1) {
+                    @Override public void onCreate(SupportSQLiteDatabase db) {
+                        db.execSQL("CREATE TABLE backup_sources (channelId TEXT NOT NULL, url TEXT NOT NULL, "
+                                +"priority INTEGER NOT NULL, scopesJson TEXT NOT NULL, "
+                                +"PRIMARY KEY(channelId,url))");
+                        db.execSQL("INSERT INTO backup_sources(channelId,url,priority,scopesJson) "
+                                +"VALUES('cctv1','https://live.example/cctv1.m3u8',0,'[]')");
+                    }
+                    @Override public void onUpgrade(SupportSQLiteDatabase db,int oldVersion,int newVersion) {}
+                }).build();
+        SupportSQLiteOpenHelper helper=new FrameworkSQLiteOpenHelperFactory().create(configuration);
+        try {
+            SupportSQLiteDatabase db=helper.getWritableDatabase();
+            java.lang.reflect.Field field=RoomDatabaseProvider.class.getDeclaredField("MIGRATION_11_12");
+            field.setAccessible(true);
+            Migration migration=(Migration)field.get(null);
+            migration.migrate(db);
+            try(android.database.Cursor cursor=db.query("SELECT channelId,url,priority,scopesJson,"
+                    +"catchup,catchupSource,catchupDays,playlistSourceId FROM backup_sources")) {
+                assertTrue(cursor.moveToFirst());
+                assertEquals("cctv1",cursor.getString(0));
+                assertEquals("https://live.example/cctv1.m3u8",cursor.getString(1));
+                assertEquals(0,cursor.getInt(2));
+                assertEquals("[]",cursor.getString(3));
+                assertEquals("",cursor.getString(4));
+                assertEquals("",cursor.getString(5));
+                assertEquals("",cursor.getString(6));
+                assertEquals("",cursor.getString(7));
+                assertFalse(cursor.moveToNext());
+            }
+        } finally {
+            helper.close();
+            context.deleteDatabase("replay_migration_test.db");
+        }
     }
 
     @Test public void lightweightRouteScanMatchesPagedCatalogueAndRejectsChangedVersion()throws Exception {
