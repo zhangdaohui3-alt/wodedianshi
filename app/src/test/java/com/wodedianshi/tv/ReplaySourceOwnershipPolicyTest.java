@@ -1,0 +1,44 @@
+package com.wodedianshi.tv;
+
+import static org.junit.Assert.assertEquals;
+import org.junit.Test;
+import com.wodedianshi.tv.db.RoomCatalogueWriter;
+
+public class ReplaySourceOwnershipPolicyTest {
+    private static RoomCatalogueWriter.SourceReplayMetadata metadata(
+            String mode,String template,String days,String feed) {
+        return new RoomCatalogueWriter.SourceReplayMetadata(mode,template,days,feed);
+    }
+
+    @Test public void sameFeedMetadataRemainsUsable() {
+        RoomCatalogueWriter.SourceReplayMetadata first=metadata("append",
+                "https://replay.example/{utc}.m3u8","7","m3u-feed-a");
+        RoomCatalogueWriter.SourceReplayMetadata merged=ReplaySourceOwnershipPolicy.merge(
+                first,metadata("append","https://replay.example/{utc}.m3u8","7","m3u-feed-a"));
+        assertEquals("append",merged.catchup);
+        assertEquals("m3u-feed-a",merged.playlistSourceId);
+    }
+
+    @Test public void conflictingFeedOwnershipFailsClosedInsteadOfLastWriterWins() {
+        RoomCatalogueWriter.SourceReplayMetadata first=metadata("append",
+                "https://replay-a.example/{utc}.m3u8","7","m3u-feed-a");
+        RoomCatalogueWriter.SourceReplayMetadata merged=ReplaySourceOwnershipPolicy.merge(
+                first,metadata("shift","","3","m3u-feed-b"));
+        assertEquals("",merged.catchup);
+        assertEquals("",merged.catchupSource);
+        assertEquals("",merged.catchupDays);
+        assertEquals(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID,merged.playlistSourceId);
+        RoomCatalogueWriter.SourceReplayMetadata later=ReplaySourceOwnershipPolicy.merge(
+                merged,metadata("append","https://replay-c.example/{utc}.m3u8","9","m3u-feed-c"));
+        assertEquals("",later.catchup);
+        assertEquals(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID,later.playlistSourceId);
+    }
+
+    @Test public void firstKnownMetadataCanPopulateAnEmptyLegacyRoute() {
+        RoomCatalogueWriter.SourceReplayMetadata merged=ReplaySourceOwnershipPolicy.merge(
+                metadata("","","",""),metadata("append","https://replay.example/{utc}.m3u8",
+                        "7","m3u-feed-a"));
+        assertEquals("append",merged.catchup);
+        assertEquals("m3u-feed-a",merged.playlistSourceId);
+    }
+}
