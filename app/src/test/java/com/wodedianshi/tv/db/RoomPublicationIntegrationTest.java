@@ -87,6 +87,32 @@ public class RoomPublicationIntegrationTest {
         });
     }
 
+    @Test public void conflictingDuplicateReplayOwnershipIsPersistedAsUnavailable()throws Exception {
+        isolated(context->{
+            RoomCatalogueWriter.initializeEmptyCatalogue(context);
+            long base=RoomCatalogueReader.read(context).catalogueVersion;
+            String live="https://live.example/cctv1.m3u8";
+            JSONArray ownership=new JSONArray()
+                    .put(new JSONObject().put("url",live).put("catchup","append")
+                            .put("catchupSource","https://replay-a.example/{utc}.m3u8")
+                            .put("catchupDays","7").put("playlistSourceId","m3u-feed-a"))
+                    .put(new JSONObject().put("url",live).put("catchup","shift")
+                            .put("catchupSource","https://replay-b.example/{utc}.m3u8")
+                            .put("catchupDays","3").put("playlistSourceId","m3u-feed-b"));
+            JSONObject row=channel("CCTV-1",live).put("backupSourceReplay",ownership);
+            RoomCatalogueWriter.writeSnapshotWithProgress(context,new JSONArray().put(row),base,
+                    false,()->false,new AppStateEditor(context));
+            RoomCatalogueReader.ChannelRecord restored=RoomCatalogueReader.read(context).channels.get(0);
+            RoomCatalogueWriter.SourceReplayMetadata replay=restored.backupSourceReplay.get(live);
+            assertNotNull(replay);
+            assertEquals("",replay.catchup);
+            assertEquals("",replay.catchupSource);
+            assertEquals("",replay.catchupDays);
+            assertEquals(com.wodedianshi.tv.ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID,
+                    replay.playlistSourceId);
+        });
+    }
+
     @Test public void migrationElevenToTwelveAddsReplayColumnsWithoutLosingExistingRows()throws Exception {
         Context context=RuntimeEnvironment.getApplication();
         SupportSQLiteOpenHelper.Configuration configuration=SupportSQLiteOpenHelper.Configuration
