@@ -23,12 +23,19 @@ public final class VodCatalogRepository {
     private final VodSourceStore sourceStore;
     private final TvBoxCmsSourceClient client;
     private final VodSourceHealthTracker healthTracker;
-    private final VodM3uPlaylistClient m3uClient=new VodM3uPlaylistClient();
+    private final VodM3uPlaylistClient m3uClient;
 
     public VodCatalogRepository(VodSourceStore sourceStore,TvBoxCmsSourceClient client,
             VodSourceHealthTracker healthTracker) {
-        if(sourceStore==null || client==null) throw new IllegalArgumentException("source store and client are required");
+        this(sourceStore,client,healthTracker,new VodM3uPlaylistClient());
+    }
+
+    public VodCatalogRepository(VodSourceStore sourceStore,TvBoxCmsSourceClient client,
+            VodSourceHealthTracker healthTracker,VodM3uPlaylistClient m3uClient) {
+        if(sourceStore==null || client==null || m3uClient==null)
+            throw new IllegalArgumentException("source store and clients are required");
         this.sourceStore=sourceStore; this.client=client; this.healthTracker=healthTracker;
+        this.m3uClient=m3uClient;
         if(this.healthTracker!=null) {
             for(VodSourceEntity row:this.sourceStore.getAll()) {
                 this.healthTracker.restorePersisted(row.sourceId,row.consecutiveFailures,
