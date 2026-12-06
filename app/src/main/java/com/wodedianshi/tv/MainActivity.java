@@ -2654,6 +2654,88 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * A separate browser fallback for public web search. It never runs alongside
    * the native VOD player: this entry is available from the catalogue only.
    */
+
+  private static final class CmsPlaybackOption{
+    final VodCatalogPlaybackBridge.PlaybackRequest request;
+    final String label;
+    CmsPlaybackOption(VodCatalogPlaybackBridge.PlaybackRequest request,String label){
+      this.request=request;this.label=label;
+    }
+  }
+
+  private void showCmsPlaybackOptions(VodItem item){
+    if(item==null||!item.identifier.startsWith("cms:")){playVodInside(item);return;}
+    String identity=item.identifier.substring(4);
+    int separator=identity.indexOf(':');
+    if(separator<=0||separator>=identity.length()-1){playVodInside(item);return;}
+    String sourceId=identity.substring(0,separator);
+    String sourceItemId=identity.substring(separator+1);
+    final LinearLayout expectedPanel=currentVodPanel;
+    final int expectedRequest=vodRequestId;
+    try{
+      vodSourceWorker.submit(()->{
+        ArrayList<CmsPlaybackOption> options=new ArrayList<>();
+        try{
+          com.wodedianshi.tv.db.AppDatabase database=
+              com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+          com.wodedianshi.tv.db.VodCatalogStore catalog=
+              new com.wodedianshi.tv.db.VodCatalogStore(database.vodCatalogDao());
+          String catalogId=catalog.catalogIdFor(sourceId,sourceItemId);
+          com.wodedianshi.tv.db.VodCatalogItemEntity canonical=catalog.item(catalogId);
+          if(canonical!=null){
+            java.util.HashMap<String,String> sourceNames=new java.util.HashMap<>();
+            for(com.wodedianshi.tv.db.VodSourceEntity source:
+                new com.wodedianshi.tv.db.VodSourceStore(database.vodSourceDao()).getAll())
+              sourceNames.put(source.sourceId,source.displayName);
+            for(com.wodedianshi.tv.db.VodPlaybackLineEntity line:catalog.lines(catalogId)){
+              String sourceName=sourceNames.get(line.sourceId);
+              if(sourceName==null||sourceName.isEmpty())sourceName=line.sourceId;
+              for(com.wodedianshi.tv.db.VodPlaybackEpisodeEntity episode:catalog.episodes(line.lineId)){
+                VodCatalogPlaybackBridge.PlaybackRequest request=
+                    VodCatalogPlaybackBridge.create(canonical,line,episode);
+                if(request!=null){
+                  options.add(new CmsPlaybackOption(request,
+                      sourceName+" · "+line.lineName+" · "+episode.episodeName));
+                  if(options.size()>=60)break;
+                }
+              }
+              if(options.size()>=60)break;
+            }
+          }
+        }catch(Exception ignored){}
+        final ArrayList<CmsPlaybackOption> choices=options;
+        uiHandler.post(()->{
+          if(!activityStarted||isFinishing()||isDestroyed()||currentVodPanel!=expectedPanel
+              ||expectedRequest!=vodRequestId)return;
+          if(choices.isEmpty()){playVodInside(item);return;}
+          String[] labels=new String[choices.size()];
+          for(int i=0;i<choices.size();i++)labels[i]=choices.get(i).label;
+          new AlertDialog.Builder(this).setTitle("选择影视来源 / 播放线路 / 集数")
+              .setItems(labels,(dialog,which)->{
+                if(which<0||which>=choices.size())return;
+                CmsPlaybackOption selectedOption=choices.get(which);
+                VodCatalogPlaybackBridge.PlaybackRequest request=selectedOption.request;
+                toast("正在检查所选播放线路…");
+                try{
+                  vodSourceWorker.submit(()->{
+                    boolean playable=VodMediaPreflight.probe(request.playbackUrl);
+                    uiHandler.post(()->{
+                      if(!activityStarted||currentVodPanel!=expectedPanel
+                          ||expectedRequest!=vodRequestId)return;
+                      if(!playable){toast("该线路媒体预检未通过，已跳过");return;}
+                      VodItem selectedEpisode=new VodItem(item.title,
+                          item.identifier+":"+request.episodeId,request.playbackUrl,
+                          "CMS 多源 · "+selectedOption.label,item.posterUrl);
+                      playVodInside(selectedEpisode);
+                    });
+                  });
+                }catch(RejectedExecutionException busy){toast("播放线路检查繁忙，请稍后重试");}
+              }).setNegativeButton("取消",null).show();
+        });
+      });
+    }catch(RejectedExecutionException busy){playVodInside(item);}
+  }
+
   private void showVodWebSearchDialog(String initialQuery){
     if(!activityStarted||isFinishing()||isDestroyed()||currentVodPanel==null)return;
     final Dialog dialog=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);
@@ -3262,7 +3344,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new AlertDialog.Builder(MainActivity.this).setTitle(item.title)
               .setMessage("已找到影片资料"+(item.posterUrl.isEmpty()?"，暂时没有取得海报":"和影片缩略图")+"。\n\n目前没有查到可直接播放的公开授权视频源，因此不会把资料页或平台网页冒充成影片播放。你可以查看影片信息，或在已安装的正版电视客户端中搜索片名。")
               .setPositiveButton("知道了",null).show();
-        }else playVodInside(item);
+        }else if(item.identifier.startsWith("cms:"))showCmsPlaybackOptions(item);
+        else playVodInside(item);
       });
       // Deterministic D-pad navigation: up/down preserve the current column.
       card.setOnKeyListener((v,keyCode,event)->{
