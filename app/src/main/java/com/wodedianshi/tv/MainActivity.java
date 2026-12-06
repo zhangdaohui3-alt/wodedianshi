@@ -2292,6 +2292,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
     categoryScroll.setHorizontalScrollBarEnabled(false);categoryScroll.addView(filters);
     LinearLayout searchRow=new LinearLayout(this);searchRow.setOrientation(0);
+    LinearLayout vodToolsRow=new LinearLayout(this);vodToolsRow.setOrientation(0);
     LinearLayout suggestionPanel=new LinearLayout(this);suggestionPanel.setOrientation(1);
     suggestionPanel.setPadding(dp(4),dp(3),dp(4),dp(3));
     suggestionPanel.setBackgroundColor(Color.rgb(16,28,44));
@@ -2317,7 +2318,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(categoryIndex==0){
         Button searchTab=new Button(this);searchTab.setText("搜索");searchTab.setTextSize(13);searchTab.setAllCaps(false);styleTvButton(searchTab,Color.rgb(26,100,160));
         filters.addView(searchTab,new LinearLayout.LayoutParams(dp(84),dp(40)));
-        searchTab.setOnClickListener(v->{boolean show=searchRow.getVisibility()!=View.VISIBLE;searchRow.setVisibility(show?View.VISIBLE:View.GONE);suggestionPanel.setVisibility(show?View.VISIBLE:View.GONE);if(show){query.requestFocus();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(query,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);}});
+        searchTab.setOnClickListener(v->{boolean show=searchRow.getVisibility()!=View.VISIBLE;searchRow.setVisibility(show?View.VISIBLE:View.GONE);vodToolsRow.setVisibility(show?View.VISIBLE:View.GONE);suggestionPanel.setVisibility(show?View.VISIBLE:View.GONE);if(show){query.requestFocus();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(query,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);}});
       }
     }
     panel.addView(categoryScroll,new LinearLayout.LayoutParams(-1,dp(38)));
@@ -2329,9 +2330,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     searchRow.addView(foreignRegionButton,new LinearLayout.LayoutParams(dp(66),dp(40)));
     query.setSingleLine(true);query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);query.setTextColor(Color.WHITE);query.setHintTextColor(Color.LTGRAY);query.setHint("输入片名/演员/关键词");searchRow.addView(query,new LinearLayout.LayoutParams(0,dp(40),1));
     Button searchButton=new Button(this);searchButton.setText("搜索");searchButton.setAllCaps(false);styleTvButton(searchButton,Color.rgb(26,100,160));searchRow.addView(searchButton,new LinearLayout.LayoutParams(dp(84),dp(40)));
-    Button vodSourcesButton=new Button(this);vodSourcesButton.setText("影视源");vodSourcesButton.setAllCaps(false);styleTvButton(vodSourcesButton,Color.rgb(56,82,112));searchRow.addView(vodSourcesButton,new LinearLayout.LayoutParams(dp(78),dp(40)));
+    Button vodSourcesButton=new Button(this);vodSourcesButton.setText("影视源");vodSourcesButton.setAllCaps(false);styleTvButton(vodSourcesButton,Color.rgb(56,82,112));vodToolsRow.addView(vodSourcesButton,new LinearLayout.LayoutParams(0,dp(40),1));
     vodSourcesButton.setOnClickListener(v->showVodSourceManagerDialog());
-    Button webSearchButton=new Button(this);webSearchButton.setText("网页");webSearchButton.setAllCaps(false);styleTvButton(webSearchButton,Color.rgb(72,82,104));searchRow.addView(webSearchButton,new LinearLayout.LayoutParams(dp(68),dp(40)));
+    Button webSearchButton=new Button(this);webSearchButton.setText("网页");webSearchButton.setAllCaps(false);styleTvButton(webSearchButton,Color.rgb(72,82,104));vodToolsRow.addView(webSearchButton,new LinearLayout.LayoutParams(0,dp(40),1));
     webSearchButton.setOnClickListener(v->showVodWebSearchDialog(query.getText().toString().trim()));
     View.OnClickListener regionClick=v->{
       String selectedRegion=v==chinaRegionButton?"中国":"国外";
@@ -2346,6 +2347,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     chinaRegionButton.setOnClickListener(regionClick);
     foreignRegionButton.setOnClickListener(regionClick);
     panel.addView(searchRow,new LinearLayout.LayoutParams(-1,dp(42)));searchRow.setVisibility(View.GONE);
+    panel.addView(vodToolsRow,new LinearLayout.LayoutParams(-1,dp(42)));vodToolsRow.setVisibility(View.GONE);
     panel.addView(suggestionPanel,new LinearLayout.LayoutParams(-1,dp(166)));suggestionPanel.setVisibility(View.GONE);
     TextView status=new TextView(this);status.setText("正在载入精选影片…");status.setTextColor(Color.LTGRAY);status.setTextSize(12);status.setSingleLine(true);status.setEllipsize(android.text.TextUtils.TruncateAt.END);status.setPadding(dp(4),0,dp(4),0);panel.addView(status,new LinearLayout.LayoutParams(-1,dp(20)));
     // No visible previous/next buttons: poster pages are navigated by
