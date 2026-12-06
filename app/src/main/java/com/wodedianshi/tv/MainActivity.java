@@ -2886,9 +2886,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(value.isEmpty()){status.setText("请输入影片名称或网页地址。");address.requestFocus();return;}
       String target;
       try{
-        java.net.URI uri=java.net.URI.create(value);
-        String scheme=uri.getScheme();
-        if(scheme!=null){
+        boolean directUrl=value.regionMatches(true,0,"https://",0,8)
+            ||value.regionMatches(true,0,"http://",0,7);
+        if(directUrl){
+          java.net.URI uri=java.net.URI.create(value);
+          String scheme=uri.getScheme();
           if(uri.getHost()==null||uri.getUserInfo()!=null
               ||!("https".equalsIgnoreCase(scheme)||"http".equalsIgnoreCase(scheme))){
             status.setText("只允许打开 HTTP/HTTPS 网页地址。");return;
