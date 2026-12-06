@@ -863,9 +863,5 @@ public final class RoomCatalogueWriter {
         return result;
     }
 
-    private static boolean isReplayMetadataEmpty(SourceReplayMetadata value) {
-        return value.catchup.isEmpty() && value.catchupSource.isEmpty()
-                && value.catchupDays.isEmpty() && value.playlistSourceId.isEmpty();
-    }
 
 }
