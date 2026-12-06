@@ -4110,7 +4110,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     purgeCancelledTasks(vodWorker);
     final int request=++vodRequestId;
     final String requestRegion=activeVodRegion;
-    final String cacheKey=VodCachePolicy.cacheKey(category,requestRegion);
+    final String cacheKey="cms_web_v1_"+VodCachePolicy.cacheKey(category,requestRegion);
     // Room may contain a large VOD cache. Read and parse it
     // away from the UI thread; only publish the resulting list on the main thread.
     activeVodCatalogueTask=vodWorker.submit(()->{
@@ -4133,279 +4133,73 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
     });
   }
-  private void startVodCatalogueSearch(String category,LinearLayout panel,TextView status,LinearLayout results,boolean forceRefresh,int request,String requestRegion,String cacheKey,ArrayList<VodItem> cached){
+  private void startVodCatalogueSearch(String category,LinearLayout panel,TextView status,
+      LinearLayout results,boolean forceRefresh,int request,String requestRegion,
+      String cacheKey,ArrayList<VodItem> cached){
     activeVodCatalogueTask=vodWorker.submit(()->{
-      ArrayList<VodItem> found=new ArrayList<>();String error=null;
-      ArrayList<Future<VodItem>> pendingVodChecks=new ArrayList<>();
-      ArrayList<Future<org.json.JSONArray>> pageTasks=new ArrayList<>();
-      ArrayList<Future<ArrayList<VodItem>>> sourceFutures=new ArrayList<>();
-      CompletionService<ArrayList<VodItem>> sourceCompletion=new PurgeableCompletionService<>(vodSourceWorker);
+      ArrayList<VodItem> found=new ArrayList<>();
+      ArrayList<Future<ArrayList<VodItem>>> sourceTasks=new ArrayList<>();
+      CompletionService<ArrayList<VodItem>> completion=
+          new PurgeableCompletionService<>(vodSourceWorker);
       boolean titleSearch=category.startsWith("搜索：");
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
       String cmsKeyword=titleSearch?searchTerm:category;
-      if(!cmsKeyword.isEmpty()&&!Arrays.asList("我的收藏","播放记录","正版平台").contains(category))
-        sourceFutures.add(sourceCompletion.submit(()->fetchConfiguredCmsVod(cmsKeyword)));
-      HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
+        if(!cmsKeyword.isEmpty()&&!Arrays.asList("我的收藏","播放记录","正版平台").contains(category))
+          sourceTasks.add(completion.submit(()->fetchConfiguredCmsVod(cmsKeyword)));
 
-        // Prefer official CCTV catalogue for Chinese documentary/animation categories.
-        if(Arrays.asList("中国纪录片","中国历史影像","中国经典影像","中国动画","中文动画").contains(category)){
-          ArrayList<VodItem> cctvItems=fetchCctvVod(category);
-          for(VodItem item:cctvItems)if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
-        }
-
-        String q="mediatype:movies";
-        if(titleSearch){
-          String term=searchTerm.replace("\\"," ").replace("\""," ").replaceAll("[\\r\\n]+"," ").trim();
-          String phrase=term.replaceAll("\\s+"," ");
-          if(phrase.isEmpty())phrase="film";
-          q="mediatype:movies AND (title:\""+phrase+"\" OR description:\""+phrase+"\" OR subject:\""+phrase+"\" OR creator:\""+phrase+"\")";
-        }
-        else if("电影".equals(category))q="mediatype:movies AND (subject:feature film OR subject:public domain OR collection:feature_films)";
-        else if("公开电视剧".equals(category)||"电视剧".equals(category))q="mediatype:movies AND (subject:television OR title:television series OR title:TV series OR collection:television)";
-        else if("公开综艺".equals(category)||"综艺".equals(category))q="mediatype:movies AND (subject:variety show OR title:variety show OR title:talk show OR subject:talk show)";
-        else if("纪录片·历史".equals(category))q="mediatype:movies AND subject:documentary AND (subject:history OR title:history OR title:historical)";
-        else if("纪录片·自然".equals(category))q="mediatype:movies AND subject:documentary AND (subject:nature OR title:nature OR subject:wildlife)";
-        else if("纪录片·科学".equals(category))q="mediatype:movies AND subject:documentary AND (subject:science OR title:science OR subject:technology)";
-        else if("戏曲".equals(category))q="mediatype:movies AND (title:Chinese opera OR title:traditional opera OR subject:Chinese opera OR title:Peking opera OR title:Beijing opera OR title:黄梅戏 OR title:京剧 OR title:越剧 OR title:豫剧)";
-        else if("1080P高清电影".equals(category))q="mediatype:movies AND (title:1080p OR title:1080 OR description:1080p OR description:1920x1080)";
-        else if("多源精选".equals(category))q="mediatype:movies AND (subject:documentary OR subject:animation OR subject:comedy OR subject:science_fiction OR subject:short film) AND (language:English OR language:eng)";
-        else if("精选电影".equals(category))q="collection:feature_films AND mediatype:movies AND (language:English OR language:eng) AND (subject:classic OR title:classic OR subject:feature film)";
-        else if("中国经典影像".equals(category))q="mediatype:movies AND (language:Chinese OR language:chi OR language:zho OR title:中国 OR title:中文 OR title:华语 OR title:国语 OR title:Mandarin OR subject:Chinese OR subject:China) AND (subject:classic OR title:classic OR title:feature OR subject:cinema OR title:电影)";
-        else if("中国历史影像".equals(category))q="mediatype:movies AND (subject:documentary OR title:documentary OR title:historical OR subject:history) AND (title:China OR title:Chinese OR subject:China OR subject:Chinese OR language:chi OR language:zho)";
-        else if("中国电影".equals(category)||"中国老电影".equals(category))q+=" AND (language:Chinese OR language:chi OR language:zho OR title:中国 OR title:中文 OR title:华语 OR title:China OR title:Chinese OR title:Mandarin OR subject:Chinese OR subject:China)";
-        else if("华语经典".equals(category))q+=" AND (language:Chinese OR language:chi OR language:zho OR title:Mandarin OR title:Chinese OR subject:Chinese)";
-        else if("中国动画".equals(category)||"中文动画".equals(category))q+=" AND (language:Chinese OR language:chi OR language:zho OR title:中国 OR title:中文 OR title:China) AND (subject:animation OR subject:cartoons OR title:动画)";
-        else if("中国纪录片".equals(category))q+=" AND (language:Chinese OR language:chi OR language:zho OR title:China OR title:Chinese OR subject:China) AND (subject:documentary OR title:documentary)";
-        else if("中文纪录片".equals(category))q+=" AND (language:chi OR language:zho OR title:中文 OR title:国语 OR title:华语) AND (subject:documentary OR title:documentary)";
-        else if("国产短片".equals(category))q+=" AND (language:Chinese OR language:chi OR language:zho) AND (subject:short film OR title:短片)";
-        else if("纪录片".equals(category))q+=" AND subject:documentary AND NOT (language:chi OR language:zho OR title:China OR title:Chinese)";
-        else if("科学纪录片".equals(category))q+=" AND subject:documentary AND (subject:science OR title:science)";
-        else if("历史纪录片".equals(category))q+=" AND subject:documentary AND (subject:history OR title:history)";
-        else if("自然纪录片".equals(category))q+=" AND subject:documentary AND (subject:nature OR title:nature OR subject:wildlife)";
-        else if("NASA影像".equals(category))q="mediatype:movies AND (collection:nasa OR creator:NASA)";
-        else if("战争片".equals(category))q="mediatype:movies AND (subject:war OR subject:military OR title:war)";
-        else if("恐怖片".equals(category))q="mediatype:movies AND (subject:horror OR title:horror)";
-        else if("动作片".equals(category))q="mediatype:movies AND (subject:action OR title:action)";
-        else if("动画".equals(category)||"动漫".equals(category))q+=" AND (subject:animation OR subject:cartoons)";
-        else if("喜剧".equals(category))q+=" AND subject:comedy";
-        else if("科幻".equals(category))q+=" AND (subject:science_fiction OR subject:science-fiction)";
-        else if("剧情".equals(category))q+=" AND subject:drama";
-        else if("欧美经典".equals(category))q+=" AND (language:English OR language:eng) AND (collection:feature_films OR subject:classic)";
-        else if("默片经典".equals(category))q+=" AND (subject:silent film OR title:silent)";
-        else if("短片".equals(category))q+=" AND (subject:short film OR subject:shorts)";
-        else if(!titleSearch&&!Arrays.asList("世界公版电影","精选电影","多源精选","电影","公开电视剧","公开综艺","纪录片·历史","纪录片·自然","纪录片·科学","中国电影","中国老电影","华语经典","中国经典影像","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","戏曲","1080P高清电影","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","战争片","恐怖片","动作片","动画","喜剧","科幻","剧情","欧美经典","默片经典","短片","国产短片").contains(category))q+=" AND title:("+category.replace(" "," AND ")+")";
-
-        ArrayList<String> queries=new ArrayList<>();
-        if(titleSearch)queries.addAll(VodSearchPlan.archiveQueries(searchTerm,requestRegion));
-        else queries.add(q);
-        if("戏曲".equals(category)){
-          queries.add("mediatype:movies AND (title:Chinese opera OR title:traditional Chinese opera OR subject:Chinese opera OR title:Peking opera)");
-          queries.add("mediatype:movies AND (title:京剧 OR title:越剧 OR title:黄梅戏 OR title:豫剧 OR title:粤剧 OR title:戏曲)");
-        }else if("1080P高清电影".equals(category)){
-          queries.add("mediatype:movies AND (title:1080p OR title:1080i OR description:1080p OR description:1920x1080)");
-          queries.add("mediatype:movies AND (title:full HD OR title:fullhd OR subject:1080p)");
-        }
-        // Chinese film records are inconsistently catalogued; search several independent
-        // title/language/region vocabularies rather than trusting one query field.
-        if("中国电影".equals(category)||"中国老电影".equals(category)||"华语经典".equals(category)){
-          String broad="mediatype:movies AND (title:Mandarin OR title:Chinese OR title:China OR subject:Chinese OR subject:China OR language:chi OR language:zho)";
-          String chineseTitle="mediatype:movies AND (title:中国 OR title:中文 OR title:华语 OR title:国语 OR title:民国 OR title:上海 OR subject:Chinese)";
-          String regional="mediatype:movies AND (title:Hong Kong OR title:Taiwan OR title:Shanghai OR title:Mandarin OR subject:Hong Kong cinema OR subject:Chinese cinema)";
-          String silent="mediatype:movies AND (title:Chinese silent OR subject:Chinese silent film OR title:China film)";
-          for(String extra:Arrays.asList(broad,chineseTitle,regional,silent))if(!queries.contains(extra))queries.add(extra);
-        }else if("中国经典影像".equals(category)){
-          queries.add("mediatype:movies AND (language:chi OR language:zho OR title:Chinese OR title:Mandarin OR subject:Chinese cinema) AND (title:classic OR subject:classic film OR subject:feature film)");
-          queries.add("mediatype:movies AND (title:Hong Kong classic OR title:Taiwan classic OR subject:Hong Kong cinema OR subject:Chinese cinema)");
-        }else if("中国动画".equals(category)||"中文动画".equals(category)){
-          queries.add("mediatype:movies AND (title:Chinese animation OR title:China animation OR subject:Chinese animation OR language:chi OR language:zho)");
-        }else if("中国历史影像".equals(category)){
-          queries.add("mediatype:movies AND (title:Chinese history documentary OR title:China history documentary OR subject:Chinese history OR subject:Chinese historical documentary)");
-          queries.add("mediatype:movies AND (title:China newsreel OR title:Chinese archive footage OR subject:China historical footage)");
-        }else if("中国纪录片".equals(category)){
-          queries.add("mediatype:movies AND (title:China documentary OR title:Chinese documentary OR subject:Chinese documentary OR language:chi OR language:zho)");
-        }else if("多源精选".equals(category)){
-          queries.add("mediatype:movies AND (subject:documentary OR subject:animation OR subject:comedy) AND (language:English OR language:eng)");
-          queries.add("mediatype:movies AND (subject:science_fiction OR subject:short film OR subject:educational film) AND (language:English OR language:eng)");
-        }else if("精选电影".equals(category)||"世界公版电影".equals(category)){
-          queries.add("mediatype:movies AND (collection:feature_films OR subject:public_domain OR title:classic feature film)");
-          queries.add("mediatype:movies AND (subject:film noir OR subject:western OR subject:silent film OR subject:classic cinema)");
-        }
-        if("精选电影".equals(category)){
-          queries.add("collection:feature_films AND mediatype:movies AND (language:English OR language:eng) AND (title:classic OR subject:classic film OR subject:feature film)");
-          queries.add("mediatype:movies AND (subject:film noir OR subject:western OR subject:silent film OR subject:classic cinema) AND (language:English OR language:eng)");
+        // China-first official programme catalogues remain a supplement, not the
+        // default film library. No US public-domain archive is queried here.
+        if(titleSearch&&"中国".equals(requestRegion))
+          sourceTasks.add(completion.submit(()->fetchCctvSearchVod(searchTerm)));
+        else if(Arrays.asList("中国纪录片","中国历史影像","中国经典影像","中国动画","中文动画")
+            .contains(category)){
+          sourceTasks.add(completion.submit(()->fetchCctvVod(category)));
+          sourceTasks.add(completion.submit(()->fetchCctvSearchVod(category)));
         }
 
-        CompletionService<VodItem> completion=new PurgeableCompletionService<>(vodMetadataWorker);
-        CompletionService<org.json.JSONArray> pageCompletion=new PurgeableCompletionService<>(vodSourceWorker);
-        int submitted=0,completed=0;
-        // Prioritize page 1 across every independent query before deeper pages.
-        // This avoids letting one broad query occupy the queue with pages 1-3 while
-        // Chinese/regional query variants wait behind it. Later pages still run,
-        // preserving catalogue breadth after the first-page coverage is queued.
-        for(VodSearchPlan.PageRequest pageRequest:VodSearchPlan.orderedPages(queries.size(),3)){
-          if(Thread.currentThread().isInterrupted())break;
-          final String pageQuery=queries.get(pageRequest.queryIndex);
-          final int pageNumber=pageRequest.page;
-          pageTasks.add(pageCompletion.submit(()->{
-            String api="https://archive.org/advancedsearch.php?q="+URLEncoder.encode(pageQuery,"UTF-8")+"&fl[]=identifier&fl[]=title&rows=100&page="+pageNumber+"&output=json&sort[]=downloads+desc";
-            org.json.JSONObject root=new org.json.JSONObject(httpGetFast(api));
-            return root.getJSONObject("response").getJSONArray("docs");
-          }));
-        }
-        long pageDeadline=android.os.SystemClock.elapsedRealtime()+14000L;
-        int pagesRemaining=pageTasks.size();
-        while(pagesRemaining>0&&submitted<180&&!Thread.currentThread().isInterrupted()){
-          long remaining=pageDeadline-android.os.SystemClock.elapsedRealtime();
-          if(remaining<=0)break;
-          Future<org.json.JSONArray> pageFuture=pageCompletion.poll(Math.min(500L,remaining),TimeUnit.MILLISECONDS);
-          if(pageFuture==null)continue;
-          pagesRemaining--;
-          try{
-            org.json.JSONArray docs=pageFuture.get();
-            for(int i=0;i<docs.length()&&submitted<180;i++){
-              org.json.JSONObject doc=docs.optJSONObject(i);if(doc==null)continue;
-              String id=doc.optString("identifier","");
-              if(id.isEmpty()||!submittedIds.add(id))continue;
-              final org.json.JSONObject candidate=doc;
-              pendingVodChecks.add(completion.submit(()->fetchAuthorizedVod(candidate,"1080P高清电影".equals(category))));
-              submitted++;
-            }
-          }catch(Exception ignored){}
-        }
-        for(Future<org.json.JSONArray> task:pageTasks)if(!task.isDone())task.cancel(true);
-        long metadataDeadline=android.os.SystemClock.elapsedRealtime()+16000L;
-        int lastProgressCount=0;
-        while(completed<submitted&&found.size()<80&&!Thread.currentThread().isInterrupted()){
-          long remaining=metadataDeadline-android.os.SystemClock.elapsedRealtime();
-          if(remaining<=0)break;
-          Future<VodItem> future=completion.poll(Math.min(500L,remaining),TimeUnit.MILLISECONDS);
-          if(future==null)continue;
-          completed++;
-          try{
-            VodItem item=future.get();
-            if(item!=null&&found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
-            if(found.size()>=6&&found.size()-lastProgressCount>=4){
-              lastProgressCount=found.size();
-              ArrayList<VodItem> partialBatch=new ArrayList<>(found);
-              uiHandler.post(()->{
-                if(!isFinishing()&&request==vodRequestId){
-                  writeVodCache(cacheKey,partialBatch,false);
-                  renderVodItems(category,partialBatch,status,results,false);
-                  status.setText("「"+category+"」 · 已找到 "+partialBatch.size()+" 部，继续搜索其他结果…");
-                }
-              });
-            }
-          }catch(Exception ignored){}
-        }
-        for(Future<VodItem> future:pendingVodChecks)if(!future.isDone())future.cancel(true);
-        // Publish the first usable batch before optional catalogues finish.
-        if(!found.isEmpty()){
-          ArrayList<VodItem> firstBatch=new ArrayList<>(found);
-          uiHandler.post(()->{
-            if(!isFinishing()&&request==vodRequestId){
-              writeVodCache(cacheKey,firstBatch,false);
-              renderVodItems(category,firstBatch,status,results,false);
-              status.setText("「"+category+"」 · 已先显示 "+firstBatch.size()+" 部，其他片库继续检索…");
-            }
-          });
-        }
-
-        // Start independent open catalogues together after the first Archive batch.
-        // Waiting is bounded by the slowest provider rather than the sum of their delays.
-        // Collect independent catalogue providers by completion order. Waiting on
-        // each Future in submission order can accidentally add three full timeouts
-        // together when the first provider is slow.
-        // Metadata search is already running in parallel with direct-stream search.
-        boolean useCommonsPublic=Arrays.asList("世界公版电影","精选电影","中国电影","中国老电影","华语经典","中国动画","中文动画").contains(category)&&found.size()<48;
-        if(useCommonsPublic)sourceFutures.add(sourceCompletion.submit(()->fetchCommonsPublicDomainVod(!"世界公版电影".equals(category))));
-        String commonsQuery=null;
-        if("中国电影".equals(category)||"中国老电影".equals(category)||"华语经典".equals(category))commonsQuery="Chinese film";
-        else if("中国经典影像".equals(category))commonsQuery="Chinese classic feature film";
-        else if("中国历史影像".equals(category))commonsQuery="Chinese historical newsreel archive footage";
-        else if("中国动画".equals(category)||"中文动画".equals(category))commonsQuery="Chinese animation";
-        else if("中国纪录片".equals(category))commonsQuery="China documentary";
-        else if("中文纪录片".equals(category))commonsQuery="Chinese language documentary";
-        else if("纪录片".equals(category))commonsQuery="documentary film";
-        else if("戏曲".equals(category))commonsQuery="Chinese traditional opera performance film";
-         else if("1080P高清电影".equals(category))commonsQuery="1080p full HD feature film";
-         else if("多源精选".equals(category))commonsQuery="public domain documentary animation short film";
-        else if("精选电影".equals(category)||"世界公版电影".equals(category))commonsQuery="public domain feature film";
-        else if("战争片".equals(category))commonsQuery="war film";
-        else if("恐怖片".equals(category))commonsQuery="horror film";
-        else if("动作片".equals(category))commonsQuery="action film";
-        else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))commonsQuery=category;
-        if(titleSearch)commonsQuery=searchTerm+("中国".equals(requestRegion)?" Chinese film":" international film");
-        boolean cctvSearch=titleSearch&&"中国".equals(requestRegion);
-        if(cctvSearch)sourceFutures.add(sourceCompletion.submit(()->fetchCctvSearchVod(searchTerm)));
-        else if(Arrays.asList("中国电影","中国老电影","华语经典","中国纪录片","中文纪录片","中国动画","中文动画","中国历史影像","中国经典影像").contains(category))
-          sourceFutures.add(sourceCompletion.submit(()->fetchCctvSearchVod(category)));
-         if(commonsQuery!=null&&found.size()<80){final String term=commonsQuery;sourceFutures.add(sourceCompletion.submit(()->fetchCommonsSearchVod(term)));}
-        String locQuery=null;
-        if("中国电影".equals(category)||"华语经典".equals(category)||"中国老电影".equals(category))locQuery="Chinese film";
-        else if("中国经典影像".equals(category))locQuery="Chinese classic feature film";
-        else if("中国历史影像".equals(category))locQuery="China historical documentary newsreel";
-        else if("中国动画".equals(category)||"中文动画".equals(category))locQuery="Chinese animation";
-        else if("中国纪录片".equals(category))locQuery="China documentary";
-        else if("中文纪录片".equals(category))locQuery="Chinese language documentary";
-        else if("纪录片".equals(category))locQuery="documentary film";
-        else if("历史纪录片".equals(category))locQuery="historical documentary";
-        else if("自然纪录片".equals(category)||"科学纪录片".equals(category))locQuery="nature science documentary";
-        else if("戏曲".equals(category))locQuery="Chinese opera traditional opera film";
-         else if("1080P高清电影".equals(category))locQuery="1080p full HD feature film";
-         else if("多源精选".equals(category))locQuery="documentary animation short film";
-        else if("世界公版电影".equals(category)||"精选电影".equals(category))locQuery="public domain feature film";
-        else if("欧美经典".equals(category)||"默片经典".equals(category))locQuery="silent film";
-        else if("战争片".equals(category))locQuery="war film";
-        else if("恐怖片".equals(category))locQuery="horror film";
-        else if("动作片".equals(category))locQuery="action film";
-        else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))locQuery=category;
-        if(titleSearch)locQuery=searchTerm;
-         if(locQuery!=null&&found.size()<80){final String term=locQuery;sourceFutures.add(sourceCompletion.submit(()->fetchLocPublicDomainVod(term)));}
-        long sourceDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
-        for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
-          long remaining=sourceDeadline-android.os.SystemClock.elapsedRealtime();
+        long deadline=android.os.SystemClock.elapsedRealtime()+12000L;
+        HashSet<String> ids=new HashSet<>(),titleKeys=new HashSet<>();
+        int received=0;
+        while(received<sourceTasks.size()&&!Thread.currentThread().isInterrupted()){
+          long remaining=deadline-android.os.SystemClock.elapsedRealtime();
           if(remaining<=0L)break;
-          Future<ArrayList<VodItem>> completedSource=sourceCompletion.poll(remaining,TimeUnit.MILLISECONDS);
-          if(completedSource==null)break;
+          Future<ArrayList<VodItem>> completed=completion.poll(
+              Math.min(500L,remaining),TimeUnit.MILLISECONDS);
+          if(completed==null)continue;
+          received++;
           try{
-            ArrayList<VodItem> sourceItems=completedSource.get();
-            if(sourceItems!=null)for(VodItem item:sourceItems)if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
+            ArrayList<VodItem> items=completed.get();
+            if(items!=null)for(VodItem item:items)
+              if(found.size()<80)addUniqueVodItem(found,ids,titleKeys,item);
           }catch(Exception ignored){}
         }
-        // Enforce one shared provider budget, not 6.5 seconds per provider.
-        for(Future<ArrayList<VodItem>> pendingSource:sourceFutures)if(!pendingSource.isDone())pendingSource.cancel(true);
-      }catch(Exception e){error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
-      finally{
-        // A cancelled catalogue request must release every child request too.
-        // Otherwise stale metadata/page/provider tasks can occupy the bounded pools
-        // and delay the user's next category or title search.
-        for(Future<org.json.JSONArray> task:pageTasks)if(!task.isDone())task.cancel(true);
-        for(Future<VodItem> task:pendingVodChecks)if(!task.isDone())task.cancel(true);
-        for(Future<ArrayList<VodItem>> task:sourceFutures)if(!task.isDone())task.cancel(true);
-        // Fixed thread pools retain cancelled FutureTasks in their work queues
-        // until dequeued. Purge them immediately so rapid category changes cannot
-        // build a backlog of dead requests on low-memory Android TV devices.
-        purgeCancelledTasks(vodMetadataWorker);
+      }catch(InterruptedException interrupted){
+        Thread.currentThread().interrupt();
+      }catch(Exception ignored){
+        // A failed optional provider must not suppress results from healthy providers.
+      }finally{
+        for(Future<ArrayList<VodItem>> task:sourceTasks)if(!task.isDone())task.cancel(true);
         purgeCancelledTasks(vodSourceWorker);
       }
 
-      final String err=error;
       final ArrayList<VodItem> result=new ArrayList<>(found);
       uiHandler.post(()->{
-        if(isFinishing()||request!=vodRequestId)return;
+        if(isFinishing()||request!=vodRequestId||panel!=currentVodPanel)return;
         if(!result.isEmpty()){
           writeVodCache(cacheKey,result,true);
           renderVodItems(category,result,status,results,false);
-          status.setText("「"+category+"」 · 多目录聚合 "+result.size()+" 部（含公开馆藏；首次播放会验证链接）");
+          status.setText("「"+category+"」 · 影视源与中国公开目录 "+result.size()
+              +" 部（媒体预检通过）");
         }else if(cached.isEmpty()){
-          status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
+          status.setText("暂时没有找到通过媒体预检的可播放结果。请导入影视源，或使用网页搜索。");
         }else{
-          status.setText("显示上次缓存的 "+cached.size()+" 部影片；本次多源检索暂不可用。");
+          status.setText("显示上次可播放缓存 "+cached.size()+" 部；本次来源暂不可用。");
         }
       });
     });
   }
+
   // These three existing serial request workers are independently owned.
   // Unlike Executors.newSingleThreadExecutor's wrapper, the concrete executor
   // allows cancelled queued FutureTasks to be removed before submitting again.
