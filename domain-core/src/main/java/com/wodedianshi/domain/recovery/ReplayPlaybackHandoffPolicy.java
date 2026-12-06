@@ -141,11 +141,16 @@ public final class ReplayPlaybackHandoffPolicy {
                         "first frame confirmed; playback owner must still verify clock progress");
 
             case END_REPLAY:
-            case REPLAY_FAILED:
-                if (input.phase != Phase.REPLAY_PLAYING && input.phase != Phase.RESOLVING_REPLAY
-                        && input.phase != Phase.REPLAY_PLAYING) return unexpected(input);
+                if (input.phase != Phase.REPLAY_PLAYING) return unexpected(input);
                 return decision(Phase.WAITING_FOR_REPLAY_RELEASE, Action.RELEASE_ACTIVE_PLAYER,
-                        "end or failed replay; release it before restoring live");
+                        "end replay; release it before restoring live");
+
+            case REPLAY_FAILED:
+                if (input.phase != Phase.REPLAY_PLAYING && input.phase != Phase.RESOLVING_REPLAY) {
+                    return unexpected(input);
+                }
+                return decision(Phase.WAITING_FOR_REPLAY_RELEASE, Action.RELEASE_ACTIVE_PLAYER,
+                        "failed replay; release any acquired replay resources before restoring live");
 
             case LIVE_RESTORED:
                 if (input.phase != Phase.RESTORING_LIVE) return unexpected(input);
