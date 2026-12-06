@@ -31,12 +31,13 @@ public class XmltvProgrammeParserTest {
             throws Exception {
         String document = "<tv><programme channel=\"cctv1\" start=\"20261206120000\" "
                 + "stop=\"20261206130000\"><title>新闻</title></programme></tv>";
-        ArrayList<XmltvProgrammeParser.Programme> rows = new ArrayList<>();
-        XmltvProgrammeParser.parse(xml(document), TimeZone.getTimeZone("GMT+08:00"), rows::add);
-        assertEquals(3_600_000L, rows.get(0).endMillis - rows.get(0).startMillis);
-        assertEquals(4L * 60L * 60L * 1000L,
-                1_796_550_000_000L - rows.get(0).startMillis,
-                4L * 60L * 60L * 1000L);
+        ArrayList<XmltvProgrammeParser.Programme> shanghai = new ArrayList<>();
+        ArrayList<XmltvProgrammeParser.Programme> utc = new ArrayList<>();
+        XmltvProgrammeParser.parse(xml(document), TimeZone.getTimeZone("GMT+08:00"), shanghai::add);
+        XmltvProgrammeParser.parse(xml(document), TimeZone.getTimeZone("UTC"), utc::add);
+        assertEquals(3_600_000L, shanghai.get(0).endMillis - shanghai.get(0).startMillis);
+        assertEquals(8L * 60L * 60L * 1000L,
+                utc.get(0).startMillis - shanghai.get(0).startMillis);
     }
 
     @Test public void skipsInvalidBoundsAndMissingTitles() throws Exception {
@@ -52,17 +53,18 @@ public class XmltvProgrammeParserTest {
 
     @Test(expected = SAXException.class)
     public void rejectsDoctypeAndExternalEntities() throws Exception {
-        String document = "<!DOCTYPE tv [<!ENTITY x SYSTEM \\\"file:///etc/passwd\\\">]>"
+        String document = "<!DOCTYPE tv [<!ENTITY x SYSTEM \"file:///etc/passwd\">]>"
                 + "<tv><programme channel=\"x\" start=\"20261206120000 +0800\" "
                 + "stop=\"20261206130000 +0800\"><title>&x;</title></programme></tv>";
         XmltvProgrammeParser.parse(xml(document), TimeZone.getTimeZone("Asia/Shanghai"), p -> {});
     }
 
     @Test public void boundsTextAndRejectsOversizedChannelIds() throws Exception {
-        String longTitle = new String(new char[600]).replace("\\0", "X");
+        String longTitle = "X".repeat(600);
+        String oversizedChannel = "x".repeat(257);
         String document = "<tv><programme channel=\"c\" start=\"20261206120000 +0800\" "
                 + "stop=\"20261206130000 +0800\"><title>" + longTitle
-                + "</title></programme><programme channel=\"" + new String(new char[257]).replace("\\0", "x")
+                + "</title></programme><programme channel=\"" + oversizedChannel
                 + "\" start=\"20261206120000 +0800\" stop=\"20261206130000 +0800\">"
                 + "<title>ignored</title></programme></tv>";
         ArrayList<XmltvProgrammeParser.Programme> rows = new ArrayList<>();
