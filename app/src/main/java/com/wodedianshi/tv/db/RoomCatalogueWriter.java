@@ -857,7 +857,8 @@ public final class RoomCatalogueWriter {
                     item.optString("catchup", ""), item.optString("catchupSource", ""),
                     item.optString("catchupDays", ""), item.optString("playlistSourceId", ""));
             SourceReplayMetadata previous = result.get(url);
-            if (previous == null || isReplayMetadataEmpty(previous)) result.put(url, incoming);
+            result.put(url, previous == null ? incoming
+                    : com.wodedianshi.tv.ReplaySourceOwnershipPolicy.merge(previous, incoming));
         }
         return result;
     }
