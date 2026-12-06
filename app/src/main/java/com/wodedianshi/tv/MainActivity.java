@@ -2328,7 +2328,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     searchRow.addView(foreignRegionButton,new LinearLayout.LayoutParams(dp(66),dp(40)));
     query.setSingleLine(true);query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);query.setTextColor(Color.WHITE);query.setHintTextColor(Color.LTGRAY);query.setHint("输入片名/演员/关键词");searchRow.addView(query,new LinearLayout.LayoutParams(0,dp(40),1));
     Button searchButton=new Button(this);searchButton.setText("搜索");searchButton.setAllCaps(false);styleTvButton(searchButton,Color.rgb(26,100,160));searchRow.addView(searchButton,new LinearLayout.LayoutParams(dp(84),dp(40)));
-    Button vodSourcesButton=new Button(this);vodSourcesButton.setText("影视源");vodSourcesButton.setAllCaps(false);styleTvButton(vodSourcesButton,Color.rgb(56,82,112));searchRow.addView(vodSourcesButton,new LinearLayout.LayoutParams(dp(78),dp(40)));\n    vodSourcesButton.setOnClickListener(v->showVodSourceManagerDialog());
+    Button vodSourcesButton=new Button(this);vodSourcesButton.setText("影视源");vodSourcesButton.setAllCaps(false);styleTvButton(vodSourcesButton,Color.rgb(56,82,112));searchRow.addView(vodSourcesButton,new LinearLayout.LayoutParams(dp(78),dp(40)));
+    vodSourcesButton.setOnClickListener(v->showVodSourceManagerDialog());
     View.OnClickListener regionClick=v->{
       String selectedRegion=v==chinaRegionButton?"中国":"国外";
       if(selectedRegion.equals(activeVodRegion))return;
