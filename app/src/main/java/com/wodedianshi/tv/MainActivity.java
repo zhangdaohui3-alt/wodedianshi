@@ -2330,6 +2330,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Button searchButton=new Button(this);searchButton.setText("搜索");searchButton.setAllCaps(false);styleTvButton(searchButton,Color.rgb(26,100,160));searchRow.addView(searchButton,new LinearLayout.LayoutParams(dp(84),dp(40)));
     Button vodSourcesButton=new Button(this);vodSourcesButton.setText("影视源");vodSourcesButton.setAllCaps(false);styleTvButton(vodSourcesButton,Color.rgb(56,82,112));searchRow.addView(vodSourcesButton,new LinearLayout.LayoutParams(dp(78),dp(40)));
     vodSourcesButton.setOnClickListener(v->showVodSourceManagerDialog());
+    Button webSearchButton=new Button(this);webSearchButton.setText("网页");webSearchButton.setAllCaps(false);styleTvButton(webSearchButton,Color.rgb(72,82,104));searchRow.addView(webSearchButton,new LinearLayout.LayoutParams(dp(68),dp(40)));
+    webSearchButton.setOnClickListener(v->showVodWebSearchDialog(query.getText().toString().trim()));
     View.OnClickListener regionClick=v->{
       String selectedRegion=v==chinaRegionButton?"中国":"国外";
       if(selectedRegion.equals(activeVodRegion))return;
@@ -2642,6 +2644,237 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(probes!=null)probes.shutdownNow();
     }
     return result;
+  }
+
+
+  /**
+   * A separate browser fallback for public web search. It never runs alongside
+   * the native VOD player: this entry is available from the catalogue only.
+   */
+  private void showVodWebSearchDialog(String initialQuery){
+    if(!activityStarted||isFinishing()||isDestroyed()||currentVodPanel==null)return;
+    final Dialog dialog=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+    LinearLayout root=new LinearLayout(this);
+    root.setOrientation(1);
+    root.setBackgroundColor(Color.rgb(10,18,30));
+
+    LinearLayout engineBar=new LinearLayout(this);
+    engineBar.setOrientation(0);
+    engineBar.setGravity(Gravity.CENTER_VERTICAL);
+    Button baidu=new Button(this),bing=new Button(this),google=new Button(this);
+    Button back=new Button(this),forward=new Button(this),reload=new Button(this),close=new Button(this);
+    Button[] engineButtons={baidu,bing,google};
+    String[] engineNames={"百度","Bing","Google"};
+    for(int i=0;i<engineButtons.length;i++){
+      Button b=engineButtons[i];b.setText(engineNames[i]);b.setAllCaps(false);b.setTextSize(11);
+      b.setMinWidth(0);b.setMinHeight(0);b.setPadding(dp(5),0,dp(5),0);
+      styleTvButton(b,i==0?Color.rgb(26,100,160):Color.rgb(42,57,78));
+      engineBar.addView(b,new LinearLayout.LayoutParams(dp(58),dp(36)));
+    }
+    Button[] navButtons={back,forward,reload,close};
+    String[] navNames={"后退","前进","刷新","关闭"};
+    for(int i=0;i<navButtons.length;i++){
+      Button b=navButtons[i];b.setText(navNames[i]);b.setAllCaps(false);b.setTextSize(11);
+      b.setMinWidth(0);b.setMinHeight(0);b.setPadding(dp(3),0,dp(3),0);
+      styleTvButton(b,i==3?Color.rgb(112,55,55):Color.rgb(42,57,78));
+      engineBar.addView(b,new LinearLayout.LayoutParams(0,dp(36),1));
+    }
+    root.addView(engineBar,new LinearLayout.LayoutParams(-1,dp(40)));
+
+    LinearLayout searchBar=new LinearLayout(this);
+    searchBar.setOrientation(0);
+    EditText address=new EditText(this);
+    address.setSingleLine(true);
+    address.setTextColor(Color.WHITE);
+    address.setHintTextColor(Color.GRAY);
+    address.setTextSize(14);
+    address.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+    address.setHint("输入影片名，或粘贴公开网页地址");
+    if(initialQuery!=null&&!initialQuery.trim().isEmpty())address.setText(initialQuery.trim());
+    searchBar.addView(address,new LinearLayout.LayoutParams(0,dp(42),1));
+    Button search=new Button(this);search.setText("搜索/打开");search.setAllCaps(false);
+    styleTvButton(search,Color.rgb(26,100,160));
+    searchBar.addView(search,new LinearLayout.LayoutParams(dp(104),dp(42)));
+    root.addView(searchBar,new LinearLayout.LayoutParams(-1,dp(44)));
+
+    TextView status=new TextView(this);
+    status.setText("网页播放由网站自身提供；不绕过登录、会员、DRM 或访问限制。");
+    status.setTextColor(Color.rgb(175,198,220));status.setTextSize(11);
+    status.setSingleLine(true);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    status.setPadding(dp(6),0,dp(6),0);
+    root.addView(status,new LinearLayout.LayoutParams(-1,dp(22)));
+
+    FrameLayout browserFrame=new FrameLayout(this);
+    android.webkit.WebView webView;
+    try{
+      webView=new android.webkit.WebView(this);
+    }catch(RuntimeException|LinkageError unavailable){
+      toast("当前设备没有可用的 Android System WebView");
+      return;
+    }
+    FrameLayout customFullscreen=new FrameLayout(this);
+    customFullscreen.setBackgroundColor(Color.BLACK);
+    customFullscreen.setVisibility(View.GONE);
+    browserFrame.addView(webView,new FrameLayout.LayoutParams(-1,-1));
+    browserFrame.addView(customFullscreen,new FrameLayout.LayoutParams(-1,-1));
+    root.addView(browserFrame,new LinearLayout.LayoutParams(-1,0,1));
+
+    final int[] selectedEngine={0};
+    final View[] topBars={engineBar,searchBar,status};
+    final android.webkit.WebChromeClient.CustomViewCallback[] fullscreenCallback={null};
+    final View[] fullscreenView={null};
+    android.webkit.WebSettings settings=webView.getSettings();
+    settings.setJavaScriptEnabled(true);
+    settings.setDomStorageEnabled(true);
+    settings.setDatabaseEnabled(false);
+    settings.setAllowFileAccess(false);
+    settings.setAllowContentAccess(false);
+    settings.setJavaScriptCanOpenWindowsAutomatically(false);
+    settings.setSupportMultipleWindows(false);
+    settings.setMediaPlaybackRequiresUserGesture(true);
+    settings.setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    if(android.os.Build.VERSION.SDK_INT>=26)settings.setSafeBrowsingEnabled(true);
+    webView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+    webView.setFocusable(true);webView.setFocusableInTouchMode(true);
+    webView.setDownloadListener((url,userAgent,contentDisposition,mimeType,contentLength)->
+        toast("为避免误下载，网页下载功能已关闭"));
+    webView.setWebViewClient(new android.webkit.WebViewClient(){
+      private boolean allowed(String raw){
+        try{
+          java.net.URI uri=java.net.URI.create(raw);
+          String scheme=uri.getScheme();
+          return uri.getHost()!=null&&uri.getUserInfo()==null
+              &&("https".equalsIgnoreCase(scheme)||"http".equalsIgnoreCase(scheme));
+        }catch(RuntimeException invalid){return false;}
+      }
+      @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView view,String url){
+        return !allowed(url);
+      }
+      @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView view,
+          android.webkit.WebResourceRequest request){
+        return !allowed(request.getUrl().toString());
+      }
+      @Override public void onPageStarted(android.webkit.WebView view,String url,android.graphics.Bitmap icon){
+        status.setText("正在打开："+url);
+      }
+      @Override public void onPageFinished(android.webkit.WebView view,String url){
+        status.setText("网页已载入。若页面提供可公开访问的 HTML5 视频，可由网页自身播放。");
+        back.setEnabled(view.canGoBack());forward.setEnabled(view.canGoForward());
+      }
+      @Override public void onReceivedSslError(android.webkit.WebView view,
+          android.webkit.SslErrorHandler handler,android.net.http.SslError error){
+        handler.cancel();
+        status.setText("网页 HTTPS 证书验证失败，已停止访问。");
+      }
+      @Override public void onReceivedError(android.webkit.WebView view,
+          android.webkit.WebResourceRequest request,android.webkit.WebResourceError error){
+        if(request.isForMainFrame())status.setText("网页打开失败："+error.getDescription());
+      }
+    });
+    webView.setWebChromeClient(new android.webkit.WebChromeClient(){
+      @Override public void onProgressChanged(android.webkit.WebView view,int progress){
+        if(progress<100)status.setText("网页载入中 "+progress+"%");
+      }
+      @Override public void onShowCustomView(View view,CustomViewCallback callback){
+        if(fullscreenView[0]!=null){callback.onCustomViewHidden();return;}
+        fullscreenView[0]=view;fullscreenCallback[0]=callback;
+        for(View bar:topBars)bar.setVisibility(View.GONE);
+        webView.setVisibility(View.GONE);customFullscreen.setVisibility(View.VISIBLE);
+        customFullscreen.addView(view,new FrameLayout.LayoutParams(-1,-1));
+      }
+      @Override public void onHideCustomView(){
+        if(fullscreenView[0]==null)return;
+        customFullscreen.removeView(fullscreenView[0]);
+        fullscreenView[0]=null;
+        customFullscreen.setVisibility(View.GONE);webView.setVisibility(View.VISIBLE);
+        for(View bar:topBars)bar.setVisibility(View.VISIBLE);
+        android.webkit.WebChromeClient.CustomViewCallback callback=fullscreenCallback[0];
+        fullscreenCallback[0]=null;
+        if(callback!=null)callback.onCustomViewHidden();
+      }
+    });
+
+    Runnable performSearch=()->{
+      String value=address.getText().toString().trim();
+      if(value.isEmpty()){status.setText("请输入影片名称或网页地址。");address.requestFocus();return;}
+      String target;
+      try{
+        java.net.URI uri=java.net.URI.create(value);
+        String scheme=uri.getScheme();
+        if(scheme!=null){
+          if(uri.getHost()==null||uri.getUserInfo()!=null
+              ||!("https".equalsIgnoreCase(scheme)||"http".equalsIgnoreCase(scheme))){
+            status.setText("只允许打开 HTTP/HTTPS 网页地址。");return;
+          }
+          target=value;
+        }else{
+          String encoded=java.net.URLEncoder.encode(value,"UTF-8");
+          if(selectedEngine[0]==0)target="https://www.baidu.com/s?wd="+encoded;
+          else if(selectedEngine[0]==1)target="https://cn.bing.com/search?q="+encoded;
+          else target="https://www.google.com/search?q="+encoded;
+        }
+      }catch(Exception invalid){
+        status.setText("搜索词或网页地址无效。");return;
+      }
+      webView.loadUrl(target);
+      webView.requestFocus();
+    };
+    for(int i=0;i<engineButtons.length;i++){
+      final int engineIndex=i;
+      engineButtons[i].setOnClickListener(v->{
+        selectedEngine[0]=engineIndex;
+        for(int j=0;j<engineButtons.length;j++)
+          styleTvButton(engineButtons[j],j==engineIndex?Color.rgb(26,100,160):Color.rgb(42,57,78));
+        performSearch.run();
+      });
+    }
+    search.setOnClickListener(v->performSearch.run());
+    address.setOnEditorActionListener((v,actionId,event)->{
+      if(actionId==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+          ||actionId==android.view.inputmethod.EditorInfo.IME_ACTION_DONE){
+        performSearch.run();return true;
+      }
+      return false;
+    });
+    back.setOnClickListener(v->{if(webView.canGoBack())webView.goBack();});
+    forward.setOnClickListener(v->{if(webView.canGoForward())webView.goForward();});
+    reload.setOnClickListener(v->webView.reload());
+    close.setOnClickListener(v->dialog.dismiss());
+    dialog.setContentView(root);
+    dialog.setOnKeyListener((d,keyCode,event)->{
+      if(keyCode==android.view.KeyEvent.KEYCODE_BACK&&event.getAction()==android.view.KeyEvent.ACTION_UP){
+        if(fullscreenView[0]!=null){((android.webkit.WebChromeClient)webView.getWebChromeClient()).onHideCustomView();return true;}
+        if(webView.canGoBack()){webView.goBack();return true;}
+        dialog.dismiss();return true;
+      }
+      return false;
+    });
+    dialog.setOnDismissListener(ignored->{
+      try{
+        if(fullscreenView[0]!=null){
+          customFullscreen.removeView(fullscreenView[0]);
+          fullscreenView[0]=null;
+          if(fullscreenCallback[0]!=null)fullscreenCallback[0].onCustomViewHidden();
+          fullscreenCallback[0]=null;
+        }
+        webView.evaluateJavascript("(function(){document.querySelectorAll('video,audio').forEach(function(m){m.pause();});})();",null);
+        webView.stopLoading();webView.onPause();webView.loadUrl("about:blank");
+        browserFrame.removeView(webView);webView.destroy();
+      }catch(RuntimeException ignoredError){}
+    });
+    dialog.setOnShowListener(ignored->{
+      if(dialog.getWindow()!=null){
+        dialog.getWindow().setLayout(-1,-1);
+        dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.rgb(10,18,30)));
+        dialog.getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+      }
+      address.requestFocus();
+      if(initialQuery==null||initialQuery.trim().isEmpty())webView.loadUrl("https://www.baidu.com/");
+      else performSearch.run();
+    });
+    dialog.show();
   }
 
   private void loadVodCatalogue(String category,LinearLayout panel){
