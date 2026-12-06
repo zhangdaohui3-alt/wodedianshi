@@ -2603,8 +2603,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           });
         }catch(RejectedExecutionException busy){status.setText("来源任务繁忙，请稍后重试。");}
       });
-        }catch(RejectedExecutionException busy){status.setText("来源任务繁忙，请稍后重试。");}
-      });
     });
     dialog.show();
   }
