@@ -6597,6 +6597,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               String retired=replacement.getKey(),incoming=replacement.getValue();
               channel.backups.set(channel.backups.indexOf(retired),incoming);
               channel.backupSourceScopes.remove(retired);
+              if(channel.backupSourceReplay!=null)channel.backupSourceReplay.remove(retired);
               if(channelsByUrl.get(retired)==channel)channelsByUrl.remove(retired);
             }
             for(Map.Entry<String,Set<String>> entry:outcome.addedRoutes.entrySet()){
