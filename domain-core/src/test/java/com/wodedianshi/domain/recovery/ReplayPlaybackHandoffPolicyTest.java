@@ -1,0 +1,122 @@
+package com.wodedianshi.domain.recovery;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class ReplayPlaybackHandoffPolicyTest {
+    private final ReplayPlaybackHandoffPolicy policy = new ReplayPlaybackHandoffPolicy();
+
+    private ReplayPlaybackHandoffPolicy.Decision decide(
+            ReplayPlaybackHandoffPolicy.Phase phase,
+            ReplayPlaybackHandoffPolicy.Event event,
+            long activeGeneration,
+            long eventGeneration,
+            boolean released,
+            boolean candidate) {
+        return policy.decide(new ReplayPlaybackHandoffPolicy.Input(
+                phase, event, activeGeneration, eventGeneration, released, candidate));
+    }
+
+    @Test public void beginsByPausingLiveBeforeRelease() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.IDLE,
+                ReplayPlaybackHandoffPolicy.Event.BEGIN_REPLAY, 7, 7, false, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_LIVE_PAUSE, d.nextPhase);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.PAUSE_LIVE, d.action);
+    }
+
+    @Test public void noCandidateFailsWithoutTouchingLivePlayer() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.IDLE,
+                ReplayPlaybackHandoffPolicy.Event.BEGIN_REPLAY, 7, 7, false, false);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.FAILED, d.nextPhase);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.NONE, d.action);
+    }
+
+    @Test public void releaseMustPrecedeReplayResolution() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_LIVE_PAUSE,
+                ReplayPlaybackHandoffPolicy.Event.LIVE_PAUSED, 2, 2, false, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_LIVE_RELEASE, d.nextPhase);
+    }
+
+    @Test public void confirmedLiveReleaseAllowsResolver() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_LIVE_RELEASE,
+                ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED, 2, 2, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.RESOLVE_REPLAY, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.RESOLVING_REPLAY, d.nextPhase);
+    }
+
+    @Test public void unconfirmedReleaseNeverStartsReplay() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_LIVE_RELEASE,
+                ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED, 2, 2, false, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.QUARANTINE_DECODER, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.FAILED, d.nextPhase);
+    }
+
+    @Test public void resolvedCandidateStartsReplay() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.RESOLVING_REPLAY,
+                ReplayPlaybackHandoffPolicy.Event.REPLAY_RESOLVED, 3, 3, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.START_REPLAY, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING, d.nextPhase);
+    }
+
+    @Test public void emptyResolverResultReturnsThroughReleaseBarrier() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.RESOLVING_REPLAY,
+                ReplayPlaybackHandoffPolicy.Event.REPLAY_RESOLVED, 3, 3, true, false);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_REPLAY_RELEASE, d.nextPhase);
+    }
+
+    @Test public void replayEndReleasesBeforeLiveRestore() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING,
+                ReplayPlaybackHandoffPolicy.Event.END_REPLAY, 4, 4, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_REPLAY_RELEASE, d.nextPhase);
+    }
+
+    @Test public void replayReleaseRestoresOriginalLive() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_REPLAY_RELEASE,
+                ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED, 4, 4, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.RESTORING_LIVE, d.nextPhase);
+    }
+
+    @Test public void liveRestorationCompletesHandoff() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.RESTORING_LIVE,
+                ReplayPlaybackHandoffPolicy.Event.LIVE_RESTORED, 4, 4, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.COMPLETED, d.nextPhase);
+    }
+
+    @Test public void newerUserTuneCancelsAndNeverRestoresOldLive() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING,
+                ReplayPlaybackHandoffPolicy.Event.USER_TUNE, 8, 9, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.CANCEL_HANDOFF, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.CANCELLED, d.nextPhase);
+    }
+
+    @Test public void staleReplayCallbackCannotChangeActivePhase() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING,
+                ReplayPlaybackHandoffPolicy.Event.END_REPLAY, 9, 8, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.REJECT_STALE_EVENT, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING, d.nextPhase);
+    }
+
+    @Test public void failedNativeReleaseQuarantinesDecoder() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_REPLAY_RELEASE,
+                ReplayPlaybackHandoffPolicy.Event.RELEASE_FAILED, 5, 5, false, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.QUARANTINE_DECODER, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.FAILED, d.nextPhase);
+    }
+}
