@@ -4120,7 +4120,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(isFinishing()||request!=vodRequestId||panel!=currentVodPanel)return;
         if(!cached.isEmpty())renderVodItems(category,cached,status,results,true);
         else{
-          status.setText("正在启动多页点播检索「"+category+"」…");
+          status.setText("正在查询已导入影视源与中国公开节目目录…");
           GridView grid=resetVodGrid(results,4);
           grid.setAdapter(new VodGridAdapter(new ArrayList<>()));
         }
