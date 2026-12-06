@@ -2622,6 +2622,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
       long deadline=android.os.SystemClock.elapsedRealtime()+9000L;
       int received=0;
+      HashSet<String> cmsIds=new HashSet<>(),cmsTitles=new HashSet<>();
       while(received<tasks.size()&&!Thread.currentThread().isInterrupted()){
         long remaining=deadline-android.os.SystemClock.elapsedRealtime();
         if(remaining<=0L)break;
@@ -2630,7 +2631,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         received++;
         try{
           VodItem item=done.get();
-          if(item!=null)addUniqueVodItem(result,new HashSet<String>(),new HashSet<String>(),item);
+          if(item!=null)addUniqueVodItem(result,cmsIds,cmsTitles,item);
         }catch(Exception ignored){}
       }
       for(Future<VodItem> task:tasks)if(!task.isDone())task.cancel(true);
@@ -3789,9 +3790,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       ArrayList<Future<org.json.JSONArray>> pageTasks=new ArrayList<>();
       ArrayList<Future<ArrayList<VodItem>>> sourceFutures=new ArrayList<>();
       CompletionService<ArrayList<VodItem>> sourceCompletion=new PurgeableCompletionService<>(vodSourceWorker);
-      if(titleSearch&&!searchTerm.isEmpty())sourceFutures.add(sourceCompletion.submit(()->fetchConfiguredCmsVod(searchTerm)));
       boolean titleSearch=category.startsWith("搜索：");
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
+      if(titleSearch&&!searchTerm.isEmpty())sourceFutures.add(sourceCompletion.submit(()->fetchConfiguredCmsVod(searchTerm)));
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
 
