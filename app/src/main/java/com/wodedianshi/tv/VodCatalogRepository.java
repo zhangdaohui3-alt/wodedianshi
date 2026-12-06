@@ -113,7 +113,9 @@ public final class VodCatalogRepository {
     public List<VodSourceEntity> getSources() { return sourceStore.getAll(); }
 
     public boolean setSourceEnabled(String sourceId,boolean enabled,long nowMillis) {
-        return sourceStore.setEnabled(sourceId,enabled,nowMillis);
+        boolean changed=sourceStore.setEnabled(sourceId,enabled,nowMillis);
+        if(changed&&enabled&&healthTracker!=null)healthTracker.reset(sourceId);
+        return changed;
     }
 
 
