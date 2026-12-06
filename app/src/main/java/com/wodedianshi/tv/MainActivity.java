@@ -364,6 +364,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final ExecutorService vodWorker = newLatestRequestWorker();
   private final ExecutorService vodMetadataWorker = Executors.newFixedThreadPool(5);
   private final ExecutorService vodSourceWorker = Executors.newFixedThreadPool(4);
+  private volatile VodCatalogRepository vodCatalogRepository;
   // Serialize LibVLC JNI startup/teardown away from the UI thread.
   private static final ExecutorService libVlcWorker = Executors.newSingleThreadExecutor();
   private volatile Future<?> activeVodCatalogueTask;
@@ -2327,6 +2328,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     searchRow.addView(foreignRegionButton,new LinearLayout.LayoutParams(dp(66),dp(40)));
     query.setSingleLine(true);query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);query.setTextColor(Color.WHITE);query.setHintTextColor(Color.LTGRAY);query.setHint("输入片名/演员/关键词");searchRow.addView(query,new LinearLayout.LayoutParams(0,dp(40),1));
     Button searchButton=new Button(this);searchButton.setText("搜索");searchButton.setAllCaps(false);styleTvButton(searchButton,Color.rgb(26,100,160));searchRow.addView(searchButton,new LinearLayout.LayoutParams(dp(84),dp(40)));
+    Button vodSourcesButton=new Button(this);vodSourcesButton.setText("影视源");vodSourcesButton.setAllCaps(false);styleTvButton(vodSourcesButton,Color.rgb(56,82,112));searchRow.addView(vodSourcesButton,new LinearLayout.LayoutParams(dp(78),dp(40)));\n    vodSourcesButton.setOnClickListener(v->showVodSourceManagerDialog());
     View.OnClickListener regionClick=v->{
       String selectedRegion=v==chinaRegionButton?"中国":"国外";
       if(selectedRegion.equals(activeVodRegion))return;
@@ -2470,6 +2472,176 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
     });
   }
+
+  private VodCatalogRepository getVodCatalogRepository(){
+    VodCatalogRepository local=vodCatalogRepository;
+    if(local!=null)return local;
+    synchronized(this){
+      local=vodCatalogRepository;
+      if(local==null){
+        com.wodedianshi.tv.db.AppDatabase database=
+            com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+        local=new VodCatalogRepository(
+            new com.wodedianshi.tv.db.VodSourceStore(database.vodSourceDao()),
+            new TvBoxCmsSourceClient(),new VodSourceHealthTracker());
+        vodCatalogRepository=local;
+      }
+    }
+    return local;
+  }
+
+  private void showVodSourceManagerDialog(){
+    LinearLayout content=new LinearLayout(this);
+    content.setOrientation(1);
+    content.setPadding(dp(16),dp(8),dp(16),dp(4));
+    TextView guidance=new TextView(this);
+    guidance.setText("导入 TVBox 风格 JSON 配置中的常规 CMS JSON API 来源。不会执行远程 JAR、Spider 或 T4 脚本；不支持的来源会被跳过。");
+    guidance.setTextColor(Color.LTGRAY);
+    guidance.setTextSize(13);
+    content.addView(guidance,new LinearLayout.LayoutParams(-1,-2));
+    EditText config=new EditText(this);
+    config.setTextColor(Color.WHITE);
+    config.setHintTextColor(Color.GRAY);
+    config.setHint("在此粘贴包含 sites 数组的 JSON 配置");
+    config.setGravity(Gravity.TOP|Gravity.START);
+    config.setSingleLine(false);
+    config.setMinLines(5);
+    config.setMaxLines(9);
+    config.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+        |android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        |android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    content.addView(config,new LinearLayout.LayoutParams(-1,dp(190)));
+    TextView status=new TextView(this);
+    status.setText("正在读取已保存来源…");
+    status.setTextColor(Color.rgb(170,205,230));
+    status.setTextSize(12);
+    content.addView(status,new LinearLayout.LayoutParams(-1,-2));
+    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("影视来源管理")
+        .setView(content).setNegativeButton("关闭",null)
+        .setNeutralButton("刷新来源列表",null)
+        .setPositiveButton("导入配置",null).create();
+    dialog.setOnShowListener(ignored->{
+      dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        String raw=config.getText().toString();
+        if(raw.trim().isEmpty()){status.setText("请先粘贴 JSON 配置。");return;}
+        status.setText("正在校验并保存影视来源…");
+        try{
+          vodSourceWorker.submit(()->{
+            try{
+              VodCatalogRepository repository=getVodCatalogRepository();
+              VodCatalogRepository.ImportReport report=
+                  repository.importTvBoxConfig(raw,System.currentTimeMillis());
+              int total=repository.getSources().size();
+              uiHandler.post(()->{
+                if(isFinishing()||isDestroyed()||!dialog.isShowing())return;
+                status.setText("导入完成：新增/更新 "+report.saved+" 个来源，跳过 "+report.rejected
+                    +" 个。当前保存 "+total+" 个来源。"+(report.error.isEmpty()?"":"\n"+report.error));
+              });
+            }catch(Exception error){
+              uiHandler.post(()->{
+                if(dialog.isShowing())status.setText("导入失败："+error.getClass().getSimpleName());
+              });
+            }
+          });
+        }catch(RejectedExecutionException busy){status.setText("来源任务繁忙，请稍后重试。");}
+      });
+      dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
+        status.setText("正在读取来源列表…");
+        try{
+          vodSourceWorker.submit(()->{
+            try{
+              java.util.List<com.wodedianshi.tv.db.VodSourceEntity> rows=
+                  getVodCatalogRepository().getSources();
+              StringBuilder summary=new StringBuilder("已保存来源：").append(rows.size()).append(" 个");
+              int enabled=0;
+              for(com.wodedianshi.tv.db.VodSourceEntity row:rows)if(row.enabled)enabled++;
+              summary.append("，启用 ").append(enabled).append(" 个");
+              for(com.wodedianshi.tv.db.VodSourceEntity row:rows){
+                if(summary.length()>2600){summary.append("\n…其余来源省略");break;}
+                summary.append("\n").append(row.enabled?"● ":"○ ").append(row.displayName)
+                    .append(" · ").append(row.sourceKind);
+              }
+              String text=summary.toString();
+              uiHandler.post(()->{if(dialog.isShowing())status.setText(text);});
+            }catch(Exception error){
+              uiHandler.post(()->{if(dialog.isShowing())status.setText("读取失败："+error.getClass().getSimpleName());});
+            }
+          });
+        }catch(RejectedExecutionException busy){status.setText("来源任务繁忙，请稍后重试。");}
+      });
+    });
+    dialog.show();
+  }
+
+  private VodItem preflightCmsMovie(VodMultiSourceSearchCoordinator.Movie movie){
+    if(movie==null||movie.sources==null)return null;
+    for(VodMultiSourceSearchCoordinator.SourceResult source:movie.sources){
+      if(source==null||source.item==null||source.item.playLines==null)continue;
+      for(TvBoxCmsApiAdapter.PlayLine line:source.item.playLines){
+        if(line==null||line.episodes==null)continue;
+        int checked=0;
+        for(TvBoxCmsApiAdapter.Episode episode:line.episodes){
+          if(Thread.currentThread().isInterrupted())return null;
+          if(episode==null||episode.url==null)continue;
+          if(++checked>3)break;
+          if(VodMediaPreflight.probe(episode.url)){
+            return new VodItem(movie.title,"cms:"+source.sourceId+":"+source.item.id,
+                episode.url,"CMS来源 · "+source.sourceName,source.item.poster);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  private ArrayList<VodItem> fetchConfiguredCmsVod(String keyword){
+    ArrayList<VodItem> result=new ArrayList<>();
+    if(keyword==null||keyword.trim().isEmpty())return result;
+    java.util.concurrent.ExecutorService probes=null;
+    try{
+      VodCatalogRepository repository=getVodCatalogRepository();
+      if(repository.getSources().isEmpty())return result;
+      com.wodedianshi.tv.db.AppDatabase database=
+          com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
+      com.wodedianshi.tv.db.VodCatalogStore catalog=
+          new com.wodedianshi.tv.db.VodCatalogStore(database.vodCatalogDao());
+      VodCatalogRepository.SearchAndPersistResult searched=repository.searchAndPersist(
+          keyword,1,24,6500L,catalog,System.currentTimeMillis());
+      if(searched.searchResult.movies.isEmpty())return result;
+      probes=Executors.newFixedThreadPool(4,task->{
+        Thread thread=new Thread(task,"mytv-vod-cms-preflight");
+        thread.setDaemon(true);
+        return thread;
+      });
+      CompletionService<VodItem> completion=new java.util.concurrent.ExecutorCompletionService<>(probes);
+      ArrayList<Future<VodItem>> tasks=new ArrayList<>();
+      int count=Math.min(24,searched.searchResult.movies.size());
+      for(int i=0;i<count;i++){
+        final VodMultiSourceSearchCoordinator.Movie movie=searched.searchResult.movies.get(i);
+        tasks.add(completion.submit(()->preflightCmsMovie(movie)));
+      }
+      long deadline=android.os.SystemClock.elapsedRealtime()+9000L;
+      int received=0;
+      while(received<tasks.size()&&!Thread.currentThread().isInterrupted()){
+        long remaining=deadline-android.os.SystemClock.elapsedRealtime();
+        if(remaining<=0L)break;
+        Future<VodItem> done=completion.poll(remaining,TimeUnit.MILLISECONDS);
+        if(done==null)break;
+        received++;
+        try{
+          VodItem item=done.get();
+          if(item!=null)addUniqueVodItem(result,new HashSet<String>(),new HashSet<String>(),item);
+        }catch(Exception ignored){}
+      }
+      for(Future<VodItem> task:tasks)if(!task.isDone())task.cancel(true);
+    }catch(Exception ignored){
+      // CMS sources are optional providers; failures must not suppress other catalogues.
+    }finally{
+      if(probes!=null)probes.shutdownNow();
+    }
+    return result;
+  }
+
   private void loadVodCatalogue(String category,LinearLayout panel){
     if(panel==null||panel!=currentVodPanel||currentVodStatus==null||currentVodResults==null)return;
     loadVodCatalogue(category,panel,currentVodStatus,currentVodResults);
@@ -2816,7 +2988,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       });
       holder.title.setText((favoriteIds.contains(item.identifier)?"★ ":"☆ ")+item.title);
-      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无已验证直播放源":(item.identifier.startsWith("cctv:")?"央视网官方节目 · HLS":"开放授权 · 可尝试播放"));
+      holder.meta.setText(item.identifier.startsWith("meta:")?"影片资料 · 暂无已验证直播放源":(item.identifier.startsWith("cctv:")?"央视网官方节目 · HLS":(item.identifier.startsWith("cms:")?"CMS 多源 · 媒体预检通过":"开放授权 · 可尝试播放")));
       card.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.poster.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
       holder.title.setOnGenericMotionListener((v,event)->handleVodGridScroll(v,event));
@@ -3617,6 +3789,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       ArrayList<Future<org.json.JSONArray>> pageTasks=new ArrayList<>();
       ArrayList<Future<ArrayList<VodItem>>> sourceFutures=new ArrayList<>();
       CompletionService<ArrayList<VodItem>> sourceCompletion=new PurgeableCompletionService<>(vodSourceWorker);
+      if(titleSearch&&!searchTerm.isEmpty())sourceFutures.add(sourceCompletion.submit(()->fetchConfiguredCmsVod(searchTerm)));
       boolean titleSearch=category.startsWith("搜索：");
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
