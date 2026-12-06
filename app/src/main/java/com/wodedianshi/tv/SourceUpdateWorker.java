@@ -3452,10 +3452,19 @@ public class SourceUpdateWorker extends Worker {
       if(item!=null&&url.equals(item.optString("url",""))){found=item;break;}
     }
     if(found==null){found=new JSONObject();found.put("url",url);ownership.put(found);}
-    if(!mode.isEmpty())found.put("catchup",mode);
-    if(!template.isEmpty())found.put("catchupSource",template);
-    if(!days.isEmpty())found.put("catchupDays",days);
-    if(!sourceId.isEmpty())found.put("playlistSourceId",sourceId);
+    com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata previous =
+        new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+            found.optString("catchup",""),found.optString("catchupSource",""),
+            found.optString("catchupDays",""),found.optString("playlistSourceId",""));
+    com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming =
+        new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+            mode,template,days,sourceId);
+    com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata merged =
+        ReplaySourceOwnershipPolicy.merge(previous,incoming);
+    found.put("catchup",merged.catchup);
+    found.put("catchupSource",merged.catchupSource);
+    found.put("catchupDays",merged.catchupDays);
+    found.put("playlistSourceId",merged.playlistSourceId);
   }
 
   private void retainBackupSourceReplay(JSONObject channel,JSONArray retainedSources)throws JSONException{
