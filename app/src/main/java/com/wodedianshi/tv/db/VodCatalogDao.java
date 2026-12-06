@@ -37,6 +37,9 @@ public abstract class VodCatalogDao {
     @Query("SELECT * FROM vod_catalog_items WHERE catalogId=:catalogId LIMIT 1")
     public abstract VodCatalogItemEntity getItem(String catalogId);
 
+    @Query("SELECT catalogId FROM vod_catalog_source_items WHERE sourceId=:sourceId AND sourceItemId=:sourceItemId ORDER BY lastSeenAtMillis DESC LIMIT 1")
+    public abstract String findCatalogId(String sourceId,String sourceItemId);
+
     @Query("SELECT * FROM vod_catalog_items ORDER BY lastSeenAtMillis DESC, title COLLATE NOCASE LIMIT :limit")
     public abstract List<VodCatalogItemEntity> getRecent(int limit);
 
