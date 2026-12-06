@@ -4038,7 +4038,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       CompletionService<ArrayList<VodItem>> sourceCompletion=new PurgeableCompletionService<>(vodSourceWorker);
       boolean titleSearch=category.startsWith("搜索：");
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
-      if(titleSearch&&!searchTerm.isEmpty())sourceFutures.add(sourceCompletion.submit(()->fetchConfiguredCmsVod(searchTerm)));
+      String cmsKeyword=titleSearch?searchTerm:category;
+      if(!cmsKeyword.isEmpty()&&!Arrays.asList("我的收藏","播放记录","正版平台").contains(category))
+        sourceFutures.add(sourceCompletion.submit(()->fetchConfiguredCmsVod(cmsKeyword)));
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
 
