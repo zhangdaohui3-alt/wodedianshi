@@ -153,6 +153,49 @@ public class RoomPublicationIntegrationTest {
         }
     }
 
+    @Test public void migrationTwelveToThirteenAddsUnknownEpgIdentityAsEmpty()throws Exception {
+        Context context=RuntimeEnvironment.getApplication();
+        SupportSQLiteOpenHelper.Configuration configuration=SupportSQLiteOpenHelper.Configuration
+                .builder(context).name("epg_identity_migration_test.db")
+                .callback(new SupportSQLiteOpenHelper.Callback(1) {
+                    @Override public void onCreate(SupportSQLiteDatabase db) {
+                        db.execSQL("CREATE TABLE backup_sources (channelId TEXT NOT NULL, url TEXT NOT NULL, "
+                                +"priority INTEGER NOT NULL, scopesJson TEXT NOT NULL, "
+                                +"catchup TEXT NOT NULL DEFAULT '', catchupSource TEXT NOT NULL DEFAULT '', "
+                                +"catchupDays TEXT NOT NULL DEFAULT '', playlistSourceId TEXT NOT NULL DEFAULT '', "
+                                +"PRIMARY KEY(channelId,url))");
+                        db.execSQL("INSERT INTO backup_sources(channelId,url,priority,scopesJson,catchup,"
+                                +"catchupSource,catchupDays,playlistSourceId) VALUES("
+                                +"'cctv1','https://live.example/cctv1.m3u8',0,'[]','append',"
+                                +"'https://replay.example/{utc}.m3u8','7','feed-cctv')");
+                    }
+                    @Override public void onUpgrade(SupportSQLiteDatabase db,int oldVersion,int newVersion) {}
+                }).build();
+        SupportSQLiteOpenHelper helper=new FrameworkSQLiteOpenHelperFactory().create(configuration);
+        try {
+            SupportSQLiteDatabase db=helper.getWritableDatabase();
+            java.lang.reflect.Field field=RoomDatabaseProvider.class.getDeclaredField("MIGRATION_12_13");
+            field.setAccessible(true);
+            Migration migration=(Migration)field.get(null);
+            migration.migrate(db);
+            try(android.database.Cursor cursor=db.query("SELECT channelId,url,catchup,catchupSource,"
+                    +"catchupDays,playlistSourceId,tvgId,tvgName FROM backup_sources")) {
+                assertTrue(cursor.moveToFirst());
+                assertEquals("cctv1",cursor.getString(0));
+                assertEquals("https://live.example/cctv1.m3u8",cursor.getString(1));
+                assertEquals("append",cursor.getString(2));
+                assertEquals("https://replay.example/{utc}.m3u8",cursor.getString(3));
+                assertEquals("7",cursor.getString(4));
+                assertEquals("feed-cctv",cursor.getString(5));
+                assertEquals("",cursor.getString(6));
+                assertEquals("",cursor.getString(7));
+            }
+        } finally {
+            helper.close();
+            context.deleteDatabase("epg_identity_migration_test.db");
+        }
+    }
+
     @Test public void lightweightRouteScanMatchesPagedCatalogueAndRejectsChangedVersion()throws Exception {
         isolated(context->{
             RoomCatalogueWriter.initializeEmptyCatalogue(context);
