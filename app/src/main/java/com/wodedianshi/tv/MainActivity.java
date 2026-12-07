@@ -8295,7 +8295,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // HLS live playback can fail only because its playback position fell
           // behind the sliding live window. Re-seek to the live edge once before
           // marking this URL failed; switching sources immediately would be wasteful.
-          if(e.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW&&!liveWindowRecoveryAttempted){
+          if(!isCurrentReplaySession()
+              &&e.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+              &&!liveWindowRecoveryAttempted){
             liveWindowRecoveryAttempted=true;
             cancelBufferingFallback();
             cancelPlaybackWatchdog();
