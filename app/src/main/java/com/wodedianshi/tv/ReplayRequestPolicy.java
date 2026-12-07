@@ -72,6 +72,19 @@ public final class ReplayRequestPolicy {
                 programmeEndMillis, start, end, cutoff, nowMillis);
     }
 
+    /** Clip the request to an additional provider retention window without discarding its available tail. */
+    static Request withAdditionalRetention(Request request, long retentionMillis) {
+        if (request == null || !request.isReady() || retentionMillis <= 0L) return null;
+        long cutoff = request.nowMillis >= retentionMillis
+                ? request.nowMillis - retentionMillis : 0L;
+        long start = Math.max(request.requestStartMillis, cutoff);
+        if (request.requestEndMillis <= start) return null;
+        return new Request(Status.READY, request.providerId, request.resolverId,
+                request.channelId, request.programmeId, request.programmeStartMillis,
+                request.programmeEndMillis, start, request.requestEndMillis,
+                Math.max(request.retentionCutoffMillis, cutoff), request.nowMillis);
+    }
+
     /** Shift all request timestamps together so programme duration and offsets remain stable. */
     static Request withTimeCorrection(Request request, long correctionMillis) {
         if (request == null || !request.isReady()) return null;
