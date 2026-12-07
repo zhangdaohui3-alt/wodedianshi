@@ -2,7 +2,6 @@ package com.wodedianshi.tv.db;
 
 import android.content.Context;
 import com.wodedianshi.tv.ChannelCatalogueScopePolicy;
-import org.json.JSONArray;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -74,21 +73,88 @@ public final class RoomCatalogueReader {
             HashSet<String> result = new HashSet<>();
             if (json == null || json.isEmpty()) return result;
             try {
-                JSONArray values = new JSONArray(json);
-                for (int i = 0; i < values.length(); i++) {
-                    String scope = values.optString(i, "");
-                    // Preserve the exact country/state/city provenance that
-                    // RoomCatalogueWriter already persisted with each backup.
-                    // The earlier whitelist silently discarded all geo:* tags
-                    // on every Room restart/reload.
-                    if (ChannelCatalogueScopePolicy.isRetainableScope(scope)) {
-                        result.add(scope);
-                    }
+                // This small strict reader intentionally avoids android.util/org.json:
+                // Android's mockable android.jar throws "method not mocked" in local
+                // JVM tests, and the old catch-all silently erased every source scope.
+                int[] cursor = {0};
+                skipJsonWhitespace(json, cursor);
+                requireJsonChar(json, cursor, '[');
+                skipJsonWhitespace(json, cursor);
+                if (peekJsonChar(json, cursor) == ']') {
+                    cursor[0]++;
+                    skipJsonWhitespace(json, cursor);
+                    if (cursor[0] != json.length()) throw new IllegalArgumentException("Trailing JSON");
+                    return result;
                 }
-            } catch (Exception ignored) {
-                // A malformed optional scope must not make playable channels disappear.
+                while (true) {
+                    String scope = readJsonString(json, cursor);
+                    if (ChannelCatalogueScopePolicy.isRetainableScope(scope)) result.add(scope);
+                    skipJsonWhitespace(json, cursor);
+                    char delimiter = peekJsonChar(json, cursor);
+                    cursor[0]++;
+                    if (delimiter == ']') break;
+                    if (delimiter != ',') throw new IllegalArgumentException("Expected comma");
+                    skipJsonWhitespace(json, cursor);
+                }
+                skipJsonWhitespace(json, cursor);
+                if (cursor[0] != json.length()) throw new IllegalArgumentException("Trailing JSON");
+            } catch (RuntimeException malformed) {
+                // Fail closed on malformed optional scope metadata.
+                result.clear();
             }
             return result;
+        }
+
+        private static void skipJsonWhitespace(String json, int[] cursor) {
+            while (cursor[0] < json.length()) {
+                char c = json.charAt(cursor[0]);
+                if (c != ' ' && c != '\\t' && c != '\\r' && c != '\\n') break;
+                cursor[0]++;
+            }
+        }
+
+        private static char peekJsonChar(String json, int[] cursor) {
+            if (cursor[0] >= json.length()) throw new IllegalArgumentException("Unexpected end");
+            return json.charAt(cursor[0]);
+        }
+
+        private static void requireJsonChar(String json, int[] cursor, char expected) {
+            if (peekJsonChar(json, cursor) != expected) throw new IllegalArgumentException("Unexpected JSON token");
+            cursor[0]++;
+        }
+
+        private static String readJsonString(String json, int[] cursor) {
+            requireJsonChar(json, cursor, '"');
+            StringBuilder value = new StringBuilder();
+            while (cursor[0] < json.length()) {
+                char c = json.charAt(cursor[0]++);
+                if (c == '"') return value.toString();
+                if (c < 0x20) throw new IllegalArgumentException("Control character in JSON string");
+                if (c != '\\\\') {
+                    value.append(c);
+                    continue;
+                }
+                if (cursor[0] >= json.length()) throw new IllegalArgumentException("Incomplete escape");
+                char escaped = json.charAt(cursor[0]++);
+                switch (escaped) {
+                    case '"': value.append('"'); break;
+                    case '\\\\': value.append('\\\\'); break;
+                    case '/': value.append('/'); break;
+                    case 'b': value.append('\\b'); break;
+                    case 'f': value.append('\\f'); break;
+                    case 'n': value.append('\\n'); break;
+                    case 'r': value.append('\\r'); break;
+                    case 't': value.append('\\t'); break;
+                    case 'u':
+                        if (cursor[0] + 4 > json.length()) throw new IllegalArgumentException("Incomplete unicode escape");
+                        int code = Integer.parseInt(json.substring(cursor[0], cursor[0] + 4), 16);
+                        value.append((char) code);
+                        cursor[0] += 4;
+                        break;
+                    default: throw new IllegalArgumentException("Invalid JSON escape");
+                }
+            }
+            throw new IllegalArgumentException("Unterminated JSON string");
         }
     }
 
