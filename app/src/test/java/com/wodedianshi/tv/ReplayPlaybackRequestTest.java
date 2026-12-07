@@ -1,0 +1,57 @@
+package com.wodedianshi.tv;
+
+import com.wodedianshi.tv.db.EpgProgrammeEntity;
+import com.wodedianshi.tv.db.RoomCatalogueWriter;
+import java.util.Collections;
+import java.util.List;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class ReplayPlaybackRequestTest {
+    private ReplayPlaybackRequest request() {
+        long now=System.currentTimeMillis();
+        EpgProgrammeEntity row=new EpgProgrammeEntity("feed","room-channel-1","cctv-1",
+                now-3600000L,now-1800000L,"新闻联播","",now);
+        RoomCatalogueWriter.SourceReplayMetadata metadata=
+                new RoomCatalogueWriter.SourceReplayMetadata("shift","","7","playlist-1",
+                        "cctv-1","CCTV-1");
+        ReplayProgrammeCatalog.SourceRoute route=new ReplayProgrammeCatalog.SourceRoute(
+                "https://live.example/cctv1.m3u8",Collections.singleton("china"),metadata);
+        List<ReplayProgrammeCatalog.Programme> programmes=ReplayProgrammeCatalog.resolveRows(
+                "room-channel-1",Collections.singletonList(row),Collections.singletonList(route),now);
+        assertEquals(1,programmes.size());
+        ReplayProgrammeCatalog.Programme programme=programmes.get(0);
+        return ReplayPlaybackRequest.create(programme,programme.routes.get(0),
+                "room-channel-1","cctv-1","live:12:0",
+                "https://live.example/cctv1.m3u8","playlist-1",12L);
+    }
+
+    @Test public void capturesExactOriginAndBuildsNewReplayIdentity() {
+        ReplayPlaybackRequest request=request();
+        assertNotNull(request);
+        assertTrue(request.stillMatchesLive(12L,"live:12:0","room-channel-1",
+                "https://live.example/cctv1.m3u8","cctv-1"));
+        assertEquals("replay:13:"+request.programmeStartMillis+":"+request.programmeEndMillis,
+                request.mediaIdForGeneration(13L));
+    }
+
+    @Test public void rejectsChangedLiveSessionOrRoute() {
+        ReplayPlaybackRequest request=request();
+        assertFalse(request.stillMatchesLive(13L,"live:12:0","room-channel-1",
+                "https://live.example/cctv1.m3u8","cctv-1"));
+        assertFalse(request.stillMatchesLive(12L,"live:12:0","room-channel-1",
+                "https://other.example/cctv1.m3u8","cctv-1"));
+        assertFalse(request.stillMatchesLive(12L,"live:12:0","room-channel-2",
+                "https://live.example/cctv1.m3u8","cctv-1"));
+    }
+
+    @Test public void refusesToReuseLiveGeneration() {
+        ReplayPlaybackRequest request=request();
+        try {
+            request.mediaIdForGeneration(12L);
+            fail("replay must use a newer generation");
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+    }
+}
