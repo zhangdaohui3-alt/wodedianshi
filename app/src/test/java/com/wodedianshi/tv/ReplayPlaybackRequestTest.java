@@ -79,11 +79,14 @@ public class ReplayPlaybackRequestTest {
     @Test public void keepsReplayRouteIdentitySeparateFromLiveRestoreIdentity() {
         ReplayProgrammeCatalog.Programme programme=programme();
         ReplayPlaybackRequest request=ReplayPlaybackRequest.create(programme,
-                programme.routes.get(0),"room-channel-1","cctv-1","live:12:0",
-                "https://live.example/cctv1.m3u8","playlist-1","original-live-playlist",12L);
+                programme.routes.get(0),"room-channel-1","cctv-1","cctv-1-live",
+                "live:12:0","https://live.example/cctv1.m3u8",
+                "playlist-1","original-live-playlist",12L);
         assertNotNull(request);
         assertEquals("playlist-1",request.replayPlaylistSourceId);
+        assertEquals("cctv-1-live",request.originLiveTvgId);
         assertEquals("original-live-playlist",request.originPlaylistSourceId);
+        assertEquals("cctv-1-live",request.restoreSnapshot(13L).tvgId);
         assertEquals("original-live-playlist",request.restoreSnapshot(13L).playlistSourceId);
     }
 
