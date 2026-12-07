@@ -54,6 +54,17 @@ public class M3uCatchupProviderResolverTest {
         assertEquals("", resolver.resolve(oldProgramme));
     }
 
+    @Test public void playlistRetentionClipsOldProgrammeToStillAvailableTail() throws Exception {
+        long now = 10L * 86_400_000L;
+        ReplayRequestPolicy.Request crossingBoundary = ReplayRequestPolicy.create(
+                "provider", M3uCatchupProviderResolver.RESOLVER_ID, "c1", "crossing",
+                2L * 86_400_000L, 4L * 86_400_000L, now, 30L * 86_400_000L);
+        M3uCatchupProviderResolver resolver = new M3uCatchupProviderResolver((provider, channel) ->
+                new M3uCatchupProviderResolver.ChannelSource(
+                        "https://example.test/live.m3u8", "append", "utc={utc}", "", "7"));
+        assertEquals("https://example.test/live.m3u8?utc=259200", resolver.resolve(crossingBoundary));
+    }
+
     @Test public void playlistRetentionAllowsRecentProgrammeAndRejectsInvalidDays() throws Exception {
         M3uCatchupProviderResolver recent = new M3uCatchupProviderResolver((provider, channel) ->
                 new M3uCatchupProviderResolver.ChannelSource(
