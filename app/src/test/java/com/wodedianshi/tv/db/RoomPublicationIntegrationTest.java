@@ -71,7 +71,9 @@ public class RoomPublicationIntegrationTest {
                     .put("catchup","append")
                     .put("catchupSource","https://replay.example/{utc}.m3u8")
                     .put("catchupDays","7")
-                    .put("playlistSourceId","m3u-0123456789abcdef01234567");
+                    .put("playlistSourceId","m3u-0123456789abcdef01234567")
+                    .put("tvgId","provider-cctv1")
+                    .put("tvgName","央视综合");
             JSONObject row=channel("CCTV-1","https://live.example/cctv1.m3u8")
                     .put("backupSourceReplay",new JSONArray().put(metadata.put("url","https://live.example/cctv1.m3u8")));
             RoomCatalogueWriter.writeSnapshotWithProgress(context,new JSONArray().put(row),base,
@@ -84,6 +86,8 @@ public class RoomPublicationIntegrationTest {
             assertEquals("https://replay.example/{utc}.m3u8",replay.catchupSource);
             assertEquals("7",replay.catchupDays);
             assertEquals("m3u-0123456789abcdef01234567",replay.playlistSourceId);
+            assertEquals("provider-cctv1",replay.tvgId);
+            assertEquals("央视综合",replay.tvgName);
         });
     }
 
