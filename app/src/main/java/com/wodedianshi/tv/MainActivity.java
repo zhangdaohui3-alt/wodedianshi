@@ -157,6 +157,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private Runnable libVlcReleaseNotice;
   private final ArrayList<Runnable> libVlcReleaseCallbacks=new ArrayList<>();
+  // Result callbacks are used by multi-engine handoffs that must fail closed.
+  private final ArrayList<java.util.function.Consumer<Boolean>> libVlcReleaseResultCallbacks=new ArrayList<>();
   private boolean usingLibVlc=false;
   private boolean libVlcVideoOutputReady=false;
   private int libVlcAudioTrackCheckAttempts=0;
@@ -2477,11 +2479,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           ||currentVodPanel!=panel||isAnyPlaybackLockActive())return;
       // Pause happened before construction; now that the VOD window is visible,
       // release both live decoder backends before starting catalogue work.
-      releaseLivePlayerSafely();
-      // LibVLC release runs off the UI thread because some Android 9 TV
-      // firmware blocks during decoder teardown. Do not expose playable VOD
-      // cards until the live backend has actually released its audio session.
-      releaseLibVlcEngine(()->{
+      releasePlaybackEnginesForHandoff(released->{
+        if(!released){
+          if(status!=null)status.setText("旧播放器资源未确认释放，已阻止新播放器启动");
+          if(info!=null)info.setText("播放器释放未确认，已隔离解码器；请强制停止应用后重开");
+          return;
+        }
         if(activityStarted&&!isFinishing()&&!isDestroyed()&&dialog.isShowing()
             &&currentVodPanel==panel&&!isAnyPlaybackLockActive()
             &&initialCatalogueRequest==vodRequestId)
@@ -8698,6 +8701,40 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void releaseLibVlcEngine(){
     releaseLibVlcEngine(null);
   }
+  /** Reports the terminal result of the complete queued LibVLC teardown batch. */
+  private void releaseLibVlcEngineWithResult(java.util.function.Consumer<Boolean> callback){
+    if(callback==null){releaseLibVlcEngine();return;}
+    if(decoderReleaseUnconfirmed){callback.accept(false);return;}
+    if(libVlcEngine==null&&!libVlcReleaseInProgress){
+      releaseDecoderOwnershipIfIdle();
+      callback.accept(true);
+      return;
+    }
+    libVlcReleaseResultCallbacks.add(callback);
+    releaseLibVlcEngine();
+  }
+  /**
+   * Releases both possible live engines before transferring the shared decoder.
+   * Every ticket is registered before teardown starts; one unconfirmed engine
+   * permanently fails this handoff even if the other engine releases normally.
+   */
+  private void releasePlaybackEnginesForHandoff(java.util.function.Consumer<Boolean> completion){
+    if(completion==null)return;
+    final PlaybackReleaseBarrier barrier=new PlaybackReleaseBarrier();
+    final PlaybackReleaseBarrier.Ticket media3=barrier.registerEngine();
+    final PlaybackReleaseBarrier.Ticket libvlc=barrier.registerEngine();
+    barrier.whenComplete(()->completion.accept(true),()->completion.accept(false));
+    try{
+      releaseLivePlayerSafely();
+      if(decoderReleaseUnconfirmed)media3.fail();else media3.confirmReleased();
+    }catch(Throwable failure){media3.fail();}
+    try{
+      releaseLibVlcEngineWithResult(released->{
+        if(released)libvlc.confirmReleased();else libvlc.fail();
+      });
+    }catch(RuntimeException failure){libvlc.fail();}
+    barrier.seal();
+  }
   private void finishLibVlcRelease(boolean released){
     if(pendingVlcTeardowns>0)--pendingVlcTeardowns;
     // A terminal failure is not an in-flight operation. Discard pending starts,
@@ -8708,6 +8745,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       revokePendingLiveTune();
       revokePendingVodStart();
       libVlcReleaseCallbacks.clear();
+      ArrayList<java.util.function.Consumer<Boolean>> failedCallbacks=
+          new ArrayList<>(libVlcReleaseResultCallbacks);
+      libVlcReleaseResultCallbacks.clear();
+      for(java.util.function.Consumer<Boolean> callback:failedCallbacks){
+        try{callback.accept(false);}catch(RuntimeException failure){
+          saveLiveDiagnostic("VLC_RELEASE_RESULT_CALLBACK_ERROR",failure.getClass().getSimpleName());
+        }
+      }
       if(!released&&activityStarted&&!isFinishing()&&!isDestroyed()){
         String message="播放器资源未确认释放，请强制停止应用后重开";
         if(info!=null)info.setText(message);
@@ -8727,6 +8772,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       try{callback.run();}
       catch(RuntimeException failure){
         saveLiveDiagnostic("VLC_RELEASE_CALLBACK_ERROR",failure.getClass().getSimpleName());
+      }
+    }
+    ArrayList<java.util.function.Consumer<Boolean>> resultCallbacks=
+        new ArrayList<>(libVlcReleaseResultCallbacks);
+    libVlcReleaseResultCallbacks.clear();
+    for(java.util.function.Consumer<Boolean> callback:resultCallbacks){
+      try{callback.accept(true);}catch(RuntimeException failure){
+        saveLiveDiagnostic("VLC_RELEASE_RESULT_CALLBACK_ERROR",failure.getClass().getSimpleName());
       }
     }
     if(sourceUpdatePlaybackMayClear())setSourceUpdatePlaybackActive(false);
