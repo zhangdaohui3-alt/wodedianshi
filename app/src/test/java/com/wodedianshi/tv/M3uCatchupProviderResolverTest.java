@@ -42,6 +42,29 @@ public class M3uCatchupProviderResolverTest {
         assertEquals("", resolver.resolve(request()));
     }
 
+    @Test public void playlistRetentionRejectsProgrammeOutsideAdvertisedWindow() throws Exception {
+        long now = 10L * 86_400_000L;
+        ReplayRequestPolicy.Request oldProgramme = ReplayRequestPolicy.create(
+                "provider", M3uCatchupProviderResolver.RESOLVER_ID, "c1", "old",
+                1_000_000L, 2_000_000L, now, 30L * 86_400_000L);
+        assertTrue(oldProgramme.isReady());
+        M3uCatchupProviderResolver resolver = new M3uCatchupProviderResolver((provider, channel) ->
+                new M3uCatchupProviderResolver.ChannelSource(
+                        "https://example.test/live.m3u8", "append", "utc={utc}", "", "7"));
+        assertEquals("", resolver.resolve(oldProgramme));
+    }
+
+    @Test public void playlistRetentionAllowsRecentProgrammeAndRejectsInvalidDays() throws Exception {
+        M3uCatchupProviderResolver recent = new M3uCatchupProviderResolver((provider, channel) ->
+                new M3uCatchupProviderResolver.ChannelSource(
+                        "https://example.test/live.m3u8", "append", "utc={utc}", "", "7"));
+        assertEquals("https://example.test/live.m3u8?utc=90", recent.resolve(request()));
+        M3uCatchupProviderResolver invalid = new M3uCatchupProviderResolver((provider, channel) ->
+                new M3uCatchupProviderResolver.ChannelSource(
+                        "https://example.test/live.m3u8", "append", "utc={utc}", "", "unknown"));
+        assertEquals("", invalid.resolve(request()));
+    }
+
     @Test public void missingSourceDoesNotInventAnEndpoint() throws Exception {
         M3uCatchupProviderResolver resolver = new M3uCatchupProviderResolver((provider, channel) -> null);
         assertEquals("", resolver.resolve(request()));
