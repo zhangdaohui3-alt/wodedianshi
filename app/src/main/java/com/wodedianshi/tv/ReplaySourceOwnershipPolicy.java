@@ -15,6 +15,7 @@ public final class ReplaySourceOwnershipPolicy {
             RoomCatalogueWriter.SourceReplayMetadata previous,
             RoomCatalogueWriter.SourceReplayMetadata incoming) {
         if (incoming == null) return emptyIfNull(previous);
+        if (isEmpty(incoming)) return emptyIfNull(previous);
         if (previous == null || isEmpty(previous)) return incoming;
         if (AMBIGUOUS_SOURCE_ID.equals(previous.playlistSourceId)) return ambiguous();
         if (same(previous, incoming)) return previous;
