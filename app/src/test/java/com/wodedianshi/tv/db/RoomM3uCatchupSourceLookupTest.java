@@ -122,4 +122,18 @@ public class RoomM3uCatchupSourceLookupTest {
         assertNull(lookup.find(PROVIDER,CHANNEL));
     }
 
+    @Test public void generatedCatchupModesDoNotRequireExplicitTemplate() {
+        String[] modes = {"shift", "flussonic", "flussonic-hls", "flussonic-ts", "fs"};
+        for (String mode : modes) {
+            RoomM3uCatchupSourceLookup lookup = new RoomM3uCatchupSourceLookup(
+                    capabilityDao(capability(true, SOURCE, M3uCatchupProviderResolver.RESOLVER_ID)),
+                    channelDao(Collections.singletonList(
+                            source("https://archive.example/live/index.m3u8", SOURCE, mode, ""))));
+            M3uCatchupProviderResolver.ChannelSource found = lookup.find(PROVIDER, CHANNEL);
+            assertNotNull("Generated mode should pass lookup: " + mode, found);
+            assertEquals(mode, found.catchupMode);
+            assertEquals("", found.catchupSource);
+        }
+    }
+
 }
