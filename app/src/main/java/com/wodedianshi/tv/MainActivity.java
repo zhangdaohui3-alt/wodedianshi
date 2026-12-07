@@ -7989,10 +7989,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(ix<0||ix>=channels.size())return;
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
-    ++replayProgrammeQuerySerial;
-    cancelReplayForUserTune();
     Channel target=channels.get(ix);
     if(target.backups==null||target.backups.isEmpty())return;
+    ++replayProgrammeQuerySerial;
+    cancelReplayForUserTune();
     automaticSwitchCount=0;
     failedEndpointsThisPass.clear();
     automaticChannelSwitchCount=0;
