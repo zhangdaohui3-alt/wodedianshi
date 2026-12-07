@@ -1,0 +1,67 @@
+package com.wodedianshi.tv;
+
+import com.wodedianshi.tv.db.EpgProgrammeEntity;
+import com.wodedianshi.tv.db.RoomCatalogueWriter;
+import java.util.Set;
+
+/**
+ * Joins one EPG row to the exact live source's catch-up ownership metadata.
+ * No channel-name, URL similarity, or cross-source fallback is permitted.
+ */
+public final class ReplayProgrammeCandidatePolicy {
+    public enum Status {
+        READY, NOT_CHINA_SOURCE, MISSING_LIVE_ROUTE, MISSING_SOURCE_METADATA,
+        AMBIGUOUS_SOURCE_OWNER, MISSING_PROVIDER_CHANNEL_ID, EPG_ID_MISMATCH,
+        INVALID_RETENTION, PROGRAMME_OUTSIDE_RETENTION, INVALID_CATCHUP_ENDPOINT
+    }
+
+    public static final class Candidate {
+        public final Status status;
+        public final String endpoint;
+        public final ReplayRequestPolicy.Request request;
+        private Candidate(Status status, String endpoint, ReplayRequestPolicy.Request request) {
+            this.status=status; this.endpoint=endpoint; this.request=request;
+        }
+        public boolean isReady(){return status==Status.READY;}
+    }
+
+    private ReplayProgrammeCandidatePolicy(){}
+
+    public static Candidate resolve(String canonicalChannelId, String liveUrl,
+            Set<String> exactSourceScopes, RoomCatalogueWriter.SourceReplayMetadata metadata,
+            EpgProgrammeEntity programme, long nowMillis) {
+        if(exactSourceScopes==null||!exactSourceScopes.contains("china"))
+            return failed(Status.NOT_CHINA_SOURCE);
+        if(empty(canonicalChannelId)||empty(liveUrl))return failed(Status.MISSING_LIVE_ROUTE);
+        if(metadata==null||empty(metadata.catchup)||empty(metadata.catchupSource)
+                ||empty(metadata.catchupDays)||empty(metadata.playlistSourceId))
+            return failed(Status.MISSING_SOURCE_METADATA);
+        if(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(metadata.playlistSourceId))
+            return failed(Status.AMBIGUOUS_SOURCE_OWNER);
+        if(empty(metadata.tvgId))return failed(Status.MISSING_PROVIDER_CHANNEL_ID);
+        if(programme==null||empty(programme.providerChannelId)
+                ||!metadata.tvgId.equals(programme.providerChannelId))
+            return failed(Status.EPG_ID_MISMATCH);
+        long days;
+        try{days=Long.parseLong(metadata.catchupDays.trim());}
+        catch(NumberFormatException invalid){return failed(Status.INVALID_RETENTION);}
+        if(days<=0L||days>365L)return failed(Status.INVALID_RETENTION);
+        long retentionMillis;
+        try{retentionMillis=Math.multiplyExact(days,86400000L);}
+        catch(ArithmeticException overflow){return failed(Status.INVALID_RETENTION);}
+        // XMLTV programme rows have no provider-owned catchup-id. Mark the
+        // internal key synthetic so {catchup-id} templates are rejected.
+        String programmeKey="xmltv:"+programme.channelId+"|"+programme.startMillis;
+        ReplayRequestPolicy.Request request=ReplayRequestPolicy.create(
+                metadata.playlistSourceId,metadata.catchup,canonicalChannelId,programmeKey,
+                programme.startMillis,programme.endMillis,nowMillis,retentionMillis);
+        if(!request.isReady())return new Candidate(Status.PROGRAMME_OUTSIDE_RETENTION,"",request);
+        M3uCatchupTemplatePolicy.Result resolved=M3uCatchupTemplatePolicy.resolve(
+                liveUrl,metadata.catchup,metadata.catchupSource,request);
+        if(!resolved.isResolved())return new Candidate(Status.INVALID_CATCHUP_ENDPOINT,"",request);
+        return new Candidate(Status.READY,resolved.endpoint,request);
+    }
+
+    private static Candidate failed(Status status){return new Candidate(status,"",null);}
+    private static boolean empty(String value){return value==null||value.trim().isEmpty();}
+}
