@@ -50,7 +50,8 @@ public final class RoomM3uCatchupSourceLookup
                 || catchupMode.isEmpty() || (!shiftMode && clean(exact.catchupSource).isEmpty()))
             return null;
         return new M3uCatchupProviderResolver.ChannelSource(
-                exact.url, exact.catchup, exact.catchupSource, exact.catchupCorrection);
+                exact.url, exact.catchup, exact.catchupSource,
+                exact.catchupCorrection, exact.catchupDays);
     }
 
     private static String clean(String value) {
