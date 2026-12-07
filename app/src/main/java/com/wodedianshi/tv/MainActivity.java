@@ -8286,9 +8286,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         public void onPlayerError(PlaybackException e){
           if(!isCurrent())return;
           if(isCurrentReplaySession()){
+            // Keep replay failures inside the single recovery coordinator. It
+            // may try LibVLC for this exact catch-up URL before ending the session.
             saveLiveDiagnostic("REPLAY_PLAYER_ERROR","code="+e.errorCode+" name="+e.getErrorCodeName());
-            finishReplaySession("回看源播放失败，正在恢复直播");
-            return;
           }
           pauseStableDiscovery();
           saveLiveDiagnostic("PLAYER_ERROR","code="+e.errorCode+" name="+e.getErrorCodeName()+" cause="+(e.getCause()==null?"":e.getCause().getClass().getSimpleName()+": "+e.getCause().getMessage()));
