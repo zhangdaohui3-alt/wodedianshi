@@ -402,7 +402,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static final class ReplaySession {
     final ReplayPlaybackRequest request;
     final Channel channel;
-    final int originalActiveSource;
     final int channelIndex;
     com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Phase phase=
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Phase.IDLE;
@@ -411,7 +410,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean starting=true;
     ReplaySession(ReplayPlaybackRequest request,Channel channel,int channelIndex){
       this.request=request;this.channel=channel;this.channelIndex=channelIndex;
-      this.originalActiveSource=channel.activeSource;
     }
   }
   // One playback-recovery decision owner for live playback. Player APIs remain execution-only.
@@ -9090,10 +9088,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void restoreReplayChannelSnapshot(ReplaySession session){
     if(session==null||session.channel==null||session.channel.backups==null
         ||session.channel.backups.isEmpty())return;
+    // Restore by source identity only. Numeric indexes are unstable when the
+    // catalogue is refreshed or re-ranked while a replay session is active.
     int original=SourceSelectionPolicy.findEquivalentSource(
         session.channel.backups,session.request.originLiveSourceUrl);
-    session.channel.activeSource=original>=0?original:Math.max(0,
-        Math.min(session.originalActiveSource,session.channel.backups.size()-1));
+    if(original>=0)session.channel.activeSource=original;
   }
 
   private void cancelReplayForUserTune(){
@@ -9154,17 +9153,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     if(!isCurrentReplaySession())return;
-    String liveUrl=session.originalActiveSource>=0
-        &&session.originalActiveSource<session.channel.backups.size()
-        ?session.channel.backups.get(session.originalActiveSource):"";
-    com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata=
-        session.channel.backupSourceReplay==null?null:session.channel.backupSourceReplay.get(liveUrl);
-    String playlistId=metadata==null?"":metadata.playlistSourceId;
+    String liveUrl=session.request.originLiveSourceUrl;
+    int originalSourceIndex=session.channel.backups==null?-1:
+        SourceSelectionPolicy.findEquivalentSource(session.channel.backups,liveUrl);
+    String playlistId=session.request.originPlaylistSourceId;
     com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.Snapshot snapshot=
         session.request.restoreSnapshot(session.replayGeneration);
-    boolean allowed=com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestore(
-        snapshot,playbackGeneration,currentMediaId,session.expectedMediaId,
-        session.channel.tvgId,liveUrl,session.channel.roomChannelId,playlistId);
+    boolean allowed=originalSourceIndex>=0
+        &&com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestore(
+            snapshot,playbackGeneration,currentMediaId,session.expectedMediaId,
+            session.channel.tvgId,liveUrl,session.channel.roomChannelId,playlistId);
     if(!advanceReplayPolicy(session,
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.END_REPLAY,
         playbackGeneration,true,true,
