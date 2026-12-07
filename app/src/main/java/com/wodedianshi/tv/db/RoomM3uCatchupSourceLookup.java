@@ -45,9 +45,14 @@ public final class RoomM3uCatchupSourceLookup
             exact = row;
         }
         String catchupMode = clean(exact == null ? "" : exact.catchup);
-        boolean shiftMode = "shift".equalsIgnoreCase(catchupMode);
+        boolean generatedMode = "shift".equalsIgnoreCase(catchupMode)
+                || "flussonic".equalsIgnoreCase(catchupMode)
+                || "flussonic-hls".equalsIgnoreCase(catchupMode)
+                || "flussonic-ts".equalsIgnoreCase(catchupMode)
+                || "fs".equalsIgnoreCase(catchupMode);
         if (exact == null || clean(exact.url).isEmpty()
-                || catchupMode.isEmpty() || (!shiftMode && clean(exact.catchupSource).isEmpty()))
+                || catchupMode.isEmpty()
+                || (!generatedMode && clean(exact.catchupSource).isEmpty()))
             return null;
         return new M3uCatchupProviderResolver.ChannelSource(
                 exact.url, exact.catchup, exact.catchupSource,
