@@ -106,9 +106,8 @@ public final class RoomCatalogueReader {
         }
 
         private static void skipJsonWhitespace(String json, int[] cursor) {
-            while (cursor[0] < json.length()) {
-                char c = json.charAt(cursor[0]);
-                if (c != ' ' && c != '\\t' && c != '\\r' && c != '\\n') break;
+            while (cursor[0] < json.length()
+                    && Character.isWhitespace(json.charAt(cursor[0]))) {
                 cursor[0]++;
             }
         }
@@ -123,36 +122,21 @@ public final class RoomCatalogueReader {
             cursor[0]++;
         }
 
+        /**
+         * Scope identifiers are deliberately restricted to the ASCII tokens
+         * accepted by ChannelCatalogueScopePolicy. Escaped JSON strings are
+         * rejected rather than partially decoded into a different identity.
+         */
         private static String readJsonString(String json, int[] cursor) {
             requireJsonChar(json, cursor, '"');
             StringBuilder value = new StringBuilder();
             while (cursor[0] < json.length()) {
                 char c = json.charAt(cursor[0]++);
                 if (c == '"') return value.toString();
-                if (c < 0x20) throw new IllegalArgumentException("Control character in JSON string");
-                if (c != '\\\\') {
-                    value.append(c);
-                    continue;
+                if (c < 0x20 || c == 92) {
+                    throw new IllegalArgumentException("Invalid character in scope identifier");
                 }
-                if (cursor[0] >= json.length()) throw new IllegalArgumentException("Incomplete escape");
-                char escaped = json.charAt(cursor[0]++);
-                switch (escaped) {
-                    case '"': value.append('"'); break;
-                    case '\\\\': value.append('\\\\'); break;
-                    case '/': value.append('/'); break;
-                    case 'b': value.append('\\b'); break;
-                    case 'f': value.append('\\f'); break;
-                    case 'n': value.append('\\n'); break;
-                    case 'r': value.append('\\r'); break;
-                    case 't': value.append('\\t'); break;
-                    case 'u':
-                        if (cursor[0] + 4 > json.length()) throw new IllegalArgumentException("Incomplete unicode escape");
-                        int code = Integer.parseInt(json.substring(cursor[0], cursor[0] + 4), 16);
-                        value.append((char) code);
-                        cursor[0] += 4;
-                        break;
-                    default: throw new IllegalArgumentException("Invalid JSON escape");
-                }
+                value.append(c);
             }
             throw new IllegalArgumentException("Unterminated JSON string");
         }
