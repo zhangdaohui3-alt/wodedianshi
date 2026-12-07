@@ -8865,6 +8865,56 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Channel c=channels.get(selected);
     return c.activeSource>=0&&c.activeSource<c.backups.size()?c.backups.get(c.activeSource):c.url;
   }
+
+  /**
+   * Reads the current channel's real replay programmes without blocking the UI.
+   * The callback is discarded if the user changes channel or playback session
+   * while Room is being queried. This only discovers replay choices; it does
+   * not take decoder ownership or alter the live session.
+   */
+  private void readCurrentReplayWindow(long windowStart,long windowEnd,
+      java.util.function.Consumer<java.util.List<ReplayProgrammeCatalog.Programme>> completion){
+    if(completion==null||selected<0||selected>=channels.size())return;
+    final Channel channel=channels.get(selected);
+    final String canonicalId=channel.roomChannelId;
+    final long expectedGeneration=playbackGeneration;
+    final String expectedMediaId=currentMediaId;
+    if(canonicalId==null||canonicalId.trim().isEmpty()
+        ||channel.backups==null||channel.backups.isEmpty()){
+      completion.accept(java.util.Collections.emptyList());return;
+    }
+    final java.util.ArrayList<ReplayProgrammeCatalog.SourceRoute> routes=new java.util.ArrayList<>();
+    for(String url:channel.backups){
+      if(url==null||url.trim().isEmpty())continue;
+      java.util.Set<String> scopes=channel.backupSourceScopes==null?null:
+          channel.backupSourceScopes.get(url);
+      com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata replay=
+          channel.backupSourceReplay==null?null:channel.backupSourceReplay.get(url);
+      routes.add(new ReplayProgrammeCatalog.SourceRoute(url,scopes,replay));
+    }
+    final long now=System.currentTimeMillis();
+    try{
+      worker.execute(()->{
+        java.util.List<ReplayProgrammeCatalog.Programme> programmes;
+        try{
+          programmes=ReplayProgrammeCatalog.readPlayableWindow(getApplicationContext(),
+              canonicalId,windowStart,windowEnd,routes,now);
+        }catch(RuntimeException failure){
+          android.util.Log.w("MyTVReplay","programme lookup failed",failure);
+          programmes=java.util.Collections.emptyList();
+        }
+        final java.util.List<ReplayProgrammeCatalog.Programme> result=programmes;
+        uiHandler.post(()->{
+          if(!activityStarted||selected<0||selected>=channels.size()
+              ||channels.get(selected)!=channel||playbackGeneration!=expectedGeneration
+              ||!expectedMediaId.equals(currentMediaId))return;
+          completion.accept(result);
+        });
+      });
+    }catch(java.util.concurrent.RejectedExecutionException rejected){
+      completion.accept(java.util.Collections.emptyList());
+    }
+  }
   // Persistent playback observations. READY latency is not the same as a rendered first frame;
   // buffering/error events come from the actual ExoPlayer session, not a URL probe.
   private int extractHttpStatusCode(Throwable error){
