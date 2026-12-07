@@ -204,9 +204,12 @@ public class RoomPublicationIntegrationTest {
         isolated(context->{
             RoomCatalogueWriter.initializeEmptyCatalogue(context);
             long base=RoomCatalogueReader.read(context).catalogueVersion;
-            JSONObject row=channel("CCTV-1","https://live.example/cctv1.m3u8")
+            String liveUrl="https://live.example/cctv1.m3u8";
+            JSONObject row=channel("CCTV-1",liveUrl)
                     .put("tvgId","provider-cctv1").put("tvgName","央视综合")
-                    .put("sourceScopes",new JSONArray().put("china"));
+                    .put("sourceScopes",new JSONArray().put("china"))
+                    .put("backupSourceScopes",new JSONArray().put(new JSONObject()
+                            .put("url",liveUrl).put("scopes",new JSONArray().put("china"))));
             RoomCatalogueWriter.writeSnapshotWithProgress(context,new JSONArray().put(row),base,
                     false,()->false,new AppStateEditor(context));
             RoomCatalogueReader.Snapshot catalogue=RoomCatalogueReader.read(context);
