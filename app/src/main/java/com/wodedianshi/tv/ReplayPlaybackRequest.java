@@ -1,0 +1,71 @@
+package com.wodedianshi.tv;
+
+/**
+ * Immutable replay intent prepared from one exact China-scoped programme route.
+ * It captures the live identity before decoder handoff; MainActivity remains the
+ * only playback/session owner and supplies the new generation when starting it.
+ */
+public final class ReplayPlaybackRequest {
+    public final String endpoint;
+    public final String title;
+    public final String canonicalChannelId;
+    public final String tvgId;
+    public final String originLiveMediaId;
+    public final String originLiveSourceUrl;
+    public final String playlistSourceId;
+    public final long originLiveGeneration;
+    public final long programmeStartMillis;
+    public final long programmeEndMillis;
+
+    private ReplayPlaybackRequest(String endpoint, String title, String canonicalChannelId,
+            String tvgId, String originLiveMediaId, String originLiveSourceUrl,
+            String playlistSourceId, long originLiveGeneration,
+            long programmeStartMillis, long programmeEndMillis) {
+        this.endpoint=clean(endpoint);
+        this.title=clean(title);
+        this.canonicalChannelId=clean(canonicalChannelId);
+        this.tvgId=clean(tvgId);
+        this.originLiveMediaId=clean(originLiveMediaId);
+        this.originLiveSourceUrl=clean(originLiveSourceUrl);
+        this.playlistSourceId=clean(playlistSourceId);
+        this.originLiveGeneration=originLiveGeneration;
+        this.programmeStartMillis=programmeStartMillis;
+        this.programmeEndMillis=programmeEndMillis;
+    }
+
+    public static ReplayPlaybackRequest create(
+            ReplayProgrammeCatalog.Programme programme,
+            ReplayProgrammeCandidatePolicy.Candidate route,
+            String canonicalChannelId, String tvgId, String originLiveMediaId,
+            String originLiveSourceUrl, String playlistSourceId,
+            long originLiveGeneration) {
+        if(programme==null||route==null||!route.isReady()
+                ||empty(route.endpoint)||empty(programme.title)
+                ||empty(canonicalChannelId)||empty(tvgId)||empty(originLiveMediaId)
+                ||empty(originLiveSourceUrl)||empty(playlistSourceId)
+                ||originLiveGeneration<0L||programme.endMillis<=programme.startMillis)
+            return null;
+        return new ReplayPlaybackRequest(route.endpoint,programme.title,canonicalChannelId,
+                tvgId,originLiveMediaId,originLiveSourceUrl,playlistSourceId,
+                originLiveGeneration,programme.startMillis,programme.endMillis);
+    }
+
+    /** Replay gets a fresh owner generation; it can never reuse the live generation. */
+    public String mediaIdForGeneration(long replayGeneration) {
+        if(replayGeneration<=originLiveGeneration)
+            throw new IllegalArgumentException("Replay generation must advance the live session");
+        return "replay:"+replayGeneration+":"+programmeStartMillis+":"+programmeEndMillis;
+    }
+
+    public boolean stillMatchesLive(long generation,String mediaId,String channelId,
+            String sourceUrl,String currentTvgId) {
+        return generation==originLiveGeneration
+                &&originLiveMediaId.equals(clean(mediaId))
+                &&canonicalChannelId.equals(clean(channelId))
+                &&originLiveSourceUrl.equals(clean(sourceUrl))
+                &&tvgId.equals(clean(currentTvgId));
+    }
+
+    private static String clean(String value){return value==null?"":value.trim();}
+    private static boolean empty(String value){return clean(value).isEmpty();}
+}
