@@ -402,7 +402,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static final class ReplaySession {
     final ReplayPlaybackRequest request;
     final Channel channel;
-    final ArrayList<String> originalBackups;
     final int originalActiveSource;
     final int channelIndex;
     long replayGeneration=-1L;
@@ -410,7 +409,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean starting=true;
     ReplaySession(ReplayPlaybackRequest request,Channel channel,int channelIndex){
       this.request=request;this.channel=channel;this.channelIndex=channelIndex;
-      this.originalBackups=new ArrayList<>(channel.backups);
       this.originalActiveSource=channel.activeSource;
     }
   }
@@ -8103,7 +8101,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     if(c.activeSource<0||c.activeSource>=c.backups.size())c.activeSource=0;
-    if(isSourceBlocked(c,c.backups.get(c.activeSource))){
+    if(isSourceBlocked(c,currentSourceUrl())){
+      if(replaySession!=null&&replaySession.channel==c){
+        finishReplaySession("回看线路已被用户屏蔽");
+        return;
+      }
       int next=findNextUnblockedSource(c,c.activeSource,1);
       if(next<0){stopFailedLiveSession("本频道线路已屏蔽，请在换源菜单中恢复");return;}
       c.activeSource=next;
@@ -8129,7 +8131,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     sourceFailureCooldownMs=120000L;
     liveWindowRecoveryAttempted=false;
     sourceWasBuffering=false;
-    recordSourceMetric(c.backups.get(c.activeSource),"attempt",0L);
+    recordSourceMetric(currentSourceUrl(),"attempt",0L);
     if(replaySession==null)saveLastChannel();
     final long generation=++playbackGeneration;
     currentMediaId=generation+":"+selected+":"+c.activeSource;
@@ -8141,7 +8143,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     info.setText((isCurrentReplaySession()?"正在连接回看：":"正在尝试：")+displayChannelName(c)+"（源 "+(c.activeSource+1)+"/"+c.backups.size()+"）");
     updateLiveChannelSelection(selected);
-    saveLiveDiagnostic("SOURCE_START","mediaId="+currentMediaId+" channel="+c.name+" sourceIndex="+(c.activeSource+1)+" total="+c.backups.size()+" route="+StableKey.url(SourceSelectionPolicy.endpointKey(c.backups.get(c.activeSource))).substring(0,19));
+    int reportedSourceIndex=isCurrentReplaySession()?1:c.activeSource+1;
+    int reportedSourceCount=isCurrentReplaySession()?1:c.backups.size();
+    saveLiveDiagnostic("SOURCE_START","mediaId="+currentMediaId+" channel="+c.name+" sourceIndex="+reportedSourceIndex+" total="+reportedSourceCount+" route="+StableKey.url(SourceSelectionPolicy.endpointKey(currentSourceUrl())).substring(0,19));
     try{
     if(player==null){
       recordDecoderInventoryOnce();
@@ -8373,7 +8377,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Explicitly drain the previous live item before assigning another source. This
     // prevents stale audio/renderers from surviving rapid channel/source changes.
     saveCriticalEngineStage("TUNE_STAGE","previous Media3 item replace begin");
-    MediaItem item=PlaybackPlayerFactory.buildMediaItem(c.backups.get(c.activeSource),currentMediaId);
+    MediaItem item=PlaybackPlayerFactory.buildMediaItem(currentSourceUrl(),currentMediaId);
     saveCriticalEngineStage("TUNE_STAGE","media item assignment begin");
     // setMediaItem replaces the previous playlist atomically; a separate stop()+
     // clearMediaItems() adds two redundant synchronous player-thread round trips.
@@ -8915,7 +8919,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String currentSourceUrl(){
     if(selected<0||selected>=channels.size())return "";
     Channel c=channels.get(selected);
-    return c.activeSource>=0&&c.activeSource<c.backups.size()?c.backups.get(c.activeSource):c.url;
+    if(replaySession!=null&&replaySession.channel==c)return replaySession.request.endpoint;
+    return c.backups!=null&&c.activeSource>=0&&c.activeSource<c.backups.size()
+        ?c.backups.get(c.activeSource):c.url;
   }
 
   /**
@@ -8978,9 +8984,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(request==null){toast("回看来源与当前频道身份不匹配，已阻止切换");return;}
     final ReplaySession session=new ReplaySession(request,channel,selected);
     replaySession=session;
-    channel.backups.clear();
-    channel.backups.add(request.endpoint);
-    channel.activeSource=0;
+    // Keep the canonical channel/source catalogue untouched. The replay URL is
+    // supplied only through currentSourceUrl() while this session owns playback.
     // Fence every live callback before releasing either engine. The same release
     // barrier used by VOD is the only path allowed to transfer decoder ownership.
     ++playbackGeneration;
@@ -9013,10 +9018,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void restoreReplayChannelSnapshot(ReplaySession session){
-    if(session==null||session.channel==null)return;
-    session.channel.backups=new ArrayList<>(session.originalBackups);
-    session.channel.activeSource=Math.max(0,Math.min(session.originalActiveSource,
-        Math.max(0,session.channel.backups.size()-1)));
+    if(session==null||session.channel==null||session.channel.backups==null
+        ||session.channel.backups.isEmpty())return;
+    int original=SourceSelectionPolicy.findEquivalentSource(
+        session.channel.backups,session.request.originLiveSourceUrl);
+    session.channel.activeSource=original>=0?original:Math.max(0,
+        Math.min(session.originalActiveSource,session.channel.backups.size()-1));
   }
 
   private void cancelReplayForUserTune(){
