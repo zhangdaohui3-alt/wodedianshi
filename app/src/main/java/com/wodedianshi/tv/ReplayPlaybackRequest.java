@@ -39,11 +39,16 @@ public final class ReplayPlaybackRequest {
             String canonicalChannelId, String tvgId, String originLiveMediaId,
             String originLiveSourceUrl, String playlistSourceId,
             long originLiveGeneration) {
-        if(programme==null||route==null||!route.isReady()
-                ||empty(route.endpoint)||empty(programme.title)
+        if(programme==null||route==null||!route.isReady()||route.request==null
+                ||!route.request.isReady()||empty(route.endpoint)||empty(programme.title)
                 ||empty(canonicalChannelId)||empty(tvgId)||empty(originLiveMediaId)
                 ||empty(originLiveSourceUrl)||empty(playlistSourceId)
-                ||originLiveGeneration<0L||programme.endMillis<=programme.startMillis)
+                ||originLiveGeneration<0L||programme.endMillis<=programme.startMillis
+                ||!canonicalChannelId.equals(route.request.channelId)
+                ||!playlistSourceId.equals(route.request.providerId)
+                ||!tvgId.equals(programme.providerChannelId)
+                ||route.request.programmeStartMillis!=programme.startMillis
+                ||route.request.programmeEndMillis!=programme.endMillis)
             return null;
         return new ReplayPlaybackRequest(route.endpoint,programme.title,canonicalChannelId,
                 tvgId,originLiveMediaId,originLiveSourceUrl,playlistSourceId,
