@@ -19,6 +19,62 @@ public final class RoomCatalogueEpgMapping {
         return XmlTvChannelMappingPolicy.resolve(providerChannelId, mappings(snapshot));
     }
 
+    /** A programme attached only to a proven canonical Room channel identity. */
+    public static final class MappedProgramme {
+        public final String canonicalChannelId;
+        public final String providerChannelId;
+        public final String title;
+        public final String description;
+        public final long startMillis;
+        public final long endMillis;
+
+        private MappedProgramme(String canonicalChannelId,
+                com.wodedianshi.domain.epg.XmlTvProgrammeParser.Programme programme) {
+            this.canonicalChannelId = canonicalChannelId;
+            this.providerChannelId = programme.providerChannelId;
+            this.title = programme.title;
+            this.description = programme.description;
+            this.startMillis = programme.startMillis;
+            this.endMillis = programme.endMillis;
+        }
+    }
+
+    /** Unmapped and ambiguous programme rows are counted, never guessed onto a channel. */
+    public static final class MappingBatch {
+        public final List<MappedProgramme> matched;
+        public final int unmappedCount;
+        public final int ambiguousCount;
+
+        private MappingBatch(List<MappedProgramme> matched, int unmappedCount, int ambiguousCount) {
+            this.matched = Collections.unmodifiableList(new ArrayList<>(matched));
+            this.unmappedCount = unmappedCount;
+            this.ambiguousCount = ambiguousCount;
+        }
+    }
+
+    public static MappingBatch mapProgrammes(RoomCatalogueReader.Snapshot snapshot,
+            List<com.wodedianshi.domain.epg.XmlTvProgrammeParser.Programme> programmes) {
+        List<XmlTvChannelMappingPolicy.Mapping> explicitMappings = mappings(snapshot);
+        ArrayList<MappedProgramme> matched = new ArrayList<>();
+        int unmapped = 0;
+        int ambiguous = 0;
+        if (programmes != null) {
+            for (com.wodedianshi.domain.epg.XmlTvProgrammeParser.Programme programme : programmes) {
+                if (programme == null) continue;
+                XmlTvChannelMappingPolicy.Resolution resolution =
+                        XmlTvChannelMappingPolicy.resolve(programme.providerChannelId, explicitMappings);
+                if (resolution.status == XmlTvChannelMappingPolicy.Status.MATCHED) {
+                    matched.add(new MappedProgramme(resolution.canonicalChannelIdentity, programme));
+                } else if (resolution.status == XmlTvChannelMappingPolicy.Status.AMBIGUOUS) {
+                    ambiguous++;
+                } else {
+                    unmapped++;
+                }
+            }
+        }
+        return new MappingBatch(matched, unmapped, ambiguous);
+    }
+
     static List<XmlTvChannelMappingPolicy.Mapping> mappings(
             RoomCatalogueReader.Snapshot snapshot) {
         if (snapshot == null || snapshot.channels == null || snapshot.channels.isEmpty())
