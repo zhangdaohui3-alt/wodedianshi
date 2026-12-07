@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import static org.junit.Assert.*;
 
-public class RoomCatalogueEpgMappingTest {
+public class RoomCatalogueEpgMappingTest {\n    private static final String CHINA_SCOPE = new org.json.JSONArray().put("china").toString();\n    private static final String GLOBAL_SCOPE = new org.json.JSONArray().put("global").toString();
     private RoomCatalogueReader.ChannelRecord channel(String id, String name,
             String channelTvgId, BackupSourceEntity... sources) {
         ChannelEntity entity = new ChannelEntity(id, name + "|https://live.invalid/" + id,
@@ -59,13 +59,13 @@ public class RoomCatalogueEpgMappingTest {
     @Test public void parsedProgrammesAttachOnlyThroughExactRoomIds() throws Exception {
         RoomCatalogueReader.ChannelRecord matched = channel("canonical-cctv1", "CCTV-1", "",
                 new BackupSourceEntity("canonical-cctv1", "https://feed-a.invalid/cctv1",
-                        0, "[]", "", "", "", "feed-a", "provider-cctv1", "央视综合"));
+                        0, CHINA_SCOPE, "", "", "", "feed-a", "provider-cctv1", "央视综合"));
         RoomCatalogueReader.ChannelRecord conflictA = channel("canonical-a", "频道甲", "",
                 new BackupSourceEntity("canonical-a", "https://feed-a.invalid/a",
-                        0, "[]", "", "", "", "feed-a", "provider-shared", "频道甲"));
+                        0, CHINA_SCOPE, "", "", "", "feed-a", "provider-shared", "频道甲"));
         RoomCatalogueReader.ChannelRecord conflictB = channel("canonical-b", "频道乙", "",
                 new BackupSourceEntity("canonical-b", "https://feed-b.invalid/b",
-                        0, "[]", "", "", "", "feed-b", "provider-shared", "频道乙"));
+                        0, CHINA_SCOPE, "", "", "", "feed-b", "provider-shared", "频道乙"));
         String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
                 + "<tv>"
                 + "<programme channel=\"provider-cctv1\" start=\"20261207080000 +0000\" stop=\"20261207090000 +0000\">"
