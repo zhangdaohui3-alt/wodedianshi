@@ -8120,7 +8120,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     liveWindowRecoveryAttempted=false;
     sourceWasBuffering=false;
     recordSourceMetric(c.backups.get(c.activeSource),"attempt",0L);
-    saveLastChannel();
+    if(replaySession==null)saveLastChannel();
     final long generation=++playbackGeneration;
     currentMediaId=generation+":"+selected+":"+c.activeSource;
     if(replaySession!=null&&replaySession.starting&&replaySession.channel==c){
@@ -8340,7 +8340,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // legitimately pause audio advancement and must not trigger a false failover.
             scheduleAudioTrackCheck();
             if(selected>=0&&selected<channels.size()){
-              saveLastChannel();
+              if(!isCurrentReplaySession())saveLastChannel();
               info.setText("正在播放："+displayChannelName(channels.get(selected))+"（源 "+(channels.get(selected).activeSource+1)+"/"+channels.get(selected).backups.size()+"）");
               if(manualSourceSwitch){
                 showChannelZapMessage(displayChannelName(channels.get(selected))+"\n已连接第 "+(channels.get(selected).activeSource+1)+" / "+channels.get(selected).backups.size()+" 个源");
@@ -9146,6 +9146,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         &&!SourceMemoryStore.isCoolingDown(this,c.backups.get(index)))c.activeSource=index;
   }
   private void recordSourceMetric(String url,String event,long readyMs){
+    // Catch-up URLs are transient playback requests, not live source-quality evidence.
+    if(replaySession!=null&&url!=null&&url.equals(replaySession.request.endpoint))return;
     SourceMemoryStore.recordMetric(getApplicationContext(),url,event,readyMs);
   }
   private HashMap<String,Double> observedSourceScores(List<String> urls){
