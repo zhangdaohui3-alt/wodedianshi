@@ -45,6 +45,24 @@ public class ReplayPlaybackRequestTest {
                 "https://live.example/cctv1.m3u8","cctv-1"));
     }
 
+    @Test public void rejectsMismatchedCandidateOwnershipAndEpgIdentity() {
+        long now=System.currentTimeMillis();
+        EpgProgrammeEntity row=new EpgProgrammeEntity("feed","room-channel-1","cctv-1",
+                now-3600000L,now-1800000L,"新闻联播","",now);
+        RoomCatalogueWriter.SourceReplayMetadata metadata=
+                new RoomCatalogueWriter.SourceReplayMetadata("shift","","7","playlist-1",
+                        "cctv-1","CCTV-1");
+        ReplayProgrammeCatalog.SourceRoute source=new ReplayProgrammeCatalog.SourceRoute(
+                "https://live.example/cctv1.m3u8",Collections.singleton("china"),metadata);
+        ReplayProgrammeCatalog.Programme programme=ReplayProgrammeCatalog.resolveRows(
+                "room-channel-1",Collections.singletonList(row),Collections.singletonList(source),now).get(0);
+        ReplayProgrammeCandidatePolicy.Candidate route=programme.routes.get(0);
+        assertNull(ReplayPlaybackRequest.create(programme,route,"room-channel-1","cctv-1",
+                "live:12:0","https://live.example/cctv1.m3u8","other-playlist",12L));
+        assertNull(ReplayPlaybackRequest.create(programme,route,"room-channel-1","cctv-10",
+                "live:12:0","https://live.example/cctv1.m3u8","playlist-1",12L));
+    }
+
     @Test public void refusesToReuseLiveGeneration() {
         ReplayPlaybackRequest request=request();
         try {
