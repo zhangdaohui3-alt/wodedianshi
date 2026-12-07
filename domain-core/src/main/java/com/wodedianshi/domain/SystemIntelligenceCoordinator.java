@@ -1,6 +1,7 @@
 package com.wodedianshi.domain;
 
 import com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy;
+import com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy;
 
 /**
  * The single pure-Java decision entry point for the playback-recovery slice.
@@ -84,6 +85,7 @@ public final class SystemIntelligenceCoordinator {
     }
 
     private final PlaybackRecoveryPolicy playbackPolicy;
+    private final ReplayPlaybackHandoffPolicy replayHandoffPolicy;
     private PlaybackFailureEvent pendingEvent;
     private SystemDecision lastDecision;
     private boolean executionInFlight;
@@ -97,6 +99,17 @@ public final class SystemIntelligenceCoordinator {
     SystemIntelligenceCoordinator(PlaybackRecoveryPolicy playbackPolicy) {
         if (playbackPolicy == null) throw new IllegalArgumentException("policy is required");
         this.playbackPolicy = playbackPolicy;
+        this.replayHandoffPolicy = new ReplayPlaybackHandoffPolicy();
+    }
+
+    /**
+     * Route replay handoff decisions through the same global intelligence entry
+     * point as playback recovery. The existing playback owner supplies its phase,
+     * generation and release evidence, then executes the returned action.
+     */
+    public ReplayPlaybackHandoffPolicy.Decision onReplayHandoff(
+            ReplayPlaybackHandoffPolicy.Input input) {
+        return replayHandoffPolicy.decide(input);
     }
 
     /** Accept one fault for the active session; duplicate event IDs are idempotent. */
