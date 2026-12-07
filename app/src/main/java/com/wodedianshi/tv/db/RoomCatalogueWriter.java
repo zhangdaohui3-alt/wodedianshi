@@ -165,6 +165,8 @@ public final class RoomCatalogueWriter {
                 throw new IllegalStateException("Invalid stored channel scope",malformed);
             }
             List<BackupSourceEntity> newRows=new ArrayList<>();
+            Map<String,BackupSourceEntity> oldByUrl=new java.util.HashMap<>();
+            for(BackupSourceEntity source:old)oldByUrl.put(source.url,source);
             Map<String,java.util.Set<String>> addedRoutes=new java.util.LinkedHashMap<>();
             Map<String,String> replacedRoutes=new java.util.LinkedHashMap<>();
             for(int slot=0;slot<planned.size();slot++){
@@ -184,7 +186,11 @@ public final class RoomCatalogueWriter {
                     dao.deleteBackupSource(channelId,retired);
                     replacedRoutes.put(retired,url);
                 }
-                newRows.add(new BackupSourceEntity(channelId,url,slot,sourceScopes.toString()));
+                // A source may move to another priority slot during refresh.
+                // Keep its replay and EPG identity only when the exact URL is unchanged;
+                // never transfer metadata from a replaced URL to a different endpoint.
+                newRows.add(refreshedSourceRow(channelId,url,slot,sourceScopes.toString(),
+                    oldByUrl.get(url)));
             }
             JSONArray channelScopes=new JSONArray();for(String scope:scopes)channelScopes.put(scope);
             dao.updateChannelFields(row.id,row.legacyKey,row.name,row.primaryUrl,row.groupName,
@@ -200,6 +206,15 @@ public final class RoomCatalogueWriter {
             result[0]=new ChannelRefreshResult(newRows.size(),version,addedRoutes,replacedRoutes);
         });
         return result[0];
+    }
+
+    static BackupSourceEntity refreshedSourceRow(String channelId,String url,int priority,
+            String scopesJson,BackupSourceEntity sameUrlSource) {
+        if(sameUrlSource==null)
+            return new BackupSourceEntity(channelId,url,priority,scopesJson);
+        return new BackupSourceEntity(channelId,url,priority,scopesJson,
+            sameUrlSource.catchup,sameUrlSource.catchupSource,sameUrlSource.catchupDays,
+            sameUrlSource.playlistSourceId,sameUrlSource.tvgId,sameUrlSource.tvgName);
     }
 
     /** MainActivity must pass the version of the in-memory Room snapshot.
