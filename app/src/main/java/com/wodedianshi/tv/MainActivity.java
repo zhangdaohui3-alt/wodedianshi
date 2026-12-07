@@ -9199,10 +9199,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED,
           playbackGeneration,true,true,
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE);
-      if(allowed)session.channel.activeSource=originalSourceIndex;
+      int currentOriginalSourceIndex=session.channel.backups==null?-1:
+          SourceSelectionPolicy.findEquivalentSource(session.channel.backups,
+              session.request.originLiveSourceUrl);
+      com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata currentLiveMetadata=
+          session.channel.backupSourceReplay==null?null:
+              session.channel.backupSourceReplay.get(session.request.originLiveSourceUrl);
+      String currentPlaylistId=currentLiveMetadata==null?"":currentLiveMetadata.playlistSourceId;
+      boolean identityStillAvailable=currentOriginalSourceIndex>=0
+          &&session.request.canonicalChannelId.equals(session.channel.roomChannelId)
+          &&session.request.originLiveTvgId.equals(session.channel.tvgId)
+          &&(session.request.originPlaylistSourceId.isEmpty()
+              ||session.request.originPlaylistSourceId.equals(currentPlaylistId));
+      boolean restoreAllowed=allowed&&identityStillAvailable;
+      if(restoreAllowed)session.channel.activeSource=currentOriginalSourceIndex;
       replaySession=null;
-      if(!allowed){
-        saveLiveDiagnostic("REPLAY_RESTORE_REJECTED","original live identity no longer matches");
+      if(!restoreAllowed){
+        saveLiveDiagnostic("REPLAY_RESTORE_REJECTED","original live identity changed or disappeared during release");
         toast("原直播身份已变化，已停止自动恢复；请手动选择频道");
         return;
       }
