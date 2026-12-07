@@ -1,0 +1,55 @@
+package com.wodedianshi.domain.recovery;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class ReplayLiveRestorePolicyTest {
+    private ReplayLiveRestorePolicy.Snapshot snapshot() {
+        return new ReplayLiveRestorePolicy.Snapshot(
+                41L, 42L, "cctv-1.cn", "https://live.example/cctv1.m3u8", "china-main");
+    }
+
+    @Test public void restoresOnlyWhenReplaySessionStillOwnsPlayback() {
+        assertTrue(ReplayLiveRestorePolicy.canRestore(snapshot(), 42L,
+                "replay:42:programme-7", "replay:42:programme-7",
+                "cctv-1.cn", "https://live.example/cctv1.m3u8"));
+    }
+
+    @Test public void newerUserTunePreventsOldLiveRestoration() {
+        assertFalse(ReplayLiveRestorePolicy.canRestore(snapshot(), 43L,
+                "live:43:cctv-2", "replay:42:programme-7",
+                "cctv-1.cn", "https://live.example/cctv1.m3u8"));
+    }
+
+    @Test public void staleReplayMediaCallbackCannotRestoreLive() {
+        assertFalse(ReplayLiveRestorePolicy.canRestore(snapshot(), 42L,
+                "live:42:cctv-2", "replay:42:programme-7",
+                "cctv-1.cn", "https://live.example/cctv1.m3u8"));
+    }
+
+    @Test public void changedSourceUrlPreventsRestorationToDifferentLine() {
+        assertFalse(ReplayLiveRestorePolicy.canRestore(snapshot(), 42L,
+                "replay:42:programme-7", "replay:42:programme-7",
+                "cctv-1.cn", "https://backup.example/cctv1.m3u8"));
+    }
+
+    @Test public void channelNameIsNotAnIdentityAndMissingTvgIdFailsClosed() {
+        ReplayLiveRestorePolicy.Snapshot unknown =
+                new ReplayLiveRestorePolicy.Snapshot(41L, 42L, "", 
+                        "https://live.example/cctv1.m3u8", "china-main");
+        assertFalse(unknown.hasRestorableIdentity());
+        assertFalse(ReplayLiveRestorePolicy.canRestore(unknown, 42L,
+                "replay:42:programme-7", "replay:42:programme-7",
+                "", "https://live.example/cctv1.m3u8"));
+    }
+
+    @Test public void rejectsInvalidGenerationOrder() {
+        try {
+            new ReplayLiveRestorePolicy.Snapshot(42L, 42L, "cctv-1.cn",
+                    "https://live.example/cctv1.m3u8", "china-main");
+            fail("Replay generation must be newer than live generation");
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+    }
+}
