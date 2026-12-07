@@ -166,10 +166,10 @@ public class PlaylistFeedIndexTest {
     }
 
     @Test public void cachedIndexPreservesHeaderCatchupCorrectionAndChannelOverride() throws Exception {
-        File feed = playlist("#EXTM3U catchup-correction=\"-2.5\"\\n"
-                + "#EXTINF:-1 catchup=append catchup-source=\"?utc={utc}\",央视一套\\nhttps://a.example/live\\n"
-                + "#EXTINF:-1 catchup=append catchup-correction=\"1.25\" catchup-source=\"?utc={utc}\",湖南卫视\\nhttps://b.example/live\\n"
-                + "#EXTINF:-1 catchup=append catchup-source=\"?utc={utc}\",福建综合\\nhttps://c.example/live\\n");
+        File feed = playlist("#EXTM3U catchup-correction=\"-2.5\"\n"
+                + "#EXTINF:-1 catchup=append catchup-source=\"?utc={utc}\",央视一套\nhttps://a.example/live\n"
+                + "#EXTINF:-1 catchup=append catchup-correction=\"1.25\" catchup-source=\"?utc={utc}\",湖南卫视\nhttps://b.example/live\n"
+                + "#EXTINF:-1 catchup=append catchup-source=\"?utc={utc}\",福建综合\nhttps://c.example/live\n");
         List<PlaylistParser.ChannelSource> page = new ArrayList<>();
         assertEquals(3, PlaylistFeedIndex.readPage(feed, 0, 3, page::add));
         assertEquals("-2.5", page.get(0).catchupCorrection);
