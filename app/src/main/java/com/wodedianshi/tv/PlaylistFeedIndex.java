@@ -279,6 +279,7 @@ public final class PlaylistFeedIndex {
             if (header == null || !header.replace("\uFEFF", "").trim().startsWith("#EXTM3U")) {
                 throw new IOException("Cached resource is not a valid M3U playlist");
             }
+            String headerCatchupCorrection = PlaylistParser.catchupCorrectionFromHeader(header);
             PlaylistParser.EntryConsumer write=source->{
                 try {
                     offsetFile.writeLong(recordPosition[0]);
@@ -288,7 +289,7 @@ public final class PlaylistFeedIndex {
                     throw new IndexWriteFailure(error);
                 }
             };
-            if(!coverage)PlaylistParser.parseLines(lines,0,Integer.MAX_VALUE,write,paused);
+            if(!coverage)PlaylistParser.parseLines(lines,0,Integer.MAX_VALUE,write,paused,headerCatchupCorrection);
             else {
                 // First occurrences are scheduling candidates, not validated
                 // stations. Keep every backup, even ambiguous or repeated rows.
@@ -306,7 +307,7 @@ public final class PlaylistFeedIndex {
                         firstPositions.set(ordinal);
                         write.accept(source);
                     }
-                },paused);
+                },paused,headerCatchupCorrection);
                 seen.clear();
                 position[0]=0;
                 // Re-read the same immutable local body, not the remote URL.
@@ -317,7 +318,7 @@ public final class PlaylistFeedIndex {
                     backupLines.readLine(paused);
                     int repeated=PlaylistParser.parseLines(backupLines,0,Integer.MAX_VALUE,source->{
                         if(!firstPositions.get(position[0]++))write.accept(source);
-                    },paused);
+                    },paused,headerCatchupCorrection);
                     if(repeated!=total||written[0]!=total)
                         throw new IOException("Coverage index candidate count mismatch");
                 }
