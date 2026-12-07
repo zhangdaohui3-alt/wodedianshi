@@ -210,7 +210,7 @@ public final class RoomCatalogueWriter {
 
     static BackupSourceEntity refreshedSourceRow(String channelId,String url,int priority,
             String scopesJson,BackupSourceEntity sameUrlSource) {
-        if(sameUrlSource==null)
+        if(sameUrlSource==null||!url.equals(sameUrlSource.url))
             return new BackupSourceEntity(channelId,url,priority,scopesJson);
         return new BackupSourceEntity(channelId,url,priority,scopesJson,
             sameUrlSource.catchup,sameUrlSource.catchupSource,sameUrlSource.catchupDays,
