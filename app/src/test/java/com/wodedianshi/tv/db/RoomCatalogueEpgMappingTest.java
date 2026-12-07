@@ -28,6 +28,12 @@ public class RoomCatalogueEpgMappingTest {
         RoomCatalogueReader.ChannelRecord channel = channel("canonical-cctv1", "CCTV-1", "",
                 new BackupSourceEntity("canonical-cctv1", "https://feed-a.invalid/cctv1",
                         0, CHINA_SCOPE, "", "", "", "feed-a", "provider-cctv1", "央视综合"));
+        assertTrue(channel.backupSourceScopes.containsKey("https://feed-a.invalid/cctv1"));
+        assertTrue(channel.backupSourceScopes.get("https://feed-a.invalid/cctv1").contains("china"));
+        assertTrue(channel.backupSourceReplay.containsKey("https://feed-a.invalid/cctv1"));
+        assertEquals("provider-cctv1", channel.backupSourceReplay.get(
+                "https://feed-a.invalid/cctv1").tvgId);
+        assertEquals(1, RoomCatalogueEpgMapping.mappings(snapshot(channel)).size());
         XmlTvChannelMappingPolicy.Resolution result = RoomCatalogueEpgMapping.resolve(
                 snapshot(channel), "provider-cctv1");
         assertEquals(XmlTvChannelMappingPolicy.Status.MATCHED, result.status);
