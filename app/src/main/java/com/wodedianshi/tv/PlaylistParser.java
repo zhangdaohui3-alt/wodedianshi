@@ -153,6 +153,18 @@ public final class PlaylistParser {
 
     static int parseLines(BoundedLineReader reader,int skipEntries,int maxEntries,
             EntryConsumer consumer,java.util.function.BooleanSupplier paused)throws IOException {
+        return parseLines(reader,skipEntries,maxEntries,consumer,paused,"");
+    }
+
+    static String catchupCorrectionFromHeader(String header) {
+        if (header == null) return "";
+        Matcher matcher = CATCHUP_CORRECTION.matcher(header.replace("\uFEFF", "").trim());
+        return matcher.find() ? attributeValue(matcher).trim() : "";
+    }
+
+    static int parseLines(BoundedLineReader reader,int skipEntries,int maxEntries,
+            EntryConsumer consumer,java.util.function.BooleanSupplier paused,
+            String initialHeaderCatchupCorrection)throws IOException {
         SourceProbeTimePolicy.checkPaused(paused);
         String name = null;
         String group = "";
@@ -164,7 +176,8 @@ public final class PlaylistParser {
         String catchupSource = "";
         String catchupDays = "";
         String catchupCorrection = "";
-        String headerCatchupCorrection = "";
+        String headerCatchupCorrection = initialHeaderCatchupCorrection == null
+                ? "" : initialHeaderCatchupCorrection.trim();
         ChannelSource lastEntry = null;
         int emitted = 0;
         int skipped = 0;
