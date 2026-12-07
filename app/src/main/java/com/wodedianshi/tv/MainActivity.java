@@ -8961,13 +8961,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final String liveUrl=currentSourceUrl();
     final com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata liveMetadata=
         channel.backupSourceReplay==null?null:channel.backupSourceReplay.get(liveUrl);
-    if(liveMetadata==null||liveMetadata.playlistSourceId==null
-        ||liveMetadata.playlistSourceId.trim().isEmpty()){
-      toast("当前直播线路缺少可验证的来源归属，暂不能安全回看");return;
-    }
+    String originPlaylistId=liveMetadata==null?"":liveMetadata.playlistSourceId;
     ReplayPlaybackRequest request=ReplayPlaybackRequest.create(programme,route,
         channel.roomChannelId,programme.providerChannelId,currentMediaId,liveUrl,
-        route.request.providerId,liveMetadata.playlistSourceId,playbackGeneration);
+        route.request.providerId,originPlaylistId,playbackGeneration);
     if(request==null){toast("回看来源与当前频道身份不匹配，已阻止切换");return;}
     final ReplaySession session=new ReplaySession(request,channel,selected);
     replaySession=session;
@@ -8990,6 +8987,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         return;
       }
       startCurrentSource();
+      if(replaySession==session&&session.starting&&currentMediaId.isEmpty()){
+        restoreReplayChannelSnapshot(session);
+        replaySession=null;
+        toast("回看播放器未能启动，已保留原直播线路");
+      }
     });
   }
 
@@ -9017,7 +9019,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void finishReplaySession(String reason){
     final ReplaySession session=replaySession;
-    if(session==null||!isCurrentReplaySession())return;
+    if(session==null)return;
+    if(session.starting){
+      restoreReplayChannelSnapshot(session);
+      replaySession=null;
+      ++playbackGeneration;
+      currentMediaId="";
+      startCurrentSource();
+      return;
+    }
+    if(!isCurrentReplaySession())return;
     restoreReplayChannelSnapshot(session);
     String liveUrl=session.originalActiveSource>=0
         &&session.originalActiveSource<session.channel.backups.size()
