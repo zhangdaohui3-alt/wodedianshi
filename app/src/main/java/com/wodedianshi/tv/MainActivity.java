@@ -426,6 +426,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     RemoteChannelOrder withKey(String key){return new RemoteChannelOrder(key,this);}
   }
   private static class Channel {
+    // Canonical Room identity is required for exact EPG programme lookup; never derive it from a display name or URL.
+    String roomChannelId="";
     String name, url, group, tvgId="", tvgName="";
     volatile LocalDirectoryFacts localDirectoryFacts;
     // Catalogue filter snapshots never use playback/source ownership. Keep these
@@ -914,6 +916,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.tv.db.RoomCatalogueReader.read(getApplicationContext(),page->{
       for(com.wodedianshi.tv.db.RoomCatalogueReader.ChannelRecord row:page){
         Channel channel=new Channel(row.name,row.url,row.group);
+        channel.roomChannelId=row.channelId;
         channel.tvgId=row.tvgId;
         channel.tvgName=row.tvgName;
         channel.backups.clear();
@@ -9617,6 +9620,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               com.wodedianshi.tv.db.RoomCatalogueReader.read(getApplicationContext(),page->{
                 for(com.wodedianshi.tv.db.RoomCatalogueReader.ChannelRecord row:page){
                   Channel channel=new Channel(row.name,row.url,row.group);
+                  channel.roomChannelId=row.channelId;
                   channel.tvgId=row.tvgId;
                   channel.tvgName=row.tvgName;
                   channel.backups.clear();
