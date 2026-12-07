@@ -7,7 +7,7 @@ package com.wodedianshi.tv;
  * user's playback intent. Engine-specific fallback generations remain local.
  */
 public final class PlaybackSessionAuthority {
-    public enum Target { NONE, LIVE, REPLAY }
+    public enum Target { NONE, LIVE, VOD, REPLAY }
 
     public static final class Session {
         public final long generation;
