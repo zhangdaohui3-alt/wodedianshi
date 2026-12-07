@@ -9108,21 +9108,41 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(!advanceReplayPolicy(session,
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.REPLAY_FAILED,
           playbackGeneration,true,true,
-          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER)
-          ||!advanceReplayPolicy(session,
-          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED,
-          playbackGeneration,true,true,
-          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE)){
+          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER)){
+        restoreReplayChannelSnapshot(session);
+        replaySession=null;
+        return;
+      }
+      // Even a failed-to-start replay must pass the same release barrier before
+      // the original live engine can reacquire the decoder.
+      ++playbackGeneration;
+      currentMediaId="";
+      final long restoreFence=playbackGeneration;
+      releasePlaybackEnginesForHandoff(released->{
+        if(replaySession!=session)return;
+        if(!released){
+          advanceReplayPolicy(session,
+              com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.RELEASE_FAILED,
+              playbackGeneration,false,true,
+              com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.QUARANTINE_DECODER);
+          replaySession=null;
+          toast("回看启动失败且播放器释放未确认，已隔离解码器");
+          return;
+        }
+        if(!activityStarted||isFinishing()||isDestroyed()
+            ||playbackGeneration!=restoreFence||selected!=session.channelIndex
+            ||selected<0||selected>=channels.size()||channels.get(selected)!=session.channel){
+          replaySession=null;
+          return;
+        }
+        advanceReplayPolicy(session,
+            com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED,
+            playbackGeneration,true,true,
+            com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE);
         restoreReplayChannelSnapshot(session);
         replaySession=null;
         startCurrentSource();
-        return;
-      }
-      restoreReplayChannelSnapshot(session);
-      replaySession=null;
-      ++playbackGeneration;
-      currentMediaId="";
-      startCurrentSource();
+      });
       return;
     }
     if(!isCurrentReplaySession())return;
@@ -9248,6 +9268,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(sourceFailureRecorded)return;
     sourceFailureRecorded=true;
     String failedUrl=currentSourceUrl();
+    if(isCurrentReplaySession()){
+      // A catch-up endpoint is programme-scoped, not a persistent live source.
+      saveLiveDiagnostic("REPLAY_SOURCE_FAILURE","programme="+replaySession.request.title);
+      return;
+    }
     recordSourceMetric(failedUrl,"failure",0L);
     // Temporarily cool down a failed endpoint to prevent repeated dead-source loops.
     SourceMemoryStore.coolDown(this,failedUrl,sourceFailureCooldownMs);
