@@ -8,7 +8,19 @@ import java.util.ArrayList;
 import java.util.List;
 import static org.junit.Assert.*;
 
-public class PlaylistParserTest {
+public class PlaylistParserTest { 
+    @Test public void appliesHeaderCatchupCorrectionAsDefaultForEveryChannel() {
+        String m3u = "#EXTM3U catchup-correction=\"-2.5\"\n"
+                + "#EXTINF:-1 catchup=append catchup-source=\"?utc={utc}\",央视一套\nhttps://a.example/live\n"
+                + "#EXTINF:-1 catchup=append catchup-correction=\"1.25\" catchup-source=\"?utc={utc}\",湖南卫视\nhttps://b.example/live\n"
+                + "#EXTINF:-1 catchup=append catchup-source=\"?utc={utc}\",福建综合\nhttps://c.example/live";
+        List<PlaylistParser.ChannelSource> items = PlaylistParser.parse(m3u, 10);
+        assertEquals(3, items.size());
+        assertEquals("-2.5", items.get(0).catchupCorrection);
+        assertEquals("1.25", items.get(1).catchupCorrection);
+        assertEquals("-2.5", items.get(2).catchupCorrection);
+    }
+
     @Test public void displayNameCannotSupplyFakeAttributesOrOverrideExtGroup() {
         String m3u = "#EXTM3U\n#EXTGRP:福建地方台\n"
                 + "#EXTINF:-1,福州新闻 tvg-id=Fake tvg-name=Other group-title=国际\nhttps://a.example/live\n"
@@ -272,4 +284,27 @@ public class PlaylistParserTest {
         try{cancelled.readLine(()->checks.incrementAndGet()>4);fail("Expected pause");}
         catch(SourceProbeTimePolicy.PausedException expected){}
     }
+    @Test public void parsesCatchupAttributesAndCarriesThemToBackupUrls() {
+        String m3u="#EXTM3U\n"
+                +"#EXTINF:-1 tvg-id=one catchup=append catchup-source=\"?utc={utc}&lutc={lutc}\" catchup-days=7 catchup-correction=\"-4.0\",频道一\n"
+                +"https://primary.example/live.m3u8\n"
+                +"#EXTBURL:https://backup.example/live.m3u8\n";
+        List<PlaylistParser.ChannelSource> rows=PlaylistParser.parse(m3u,10);
+        assertEquals(2,rows.size());
+        for(PlaylistParser.ChannelSource row:rows){
+            assertEquals("append",row.catchup);
+            assertEquals("?utc={utc}&lutc={lutc}",row.catchupSource);
+            assertEquals("7",row.catchupDays);
+            assertEquals("-4.0",row.catchupCorrection);
+        }
+    }
+
+    @Test public void ignoresCatchupLikeTextInDisplayName() {
+        List<PlaylistParser.ChannelSource> rows=PlaylistParser.parse(
+                "#EXTINF:-1,新闻 catchup=append catchup-days=7\nhttps://example.com/live",1);
+        assertEquals(1,rows.size());
+        assertEquals("",rows.get(0).catchup);
+        assertEquals("",rows.get(0).catchupDays);
+    }
+
 }

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import com.wodedianshi.tv.db.ReplayProviderCapabilityStore;
 
 /**
  * Coordinates bounded replay resolution without owning a player or network thread.
@@ -63,6 +64,10 @@ public final class ReplayResolutionCoordinator {
         this.clock = clock;
     }
 
+    /**
+     * Resolver-only compatibility path: candidate IDs are interpreted as resolver IDs.
+     * When EPG provider IDs differ from resolver IDs, callers must use resolveEligible().
+     */
     public Result resolve(String channelId, String programmeId,
                           long programmeStartMillis, long programmeEndMillis,
                           long retentionMillis,
@@ -106,6 +111,11 @@ public final class ReplayResolutionCoordinator {
                 return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
             }
             attempts.add(new Attempt(providerId, resolved.status));
+            // A synchronous resolver may finish after the caller has switched
+            // programmes or cancelled the request. Never publish its late URL.
+            if (isCancelled(cancellation)) {
+                return result(Status.CANCELLED, "", "", attempts);
+            }
             if (resolved.isResolved()) {
                 return result(Status.RESOLVED, providerId, resolved.endpoint, attempts);
             }
@@ -113,6 +123,29 @@ public final class ReplayResolutionCoordinator {
         if (isCancelled(cancellation)) return result(Status.CANCELLED, "", "", attempts);
         if (clock.nowMillis() >= deadline) return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
         return result(Status.EXHAUSTED, "", "", attempts);
+    }
+
+    /**
+     * Runtime entry from persisted EPG programme identity and explicit Room capability.
+     * Provider IDs select EPG identities/failover; resolver IDs select URL adapters.
+     */
+    public Result resolveProgramme(EpgProgrammePolicy.Programme programme,
+            ReplayProviderCapabilityStore capabilityStore, Set<String> alreadyAttempted,
+            int maxAttempts, long budgetMillis, Cancellation cancellation) {
+        if (programme == null || capabilityStore == null
+                || clean(programme.channelId).isEmpty()) {
+            return result(Status.INVALID_INPUT, "", "", Collections.<Attempt>emptyList());
+        }
+        long now = clock.nowMillis();
+        if (now <= 0L) {
+            return result(Status.INVALID_INPUT, "", "", Collections.<Attempt>emptyList());
+        }
+        List<ReplayProgrammeEligibility.Eligible> eligible =
+                capabilityStore.getEligibleForProgramme(programme, now);
+        List<ReplayProviderFailoverPlan.Candidate> candidates =
+                capabilityStore.getFailoverCandidates(programme.channelId);
+        return resolveEligible(eligible, candidates, alreadyAttempted,
+                maxAttempts, budgetMillis, cancellation);
     }
 
     /**
@@ -130,12 +163,27 @@ public final class ReplayResolutionCoordinator {
         final long deadline = saturatingAdd(clock.nowMillis(), budgetMillis);
         java.util.Map<String, ReplayProgrammeEligibility.Eligible> eligibleByProvider =
                 new java.util.LinkedHashMap<String, ReplayProgrammeEligibility.Eligible>();
+        String expectedProgrammeIdentity = "";
         if (eligibleProviders != null) {
             for (ReplayProgrammeEligibility.Eligible eligible : eligibleProviders) {
                 if (eligible == null || clean(eligible.providerId).isEmpty()
-                        || clean(eligible.programmeId).isEmpty()) continue;
-                if (!eligibleByProvider.containsKey(eligible.providerId)) {
+                        || clean(eligible.programmeId).isEmpty()
+                        || clean(eligible.programmeIdentity).isEmpty()) continue;
+                if (expectedProgrammeIdentity.isEmpty()) {
+                    expectedProgrammeIdentity = eligible.programmeIdentity;
+                } else if (!expectedProgrammeIdentity.equals(eligible.programmeIdentity)) {
+                    // Fail closed: failover providers must resolve the same
+                    // canonical programme, never a neighbouring EPG row.
+                    return result(Status.INVALID_INPUT, "", "", Collections.<Attempt>emptyList());
+                }
+                ReplayProgrammeEligibility.Eligible previous = eligibleByProvider.get(eligible.providerId);
+                if (previous == null) {
                     eligibleByProvider.put(eligible.providerId, eligible);
+                } else if (!previous.programmeId.equals(eligible.programmeId)) {
+                    // A provider may contribute only one unambiguous ID for
+                    // this canonical programme; conflicting IDs are not guessed.
+                    return result(Status.INVALID_INPUT, eligible.providerId, "",
+                            Collections.<Attempt>emptyList());
                 }
             }
         }
@@ -158,10 +206,12 @@ public final class ReplayResolutionCoordinator {
             long now = clock.nowMillis();
             if (now >= deadline) return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
             ReplayProgrammeEligibility.Eligible eligible = eligibleByProvider.get(providerId);
+            // The EPG source identifies the programme row and failover candidate;
+            // the resolver ID selects the independently configured URL adapter.
             ReplayRequestPolicy.Request request = ReplayRequestPolicy.create(
-                    eligible.providerId, eligible.channelId, eligible.programmeId,
-                    eligible.replayStartMillis, eligible.replayEndMillis,
-                    now, eligible.retentionMillis);
+                    eligible.providerId, eligible.resolverId, eligible.channelId,
+                    eligible.programmeId, eligible.programmeStartMillis,
+                    eligible.programmeEndMillis, now, eligible.retentionMillis);
             if (!request.isReady()) {
                 return result(Status.INVALID_INPUT, providerId, "", attempts);
             }
@@ -170,6 +220,11 @@ public final class ReplayResolutionCoordinator {
                 return result(Status.DEADLINE_EXCEEDED, "", "", attempts);
             }
             attempts.add(new Attempt(providerId, resolved.status));
+            // Re-check after the resolver returns: cancellation can happen while
+            // its network/parser work is in flight. The endpoint is stale then.
+            if (isCancelled(cancellation)) {
+                return result(Status.CANCELLED, "", "", attempts);
+            }
             if (resolved.isResolved()) return result(Status.RESOLVED, providerId, resolved.endpoint, attempts);
         }
         if (isCancelled(cancellation)) return result(Status.CANCELLED, "", "", attempts);

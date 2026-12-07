@@ -68,6 +68,37 @@ public class EpgProgrammeStoreTest {
                 "provider-a", row.channelId, row.startMillis, row.titleKey));
     }
 
+    @Test public void runtimeWindowProjectionReassemblesProviderSpecificReplayIds() {
+        long start = 1_800_000_000_000L;
+        EpgProgrammePolicy.Programme providerA = new EpgProgrammePolicy.Programme(
+                "cctv1", "晚间新闻", start, start + 1800_000L, "央视", "provider-a", "a-123");
+        EpgProgrammePolicy.Programme providerB = new EpgProgrammePolicy.Programme(
+                "cctv1", "晚间新闻", start, start + 1800_000L, "央视新闻", "provider-b", "b-987");
+        store.save(Arrays.asList(providerA, providerB), start + 10L);
+
+        List<EpgProgrammePolicy.Programme> runtime =
+                store.getWindowWithProviderIds("cctv1", start, start + 3600_000L);
+
+        assertEquals(1, runtime.size());
+        assertEquals("a-123", runtime.get(0).providerProgrammeIdFor("provider-a"));
+        assertEquals("b-987", runtime.get(0).providerProgrammeIdFor("provider-b"));
+        assertEquals("", runtime.get(0).providerProgrammeIdFor("provider-c"));
+    }
+
+    @Test public void runtimeWindowProjectionKeepsProgrammeWithoutReplayIdentity() {
+        long start = 1_800_000_000_000L;
+        EpgProgrammePolicy.Programme xmltvOnly = new EpgProgrammePolicy.Programme(
+                "cctv1", "天气预报", start, start + 600_000L, "普通节目单", "");
+        store.save(Collections.singletonList(xmltvOnly), start + 10L);
+
+        List<EpgProgrammePolicy.Programme> runtime =
+                store.getWindowWithProviderIds("cctv1", start, start + 3600_000L);
+
+        assertEquals(1, runtime.size());
+        assertEquals("天气预报", runtime.get(0).title);
+        assertEquals("", runtime.get(0).providerProgrammeIdFor("provider-a"));
+    }
+
     @Test public void invalidWindowsDoNotQueryDatabase() {
         assertEquals(0, store.getWindow("cctv1", 100L, 100L).size());
         assertEquals(0, store.save(Collections.<EpgProgrammePolicy.Programme>emptyList(), 1L));

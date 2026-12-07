@@ -30,6 +30,16 @@ public class ReplayProgrammeEligibilityTest {
         assertEquals(ReplayProgrammeEligibility.Status.MISSING_PROVIDER_PROGRAMME_ID,
                 ReplayProgrammeEligibility.evaluate(p,capability("cctv1",true),4000L).status);
     }
+    @Test public void allowsTimeTemplateM3uCatchupWithoutProviderEpisodeId(){
+        EpgProgrammePolicy.Programme p=new EpgProgrammePolicy.Programme(
+                "cctv1","新闻联播",1000L,5000L,"","");
+        ReplayCapabilityPolicy.Capability m3u=ReplayCapabilityPolicy.resolve(
+                "provider-a","cctv1",M3uCatchupProviderResolver.RESOLVER_ID,10000L,true);
+        ReplayProgrammeEligibility.Result result=ReplayProgrammeEligibility.evaluate(p,m3u,4000L);
+        assertTrue(result.isEligible());
+        assertEquals("xmltv:cctv1|1000|新闻联播",result.eligible.programmeId);
+        assertEquals("cctv1|1000|新闻联播",result.eligible.programmeIdentity);
+    }
     @Test public void rejectsOutsideRetentionAndFutureProgramme(){
         assertEquals(ReplayProgrammeEligibility.Status.WINDOW_UNAVAILABLE,
                 ReplayProgrammeEligibility.evaluate(programme("cctv1","id"),capability("cctv1",true),20000L).status);

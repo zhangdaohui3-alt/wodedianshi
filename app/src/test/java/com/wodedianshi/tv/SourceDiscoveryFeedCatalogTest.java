@@ -35,6 +35,23 @@ public class SourceDiscoveryFeedCatalogTest {
         assertTrue(feeds[hmt].contains("/countries/us.m3u"));
     }
 
+    @Test public void builtInFeedIdentityIsExplicitStableAndUnique() {
+        String[] feeds=SourceDiscoveryFeedCatalog.feeds();
+        HashSet<String> ids=new HashSet<>();
+        for(int i=0;i<feeds.length;i++) {
+            String id=SourceDiscoveryFeedCatalog.sourceId(i);
+            assertNotNull(id);
+            assertFalse("Missing stable feed identity at "+i,id.trim().isEmpty());
+            assertTrue("Duplicate stable feed identity: "+id,ids.add(id));
+        }
+        assertEquals("",SourceDiscoveryFeedCatalog.sourceId(-1));
+        assertEquals("",SourceDiscoveryFeedCatalog.sourceId(feeds.length));
+        assertEquals("builtin.cn.cctv",SourceDiscoveryFeedCatalog.sourceId(0));
+        assertEquals("builtin.cn.cctv",SourceDiscoveryFeedCatalog.sourceId(feeds[0]));
+        assertEquals("",SourceDiscoveryFeedCatalog.sourceId("https://unknown.invalid/playlist.m3u"));
+        assertEquals("builtin.global.iptv-org-index",SourceDiscoveryFeedCatalog.sourceId(feeds.length-1));
+    }
+
     @Test public void directoryCatalogIsStableUniqueAndCallerCannotMutateIt() {
         String[] first=SourceDiscoveryFeedCatalog.feeds();
         assertTrue(first.length>=20);

@@ -45,6 +45,21 @@ public class EpgSourceStoreTest {
         assertTrue(store.getAll().isEmpty());
     }
 
+    @Test public void periodicRefreshSelectionHonorsEachFeedsOwnInterval() {
+        long base = 1_800_000_000_000L;
+        EpgSourceEntity hourly = store.addOrUpdate("每小时", EpgSourceStore.TYPE_XMLTV_URL,
+                "https://epg.example/hourly.xml", true, 10, 60, base);
+        EpgSourceEntity sixHourly = store.addOrUpdate("每六小时", EpgSourceStore.TYPE_XMLTV_URL,
+                "https://epg.example/six-hourly.xml", true, 20, 360, base);
+        assertEquals(2, store.getDueEnabled(base).size());
+        assertTrue(store.recordRefresh(hourly.sourceId, base, base, "", base));
+        assertTrue(store.recordRefresh(sixHourly.sourceId, base, base, "", base));
+        assertEquals(1, store.getDueEnabled(base + 2L * 60L * 60L * 1000L).size());
+        assertEquals(hourly.sourceId,
+                store.getDueEnabled(base + 2L * 60L * 60L * 1000L).get(0).sourceId);
+        assertEquals(2, store.getDueEnabled(base + 6L * 60L * 60L * 1000L).size());
+    }
+
     @Test public void rejectsUnsafeOrUnsupportedSourceAddressesAndRefreshIntervals() {
         assertRejected("file:///etc/passwd", EpgSourceStore.TYPE_XMLTV_URL, 360);
         assertRejected("https://user:password@example.com/epg.xml", EpgSourceStore.TYPE_XMLTV_URL, 360);
