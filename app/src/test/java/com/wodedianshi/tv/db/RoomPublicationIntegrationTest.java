@@ -200,6 +200,81 @@ public class RoomPublicationIntegrationTest {
         }
     }
 
+    @Test public void epgProgrammeCachePublishesMappedFeedAtomicallyAndReadsChannelWindow()throws Exception {
+        isolated(context->{
+            RoomCatalogueWriter.initializeEmptyCatalogue(context);
+            long base=RoomCatalogueReader.read(context).catalogueVersion;
+            JSONObject row=channel("CCTV-1","https://live.example/cctv1.m3u8")
+                    .put("tvgId","provider-cctv1").put("tvgName","央视综合");
+            RoomCatalogueWriter.writeSnapshotWithProgress(context,new JSONArray().put(row),base,
+                    false,()->false,new AppStateEditor(context));
+            RoomCatalogueReader.Snapshot catalogue=RoomCatalogueReader.read(context);
+            String channelId=catalogue.channels.get(0).channelId;
+            String xml="<?xml version=\"1.0\"?><tv>"
+                    +"<programme channel=\"provider-cctv1\" start=\"20261207080000 +0000\" stop=\"20261207090000 +0000\">"
+                    +"<title lang=\"zh\">新闻联播</title><desc>每日新闻</desc></programme>"
+                    +"</tv>";
+            java.util.List<com.wodedianshi.domain.epg.XmlTvProgrammeParser.Programme> parsed=
+                    com.wodedianshi.domain.epg.XmlTvProgrammeParser.parse(
+                    new java.io.ByteArrayInputStream(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)),10);
+            RoomCatalogueEpgMapping.MappingBatch mapped=RoomCatalogueEpgMapping.mapProgrammes(catalogue,parsed);
+            assertEquals(1,mapped.matched.size());
+            assertEquals(1,EpgProgrammeStore.publishCompleteFeed(context,"china-epg-main",
+                    mapped.matched,java.time.Instant.parse("2026-12-07T08:00:00Z").toEpochMilli()));
+            List<EpgProgrammeEntity> visible=EpgProgrammeStore.readWindow(context,channelId,
+                    mapped.matched.get(0).startMillis,mapped.matched.get(0).endMillis);
+            assertEquals(1,visible.size());
+            assertEquals("新闻联播",visible.get(0).title);
+            assertEquals("provider-cctv1",visible.get(0).providerChannelId);
+            try {
+                EpgProgrammeStore.publishCompleteFeed(context,"china-epg-main",
+                        java.util.Collections.singletonList(null),System.currentTimeMillis());
+                fail("invalid batch must not replace the last complete feed");
+            } catch(IllegalArgumentException expected) {}
+            visible=EpgProgrammeStore.readWindow(context,channelId,
+                    mapped.matched.get(0).startMillis,mapped.matched.get(0).endMillis);
+            assertEquals(1,visible.size());
+            assertEquals("新闻联播",visible.get(0).title);
+        });
+    }
+
+    @Test public void migrationThirteenToFourteenCreatesIndexedEpgCache()throws Exception {
+        Context context=RuntimeEnvironment.getApplication();
+        SupportSQLiteOpenHelper.Configuration configuration=SupportSQLiteOpenHelper.Configuration
+                .builder(context).name("epg_cache_migration_test.db")
+                .callback(new SupportSQLiteOpenHelper.Callback(1) {
+                    @Override public void onCreate(SupportSQLiteDatabase db) {}
+                    @Override public void onUpgrade(SupportSQLiteDatabase db,int oldVersion,int newVersion) {}
+                }).build();
+        SupportSQLiteOpenHelper helper=new FrameworkSQLiteOpenHelperFactory().create(configuration);
+        try {
+            SupportSQLiteDatabase db=helper.getWritableDatabase();
+            Field field=RoomDatabaseProvider.class.getDeclaredField("MIGRATION_13_14");
+            field.setAccessible(true);
+            Migration migration=(Migration)field.get(null);
+            migration.migrate(db);
+            try(android.database.Cursor cursor=db.query("PRAGMA table_info(epg_programmes)")) {
+                java.util.Set<String> columns=new java.util.HashSet<>();
+                while(cursor.moveToNext())columns.add(cursor.getString(1));
+                assertTrue(columns.contains("feedId"));
+                assertTrue(columns.contains("channelId"));
+                assertTrue(columns.contains("startMillis"));
+                assertTrue(columns.contains("endMillis"));
+                assertTrue(columns.contains("title"));
+                assertTrue(columns.contains("fetchedAt"));
+            }
+            try(android.database.Cursor cursor=db.query("PRAGMA index_list(epg_programmes)")) {
+                java.util.Set<String> indexes=new java.util.HashSet<>();
+                while(cursor.moveToNext())indexes.add(cursor.getString(1));
+                assertTrue(indexes.contains("index_epg_programmes_channelId_startMillis_endMillis"));
+                assertTrue(indexes.contains("index_epg_programmes_feedId_startMillis"));
+            }
+        } finally {
+            helper.close();
+            context.deleteDatabase("epg_cache_migration_test.db");
+        }
+    }
+
     @Test public void lightweightRouteScanMatchesPagedCatalogueAndRejectsChangedVersion()throws Exception {
         isolated(context->{
             RoomCatalogueWriter.initializeEmptyCatalogue(context);
