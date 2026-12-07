@@ -86,7 +86,12 @@ public final class RoomCatalogueEpgMapping {
                 continue;
             // Replay is China-only. Unknown, global and custom scope records
             // must not be silently admitted into the domestic EPG directory.
-            if (channel.sourceScopes != null && channel.sourceScopes.contains("china"))
+            // Channel-level legacy TVG identity is accepted only when the
+            // actual primary URL itself is explicitly China-scoped. A union
+            // of channel scopes is not enough to prove source ownership.
+            java.util.Set<String> primaryScopes = channel.backupSourceScopes == null
+                    ? null : channel.backupSourceScopes.get(channel.url);
+            if (primaryScopes != null && primaryScopes.contains("china"))
                 add(result, channel.tvgId, channel.channelId);
             if (channel.backupSourceReplay == null || channel.backupSourceScopes == null) continue;
             for (Map.Entry<String, RoomCatalogueWriter.SourceReplayMetadata> entry
