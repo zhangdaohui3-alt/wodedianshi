@@ -9005,7 +9005,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         channel.backupSourceReplay==null?null:channel.backupSourceReplay.get(liveUrl);
     String originPlaylistId=liveMetadata==null?"":liveMetadata.playlistSourceId;
     ReplayPlaybackRequest request=ReplayPlaybackRequest.create(programme,route,
-        channel.roomChannelId,channel.tvgId,currentMediaId,liveUrl,
+        channel.roomChannelId,programme.providerChannelId,channel.tvgId,currentMediaId,liveUrl,
         route.request.providerId,originPlaylistId,playbackGeneration);
     if(request==null){toast("回看来源与当前频道身份不匹配，已阻止切换");return;}
     final ReplaySession session=new ReplaySession(request,channel,selected);
