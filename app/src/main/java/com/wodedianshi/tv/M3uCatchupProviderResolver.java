@@ -76,10 +76,10 @@ public final class M3uCatchupProviderResolver
     private static Long playlistRetentionMillis(String catchupDays) {
         String value = clean(catchupDays);
         if (value.isEmpty()) return 0L;
-        if (!value.matches("[0-9]{1,5}")) return false;
+        if (!value.matches("[0-9]{1,5}")) return null;
         try {
             long days = Long.parseLong(value);
-            if (days < 1L || days > 36500L) return false;
+            if (days < 1L || days > 36500L) return null;
             return Math.multiplyExact(days, 86_400_000L);
         } catch (NumberFormatException | ArithmeticException invalid) {
             return null;
