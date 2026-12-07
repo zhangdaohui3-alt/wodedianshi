@@ -20,6 +20,7 @@ public final class M3uCatchupProviderResolver
         public final String catchupMode;
         public final String catchupSource;
         public final String catchupCorrection;
+        public final String catchupDays;
 
         public ChannelSource(String liveUrl, String catchupMode, String catchupSource) {
             this(liveUrl,catchupMode,catchupSource,"");
@@ -27,10 +28,16 @@ public final class M3uCatchupProviderResolver
 
         public ChannelSource(String liveUrl, String catchupMode, String catchupSource,
                 String catchupCorrection) {
+            this(liveUrl, catchupMode, catchupSource, catchupCorrection, "");
+        }
+
+        public ChannelSource(String liveUrl, String catchupMode, String catchupSource,
+                String catchupCorrection, String catchupDays) {
             this.liveUrl = clean(liveUrl);
             this.catchupMode = clean(catchupMode);
             this.catchupSource = clean(catchupSource);
             this.catchupCorrection = clean(catchupCorrection);
+            this.catchupDays = clean(catchupDays);
         }
     }
 
@@ -53,10 +60,28 @@ public final class M3uCatchupProviderResolver
         if (correctionMillis == null) return "";
         ReplayRequestPolicy.Request corrected =
                 ReplayRequestPolicy.withTimeCorrection(request, -correctionMillis);
-        if (corrected == null || !corrected.isReady()) return "";
+        if (corrected == null || !corrected.isReady()
+                || !withinPlaylistRetention(corrected, source.catchupDays)) return "";
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 source.liveUrl, source.catchupMode, source.catchupSource, corrected);
         return result.isResolved() ? result.endpoint : "";
+    }
+
+    private static boolean withinPlaylistRetention(ReplayRequestPolicy.Request request,
+            String catchupDays) {
+        String value = clean(catchupDays);
+        if (value.isEmpty()) return true;
+        if (!value.matches("[0-9]{1,5}")) return false;
+        try {
+            long days = Long.parseLong(value);
+            if (days < 1L || days > 36500L) return false;
+            long windowMillis = days * 86_400_000L;
+            long cutoff = request.nowMillis >= windowMillis
+                    ? request.nowMillis - windowMillis : 0L;
+            return request.requestStartMillis >= cutoff;
+        } catch (NumberFormatException invalid) {
+            return false;
+        }
     }
 
     private static String clean(String value) { return value == null ? "" : value.trim(); }
