@@ -72,6 +72,27 @@ public class RoomReplayMetadataPersistenceTest {
         }
     }
 
+    @Test public void liveSelectionRetentionPreservesCatchupCorrectionAndRetention() {
+        ChannelEntity channel = new ChannelEntity("channel-retained", "CCTV1|live",
+                "CCTV-1", "https://live.example/cctv1.m3u8", "CCTV",
+                "live", "cctv1", "CCTV-1", "[]", 0, 0);
+        RoomCatalogueWriter.PreparedChannel prepared =
+                new RoomCatalogueWriter.PreparedChannel(channel, new java.util.ArrayList<>());
+        BackupSourceEntity selected = new BackupSourceEntity("channel-retained",
+                "https://live.example/cctv1.m3u8", 0, "[]", "append",
+                "utc={utc}", "7", "-4.0", "custom.playlist-a");
+        java.util.Map<String, BackupSourceEntity> oldSources = new java.util.HashMap<>();
+        oldSources.put(selected.url, selected);
+
+        RoomCatalogueWriter.retainLiveSelection(prepared, oldSources, selected.url, url -> true);
+
+        assertEquals(1, prepared.sources.size());
+        BackupSourceEntity restored = prepared.sources.get(0);
+        assertEquals("7", restored.catchupDays);
+        assertEquals("-4.0", restored.catchupCorrection);
+        assertEquals("custom.playlist-a", restored.playlistSourceId);
+    }
+
     @Test public void replayMetadataSurvivesDatabaseCloseAndReopen() {
         Context context = RuntimeEnvironment.getApplication();
         context.deleteDatabase(DATABASE);
