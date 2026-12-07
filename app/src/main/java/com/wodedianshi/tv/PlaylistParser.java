@@ -164,6 +164,7 @@ public final class PlaylistParser {
         String catchupSource = "";
         String catchupDays = "";
         String catchupCorrection = "";
+        String headerCatchupCorrection = "";
         ChannelSource lastEntry = null;
         int emitted = 0;
         int skipped = 0;
@@ -172,7 +173,13 @@ public final class PlaylistParser {
             SourceProbeTimePolicy.checkPaused(paused);
             String line = rawLine.replace("\uFEFF", "").trim();
             if (line.isEmpty()) continue;
-            if (line.startsWith("#EXTM3U")) {\n                Matcher headerCorrectionMatcher = CATCHUP_CORRECTION.matcher(line);\n                if (headerCorrectionMatcher.find())\n                    headerCatchupCorrection = attributeValue(headerCorrectionMatcher).trim();\n                continue;\n            }\n            if (line.startsWith("#EXTBURL:")) {
+            if (line.startsWith("#EXTM3U")) {
+                Matcher headerCorrectionMatcher = CATCHUP_CORRECTION.matcher(line);
+                if (headerCorrectionMatcher.find())
+                    headerCatchupCorrection = attributeValue(headerCorrectionMatcher).trim();
+                continue;
+            }
+            if (line.startsWith("#EXTBURL:")) {
                 // Some maintained IPTV aggregators publish backup URLs as a
                 // non-standard tag immediately after the primary channel URL.
                 // Emit them as separate candidates with the same channel identity
@@ -220,8 +227,10 @@ public final class PlaylistParser {
                 catchupSource = catchupSourceMatcher.find() ? attributeValue(catchupSourceMatcher).trim() : "";
                 Matcher catchupDaysMatcher = CATCHUP_DAYS.matcher(line).region(0,attributeEnd);
                 catchupDays = catchupDaysMatcher.find() ? attributeValue(catchupDaysMatcher).trim() : "";
+                catchupCorrection = headerCatchupCorrection;
                 Matcher correctionMatcher = CATCHUP_CORRECTION.matcher(line).region(0,attributeEnd);
-                catchupCorrection = correctionMatcher.find() ? attributeValue(correctionMatcher).trim() : "";
+                if (correctionMatcher.find())
+                    catchupCorrection = attributeValue(correctionMatcher).trim();
                 group = pendingGroup;
                 pendingGroup = "";
                 groupTitlePresent = false;
