@@ -65,6 +65,14 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertEquals(ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING, d.nextPhase);
     }
 
+    @Test public void resolvedCandidateCannotStartWithoutReleaseConfirmation() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.RESOLVING_REPLAY,
+                ReplayPlaybackHandoffPolicy.Event.REPLAY_RESOLVED, 3, 3, false, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.FAILED, d.nextPhase);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.QUARANTINE_DECODER, d.action);
+    }
+
     @Test public void emptyResolverResultReturnsThroughReleaseBarrier() {
         ReplayPlaybackHandoffPolicy.Decision d = decide(
                 ReplayPlaybackHandoffPolicy.Phase.RESOLVING_REPLAY,
