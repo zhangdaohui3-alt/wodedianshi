@@ -45,7 +45,6 @@ public final class ReplayPlaybackRequest {
                 ||!route.request.isReady()||empty(route.endpoint)||empty(programme.title)
                 ||empty(canonicalChannelId)||empty(tvgId)||empty(originLiveMediaId)
                 ||empty(originLiveSourceUrl)||empty(replayPlaylistSourceId)
-                ||empty(originPlaylistSourceId)
                 ||originLiveGeneration<0L||programme.endMillis<=programme.startMillis
                 ||!canonicalChannelId.equals(route.request.channelId)
                 ||!replayPlaylistSourceId.equals(route.request.providerId)
