@@ -84,10 +84,11 @@ public final class ReplayPlaybackHandoffPolicy {
     public Decision decide(Input input) {
         if (input == null) throw new IllegalArgumentException("input is required");
 
-        // A deliberate new tune supersedes replay even if the old replay callback
-        // arrives late. The playback owner must also advance its generation.
+        // Only a strictly newer user intent may supersede replay. Equal-generation
+        // events are not proof of a new tune and must not revoke the active handoff.
+        // The playback owner advances its generation before dispatching USER_TUNE.
         if (input.event == Event.USER_TUNE) {
-            if (input.eventGeneration < input.activeGeneration) return stale(input);
+            if (input.eventGeneration <= input.activeGeneration) return stale(input);
             return decision(Phase.CANCELLED, Action.CANCEL_HANDOFF,
                     "new user tune supersedes replay and suppresses live restoration");
         }
