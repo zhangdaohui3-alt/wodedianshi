@@ -172,7 +172,7 @@ public final class PlaylistParser {
             SourceProbeTimePolicy.checkPaused(paused);
             String line = rawLine.replace("\uFEFF", "").trim();
             if (line.isEmpty()) continue;
-            if (line.startsWith("#EXTBURL:")) {
+            if (line.startsWith("#EXTM3U")) {\n                Matcher headerCorrectionMatcher = CATCHUP_CORRECTION.matcher(line);\n                if (headerCorrectionMatcher.find())\n                    headerCatchupCorrection = attributeValue(headerCorrectionMatcher).trim();\n                continue;\n            }\n            if (line.startsWith("#EXTBURL:")) {
                 // Some maintained IPTV aggregators publish backup URLs as a
                 // non-standard tag immediately after the primary channel URL.
                 // Emit them as separate candidates with the same channel identity
