@@ -12,7 +12,7 @@ public class RoomCatalogueEpgMappingTest {
             String channelTvgId, BackupSourceEntity... sources) {
         ChannelEntity entity = new ChannelEntity(id, name + "|https://live.invalid/" + id,
                 name, "https://live.invalid/" + id, "央视", "cat",
-                channelTvgId, "", "[]", 0, 0);
+                channelTvgId, "", "[\\"china\\"]", 0, 0);
         return new RoomCatalogueReader.ChannelRecord(entity, Arrays.asList(sources));
     }
 
@@ -24,7 +24,7 @@ public class RoomCatalogueEpgMappingTest {
     @Test public void exactPerSourceTvgIdResolvesToItsOwningCanonicalChannel() {
         RoomCatalogueReader.ChannelRecord channel = channel("canonical-cctv1", "CCTV-1", "",
                 new BackupSourceEntity("canonical-cctv1", "https://feed-a.invalid/cctv1",
-                        0, "[]", "", "", "", "feed-a", "provider-cctv1", "央视综合"));
+                        0, "[\\"china\\"]", "", "", "", "feed-a", "provider-cctv1", "央视综合"));
         XmlTvChannelMappingPolicy.Resolution result = RoomCatalogueEpgMapping.resolve(
                 snapshot(channel), "provider-cctv1");
 
@@ -44,10 +44,10 @@ public class RoomCatalogueEpgMappingTest {
     @Test public void providerIdOwnedByTwoCanonicalChannelsIsRejectedAsAmbiguous() {
         RoomCatalogueReader.ChannelRecord first = channel("canonical-a", "频道甲", "",
                 new BackupSourceEntity("canonical-a", "https://feed-a.invalid/a",
-                        0, "[]", "", "", "", "feed-a", "provider-shared", "频道甲"));
+                        0, "[\\"china\\"]", "", "", "", "feed-a", "provider-shared", "频道甲"));
         RoomCatalogueReader.ChannelRecord second = channel("canonical-b", "频道乙", "",
                 new BackupSourceEntity("canonical-b", "https://feed-b.invalid/b",
-                        0, "[]", "", "", "", "feed-b", "provider-shared", "频道乙"));
+                        0, "[\\"china\\"]", "", "", "", "feed-b", "provider-shared", "频道乙"));
 
         XmlTvChannelMappingPolicy.Resolution result = RoomCatalogueEpgMapping.resolve(
                 snapshot(first, second), "provider-shared");
@@ -88,6 +88,20 @@ public class RoomCatalogueEpgMappingTest {
         assertEquals("新闻联播", batch.matched.get(0).title);
         assertEquals(1, batch.ambiguousCount);
         assertEquals(1, batch.unmappedCount);
+    }
+
+    @Test public void globalAndUnknownScopeSourcesAreExcludedFromChinaReplay() {
+        ChannelEntity globalEntity = new ChannelEntity("global-cctv", "央视|https://live.invalid/global",
+                "央视", "https://live.invalid/global", "Global", "cat",
+                "provider-global", "", "[\\"global\\"]", 0, 0);
+        RoomCatalogueReader.ChannelRecord global = new RoomCatalogueReader.ChannelRecord(
+                globalEntity, Arrays.asList(new BackupSourceEntity("global-cctv",
+                "https://feed.invalid/global", 0, "[\\"global\\"]", "", "", "",
+                "global-feed", "provider-global-backup", "CCTV")));
+        assertEquals(XmlTvChannelMappingPolicy.Status.UNMAPPED,
+                RoomCatalogueEpgMapping.resolve(snapshot(global), "provider-global").status);
+        assertEquals(XmlTvChannelMappingPolicy.Status.UNMAPPED,
+                RoomCatalogueEpgMapping.resolve(snapshot(global), "provider-global-backup").status);
     }
 
     @Test public void displayNameNeverActsAsAnEpgIdentityFallback() {
