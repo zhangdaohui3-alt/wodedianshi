@@ -8720,6 +8720,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    */
   private void releasePlaybackEnginesForHandoff(java.util.function.Consumer<Boolean> completion){
     if(completion==null)return;
+    // This handoff is a newer playback intent; revoke any queued live continuation
+    // before release callbacks can run and accidentally reacquire the decoder.
+    revokePendingLiveTune();
     final PlaybackReleaseBarrier barrier=new PlaybackReleaseBarrier();
     final PlaybackReleaseBarrier.Ticket media3=barrier.registerEngine();
     final PlaybackReleaseBarrier.Ticket libvlc=barrier.registerEngine();
