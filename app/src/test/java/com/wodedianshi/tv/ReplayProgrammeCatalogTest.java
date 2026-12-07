@@ -1,0 +1,76 @@
+package com.wodedianshi.tv;
+
+import com.wodedianshi.tv.db.EpgProgrammeEntity;
+import com.wodedianshi.tv.db.RoomCatalogueWriter;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class ReplayProgrammeCatalogTest {
+    private static final long NOW=1700004000000L;
+    private static final String CHANNEL="room-channel";
+    private static EpgProgrammeEntity row(String feed,String channel,String provider,
+            long start,long end,String title){
+        return new EpgProgrammeEntity(feed,channel,provider,start,end,title,"desc",NOW);
+    }
+    private static ReplayProgrammeCatalog.SourceRoute route(String url,String scope,
+            String owner,String tvgId){
+        RoomCatalogueWriter.SourceReplayMetadata metadata=
+                new RoomCatalogueWriter.SourceReplayMetadata("shift","","7",owner,tvgId,"");
+        return new ReplayProgrammeCatalog.SourceRoute(url,
+                new HashSet<>(Collections.singleton(scope)),metadata);
+    }
+
+    @Test public void mergesDuplicateFeedRowsAndKeepsDistinctPlayableRoutes(){
+        EpgProgrammeEntity first=row("feed-a",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        EpgProgrammeEntity duplicate=row("feed-b",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Arrays.asList(first,duplicate),Arrays.asList(
+                        route("https://live.example/a.m3u8","china","source-a","cctv1.cn"),
+                        route("https://live.example/b.m3u8","china","source-b","cctv1.cn")),NOW);
+        assertEquals(1,result.size());
+        assertEquals("新闻联播",result.get(0).title);
+        assertEquals(2,result.get(0).routes.size());
+    }
+
+    @Test public void excludesGlobalAndWrongProviderRoutes(){
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),Arrays.asList(
+                        route("https://live.example/global.m3u8","global","global","cctv1.cn"),
+                        route("https://live.example/wrong.m3u8","china","china-source","cctv2.cn")),NOW);
+        assertTrue(result.isEmpty());
+    }
+
+    @Test public void excludesRowsForDifferentCanonicalRoomChannel(){
+        EpgProgrammeEntity wrong=row("feed","another-channel","cctv1.cn",
+                1700000000000L,1700003600000L,"新闻联播");
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(wrong),
+                Collections.singletonList(route("https://live.example/a.m3u8","china","source","cctv1.cn")),NOW);
+        assertTrue(result.isEmpty());
+    }
+
+    @Test public void doesNotExposeProgrammeWithoutAnyResolvedCatchupRoute(){
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        ReplayProgrammeCatalog.SourceRoute missing=new ReplayProgrammeCatalog.SourceRoute(
+                "https://live.example/a.m3u8",Collections.singleton("china"),null);
+        assertTrue(ReplayProgrammeCatalog.resolveRows(CHANNEL,
+                Collections.singletonList(programme),Collections.singletonList(missing),NOW).isEmpty());
+    }
+
+    @Test public void rejectsMalformedProgrammeWindow(){
+        EpgProgrammeEntity malformed=row("feed",CHANNEL,"cctv1.cn",1700003600000L,
+                1700000000000L,"新闻联播");
+        assertTrue(ReplayProgrammeCatalog.resolveRows(CHANNEL,
+                Collections.singletonList(malformed),
+                Collections.singletonList(route("https://live.example/a.m3u8","china","source","cctv1.cn")),NOW).isEmpty());
+    }
+}
