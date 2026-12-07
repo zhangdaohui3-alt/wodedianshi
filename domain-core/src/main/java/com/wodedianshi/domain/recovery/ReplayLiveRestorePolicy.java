@@ -18,9 +18,6 @@ public final class ReplayLiveRestorePolicy {
 
         public Snapshot(long liveGeneration, long replayGeneration, String tvgId,
                 String sourceUrl, String playlistSourceId) {
-            if (liveGeneration < 0L || replayGeneration <= liveGeneration) {
-                throw new IllegalArgumentException("Replay must advance the live playback generation");
-            }
             this(liveGeneration,replayGeneration,tvgId,sourceUrl,playlistSourceId,"");
         }
 
