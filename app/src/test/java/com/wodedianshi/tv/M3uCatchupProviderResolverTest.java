@@ -63,4 +63,30 @@ public class M3uCatchupProviderResolverTest {
         assertEquals("", resolver.resolve(request()));
     }
 
+    @Test public void playlistCatchupDaysOverridesLongerConfiguredRetention() throws Exception {
+        ReplayRequestPolicy.Request oldProgramme = ReplayRequestPolicy.create(
+                "epg-provider-A", "m3u-catchup-template", "cctv1", "old-programme",
+                1_000_000L, 2_000_000L, 10L * 24L * 60L * 60L * 1000L,
+                30L * 24L * 60L * 60L * 1000L);
+        assertTrue(oldProgramme.isReady());
+        M3uCatchupProviderResolver resolver = new M3uCatchupProviderResolver((provider, channel) ->
+                new M3uCatchupProviderResolver.ChannelSource(
+                        "https://example.test/live.m3u8", "shift", "", "7"));
+        assertEquals("A programme outside the playlist's seven-day window must not resolve",
+                "", resolver.resolve(oldProgramme));
+    }
+
+    @Test public void invalidExplicitPlaylistCatchupDaysFailClosed() throws Exception {
+        M3uCatchupProviderResolver resolver = new M3uCatchupProviderResolver((provider, channel) ->
+                new M3uCatchupProviderResolver.ChannelSource(
+                        "https://example.test/live.m3u8", "shift", "", "unknown"));
+        assertEquals("", resolver.resolve(request()));
+    }
+
+    @Test public void programmeInsidePlaylistCatchupDaysStillResolves() throws Exception {
+        M3uCatchupProviderResolver resolver = new M3uCatchupProviderResolver((provider, channel) ->
+                new M3uCatchupProviderResolver.ChannelSource(
+                        "https://example.test/live.m3u8", "shift", "", "7"));
+        assertEquals("https://example.test/live.m3u8?utc=90&lutc=100", resolver.resolve(request()));
+    }
 }
