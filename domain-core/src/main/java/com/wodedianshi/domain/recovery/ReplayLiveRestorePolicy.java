@@ -14,17 +14,26 @@ public final class ReplayLiveRestorePolicy {
         public final String tvgId;
         public final String sourceUrl;
         public final String playlistSourceId;
+        public final String canonicalChannelId;
 
         public Snapshot(long liveGeneration, long replayGeneration, String tvgId,
                 String sourceUrl, String playlistSourceId) {
             if (liveGeneration < 0L || replayGeneration <= liveGeneration) {
                 throw new IllegalArgumentException("Replay must advance the live playback generation");
             }
-            this.liveGeneration = liveGeneration;
-            this.replayGeneration = replayGeneration;
-            this.tvgId = clean(tvgId);
-            this.sourceUrl = clean(sourceUrl);
-            this.playlistSourceId = clean(playlistSourceId);
+            this(liveGeneration,replayGeneration,tvgId,sourceUrl,playlistSourceId,"");
+        }
+
+        public Snapshot(long liveGeneration,long replayGeneration,String tvgId,
+                String sourceUrl,String playlistSourceId,String canonicalChannelId) {
+            if(liveGeneration<0L||replayGeneration<=liveGeneration)
+                throw new IllegalArgumentException("Replay must advance the live playback generation");
+            this.liveGeneration=liveGeneration;
+            this.replayGeneration=replayGeneration;
+            this.tvgId=clean(tvgId);
+            this.sourceUrl=clean(sourceUrl);
+            this.playlistSourceId=clean(playlistSourceId);
+            this.canonicalChannelId=clean(canonicalChannelId);
         }
 
         public boolean hasRestorableIdentity() {
@@ -47,6 +56,19 @@ public final class ReplayLiveRestorePolicy {
         if (!snapshot.tvgId.equals(clean(currentTvgId))) return false;
         if (!snapshot.sourceUrl.equals(clean(currentSourceUrl))) return false;
         return true;
+    }
+
+    /** Stronger restore gate for callers that captured canonical Room and playlist identities. */
+    public static boolean canRestore(Snapshot snapshot,long activeGeneration,
+            String activeMediaId,String expectedReplayMediaId,String currentTvgId,
+            String currentSourceUrl,String currentCanonicalChannelId,
+            String currentPlaylistSourceId) {
+        if(!canRestore(snapshot,activeGeneration,activeMediaId,expectedReplayMediaId,
+                currentTvgId,currentSourceUrl))return false;
+        if(!snapshot.canonicalChannelId.isEmpty()
+                &&!snapshot.canonicalChannelId.equals(clean(currentCanonicalChannelId)))return false;
+        return snapshot.playlistSourceId.isEmpty()
+                ||snapshot.playlistSourceId.equals(clean(currentPlaylistSourceId));
     }
 
     private static String clean(String value) {
