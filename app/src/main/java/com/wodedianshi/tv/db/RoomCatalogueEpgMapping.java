@@ -84,10 +84,15 @@ public final class RoomCatalogueEpgMapping {
         for (RoomCatalogueReader.ChannelRecord channel : snapshot.channels) {
             if (channel == null || channel.channelId == null || channel.channelId.trim().isEmpty())
                 continue;
-            add(result, channel.tvgId, channel.channelId);
-            if (channel.backupSourceReplay == null) continue;
+            // Replay is China-only. Unknown, global and custom scope records
+            // must not be silently admitted into the domestic EPG directory.
+            if (channel.sourceScopes != null && channel.sourceScopes.contains("china"))
+                add(result, channel.tvgId, channel.channelId);
+            if (channel.backupSourceReplay == null || channel.backupSourceScopes == null) continue;
             for (Map.Entry<String, RoomCatalogueWriter.SourceReplayMetadata> entry
                     : channel.backupSourceReplay.entrySet()) {
+                java.util.Set<String> sourceScopes = channel.backupSourceScopes.get(entry.getKey());
+                if (sourceScopes == null || !sourceScopes.contains("china")) continue;
                 RoomCatalogueWriter.SourceReplayMetadata metadata = entry.getValue();
                 if (metadata != null) add(result, metadata.tvgId, channel.channelId);
             }
