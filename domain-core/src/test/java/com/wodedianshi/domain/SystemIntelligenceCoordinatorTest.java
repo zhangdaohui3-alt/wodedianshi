@@ -1,10 +1,33 @@
 package com.wodedianshi.domain;
 
 import com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy;
+import com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SystemIntelligenceCoordinatorTest {
+    @Test public void replayHandoffUsesTheGlobalIntelligenceEntryPoint() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        ReplayPlaybackHandoffPolicy.Decision d = c.onReplayHandoff(
+                new ReplayPlaybackHandoffPolicy.Input(
+                        ReplayPlaybackHandoffPolicy.Phase.IDLE,
+                        ReplayPlaybackHandoffPolicy.Event.BEGIN_REPLAY,
+                        4, 4, false, true));
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_LIVE_PAUSE, d.nextPhase);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.PAUSE_LIVE, d.action);
+    }
+
+    @Test public void replayHandoffRejectsStaleCallbacksThroughGlobalEntryPoint() {
+        SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
+        ReplayPlaybackHandoffPolicy.Decision d = c.onReplayHandoff(
+                new ReplayPlaybackHandoffPolicy.Input(
+                        ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING,
+                        ReplayPlaybackHandoffPolicy.Event.END_REPLAY,
+                        9, 8, true, true));
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.REJECT_STALE_EVENT, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING, d.nextPhase);
+    }
+
     private SystemIntelligenceCoordinator.PlaybackFailureEvent event(String id, long generation, String media) {
         return new SystemIntelligenceCoordinator.PlaybackFailureEvent(id, generation, media,
                 PlaybackRecoveryPolicy.Failure.NETWORK);
