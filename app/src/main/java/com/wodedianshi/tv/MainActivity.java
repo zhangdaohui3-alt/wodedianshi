@@ -1031,7 +1031,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     java.util.List<String> keys=java.util.Arrays.asList(
         ROOM_STATE_LAST_CHANNEL_IDENTITY,ROOM_STATE_LAST_CHANNEL_URL,
         ROOM_STATE_LAST_CHANNEL_NAME,ROOM_STATE_LAST_CHANNEL_GROUP,ROOM_STATE_LAST_CHANNEL_TVG_ID,
-        ROOM_STATE_VOD_FAVORITES,ROOM_STATE_VOD_HISTORY,
         "source_update_last_success_at","source_full_rebuild_completed_at",
         "china_supplement_last_success","china_directory_cached_count",
         "china_directory_room_committed","global_supplement_last_success");
@@ -2773,7 +2772,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final long membershipEpoch=catalogueMembershipGeneration;
     java.util.concurrent.Future<?> previousFilter=pendingCatalogueFilter;
     if(previousFilter!=null)previousFilter.cancel(true);
-    purgeCancelledTasks(catalogueFilterWorker);
+    if(catalogueFilterWorker instanceof java.util.concurrent.ThreadPoolExecutor)
+      ((java.util.concurrent.ThreadPoolExecutor)catalogueFilterWorker).purge();
     // Keep paging controls focusable while the filter runs. Their click
     // handler rejects concurrent requests instead of disabling focused Views.
     final String query=RemoteChannelOrderPolicy.normalizeQuery(search.getText().toString());
@@ -7618,7 +7618,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     playbackGeneration=activePlaybackSession.generation;
     currentMediaId="";
     
-    false=false;
+    replayRestoreSuppressedByNewPlaybackIntent=false;
     resumePlaybackOnStart=false;
     startupAutoResumePending=false;
     startupResumeIndex=-1;
