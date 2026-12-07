@@ -23,7 +23,7 @@ public class ReplayPlaybackRequestTest {
         ReplayProgrammeCatalog.Programme programme=programmes.get(0);
         return ReplayPlaybackRequest.create(programme,programme.routes.get(0),
                 "room-channel-1","cctv-1","live:12:0",
-                "https://live.example/cctv1.m3u8","playlist-1",12L);
+                "https://live.example/cctv1.m3u8","playlist-1","playlist-1",12L);
     }
 
     @Test public void capturesExactOriginAndBuildsNewReplayIdentity() {
@@ -58,9 +58,16 @@ public class ReplayPlaybackRequestTest {
                 "room-channel-1",Collections.singletonList(row),Collections.singletonList(source),now).get(0);
         ReplayProgrammeCandidatePolicy.Candidate route=programme.routes.get(0);
         assertNull(ReplayPlaybackRequest.create(programme,route,"room-channel-1","cctv-1",
-                "live:12:0","https://live.example/cctv1.m3u8","other-playlist",12L));
+                "live:12:0","https://live.example/cctv1.m3u8","other-playlist","playlist-1",12L));
         assertNull(ReplayPlaybackRequest.create(programme,route,"room-channel-1","cctv-10",
-                "live:12:0","https://live.example/cctv1.m3u8","playlist-1",12L));
+                "live:12:0","https://live.example/cctv1.m3u8","playlist-1","playlist-1",12L));
+    }
+
+    @Test public void keepsReplayRouteIdentitySeparateFromLiveRestoreIdentity() {
+        ReplayPlaybackRequest request=request();
+        assertEquals("playlist-1",request.replayPlaylistSourceId);
+        assertEquals("playlist-1",request.originPlaylistSourceId);
+        assertEquals("playlist-1",request.restoreSnapshot(13L).playlistSourceId);
     }
 
     @Test public void refusesToReuseLiveGeneration() {
