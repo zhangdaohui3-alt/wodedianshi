@@ -658,7 +658,7 @@ public final class RoomCatalogueWriter {
         if(position<0)return;
         BackupSourceEntity old=oldSources.get(selected);
         BackupSourceEntity restored=new BackupSourceEntity(item.channel.id,selected,position,old.scopesJson,
-            old.catchup,old.catchupSource,old.catchupDays,old.playlistSourceId);
+            old.catchup,old.catchupSource,old.catchupDays,old.catchupCorrection,old.playlistSourceId);
         // Keep source scope ownership consistent with the restored relation.
         final String mergedScopes;
         try{
