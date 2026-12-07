@@ -235,6 +235,11 @@ public class RoomPublicationIntegrationTest {
                         java.util.Collections.singletonList(null),System.currentTimeMillis());
                 fail("invalid batch must not replace the last complete feed");
             } catch(IllegalArgumentException expected) {}
+            try {
+                EpgProgrammeStore.publishCompleteFeed(context,"china-epg-main",
+                        java.util.Collections.emptyList(),System.currentTimeMillis());
+                fail("empty batch must not replace the last complete feed");
+            } catch(IllegalArgumentException expected) {}
             visible=EpgProgrammeStore.readWindow(context,channelId,
                     mapped.matched.get(0).startMillis,mapped.matched.get(0).endMillis);
             assertEquals(1,visible.size());
