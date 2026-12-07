@@ -128,6 +128,12 @@ public final class ReplayPlaybackHandoffPolicy {
 
             case REPLAY_RESOLVED:
                 if (input.phase != Phase.RESOLVING_REPLAY) return unexpected(input);
+                // Re-check the release evidence at the point of decoder acquisition.
+                // A phase transition alone is not proof that the previous engine is gone.
+                if (!input.decoderReleaseConfirmed) {
+                    return decision(Phase.FAILED, Action.QUARANTINE_DECODER,
+                            "live decoder release is no longer confirmed; do not start replay");
+                }
                 if (!input.replayCandidateAvailable) {
                     return decision(Phase.WAITING_FOR_REPLAY_RELEASE, Action.RELEASE_ACTIVE_PLAYER,
                             "resolver returned no playable candidate; return through the release barrier");
