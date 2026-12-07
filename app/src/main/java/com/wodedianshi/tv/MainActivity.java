@@ -404,6 +404,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final Channel channel;
     final int originalActiveSource;
     final int channelIndex;
+    com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Phase phase=
+        com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Phase.IDLE;
     long replayGeneration=-1L;
     String expectedMediaId="";
     boolean starting=true;
@@ -8919,7 +8921,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String currentSourceUrl(){
     if(selected<0||selected>=channels.size())return "";
     Channel c=channels.get(selected);
-    if(replaySession!=null&&replaySession.channel==c)return replaySession.request.endpoint;
+    if(replaySession!=null&&replaySession.channel==c
+        &&replaySession.phase==com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING)
+      return replaySession.request.endpoint;
     return c.backups!=null&&c.activeSource>=0&&c.activeSource<c.backups.size()
         ?c.backups.get(c.activeSource):c.url;
   }
@@ -8968,6 +8972,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }).setNegativeButton("取消",null).show();
   }
 
+  private boolean advanceReplayPolicy(ReplaySession session,
+      com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event event,
+      long eventGeneration,boolean decoderReleased,boolean candidateAvailable,
+      com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action expectedAction){
+    if(session==null)return false;
+    com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy policy=
+        new com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy();
+    com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Decision decision=
+        policy.decide(new com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Input(
+            session.phase,event,playbackGeneration,eventGeneration,
+            decoderReleased,candidateAvailable));
+    if(decision.action!=expectedAction){
+      saveLiveDiagnostic("REPLAY_POLICY_REJECT","event="+event+" action="+decision.action
+          +" expected="+expectedAction+" reason="+decision.reason);
+      return false;
+    }
+    session.phase=decision.nextPhase;
+    saveLiveDiagnostic("REPLAY_POLICY","event="+event+" phase="+session.phase
+        +" action="+decision.action);
+    return true;
+  }
+
   private void beginReplayHandoff(ReplayProgrammeCatalog.Programme programme,
       ReplayProgrammeCandidatePolicy.Candidate route){
     if(programme==null||route==null||!route.isReady()
@@ -8984,8 +9010,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(request==null){toast("回看来源与当前频道身份不匹配，已阻止切换");return;}
     final ReplaySession session=new ReplaySession(request,channel,selected);
     replaySession=session;
-    // Keep the canonical channel/source catalogue untouched. The replay URL is
-    // supplied only through currentSourceUrl() while this session owns playback.
+    if(!advanceReplayPolicy(session,
+        com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.BEGIN_REPLAY,
+        playbackGeneration,false,true,
+        com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.PAUSE_LIVE)){
+      replaySession=null;return;
+    }
+    // Execute the policy's pause action before releasing either engine.
+    try{if(player!=null)player.pause();}catch(RuntimeException|LinkageError failure){
+      saveLiveDiagnostic("REPLAY_PAUSE_MEDIA3_ERROR",failure.getClass().getSimpleName());
+    }
+    try{if(libVlcEngine!=null)libVlcEngine.pause();}catch(RuntimeException|LinkageError failure){
+      saveLiveDiagnostic("REPLAY_PAUSE_VLC_ERROR",failure.getClass().getSimpleName());
+    }
+    if(!advanceReplayPolicy(session,
+        com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.LIVE_PAUSED,
+        playbackGeneration,false,true,
+        com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER)){
+      replaySession=null;return;
+    }
     // Fence every live callback before releasing either engine. The same release
     // barrier used by VOD is the only path allowed to transfer decoder ownership.
     ++playbackGeneration;
@@ -8993,26 +9036,45 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     saveLiveDiagnostic("REPLAY_HANDOFF_BEGIN","channel="+channel.name+" programme="+request.title);
     releasePlaybackEnginesForHandoff(released->{
       if(replaySession!=session)return;
-      if(!released||!activityStarted||isFinishing()||isDestroyed()
+      if(!released){
+        advanceReplayPolicy(session,
+            com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.RELEASE_FAILED,
+            playbackGeneration,false,true,
+            com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.QUARANTINE_DECODER);
+        restoreReplayChannelSnapshot(session);
+        replaySession=null;
+        toast("播放器释放未确认，已阻止启动回看");
+        return;
+      }
+      if(!activityStarted||isFinishing()||isDestroyed()
           ||selected!=session.channelIndex||channels.get(selected)!=channel){
         restoreReplayChannelSnapshot(session);
         replaySession=null;
-        if(info!=null)info.setText("回看切换未完成，直播线路已恢复");
-        if(!released)toast("播放器释放未确认，已阻止启动回看");
+        return;
+      }
+      if(!advanceReplayPolicy(session,
+          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED,
+          playbackGeneration,true,true,
+          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RESOLVE_REPLAY)
+          ||!advanceReplayPolicy(session,
+          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.REPLAY_RESOLVED,
+          playbackGeneration,true,true,
+          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.START_REPLAY)){
+        restoreReplayChannelSnapshot(session);
+        replaySession=null;
+        startCurrentSource();
         return;
       }
       startCurrentSource();
-      if(replaySession==session&&session.starting&&currentMediaId.isEmpty()){
-        restoreReplayChannelSnapshot(session);
-        replaySession=null;
-        toast("回看播放器未能启动，已保留原直播线路");
-      }
+      if(replaySession==session&&session.starting&&currentMediaId.isEmpty())
+        finishReplaySession("回看播放器未能启动，正在恢复直播");
     });
   }
 
   private boolean isCurrentReplaySession(){
-    return replaySession!=null&&!replaySession.starting
-        &&replaySession.replayGeneration==playbackGeneration
+    return replaySession!=null
+        &&replaySession.phase==com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING
+        &&!replaySession.starting&&replaySession.replayGeneration==playbackGeneration
         &&!replaySession.expectedMediaId.isEmpty()
         &&replaySession.expectedMediaId.equals(currentMediaId);
   }
@@ -9029,15 +9091,33 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void cancelReplayForUserTune(){
     ReplaySession session=replaySession;
     if(session==null)return;
+    boolean cancelled=advanceReplayPolicy(session,
+        com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.USER_TUNE,
+        playbackGeneration+1L,false,true,
+        com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.CANCEL_HANDOFF);
     restoreReplayChannelSnapshot(session);
     replaySession=null;
-    saveLiveDiagnostic("REPLAY_HANDOFF_CANCEL","new user tune owns playback");
+    saveLiveDiagnostic("REPLAY_HANDOFF_CANCEL",cancelled
+        ?"newer user tune owns playback":"user tune revoked replay session");
   }
 
   private void finishReplaySession(String reason){
     final ReplaySession session=replaySession;
     if(session==null)return;
     if(session.starting){
+      if(!advanceReplayPolicy(session,
+          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.REPLAY_FAILED,
+          playbackGeneration,true,true,
+          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER)
+          ||!advanceReplayPolicy(session,
+          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED,
+          playbackGeneration,true,true,
+          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE)){
+        restoreReplayChannelSnapshot(session);
+        replaySession=null;
+        startCurrentSource();
+        return;
+      }
       restoreReplayChannelSnapshot(session);
       replaySession=null;
       ++playbackGeneration;
@@ -9046,7 +9126,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     if(!isCurrentReplaySession())return;
-    restoreReplayChannelSnapshot(session);
     String liveUrl=session.originalActiveSource>=0
         &&session.originalActiveSource<session.channel.backups.size()
         ?session.channel.backups.get(session.originalActiveSource):"";
@@ -9058,23 +9137,41 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean allowed=com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestore(
         snapshot,playbackGeneration,currentMediaId,session.expectedMediaId,
         session.channel.tvgId,liveUrl,session.channel.roomChannelId,playlistId);
-    replaySession=null;
-    if(!allowed){
-      saveLiveDiagnostic("REPLAY_RESTORE_REJECTED","original live identity no longer matches");
-      toast("原直播身份已变化，已停止自动恢复；请手动选择频道");
-      return;
-    }
+    if(!advanceReplayPolicy(session,
+        com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.END_REPLAY,
+        playbackGeneration,true,true,
+        com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER))return;
     final int expectedChannel=session.channelIndex;
     ++playbackGeneration;
     currentMediaId="";
     final long restoreFence=playbackGeneration;
     saveLiveDiagnostic("REPLAY_HANDOFF_RESTORE","reason="+reason+" channel="+session.channel.name);
     releasePlaybackEnginesForHandoff(released->{
-      if(!released||!activityStarted||isFinishing()||isDestroyed()
+      if(replaySession!=session)return;
+      if(!released){
+        advanceReplayPolicy(session,
+            com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.RELEASE_FAILED,
+            playbackGeneration,false,true,
+            com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.QUARANTINE_DECODER);
+        replaySession=null;
+        toast("播放器释放未确认，未自动恢复直播");
+        return;
+      }
+      if(!activityStarted||isFinishing()||isDestroyed()
           ||playbackGeneration!=restoreFence||!currentMediaId.isEmpty()
           ||selected!=expectedChannel||selected<0||selected>=channels.size()
           ||channels.get(selected)!=session.channel){
-        if(!released)toast("播放器释放未确认，未自动恢复直播");
+        replaySession=null;
+        return;
+      }
+      advanceReplayPolicy(session,
+          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED,
+          playbackGeneration,true,true,
+          com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE);
+      replaySession=null;
+      if(!allowed){
+        saveLiveDiagnostic("REPLAY_RESTORE_REJECTED","original live identity no longer matches");
+        toast("原直播身份已变化，已停止自动恢复；请手动选择频道");
         return;
       }
       startCurrentSource();
