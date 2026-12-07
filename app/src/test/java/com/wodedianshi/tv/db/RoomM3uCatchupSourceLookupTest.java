@@ -58,6 +58,7 @@ public class RoomM3uCatchupSourceLookupTest {
         assertNotNull(found);
         assertEquals("https://cctv.example/live.m3u8", found.liveUrl);
         assertEquals("utc={utc}&duration={duration}", found.catchupSource);
+        assertEquals("7", found.catchupDays);
     }
 
     @Test public void returnsStoredCatchupCorrectionWithExactRoute() {
@@ -70,6 +71,7 @@ public class RoomM3uCatchupSourceLookupTest {
         M3uCatchupProviderResolver.ChannelSource found = lookup.find(PROVIDER, CHANNEL);
         assertNotNull(found);
         assertEquals("-4.0", found.catchupCorrection);
+        assertEquals("7", found.catchupDays);
     }
 
     @Test public void missingCapabilityOrPlaylistIdentityFailsClosed() {
