@@ -49,6 +49,17 @@ public class ReplaySourceOwnershipPolicyTest {
         assertEquals(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID,conflict.playlistSourceId);
     }
 
+    @Test public void missingReplayMetadataDoesNotEraseKnownRouteMetadata() {
+        RoomCatalogueWriter.SourceReplayMetadata known=metadata("append",
+                "https://replay.example/{utc}.m3u8","7","m3u-feed-a");
+        RoomCatalogueWriter.SourceReplayMetadata merged=ReplaySourceOwnershipPolicy.merge(
+                known,metadata("","","",""));
+        assertEquals("append",merged.catchup);
+        assertEquals("https://replay.example/{utc}.m3u8",merged.catchupSource);
+        assertEquals("7",merged.catchupDays);
+        assertEquals("m3u-feed-a",merged.playlistSourceId);
+    }
+
     @Test public void firstKnownMetadataCanPopulateAnEmptyLegacyRoute() {
         RoomCatalogueWriter.SourceReplayMetadata merged=ReplaySourceOwnershipPolicy.merge(
                 metadata("","","",""),metadata("append","https://replay.example/{utc}.m3u8",
