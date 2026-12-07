@@ -8141,10 +8141,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       replaySession.starting=false;
       saveLiveDiagnostic("REPLAY_SESSION_START","generation="+generation+" programme="+replaySession.request.title);
     }
-    info.setText((isCurrentReplaySession()?"正在连接回看：":"正在尝试：")+displayChannelName(c)+"（源 "+(c.activeSource+1)+"/"+c.backups.size()+"）");
-    updateLiveChannelSelection(selected);
     int reportedSourceIndex=isCurrentReplaySession()?1:c.activeSource+1;
     int reportedSourceCount=isCurrentReplaySession()?1:c.backups.size();
+    info.setText((isCurrentReplaySession()?"正在连接回看：":"正在尝试：")+displayChannelName(c)+"（源 "+reportedSourceIndex+"/"+reportedSourceCount+"）");
+    updateLiveChannelSelection(selected);
     saveLiveDiagnostic("SOURCE_START","mediaId="+currentMediaId+" channel="+c.name+" sourceIndex="+reportedSourceIndex+" total="+reportedSourceCount+" route="+StableKey.url(SourceSelectionPolicy.endpointKey(currentSourceUrl())).substring(0,19));
     try{
     if(player==null){
