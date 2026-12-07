@@ -8464,8 +8464,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             cancelLibVlcStartTimeout();
             usingLibVlc=true;
             sourceReadyAt=android.os.SystemClock.elapsedRealtime();
-            info.setText("检测到 VLC 视频输出："+displayChannelName(channels.get(selected))+"（画面尚待确认）");
-            showChannelZapMessage(displayChannelName(channels.get(selected))+"\\n已切换独立 VLC 播放器");
+            if(isCurrentReplaySession()){
+              info.setText("回看已检测到 VLC 视频输出："+replaySession.request.title+"（画面尚待确认）");
+              showChannelZapMessage("回看已切换独立 VLC 播放器");
+            }else{
+              info.setText("检测到 VLC 视频输出："+displayChannelName(channels.get(selected))+"（画面尚待确认）");
+              showChannelZapMessage(displayChannelName(channels.get(selected))+"\\n已切换独立 VLC 播放器");
+            }
             saveLiveDiagnostic("ENGINE_VOUT","mediaId="+expectedMediaId+" LibVLC reports "+count+" active video output(s); rendered frame still requires device validation");
             scheduleLibVlcWatchdog(expectedMediaId,expectedChannel);
             // A visible VLC video output is not enough: a video-only stream can
