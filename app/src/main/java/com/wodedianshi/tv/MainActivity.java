@@ -2481,8 +2481,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // release both live decoder backends before starting catalogue work.
       releasePlaybackEnginesForHandoff(released->{
         if(!released){
-          if(status!=null)status.setText("旧播放器资源未确认释放，已阻止新播放器启动");
-          if(info!=null)info.setText("播放器释放未确认，已隔离解码器；请强制停止应用后重开");
+          if(activityStarted&&!isFinishing()&&!isDestroyed()&&dialog.isShowing()
+              &&currentVodPanel==panel){
+            if(status!=null)status.setText("旧播放器资源未确认释放，已阻止新播放器启动");
+            if(info!=null)info.setText("播放器释放未确认，已隔离解码器；请强制停止应用后重开");
+          }
           return;
         }
         if(activityStarted&&!isFinishing()&&!isDestroyed()&&dialog.isShowing()
