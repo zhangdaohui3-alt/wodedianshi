@@ -86,7 +86,7 @@ public final class EpgFeedSyncWorker extends Worker {
             String contentType = connection.getContentType();
             if (contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).contains("text/html"))
                 return Result.failure();
-            long declaredLength = connection.getContentLengthLong();
+            long declaredLength = connection.getContentLength();
             if (declaredLength > MAX_DOCUMENT_BYTES) return Result.failure();
 
             List<XmlTvProgrammeParser.Programme> parsed;
