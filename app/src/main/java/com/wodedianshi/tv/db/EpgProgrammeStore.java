@@ -13,8 +13,8 @@ public final class EpgProgrammeStore {
     public static int publishCompleteFeed(Context context,String feedId,
             List<RoomCatalogueEpgMapping.MappedProgramme> mapped,long fetchedAt) {
         if(context==null||feedId==null||feedId.trim().isEmpty()||mapped==null
-                ||mapped.size()>MAX_PROGRAMMES_PER_FEED||fetchedAt<=0L)
-            throw new IllegalArgumentException("Invalid EPG feed publication");
+                ||mapped.isEmpty()||mapped.size()>MAX_PROGRAMMES_PER_FEED||fetchedAt<=0L)
+            throw new IllegalArgumentException("Invalid or empty EPG feed publication");
         ArrayList<EpgProgrammeEntity> rows=new ArrayList<>(mapped.size());
         for(RoomCatalogueEpgMapping.MappedProgramme programme:mapped) {
             if(programme==null||empty(programme.canonicalChannelId)
