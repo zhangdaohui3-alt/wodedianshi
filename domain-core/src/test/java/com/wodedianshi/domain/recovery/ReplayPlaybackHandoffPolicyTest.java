@@ -112,6 +112,14 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertEquals(ReplayPlaybackHandoffPolicy.Phase.CANCELLED, d.nextPhase);
     }
 
+    @Test public void sameGenerationUserTuneCannotCancelReplayHandoff() {
+        ReplayPlaybackHandoffPolicy.Decision d = decide(
+                ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING,
+                ReplayPlaybackHandoffPolicy.Event.USER_TUNE, 8, 8, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.REJECT_STALE_EVENT, d.action);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING, d.nextPhase);
+    }
+
     @Test public void staleReplayCallbackCannotChangeActivePhase() {
         ReplayPlaybackHandoffPolicy.Decision d = decide(
                 ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING,
