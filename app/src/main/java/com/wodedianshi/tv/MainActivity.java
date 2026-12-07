@@ -9194,6 +9194,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED,
           playbackGeneration,true,true,
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE);
+      if(allowed)session.channel.activeSource=originalSourceIndex;
       replaySession=null;
       if(!allowed){
         saveLiveDiagnostic("REPLAY_RESTORE_REJECTED","original live identity no longer matches");
