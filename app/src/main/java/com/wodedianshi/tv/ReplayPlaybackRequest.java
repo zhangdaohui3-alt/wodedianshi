@@ -57,6 +57,13 @@ public final class ReplayPlaybackRequest {
         return "replay:"+replayGeneration+":"+programmeStartMillis+":"+programmeEndMillis;
     }
 
+    public com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.Snapshot
+            restoreSnapshot(long replayGeneration) {
+        return new com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.Snapshot(
+                originLiveGeneration,replayGeneration,tvgId,originLiveSourceUrl,
+                playlistSourceId,canonicalChannelId);
+    }
+
     public boolean stillMatchesLive(long generation,String mediaId,String channelId,
             String sourceUrl,String currentTvgId) {
         return generation==originLiveGeneration
