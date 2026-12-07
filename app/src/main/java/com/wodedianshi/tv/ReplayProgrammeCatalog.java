@@ -12,9 +12,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Builds the playable replay list from the canonical Room EPG window and the
- * exact source URLs owned by the selected channel. This class performs no
- * playback and never infers ownership from channel labels or URL similarity.
+ * Builds replay choices from canonical Room EPG rows and exact source ownership.
+ * It never infers ownership from channel labels or URL similarity.
  */
 public final class ReplayProgrammeCatalog {
     public static final class SourceRoute {
@@ -44,11 +43,7 @@ public final class ReplayProgrammeCatalog {
 
     private ReplayProgrammeCatalog() {}
 
-    /**
-     * Must be called from a worker thread: Room's synchronous DAO read is
-     * intentionally kept off the UI thread. The returned list contains only
-     * programmes with at least one independently validated exact replay route.
-     */
+    /** Room read wrapper. Call only from a worker thread. */
     public static List<Programme> readPlayableWindow(Context context, String canonicalChannelId,
             long windowStart, long windowEnd, List<SourceRoute> exactRoutes, long nowMillis) {
         if(context==null||empty(canonicalChannelId)||windowEnd<=windowStart
@@ -56,15 +51,24 @@ public final class ReplayProgrammeCatalog {
             return Collections.emptyList();
         List<EpgProgrammeEntity> rows=EpgProgrammeStore.readWindow(
                 context.getApplicationContext(),canonicalChannelId,windowStart,windowEnd);
-        if(rows==null||rows.isEmpty())return Collections.emptyList();
+        return resolveRows(canonicalChannelId,rows,exactRoutes,nowMillis);
+    }
 
-        // XMLTV feeds may repeat the same programme. Merge only identical
-        // provider identity and time/title; different provider IDs stay separate.
+    /**
+     * Pure resolver separated from Room I/O so exact ownership, duplicate-feed
+     * merging and fail-closed filtering can be unit-tested without Android.
+     */
+    public static List<Programme> resolveRows(String canonicalChannelId,
+            List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,long nowMillis) {
+        if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||exactRoutes==null
+                ||exactRoutes.isEmpty()||nowMillis<=0L)return Collections.emptyList();
         LinkedHashMap<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> ready=
                 new LinkedHashMap<>();
         LinkedHashMap<String,EpgProgrammeEntity> representatives=new LinkedHashMap<>();
         for(EpgProgrammeEntity row:rows) {
-            if(row==null||!canonicalChannelId.equals(row.channelId))continue;
+            if(row==null||!canonicalChannelId.equals(row.channelId)
+                    ||row.endMillis<=row.startMillis||empty(row.providerChannelId)
+                    ||empty(row.title))continue;
             String key=row.startMillis+"|"+row.endMillis+"|"+clean(row.providerChannelId)
                     +"|"+clean(row.title);
             ArrayList<ReplayProgrammeCandidatePolicy.Candidate> resolved=ready.get(key);
