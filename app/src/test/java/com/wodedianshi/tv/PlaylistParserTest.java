@@ -8,7 +8,19 @@ import java.util.ArrayList;
 import java.util.List;
 import static org.junit.Assert.*;
 
-public class PlaylistParserTest {\n    @Test public void appliesHeaderCatchupCorrectionAsDefaultForEveryChannel() {\n        String m3u = "#EXTM3U catchup-correction=\"-2.5\"\\n"\n                + "#EXTINF:-1 catchup=append catchup-source=\"?utc={utc}\",央视一套\\nhttps://a.example/live\\n"\n                + "#EXTINF:-1 catchup=append catchup-correction=\"1.25\" catchup-source=\"?utc={utc}\",湖南卫视\\nhttps://b.example/live\\n"\n                + "#EXTINF:-1 catchup=append catchup-source=\"?utc={utc}\",福建综合\\nhttps://c.example/live";\n        List<PlaylistParser.ChannelSource> items = PlaylistParser.parse(m3u, 10);\n        assertEquals(3, items.size());\n        assertEquals("-2.5", items.get(0).catchupCorrection);\n        assertEquals("1.25", items.get(1).catchupCorrection);\n        assertEquals("-2.5", items.get(2).catchupCorrection);\n    }\n
+public class PlaylistParserTest { 
+    @Test public void appliesHeaderCatchupCorrectionAsDefaultForEveryChannel() {
+        String m3u = "#EXTM3U catchup-correction=\"-2.5\"\n"
+                + "#EXTINF:-1 catchup=append catchup-source=\"?utc={utc}\",央视一套\nhttps://a.example/live\n"
+                + "#EXTINF:-1 catchup=append catchup-correction=\"1.25\" catchup-source=\"?utc={utc}\",湖南卫视\nhttps://b.example/live\n"
+                + "#EXTINF:-1 catchup=append catchup-source=\"?utc={utc}\",福建综合\nhttps://c.example/live";
+        List<PlaylistParser.ChannelSource> items = PlaylistParser.parse(m3u, 10);
+        assertEquals(3, items.size());
+        assertEquals("-2.5", items.get(0).catchupCorrection);
+        assertEquals("1.25", items.get(1).catchupCorrection);
+        assertEquals("-2.5", items.get(2).catchupCorrection);
+    }
+
     @Test public void displayNameCannotSupplyFakeAttributesOrOverrideExtGroup() {
         String m3u = "#EXTM3U\n#EXTGRP:福建地方台\n"
                 + "#EXTINF:-1,福州新闻 tvg-id=Fake tvg-name=Other group-title=国际\nhttps://a.example/live\n"
