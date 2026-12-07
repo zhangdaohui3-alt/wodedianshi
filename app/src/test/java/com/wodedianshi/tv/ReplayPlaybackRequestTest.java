@@ -88,6 +88,10 @@ public class ReplayPlaybackRequestTest {
         assertEquals("original-live-playlist",request.originPlaylistSourceId);
         assertEquals("cctv-1-live",request.restoreSnapshot(13L).tvgId);
         assertEquals("original-live-playlist",request.restoreSnapshot(13L).playlistSourceId);
+        assertTrue(request.stillMatchesLive(12L,"live:12:0","room-channel-1",
+                "https://live.example/cctv1.m3u8","cctv-1-live"));
+        assertFalse(request.stillMatchesLive(12L,"live:12:0","room-channel-1",
+                "https://live.example/cctv1.m3u8","cctv-1"));
     }
 
     @Test public void refusesToReuseLiveGeneration() {
