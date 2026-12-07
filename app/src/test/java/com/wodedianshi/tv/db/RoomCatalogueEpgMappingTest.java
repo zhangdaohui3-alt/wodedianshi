@@ -38,7 +38,7 @@ public class RoomCatalogueEpgMappingTest {
         RoomCatalogueReader.ChannelRecord channel = channel("canonical-cctv2", "CCTV-2",
                 "provider-cctv2", new BackupSourceEntity("canonical-cctv2",
                 "https://live.invalid/canonical-cctv2", 0, CHINA_SCOPE,
-                "", "", "", "feed-cctv2", ""));
+                "", "", "", "feed-cctv2", "provider-cctv2", "CCTV-2"));
         XmlTvChannelMappingPolicy.Resolution result = RoomCatalogueEpgMapping.resolve(
                 snapshot(channel), "provider-cctv2");
         assertEquals(XmlTvChannelMappingPolicy.Status.MATCHED, result.status);
