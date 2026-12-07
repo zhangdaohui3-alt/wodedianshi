@@ -7877,6 +7877,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // perform a channel switch. If no endpoint is available, report failure so
   // the single decision owner can re-evaluate and explicitly choose SWITCH_CHANNEL.
   private boolean advanceToNextSourceForCoordinator(String reason){
+    if(isCurrentReplaySession()){
+      finishReplaySession("回看恢复流程接管播放异常");
+      return true;
+    }
     if(isAnyPlaybackLockActive()||currentVodPanel!=null||!activityStarted)return false;
     if(selected<0||selected>=channels.size())return false;
     String failedMediaId=currentMediaId;
@@ -8004,6 +8008,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     startCurrentSource();
   }
   private void startCurrentSource(){
+    if(isCurrentReplaySession()){
+      finishReplaySession("回看恢复流程接管播放重启");
+      return;
+    }
     clearPendingRemoteSource();
     pauseStableDiscovery();
     if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()||currentVodPanel!=null)return;
