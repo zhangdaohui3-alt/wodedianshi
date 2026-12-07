@@ -60,27 +60,29 @@ public final class M3uCatchupProviderResolver
         if (correctionMillis == null) return "";
         ReplayRequestPolicy.Request corrected =
                 ReplayRequestPolicy.withTimeCorrection(request, -correctionMillis);
-        if (corrected == null || !corrected.isReady()
-                || !withinPlaylistRetention(corrected, source.catchupDays)) return "";
+        if (corrected == null || !corrected.isReady()) return "";
+        Long playlistRetention = playlistRetentionMillis(source.catchupDays);
+        if (playlistRetention == null) return "";
+        if (playlistRetention > 0L) {
+            corrected = ReplayRequestPolicy.withAdditionalRetention(corrected, playlistRetention);
+            if (corrected == null || !corrected.isReady()) return "";
+        }
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 source.liveUrl, source.catchupMode, source.catchupSource, corrected);
         return result.isResolved() ? result.endpoint : "";
     }
 
-    private static boolean withinPlaylistRetention(ReplayRequestPolicy.Request request,
-            String catchupDays) {
+    /** Returns 0 when the playlist does not declare a window, null when malformed. */
+    private static Long playlistRetentionMillis(String catchupDays) {
         String value = clean(catchupDays);
-        if (value.isEmpty()) return true;
+        if (value.isEmpty()) return 0L;
         if (!value.matches("[0-9]{1,5}")) return false;
         try {
             long days = Long.parseLong(value);
             if (days < 1L || days > 36500L) return false;
-            long windowMillis = days * 86_400_000L;
-            long cutoff = request.nowMillis >= windowMillis
-                    ? request.nowMillis - windowMillis : 0L;
-            return request.requestStartMillis >= cutoff;
-        } catch (NumberFormatException invalid) {
-            return false;
+            return Math.multiplyExact(days, 86_400_000L);
+        } catch (NumberFormatException | ArithmeticException invalid) {
+            return null;
         }
     }
 
