@@ -12,7 +12,7 @@ public final class ReplayProgrammeCandidatePolicy {
     public enum Status {
         READY, NOT_CHINA_SOURCE, MISSING_LIVE_ROUTE, MISSING_SOURCE_METADATA,
         AMBIGUOUS_SOURCE_OWNER, MISSING_PROVIDER_CHANNEL_ID, EPG_ID_MISMATCH,
-        INVALID_RETENTION, PROGRAMME_OUTSIDE_RETENTION, INVALID_CATCHUP_ENDPOINT
+        INVALID_RETENTION, PROGRAMME_OUTSIDE_RETENTION, INVALID_PROGRAMME_WINDOW, INVALID_CATCHUP_ENDPOINT
     }
 
     public static final class Candidate {
@@ -33,9 +33,11 @@ public final class ReplayProgrammeCandidatePolicy {
         if(exactSourceScopes==null||!exactSourceScopes.contains("china"))
             return failed(Status.NOT_CHINA_SOURCE);
         if(empty(canonicalChannelId)||empty(liveUrl))return failed(Status.MISSING_LIVE_ROUTE);
-        if(metadata==null||empty(metadata.catchup)||empty(metadata.catchupSource)
-                ||empty(metadata.catchupDays)||empty(metadata.playlistSourceId))
+        if(metadata==null||empty(metadata.catchup)||empty(metadata.catchupDays)
+                ||empty(metadata.playlistSourceId))
             return failed(Status.MISSING_SOURCE_METADATA);
+        boolean shiftMode="shift".equalsIgnoreCase(metadata.catchup.trim());
+        if(!shiftMode&&empty(metadata.catchupSource))return failed(Status.MISSING_SOURCE_METADATA);
         if(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(metadata.playlistSourceId))
             return failed(Status.AMBIGUOUS_SOURCE_OWNER);
         if(empty(metadata.tvgId))return failed(Status.MISSING_PROVIDER_CHANNEL_ID);
@@ -55,7 +57,9 @@ public final class ReplayProgrammeCandidatePolicy {
         ReplayRequestPolicy.Request request=ReplayRequestPolicy.create(
                 metadata.playlistSourceId,metadata.catchup,canonicalChannelId,programmeKey,
                 programme.startMillis,programme.endMillis,nowMillis,retentionMillis);
-        if(!request.isReady())return new Candidate(Status.PROGRAMME_OUTSIDE_RETENTION,"",request);
+        if(!request.isReady())return new Candidate(
+                request.status==ReplayRequestPolicy.Status.OUTSIDE_RETENTION
+                        ?Status.PROGRAMME_OUTSIDE_RETENTION:Status.INVALID_PROGRAMME_WINDOW,"",request);
         M3uCatchupTemplatePolicy.Result resolved=M3uCatchupTemplatePolicy.resolve(
                 liveUrl,metadata.catchup,metadata.catchupSource,request);
         if(!resolved.isResolved())return new Candidate(Status.INVALID_CATCHUP_ENDPOINT,"",request);
