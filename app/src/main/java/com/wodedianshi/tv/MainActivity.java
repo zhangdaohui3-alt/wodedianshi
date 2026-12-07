@@ -8357,7 +8357,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             scheduleAudioTrackCheck();
             if(selected>=0&&selected<channels.size()){
               if(!isCurrentReplaySession())saveLastChannel();
-              info.setText("正在播放："+displayChannelName(channels.get(selected))+"（源 "+(channels.get(selected).activeSource+1)+"/"+channels.get(selected).backups.size()+"）");
+              if(isCurrentReplaySession()){
+                info.setText("正在回看："+replaySession.request.title);
+              }else{
+                info.setText("正在播放："+displayChannelName(channels.get(selected))+"（源 "+(channels.get(selected).activeSource+1)+"/"+channels.get(selected).backups.size()+"）");
+              }
               if(manualSourceSwitch){
                 showChannelZapMessage(displayChannelName(channels.get(selected))+"\n已连接第 "+(channels.get(selected).activeSource+1)+" / "+channels.get(selected).backups.size()+" 个源");
                 manualSourceSwitch=false;
@@ -8367,10 +8371,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             cancelPlaybackWatchdog();
             if(st==Player.STATE_IDLE)cancelBufferingFallback();
             if(st==Player.STATE_ENDED){
-              // End-of-stream recovery is a decision, not a callback-owned
-              // engine/source switch. The coordinator preserves the one-time
-              // independent-engine attempt when output has not been proven.
-              advanceToNextSourceAutomatically("当前播放流已结束");
+              if(isCurrentReplaySession()){
+                finishReplaySession("回看节目播放结束");
+              }else{
+                // End-of-stream recovery is a decision, not a callback-owned
+                // engine/source switch. The coordinator preserves the one-time
+                // independent-engine attempt when output has not been proven.
+                advanceToNextSourceAutomatically("当前播放流已结束");
+              }
             }
           }
         }
