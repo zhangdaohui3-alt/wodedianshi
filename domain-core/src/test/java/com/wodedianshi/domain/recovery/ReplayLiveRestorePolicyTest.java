@@ -43,6 +43,24 @@ public class ReplayLiveRestorePolicyTest {
                 "", "https://live.example/cctv1.m3u8"));
     }
 
+    @Test public void exactCanonicalChannelAndPlaylistAreRequiredWhenCaptured() {
+        ReplayLiveRestorePolicy.Snapshot exact = new ReplayLiveRestorePolicy.Snapshot(
+                41L,42L,"cctv-1.cn","https://live.example/cctv1.m3u8",
+                "china-main","room-channel-1");
+        assertTrue(ReplayLiveRestorePolicy.canRestore(exact,42L,
+                "replay:42:programme-7","replay:42:programme-7",
+                "cctv-1.cn","https://live.example/cctv1.m3u8",
+                "room-channel-1","china-main"));
+        assertFalse(ReplayLiveRestorePolicy.canRestore(exact,42L,
+                "replay:42:programme-7","replay:42:programme-7",
+                "cctv-1.cn","https://live.example/cctv1.m3u8",
+                "room-channel-2","china-main"));
+        assertFalse(ReplayLiveRestorePolicy.canRestore(exact,42L,
+                "replay:42:programme-7","replay:42:programme-7",
+                "cctv-1.cn","https://live.example/cctv1.m3u8",
+                "room-channel-1","other-playlist"));
+    }
+
     @Test public void rejectsInvalidGenerationOrder() {
         try {
             new ReplayLiveRestorePolicy.Snapshot(42L, 42L, "cctv-1.cn",
