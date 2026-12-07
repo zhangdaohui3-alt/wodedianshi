@@ -8723,9 +8723,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    */
   private void releasePlaybackEnginesForHandoff(java.util.function.Consumer<Boolean> completion){
     if(completion==null)return;
-    // This handoff is a newer playback intent; revoke any queued live continuation
-    // before release callbacks can run and accidentally reacquire the decoder.
+    // This handoff is a newer playback intent. Revoke every known deferred
+    // playback continuation before native teardown can complete: a stale live
+    // tune or VOD start must not run between release confirmation and the
+    // incoming owner acquiring the decoder.
     revokePendingLiveTune();
+    revokePendingVodStart();
+    libVlcReleaseCallbacks.clear();
     final PlaybackReleaseBarrier barrier=new PlaybackReleaseBarrier();
     final PlaybackReleaseBarrier.Ticket media3=barrier.registerEngine();
     final PlaybackReleaseBarrier.Ticket libvlc=barrier.registerEngine();
