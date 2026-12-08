@@ -23,6 +23,7 @@ public final class RoomCatalogueEpgMapping {
     public static final class MappedProgramme {
         public final String canonicalChannelId;
         public final String providerChannelId;
+        public final String catchupId;
         public final String title;
         public final String description;
         public final long startMillis;
@@ -32,6 +33,7 @@ public final class RoomCatalogueEpgMapping {
                 com.wodedianshi.domain.epg.XmlTvProgrammeParser.Programme programme) {
             this.canonicalChannelId = canonicalChannelId;
             this.providerChannelId = programme.providerChannelId;
+            this.catchupId = programme.catchupId;
             this.title = programme.title;
             this.description = programme.description;
             this.startMillis = programme.startMillis;
