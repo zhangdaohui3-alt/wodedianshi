@@ -7193,6 +7193,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(state==Player.STATE_BUFFERING){pauseStableDiscovery();if(bufferingFallback==null)scheduleBufferingFallback();return;}
       if(state!=Player.STATE_READY){pauseStableDiscovery();return;}
       long now=android.os.SystemClock.elapsedRealtime();
+      boolean replayPlayback=isCurrentReplaySession();
+      if(replayPlayback)SourceUpdateActivityPolicy.revokeStableLive();
       if(player.isPlaying())sampleLiveRenderedEvidence(now);else resetLiveRenderedEvidence();
       if(videoTrackSelected&&sourceFirstFrameRecorded&&TrackHealthPolicy.renderedCounterStalled(
           liveRenderedAdvanceAt,now,liveRenderedStationaryChecks)){
@@ -7227,7 +7229,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
            videoTrackSupported,videoTrackSelected,sourceFirstFrameRecorded)
            &&TrackHealthPolicy.recentRenderedCounter(liveRenderedAdvanceAt,now)
            &&TrackHealthPolicy.audioWarningQuiet(lastLiveAudioWarningAt,now);
-      if(TrackHealthPolicy.canGrantStableDiscovery(confirmedOutput,sourceReadyAt,
+      if(!replayPlayback&&TrackHealthPolicy.canGrantStableDiscovery(confirmedOutput,sourceReadyAt,
           lastStableDiscoveryInteraction,watchdogLastAdvanceAt,lastVideoPipelineActivityAt,now)
           &&player.isPlaying()&&canGrantStableDiscoveryUi()){
         boolean alreadyPermitted=SourceUpdateActivityPolicy.permitsInitialPlaybackWork(now);
@@ -7235,8 +7237,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         SourceUpdateActivityPolicy.reportMedia3DiscoveryBuffer(now,player.getTotalBufferedDuration());
         if(!alreadyPermitted&&SourceUpdateActivityPolicy.permitsInitialPlaybackWork(now))
           android.util.Log.i("MyTVSourceDiscovery","MEDIA3_DISCOVERY_PERMITTED bounded low-priority discovery");
-      }else SourceUpdateActivityPolicy.revokeStableLive();
-      if(!sourceStableRecorded&&confirmedOutput&&sourceReadyAt>0L
+      }else if(!replayPlayback)SourceUpdateActivityPolicy.revokeStableLive();
+      if(!replayPlayback&&!sourceStableRecorded&&confirmedOutput&&sourceReadyAt>0L
           &&now-sourceReadyAt>=30000L&&now-watchdogLastAdvanceAt<15000L
           &&lastVideoPipelineActivityAt>0L&&now-lastVideoPipelineActivityAt<20000L){
         sourceStableRecorded=true;
@@ -7246,7 +7248,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           SourceMemoryStore.saveLastGood(MainActivity.this,
               SourceMemoryStore.channelIdentityKey(identity(channels.get(selected))),goodUrl);
       }
-      if(TrackHealthPolicy.canRefreshRecoveryBudget(confirmedOutput,
+      if(!replayPlayback&&TrackHealthPolicy.canRefreshRecoveryBudget(confirmedOutput,
           Math.max(sourceReadyAt,lastRecoveryBudgetRefreshAt),
           watchdogLastAdvanceAt,lastVideoPipelineActivityAt,now)){
         automaticSwitchCount=0;
