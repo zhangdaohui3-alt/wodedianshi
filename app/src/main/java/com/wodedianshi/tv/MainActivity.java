@@ -5725,7 +5725,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void exportFile(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("*/*");i.putExtra(Intent.EXTRA_TITLE,"mytv.m3u");startActivityForResult(i,11);}
   private void addDialog(){LinearLayout f=new LinearLayout(this);f.setOrientation(1);EditText n=new EditText(this);n.setHint("频道名称");EditText u=new EditText(this);u.setHint("播放网址（http/https，m3u8 等）");f.addView(n);f.addView(u);new AlertDialog.Builder(this).setTitle("添加自建频道").setView(f).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{String name=n.getText().toString().trim(),url=u.getText().toString().trim();if(!name.isEmpty()&&(url.startsWith("http://")||url.startsWith("https://"))){Channel c=new Channel(name,url,"自建频道");c.addBackupSource(url,"custom");int newIndex;synchronized(channels){channels.add(c);newIndex=channels.size()-1;}rebuildChannelIndexes();persist();activeCategory="自建频道";favoriteMode=false;refresh();play(newIndex);}else toast("请填写频道名称和有效网址");}).show();}
+  // Apply translucency to menu surfaces only; labels/icons remain fully opaque.
+  private void setMenuSurfaceAlpha(View view,int alpha){
+    if(view==null)return;
+    android.graphics.drawable.Drawable background=view.getBackground();
+    if(background!=null)background.setAlpha(alpha);
+    if(view instanceof ViewGroup){
+      ViewGroup group=(ViewGroup)view;
+      for(int i=0;i<group.getChildCount();i++)setMenuSurfaceAlpha(group.getChildAt(i),alpha);
+    }
+  }
   private void showFullscreenChannelMenu(){
+
     pauseStableDiscovery();
     if(!activityStarted||isFinishing()||isDestroyed()||!fullScreenPlayback
         ||fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing())return;
@@ -5735,10 +5746,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(categoryPane.getParent()==rootLayout)rootLayout.removeView(categoryPane);
     if(channelPane.getParent()==rootLayout)rootLayout.removeView(channelPane);
     categoryPane.setVisibility(View.VISIBLE);channelPane.setVisibility(View.VISIBLE);
-    LinearLayout menu=new LinearLayout(this);menu.setOrientation(0);menu.setBackgroundColor(Color.argb(200,8,13,24));
-    // The same panes are reused on the normal screen: tint only while fullscreen.
-    categoryPane.setBackgroundColor(Color.argb(205,16,24,40));
-    channelPane.setBackgroundColor(Color.argb(205,19,29,47));
+    LinearLayout menu=new LinearLayout(this);menu.setOrientation(0);
+    menu.setBackgroundColor(Color.TRANSPARENT);
+    // Keep the live picture visible through panels and row surfaces while
+    // retaining full-opacity labels and focus indicators for remote navigation.
+    categoryPane.setBackgroundColor(Color.argb(112,16,24,40));
+    channelPane.setBackgroundColor(Color.argb(112,19,29,47));
+    setMenuSurfaceAlpha(categoryPane,132);
+    setMenuSurfaceAlpha(channelPane,132);
     menu.addView(categoryPane,new LinearLayout.LayoutParams(dp(104),-1));
     menu.addView(channelPane,new LinearLayout.LayoutParams(dp(250),-1));
     // These panes are re-parented into a PopupWindow after initial Activity layout.
@@ -5760,6 +5775,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       categoryPane.setVisibility(View.GONE);channelPane.setVisibility(View.GONE);
       categoryPane.setBackgroundColor(Color.rgb(16,24,40));
       channelPane.setBackgroundColor(Color.rgb(19,29,47));
+      setMenuSurfaceAlpha(categoryPane,255);
+      setMenuSurfaceAlpha(channelPane,255);
       fullscreenMenuPopup=null;
       menuSelectedFocusGeneration=-1L;
       if(fullscreenAspectMenuItem!=null&&fullscreenAspectMenuItem.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)fullscreenAspectMenuItem.getParent()).removeView(fullscreenAspectMenuItem);
