@@ -66,6 +66,15 @@ public final class ReplayProgrammeCandidatePolicy {
         return new Candidate(Status.READY,resolved.endpoint,request);
     }
 
+    /** Fresh catalogue validation must retain the route explicitly selected by the viewer. */
+    public static boolean matchesSelectedRoute(Candidate candidate,
+            String providerId,String endpoint) {
+        return candidate!=null&&candidate.isReady()&&candidate.request!=null
+                &&!empty(providerId)&&!empty(endpoint)
+                &&providerId.trim().equals(candidate.request.providerId)
+                &&endpoint.trim().equals(candidate.endpoint);
+    }
+
     private static Candidate failed(Status status){return new Candidate(status,"",null);}
     private static boolean empty(String value){return value==null||value.trim().isEmpty();}
 }
