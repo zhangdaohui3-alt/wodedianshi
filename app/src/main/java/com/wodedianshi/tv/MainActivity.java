@@ -9472,9 +9472,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             getApplicationContext(),previous.canonicalChannelId,previous.originLiveTvgId,
             previous.originLiveMediaId,previous.originLiveSourceUrl,
             previous.originLiveGeneration,
-            new ReplayProgrammeCatalog.Programme(previous.title,
-                previous.programmeStartMillis,previous.programmeEndMillis,
-                previous.tvgId,java.util.Collections.emptyList()),
+            ReplayProgrammeCatalog.retryIdentity(previous),
             next.request.providerId,next.endpoint,System.currentTimeMillis());
         final ReplayPlaybackRequest candidateRequest=validated;
         uiHandler.post(()->{
