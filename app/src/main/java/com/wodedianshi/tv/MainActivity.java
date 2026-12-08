@@ -9509,9 +9509,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       worker.execute(()->{
         ReplayPlaybackRequest validated=ReplayRuntimeResolver.prepareRequest(
-            getApplicationContext(),previous.canonicalChannelId,previous.originLiveTvgId,
-            previous.originLiveMediaId,previous.originLiveSourceUrl,
-            previous.originLiveGeneration,
+            getApplicationContext(),previous.canonicalChannelId,previous.tvgId,
+            previous.originLiveTvgId,previous.originLiveMediaId,
+            previous.originLiveSourceUrl,previous.originLiveGeneration,
             ReplayProgrammeCatalog.retryIdentity(previous),
             next.request.providerId,next.endpoint,System.currentTimeMillis());
         final ReplayPlaybackRequest candidateRequest=validated;
