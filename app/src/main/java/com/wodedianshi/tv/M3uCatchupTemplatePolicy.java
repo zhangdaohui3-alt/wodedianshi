@@ -41,7 +41,7 @@ public final class M3uCatchupTemplatePolicy {
         if (request == null || !request.isReady() || live.isEmpty()) return result(Status.INVALID_INPUT, "");
         // Kodi IPTV Simple's "shift" mode is a defined shorthand for the
         // standard UTC start/current-time query. It needs no provider template.
-        if ("shift".equals(catchupMode)) {
+        if ("shift".equals(catchupMode) || "timeshift".equals(catchupMode)) {
             if (!source.isEmpty()) return result(Status.INVALID_INPUT, "");
             source = "?utc={utc}&lutc={lutc}";
             catchupMode = "append";
@@ -52,7 +52,7 @@ public final class M3uCatchupTemplatePolicy {
             if (source.isEmpty()) return result(Status.INVALID_ENDPOINT, "");
             catchupMode = "default";
         }
-        if ("xc".equals(catchupMode)) {
+        if ("xc".equals(catchupMode) || "xtream".equals(catchupMode)) {
             if (!source.isEmpty()) return result(Status.INVALID_INPUT, "");
             source = buildXtreamCodesTemplate(live);
             if (source.isEmpty()) return result(Status.INVALID_ENDPOINT, "");
@@ -124,7 +124,8 @@ public final class M3uCatchupTemplatePolicy {
     /** Modes whose URL is generated from the exact live route and needs no explicit template. */
     public static boolean supportsGeneratedMode(String mode) {
         String normalized = clean(mode).toLowerCase(Locale.ROOT);
-        return "shift".equals(normalized) || "xc".equals(normalized)
+        return "shift".equals(normalized) || "timeshift".equals(normalized)
+                || "xc".equals(normalized) || "xtream".equals(normalized)
                 || isFlussonicMode(normalized);
     }
 
@@ -153,7 +154,8 @@ public final class M3uCatchupTemplatePolicy {
             String last = path.substring(slash + 1);
             if (channelPath.isEmpty() || last.isEmpty()) return "";
 
-            boolean transportStream = "flussonic-ts".equals(mode) || "mpegts".equals(last);
+            boolean transportStream = "flussonic-ts".equals(mode) || "mpegts".equals(last)
+                    || last.toLowerCase(Locale.ROOT).endsWith(".ts");
             String archivePath;
             if (transportStream) {
                 archivePath = channelPath + "/timeshift_abs-${start}.ts";
