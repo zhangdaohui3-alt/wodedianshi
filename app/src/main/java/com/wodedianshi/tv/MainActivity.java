@@ -6998,7 +6998,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       case EXIT_FULLSCREEN: exitFullScreenPlayback();return;
       // Only restore the layout; keep the current live engine and source.
       case RETURN_FULLSCREEN: enterFullScreenPlayback();return;
-      case FOCUS_CATEGORY: focusActiveLeftMenuItem();return;
+      // Back from the category navigation area exits the app instead of merely moving focus.
+      case FOCUS_CATEGORY: super.onBackPressed();return;
       default: super.onBackPressed();
     }
   }
