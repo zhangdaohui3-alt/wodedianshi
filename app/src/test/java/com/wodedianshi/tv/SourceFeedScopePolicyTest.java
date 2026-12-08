@@ -31,6 +31,10 @@ public class SourceFeedScopePolicyTest {
                 "https://iptv-org.github.io/iptv/categories/news.m3u"));
         assertEquals("global", SourceFeedScopePolicy.scopeForFeed(
                 "https://iptv-org.github.io/iptv/index.m3u"));
+        // The verified directory is mixed-country; China membership is
+        // resolved per entry from its explicit group/tvg metadata.
+        assertEquals("global", SourceFeedScopePolicy.scopeForFeed(
+                "https://raw.githubusercontent.com/zyq1120/iptv-playlist/main/iptv-ffprobe-only.m3u"));
         assertEquals("global", SourceFeedScopePolicy.scopeForFeed(
                 "https://example.com/playlists/world_cn.m3u8"));
     }
