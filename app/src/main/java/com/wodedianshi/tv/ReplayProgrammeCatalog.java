@@ -20,12 +20,19 @@ public final class ReplayProgrammeCatalog {
         public final String url;
         public final Set<String> scopes;
         public final RoomCatalogueWriter.SourceReplayMetadata replay;
+        /** Existing catalogue source rank; lower priority is tried first. */
+        public final int priority;
         public SourceRoute(String url, Set<String> scopes,
                 RoomCatalogueWriter.SourceReplayMetadata replay) {
+            this(url,scopes,replay,Integer.MAX_VALUE);
+        }
+        public SourceRoute(String url, Set<String> scopes,
+                RoomCatalogueWriter.SourceReplayMetadata replay,int priority) {
             this.url=url==null?"":url.trim();
             this.scopes=scopes==null?Collections.emptySet():
                     Collections.unmodifiableSet(new java.util.HashSet<>(scopes));
             this.replay=replay;
+            this.priority=priority;
         }
     }
 
@@ -62,6 +69,12 @@ public final class ReplayProgrammeCatalog {
             List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,long nowMillis) {
         if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||exactRoutes==null
                 ||exactRoutes.isEmpty()||nowMillis<=0L)return Collections.emptyList();
+        // Super ITV keeps a ranked candidate pool rather than exposing every
+        // discovered route. MyTV reuses its own source-ranker order and bounds
+        // the pool to avoid slow, noisy source lists on TV hardware.
+        ArrayList<SourceRoute> rankedRoutes=new ArrayList<>(exactRoutes);
+        rankedRoutes.sort((left,right)->Integer.compare(left.priority,right.priority));
+        if(rankedRoutes.size()>40)rankedRoutes.subList(40,rankedRoutes.size()).clear();
         LinkedHashMap<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> ready=
                 new LinkedHashMap<>();
         LinkedHashMap<String,EpgProgrammeEntity> representatives=new LinkedHashMap<>();
@@ -73,7 +86,7 @@ public final class ReplayProgrammeCatalog {
                     +"|"+clean(row.title);
             ArrayList<ReplayProgrammeCandidatePolicy.Candidate> resolved=ready.get(key);
             if(resolved==null){resolved=new ArrayList<>();ready.put(key,resolved);representatives.put(key,row);}
-            for(SourceRoute route:exactRoutes) {
+            for(SourceRoute route:rankedRoutes) {
                 if(route==null||empty(route.url)||route.replay==null)continue;
                 ReplayProgrammeCandidatePolicy.Candidate candidate=
                         ReplayProgrammeCandidatePolicy.resolve(canonicalChannelId,route.url,
