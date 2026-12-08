@@ -8021,7 +8021,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // single coordinator, which explicitly selects the next action.
   private void advanceToNextSourceAutomatically(String reason){
     if(isCurrentReplaySession()){
-      finishReplaySession("回看播放结束或中断");
+      // Both Media3 and LibVLC failures enter this shared callback. Keep replay
+      // recovery engine-neutral: try the next ranked, Room-validated replay
+      // endpoint before restoring the captured live session.
+      saveLiveDiagnostic("REPLAY_ENGINE_FAILOVER","reason="+reason);
+      if(retryReplayOnNextRoute(replaySession,reason))return;
+      finishReplaySession("回看播放中断或备用线路耗尽，正在恢复原直播");
       return;
     }
     if(currentMediaId==null||currentMediaId.isEmpty())return;
