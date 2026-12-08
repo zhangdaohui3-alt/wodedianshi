@@ -51,6 +51,15 @@ public class RegionCategoryPolicyTest {
                 "BBC News", "International · News", "global"));
     }
 
+    @Test public void newVerifiedDirectoriesPromoteOnlyExplicitChinaGroups() {
+        assertEquals("china", RegionCategoryPolicy.catalogueScope(
+                "CCTV-1综合", "中国-综合", "global"));
+        assertEquals("china", RegionCategoryPolicy.catalogueScope(
+                "苏州4K", "中国-地方", "global"));
+        assertEquals("global", RegionCategoryPolicy.catalogueScope(
+                "BBC News", "International-Entertainment", "global"));
+    }
+
     @Test public void globalFeedUsesEpgNameAndIdToRecognizeLocalStations() {
         assertEquals("china", RegionCategoryPolicy.catalogueScope(
                 "新闻综合", "News", "福建福州新闻综合", "", "global"));
