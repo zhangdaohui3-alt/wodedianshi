@@ -17,6 +17,10 @@ public final class PlaylistParser {
     private static final Pattern CATCHUP = Pattern.compile("(?i)(?:^|\\s)catchup\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern CATCHUP_SOURCE = Pattern.compile("(?i)(?:^|\\s)catchup-source\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern CATCHUP_DAYS = Pattern.compile("(?i)(?:^|\\s)catchup-days\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP_TYPE = Pattern.compile("(?i)(?:^|\\s)catchup-type\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern TVG_REC = Pattern.compile("(?i)(?:^|\\s)tvg-rec\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern TIMESHIFT = Pattern.compile("(?i)(?:^|\\s)timeshift\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP_TIME = Pattern.compile("(?i)(?:^|\\s)catchup-time\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
 
     private PlaylistParser() {}
 
@@ -154,6 +158,10 @@ public final class PlaylistParser {
         String catchup = "";
         String catchupSource = "";
         String catchupDays = "";
+        // Playlist-level #EXTM3U catch-up defaults apply unless a channel overrides them.
+        String defaultCatchup = "";
+        String defaultCatchupSource = "";
+        String defaultCatchupDays = "";
         ChannelSource lastEntry = null;
         int emitted = 0;
         int skipped = 0;
@@ -162,6 +170,22 @@ public final class PlaylistParser {
             SourceProbeTimePolicy.checkPaused(paused);
             String line = rawLine.replace("\uFEFF", "").trim();
             if (line.isEmpty()) continue;
+            if (line.startsWith("#EXTM3U")) {
+                int headerEnd = firstCommaOutsideQuotes(line);
+                if (headerEnd < 0) headerEnd = line.length();
+                String headerCatchup = firstNonEmpty(
+                        findAttribute(line, headerEnd, CATCHUP),
+                        findAttribute(line, headerEnd, CATCHUP_TYPE));
+                String headerTimeshift = findAttribute(line, headerEnd, TIMESHIFT);
+                defaultCatchup = !headerCatchup.isEmpty() ? headerCatchup
+                        : (!headerTimeshift.isEmpty() ? "shift" : "");
+                defaultCatchupSource = findAttribute(line, headerEnd, CATCHUP_SOURCE);
+                defaultCatchupDays = resolveRetentionDays(
+                        findAttribute(line, headerEnd, CATCHUP_DAYS),
+                        findAttribute(line, headerEnd, TVG_REC), headerTimeshift,
+                        findAttribute(line, headerEnd, CATCHUP_TIME));
+                continue;
+            }
             if (line.startsWith("#EXTBURL:")) {
                 // Some maintained IPTV aggregators publish backup URLs as a
                 // non-standard tag immediately after the primary channel URL.
@@ -203,12 +227,20 @@ public final class PlaylistParser {
                 if (name.isEmpty()) name = "未命名频道";
                 Matcher idMatcher = TVG_ID.matcher(line).region(0,attributeEnd);
                 tvgId = idMatcher.find() ? attributeValue(idMatcher).trim() : "";
-                Matcher catchupMatcher = CATCHUP.matcher(line).region(0,attributeEnd);
-                catchup = catchupMatcher.find() ? attributeValue(catchupMatcher).trim() : "";
-                Matcher catchupSourceMatcher = CATCHUP_SOURCE.matcher(line).region(0,attributeEnd);
-                catchupSource = catchupSourceMatcher.find() ? attributeValue(catchupSourceMatcher).trim() : "";
-                Matcher catchupDaysMatcher = CATCHUP_DAYS.matcher(line).region(0,attributeEnd);
-                catchupDays = catchupDaysMatcher.find() ? attributeValue(catchupDaysMatcher).trim() : "";
+                String channelCatchup = firstNonEmpty(
+                        findAttribute(line, attributeEnd, CATCHUP),
+                        findAttribute(line, attributeEnd, CATCHUP_TYPE));
+                String channelTimeshift = findAttribute(line, attributeEnd, TIMESHIFT);
+                catchup = !channelCatchup.isEmpty() ? channelCatchup
+                        : (!channelTimeshift.isEmpty() ? "shift" : defaultCatchup);
+                String channelCatchupSource = findAttribute(line, attributeEnd, CATCHUP_SOURCE);
+                catchupSource = !channelCatchupSource.isEmpty()
+                        ? channelCatchupSource : defaultCatchupSource;
+                String channelDays = resolveRetentionDays(
+                        findAttribute(line, attributeEnd, CATCHUP_DAYS),
+                        findAttribute(line, attributeEnd, TVG_REC), channelTimeshift,
+                        findAttribute(line, attributeEnd, CATCHUP_TIME));
+                catchupDays = !channelDays.isEmpty() ? channelDays : defaultCatchupDays;
                 group = pendingGroup;
                 pendingGroup = "";
                 groupTitlePresent = false;
@@ -240,6 +272,48 @@ public final class PlaylistParser {
         }
         SourceProbeTimePolicy.checkPaused(paused);
         return emitted;
+    }
+
+    private static String findAttribute(String line, int end, Pattern pattern) {
+        Matcher matcher = pattern.matcher(line).region(0, Math.min(end, line.length()));
+        return matcher.find() ? attributeValue(matcher).trim() : "";
+    }
+
+    private static String firstNonEmpty(String... values) {
+        if (values == null) return "";
+        for (String value : values) {
+            if (value != null && !value.trim().isEmpty()) return value.trim();
+        }
+        return "";
+    }
+
+    /**
+     * Retention aliases used by common IPTV playlists:
+     * catchup-days is authoritative, tvg-rec/timeshift are day counts, and
+     * catchup-time is a legacy seconds count. Boolean-only markers do not
+     * invent a retention window.
+     */
+    private static String resolveRetentionDays(String catchupDays, String tvgRec,
+            String timeshift, String catchupTime) {
+        if (!catchupDays.isEmpty()) return catchupDays;
+        if (isPositiveInteger(tvgRec)) return tvgRec;
+        if (isPositiveInteger(timeshift)) return timeshift;
+        if (isPositiveInteger(catchupTime)) {
+            try {
+                long seconds = Long.parseLong(catchupTime);
+                long days = Math.max(1L, (seconds + 86399L) / 86400L);
+                return Long.toString(days);
+            } catch (NumberFormatException ignored) {
+                return "";
+            }
+        }
+        return "";
+    }
+
+    private static boolean isPositiveInteger(String value) {
+        if (value == null || !value.matches("[0-9]{1,9}")) return false;
+        try { return Long.parseLong(value) > 0L; }
+        catch (NumberFormatException invalid) { return false; }
     }
 
     private static String attributeValue(Matcher matcher) {

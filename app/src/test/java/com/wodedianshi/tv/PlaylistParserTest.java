@@ -309,4 +309,32 @@ public class PlaylistParserTest {
         assertEquals("HtTp://xiamen.example/live", rows.get(2).url);
     }
 
+
+    @Test public void readsPlaylistLevelCatchupDefaultsAndChannelOverrides() {
+        String m3u = "#EXTM3U catchup=\"shift\" catchup-days=\"7\"\n"
+                + "#EXTINF:-1 tvg-id=\"CCTV1\",央视一套\nhttps://a.example/live\n"
+                + "#EXTINF:-1 catchup=\"append\" catchup-source=\"?utc={utc}\" catchup-days=\"2\",湖南卫视\nhttps://b.example/live";
+        List<PlaylistParser.ChannelSource> items = PlaylistParser.parse(m3u, 10);
+        assertEquals(2, items.size());
+        assertEquals("shift", items.get(0).catchup);
+        assertEquals("7", items.get(0).catchupDays);
+        assertEquals("append", items.get(1).catchup);
+        assertEquals("?utc={utc}", items.get(1).catchupSource);
+        assertEquals("2", items.get(1).catchupDays);
+    }
+
+    @Test public void normalizesCatchupTypeAndLegacyRetentionAliases() {
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 catchup-type=\"flussonic\" tvg-rec=\"5\",频道A\nhttps://a.example/index.m3u8\n"
+                + "#EXTINF:-1 timeshift=\"3\",频道B\nhttps://b.example/index.m3u8\n"
+                + "#EXTINF:-1 catchup=\"shift\" catchup-time=\"604800\",频道C\nhttps://c.example/index.m3u8";
+        List<PlaylistParser.ChannelSource> items = PlaylistParser.parse(m3u, 10);
+        assertEquals(3, items.size());
+        assertEquals("flussonic", items.get(0).catchup);
+        assertEquals("5", items.get(0).catchupDays);
+        assertEquals("shift", items.get(1).catchup);
+        assertEquals("3", items.get(1).catchupDays);
+        assertEquals("shift", items.get(2).catchup);
+        assertEquals("7", items.get(2).catchupDays);
+    }
 }
