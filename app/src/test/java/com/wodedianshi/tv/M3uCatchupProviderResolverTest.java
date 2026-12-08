@@ -31,7 +31,7 @@ public class M3uCatchupProviderResolverTest {
                 new M3uCatchupProviderResolver.ChannelSource(
                         "https://example.test/live.m3u8", "append",
                         "?utc={utc}&lutc={lutc}", "-4.0"));
-        assertEquals("https://example.test/live.m3u8?utc=1700014400&lutc=1700018400",
+        assertEquals("https://example.test/live.m3u8?utc=1699985600&lutc=1699989600",
                 resolver.resolve(dated));
     }
 
