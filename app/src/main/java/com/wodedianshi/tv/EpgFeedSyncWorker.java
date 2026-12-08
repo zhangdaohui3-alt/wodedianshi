@@ -53,7 +53,6 @@ public final class EpgFeedSyncWorker extends Worker {
         if (last > 0L && now > last && now - last < DEFAULT_FEED_ENQUEUE_COOLDOWN_MS) return;
         prefs.edit().putLong("china_epg_last_enqueue_at", now).apply();
         enqueue(app, "epg-pw-cn", "https://epg.pw/xmltv/epg_CN.xml");
-        enqueue(app, "epg-bc-cn", "https://raw.githubusercontent.com/BurningC4/Chinese-IPTV/master/guide.xml");
     }
 
     public EpgFeedSyncWorker(@NonNull Context context, @NonNull WorkerParameters params) {
