@@ -12,8 +12,8 @@ public final class SourceDiscoveryFeedCatalog {
 
     // Ordered phases. Moving or adding an entry requires updating the boundary
     // and triggers the worker's existing feed fingerprint reset on upgrade.
-    public static final int MAINLAND_FEED_COUNT = 10;
-    public static final int CHINESE_REGION_FEED_COUNT = 13;
+    public static final int MAINLAND_FEED_COUNT = 11;
+    public static final int CHINESE_REGION_FEED_COUNT = 14;
     // This public aggregator contains both mainland and foreign rows.
     // It is visited early for county stations, but only its verified mainland
     // metadata is probed in the first-build China priority phase.
@@ -32,6 +32,8 @@ public final class SourceDiscoveryFeedCatalog {
         "https://iptv-org.github.io/iptv/languages/zho.m3u",
         "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u",
         "https://live.zbds.top/tv/iptv4.m3u",
+        // Dedicated Migu live-TV discovery feed; every candidate still requires probing.
+        "https://develop202.github.io/migu_video/interface.txt",
         "https://iptv-org.github.io/iptv/countries/hk.m3u",
         "https://iptv-org.github.io/iptv/countries/mo.m3u",
         "https://iptv-org.github.io/iptv/countries/tw.m3u",
@@ -66,6 +68,7 @@ public final class SourceDiscoveryFeedCatalog {
         {"https://iptv-org.github.io/iptv/languages/zho.m3u", "builtin.zh.language"},
         {"https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u", "builtin.cn.guovin"},
         {"https://live.zbds.top/tv/iptv4.m3u", "builtin.cn.zbds"},
+        {"https://develop202.github.io/migu_video/interface.txt", "builtin.cn.migu"},
         {"https://iptv-org.github.io/iptv/countries/hk.m3u", "builtin.hk.country"},
         {"https://iptv-org.github.io/iptv/countries/mo.m3u", "builtin.mo.country"},
         {"https://iptv-org.github.io/iptv/countries/tw.m3u", "builtin.tw.country"},
