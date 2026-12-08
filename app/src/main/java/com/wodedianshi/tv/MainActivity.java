@@ -187,6 +187,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private TextView fullscreenMenuButton;
   private TextView fullscreenSourceButton;
   private TextView fullscreenFavoriteButton;
+  private TextView fullscreenReplayButton;
   private TextView fullscreenActionsButton;
   private LinearLayout categoryMenuItems;
   private Button fullscreenAspectMenuItem;
@@ -1502,9 +1503,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     TextView logo=new TextView(this);logo.setText("我的\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(-1,dp(64)));
     // China is the default home directory; CCTV, satellite and local areas remain
     // available as focused subcategories, while HK/Macau/Taiwan and global stay separate.
-    String[] names={"中国","收藏","点播","央视","卫视","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
+    String[] names={"中国","收藏","回看","点播","央视","卫视","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
     LinearLayout catItems=new LinearLayout(this);categoryMenuItems=catItems;catItems.setOrientation(1);
-    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleCategoryMenuButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;if(name.equals("点播")){vodDialog();return;}activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeCategoryMenuBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}if(name.equals("国家地区")){
+    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleCategoryMenuButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(name.equals("回看")){showReplayProgrammePicker();return;}if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;if(name.equals("点播")){vodDialog();return;}activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeCategoryMenuBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}if(name.equals("国家地区")){
       // "国家地区" opens a picker rather than being a channel category; showing
       // the unmatched label as a filter made the entire saved list appear empty.
       activeCategory="全球频道";refresh();
@@ -1639,7 +1640,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           fullscreenControlGesture=false;
           boolean hitsButton=fullscreenControlsVisible&&(hitsControl(fullscreenMenuButton,event)
               ||hitsControl(fullscreenSourceButton,event)||hitsControl(fullscreenFavoriteButton,event)
-              ||hitsControl(fullscreenActionsButton,event));
+              ||hitsControl(fullscreenReplayButton,event)||hitsControl(fullscreenActionsButton,event));
           if(fullScreenPlayback&&activityStarted&&currentVodPanel==null
               &&!isAnyPlaybackLockActive()&&!fullscreenRemoteDialogOpen
               &&(fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())&&hitsButton){
@@ -1688,6 +1689,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     liveStage.addView(livePictureCover,new FrameLayout.LayoutParams(-1,-1));
     int liveAspect=getSharedPreferences("mytv",0).getInt("live_aspect_mode",0);video.setResizeMode(liveAspect==1?androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM:liveAspect==2?androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL:androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);// 按原始比例完整显示，避免部分直播源全屏时被放大裁切。直播采用实时电视控制：不显示进度条、快退/快进和暂停控制；音量仍由电视遥控器系统音量键控制。
     video.setUseController(false);video.setFocusable(true);video.setFocusableInTouchMode(true);video.setBackgroundColor(Color.BLACK);video.setOnClickListener(v->{if(fullScreenPlayback){if(fullscreenControlsVisible)hideFullscreenControlsNow();else showFullscreenControls();}});fullscreenMenuButton=new TextView(this);fullscreenMenuButton.setText("☰ 频道选择");fullscreenMenuButton.setTextColor(Color.WHITE);fullscreenMenuButton.setTextSize(16);fullscreenMenuButton.setGravity(Gravity.CENTER);fullscreenMenuButton.setPadding(dp(14),dp(9),dp(14),dp(9));fullscreenMenuButton.setBackground(makeButtonBg(Color.rgb(20,35,58),false));fullscreenMenuButton.setFocusable(true);fullscreenMenuButton.setClickable(true);fullscreenMenuButton.setElevation(dp(12));fullscreenMenuButton.setOnClickListener(v->showFullscreenChannelMenu());liveStage.addView(fullscreenMenuButton,new FrameLayout.LayoutParams(-2,dp(48),Gravity.TOP|Gravity.LEFT));fullscreenMenuButton.setVisibility(View.GONE);channelZapOverlay=new TextView(this);channelZapOverlay.setTextColor(Color.WHITE);channelZapOverlay.setTextSize(17);channelZapOverlay.setTypeface(null,android.graphics.Typeface.BOLD);channelZapOverlay.setMaxWidth(dp(420));channelZapOverlay.setMaxLines(2);channelZapOverlay.setEllipsize(android.text.TextUtils.TruncateAt.END);channelZapOverlay.setPadding(dp(12),dp(7),dp(12),dp(7));GradientDrawable zapBg=new GradientDrawable();zapBg.setColor(0xDD101A2A);zapBg.setCornerRadius(dp(9));zapBg.setStroke(dp(1),0xFF6EA8E8);channelZapOverlay.setBackground(zapBg);channelZapOverlay.setElevation(dp(16));channelZapOverlay.setClickable(true);channelZapOverlay.setContentDescription("点击此状态框查看直播诊断记录");channelZapOverlay.setOnClickListener(v->showLiveDiagnostics());channelZapOverlay.setVisibility(View.GONE);FrameLayout.LayoutParams zapParams=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);zapParams.topMargin=dp(16);liveStage.addView(channelZapOverlay,zapParams);fullscreenSourceButton=new TextView(this);fullscreenSourceButton.setText("换源");fullscreenSourceButton.setTextColor(Color.WHITE);fullscreenSourceButton.setTextSize(15);fullscreenSourceButton.setGravity(Gravity.CENTER);fullscreenSourceButton.setPadding(dp(14),dp(9),dp(14),dp(9));fullscreenSourceButton.setBackground(makeButtonBg(Color.rgb(20,35,58),false));fullscreenSourceButton.setElevation(dp(12));fullscreenSourceButton.setFocusable(true);fullscreenSourceButton.setClickable(true);fullscreenSourceButton.setOnClickListener(v->showSourcePicker());FrameLayout.LayoutParams sourceParams=new FrameLayout.LayoutParams(-2,dp(46),Gravity.TOP|Gravity.RIGHT);sourceParams.topMargin=dp(8);sourceParams.rightMargin=dp(8);liveStage.addView(fullscreenSourceButton,sourceParams);fullscreenSourceButton.setVisibility(View.GONE);fullscreenFavoriteButton=new TextView(this);fullscreenFavoriteButton.setText("☆ 收藏");fullscreenFavoriteButton.setTextColor(Color.WHITE);fullscreenFavoriteButton.setTextSize(15);fullscreenFavoriteButton.setGravity(Gravity.CENTER);fullscreenFavoriteButton.setPadding(dp(12),dp(9),dp(12),dp(9));fullscreenFavoriteButton.setBackground(makeButtonBg(Color.rgb(20,35,58),false));fullscreenFavoriteButton.setElevation(dp(12));fullscreenFavoriteButton.setFocusable(true);fullscreenFavoriteButton.setClickable(true);fullscreenFavoriteButton.setContentDescription("收藏当前频道");fullscreenFavoriteButton.setOnClickListener(v->toggleCurrentLiveFavorite());FrameLayout.LayoutParams favoriteParams=new FrameLayout.LayoutParams(-2,dp(46),Gravity.TOP|Gravity.RIGHT);favoriteParams.topMargin=dp(8);favoriteParams.rightMargin=dp(76);liveStage.addView(fullscreenFavoriteButton,favoriteParams);fullscreenFavoriteButton.setVisibility(View.GONE);
+    fullscreenReplayButton=new TextView(this);fullscreenReplayButton.setText("回看");
+    fullscreenReplayButton.setTextColor(Color.WHITE);fullscreenReplayButton.setTextSize(15);
+    fullscreenReplayButton.setGravity(Gravity.CENTER);fullscreenReplayButton.setPadding(dp(14),dp(9),dp(14),dp(9));
+    fullscreenReplayButton.setBackground(makeButtonBg(Color.rgb(20,35,58),false));
+    fullscreenReplayButton.setElevation(dp(12));fullscreenReplayButton.setFocusable(true);fullscreenReplayButton.setClickable(true);
+    fullscreenReplayButton.setContentDescription("打开当前中国频道回看节目单");
+    fullscreenReplayButton.setOnClickListener(v->{hideFullscreenControlsNow();showReplayProgrammePicker();});
+    FrameLayout.LayoutParams replayParams=new FrameLayout.LayoutParams(-2,dp(46),Gravity.TOP|Gravity.RIGHT);
+    replayParams.topMargin=dp(8);replayParams.rightMargin=dp(144);
+    liveStage.addView(fullscreenReplayButton,replayParams);fullscreenReplayButton.setVisibility(View.GONE);
     fullscreenActionsButton=new TextView(this);fullscreenActionsButton.setText("⚙ 功能");
     fullscreenActionsButton.setTextColor(Color.WHITE);fullscreenActionsButton.setTextSize(16);
     fullscreenActionsButton.setGravity(Gravity.CENTER);fullscreenActionsButton.setPadding(dp(14),dp(9),dp(14),dp(9));
@@ -5948,6 +5959,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     fullscreenSourceButton.setVisibility(View.GONE);
     fullscreenFavoriteButton.setText(isCurrentLiveFavorite()?"★ 已收藏":"☆ 收藏");
     fullscreenFavoriteButton.setVisibility(View.GONE);
+    fullscreenReplayButton.setVisibility(View.GONE);
     fullscreenActionsButton.setVisibility(View.GONE);
     fullscreenControlsVisible=false;
     updateLiveChannelPresentation();
@@ -6003,7 +6015,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(hideFullscreenControls!=null){uiHandler.removeCallbacks(hideFullscreenControls);hideFullscreenControls=null;}
     if(hideChannelZapOverlay!=null){uiHandler.removeCallbacks(hideChannelZapOverlay);hideChannelZapOverlay=null;}
     fullscreenControlsVisible=false;fullscreenControlGesture=false;
-    for(TextView control:new TextView[]{fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenActionsButton}){
+    for(TextView control:new TextView[]{fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenReplayButton,fullscreenActionsButton}){
       if(control==null)continue;
       control.animate().cancel();control.setAlpha(1f);control.setVisibility(View.GONE);
     }
@@ -6012,7 +6024,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void showFullscreenControls(){
     if(!activityStarted||isFinishing()||isDestroyed()||!fullScreenPlayback)return;
     fullscreenControlsVisible=true;
-    TextView[] controls={fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenActionsButton};
+    TextView[] controls={fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenReplayButton,fullscreenActionsButton};
     // Make visible controls hit-testable immediately rather than losing a fast
     // second tap during the fade-in. Keep a complete button gesture together.
     for(TextView control:controls){control.animate().cancel();control.setVisibility(View.VISIBLE);control.setAlpha(1f);}
@@ -6027,7 +6039,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void hideFullscreenControlsNow(){
     if(!fullScreenPlayback)return;
     fullscreenControlsVisible=false;fullscreenControlGesture=false;
-    TextView[] controls={fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenActionsButton};
+    TextView[] controls={fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenReplayButton,fullscreenActionsButton};
     for(TextView control:controls){control.animate().cancel();control.animate().alpha(0f).setDuration(220).withEndAction(()->{if(!fullscreenControlsVisible&&fullScreenPlayback)control.setVisibility(View.GONE);}).start();}
     if(hideFullscreenControls!=null)uiHandler.removeCallbacks(hideFullscreenControls);
   }
@@ -6163,10 +6175,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }else if(saved==null)prefs.edit().putString("fullscreen_menu_config_v1",config.encode()).apply();
     // Repair older saved menus even when a previous build already set the
     // original migration flag but failed to persist the replay action.
-    if(!prefs.getBoolean("fullscreen_replay_migrated_v2",false)){
-      config.addReplayForUpgrade();
+    if(!prefs.getBoolean("fullscreen_replay_moved_to_overlay_v1",false)){
+      for(FullscreenMenuConfig.Category category:config.getCategories())
+        config.removeItem(category.id,"replay");
       prefs.edit().putString("fullscreen_menu_config_v1",config.encode())
-          .putBoolean("fullscreen_replay_migrated_v2",true).apply();
+          .putBoolean("fullscreen_replay_moved_to_overlay_v1",true).apply();
     }
     if(!prefs.getBoolean("fullscreen_block_source_migrated_v1",false)){
       config.addBlockCurrentSourceForUpgrade();
@@ -6268,7 +6281,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           else if("refresh".equals(id))startManualSourceUpdate();
           else if("vod_catalogue".equals(id)){if(vodMode&&backVodToCatalogueAction!=null)backVodToCatalogueAction.run();else vodDialog();}
           else if("vod_controls".equals(id)){if(revealVodControlsAction!=null)revealVodControlsAction.run();else toast("点播控制暂不可用");}
-          else if("replay".equals(id))showReplayProgrammePicker();
           else toast("此快捷项目尚未绑定操作："+item.title);
         });
         right.addView(action,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -6341,10 +6353,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void showFullscreenMenuAddChoice(FullscreenMenuConfig config){
     // TV remotes should choose an existing action rather than open the keyboard
     // just to add a working fullscreen menu entry.
-    final String[] names={"收藏当前频道","选择备用播放源","回看节目单","打开频道列表",
+    final String[] names={"收藏当前频道","选择备用播放源","打开频道列表",
         "画面比例","解码与声音设置","频道分类","更新频道目录","刷新当前频道",
         "播放控制","返回点播目录","新建自定义主项目…"};
-    final String[] ids={"favorite","sources","replay","channel_list","aspect","decoder",
+    final String[] ids={"favorite","sources","channel_list","aspect","decoder",
         "category","refresh","refresh_channel","vod_controls","vod_catalogue"};
     new AlertDialog.Builder(this).setTitle("选择要添加的菜单功能")
         .setItems(names,(actionDialog,actionIndex)->{
@@ -6470,6 +6482,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(event.getKeyCode()==KeyEvent.KEYCODE_BACK)return super.dispatchKeyEvent(event);
     if(fullScreenPlayback&&!fullscreenRemoteDialogOpen&&(fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())){
       int key=event.getKeyCode();
+      if(key==KeyEvent.KEYCODE_GUIDE){
+        if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)showReplayProgrammePicker();
+        return true;
+      }
       if(key==KeyEvent.KEYCODE_MENU||key==KeyEvent.KEYCODE_SETTINGS){
         if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)showLivePlaybackActions();
         return true;
@@ -9128,23 +9144,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(currentVodPanel!=null||!activityStarted||currentMediaId.isEmpty()){
       toast("请先正常播放直播频道，再选择回看");return;
     }
+    final Channel channel=channels.get(selected);
     final long now=System.currentTimeMillis();
-    final long windowStart=replayWindowStartMillis(channels.get(selected),now);
+    final long windowStart=replayWindowStartMillis(channel,now);
     readCurrentReplayWindow(windowStart,now,programmes->{
       if(programmes==null||programmes.isEmpty()){
         toast("当前频道暂无可用回看节目");return;
       }
-      final String[] labels=new String[programmes.size()];
-      for(int i=0;i<programmes.size();i++){
-        ReplayProgrammeCatalog.Programme p=programmes.get(i);
-        labels[i]=android.text.format.DateFormat.format("MM-dd HH:mm",p.startMillis)
-            +"  "+p.title+"  ·  "+p.routes.size()+"个可用源";
-      }
-      new AlertDialog.Builder(this).setTitle("选择回看节目")
-          .setItems(labels,(dialog,which)->{
-            if(which<0||which>=programmes.size())return;
-            chooseReplayProgrammeSource(programmes.get(which));
-          }).setNegativeButton("取消",null).show();
+      ReplayProgrammeMenu.show(this,displayChannelName(channel),programmes,
+          programme->chooseReplayProgrammeSource(programme));
     });
   }
 

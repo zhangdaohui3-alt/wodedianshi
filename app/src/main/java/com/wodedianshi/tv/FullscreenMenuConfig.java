@@ -48,8 +48,8 @@ public final class FullscreenMenuConfig {
         Category live = new Category("live", "直播操作");
         live.items.add(new Item("favorite", "收藏当前频道"));
         live.items.add(new Item("sources", "选择备用播放源"));
-        live.items.add(new Item("refresh_channel", "刷新当前频道"));
         live.items.add(new Item("replay", "回看节目 / 退出回看"));
+        live.items.add(new Item("refresh_channel", "刷新当前频道"));
         live.items.add(new Item("channel_list", "打开频道列表"));
         Category picture = new Category("picture", "画面与声音");
         picture.items.add(new Item("aspect", "画面比例"));
@@ -67,7 +67,7 @@ public final class FullscreenMenuConfig {
         return config;
     }
 
-    /** Adds replay to existing user menus once without changing their saved ordering. */
+    /** Keeps the legacy upgrade contract for old saved-menu migration and compatibility tests. */
     public boolean addReplayForUpgrade() {
         if (findItem("replay") != null) return false;
         if (addItem("live", "replay", "回看节目 / 退出回看")) return true;
@@ -77,6 +77,13 @@ public final class FullscreenMenuConfig {
         if (addCategory("live", "直播操作"))
             return addItem("live", "replay", "回看节目 / 退出回看");
         return false;
+    }
+
+    /** Removes replay from every legacy fullscreen category during the one-time migration. */
+    public boolean removeReplayFromFullscreenMenus() {
+        boolean changed = false;
+        for (Category category : categories) changed |= removeItem(category.id, "replay");
+        return changed;
     }
 
     /** Pin the safety action to the top of live operations on upgraded installs. */
