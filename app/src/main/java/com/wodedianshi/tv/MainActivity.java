@@ -6243,6 +6243,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       subheading.setTextColor(Color.rgb(255,205,95));subheading.setTextSize(16);
       subheading.setPadding(dp(10),dp(7),dp(6),dp(7));right.addView(subheading);
       for(FullscreenMenuConfig.Item item:category.getItems()){
+        // Replay is a dedicated EPG surface, not a child of the generic fullscreen menu.
+        if("replay".equals(item.id))continue;
         Button action=new Button(this);action.setText(item.title);action.setAllCaps(false);
         action.setTextColor(Color.WHITE);action.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
         action.setPadding(dp(12),0,dp(8),0);styleTvButton(action,Color.rgb(20,34,54));
@@ -6260,7 +6262,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if("block_current_source".equals(id)){if(vodMode)toast("请返回直播后屏蔽当前源");else blockCurrentLiveSource(currentSourceUrl(),liveTuneRequestSerial);}
           else if("favorite".equals(id)){if(vodMode)toast("收藏频道请返回直播后操作");else toggleCurrentLiveFavorite();}
           else if("sources".equals(id)){if(vodMode)toast("备用直播源请返回直播后操作");else showSourcePicker();}
-          else if("replay".equals(id)){if(vodMode)toast("回看仅适用于直播频道");else showReplayProgrammePicker();}
           else if("channel_list".equals(id)||"category".equals(id)){if(vodMode)vodDialog();else showFullscreenChannelMenu();}
           else if("aspect".equals(id)){if(vodMode)toast("画面比例设置请在直播菜单中调整");else showAspectRatioDialog(video,"live_aspect_mode");}
           else if("decoder".equals(id))decoderSettingsDialog();
@@ -6268,7 +6269,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           else if("refresh".equals(id))startManualSourceUpdate();
           else if("vod_catalogue".equals(id)){if(vodMode&&backVodToCatalogueAction!=null)backVodToCatalogueAction.run();else vodDialog();}
           else if("vod_controls".equals(id)){if(revealVodControlsAction!=null)revealVodControlsAction.run();else toast("点播控制暂不可用");}
-          else if("replay".equals(id))showReplayProgrammePicker();
           else toast("此快捷项目尚未绑定操作："+item.title);
         });
         right.addView(action,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -6341,10 +6341,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void showFullscreenMenuAddChoice(FullscreenMenuConfig config){
     // TV remotes should choose an existing action rather than open the keyboard
     // just to add a working fullscreen menu entry.
-    final String[] names={"收藏当前频道","选择备用播放源","回看节目单","打开频道列表",
-        "画面比例","解码与声音设置","频道分类","更新频道目录","刷新当前频道",
-        "播放控制","返回点播目录","新建自定义主项目…"};
-    final String[] ids={"favorite","sources","replay","channel_list","aspect","decoder",
+    final String[] names={"收藏当前频道","选择备用播放源","打开频道列表","画面比例",
+        "解码与声音设置","频道分类","更新频道目录","刷新当前频道","播放控制",
+        "返回点播目录","新建自定义主项目…"};
+    final String[] ids={"favorite","sources","channel_list","aspect","decoder",
         "category","refresh","refresh_channel","vod_controls","vod_catalogue"};
     new AlertDialog.Builder(this).setTitle("选择要添加的菜单功能")
         .setItems(names,(actionDialog,actionIndex)->{
@@ -6470,6 +6470,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(event.getKeyCode()==KeyEvent.KEYCODE_BACK)return super.dispatchKeyEvent(event);
     if(fullScreenPlayback&&!fullscreenRemoteDialogOpen&&(fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())){
       int key=event.getKeyCode();
+      // Dedicated EPG/Replay entry: GUIDE or INFO opens the programme surface directly.
+      // It intentionally bypasses the generic fullscreen actions menu.
+      if(key==KeyEvent.KEYCODE_GUIDE||key==KeyEvent.KEYCODE_INFO){
+        if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)showReplayProgrammePicker();
+        return true;
+      }
       if(key==KeyEvent.KEYCODE_MENU||key==KeyEvent.KEYCODE_SETTINGS){
         if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)showLivePlaybackActions();
         return true;
