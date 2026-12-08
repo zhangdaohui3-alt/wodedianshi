@@ -54,12 +54,13 @@ public final class RoomCatalogueReader {
                     if ((row.catchup != null && !row.catchup.isEmpty())
                             || (row.catchupSource != null && !row.catchupSource.isEmpty())
                             || (row.catchupDays != null && !row.catchupDays.isEmpty())
+                            || (row.catchupCorrection != null && !row.catchupCorrection.isEmpty())
                             || (row.playlistSourceId != null && !row.playlistSourceId.isEmpty())
                             || (row.tvgId != null && !row.tvgId.isEmpty())
                             || (row.tvgName != null && !row.tvgName.isEmpty())) {
                         backupSourceReplay.put(row.url, new RoomCatalogueWriter.SourceReplayMetadata(
-                                row.catchup, row.catchupSource, row.catchupDays, row.playlistSourceId,
-                                row.tvgId, row.tvgName));
+                                row.catchup, row.catchupSource, row.catchupDays, row.catchupCorrection,
+                                row.playlistSourceId, row.tvgId, row.tvgName));
                     }
                 }
             }
