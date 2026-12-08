@@ -85,6 +85,14 @@ public final class EpgFeedSyncWorker extends Worker {
                 ExistingPeriodicWorkPolicy.UPDATE, request);
     }
 
+    /** Cancel both an in-flight one-shot sync and the recurring job for a cleared feed. */
+    public static void cancel(Context context, String feedId) {
+        if (context == null || !validFeedId(feedId)) return;
+        WorkManager manager = WorkManager.getInstance(context.getApplicationContext());
+        manager.cancelUniqueWork("mytv_china_epg_" + feedId.trim());
+        manager.cancelUniqueWork("mytv_china_epg_periodic_" + feedId.trim());
+    }
+
     @NonNull @Override public Result doWork() {
         String feedId = getInputData().getString(KEY_FEED_ID);
         String feedUrl = getInputData().getString(KEY_FEED_URL);
