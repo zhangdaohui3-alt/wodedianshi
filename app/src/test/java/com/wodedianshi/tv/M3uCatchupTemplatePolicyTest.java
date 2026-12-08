@@ -177,12 +177,10 @@ public class M3uCatchupTemplatePolicyTest {
                         "flussonic", "", request()).status);
     }
 
-    @Test public void defaultWithoutTemplateUsesStandardShiftQuery() {
+    @Test public void defaultWithoutTemplateIsRejected() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://live.example/channel.ts?token=abc", "default", "", request());
-        assertTrue(result.isResolved());
-        assertEquals("https://live.example/channel.ts?token=abc&utc=1700000000&lutc=1700004000",
-                result.endpoint);
+        assertEquals(M3uCatchupTemplatePolicy.Status.MISSING_TEMPLATE, result.status);
     }
 
 }
