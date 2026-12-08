@@ -9287,10 +9287,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void chooseReplayProgrammeSource(ReplayProgrammeCatalog.Programme programme){
     if(programme==null||programme.routes==null||programme.routes.isEmpty())return;
-    // Source routes arrive in the same rank order already used by the live
-    // catalogue. Pick the best route automatically; do not force TV users
-    // through a redundant route-selection dialog for every programme.
-    beginReplayHandoff(programme,programme.routes.get(0));
+    // Keep the ranked route pool. A route can become stale between the
+    // EPG query and the Room revalidation; let the resolver try the next
+    // ranked candidate instead of making the user reopen the programme list.
+    beginReplayHandoff(programme,programme.routes);
   }
 
   private boolean advanceReplayPolicy(ReplaySession session,
@@ -9315,8 +9315,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void beginReplayHandoff(ReplayProgrammeCatalog.Programme programme,
-      ReplayProgrammeCandidatePolicy.Candidate route){
-    if(programme==null||route==null||!route.isReady()
+      List<ReplayProgrammeCandidatePolicy.Candidate> routes){
+    if(programme==null||routes==null||routes.isEmpty()
         ||selected<0||selected>=channels.size()||replaySession!=null)return;
     final Channel channel=channels.get(selected);
     if(channel.backups==null||channel.backups.isEmpty()||currentMediaId.isEmpty())return;
@@ -9331,10 +9331,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // before taking the live decoder away from the current session.
     try{
       worker.execute(()->{
-        ReplayPlaybackRequest request=ReplayRuntimeResolver.prepareRequest(
-            getApplicationContext(),channel.roomChannelId,liveTvgId,liveMediaId,
-            liveUrl,liveGeneration,programme,route.request.providerId,
-            route.endpoint,validationTime);
+        ReplayPlaybackRequest request=null;
+        ReplayProgrammeCandidatePolicy.Candidate chosenRoute=null;
+        // Revalidate candidates in catalogue rank order. If the best route was
+        // removed or its metadata changed, try the next exact owned route before
+        // interrupting live playback. No player is released until one is valid.
+        for(ReplayProgrammeCandidatePolicy.Candidate candidate:routes){
+          if(candidate==null||!candidate.isReady()||candidate.request==null)continue;
+          request=ReplayRuntimeResolver.prepareRequest(
+              getApplicationContext(),channel.roomChannelId,liveTvgId,liveMediaId,
+              liveUrl,liveGeneration,programme,candidate.request.providerId,
+              candidate.endpoint,validationTime);
+          if(request!=null){chosenRoute=candidate;break;}
+        }
+        final ReplayPlaybackRequest validatedRequest=request;
+        final ReplayProgrammeCandidatePolicy.Candidate validatedRoute=chosenRoute;
         uiHandler.post(()->{
           if(!activityStarted||isFinishing()||isDestroyed()||replaySession!=null
               ||selected!=channelIndex||selected<0||selected>=channels.size()
@@ -9344,11 +9355,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 "discarded programme selection after live session or catalogue ownership changed");
             return;
           }
-          if(request==null){
-            toast("回看节目或线路信息已变化，请重新选择");
+          if(validatedRequest==null||validatedRoute==null){
+            toast("当前节目所有回看线路均已失效，请稍后重试");
+            saveLiveDiagnostic("REPLAY_ROUTE_POOL_EXHAUSTED",
+                "programme="+programme.title+" candidates="+routes.size());
             return;
           }
-          beginValidatedReplayHandoff(request,channel,channelIndex);
+          saveLiveDiagnostic("REPLAY_ROUTE_SELECTED",
+              "programme="+programme.title+" endpoint="+validatedRoute.endpoint);
+          beginValidatedReplayHandoff(validatedRequest,channel,channelIndex);
         });
       });
     }catch(java.util.concurrent.RejectedExecutionException rejected){
