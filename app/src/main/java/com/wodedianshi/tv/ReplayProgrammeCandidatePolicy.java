@@ -42,6 +42,7 @@ public final class ReplayProgrammeCandidatePolicy {
                 ||"default".equals(catchupMode)
                 ||"xc".equals(catchupMode)
                 ||"xtream".equals(catchupMode)
+                ||"fs".equals(catchupMode)
                 ||catchupMode.startsWith("flussonic");
         if(!templateFreeMode&&empty(metadata.catchupSource))
             return failed(Status.MISSING_SOURCE_METADATA);
