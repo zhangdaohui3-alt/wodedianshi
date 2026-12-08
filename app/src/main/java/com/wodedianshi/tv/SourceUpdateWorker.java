@@ -715,10 +715,10 @@ public class SourceUpdateWorker extends Worker {
           JSONArray sources=channel.optJSONArray("sources");
           if(sources!=null)for(int j=0;j<sources.length();j++){
             String u=sources.optString(j,"");
-            if(u.startsWith("http://")||u.startsWith("https://"))channelUrls.add(u);
+            if(SourceSelectionPolicy.isHttpUrl(u))channelUrls.add(u);
           }
           String primary=channel.optString("url","");
-          if(primary.startsWith("http://")||primary.startsWith("https://"))channelUrls.add(primary);
+          if(SourceSelectionPolicy.isHttpUrl(primary))channelUrls.add(primary);
           for(String u:channelUrls){
             SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
             if(savedPool.size()>=20000)break;
@@ -1365,7 +1365,7 @@ public class SourceUpdateWorker extends Worker {
       allowProvisionalScreen=initialDiscoveryChain&&!slowPlayback
           &&SourceUpdateSchedulePolicy.permitsProvisionalScreen(provisionalKeys.size(),probeCandidates,
               entry->!entry.skipReplay&&!entry.alreadyStaged
-                  &&(entry.url.startsWith("http://")||entry.url.startsWith("https://")));
+                  &&SourceSelectionPolicy.isHttpUrl(entry.url));
       if(manualIndexed){
         if(manualIndexed&&manualSavedOnly)throw new IllegalStateException("Indexed discovery cursor changed");
         LinkedHashSet<String> identities=new LinkedHashSet<>();
@@ -1472,13 +1472,13 @@ public class SourceUpdateWorker extends Worker {
         if(android.os.SystemClock.elapsedRealtime()>=probeDeadline
             &&!DiscoveryBatchPolicy.canConsumeAfterProbeDeadline(initialDiscoveryChain||manualRefresh,slowPlayback,
                 idleWave.has(e.endpoint()),e.skipReplay||e.alreadyStaged
-                    ||!(e.url.startsWith("http://")||e.url.startsWith("https://"))
+                    ||!SourceSelectionPolicy.isHttpUrl(e.url)
                     ||measuredByEndpoint.containsKey(e.endpoint())))break;
         boolean priorityRecheck=priorityRechecks.contains(e);
         if(e.savedSource){if(!priorityRecheck)savedScanned++;}else discoveryScanned++;
         if(e.skipReplay)continue;
         if(e.alreadyStaged){retainedDuplicates++;continue;}
-        if(!e.url.startsWith("http://")&&!e.url.startsWith("https://"))continue;
+        if(!SourceSelectionPolicy.isHttpUrl(e.url))continue;
         String endpoint=e.endpoint();
         String exactScoreKey=null;
         ProbeResult measured=measuredByEndpoint.get(endpoint);
@@ -2398,7 +2398,7 @@ public class SourceUpdateWorker extends Worker {
   /** Reuse the existing daily worker/ownership gate, but never download feeds
    * or rewrite the catalogue just to upgrade provisional quality evidence. */
   private static void collectPendingRoute(Set<String> pending,Map<String,String> found,String url){
-    if(url==null||(!url.startsWith("http://")&&!url.startsWith("https://")))return;
+    if(!SourceSelectionPolicy.isHttpUrl(url))return;
     String key=StableKey.url(url);
     if(pending.contains(key))found.putIfAbsent(key,url);
   }
@@ -2761,7 +2761,7 @@ public class SourceUpdateWorker extends Worker {
         HashSet<String> orderedEndpoints=new HashSet<>();
         for(int j=0;j<sourceArray.length();j++){
           String u=sourceArray.optString(j,"");
-          if((u.startsWith("http://")||u.startsWith("https://"))
+          if(SourceSelectionPolicy.isHttpUrl(u)
               &&orderedEndpoints.add(SourceSelectionPolicy.endpointKey(u)))ordered.add(u);
         }
         String stablePrimaryUrl=channel.optString("url","");
@@ -3380,7 +3380,7 @@ public class SourceUpdateWorker extends Worker {
     if(routes==null)return false;
     for(int i=0;i<routes.length();i++){
       String url=routes.optString(i,"");
-      if((url.startsWith("http://")||url.startsWith("https://"))
+      if(SourceSelectionPolicy.isHttpUrl(url)
           &&mayReuseRetainedPreflight(scores,provisional,url))return true;
     }
     return false;
@@ -3566,7 +3566,7 @@ public class SourceUpdateWorker extends Worker {
         Entry entry=entries.get(i);
         if(initial&&entry.savedSource)break;
         if(entry.skipReplay||entry.alreadyStaged)continue;
-        boolean http=entry.url.startsWith("http://")||entry.url.startsWith("https://");
+        boolean http=SourceSelectionPolicy.isHttpUrl(entry.url);
         String endpoint=entry.endpoint();
         // An already measured or unsupported row cannot issue another network
         // request in the owner loop. Bridge only these deterministic gaps, and
@@ -3648,7 +3648,7 @@ public class SourceUpdateWorker extends Worker {
         Entry entry=rollingEntries.get(rollingNext);
         if(entry.savedSource)return;
         if(entry.skipReplay||entry.alreadyStaged){rollingNext++;continue;}
-        boolean http=entry.url.startsWith("http://")||entry.url.startsWith("https://");
+        boolean http=SourceSelectionPolicy.isHttpUrl(entry.url);
         String endpoint=entry.endpoint();
         if(IdleProbeWavePolicy.canBridgeKnownRow(http,rollingMeasured.containsKey(endpoint))){
           rollingNext++;continue;
