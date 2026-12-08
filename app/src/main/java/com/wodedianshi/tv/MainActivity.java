@@ -9261,7 +9261,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
     };
     for(int i=0;i<dayCount;i++){
-      long day=firstDay+i*86400000L;
+      long day=todayStart-i*86400000L;
       TextView chip=new TextView(this);chip.setTag(day);
       chip.setText(android.text.format.DateFormat.format("MM-dd  EEE",day));
       chip.setGravity(Gravity.CENTER);chip.setTextSize(14);chip.setPadding(dp(14),0,dp(14),0);
