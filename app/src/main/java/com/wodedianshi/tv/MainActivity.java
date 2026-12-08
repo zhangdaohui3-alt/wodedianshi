@@ -551,20 +551,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         android.util.Log.e("MyTVStartup","saved catalogue restore failed; retained_channels="+channels.size(),failure);
       }
       final boolean restoreSucceeded=restoreFailure==null;
-      // Resolve the saved identity on the restore worker, before enabling
-      // channel input. Never repeat the full regex/alias scan on the UI thread.
-      int resumeIndex=-1;
-      Channel resumeChannel=null;
-      if(restoreSucceeded){
-        try{
-          resumeIndex=findLastChannelForResume();
-          if(resumeIndex>=0)resumeChannel=channels.get(resumeIndex);
-        }catch(RuntimeException resumeFailure){
-          android.util.Log.w("MyTVStartup","last-channel lookup failed",resumeFailure);
-        }
-      }
-      final int resolvedResumeIndex=resumeIndex;
-      final Channel resolvedResumeChannel=resumeChannel;
       final String restoreFailureMessage=restoreFailure==null?"":restoreFailure.getClass().getSimpleName()+": "+String.valueOf(restoreFailure.getMessage());
       // Room is the only startup source. A failed seed is surfaced, never hidden
       // by an in-memory fallback that cannot be persisted consistently.
@@ -597,11 +583,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Resume the last saved live channel after Room restoration. The directory
         // renders independently; a failed resume must not block manual selection.
         // First installs and empty catalogues have nothing to resume.
-        startupResumeIndex=resolvedResumeIndex;
-        startupResumeChannel=resolvedResumeChannel;
-        startupAutoResumePending=restoreSucceeded && startupResumeChannel!=null
-            && FullDiscoveryProgressPolicy.hasPublishedInitialSnapshot(roomFullRebuildCompletedAt);
-        scheduleStartupAutoResume();
+        if(restoreSucceeded)scheduleStartupResumeFromSnapshot();
         // Snapshot is now visible. Run legacy cleanup and crash-history bookkeeping
         // only after the saved catalogue has reached the screen.
         scheduleStartupHousekeeping();
@@ -621,6 +603,32 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
     });
   }
+  /**
+   * The persisted channel snapshot owns first paint. Last-channel metadata and
+   * auto-resume are secondary: resolve them only after the directory is visible.
+   */
+  private void scheduleStartupResumeFromSnapshot(){
+    try{worker.execute(()->{
+      try{
+        loadRoomAppState();
+        int index=findLastChannelForResume();
+        Channel channel=index>=0&&index<channels.size()?channels.get(index):null;
+        runOnUiThread(()->{
+          if(isFinishing()||isDestroyed())return;
+          startupResumeIndex=index;
+          startupResumeChannel=channel;
+          startupAutoResumePending=channel!=null
+              &&FullDiscoveryProgressPolicy.hasPublishedInitialSnapshot(roomFullRebuildCompletedAt);
+          scheduleStartupAutoResume();
+        });
+      }catch(RuntimeException failure){
+        android.util.Log.w("MyTVStartup","post-snapshot last-channel lookup deferred",failure);
+      }
+    });}catch(RuntimeException rejected){
+      android.util.Log.w("MyTVStartup","post-snapshot resume task rejected",rejected);
+    }
+  }
+
   private void scheduleStartupHousekeeping(){
     try{worker.execute(()->{
         long prefsWarmStarted = android.os.SystemClock.elapsedRealtime();
@@ -864,7 +872,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    */
   private void restore(){
     catalogueSnapshotTrusted=false;
-    loadRoomAppState();
     final long restoreStarted=android.os.SystemClock.elapsedRealtime();
     synchronized(channels){channels.clear();}
     synchronized(favorites){favorites.clear();}
