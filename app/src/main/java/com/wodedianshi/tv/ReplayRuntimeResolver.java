@@ -72,14 +72,28 @@ public final class ReplayRuntimeResolver {
             }
             if (empty(originPlaylistSourceId)) return null;
 
-            for (ReplayProgrammeCandidatePolicy.Candidate route : programme.routes) {
-                if (route == null || !route.isReady() || route.request == null) continue;
-                ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
-                        programme, route, canonicalChannelId, activeTvgId,
-                        originLiveMediaId, originLiveSourceUrl,
-                        route.request.providerId, originPlaylistSourceId,
-                        originLiveGeneration);
-                if (request != null) return request;
+            // Re-read both EPG rows and source ownership immediately before
+            // preparing the handoff. A programme list can remain on screen while
+            // the catalogue refreshes; never start from a stale route snapshot.
+            List<ReplayProgrammeCatalog.SourceRoute> freshRoutes =
+                    readExactRoutes(context, canonicalChannelId);
+            List<ReplayProgrammeCatalog.Programme> freshProgrammes =
+                    ReplayProgrammeCatalog.readPlayableWindow(context, canonicalChannelId,
+                            programme.startMillis, programme.endMillis, freshRoutes, nowMillis);
+            for (ReplayProgrammeCatalog.Programme fresh : freshProgrammes) {
+                if (fresh == null || fresh.startMillis != programme.startMillis
+                        || fresh.endMillis != programme.endMillis
+                        || !activeTvgId.equals(clean(fresh.providerChannelId))
+                        || !clean(fresh.title).equals(clean(programme.title))) continue;
+                for (ReplayProgrammeCandidatePolicy.Candidate route : fresh.routes) {
+                    if (route == null || !route.isReady() || route.request == null) continue;
+                    ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
+                            fresh, route, canonicalChannelId, activeTvgId,
+                            originLiveMediaId, originLiveSourceUrl,
+                            route.request.providerId, originPlaylistSourceId,
+                            originLiveGeneration);
+                    if (request != null) return request;
+                }
             }
         } catch (RuntimeException failure) {
             android.util.Log.w("MyTVReplay", "selected programme route validation failed", failure);
