@@ -21,6 +21,15 @@ public class FullscreenMenuConfigTest {
         assertTrue(config.findCategory("live").getItems().stream().anyMatch(i->i.id.equals("refresh_channel")));
     }
 
+    @Test public void replayUpgradeRepairsOldSavedMenuWithoutDuplicate(){
+        FullscreenMenuConfig config=FullscreenMenuConfig.defaults();
+        assertTrue(config.removeItem("live","replay"));
+        assertTrue(config.addReplayForUpgrade());
+        assertFalse(config.addReplayForUpgrade());
+        assertTrue(config.findCategory("live").getItems().stream()
+                .anyMatch(i->i.id.equals("replay")&&i.title.contains("回看")));
+    }
+
     @Test public void addRemoveRenameAndReorderCategories() {
         FullscreenMenuConfig config = FullscreenMenuConfig.defaults();
         assertTrue(config.addCategory("custom", "我的快捷项"));
