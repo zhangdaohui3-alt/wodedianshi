@@ -8984,6 +8984,34 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * while Room is being queried. This only discovers replay choices; it does
    * not take decoder ownership or alter the live session.
    */
+  /**
+   * Expand the EPG lookup window to the longest retention declared by an
+   * exact China-scoped replay source. The route resolver still validates each
+   * programme against that individual source's retention before it is shown.
+   */
+  private long replayWindowStartMillis(Channel channel,long nowMillis){
+    java.util.ArrayList<String> retentionDays=new java.util.ArrayList<>();
+    if(channel!=null&&channel.backups!=null){
+      for(String url:channel.backups){
+        if(url==null||url.trim().isEmpty())continue;
+        java.util.Set<String> scopes=channel.backupSourceScopes==null?null:
+            channel.backupSourceScopes.get(url);
+        if(scopes==null||!scopes.contains("china"))continue;
+        com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata=
+            channel.backupSourceReplay==null?null:channel.backupSourceReplay.get(url);
+        if(metadata==null||metadata.catchup==null||metadata.catchup.trim().isEmpty()
+            ||metadata.catchupDays==null||metadata.catchupDays.trim().isEmpty()
+            ||metadata.playlistSourceId==null||metadata.playlistSourceId.trim().isEmpty()
+            ||ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(metadata.playlistSourceId))continue;
+        boolean shift="shift".equalsIgnoreCase(metadata.catchup.trim());
+        if(!shift&&(metadata.catchupSource==null||metadata.catchupSource.trim().isEmpty()))continue;
+        if(metadata.tvgId==null||metadata.tvgId.trim().isEmpty())continue;
+        retentionDays.add(metadata.catchupDays);
+      }
+    }
+    return ReplayRequestPolicy.windowStartMillis(nowMillis,retentionDays);
+  }
+
   private void showReplayProgrammePicker(){
     if(replaySession!=null){finishReplaySession("已退出回看，正在恢复直播");return;}
     if(selected<0||selected>=channels.size()){toast("请先选择中国频道");return;}
@@ -8991,7 +9019,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       toast("请先正常播放直播频道，再选择回看");return;
     }
     final long now=System.currentTimeMillis();
-    final long windowStart=now-24L*60L*60L*1000L;
+    final long windowStart=replayWindowStartMillis(channels.get(selected),now);
     readCurrentReplayWindow(windowStart,now,programmes->{
       if(programmes==null||programmes.isEmpty()){
         toast("当前频道暂无可用回看节目");return;
