@@ -123,6 +123,18 @@ public class PlaylistFeedIndexTest {
         assertEquals("恢复",page.get(0).name);
     }
 
+    @Test public void correctionAttributeSurvivesIndexedPagingAndOldIndexesRemainReadable() throws Exception {
+        File feed=playlist("#EXTM3U\\n"
+                +"#EXTINF:-1 catchup=\\\"append\\\" catchup-correction=\\\"-4.0\\\",频道甲\\n"
+                +"https://a.example/live\\n");
+        List<PlaylistParser.ChannelSource> page=new ArrayList<>();
+        assertEquals(1,PlaylistFeedIndex.readPage(feed,0,1,page::add));
+        assertEquals("-4.0",page.get(0).catchupCorrection);
+        page.clear();
+        assertEquals(1,PlaylistFeedIndex.readExistingPage(feed,0,1,page::add,()->false));
+        assertEquals("-4.0",page.get(0).catchupCorrection);
+    }
+
     @Test public void extendedFieldsKeepOriginalRowOrderAndContents() throws Exception {
         char[] name=new char[65536];
         java.util.Arrays.fill(name,'中');
