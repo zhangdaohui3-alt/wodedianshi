@@ -66,6 +66,18 @@ public final class FullscreenMenuConfig {
         return config;
     }
 
+    /** Adds replay to existing user menus once without changing their saved ordering. */
+    public boolean addReplayForUpgrade() {
+        if (findItem("replay") != null) return false;
+        if (addItem("live", "replay", "回看节目单")) return true;
+        for (Category category : categories)
+            if (!"vod".equals(category.id) && addItem(category.id, "replay", "回看节目单"))
+                return true;
+        if (addCategory("live", "直播操作"))
+            return addItem("live", "replay", "回看节目单");
+        return false;
+    }
+
     /** One-time upgrade for previously saved custom menus; never reset their
      * order or put a live operation into a VOD-only category. */
     public boolean addSingleChannelRefreshForUpgrade(){
