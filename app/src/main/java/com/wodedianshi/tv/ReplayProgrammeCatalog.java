@@ -121,10 +121,9 @@ public final class ReplayProgrammeCatalog {
         }
         ArrayList<Programme> result=new ArrayList<>();
         for(Map.Entry<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> entry:ready.entrySet())
-            if(!entry.getValue().isEmpty()) {
+            if(!entry.getValue().isEmpty()&&!conflictingCatchupIds.contains(entry.getKey())) {
                 String key=entry.getKey();
-                String providerId=conflictingCatchupIds.contains(key)?"":providerCatchupIds.get(key);
-                result.add(new Programme(representatives.get(key),providerId,entry.getValue()));
+                result.add(new Programme(representatives.get(key),providerCatchupIds.get(key),entry.getValue()));
             }
         return Collections.unmodifiableList(result);
     }
