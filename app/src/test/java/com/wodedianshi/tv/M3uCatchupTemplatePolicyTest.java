@@ -162,6 +162,14 @@ public class M3uCatchupTemplatePolicyTest {
     }
 
 
+
+    @Test public void fsAliasBuildsFlussonicArchive() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/live/index.m3u8", "fs", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/live/index-1700000000-3600.m3u8", result.endpoint);
+    }
+
     @Test public void xcBuildsProviderTimeshiftUrlFromXtreamLivePath() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://panel.example/live/user/pass/12345.ts", "xc", "", request());
