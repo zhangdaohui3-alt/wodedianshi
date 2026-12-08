@@ -37,10 +37,18 @@ public final class M3uCatchupTemplatePolicy {
         if (request == null || !request.isReady() || live.isEmpty()) return result(Status.INVALID_INPUT, "");
         // Shift/timeshift are standard UTC query forms. Flussonic publishes
         // its archive as a sibling VOD playlist and needs no catchup-source.
-        if ("shift".equals(catchupMode) || "timeshift".equals(catchupMode)) {
+        if ("shift".equals(catchupMode) || "timeshift".equals(catchupMode)
+                || ("default".equals(catchupMode) && source.isEmpty())) {
             if (!source.isEmpty()) return result(Status.INVALID_INPUT, "");
             source = "?utc={utc}&lutc={lutc}";
             catchupMode = "append";
+        }
+        if ("xc".equals(catchupMode) || "xtream".equals(catchupMode)) {
+            if (!source.isEmpty()) return result(Status.INVALID_INPUT, "");
+            String archive = xtreamTimeshiftUrl(live, request);
+            if (archive == null || archive.length() > MAX_ENDPOINT_LENGTH
+                    || !isSafeHttpEndpoint(archive)) return result(Status.INVALID_ENDPOINT, "");
+            return result(Status.RESOLVED, archive);
         }
         if (catchupMode.startsWith("flussonic") && source.isEmpty()) {
             String archive = flussonicVodUrl(live, request);
@@ -97,6 +105,40 @@ public final class M3uCatchupTemplatePolicy {
                 (request.requestEndMillis - request.requestStartMillis) / 1000L);
         return path.substring(0, slash + 1) + "index-" + start + "-" + duration
                 + ".m3u8" + query + fragment;
+    }
+
+    /**
+     * Xtream Codes catch-up from a plain M3U URL:
+     * /live/{user}/{pass}/{streamId}.ts -> /streaming/timeshift.php.
+     * China providers conventionally expect Beijing wall time; credentials are
+     * query-encoded and never copied into logs or diagnostics.
+     */
+    private static String xtreamTimeshiftUrl(String liveUrl, ReplayRequestPolicy.Request request) {
+        String withoutQuery = liveUrl;
+        int queryAt = withoutQuery.indexOf('?');
+        if (queryAt >= 0) withoutQuery = withoutQuery.substring(0, queryAt);
+        int fragmentAt = withoutQuery.indexOf('#');
+        if (fragmentAt >= 0) withoutQuery = withoutQuery.substring(0, fragmentAt);
+        java.util.regex.Matcher matcher = Pattern.compile(
+                "^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/(\\d+)(?:\\.[A-Za-z0-9]+)?$",
+                Pattern.CASE_INSENSITIVE).matcher(withoutQuery);
+        if (!matcher.matches()) return null;
+        long durationMinutes = Math.max(1L,
+                (request.requestEndMillis - request.requestStartMillis) / 60000L);
+        java.text.SimpleDateFormat format =
+                new java.text.SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.ROOT);
+        format.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
+        String start = format.format(new java.util.Date(request.requestStartMillis));
+        try {
+            String user = java.net.URLEncoder.encode(matcher.group(2), "UTF-8");
+            String password = java.net.URLEncoder.encode(matcher.group(3), "UTF-8");
+            String stream = java.net.URLEncoder.encode(matcher.group(4), "UTF-8");
+            return matcher.group(1) + "/streaming/timeshift.php?username=" + user
+                    + "&password=" + password + "&stream=" + stream
+                    + "&start=" + start + "&duration=" + durationMinutes;
+        } catch (java.io.UnsupportedEncodingException impossible) {
+            return null;
+        }
     }
 
     private static String expand(String template, ReplayRequestPolicy.Request request) {
