@@ -1558,7 +1558,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
     Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源","节目单来源管理"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)decoderSettingsDialog();else if(w==6)bufferingSwitchSettingsDialog();else if(w==7)startManualSourceUpdate();else if(w==8)toggleAutomaticSourceUpdates();else if(w==9)showSourceUpdateStatus();else if(w==10)toggleNetworkSpeed();else if(w==11)childLockSettingsDialog();else if(w==12)configureRemoteParentLock();else if(w==13)showLiveDiagnostics();else if(w==14)stopLiveForInitialDiscovery();else if(w==15)showEpgSourceManager();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
     LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.rgb(19,29,47));
-    TextView title=new TextView(this);title.setText("频道列表");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(dp(8),dp(10),0,dp(8));channelPane.addView(title);
+    LinearLayout channelHeader=new LinearLayout(this);channelHeader.setOrientation(0);channelHeader.setGravity(Gravity.CENTER_VERTICAL);
+    TextView title=new TextView(this);title.setText("频道列表");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(dp(8),dp(10),0,dp(8));
+    channelHeader.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
+    Button replayEntry=new Button(this);replayEntry.setText("回看");replayEntry.setAllCaps(false);replayEntry.setTextSize(13);replayEntry.setMinHeight(0);replayEntry.setMinimumHeight(0);replayEntry.setPadding(dp(8),0,dp(8),0);styleTvButton(replayEntry,Color.rgb(35,91,145));
+    replayEntry.setContentDescription("打开当前中国频道回看节目单");
+    replayEntry.setOnClickListener(v->{
+      Channel current=null;
+      synchronized(channels){if(selected>=0&&selected<channels.size())current=channels.get(selected);}
+      if(current==null){toast("请先选择正在播放的中国频道");return;}
+      if(!isCctvChannel(current)&&!isSatelliteChannel(current)&&!isLocalChannel(current)){
+        toast("回看目前仅开放央视、卫视和可用地方台");return;
+      }
+      showEpgProgrammes(current.key(),displayChannelName(current));
+    });
+    channelHeader.addView(replayEntry,new LinearLayout.LayoutParams(dp(68),dp(38)));
+    channelPane.addView(channelHeader,new LinearLayout.LayoutParams(-1,dp(48)));
     search=new EditText(this);search.setSingleLine(true);search.setTextColor(Color.WHITE);search.setHintTextColor(Color.LTGRAY);search.setHint("搜索频道");search.setEnabled(false);channelPane.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));
     LinearLayout livePaging=new LinearLayout(this);livePaging.setOrientation(0);livePaging.setGravity(Gravity.CENTER_VERTICAL);
     livePreviousPageButton=new Button(this);livePreviousPageButton.setText("上一页");livePreviousPageButton.setAllCaps(false);livePreviousPageButton.setTextSize(12);livePreviousPageButton.setMinHeight(0);livePreviousPageButton.setMinimumHeight(0);livePreviousPageButton.setPadding(dp(2),0,dp(2),0);styleTvButton(livePreviousPageButton,Color.rgb(35,55,78));
