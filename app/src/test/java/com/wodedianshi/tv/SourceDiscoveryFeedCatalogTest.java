@@ -21,22 +21,21 @@ public class SourceDiscoveryFeedCatalogTest {
         String[] feeds=SourceDiscoveryFeedCatalog.feeds();
         int china=SourceDiscoveryFeedCatalog.MAINLAND_FEED_COUNT;
         int hmt=SourceDiscoveryFeedCatalog.CHINESE_REGION_FEED_COUNT;
-        assertEquals(15,china);
-        assertEquals(18,hmt);
+        assertEquals(14,china);
+        assertEquals(17,hmt);
         for(int i=0;i<china;i++){
             assertFalse("Foreign country feed inside mainland stage: "+feeds[i],
                 feeds[i].contains("/countries/us.m3u"));
             assertFalse("Global world index inside mainland stage: "+feeds[i],
                 feeds[i].contains("/iptv/index.m3u"));
         }
-        int migu=indexOf(feeds,"/migu_video/interface.txt");
         int local=indexOf(feeds,"cupid940322/iptv-playlist/main/china-local.m3u8");
         int autoRefresh=indexOf(feeds,"hujingguang/ChinaIPTV/main/cnTV_AutoUpdate.m3u8");
         int verified=indexOf(feeds,"zyq1120/iptv-playlist/main/iptv-ffprobe-only.m3u");
         int fourK=indexOf(feeds,"zyq1120/iptv-4k/main/4k.m3u");
         int hk=indexOf(feeds,"/countries/hk.m3u");
-        assertTrue(migu>=0&&migu<china);
-        assertEquals(migu+1,local);
+        assertTrue(local>=0&&local<china);
+        assertEquals(10,local);
         assertEquals(local+1,autoRefresh);
         assertEquals(autoRefresh+1,verified);
         assertEquals(verified+1,fourK);
@@ -44,6 +43,7 @@ public class SourceDiscoveryFeedCatalogTest {
         assertTrue(feeds[hk+1].contains("/countries/mo.m3u"));
         assertTrue(feeds[hk+2].contains("/countries/tw.m3u"));
         assertFalse(Arrays.toString(feeds).contains("wujiangliu/live-sources"));
+        assertFalse(Arrays.toString(feeds).contains("migu_video/interface.txt"));
         assertTrue(feeds[hmt].contains("/countries/us.m3u"));
     }
 
