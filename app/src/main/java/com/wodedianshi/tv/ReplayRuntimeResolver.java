@@ -89,9 +89,8 @@ public final class ReplayRuntimeResolver {
                         || !activeTvgId.equals(clean(fresh.providerChannelId))
                         || !clean(fresh.title).equals(clean(programme.title))) continue;
                 for (ReplayProgrammeCandidatePolicy.Candidate route : fresh.routes) {
-                    if (route == null || !route.isReady() || route.request == null
-                            || !selectedReplayProviderId.equals(clean(route.request.providerId))
-                            || !selectedReplayEndpoint.equals(clean(route.endpoint))) continue;
+                    if (!ReplayProgrammeCandidatePolicy.matchesSelectedRoute(
+                            route, selectedReplayProviderId, selectedReplayEndpoint)) continue;
                     ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
                             fresh, route, canonicalChannelId, activeTvgId,
                             originLiveMediaId, originLiveSourceUrl,
