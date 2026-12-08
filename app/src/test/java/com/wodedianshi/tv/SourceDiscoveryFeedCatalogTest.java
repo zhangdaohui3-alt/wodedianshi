@@ -21,8 +21,8 @@ public class SourceDiscoveryFeedCatalogTest {
         String[] feeds=SourceDiscoveryFeedCatalog.feeds();
         int china=SourceDiscoveryFeedCatalog.MAINLAND_FEED_COUNT;
         int hmt=SourceDiscoveryFeedCatalog.CHINESE_REGION_FEED_COUNT;
-        assertEquals(10,china);
-        assertEquals(13,hmt);
+        assertEquals(11,china);
+        assertEquals(14,hmt);
         for(int i=0;i<china;i++){
             assertFalse("Foreign country feed inside mainland stage: "+feeds[i],
                 feeds[i].contains("/countries/us.m3u"));
