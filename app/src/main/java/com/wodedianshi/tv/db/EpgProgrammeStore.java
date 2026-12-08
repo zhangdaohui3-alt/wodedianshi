@@ -22,7 +22,7 @@ public final class EpgProgrammeStore {
                     ||programme.endMillis<=programme.startMillis||empty(programme.title))
                 throw new IllegalArgumentException("Invalid mapped EPG programme");
             rows.add(new EpgProgrammeEntity(feedId.trim(),programme.canonicalChannelId,
-                    programme.providerChannelId,programme.startMillis,programme.endMillis,
+                    programme.providerChannelId,programme.catchupId,programme.startMillis,programme.endMillis,
                     programme.title,programme.description==null?"":programme.description,fetchedAt));
         }
         EpgProgrammeDao dao=RoomDatabaseProvider.get(context.getApplicationContext()).epgProgrammeDao();
