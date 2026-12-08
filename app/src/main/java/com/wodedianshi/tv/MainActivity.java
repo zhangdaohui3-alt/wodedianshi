@@ -9146,9 +9146,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.REPLAY_RESOLVED,
           playbackGeneration,true,true,
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.START_REPLAY)){
-        restoreReplayChannelSnapshot(session);
+        boolean liveRestored=restoreOriginalLiveSourceIfStillOwned(session);
         replaySession=null;
-        startCurrentSource();
+        if(liveRestored)startCurrentSource();
+        else toast("回看启动失败，原直播线路已变化；请手动选择频道");
         return;
       }
       startCurrentSource();
@@ -9173,6 +9174,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     int original=SourceSelectionPolicy.findEquivalentSource(
         session.channel.backups,session.request.originLiveSourceUrl);
     if(original>=0)session.channel.activeSource=original;
+  }
+
+  /** Restore only the exact live route captured before replay; never fall through to another source. */
+  private boolean restoreOriginalLiveSourceIfStillOwned(ReplaySession session){
+    if(session==null||session.request==null||session.channel==null
+        ||!session.request.canonicalChannelId.equals(session.channel.roomChannelId)
+        ||!session.request.originLiveTvgId.equals(session.channel.tvgId)
+        ||session.channel.backups==null)return false;
+    int sourceIndex=SourceSelectionPolicy.findEquivalentSource(
+        session.channel.backups,session.request.originLiveSourceUrl);
+    if(sourceIndex<0)return false;
+    String currentPlaylistId="";
+    if(session.channel.backupSourceReplay!=null){
+      com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata=
+          session.channel.backupSourceReplay.get(session.request.originLiveSourceUrl);
+      currentPlaylistId=metadata==null?"":metadata.playlistSourceId;
+    }
+    if(!session.request.originPlaylistSourceId.isEmpty()
+        &&!session.request.originPlaylistSourceId.equals(currentPlaylistId))return false;
+    session.channel.activeSource=sourceIndex;
+    return true;
   }
 
   private void cancelReplayForNewPlaybackIntent(){
@@ -9230,9 +9252,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED,
             playbackGeneration,true,true,
             com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE);
-        restoreReplayChannelSnapshot(session);
+        boolean liveRestored=restoreOriginalLiveSourceIfStillOwned(session);
         replaySession=null;
-        startCurrentSource();
+        if(liveRestored)startCurrentSource();
+        else toast("回看启动失败，原直播线路已变化；请手动选择频道");
       });
       return;
     }
