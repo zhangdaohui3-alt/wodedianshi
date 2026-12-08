@@ -44,8 +44,9 @@ public final class ReplayRuntimeResolver {
     }
 
     /**
-     * Binds one selected programme to the exact current LIVE route. A missing
-     * source identity is a hard rejection: no channel-name or URL-similarity fallback.
+     * Revalidates one selected programme and its exact selected China-scoped
+     * replay route against fresh Room metadata. The original live channel and
+     * URL remain mandatory; playlist provenance is optional and never inferred.
      */
     public static ReplayPlaybackRequest prepareRequest(
             Context context, String canonicalChannelId, String activeTvgId,
