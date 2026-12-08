@@ -9145,10 +9145,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.USER_TUNE,
         playbackGeneration+1L,false,true,
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.CANCEL_HANDOFF);
+    // Invalidate replay engine callbacks immediately; the incoming tune or VOD
+    // handoff will acquire its own generation after this cancellation fence.
+    ++playbackGeneration;
+    currentMediaId="";
     restoreReplayChannelSnapshot(session);
     replaySession=null;
     saveLiveDiagnostic("REPLAY_HANDOFF_CANCEL",cancelled
-        ?"newer user tune owns playback":"user tune revoked replay session");
+        ?"new playback intent owns playback":"replay session revoked by newer playback intent");
   }
 
   private void finishReplaySession(String reason){
