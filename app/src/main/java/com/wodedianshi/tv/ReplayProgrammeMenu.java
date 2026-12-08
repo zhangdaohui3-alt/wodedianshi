@@ -119,6 +119,17 @@ public final class ReplayProgrammeMenu {
                 row.setOnFocusChangeListener((v, focused) ->
                         row.setBackground(panel(focused ? BLUE : PANEL, dp(activity, 8),
                                 focused ? 0xFF8FC6FF : 0xFF2C405B)));
+                        row.setOnKeyListener((v, keyCode, event) -> {
+                    if (event.getAction() == android.view.KeyEvent.ACTION_DOWN
+                            && keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) {
+                        int dayIndex = new ArrayList<>(days.keySet()).indexOf(selectedDay[0]);
+                        if (dayIndex >= 0 && dayIndex < dateButtons.size()) {
+                            dateButtons.get(dayIndex).requestFocus();
+                            return true;
+                        }
+                    }
+                    return false;
+                });
                 row.setOnClickListener(v -> {
                     dialog.dismiss();
                     onSelect.accept(item);
@@ -132,6 +143,16 @@ public final class ReplayProgrammeMenu {
         for (Map.Entry<String, ArrayList<ReplayProgrammeCatalog.Programme>> entry : days.entrySet()) {
             final String key = entry.getKey();
             Button date = button(activity, dateLabel(key), key.equals(selectedDay[0]));
+            date.setOnKeyListener((v, keyCode, event) -> {
+                if (event.getAction() == android.view.KeyEvent.ACTION_DOWN
+                        && keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    if (programmes.getChildCount() > 0) {
+                        programmes.getChildAt(0).requestFocus();
+                        return true;
+                    }
+                }
+                return false;
+            });
             date.setOnClickListener(v -> {
                 selectedDay[0] = key;
                 for (Button b : dateButtons) styleDate(b, b == date);
