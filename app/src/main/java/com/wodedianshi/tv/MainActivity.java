@@ -9230,22 +9230,57 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         emptyDay.setVisibility(dayItems==null||dayItems.isEmpty()?View.VISIBLE:View.GONE);
         if(dayItems==null)return;
         for(ReplayProgrammeCatalog.Programme programme:dayItems){
-          Button row=new Button(this);
-          String time=android.text.format.DateFormat.format("HH:mm",programme.startMillis)
-              +" - "+android.text.format.DateFormat.format("HH:mm",programme.endMillis);
-          row.setText(time+"    "+programme.title+"    ·  "+programme.routes.size()+"路");
-          row.setAllCaps(false);
-          row.setTextColor(Color.WHITE);
-          row.setTextSize(15);
-          row.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
-          row.setPadding(dp(14),0,dp(10),0);
-          styleTvButton(row,Color.rgb(20,34,54));
+          // EPG rows use fixed time/title/route columns so long Chinese titles
+          // never push the time off-screen on TV resolutions.
+          LinearLayout row=new LinearLayout(this);
+          row.setOrientation(LinearLayout.HORIZONTAL);
+          row.setGravity(Gravity.CENTER_VERTICAL);
+          row.setPadding(dp(14),0,dp(14),0);
+          row.setFocusable(true);
+          row.setFocusableInTouchMode(true);
+          row.setClickable(true);
+          android.graphics.drawable.GradientDrawable normalBg=
+              new android.graphics.drawable.GradientDrawable();
+          normalBg.setColor(Color.rgb(20,34,54));
+          normalBg.setCornerRadius(dp(5));
+          android.graphics.drawable.GradientDrawable focusBg=
+              new android.graphics.drawable.GradientDrawable();
+          focusBg.setColor(Color.rgb(38,92,145));
+          focusBg.setCornerRadius(dp(5));
+          row.setBackground(normalBg);
+          TextView timeLabel=new TextView(this);
+          timeLabel.setText(android.text.format.DateFormat.format("HH:mm",programme.startMillis)
+              +" - "+android.text.format.DateFormat.format("HH:mm",programme.endMillis));
+          timeLabel.setTextColor(Color.rgb(255,205,95));
+          timeLabel.setTextSize(14);
+          timeLabel.setSingleLine(true);
+          row.addView(timeLabel,new LinearLayout.LayoutParams(dp(112),-2));
+          TextView titleLabel=new TextView(this);
+          titleLabel.setText(programme.title);
+          titleLabel.setTextColor(Color.WHITE);
+          titleLabel.setTextSize(16);
+          titleLabel.setSingleLine(true);
+          titleLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+          row.addView(titleLabel,new LinearLayout.LayoutParams(0,-2,1.0f));
+          TextView routeLabel=new TextView(this);
+          routeLabel.setText(programme.routes.size()+"路");
+          routeLabel.setTextColor(Color.LTGRAY);
+          routeLabel.setTextSize(13);
+          routeLabel.setGravity(Gravity.CENTER);
+          row.addView(routeLabel,new LinearLayout.LayoutParams(dp(48),-2));
+          row.setOnFocusChangeListener((view,focused)->{
+            view.setBackground(focused?focusBg:normalBg);
+            titleLabel.setTextColor(focused?Color.WHITE:Color.rgb(232,236,242));
+            routeLabel.setTextColor(focused?Color.WHITE:Color.LTGRAY);
+          });
           row.setOnClickListener(v->{
             if(!dialog.isShowing())return;
             dialog.dismiss();
             chooseReplayProgrammeSource(programme);
           });
-          rows.addView(row,new LinearLayout.LayoutParams(-1,dp(54)));
+          LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,dp(52));
+          rowParams.bottomMargin=dp(4);
+          rows.addView(row,rowParams);
         }
       };
       Calendar today=Calendar.getInstance();
