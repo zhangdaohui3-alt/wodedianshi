@@ -13,6 +13,7 @@ public class EpgProgrammeEntity {
     @NonNull public String feedId;
     @NonNull public String channelId;
     @NonNull public String providerChannelId;
+    @NonNull public String catchupId;
     public long startMillis;
     public long endMillis;
     @NonNull public String title;
@@ -22,7 +23,15 @@ public class EpgProgrammeEntity {
     public EpgProgrammeEntity(@NonNull String feedId,@NonNull String channelId,
             @NonNull String providerChannelId,long startMillis,long endMillis,
             @NonNull String title,@NonNull String description,long fetchedAt) {
+        this(feedId,channelId,providerChannelId,"",startMillis,endMillis,title,description,fetchedAt);
+    }
+
+    public EpgProgrammeEntity(@NonNull String feedId,@NonNull String channelId,
+            @NonNull String providerChannelId,@NonNull String catchupId,
+            long startMillis,long endMillis,@NonNull String title,
+            @NonNull String description,long fetchedAt) {
         this.feedId=feedId;this.channelId=channelId;this.providerChannelId=providerChannelId;
+        this.catchupId=catchupId==null?"":catchupId;
         this.startMillis=startMillis;this.endMillis=endMillis;this.title=title;
         this.description=description;this.fetchedAt=fetchedAt;
     }
