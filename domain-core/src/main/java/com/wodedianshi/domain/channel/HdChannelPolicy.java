@@ -12,7 +12,7 @@ public final class HdChannelPolicy {
     private HdChannelPolicy() {}
 
     private static final Pattern QUALITY_TOKEN = Pattern.compile(
-            "(?:^|[^a-z0-9])(?:8k|4320p|4k|2160p|uhd|1440p|fhd|full[ _-]?hd|1080p|1080i|720p|720i)(?:$|[^a-z0-9])");
+            "(?:^|[^a-z0-9])(?:8k|4320p|4k|2160p|uhd|1440p|fhd|full[ _-]?hd|1080p|1080i|720p|720i|hd)(?:$|[^a-z0-9])");
     private static final Pattern PIXEL_DIMENSION = Pattern.compile(
             "(?:^|[^0-9])(?:1280x720|1920x1080|2560x1440|3840x2160|7680x4320)(?:$|[^0-9])");
     private static final Pattern BITRATE_TOKEN = Pattern.compile(
