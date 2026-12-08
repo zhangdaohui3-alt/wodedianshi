@@ -1514,7 +1514,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     TextView logo=new TextView(this);logo.setText("我的\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(-1,dp(64)));
     // China is the default home directory; CCTV, satellite and local areas remain
     // available as focused subcategories, while HK/Macau/Taiwan and global stay separate.
-    String[] names={"中国","收藏","点播","央视","卫视","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
+    String[] names={"中国","收藏","点播","央视","卫视","高清","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
     LinearLayout catItems=new LinearLayout(this);categoryMenuItems=catItems;catItems.setOrientation(1);
     for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleCategoryMenuButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;if(name.equals("点播")){vodDialog();return;}activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeCategoryMenuBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}if(name.equals("国家地区")){
       // "国家地区" opens a picker rather than being a channel category; showing
@@ -4817,10 +4817,31 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return province.equals(explicit)&&(hasRegionalToken(metadata,city)
         ||(province.equals(city)&&ChannelNamePolicy.isKnownLocality(province,city)));
   }
+  private boolean isHdChannel(Channel c){
+    if(c==null)return false;
+    String metadata=(String.valueOf(c.name)+" "+String.valueOf(c.group)+" "
+        +String.valueOf(c.tvgName)+" "+String.valueOf(c.tvgId)).toLowerCase(Locale.ROOT);
+    if(metadata.contains("高清")||metadata.contains("超清")||metadata.contains("超高清")
+        ||metadata.matches(".*(?:^|[^a-z0-9])(?:4k|8k|uhd|fhd|fullhd|1080p|1080i|720p|720i)(?:[^a-z0-9]|$).*"))return true;
+    if(isHdRouteLabel(c.url))return true;
+    if(c.backups!=null)for(String route:c.backups)if(isHdRouteLabel(route))return true;
+    return false;
+  }
+  private boolean isHdRouteLabel(String route){
+    if(route==null||route.isEmpty())return false;
+    String value=route.toLowerCase(Locale.ROOT);
+    return value.contains("1080p")||value.contains("1080i")||value.contains("720p")
+        ||value.contains("720i")||value.contains("fullhd")||value.contains("full-hd")
+        ||value.contains("master_5000")||value.contains("5000kbps")
+        ||value.contains("master_4000")||value.contains("4000kbps")
+        ||value.contains("master_3000")||value.contains("3000kbps")
+        ||value.contains("master_2300")||value.contains("2300kbps");
+  }
   private boolean categoryMatch(Channel c,String cat){
     if(c==null||cat==null)return false;
     if("地方".equals(cat))return isLocalChannel(c);
     if("卫视".equals(cat))return isSatelliteChannel(c);
+    if("高清".equals(cat))return isHdChannel(c);
     // Legacy/imported M3U entries may omit group or metadata fields. Category
     // counting runs before a refresh, so a single incomplete record must never
     // crash the UI or prevent the rest of the saved catalogue from being counted.
@@ -4836,6 +4857,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean categoryMatch(Channel c,String cat,String x,String g){
     if("地方".equals(cat))return isLocalChannel(c);
     if("卫视".equals(cat))return isSatelliteChannel(c);
+    if("高清".equals(cat))return isHdChannel(c);
     if(cat.equals("自建频道"))return "自建频道".equals(g)||"自定义".equals(g);
     if(cat.startsWith("城市:")){
       String city=cat.substring(3);
@@ -4954,7 +4976,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return "全部".equals(category)||"收藏".equals(category)||categoryMatch(c,category);
   }
 
-  private static final String[] PREPARED_FIXED_CATEGORIES={"中国","央视","卫视","港澳台","香港","澳门","台湾","全部","全球频道","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
+  private static final String[] PREPARED_FIXED_CATEGORIES={"中国","央视","卫视","高清","港澳台","香港","澳门","台湾","全部","全球频道","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
   private SnapshotCategoryIndex.LocalMembership buildLocalMembership(List<Channel> entries,
       java.util.function.BooleanSupplier cancelled,boolean prepareFixed){
     ArrayList<Integer> allLocal=new ArrayList<>();
