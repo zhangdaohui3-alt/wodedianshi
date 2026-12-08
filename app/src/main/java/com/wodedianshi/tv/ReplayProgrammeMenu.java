@@ -155,7 +155,7 @@ public final class ReplayProgrammeMenu {
             });
             date.setOnClickListener(v -> {
                 selectedDay[0] = key;
-                for (Button b : dateButtons) styleDate(b, b == date);
+                for (Button b : dateButtons) styleDate(activity, b, b == date);
                 programmeScroll.scrollTo(0, 0);
                 renderProgrammes.run();
             });
@@ -184,12 +184,14 @@ public final class ReplayProgrammeMenu {
 
     private static LinkedHashMap<String, ArrayList<ReplayProgrammeCatalog.Programme>> groupByDay(
             List<ReplayProgrammeCatalog.Programme> source) {
-        ArrayList<ReplayProgrammeCatalog.Programme> sorted = new ArrayList<>(source);
+        ArrayList<ReplayProgrammeCatalog.Programme> sorted = new ArrayList<>();
+        for (ReplayProgrammeCatalog.Programme programme : source)
+            if (programme != null && programme.routes != null && !programme.routes.isEmpty())
+                sorted.add(programme);
         Collections.sort(sorted, Comparator.comparingLong(p -> p.startMillis));
         LinkedHashMap<String, ArrayList<ReplayProgrammeCatalog.Programme>> result = new LinkedHashMap<>();
         SimpleDateFormat keyFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
         for (ReplayProgrammeCatalog.Programme p : sorted) {
-            if (p == null || p.routes == null || p.routes.isEmpty()) continue;
             String key = keyFormat.format(new Date(p.startMillis));
             ArrayList<ReplayProgrammeCatalog.Programme> day = result.get(key);
             if (day == null) { day = new ArrayList<>(); result.put(key, day); }
@@ -224,8 +226,9 @@ public final class ReplayProgrammeMenu {
         b.setBackground(panel(selected ? BLUE : PANEL, dp(activity, 8), selected ? 0xFF8FC6FF : 0xFF344B68));
         return b;
     }
-    private static void styleDate(Button b, boolean selected) {
-        b.setBackground(panel(selected ? BLUE : PANEL, 8, selected ? 0xFF8FC6FF : 0xFF344B68));
+    private static void styleDate(Activity activity, Button b, boolean selected) {
+        b.setBackground(panel(selected ? BLUE : PANEL, dp(activity, 8),
+                selected ? 0xFF8FC6FF : 0xFF344B68));
     }
     private static TextView text(Activity activity, String value, int size, boolean bold) {
         TextView v = new TextView(activity); v.setText(value == null ? "" : value);
