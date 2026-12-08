@@ -72,6 +72,28 @@ public final class ReplayRequestPolicy {
                 programmeEndMillis, start, end, cutoff, nowMillis);
     }
 
+    /**
+     * Returns the oldest programme window worth querying for this channel.
+     * Invalid source retention values are ignored; the normal one-day guide
+     * window remains the safe fallback when no usable provider metadata exists.
+     */
+    public static long windowStartMillis(long nowMillis, Iterable<String> retentionDays) {
+        if (nowMillis <= 0L) return 0L;
+        long days = 1L;
+        if (retentionDays != null) {
+            for (String value : retentionDays) {
+                if (value == null) continue;
+                try {
+                    long candidate = Long.parseLong(value.trim());
+                    if (candidate > days && candidate <= 365L) days = candidate;
+                } catch (NumberFormatException ignored) {
+                    // One malformed feed must not suppress other valid routes.
+                }
+            }
+        }
+        return nowMillis - days * 86400000L;
+    }
+
     private static Request failed(Status status, String providerId, String resolverId,
             String channelId, String programmeId) {
         return new Request(status, providerId, resolverId, channelId, programmeId,
