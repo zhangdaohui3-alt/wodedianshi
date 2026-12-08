@@ -40,14 +40,17 @@ public final class XmlTvProgrammeParser {
 
     public static final class Programme {
         public final String providerChannelId;
+        /** Optional provider-owned archive identifier from XMLTV programme@catchup-id. */
+        public final String catchupId;
         public final String title;
         public final String description;
         public final long startMillis;
         public final long endMillis;
 
-        private Programme(String providerChannelId, String title, String description,
+        private Programme(String providerChannelId, String catchupId, String title, String description,
                           long startMillis, long endMillis) {
             this.providerChannelId = providerChannelId;
+            this.catchupId = catchupId == null ? "" : catchupId;
             this.title = title;
             this.description = description;
             this.startMillis = startMillis;
@@ -94,6 +97,7 @@ public final class XmlTvProgrammeParser {
         private final ArrayList<Programme> programmes = new ArrayList<>();
         private boolean inProgramme;
         private String channelId;
+        private String catchupId;
         private String start;
         private String stop;
         private String title;
@@ -112,6 +116,7 @@ public final class XmlTvProgrammeParser {
             if ("programme".equals(qName)) {
                 inProgramme = true;
                 channelId = clean(attributes.getValue("channel"));
+                catchupId = clean(attributes.getValue("catchup-id"));
                 start = clean(attributes.getValue("start"));
                 stop = clean(attributes.getValue("stop"));
                 title = "";
@@ -154,7 +159,7 @@ public final class XmlTvProgrammeParser {
                     if (programmes.size() >= maxProgrammes) {
                         throw new SAXException("XMLTV programme limit exceeded");
                     }
-                    programmes.add(new Programme(channelId, title, description,
+                    programmes.add(new Programme(channelId, catchupId, title, description,
                             startMillis, endMillis));
                 }
                 inProgramme = false;
