@@ -6103,15 +6103,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           replayLastPositionMs=position;
           replayLastProgressElapsedMs=now;
         }
-        long noProgress=now-replayLastProgressElapsedMs;
-        long startupAge=now-replayStartedElapsedMs;
-        boolean startupTimedOut=!replayFirstFrameSeen&&startupAge>=60000L;
-        boolean stalledAfterFrame=replayFirstFrameSeen&&wantsPlayback
-            &&state==Player.STATE_READY&&noProgress>=45000L;
-        boolean bufferingTimedOut=replayFirstFrameSeen&&wantsPlayback
-            &&state==Player.STATE_BUFFERING&&noProgress>=90000L;
-        if(startupTimedOut||stalledAfterFrame||bufferingTimedOut){
-          String reason=startupTimedOut?"首帧超时":bufferingTimedOut?"持续缓冲超时":"播放进度停滞";
+        com.wodedianshi.domain.recovery.ReplayPlaybackHealthPolicy.Failure healthFailure=
+            com.wodedianshi.domain.recovery.ReplayPlaybackHealthPolicy.evaluate(
+                replayFirstFrameSeen,wantsPlayback,state==Player.STATE_BUFFERING,
+                state==Player.STATE_READY,now,replayStartedElapsedMs,
+                replayLastProgressElapsedMs,60000L,45000L,90000L);
+        if(healthFailure!=com.wodedianshi.domain.recovery.ReplayPlaybackHealthPolicy.Failure.NONE){
+          String reason;
+          switch(healthFailure){
+            case STARTUP_TIMEOUT:reason="首帧超时";break;
+            case BUFFERING_TIMEOUT:reason="持续缓冲超时";break;
+            case PLAYBACK_STALLED:reason="播放进度停滞";break;
+            default:reason="播放异常";break;
+          }
           saveLiveDiagnostic("REPLAY_HEALTH_TIMEOUT","reason="+reason
               +" positionMs="+position+" state="+state);
           finishReplayPlayback(request,origin,generation,mediaId,sourceUrl,tuneSerial,
