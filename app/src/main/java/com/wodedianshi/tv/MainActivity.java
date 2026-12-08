@@ -4822,7 +4822,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String metadata=(String.valueOf(c.name)+" "+String.valueOf(c.group)+" "
         +String.valueOf(c.tvgName)+" "+String.valueOf(c.tvgId)).toLowerCase(Locale.ROOT);
     if(metadata.contains("高清")||metadata.contains("超清")||metadata.contains("超高清")
-        ||metadata.matches(".*(?:^|[^a-z0-9])(?:4k|8k|uhd|fhd|fullhd|1080p|1080i|720p|720i)(?:[^a-z0-9]|$).*"))return true;
+        ||metadata.matches(".*(?:^|[^a-z0-9])(?:4k|8k|uhd|fhd|fullhd|hd|1080p|1080i|720p|720i)(?:[^a-z0-9]|$).*"))return true;
     if(isHdRouteLabel(c.url))return true;
     if(c.backups!=null)for(String route:c.backups)if(isHdRouteLabel(route))return true;
     return false;
