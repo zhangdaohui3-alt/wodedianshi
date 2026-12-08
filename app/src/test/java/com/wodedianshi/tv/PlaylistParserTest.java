@@ -27,6 +27,18 @@ public class PlaylistParserTest {
         assertEquals("央视",items.get(2).group);
     }
 
+    @Test public void parsesCatchupCorrectionOnlyFromExtinfAttributesAndCarriesItToBackup() {
+        String m3u="#EXTM3U\\n"
+                +"#EXTINF:-1 catchup=\\\"append\\\" catchup-correction=\\\"-4.0\\\",频道名 catchup-correction=+9\\n"
+                +"https://primary.example/live\\n#EXTBURL:https://backup.example/live\\n"
+                +"#EXTINF:-1 catchup-correction=2.5,第二频道\\nhttps://second.example/live";
+        List<PlaylistParser.ChannelSource> items=PlaylistParser.parse(m3u,10);
+        assertEquals(3,items.size());
+        assertEquals("-4.0",items.get(0).catchupCorrection);
+        assertEquals("-4.0",items.get(1).catchupCorrection);
+        assertEquals("2.5",items.get(2).catchupCorrection);
+    }
+
     @Test public void handlesBomCrLfAndQuotedCommaInMetadata() {
         String m3u = "\uFEFF#EXTM3U\r\n"
                 + "#EXTINF:-1 tvg-name=\"CCTV, News\" group-title=\"央视\",中央电视台新闻频道\r\n"
