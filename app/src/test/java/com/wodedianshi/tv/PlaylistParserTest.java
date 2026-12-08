@@ -286,6 +286,21 @@ public class PlaylistParserTest {
         }
     }
 
+
+    @Test public void inheritsPlaylistCatchupDefaultsAndHonorsChannelOverrides() {
+        String m3u = "#EXTM3U catchup=append catchup-source=\"&playbackbegin=\u0024{(b)yyyyMMddHHmmss}&playbackend=\u0024{(e)yyyyMMddHHmmss}\"\n"
+                + "#EXTINF:-1 tvg-id=one,频道一\nhttps://primary.example/one.m3u8\n"
+                + "#EXTINF:-1 tvg-id=two catchup=shift,频道二\nhttps://primary.example/two.m3u8";
+        List<PlaylistParser.ChannelSource> rows = PlaylistParser.parse(m3u, 10);
+        assertEquals(2, rows.size());
+        assertEquals("append", rows.get(0).catchup);
+        assertEquals("&playbackbegin=\u0024{(b)yyyyMMddHHmmss}&playbackend=\u0024{(e)yyyyMMddHHmmss}",
+                rows.get(0).catchupSource);
+        assertEquals("1", rows.get(0).catchupDays);
+        assertEquals("shift", rows.get(1).catchup);
+        assertEquals("", rows.get(1).catchupSource);
+    }
+
     @Test public void ignoresCatchupLikeTextInDisplayName() {
         List<PlaylistParser.ChannelSource> rows=PlaylistParser.parse(
                 "#EXTINF:-1,新闻 catchup=append catchup-days=7\nhttps://example.com/live",1);
