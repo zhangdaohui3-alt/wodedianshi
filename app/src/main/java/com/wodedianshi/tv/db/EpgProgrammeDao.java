@@ -27,6 +27,12 @@ public interface EpgProgrammeDao {
             +"ORDER BY startMillis,feedId")
     List<EpgProgrammeEntity> getForChannelWindow(String channelId,long windowStart,long windowEnd);
 
+    /** Distinct canonical channel IDs with EPG coverage in the requested window. */
+    @Query("SELECT DISTINCT channelId FROM epg_programmes "
+            +"WHERE startMillis<:windowEnd AND endMillis>:windowStart "
+            +"ORDER BY channelId")
+    List<String> getChannelIdsForWindow(long windowStart,long windowEnd);
+
     @Query("DELETE FROM epg_programmes WHERE endMillis<:cutoffMillis")
     int deleteExpired(long cutoffMillis);
 
