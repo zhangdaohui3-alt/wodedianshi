@@ -106,6 +106,17 @@ public class ReplayPlaybackRequestTest {
         assertEquals("",request.originPlaylistSourceId);
     }
 
+    @Test public void retryIdentityPreservesEpgProviderIdentityAndProgrammeWindow() {
+        ReplayPlaybackRequest original=request();
+        ReplayProgrammeCatalog.Programme retry=ReplayProgrammeCatalog.retryIdentity(original);
+        assertNotNull(retry);
+        assertEquals(original.tvgId,retry.providerChannelId);
+        assertEquals(original.title,retry.title);
+        assertEquals(original.programmeStartMillis,retry.startMillis);
+        assertEquals(original.programmeEndMillis,retry.endMillis);
+        assertTrue(retry.routes.isEmpty());
+    }
+
     @Test public void refusesToReuseLiveGeneration() {
         ReplayPlaybackRequest request=request();
         try {
