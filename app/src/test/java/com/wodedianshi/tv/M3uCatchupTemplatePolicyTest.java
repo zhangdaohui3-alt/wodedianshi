@@ -129,6 +129,15 @@ public class M3uCatchupTemplatePolicyTest {
                         "xc", "", request()).status);
     }
 
+    @Test public void identifiesOnlyDocumentedGeneratedCatchupModes() {
+        for (String mode : new String[]{"shift", "xc", "fs", "flussonic",
+                "flussonic-hls", "flussonic-ts", "SHIFT", "XC"}) {
+            assertTrue(mode, M3uCatchupTemplatePolicy.supportsGeneratedMode(mode));
+        }
+        assertFalse(M3uCatchupTemplatePolicy.supportsGeneratedMode("append"));
+        assertFalse(M3uCatchupTemplatePolicy.supportsGeneratedMode("unknown"));
+    }
+
     @Test public void rejectsUnsupportedModesAndMissingTemplates() {
         assertEquals(M3uCatchupTemplatePolicy.Status.UNSUPPORTED_MODE,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/a", "unknown", "", request()).status);
