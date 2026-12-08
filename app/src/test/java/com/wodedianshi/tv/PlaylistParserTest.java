@@ -39,6 +39,16 @@ public class PlaylistParserTest {
         assertEquals("2.5",items.get(2).catchupCorrection);
     }
 
+    @Test public void appliesHeaderCatchupCorrectionOnlyWhenChannelDoesNotOverrideIt() {
+        String m3u="#EXTM3U catchup-correction=\\\"+3.5\\\"\\n"
+                +"#EXTINF:-1 catchup-correction=\\\"-2\\\",覆盖\\nhttps://a.example/live\\n"
+                +"#EXTINF:-1,继承\\nhttps://b.example/live";
+        List<PlaylistParser.ChannelSource> items=PlaylistParser.parse(m3u,10);
+        assertEquals(2,items.size());
+        assertEquals("-2",items.get(0).catchupCorrection);
+        assertEquals("+3.5",items.get(1).catchupCorrection);
+    }
+
     @Test public void handlesBomCrLfAndQuotedCommaInMetadata() {
         String m3u = "\uFEFF#EXTM3U\r\n"
                 + "#EXTINF:-1 tvg-name=\"CCTV, News\" group-title=\"央视\",中央电视台新闻频道\r\n"
