@@ -3850,6 +3850,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     dateBar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
     dateScroll.addView(dateBar);
     root.addView(dateScroll,new android.widget.LinearLayout.LayoutParams(-1,-2));
+    final android.view.View[] initialFocus={null};
     android.widget.ScrollView programmeScroll=new android.widget.ScrollView(this);
     android.widget.LinearLayout programmeList=new android.widget.LinearLayout(this);
     programmeList.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -3909,7 +3910,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           name.setMaxLines(2);
           details.addView(name);
           android.widget.TextView status=new android.widget.TextView(this);
-          status.setText(available?"▶  可回看":"暂无回看源");
+          long rowNow=System.currentTimeMillis();
+          boolean airing=row.startMillis<=rowNow&&row.endMillis>rowNow;
+          status.setText(available?(airing?"● 正在播出  ·  可回看":"▶  可回看"):"暂无回看源");
           status.setTextColor(available?accent:muted);
           status.setTextSize(12);
           status.setPadding(0,5,0,0);
@@ -3925,11 +3928,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           android.widget.LinearLayout.LayoutParams itemParams=new android.widget.LinearLayout.LayoutParams(-1,-2);
           itemParams.bottomMargin=7;
           programmeList.addView(item,itemParams);
+          if(initialFocus[0]==null)initialFocus[0]=item;
         }
       };
       for(String day:days){
         android.widget.TextView tab=new android.widget.TextView(this);
-        tab.setText(dayLabel.format(new java.util.Date(byDay.get(day).get(0).startMillis)));
+        long tabMillis=byDay.get(day).get(0).startMillis;
+        String todayKey=dayKey.format(new java.util.Date(System.currentTimeMillis()));
+        String yesterdayKey=dayKey.format(new java.util.Date(System.currentTimeMillis()-86400000L));
+        tab.setText(day.equals(todayKey)?"今天":(day.equals(yesterdayKey)?"昨天":
+            dayLabel.format(new java.util.Date(tabMillis))));
         tab.setTextSize(15);
         tab.setTextColor(android.graphics.Color.WHITE);
         tab.setFocusable(true);
@@ -3957,8 +3965,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         window.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
             android.view.WindowManager.LayoutParams.MATCH_PARENT);
         window.setBackgroundDrawableResource(android.R.color.transparent);
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            |android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
       }
-      if(dateBarHasFocus(root))root.requestFocus();
+      if(initialFocus[0]!=null)initialFocus[0].requestFocus();
     });
     page.show();
     android.view.Window window=page.getWindow();
