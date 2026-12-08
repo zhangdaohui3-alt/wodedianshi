@@ -89,6 +89,17 @@ public class XmlTvProgrammeParserTest {
         }
     }
 
+    @Test public void dropsOversizedProviderCatchupIdsWithoutDroppingProgramme() throws Exception {
+        String oversizedId = new String(new char[1025]).replace("\\0", "x");
+        String xml = "<tv><programme channel=\\"cctv1\\" catchup-id=\\"" + oversizedId + "\\" "
+                + "start=\\"20261206120000 +0000\\" stop=\\"20261206130000 +0000\\">"
+                + "<title>节目仍可观看</title></programme></tv>";
+        List<XmlTvProgrammeParser.Programme> rows = parse(xml, 10);
+        assertEquals(1, rows.size());
+        assertEquals("节目仍可观看", rows.get(0).title);
+        assertEquals("", rows.get(0).catchupId);
+    }
+
     private static List<XmlTvProgrammeParser.Programme> parse(String xml, int limit)
             throws Exception {
         return XmlTvProgrammeParser.parse(
