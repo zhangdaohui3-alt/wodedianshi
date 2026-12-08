@@ -65,16 +65,20 @@ public final class ReplayRuntimeResolver {
             if (channel == null || !activeTvgId.equals(clean(channel.tvgId))) return null;
 
             String originPlaylistSourceId = "";
+            boolean originLiveSourceStillOwned = false;
             for (BackupSourceEntity source : RoomDatabaseProvider.get(
                     context.getApplicationContext()).channelDao()
                     .getBackupSourcesForChannel(canonicalChannelId)) {
                 if (source != null && originLiveSourceUrl.equals(clean(source.url))) {
+                    originLiveSourceStillOwned = true;
                     originPlaylistSourceId = clean(source.playlistSourceId);
                     break;
                 }
             }
-            // Playlist provenance is useful when present, but it is optional for
-            // restoring a live route already proven by exact channel + URL identity.
+            // Playlist provenance is optional, but the exact live URL must still
+            // belong to this channel in the fresh Room snapshot. Otherwise the
+            // handoff could strand the user on replay with no valid live restore.
+            if (!originLiveSourceStillOwned) return null;
 
             // Re-read both EPG rows and source ownership immediately before
             // preparing the handoff. A programme list can remain on screen while
