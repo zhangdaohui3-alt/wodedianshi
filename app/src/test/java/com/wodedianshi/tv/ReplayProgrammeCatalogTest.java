@@ -52,6 +52,34 @@ public class ReplayProgrammeCatalogTest {
                 result.get(0).routes.get(0).endpoint);
     }
 
+    @Test public void duplicateFeedsKeepOneExplicitCatchupIdWhenOtherFeedOmitsIt(){
+        EpgProgrammeEntity withoutId=row("feed-a",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        EpgProgrammeEntity withId=new EpgProgrammeEntity("feed-b",CHANNEL,"cctv1.cn",
+                "episode-42",1700000000000L,1700003600000L,"新闻联播","desc",NOW);
+        RoomCatalogueWriter.SourceReplayMetadata metadata=new RoomCatalogueWriter.SourceReplayMetadata(
+                "default","https://archive.example/{catchup-id}.m3u8","7","source","cctv1.cn","");
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Arrays.asList(withoutId,withId),Collections.singletonList(
+                        new ReplayProgrammeCatalog.SourceRoute("https://live.example/a",
+                                Collections.singleton("china"),metadata)),NOW);
+        assertEquals(1,result.size());
+        assertEquals("episode-42",result.get(0).catchupId);
+        assertEquals("https://archive.example/episode-42.m3u8",result.get(0).routes.get(0).endpoint);
+    }
+
+    @Test public void conflictingProviderCatchupIdsAreNotArbitrarilySelected(){
+        EpgProgrammeEntity first=new EpgProgrammeEntity("feed-a",CHANNEL,"cctv1.cn",
+                "episode-42",1700000000000L,1700003600000L,"新闻联播","desc",NOW);
+        EpgProgrammeEntity second=new EpgProgrammeEntity("feed-b",CHANNEL,"cctv1.cn",
+                "episode-43",1700000000000L,1700003600000L,"新闻联播","desc",NOW);
+        RoomCatalogueWriter.SourceReplayMetadata metadata=new RoomCatalogueWriter.SourceReplayMetadata(
+                "default","https://archive.example/{catchup-id}.m3u8","7","source","cctv1.cn","");
+        assertTrue(ReplayProgrammeCatalog.resolveRows(CHANNEL,Arrays.asList(first,second),
+                Collections.singletonList(new ReplayProgrammeCatalog.SourceRoute("https://live.example/a",
+                        Collections.singleton("china"),metadata)),NOW).isEmpty());
+    }
+
     @Test public void excludesGlobalAndWrongProviderRoutes(){
         EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
                 1700003600000L,"新闻联播");
