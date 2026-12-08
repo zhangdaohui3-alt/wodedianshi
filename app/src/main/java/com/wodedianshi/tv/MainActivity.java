@@ -399,16 +399,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private long replayProgrammeQuerySerial=0L;
   private ReplaySession replaySession;
   private static final class ReplaySession {
-    final ReplayPlaybackRequest request;
+    ReplayPlaybackRequest request;
     final Channel channel;
     final int channelIndex;
+    final List<ReplayProgrammeCandidatePolicy.Candidate> routes;
+    int nextRouteIndex;
     com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Phase phase=
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Phase.IDLE;
     long replayGeneration=-1L;
     String expectedMediaId="";
     boolean starting=true;
-    ReplaySession(ReplayPlaybackRequest request,Channel channel,int channelIndex){
+    ReplaySession(ReplayPlaybackRequest request,Channel channel,int channelIndex,
+        List<ReplayProgrammeCandidatePolicy.Candidate> routes,int nextRouteIndex){
       this.request=request;this.channel=channel;this.channelIndex=channelIndex;
+      this.routes=routes==null?java.util.Collections.emptyList():
+          new ArrayList<>(routes);
+      this.nextRouteIndex=Math.max(0,nextRouteIndex+1);
     }
   }
   // One playback-recovery decision owner for live playback. Player APIs remain execution-only.
@@ -8437,9 +8443,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         public void onPlayerError(PlaybackException e){
           if(!isCurrent())return;
           if(isCurrentReplaySession()){
-            // Keep replay failures inside the single recovery coordinator. It
-            // may try LibVLC for this exact catch-up URL before ending the session.
             saveLiveDiagnostic("REPLAY_PLAYER_ERROR","code="+e.errorCode+" name="+e.getErrorCodeName());
+            // A failed catch-up endpoint must not strand the viewer. Try the
+            // next already-ranked, freshly Room-validated replay route first;
+            // only exhaust the route pool before handing control to live recovery.
+            if(retryReplayOnNextRoute(replaySession,"Media3 "+e.getErrorCodeName()))return;
           }
           pauseStableDiscovery();
           saveLiveDiagnostic("PLAYER_ERROR","code="+e.errorCode+" name="+e.getErrorCodeName()+" cause="+(e.getCause()==null?"":e.getCause().getClass().getSimpleName()+": "+e.getCause().getMessage()));
@@ -9333,6 +9341,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       worker.execute(()->{
         ReplayPlaybackRequest request=null;
         ReplayProgrammeCandidatePolicy.Candidate chosenRoute=null;
+        int chosenRouteIndex=-1;
         // Revalidate candidates in catalogue rank order. If the best route was
         // removed or its metadata changed, try the next exact owned route before
         // interrupting live playback. No player is released until one is valid.
@@ -9342,10 +9351,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               getApplicationContext(),channel.roomChannelId,liveTvgId,liveMediaId,
               liveUrl,liveGeneration,programme,candidate.request.providerId,
               candidate.endpoint,validationTime);
-          if(request!=null){chosenRoute=candidate;break;}
+          if(request!=null){chosenRoute=candidate;chosenRouteIndex=routes.indexOf(candidate);break;}
         }
         final ReplayPlaybackRequest validatedRequest=request;
         final ReplayProgrammeCandidatePolicy.Candidate validatedRoute=chosenRoute;
+        final int validatedRouteIndex=chosenRouteIndex;
         uiHandler.post(()->{
           if(!activityStarted||isFinishing()||isDestroyed()||replaySession!=null
               ||selected!=channelIndex||selected<0||selected>=channels.size()
@@ -9363,7 +9373,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
           saveLiveDiagnostic("REPLAY_ROUTE_SELECTED",
               "programme="+programme.title+" endpoint="+validatedRoute.endpoint);
-          beginValidatedReplayHandoff(validatedRequest,channel,channelIndex);
+          beginValidatedReplayHandoff(validatedRequest,channel,channelIndex,
+              routes,validatedRouteIndex);
         });
       });
     }catch(java.util.concurrent.RejectedExecutionException rejected){
@@ -9372,12 +9383,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void beginValidatedReplayHandoff(ReplayPlaybackRequest request,
-      Channel channel,int channelIndex){
+      Channel channel,int channelIndex,
+      List<ReplayProgrammeCandidatePolicy.Candidate> routes,int routeIndex){
     if(request==null||channel==null||selected!=channelIndex
         ||selected<0||selected>=channels.size()||channels.get(selected)!=channel
         ||replaySession!=null||!request.stillMatchesLive(playbackGeneration,
             currentMediaId,channel.roomChannelId,currentSourceUrl(),channel.tvgId))return;
-    final ReplaySession session=new ReplaySession(request,channel,channelIndex);
+    final ReplaySession session=new ReplaySession(request,channel,channelIndex,routes,routeIndex);
     replaySession=session;
     if(!advanceReplayPolicy(session,
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.BEGIN_REPLAY,
@@ -9441,6 +9453,68 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(replaySession==session&&session.starting&&currentMediaId.isEmpty())
         finishReplaySession("回看播放器未能启动，正在恢复直播");
     });
+  }
+
+  private boolean retryReplayOnNextRoute(ReplaySession session,String reason){
+    if(session==null||replaySession!=session||session.starting
+        ||!isCurrentReplaySession()||session.nextRouteIndex>=session.routes.size())return false;
+    final long failedGeneration=playbackGeneration;
+    final String failedMediaId=currentMediaId;
+    final ReplayPlaybackRequest previous=session.request;
+    final ReplayProgrammeCandidatePolicy.Candidate next=
+        session.routes.get(session.nextRouteIndex++);
+    if(next==null||!next.isReady()||next.request==null)return retryReplayOnNextRoute(session,reason);
+    saveLiveDiagnostic("REPLAY_ROUTE_RETRY",
+        "reason="+reason+" nextEndpoint="+next.endpoint);
+    try{
+      worker.execute(()->{
+        ReplayPlaybackRequest validated=ReplayRuntimeResolver.prepareRequest(
+            getApplicationContext(),previous.canonicalChannelId,previous.originLiveTvgId,
+            previous.originLiveMediaId,previous.originLiveSourceUrl,
+            previous.originLiveGeneration,
+            new ReplayProgrammeCatalog.Programme(previous.title,
+                previous.programmeStartMillis,previous.programmeEndMillis,
+                previous.tvgId,java.util.Collections.emptyList()),
+            next.request.providerId,next.endpoint,System.currentTimeMillis());
+        final ReplayPlaybackRequest candidateRequest=validated;
+        uiHandler.post(()->{
+          if(replaySession!=session||!isCurrentReplaySession()
+              ||playbackGeneration!=failedGeneration||!failedMediaId.equals(currentMediaId))return;
+          if(candidateRequest==null){
+            saveLiveDiagnostic("REPLAY_ROUTE_REJECTED","next ranked route no longer matches Room metadata");
+            if(retryReplayOnNextRoute(session,reason))return;
+            finishReplaySession("回看线路均不可用，正在恢复原直播");
+            return;
+          }
+          ++playbackGeneration;
+          currentMediaId="";
+          final long retryFence=playbackGeneration;
+          releasePlaybackEnginesForHandoff(released->{
+            if(replaySession!=session||playbackGeneration!=retryFence)return;
+            if(!released){
+              saveLiveDiagnostic("REPLAY_ROUTE_RETRY_RELEASE_FAILED",
+                  "decoder release was not confirmed; next replay route was not started");
+              finishReplaySession("播放器释放未确认，停止回看");
+              return;
+            }
+            if(!activityStarted||isFinishing()||isDestroyed()
+                ||selected!=session.channelIndex||selected<0||selected>=channels.size()
+                ||channels.get(selected)!=session.channel)return;
+            session.request=candidateRequest;
+            session.starting=true;
+            session.replayGeneration=-1L;
+            session.expectedMediaId="";
+            startCurrentSource();
+            if(replaySession==session&&session.starting&&currentMediaId.isEmpty())
+              finishReplaySession("备用回看线路启动失败，正在恢复直播");
+          });
+        });
+      });
+    }catch(java.util.concurrent.RejectedExecutionException rejected){
+      saveLiveDiagnostic("REPLAY_ROUTE_RETRY_REJECTED","worker queue unavailable");
+      return false;
+    }
+    return true;
   }
 
   private boolean isCurrentReplaySession(){
