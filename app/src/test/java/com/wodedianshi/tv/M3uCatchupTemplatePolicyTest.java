@@ -27,6 +27,14 @@ public class M3uCatchupTemplatePolicyTest {
         assertFalse(result.endpoint.contains("${(e)"));
     }
 
+    @Test public void expandsAptvStartAndEndTimestampTokensAsUnixSeconds() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.m3u8", "append",
+                "?start=${(b)timestamp}&end=${(e)timestamp}", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/channel.m3u8?start=1700000000&end=1700003600", result.endpoint);
+    }
+
     @Test public void defaultUsesExplicitFullUrlAndExpandsUtcTokens() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://live.example/channel.m3u8", "default",
