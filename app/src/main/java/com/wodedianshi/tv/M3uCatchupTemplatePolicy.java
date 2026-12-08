@@ -130,8 +130,8 @@ public final class M3uCatchupTemplatePolicy {
         format.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
         String start = format.format(new java.util.Date(request.requestStartMillis));
         try {
-            String user = java.net.URLEncoder.encode(matcher.group(2), "UTF-8");
-            String password = java.net.URLEncoder.encode(matcher.group(3), "UTF-8");
+            String user = encodePathCredential(matcher.group(2));
+            String password = encodePathCredential(matcher.group(3));
             String stream = java.net.URLEncoder.encode(matcher.group(4), "UTF-8");
             return matcher.group(1) + "/streaming/timeshift.php?username=" + user
                     + "&password=" + password + "&stream=" + stream
@@ -139,6 +139,13 @@ public final class M3uCatchupTemplatePolicy {
         } catch (java.io.UnsupportedEncodingException impossible) {
             return null;
         }
+    }
+
+    private static String encodePathCredential(String value)
+            throws java.io.UnsupportedEncodingException {
+        // '+' is literal in a path segment (unlike a form-encoded query value).
+        String decoded = java.net.URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
+        return java.net.URLEncoder.encode(decoded, "UTF-8");
     }
 
     private static String expand(String template, ReplayRequestPolicy.Request request) {
