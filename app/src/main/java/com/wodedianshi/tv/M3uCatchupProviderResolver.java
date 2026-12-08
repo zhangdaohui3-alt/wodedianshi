@@ -52,7 +52,7 @@ public final class M3uCatchupProviderResolver
         Long correctionMillis = CatchupCorrectionPolicy.parseMillis(source.catchupCorrection);
         if (correctionMillis == null) return "";
         ReplayRequestPolicy.Request corrected =
-                ReplayRequestPolicy.withTimeCorrection(request, -correctionMillis);
+                ReplayRequestPolicy.withTimeCorrection(request, correctionMillis);
         if (corrected == null || !corrected.isReady()) return "";
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 source.liveUrl, source.catchupMode, source.catchupSource, corrected);
