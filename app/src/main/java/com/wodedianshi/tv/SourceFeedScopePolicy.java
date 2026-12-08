@@ -23,6 +23,11 @@ final class SourceFeedScopePolicy {
             return "china";
         }
 
+        // Explicitly named China auto-refresh playlist; avoid broad "cn" substring matches.
+        if (fileName.equals("cntv_autoupdate.m3u8")) {
+            return "china";
+        }
+
         // iptv-org country feeds for mainland China, Hong Kong, Macau and Taiwan.
         if (value.matches(".*/countries/(?:cn|hk|mo|tw)\\.(?:m3u8?|txt)")) {
             return "china";
