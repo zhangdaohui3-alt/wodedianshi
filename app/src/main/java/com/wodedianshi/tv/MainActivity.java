@@ -9179,20 +9179,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   /** Restore only the exact live route captured before replay; never fall through to another source. */
   private boolean restoreOriginalLiveSourceIfStillOwned(ReplaySession session){
     if(session==null||session.request==null||session.channel==null
-        ||!session.request.canonicalChannelId.equals(session.channel.roomChannelId)
-        ||!session.request.originLiveTvgId.equals(session.channel.tvgId)
         ||session.channel.backups==null)return false;
     int sourceIndex=SourceSelectionPolicy.findEquivalentSource(
         session.channel.backups,session.request.originLiveSourceUrl);
-    if(sourceIndex<0)return false;
     String currentPlaylistId="";
     if(session.channel.backupSourceReplay!=null){
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata=
           session.channel.backupSourceReplay.get(session.request.originLiveSourceUrl);
       currentPlaylistId=metadata==null?"":metadata.playlistSourceId;
     }
-    if(!session.request.originPlaylistSourceId.isEmpty()
-        &&!session.request.originPlaylistSourceId.equals(currentPlaylistId))return false;
+    boolean allowed=com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy
+        .canRestoreOriginalRoute(session.request.originLiveTvgId,
+            session.request.originLiveSourceUrl,session.request.canonicalChannelId,
+            session.request.originPlaylistSourceId,session.channel.tvgId,
+            session.channel.roomChannelId,currentPlaylistId,sourceIndex>=0);
+    if(!allowed)return false;
     session.channel.activeSource=sourceIndex;
     return true;
   }
@@ -9308,11 +9309,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           session.channel.backupSourceReplay==null?null:
               session.channel.backupSourceReplay.get(session.request.originLiveSourceUrl);
       String currentPlaylistId=currentLiveMetadata==null?"":currentLiveMetadata.playlistSourceId;
-      boolean identityStillAvailable=currentOriginalSourceIndex>=0
-          &&session.request.canonicalChannelId.equals(session.channel.roomChannelId)
-          &&session.request.originLiveTvgId.equals(session.channel.tvgId)
-          &&(session.request.originPlaylistSourceId.isEmpty()
-              ||session.request.originPlaylistSourceId.equals(currentPlaylistId));
+      boolean identityStillAvailable=
+          com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestoreOriginalRoute(
+              session.request.originLiveTvgId,session.request.originLiveSourceUrl,
+              session.request.canonicalChannelId,session.request.originPlaylistSourceId,
+              session.channel.tvgId,session.channel.roomChannelId,currentPlaylistId,
+              currentOriginalSourceIndex>=0);
       boolean restoreAllowed=allowed&&identityStillAvailable;
       if(restoreAllowed)session.channel.activeSource=currentOriginalSourceIndex;
       replaySession=null;
