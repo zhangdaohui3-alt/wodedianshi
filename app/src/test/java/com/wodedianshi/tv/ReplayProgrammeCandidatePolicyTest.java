@@ -19,6 +19,20 @@ public class ReplayProgrammeCandidatePolicyTest {
     }
     private static Set<String> china(){return new HashSet<>(Collections.singletonList("china"));}
 
+    @Test public void freshValidationMustKeepTheExactRouteSelectedByViewer(){
+        ReplayProgrammeCandidatePolicy.Candidate selected=ReplayProgrammeCandidatePolicy.resolve(
+                "room-channel","https://live.example/cctv1.m3u8",china(),
+                metadata("shift","","7","m3u-cctv","cctv1.cn"),PROGRAMME,NOW);
+        assertTrue(ReplayProgrammeCandidatePolicy.matchesSelectedRoute(selected,
+                "m3u-cctv",selected.endpoint));
+        assertFalse(ReplayProgrammeCandidatePolicy.matchesSelectedRoute(selected,
+                "another-provider",selected.endpoint));
+        assertFalse(ReplayProgrammeCandidatePolicy.matchesSelectedRoute(selected,
+                "m3u-cctv","https://other.example/replay.m3u8"));
+        assertFalse(ReplayProgrammeCandidatePolicy.matchesSelectedRoute(null,
+                "m3u-cctv",selected.endpoint));
+    }
+
     @Test public void resolvesOnlyExactChinaOwnedSourceAndEpgIdentity(){
         ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
                 "room-channel","https://live.example/cctv1.m3u8",china(),
