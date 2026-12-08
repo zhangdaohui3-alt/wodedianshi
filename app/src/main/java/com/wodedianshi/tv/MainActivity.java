@@ -2496,6 +2496,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     panel.post(()->{
       if(!activityStarted||isFinishing()||isDestroyed()||!dialog.isShowing()
           ||currentVodPanel!=panel||isAnyPlaybackLockActive())return;
+      // Opening VOD supersedes any replay session just like a manual channel tune.
+      // Clear replay ownership before releasing the shared decoder so late replay
+      // callbacks cannot restore the old live channel over the VOD session.
+      cancelReplayForNewPlaybackIntent();
       // Pause happened before construction; now that the VOD window is visible,
       // release both live decoder backends before starting catalogue work.
       releasePlaybackEnginesForHandoff(released->{
@@ -7989,7 +7993,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
     ++replayProgrammeQuerySerial;
-    cancelReplayForUserTune();
+    cancelReplayForNewPlaybackIntent();
     automaticSwitchCount=0;
     failedEndpointsThisPass.clear();
     automaticChannelSwitchCount=0;
@@ -8021,7 +8025,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Channel target=channels.get(ix);
     if(target.backups==null||target.backups.isEmpty())return;
     ++replayProgrammeQuerySerial;
-    cancelReplayForUserTune();
+    cancelReplayForNewPlaybackIntent();
     automaticSwitchCount=0;
     failedEndpointsThisPass.clear();
     automaticChannelSwitchCount=0;
@@ -9134,7 +9138,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(original>=0)session.channel.activeSource=original;
   }
 
-  private void cancelReplayForUserTune(){
+  private void cancelReplayForNewPlaybackIntent(){
     ReplaySession session=replaySession;
     if(session==null)return;
     boolean cancelled=advanceReplayPolicy(session,
