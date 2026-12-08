@@ -9183,7 +9183,30 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int originChannelIndex=selected;
     final long now=System.currentTimeMillis();
     final long windowStart=replayWindowStartMillis(originChannel,now);
+    // Show the replay surface immediately while Room resolves verified programme
+    // routes. Back cancels this query so a late callback cannot reopen the menu.
+    final Dialog loadingDialog=new Dialog(this);
+    TextView loadingLabel=new TextView(this);
+    loadingLabel.setText("正在读取回看节目单…");
+    loadingLabel.setTextColor(Color.WHITE);
+    loadingLabel.setTextSize(18);
+    loadingLabel.setGravity(Gravity.CENTER);
+    loadingLabel.setPadding(dp(28),dp(24),dp(28),dp(24));
+    loadingLabel.setBackgroundColor(Color.argb(238,8,13,24));
+    loadingDialog.setContentView(loadingLabel);
+    loadingDialog.setCancelable(true);
+    loadingDialog.setOnCancelListener(ignored->++replayProgrammeQuerySerial);
+    loadingDialog.show();
+    if(loadingDialog.getWindow()!=null){
+      loadingDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+      loadingDialog.getWindow().setDimAmount(0.12f);
+      loadingDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+      loadingDialog.getWindow().setLayout(
+          Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(520)),
+          -2);
+    }
     readCurrentReplayWindow(windowStart,now,programmes->{
+      if(loadingDialog.isShowing())loadingDialog.dismiss();
       if(!activityStarted||isFinishing()||isDestroyed()
           ||selected!=originChannelIndex||selected<0||selected>=channels.size()
           ||channels.get(selected)!=originChannel||currentVodPanel!=null){
