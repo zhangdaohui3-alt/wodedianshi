@@ -998,7 +998,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     for(com.wodedianshi.tv.db.AppStateEntity row:
         com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext()).appStateDao()
             .getValues(java.util.Arrays.asList(ROOM_STATE_LAST_CHANNEL_IDENTITY,ROOM_STATE_LAST_CHANNEL_URL,
-                ROOM_STATE_LAST_CHANNEL_NAME,ROOM_STATE_LAST_CHANNEL_GROUP,ROOM_STATE_LAST_CHANNEL_TVG_ID))){      saved.put(row.key,row.stateValue);
+                ROOM_STATE_LAST_CHANNEL_NAME,ROOM_STATE_LAST_CHANNEL_GROUP,ROOM_STATE_LAST_CHANNEL_TVG_ID))){
+      saved.put(row.key,row.stateValue);
     }
     roomLastChannel=LAST_CHANNEL_WRITER.initialize(new LastChannelState(
         saved.get(ROOM_STATE_LAST_CHANNEL_IDENTITY),saved.get(ROOM_STATE_LAST_CHANNEL_URL),
@@ -2013,7 +2014,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     autoEnabled,buildActive,initialRecoveryRequested)){
               initialRecoveryRequested=true;
               // KEEP handles a concurrent enqueue without cancelling it.
-              // The worker rechecks the durable completion marker before doing work.              try{
+              // The worker rechecks the durable completion marker before doing work.
+              try{
                 OneTimeWorkRequest recovery=new OneTimeWorkRequest.Builder(SourceUpdateWorker.class)
                     .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR,30L,TimeUnit.SECONDS)
@@ -3012,7 +3014,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(oldFocusedPosition>=0){
       int focusedChildIndex=oldFocusedPosition-grid.getFirstVisiblePosition();
       if(focusedChildIndex>=0&&focusedChildIndex<grid.getChildCount())
-        oldFocusedCard=grid.getChildAt(focusedChildIndex);    }
+        oldFocusedCard=grid.getChildAt(focusedChildIndex);
+    }
     int oldFocusedTop=oldFocusedCard==null?oldTop:oldFocusedCard.getTop();
     boolean preservePosition=category.equals(currentVodRenderedCategory)&&grid.getAdapter()!=null&&grid.getAdapter().getCount()>0;
     final VodGridAdapter renderedAdapter=new VodGridAdapter(items);
@@ -4011,7 +4014,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     c.setRequestProperty("Accept","application/json,*/*");
     try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
       byte[] buf=new byte[8192];int n,total=0;final int maxBytes=2*1024*1024;
-      while(true){        if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
+      while(true){
+        if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
         n=in.read(buf);
         if(n==-1)break;
         if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
@@ -5010,7 +5014,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * and membership generation so stale work can never attach to a newer snapshot.
    */
   private void scheduleCatalogueDerivedWarmup(){
-    final long version=loadedRoomCatalogueVersion;    final long membership=catalogueMembershipGeneration;
+    final long version=loadedRoomCatalogueVersion;
+    final long membership=catalogueMembershipGeneration;
     final ArrayList<Channel> entries;
     synchronized(channels){entries=new ArrayList<>(channels);}
     if(entries.isEmpty()||version<=0L)return;
@@ -6009,7 +6014,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         channelScroll.scrollTo(0,Math.max(0,target.getTop()-dp(72)));
         target.requestFocus();
       });
-    }  }
+    }
+  }
   private void clearLiveOverlayCallbacks(){
     if(hideFullscreenControls!=null){uiHandler.removeCallbacks(hideFullscreenControls);hideFullscreenControls=null;}
     if(hideChannelZapOverlay!=null){uiHandler.removeCallbacks(hideChannelZapOverlay);hideChannelZapOverlay=null;}
@@ -7008,7 +7014,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               .putString("last_uncaught_crash_v1",detail.length()>7000?detail.substring(0,7000):detail.toString())
               .putString("last_uncaught_crash_time",new Date().toString())
               .commit();
-        }catch(Throwable ignored){}        if(previous!=null)previous.uncaughtException(thread,error);
+        }catch(Throwable ignored){}
+        if(previous!=null)previous.uncaughtException(thread,error);
       });
       crashHandlerInstalled=true;
     }
@@ -8007,7 +8014,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     pendingLiveRecoveryDecision=null;
     if(status!=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED){
-      pendingLiveRecoveryEvent=null;      pendingLiveRecoveryErrorName="";
+      pendingLiveRecoveryEvent=null;
+      pendingLiveRecoveryErrorName="";
       pendingLiveRecoveryReason="";
     }else{
       uiHandler.post(this::reevaluatePendingLiveRecovery);
@@ -9006,7 +9014,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(decoderReleaseUnconfirmed)return;
     // Keep playback admission closed across the release -> next tune handoff.
     // A worker on another thread must never observe a transient idle window.
-    ArrayList<Runnable> callbacks=new ArrayList<>(libVlcReleaseCallbacks);    libVlcReleaseCallbacks.clear();
+    ArrayList<Runnable> callbacks=new ArrayList<>(libVlcReleaseCallbacks);
+    libVlcReleaseCallbacks.clear();
     for(Runnable callback:callbacks){
       try{callback.run();}
       catch(RuntimeException failure){
@@ -10005,7 +10014,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
 
-  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}  protected void onStart(){
+  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+  protected void onStart(){
     super.onStart();
     activityStarted=true;
     startPlaybackNetworkMonitor();
