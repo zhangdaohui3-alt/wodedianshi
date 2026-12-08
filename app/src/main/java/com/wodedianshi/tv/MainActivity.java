@@ -4991,23 +4991,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
 
-  private void prepareStartupLocalSnapshot(){
-    long started=android.os.SystemClock.elapsedRealtime();
-    final long epoch;
-    ArrayList<Channel> entries;
-    synchronized(channels){epoch=catalogueMembershipGeneration;entries=new ArrayList<>(channels);}
-    try{
-      SnapshotCategoryIndex.LocalMembership membership=buildLocalMembership(entries,
-          ()->isFinishing()||isDestroyed()||epoch!=catalogueMembershipGeneration,true);
-      if(epoch==catalogueMembershipGeneration)
-        preparedLocalSnapshot=new SnapshotCategoryIndex.PreparedLocal(epoch,membership);
-      android.util.Log.i("MyTVDirectory","startup_local_index_ms="+
-          (android.os.SystemClock.elapsedRealtime()-started)+" rows="+entries.size());
-    }catch(RuntimeException deferred){
-      // Derived index failure must never invalidate the authoritative Room snapshot.
-      android.util.Log.w("MyTVDirectory","startup_local_index_deferred",deferred);
-    }
-  }
   private void refresh(){refresh(false);}
   private void refreshPage(){refresh(false,true);}
   private void refresh(boolean preserveQueuedZap){refresh(preserveQueuedZap,false);}
@@ -10044,7 +10027,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final HashMap<String,Integer> positionByIdentity=new HashMap<>();
     final HashMap<String,Integer> positionByNameGroup=new HashMap<>();
     final HashSet<String> favorites=new HashSet<>();
-    SnapshotCategoryIndex.LocalMembership localMembership;
   }
   private String roomChannelNameGroupKey(String name,String group){
     return (name==null?"":name)+"\u001f"+(group==null?"":group);
