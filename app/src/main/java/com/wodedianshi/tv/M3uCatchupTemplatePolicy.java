@@ -18,6 +18,7 @@ public final class M3uCatchupTemplatePolicy {
     private static final Pattern OFFSET_DIVISOR = Pattern.compile("\\{offset:([0-9]{1,6})\\}");
     private static final Pattern FORMATTED_TIME = Pattern.compile("\\{(utc|utcend|lutc):([YmdHMS-]{1,32})\\}");
     private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
+    private static final Pattern LEGACY_TIME = Pattern.compile("\\$\\{\\((b|e)\\)([yMdHmsS:/._-]{1,32})(?::(utc))?\\}");
 
     public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
     public static final class Result {
@@ -104,7 +105,8 @@ public final class M3uCatchupTemplatePolicy {
         long nowSeconds = request.nowMillis / 1000L;
         long durationSeconds = Math.max(1L, (request.requestEndMillis - request.requestStartMillis) / 1000L);
         long offsetSeconds = Math.max(0L, (request.nowMillis - request.programmeStartMillis) / 1000L);
-        String value = expandFormattedTimes(template, request);
+        String value = expandLegacyTimes(template, request);
+        value = expandFormattedTimes(value, request);
         value = value.replace("{utc}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
         value = value.replace("{utcend}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
         value = value.replace("{lutc}", Long.toString(nowSeconds))
@@ -164,6 +166,34 @@ public final class M3uCatchupTemplatePolicy {
         if (Pattern.compile("\\{[^{}]*\\}|\\$\\{[^}]*\\}").matcher(value).find()) return "";
 
         return value;
+    }
+
+    /**
+     * Kodi/APTV legacy M3U date tokens used by Migu: ${(b)yyyyMMddHHmmss}
+     * and ${(e)yyyyMMddHHmmss}. Migu expects Beijing wall time unless :utc is explicit.
+     */
+    private static String expandLegacyTimes(String template, ReplayRequestPolicy.Request request) {
+        Matcher matcher = LEGACY_TIME.matcher(template);
+        StringBuffer out = new StringBuffer();
+        while (matcher.find()) {
+            long millis = "b".equals(matcher.group(1))
+                    ? request.requestStartMillis : request.requestEndMillis;
+            TimeZone zone = matcher.group(3) == null
+                    ? TimeZone.getTimeZone("Asia/Shanghai") : TimeZone.getTimeZone("UTC");
+            String formatted;
+            try {
+                java.text.SimpleDateFormat format =
+                        new java.text.SimpleDateFormat(matcher.group(2), Locale.ROOT);
+                format.setLenient(false);
+                format.setTimeZone(zone);
+                formatted = format.format(new java.util.Date(millis));
+            } catch (IllegalArgumentException invalidPattern) {
+                return "";
+            }
+            matcher.appendReplacement(out, Matcher.quoteReplacement(formatted));
+        }
+        matcher.appendTail(out);
+        return out.toString();
     }
 
     private static String expandFormattedTimes(String template, ReplayRequestPolicy.Request request) {
