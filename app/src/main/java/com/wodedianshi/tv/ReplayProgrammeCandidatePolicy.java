@@ -77,7 +77,12 @@ public final class ReplayProgrammeCandidatePolicy {
         }
         // XMLTV programme rows have no provider-owned catchup-id. Mark the
         // internal key synthetic so {catchup-id} templates are rejected.
-        String programmeKey="xmltv:"+programme.channelId+"|"+programme.startMillis;
+        // Only the explicit XMLTV catchup-id can satisfy {catchup-id}.
+        // Keep the synthetic identity for timestamp-based templates, where
+        // the ID is not consumed, but never expose it as a provider identifier.
+        String programmeKey=empty(programme.catchupId)
+                ?"xmltv:"+programme.channelId+"|"+programme.startMillis
+                :programme.catchupId.trim();
         ReplayRequestPolicy.Request request=ReplayRequestPolicy.create(
                 metadata.playlistSourceId,metadata.catchup,canonicalChannelId,programmeKey,
                 correctedStart,correctedEnd,correctedNow,retentionMillis);
