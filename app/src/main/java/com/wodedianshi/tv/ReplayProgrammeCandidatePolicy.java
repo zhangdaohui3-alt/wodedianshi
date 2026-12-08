@@ -39,6 +39,9 @@ public final class ReplayProgrammeCandidatePolicy {
         String catchupMode=metadata.catchup.trim().toLowerCase(java.util.Locale.ROOT);
         boolean templateFreeMode="shift".equals(catchupMode)
                 ||"timeshift".equals(catchupMode)
+                ||"default".equals(catchupMode)
+                ||"xc".equals(catchupMode)
+                ||"xtream".equals(catchupMode)
                 ||catchupMode.startsWith("flussonic");
         if(!templateFreeMode&&empty(metadata.catchupSource))
             return failed(Status.MISSING_SOURCE_METADATA);
