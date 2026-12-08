@@ -34,12 +34,19 @@ public final class M3uCatchupTemplatePolicy {
         String live = clean(liveUrl), catchupMode = clean(mode).toLowerCase(Locale.ROOT);
         String source = clean(template);
         if (request == null || !request.isReady() || live.isEmpty()) return result(Status.INVALID_INPUT, "");
-        // Kodi IPTV Simple's "shift" mode is a defined shorthand for the
-        // standard UTC start/current-time query. It needs no provider template.
-        if ("shift".equals(catchupMode)) {
+        // Shift/timeshift are standard UTC query forms. Flussonic publishes
+        // its archive as a sibling VOD playlist and needs no catchup-source.
+        if ("shift".equals(catchupMode) || "timeshift".equals(catchupMode)
+                || ("default".equals(catchupMode) && source.isEmpty())) {
             if (!source.isEmpty()) return result(Status.INVALID_INPUT, "");
             source = "?utc={utc}&lutc={lutc}";
             catchupMode = "append";
+        }
+        if (catchupMode.startsWith("flussonic") && source.isEmpty()) {
+            String archive = flussonicVodUrl(live, request);
+            if (archive == null || archive.length() > MAX_ENDPOINT_LENGTH
+                    || !isSafeHttpEndpoint(archive)) return result(Status.INVALID_ENDPOINT, "");
+            return result(Status.RESOLVED, archive);
         }
         if (!"default".equals(catchupMode) && !"append".equals(catchupMode))
             return result(Status.UNSUPPORTED_MODE, "");
@@ -66,6 +73,30 @@ public final class M3uCatchupTemplatePolicy {
         if (endpoint.length() > MAX_ENDPOINT_LENGTH || !isSafeHttpEndpoint(endpoint))
             return result(Status.INVALID_ENDPOINT, "");
         return result(Status.RESOLVED, endpoint);
+    }
+
+    /**
+     * Flussonic's finite archive is /index-{start}-{duration}.m3u8 for both
+     * HLS and MPEG-TS live URLs. Preserve query tokens and URL fragments;
+     * refuse unrelated URL shapes rather than guessing.
+     */
+    private static String flussonicVodUrl(String liveUrl, ReplayRequestPolicy.Request request) {
+        int fragmentAt = liveUrl.indexOf('#');
+        String withoutFragment = fragmentAt >= 0 ? liveUrl.substring(0, fragmentAt) : liveUrl;
+        String fragment = fragmentAt >= 0 ? liveUrl.substring(fragmentAt) : "";
+        int queryAt = withoutFragment.indexOf('?');
+        String path = queryAt >= 0 ? withoutFragment.substring(0, queryAt) : withoutFragment;
+        String query = queryAt >= 0 ? withoutFragment.substring(queryAt) : "";
+        int slash = path.lastIndexOf('/');
+        if (slash <= 0) return null;
+        String leaf = path.substring(slash + 1).toLowerCase(Locale.ROOT);
+        if (!("index.m3u8".equals(leaf) || "index.ts".equals(leaf) || "mpegts".equals(leaf)))
+            return null;
+        long start = request.requestStartMillis / 1000L;
+        long duration = Math.max(1L,
+                (request.requestEndMillis - request.requestStartMillis) / 1000L);
+        return path.substring(0, slash + 1) + "index-" + start + "-" + duration
+                + ".m3u8" + query + fragment;
     }
 
     private static String expand(String template, ReplayRequestPolicy.Request request) {
