@@ -9377,22 +9377,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||channel.backups==null||channel.backups.isEmpty()){
       completion.accept(java.util.Collections.emptyList());return;
     }
-    final java.util.ArrayList<ReplayProgrammeCatalog.SourceRoute> routes=new java.util.ArrayList<>();
-    for(String url:channel.backups){
-      if(url==null||url.trim().isEmpty())continue;
-      java.util.Set<String> scopes=channel.backupSourceScopes==null?null:
-          channel.backupSourceScopes.get(url);
-      com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata replay=
-          channel.backupSourceReplay==null?null:channel.backupSourceReplay.get(url);
-      routes.add(new ReplayProgrammeCatalog.SourceRoute(url,scopes,replay));
-    }
     final long now=System.currentTimeMillis();
     try{
       worker.execute(()->{
         java.util.List<ReplayProgrammeCatalog.Programme> programmes;
         try{
-          programmes=ReplayProgrammeCatalog.readPlayableWindow(getApplicationContext(),
-              canonicalId,windowStart,windowEnd,routes,now);
+          // Resolve from the authoritative Room source rows so replay keeps each
+          // exact source's persisted priority and China scope; the in-memory
+          // channel snapshot intentionally does not duplicate catalogue ranking.
+          programmes=ReplayRuntimeResolver.readPlayableWindow(getApplicationContext(),
+              canonicalId,windowStart,windowEnd,now);
         }catch(RuntimeException failure){
           android.util.Log.w("MyTVReplay","programme lookup failed",failure);
           programmes=java.util.Collections.emptyList();
