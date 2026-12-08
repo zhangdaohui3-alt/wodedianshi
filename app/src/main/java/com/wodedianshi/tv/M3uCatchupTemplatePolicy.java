@@ -1,6 +1,8 @@
 package com.wodedianshi.tv;
 
 import java.net.URI;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Calendar;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -18,6 +20,8 @@ public final class M3uCatchupTemplatePolicy {
     private static final Pattern OFFSET_DIVISOR = Pattern.compile("\\{offset:([0-9]{1,6})\\}");
     private static final Pattern FORMATTED_TIME = Pattern.compile("\\{(utc|utcend|lutc):([YmdHMS./:_-]{1,32})\\}");
     private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
+    // APTV/Kodi-style documented M3U tokens: ${ (b)yyyyMMddHHmmss[:utc] } and ${ (e)... }.
+    private static final Pattern APTV_FORMATTED_TIME = Pattern.compile("\\$\\{\\(([be])\\)([yMdHmsS./:_-]{1,32})(:utc)?\\}");
 
     public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
     public static final class Result {
@@ -209,7 +213,23 @@ public final class M3uCatchupTemplatePolicy {
                     Matcher.quoteReplacement(formatUtc(millis, alias.group(2))));
         }
         alias.appendTail(aliases);
-        return aliases.toString();
+
+        // Match the widely used APTV M3U convention. "b" is programme start,
+        // "e" is programme end; an explicit :utc suffix selects UTC, otherwise
+        // the device's local timezone is used just like a normal M3U player.
+        Matcher aptv = APTV_FORMATTED_TIME.matcher(aliases.toString());
+        StringBuffer aptvExpanded = new StringBuffer();
+        while (aptv.find()) {
+            long millis = "b".equals(aptv.group(1))
+                    ? request.requestStartMillis : request.requestEndMillis;
+            SimpleDateFormat formatter = new SimpleDateFormat(aptv.group(2), Locale.ROOT);
+            formatter.setTimeZone(TimeZone.getTimeZone(
+                    aptv.group(3) == null ? TimeZone.getDefault().getID() : "UTC"));
+            aptv.appendReplacement(aptvExpanded,
+                    Matcher.quoteReplacement(formatter.format(new Date(millis))));
+        }
+        aptv.appendTail(aptvExpanded);
+        return aptvExpanded.toString();
     }
 
     private static String formatUtc(long millis, String pattern) {
