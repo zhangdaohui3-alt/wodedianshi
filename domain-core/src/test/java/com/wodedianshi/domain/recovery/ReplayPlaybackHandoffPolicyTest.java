@@ -190,4 +190,47 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertEquals(ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER, d.action);
         assertEquals(ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_REPLAY_RELEASE, d.nextPhase);
     }
+
+    @Test public void replayFailureWhileResolvingReleasesBeforeRestoringLive() {
+        ReplayPlaybackHandoffPolicy.Decision failed = decide(
+                ReplayPlaybackHandoffPolicy.Phase.RESOLVING_REPLAY,
+                ReplayPlaybackHandoffPolicy.Event.REPLAY_FAILED, 12, 12, true, false);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_REPLAY_RELEASE,
+                failed.nextPhase);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER,
+                failed.action);
+
+        ReplayPlaybackHandoffPolicy.Decision released = decide(
+                failed.nextPhase,
+                ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED, 12, 12, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.RESTORING_LIVE,
+                released.nextPhase);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE,
+                released.action);
+    }
+
+    @Test public void replayFailureAfterPlaybackAlsoUsesReleaseBarrier() {
+        ReplayPlaybackHandoffPolicy.Decision failed = decide(
+                ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING,
+                ReplayPlaybackHandoffPolicy.Event.REPLAY_FAILED, 13, 13, true, false);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_REPLAY_RELEASE,
+                failed.nextPhase);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER,
+                failed.action);
+    }
+
+    @Test public void staleReleaseCallbackCannotRestoreLiveAfterUserTune() {
+        ReplayPlaybackHandoffPolicy.Decision tuned = decide(
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_REPLAY_RELEASE,
+                ReplayPlaybackHandoffPolicy.Event.USER_TUNE, 14, 15, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.CANCELLED, tuned.nextPhase);
+
+        ReplayPlaybackHandoffPolicy.Decision staleRelease = decide(
+                ReplayPlaybackHandoffPolicy.Phase.CANCELLED,
+                ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED, 15, 14, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.CANCELLED,
+                staleRelease.nextPhase);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.REJECT_STALE_EVENT,
+                staleRelease.action);
+    }
 }
