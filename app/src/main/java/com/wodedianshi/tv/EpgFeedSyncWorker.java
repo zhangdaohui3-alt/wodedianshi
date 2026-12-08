@@ -38,6 +38,23 @@ public final class EpgFeedSyncWorker extends Worker {
     private static final int READ_TIMEOUT_MS = 25000;
     private static final long MAX_DOCUMENT_BYTES = XmlTvProgrammeParser.MAX_DOCUMENT_BYTES;
 
+    private static final long DEFAULT_FEED_ENQUEUE_COOLDOWN_MS = 6L * 60L * 60L * 1000L;
+
+    /**
+     * Default China EPG inputs. Keep feeds independent so one provider's outage
+     * or channel-ID coverage cannot erase the other provider's successful rows.
+     */
+    public static void enqueueDefaultChinaFeeds(Context context) {
+        if (context == null) return;
+        Context app = context.getApplicationContext();
+        long now = System.currentTimeMillis();
+        android.content.SharedPreferences prefs = app.getSharedPreferences("mytv", Context.MODE_PRIVATE);
+        long last = prefs.getLong("china_epg_last_enqueue_at", 0L);
+        if (last > 0L && now > last && now - last < DEFAULT_FEED_ENQUEUE_COOLDOWN_MS) return;
+        prefs.edit().putLong("china_epg_last_enqueue_at", now).apply();
+        enqueue(app, "epg-pw-cn", "https://epg.pw/xmltv/epg_CN.xml");
+    }
+
     public EpgFeedSyncWorker(@NonNull Context context, @NonNull WorkerParameters params) {
         super(context, params);
     }
