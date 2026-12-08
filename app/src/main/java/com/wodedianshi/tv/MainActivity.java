@@ -8743,6 +8743,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // from these signals alone; otherwise a black-screen source can outrank a
       // source whose first frame was actually rendered by Media3.
       long now=android.os.SystemClock.elapsedRealtime();
+      boolean replayPlayback=isCurrentReplaySession();
+      if(replayPlayback)SourceUpdateActivityPolicy.revokeStableLive();
       if(!TrackHealthPolicy.vlcHealthIntervalFresh(libVlcLastHealthAt,now)){
         // A delayed observation is a new baseline, not a continuation of
         // old health or stationary-counter evidence.
@@ -8771,14 +8773,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         return;
       }
       libVlcStableChecks=Math.min(2,libVlcStableChecks+1);
-      if(TrackHealthPolicy.canGrantVlcDiscovery(libVlcVideoOutputReady,libVlcAudioTrackReady,
+      if(!replayPlayback&&TrackHealthPolicy.canGrantVlcDiscovery(libVlcVideoOutputReady,libVlcAudioTrackReady,
           libVlcRebuffering,reportsPlaying,libVlcStableChecks,lastStableDiscoveryInteraction,now)
           &&canGrantStableDiscoveryUi()){
         boolean alreadyPermitted=SourceUpdateActivityPolicy.permitsInitialPlaybackWork(now);
         SourceUpdateActivityPolicy.reportConfirmedVlcStableLive(now,libVlcStableChecks);
         if(!alreadyPermitted&&SourceUpdateActivityPolicy.permitsInitialPlaybackWork(now))
           saveLiveDiagnostic("VLC_DISCOVERY_PERMITTED","bounded low-priority discovery; actual output unverified");
-      }else SourceUpdateActivityPolicy.revokeStableLive();
+      }else if(!replayPlayback)SourceUpdateActivityPolicy.revokeStableLive();
       if(!libVlcStableRecorded&&libVlcStableChecks>=2){
         libVlcStableRecorded=true;
         saveLiveDiagnostic("VLC_ENGINE_HEALTHY_UNVERIFIED",
