@@ -23,6 +23,19 @@ public class XmlTvProgrammeParserTest {
         assertEquals(60L * 60L * 1000L, row.endMillis - row.startMillis);
     }
 
+    @Test public void parsesOptionalProviderCatchupIdWithoutInventingOne() throws Exception {
+        String xml="<tv>"
+                +"<programme channel=\"cctv1\" catchup-id=\"archive/episode 42\" "
+                +"start=\"20261206120000 +0000\" stop=\"20261206130000 +0000\">"
+                +"<title>有回看编号</title></programme>"
+                +"<programme channel=\"cctv1\" start=\"20261206130000 +0000\" "
+                +"stop=\"20261206140000 +0000\"><title>无回看编号</title></programme></tv>";
+        List<XmlTvProgrammeParser.Programme> rows=parse(xml,10);
+        assertEquals(2,rows.size());
+        assertEquals("archive/episode 42",rows.get(0).catchupId);
+        assertEquals("",rows.get(1).catchupId);
+    }
+
     @Test public void interpretsMissingOffsetAsUtcNotChinaLocalTime() throws Exception {
         String xml = "<tv><programme channel=\"cctv1\" start=\"20261206120000\" "
                 + "stop=\"20261206130000\"><title>午间新闻</title></programme></tv>";
