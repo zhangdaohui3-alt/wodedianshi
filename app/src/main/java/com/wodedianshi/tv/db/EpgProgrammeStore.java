@@ -38,6 +38,14 @@ public final class EpgProgrammeStore {
                 .getForChannelWindow(channelId,windowStart,windowEnd);
     }
 
+    /** Returns canonical channel IDs represented by EPG rows in this window. */
+    public static List<String> readChannelIds(Context context,long windowStart,long windowEnd) {
+        if(context==null||windowEnd<=windowStart)return Collections.emptyList();
+        List<String> ids=RoomDatabaseProvider.get(context.getApplicationContext())
+                .epgProgrammeDao().getChannelIdsForWindow(windowStart,windowEnd);
+        return ids==null?Collections.emptyList():Collections.unmodifiableList(new ArrayList<>(ids));
+    }
+
     public static int pruneExpired(Context context,long nowMillis,long retentionMillis) {
         if(context==null||nowMillis<=0L||retentionMillis<=0L)
             throw new IllegalArgumentException("Invalid EPG retention");
