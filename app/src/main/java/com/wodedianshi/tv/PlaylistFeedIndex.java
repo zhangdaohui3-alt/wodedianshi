@@ -26,15 +26,21 @@ public final class PlaylistFeedIndex {
     private static final int COVERAGE_INDEX_MAGIC = 0x4D54564B; // MTVK: station-first initial index
     private static final int REPLAY_INDEX_MAGIC = 0x4D54564C; // MTVL: catch-up attributes
     private static final int COVERAGE_REPLAY_INDEX_MAGIC = 0x4D54564D; // MTVM: station-first + catch-up
+    private static final int CORRECTION_REPLAY_INDEX_MAGIC = 0x4D54564E; // MTVN: catch-up + correction
+    private static final int COVERAGE_CORRECTION_REPLAY_INDEX_MAGIC = 0x4D54564F; // MTVO: station-first + correction
     private static final int COVERAGE_IDENTITY_LIMIT = 16384;
     private static final int MAX_FIELD_BYTES = 1024 * 1024;
     private static final Pattern XMLTV_HEADER_URL = Pattern.compile(
             "(?i)(?:^|\\s)(?:x-tvg-url|url-tvg|tvg-url)\\s*=\\s*(?:\"([^\"]+)\"|([^\\s,]+))");
 
-    private static boolean isCoverageMagic(int magic) { return magic == COVERAGE_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC; }
+    private static boolean isCoverageMagic(int magic) { return magic == COVERAGE_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC || magic == COVERAGE_CORRECTION_REPLAY_INDEX_MAGIC; }
+
+    private static boolean hasCorrectionMagic(int magic) {
+        return magic == CORRECTION_REPLAY_INDEX_MAGIC || magic == COVERAGE_CORRECTION_REPLAY_INDEX_MAGIC;
+    }
 
     private static boolean supportedMagic(int magic) {
-        return magic == LEGACY_OFFSET_INDEX_MAGIC || magic == OFFSET_INDEX_MAGIC || magic == COVERAGE_INDEX_MAGIC || magic == REPLAY_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC;
+        return magic == LEGACY_OFFSET_INDEX_MAGIC || magic == OFFSET_INDEX_MAGIC || magic == COVERAGE_INDEX_MAGIC || magic == REPLAY_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC || magic == CORRECTION_REPLAY_INDEX_MAGIC || magic == COVERAGE_CORRECTION_REPLAY_INDEX_MAGIC;
     }
     private static final long OFFSET_HEADER_BYTES = 12L;
 
@@ -144,7 +150,8 @@ public final class PlaylistFeedIndex {
         IndexHeader header=inspectHeaderForRepair(records,offsets);
         boolean usable=header!=null;
         boolean repairCoverage=coverage||(usable&&isCoverageMagic(header.magic));
-        if (!usable || (coverage && !isCoverageMagic(header.magic))) {
+        if (!usable || (coverage && !isCoverageMagic(header.magic))
+                || (usable && !hasCorrectionMagic(header.magic))) {
             // Keep a usable raw index until the coverage replacement is fully
             // written. Playback may pause the two-pass build at any point.
             SourceProbeTimePolicy.checkPaused(paused);
@@ -303,7 +310,7 @@ public final class PlaylistFeedIndex {
                      new java.io.BufferedOutputStream(recordRaw,32768));
              java.io.DataOutputStream offsetFile = new java.io.DataOutputStream(
                      new java.io.BufferedOutputStream(offsetRaw,32768))) {
-            offsetFile.writeInt(coverage?COVERAGE_REPLAY_INDEX_MAGIC:REPLAY_INDEX_MAGIC);
+            offsetFile.writeInt(coverage?COVERAGE_CORRECTION_REPLAY_INDEX_MAGIC:CORRECTION_REPLAY_INDEX_MAGIC);
             offsetFile.writeLong(0L); // Filled after the complete index is written.
             PlaylistParser.BoundedLineReader lines=new PlaylistParser.BoundedLineReader(reader);
             String header = lines.readLine(paused);
@@ -409,6 +416,7 @@ public final class PlaylistFeedIndex {
         bytes+=writeField(output,source.catchup);
         bytes+=writeField(output,source.catchupSource);
         bytes+=writeField(output,source.catchupDays);
+        bytes+=writeField(output,source.catchupCorrection);
         return bytes;
     }
 
@@ -461,6 +469,10 @@ public final class PlaylistFeedIndex {
             return PlaylistParser.indexedSource(name,url,group,tvgId,tvgName,
                     readField(input,boundary,paused),readField(input,boundary,paused),
                     readField(input,boundary,paused));
+        if(hasCorrectionMagic(magic))
+            return PlaylistParser.indexedSource(name,url,group,tvgId,tvgName,
+                    readField(input,boundary,paused),readField(input,boundary,paused),
+                    readField(input,boundary,paused),readField(input,boundary,paused));
         return PlaylistParser.indexedSource(name,url,group,tvgId,tvgName);
     }
 }
