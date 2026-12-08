@@ -143,6 +143,11 @@ public final class ReplayProgrammeMenu {
         for (Map.Entry<String, ArrayList<ReplayProgrammeCatalog.Programme>> entry : days.entrySet()) {
             final String key = entry.getKey();
             Button date = button(activity, dateLabel(key), key.equals(selectedDay[0]));
+            // Android TV focus must remain visually distinct from the selected day.
+            date.setOnFocusChangeListener((v, focused) -> {
+                if (focused) date.setBackground(panel(BLUE, dp(activity, 8), 0xFFFFFFFF));
+                else styleDate(activity, date, key.equals(selectedDay[0]));
+            });
             date.setOnKeyListener((v, keyCode, event) -> {
                 if (event.getAction() == android.view.KeyEvent.ACTION_DOWN
                         && keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
