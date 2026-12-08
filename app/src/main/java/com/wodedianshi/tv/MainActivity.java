@@ -6076,10 +6076,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       prefs.edit().putString("fullscreen_menu_config_v1",config.encode())
           .putBoolean("fullscreen_single_refresh_migrated",true).apply();
     }else if(saved==null)prefs.edit().putString("fullscreen_menu_config_v1",config.encode()).apply();
-    if(!prefs.getBoolean("fullscreen_replay_migrated",false)){
+    // Repair older saved menus even when a previous build already set the
+    // original migration flag but failed to persist the replay action.
+    if(!prefs.getBoolean("fullscreen_replay_migrated_v2",false)){
       config.addReplayForUpgrade();
       prefs.edit().putString("fullscreen_menu_config_v1",config.encode())
-          .putBoolean("fullscreen_replay_migrated",true).apply();
+          .putBoolean("fullscreen_replay_migrated_v2",true).apply();
     }
     return config;
   }
