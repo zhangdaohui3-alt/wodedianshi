@@ -16,7 +16,13 @@ public final class RoomCatalogueEpgMapping {
 
     public static XmlTvChannelMappingPolicy.Resolution resolve(
             RoomCatalogueReader.Snapshot snapshot, String providerChannelId) {
-        return XmlTvChannelMappingPolicy.resolve(providerChannelId, mappings(snapshot));
+        List<XmlTvChannelMappingPolicy.Mapping> explicit = mappings(snapshot);
+        XmlTvChannelMappingPolicy.Resolution exact =
+                XmlTvChannelMappingPolicy.resolve(providerChannelId, explicit);
+        if (exact.status != XmlTvChannelMappingPolicy.Status.UNMAPPED) return exact;
+        String alias = normalizeProviderId(providerChannelId);
+        return alias.isEmpty() || alias.equals(providerChannelId)
+                ? exact : XmlTvChannelMappingPolicy.resolve(alias, explicit);
     }
 
     /** A programme attached only to a proven canonical Room channel identity. */
@@ -63,6 +69,12 @@ public final class RoomCatalogueEpgMapping {
                 if (programme == null) continue;
                 XmlTvChannelMappingPolicy.Resolution resolution =
                         XmlTvChannelMappingPolicy.resolve(programme.providerChannelId, explicitMappings);
+                if (resolution.status == XmlTvChannelMappingPolicy.Status.UNMAPPED) {
+                    String alias = normalizeProviderId(programme.providerChannelId);
+                    if (!alias.isEmpty() && !alias.equals(programme.providerChannelId)) {
+                        resolution = XmlTvChannelMappingPolicy.resolve(alias, explicitMappings);
+                    }
+                }
                 if (resolution.status == XmlTvChannelMappingPolicy.Status.MATCHED) {
                     matched.add(new MappedProgramme(resolution.canonicalChannelIdentity, programme));
                 } else if (resolution.status == XmlTvChannelMappingPolicy.Status.AMBIGUOUS) {
@@ -108,6 +120,21 @@ public final class RoomCatalogueEpgMapping {
     private static void add(List<XmlTvChannelMappingPolicy.Mapping> mappings,
             String providerId, String channelId) {
         if (providerId == null || providerId.trim().isEmpty()) return;
-        mappings.add(new XmlTvChannelMappingPolicy.Mapping(providerId.trim(), channelId.trim()));
+        String exact = providerId.trim();
+        mappings.add(new XmlTvChannelMappingPolicy.Mapping(exact, channelId.trim()));
+        String alias = normalizeProviderId(exact);
+        if (!alias.isEmpty() && !alias.equals(exact)) {
+            mappings.add(new XmlTvChannelMappingPolicy.Mapping(alias, channelId.trim()));
+        }
+    }
+
+    /**
+     * XMLTV providers commonly publish IDs such as "cctv1" while playlists use
+     * "CCTV-1" or "CCTV_1". Normalize only explicit tvg-id values; never use
+     * display names. Collisions remain ambiguous in XmlTvChannelMappingPolicy.
+     */
+    private static String normalizeProviderId(String value) {
+        if (value == null) return "";
+        return value.trim().toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s._-]+", "");
     }
 }
