@@ -6237,8 +6237,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       prefs.edit().putString("fullscreen_menu_config_v1",config.encode())
           .putBoolean("fullscreen_replay_migrated_v2",true).apply();
     }
-    if(!prefs.getBoolean("fullscreen_block_source_migrated_v1",false)){
-      config.addBlockCurrentSourceForUpgrade();
+    // Keep the safety action present and pinned first even if an older saved
+    // menu was reset, partially migrated, or restored from a pre-feature backup.
+    if(config.addBlockCurrentSourceForUpgrade()){
       prefs.edit().putString("fullscreen_menu_config_v1",config.encode())
           .putBoolean("fullscreen_block_source_migrated_v1",true).apply();
     }
@@ -6410,11 +6411,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void showFullscreenMenuAddChoice(FullscreenMenuConfig config){
     // TV remotes should choose an existing action rather than open the keyboard
     // just to add a working fullscreen menu entry.
-    final String[] names={"收藏当前频道","选择备用播放源","打开频道列表","画面比例",
-        "解码与声音设置","频道分类","更新频道目录","刷新当前频道","播放控制",
-        "返回点播目录","新建自定义主项目…"};
-    final String[] ids={"favorite","sources","channel_list","aspect","decoder",
-        "category","refresh","refresh_channel","vod_controls","vod_catalogue"};
+    final String[] names={"屏蔽本频道当前源","回看节目 / 退出回看","收藏当前频道","选择备用播放源",
+        "打开频道列表","画面比例","解码与声音设置","频道分类","更新频道目录",
+        "刷新当前频道","播放控制","返回点播目录","新建自定义主项目…"};
+    final String[] ids={"block_current_source","replay","favorite","sources","channel_list",
+        "aspect","decoder","category","refresh","refresh_channel","vod_controls","vod_catalogue"};
     new AlertDialog.Builder(this).setTitle("选择要添加的菜单功能")
         .setItems(names,(actionDialog,actionIndex)->{
           if(actionIndex==ids.length){
