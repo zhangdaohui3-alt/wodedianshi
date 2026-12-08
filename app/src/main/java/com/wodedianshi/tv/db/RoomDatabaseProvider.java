@@ -92,6 +92,13 @@ public final class RoomDatabaseProvider {
         }
     };
 
+    private static final Migration MIGRATION_14_15 = new Migration(14, 15) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            // Existing rows have no provider correction; preserve their current timing.
+            database.execSQL("ALTER TABLE backup_sources ADD COLUMN catchupCorrection TEXT NOT NULL DEFAULT ''");
+        }
+    };
+
     private RoomDatabaseProvider() {}
 
     public static AppDatabase get(Context context) {
@@ -104,7 +111,7 @@ public final class RoomDatabaseProvider {
                             context.getApplicationContext(),
                             AppDatabase.class,
                             "mytv_catalogue_clean_v1.db"
-                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12,MIGRATION_12_13,MIGRATION_13_14).build();
+                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12,MIGRATION_12_13,MIGRATION_13_14,MIGRATION_14_15).build();
                     instance = local;
                 }
             }
