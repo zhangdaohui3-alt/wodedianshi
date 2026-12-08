@@ -531,17 +531,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // warm-up continue in the background; startup must never replace the home
     // screen with a recovery page or make users wait on a modal/loading surface.
     setSourceUpdateActivityActive(true);
-    makeUi();
-    remoteParentLockManager = new ParentRemoteLockManager(this, new ParentRemoteLockManager.Listener() {
-      @Override public void onLockStateChanged(boolean locked, String reason) {
-        if (locked) { if(remoteLockUiActive)enforceRemoteParentLock(reason); }
-        else dismissRemoteParentLock();
-      }
-      @Override public void onStatus(String message) {
-        android.util.Log.i("MyTVRemoteLock", message);
-      }
-    });
-
     worker.execute(() -> {
       // Continue on the same serial worker. Re-enqueueing here can put restore
       // behind unrelated queued work or race shutdown during Activity teardown.
@@ -608,6 +597,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         android.util.Log.i("MyTVStartup","restore_ms="+restoreElapsed+" channels="+channels.size());
       });
+    });
+
+    // Queue the validated Room snapshot before inflating the home UI. Snapshot
+    // restore is the first startup task and overlaps with synchronous UI setup.
+    makeUi();
+    remoteParentLockManager = new ParentRemoteLockManager(this, new ParentRemoteLockManager.Listener() {
+      @Override public void onLockStateChanged(boolean locked, String reason) {
+        if (locked) { if(remoteLockUiActive)enforceRemoteParentLock(reason); }
+        else dismissRemoteParentLock();
+      }
+      @Override public void onStatus(String message) {
+        android.util.Log.i("MyTVRemoteLock", message);
+      }
     });
   }
   /**
@@ -931,10 +933,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       rebuildChannelIndexes();
       loadedRoomCatalogueVersion=roomSnapshot.catalogueVersion;
       catalogueSnapshotTrusted=true;
-      // Derived indexes and quality scores are warmed after the committed
-      // channel snapshot is visible. Neither is required to render/play channels.
-      int sourceCount=countChannelSources();
-      logCatalogueMemory("room_restore_ready",roomSnapshot.channelCount,sourceCount,
+      // First-paint path ends when the validated snapshot and required indexes
+      // are ready. Full backup-source counting is diagnostic-only and stays off
+      // the critical path to the first visible channel list.
+      logCatalogueMemory("room_restore_ready",roomSnapshot.channelCount,-1,
           android.os.SystemClock.elapsedRealtime()-restoreStarted);
       android.util.Log.i("MyTVRoom","Room-only restore complete channels="
           +roomSnapshot.channelCount+" favorites="+roomSnapshot.favorites.size());
