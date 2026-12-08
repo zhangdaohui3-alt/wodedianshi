@@ -38,6 +38,20 @@ public class ReplayProgrammeCatalogTest {
         assertEquals(2,result.get(0).routes.size());
     }
 
+    @Test public void programmeCatchupIdSurvivesRoomRowsIntoResolvedTemplate(){
+        EpgProgrammeEntity programme=new EpgProgrammeEntity("feed",CHANNEL,"cctv1.cn",
+                "provider-episode-42",1700000000000L,1700003600000L,"新闻联播","desc",NOW);
+        RoomCatalogueWriter.SourceReplayMetadata metadata=new RoomCatalogueWriter.SourceReplayMetadata(
+                "default","https://archive.example/{catchup-id}.m3u8","7","source","cctv1.cn","");
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),
+                Collections.singletonList(new ReplayProgrammeCatalog.SourceRoute(
+                        "https://live.example/a",Collections.singleton("china"),metadata)),NOW);
+        assertEquals(1,result.size());
+        assertEquals("https://archive.example/provider-episode-42.m3u8",
+                result.get(0).routes.get(0).endpoint);
+    }
+
     @Test public void excludesGlobalAndWrongProviderRoutes(){
         EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
                 1700003600000L,"新闻联播");
