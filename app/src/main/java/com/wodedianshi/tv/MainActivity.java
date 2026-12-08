@@ -9170,30 +9170,98 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       channelHeading.setPadding(dp(8),0,dp(8),dp(10));
       shell.addView(channelHeading,new LinearLayout.LayoutParams(-1,-2));
 
+      // Super ITV's EPG interaction is day-oriented: keep day selection separate
+      // from the programme list instead of dumping several days into one flat list.
+      final TreeMap<Long,ArrayList<ReplayProgrammeCatalog.Programme>> byDay=
+          new TreeMap<>(Collections.reverseOrder());
+      for(ReplayProgrammeCatalog.Programme programme:programmes){
+        if(programme==null||programme.routes==null||programme.routes.isEmpty())continue;
+        Calendar day=Calendar.getInstance();
+        day.setTimeInMillis(programme.startMillis);
+        day.set(Calendar.HOUR_OF_DAY,0);day.set(Calendar.MINUTE,0);
+        day.set(Calendar.SECOND,0);day.set(Calendar.MILLISECOND,0);
+        long key=day.getTimeInMillis();
+        ArrayList<ReplayProgrammeCatalog.Programme> bucket=byDay.get(key);
+        if(bucket==null){bucket=new ArrayList<>();byDay.put(key,bucket);}
+        bucket.add(programme);
+      }
+      for(ArrayList<ReplayProgrammeCatalog.Programme> bucket:byDay.values())
+        Collections.sort(bucket,(left,right)->Long.compare(left.startMillis,right.startMillis));
+
+      HorizontalScrollView dayScroll=new HorizontalScrollView(this);
+      dayScroll.setHorizontalScrollBarEnabled(false);
+      LinearLayout dayTabs=new LinearLayout(this);
+      dayTabs.setOrientation(LinearLayout.HORIZONTAL);
+      dayScroll.addView(dayTabs,new HorizontalScrollView.LayoutParams(-2,-2));
+      shell.addView(dayScroll,new LinearLayout.LayoutParams(-1,dp(48)));
+
       ScrollView scroll=new ScrollView(this);
       LinearLayout rows=new LinearLayout(this);
       rows.setOrientation(LinearLayout.VERTICAL);
       scroll.addView(rows,new ScrollView.LayoutParams(-1,-2));
-      for(int i=0;i<programmes.size();i++){
-        final ReplayProgrammeCatalog.Programme programme=programmes.get(i);
-        Button row=new Button(this);
-        String time=android.text.format.DateFormat.format("MM-dd  HH:mm",programme.startMillis)
-            +" - "+android.text.format.DateFormat.format("HH:mm",programme.endMillis);
-        row.setText(time+"    "+programme.title+"    ·  "+programme.routes.size()+"路");
-        row.setAllCaps(false);
-        row.setTextColor(Color.WHITE);
-        row.setTextSize(15);
-        row.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
-        row.setPadding(dp(14),0,dp(10),0);
-        styleTvButton(row,Color.rgb(20,34,54));
-        row.setOnClickListener(v->{
-          if(!dialog.isShowing())return;
-          dialog.dismiss();
-          chooseReplayProgrammeSource(programme);
-        });
-        rows.addView(row,new LinearLayout.LayoutParams(-1,dp(54)));
-      }
       shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1.0f));
+
+      TextView emptyDay=new TextView(this);
+      emptyDay.setTextColor(Color.LTGRAY);
+      emptyDay.setTextSize(14);
+      emptyDay.setGravity(Gravity.CENTER);
+      emptyDay.setText("当天没有可用回看节目");
+      emptyDay.setVisibility(View.GONE);
+      shell.addView(emptyDay,new LinearLayout.LayoutParams(-1,dp(48)));
+
+      final long[] selectedDay={byDay.isEmpty()?0L:byDay.firstKey()};
+      final ArrayList<Button> tabButtons=new ArrayList<>();
+      Runnable renderDay=()->{
+        rows.removeAllViews();
+        ArrayList<ReplayProgrammeCatalog.Programme> dayItems=byDay.get(selectedDay[0]);
+        emptyDay.setVisibility(dayItems==null||dayItems.isEmpty()?View.VISIBLE:View.GONE);
+        if(dayItems==null)return;
+        for(ReplayProgrammeCatalog.Programme programme:dayItems){
+          Button row=new Button(this);
+          String time=android.text.format.DateFormat.format("HH:mm",programme.startMillis)
+              +" - "+android.text.format.DateFormat.format("HH:mm",programme.endMillis);
+          row.setText(time+"    "+programme.title+"    ·  "+programme.routes.size()+"路");
+          row.setAllCaps(false);
+          row.setTextColor(Color.WHITE);
+          row.setTextSize(15);
+          row.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
+          row.setPadding(dp(14),0,dp(10),0);
+          styleTvButton(row,Color.rgb(20,34,54));
+          row.setOnClickListener(v->{
+            if(!dialog.isShowing())return;
+            dialog.dismiss();
+            chooseReplayProgrammeSource(programme);
+          });
+          rows.addView(row,new LinearLayout.LayoutParams(-1,dp(54)));
+        }
+      };
+      Calendar today=Calendar.getInstance();
+      today.set(Calendar.HOUR_OF_DAY,0);today.set(Calendar.MINUTE,0);
+      today.set(Calendar.SECOND,0);today.set(Calendar.MILLISECOND,0);
+      final long todayKey=today.getTimeInMillis();
+      Calendar yesterday=(Calendar)today.clone();yesterday.add(Calendar.DAY_OF_YEAR,-1);
+      final long yesterdayKey=yesterday.getTimeInMillis();
+      for(Map.Entry<Long,ArrayList<ReplayProgrammeCatalog.Programme>> entry:byDay.entrySet()){
+        final long dayKey=entry.getKey();
+        Button tab=new Button(this);
+        String label=dayKey==todayKey?"今天":dayKey==yesterdayKey?"昨天":
+            android.text.format.DateFormat.format("MM-dd",dayKey).toString();
+        tab.setText(label+"  "+entry.getValue().size());
+        tab.setAllCaps(false);
+        tab.setTextSize(13);
+        tab.setTextColor(Color.WHITE);
+        styleTvButton(tab,dayKey==selectedDay[0]?Color.rgb(38,92,145):Color.rgb(20,34,54));
+        tab.setOnClickListener(v->{
+          selectedDay[0]=dayKey;
+          for(int i=0;i<tabButtons.size();i++)
+            styleTvButton(tabButtons.get(i),byDay.keySet().toArray(new Long[0])[i]==dayKey
+                ?Color.rgb(38,92,145):Color.rgb(20,34,54));
+          renderDay.run();
+        });
+        tabButtons.add(tab);
+        dayTabs.addView(tab,new LinearLayout.LayoutParams(-2,dp(42)));
+      }
+      renderDay.run();
 
       Button close=new Button(this);
       close.setText("关闭");
