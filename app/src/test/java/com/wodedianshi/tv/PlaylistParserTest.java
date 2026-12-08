@@ -28,10 +28,10 @@ public class PlaylistParserTest {
     }
 
     @Test public void parsesCatchupCorrectionOnlyFromExtinfAttributesAndCarriesItToBackup() {
-        String m3u="#EXTM3U\\n"
-                +"#EXTINF:-1 catchup=\\\"append\\\" catchup-correction=\\\"-4.0\\\",频道名 catchup-correction=+9\\n"
-                +"https://primary.example/live\\n#EXTBURL:https://backup.example/live\\n"
-                +"#EXTINF:-1 catchup-correction=2.5,第二频道\\nhttps://second.example/live";
+        String m3u="#EXTM3U\n"
+                +"#EXTINF:-1 catchup=\"append\" catchup-correction=\"-4.0\",频道名 catchup-correction=+9\n"
+                +"https://primary.example/live\n#EXTBURL:https://backup.example/live\n"
+                +"#EXTINF:-1 catchup-correction=2.5,第二频道\nhttps://second.example/live";
         List<PlaylistParser.ChannelSource> items=PlaylistParser.parse(m3u,10);
         assertEquals(3,items.size());
         assertEquals("-4.0",items.get(0).catchupCorrection);
