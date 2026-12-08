@@ -67,16 +67,18 @@ public final class FullscreenMenuConfig {
         return config;
     }
 
-    /** Adds replay to existing user menus once without changing their saved ordering. */
-    public boolean addReplayForUpgrade() {
-        if (findItem("replay") != null) return false;
-        if (addItem("live", "replay", "回看节目 / 退出回看")) return true;
-        for (Category category : categories)
-            if (!"vod".equals(category.id) && addItem(category.id, "replay", "回看节目 / 退出回看"))
-                return true;
-        if (addCategory("live", "直播操作"))
-            return addItem("live", "replay", "回看节目 / 退出回看");
-        return false;
+    /** Remove the obsolete replay menu item; replay is opened from the channel-list Right key. */
+    public boolean removeReplayEntries() {
+        boolean changed = false;
+        for (Category category : categories) {
+            for (int i = category.items.size() - 1; i >= 0; i--) {
+                if ("replay".equals(category.items.get(i).id)) {
+                    category.items.remove(i);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
     }
 
     /** Pin the safety action to the top of live operations on upgraded installs. */
