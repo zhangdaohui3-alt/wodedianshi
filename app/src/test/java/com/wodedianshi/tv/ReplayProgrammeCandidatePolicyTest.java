@@ -109,4 +109,19 @@ public class ReplayProgrammeCandidatePolicyTest {
         assertTrue(result.isReady());
         assertEquals("https://live.example/325/timeshift_abs-1700000000.ts",result.endpoint);
     }
+    @Test public void usesKodiFiveDayDefaultWhenExplicitCatchupHasNoRetentionTag(){
+        ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
+                "room-channel","https://live.example/cctv/index.m3u8",china(),
+                metadata("flussonic","","","m3u-cctv","cctv1.cn"),PROGRAMME,NOW);
+        assertTrue(result.isReady());
+        assertEquals("https://live.example/cctv/timeshift_rel-4000.m3u8",result.endpoint);
+        assertEquals(NOW-5L*86400000L,result.request.retentionCutoffMillis);
+    }
+
+    @Test public void explicitInvalidRetentionIsNotReplacedByDefault(){
+        assertEquals(ReplayProgrammeCandidatePolicy.Status.INVALID_RETENTION,
+                ReplayProgrammeCandidatePolicy.resolve("room-channel","https://live.example/a",china(),
+                        metadata("shift","","0","feed","cctv1.cn"),PROGRAMME,NOW).status);
+    }
+
 }

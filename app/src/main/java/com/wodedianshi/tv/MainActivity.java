@@ -9240,13 +9240,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata=
             channel.backupSourceReplay==null?null:channel.backupSourceReplay.get(url);
         if(metadata==null||metadata.catchup==null||metadata.catchup.trim().isEmpty()
-            ||metadata.catchupDays==null||metadata.catchupDays.trim().isEmpty()
             ||metadata.playlistSourceId==null||metadata.playlistSourceId.trim().isEmpty()
             ||ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(metadata.playlistSourceId))continue;
         boolean automaticMode=M3uCatchupTemplatePolicy.supportsAutomaticMode(metadata.catchup);
         if(!automaticMode&&(metadata.catchupSource==null||metadata.catchupSource.trim().isEmpty()))continue;
         if(metadata.tvgId==null||metadata.tvgId.trim().isEmpty())continue;
-        retentionDays.add(metadata.catchupDays);
+        retentionDays.add(metadata.catchupDays==null||metadata.catchupDays.trim().isEmpty()
+            ?Long.toString(ReplayProgrammeCandidatePolicy.DEFAULT_RETENTION_DAYS)
+            :metadata.catchupDays);
       }
     }
     return ReplayRequestPolicy.windowStartMillis(nowMillis,retentionDays);

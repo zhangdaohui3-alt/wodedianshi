@@ -9,6 +9,10 @@ import java.util.Set;
  * No channel-name, URL similarity, or cross-source fallback is permitted.
  */
 public final class ReplayProgrammeCandidatePolicy {
+    // Kodi IPTV Simple documents five days as its default catch-up window.
+    // Apply only when a source explicitly declares catch-up but omits retention.
+    public static final long DEFAULT_RETENTION_DAYS = 5L;
+
     public enum Status {
         READY, NOT_CHINA_SOURCE, MISSING_LIVE_ROUTE, MISSING_SOURCE_METADATA,
         AMBIGUOUS_SOURCE_OWNER, MISSING_PROVIDER_CHANNEL_ID, EPG_ID_MISMATCH,
@@ -33,7 +37,7 @@ public final class ReplayProgrammeCandidatePolicy {
         if(exactSourceScopes==null||!exactSourceScopes.contains("china"))
             return failed(Status.NOT_CHINA_SOURCE);
         if(empty(canonicalChannelId)||empty(liveUrl))return failed(Status.MISSING_LIVE_ROUTE);
-        if(metadata==null||empty(metadata.catchup)||empty(metadata.catchupDays)
+        if(metadata==null||empty(metadata.catchup)
                 ||empty(metadata.playlistSourceId))
             return failed(Status.MISSING_SOURCE_METADATA);
         boolean automaticMode=M3uCatchupTemplatePolicy.supportsAutomaticMode(metadata.catchup);
@@ -45,8 +49,10 @@ public final class ReplayProgrammeCandidatePolicy {
                 ||!metadata.tvgId.equals(programme.providerChannelId))
             return failed(Status.EPG_ID_MISMATCH);
         long days;
-        try{days=Long.parseLong(metadata.catchupDays.trim());}
-        catch(NumberFormatException invalid){return failed(Status.INVALID_RETENTION);}
+        try{
+            days=empty(metadata.catchupDays)?DEFAULT_RETENTION_DAYS
+                    :Long.parseLong(metadata.catchupDays.trim());
+        }catch(NumberFormatException invalid){return failed(Status.INVALID_RETENTION);}
         if(days<=0L||days>365L)return failed(Status.INVALID_RETENTION);
         long retentionMillis;
         try{retentionMillis=Math.multiplyExact(days,86400000L);}
