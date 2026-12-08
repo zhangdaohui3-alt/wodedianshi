@@ -2207,6 +2207,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       .setNegativeButton("取消",null)
       .setNeutralButton("清除", (d,w)->{
         prefs.edit().remove("epg_xmltv_url").apply();
+        EpgFeedSyncWorker.cancel(getApplicationContext(),"user-xmltv");
         toast("已清除 EPG 节目表地址");
       })
       .setPositiveButton("保存并同步",(d,w)->{
