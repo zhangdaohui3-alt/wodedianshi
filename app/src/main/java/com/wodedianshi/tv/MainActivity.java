@@ -930,10 +930,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       rebuildChannelIndexes();
       loadedRoomCatalogueVersion=roomSnapshot.catalogueVersion;
       catalogueSnapshotTrusted=true;
-      // Derived indexes and quality scores are warmed after the committed
-      // channel snapshot is visible. Neither is required to render/play channels.
-      int sourceCount=countChannelSources();
-      logCatalogueMemory("room_restore_ready",roomSnapshot.channelCount,sourceCount,
+      // First-paint path ends as soon as the validated snapshot and the indexes
+      // required by the directory are ready. A full backup-source recount is
+      // diagnostic-only and must never delay showing the saved channel list.
+      logCatalogueMemory("room_restore_ready",roomSnapshot.channelCount,-1,
           android.os.SystemClock.elapsedRealtime()-restoreStarted);
       android.util.Log.i("MyTVRoom","Room-only restore complete channels="
           +roomSnapshot.channelCount+" favorites="+roomSnapshot.favorites.size());
