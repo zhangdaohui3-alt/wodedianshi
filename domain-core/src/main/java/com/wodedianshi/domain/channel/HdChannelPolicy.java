@@ -12,7 +12,9 @@ public final class HdChannelPolicy {
     private HdChannelPolicy() {}
 
     private static final Pattern QUALITY_TOKEN = Pattern.compile(
-            "(?:^|[^a-z0-9])(?:4k|8k|uhd|fhd|full[ _-]?hd|hd|1080p|1080i|720p|720i)(?:$|[^a-z0-9])");
+            "(?:^|[^a-z0-9])(?:8k|4320p|4k|2160p|uhd|1440p|fhd|full[ _-]?hd|1080p|1080i|720p|720i)(?:$|[^a-z0-9])");
+    private static final Pattern PIXEL_DIMENSION = Pattern.compile(
+            "(?:^|[^0-9])(?:1280x720|1920x1080|2560x1440|3840x2160|7680x4320)(?:$|[^0-9])");
     private static final Pattern BITRATE_TOKEN = Pattern.compile(
             "(?:^|[^a-z0-9])(?:2300|3000|4000|5000|6000|8000)kbps(?:$|[^a-z0-9])");
 
@@ -39,7 +41,8 @@ public final class HdChannelPolicy {
     private static boolean hasRouteEvidence(String route) {
         String value = normalize(route);
         if (value.isEmpty()) return false;
-        if (QUALITY_TOKEN.matcher(value).find() || BITRATE_TOKEN.matcher(value).find()) return true;
+        if (QUALITY_TOKEN.matcher(value).find() || BITRATE_TOKEN.matcher(value).find()
+                || PIXEL_DIMENSION.matcher(value).find()) return true;
         return value.contains("master_2300") || value.contains("master_3000")
                 || value.contains("master_4000") || value.contains("master_5000")
                 || value.contains("master_6000") || value.contains("master_8000");
