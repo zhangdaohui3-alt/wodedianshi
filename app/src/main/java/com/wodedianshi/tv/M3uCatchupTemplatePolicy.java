@@ -22,6 +22,7 @@ public final class M3uCatchupTemplatePolicy {
     private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
     // APTV/Kodi-style documented M3U tokens: ${ (b)yyyyMMddHHmmss[:utc] } and ${ (e)... }.
     private static final Pattern APTV_FORMATTED_TIME = Pattern.compile("\\$\\{\\(([be])\\)([yMdHmsS./:_-]{1,32})(:utc)?\\}");
+    private static final Pattern APTV_TIMESTAMP = Pattern.compile("\\$\\{\\(([be])\\)timestamp\\}");
 
     public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
     public static final class Result {
@@ -133,6 +134,14 @@ public final class M3uCatchupTemplatePolicy {
         long durationSeconds = Math.max(1L, (request.requestEndMillis - request.requestStartMillis) / 1000L);
         long offsetSeconds = Math.max(0L, (request.nowMillis - request.programmeStartMillis) / 1000L);
         String value = expandFormattedTimes(template, request);
+        Matcher aptvTimestamp = APTV_TIMESTAMP.matcher(value);
+        StringBuffer timestampExpanded = new StringBuffer();
+        while (aptvTimestamp.find()) {
+            long timestamp = "b".equals(aptvTimestamp.group(1)) ? startSeconds : endSeconds;
+            aptvTimestamp.appendReplacement(timestampExpanded, Long.toString(timestamp));
+        }
+        aptvTimestamp.appendTail(timestampExpanded);
+        value = timestampExpanded.toString();
         value = value.replace("{utc}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
         value = value.replace("{utcend}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
         value = value.replace("{lutc}", Long.toString(nowSeconds))
