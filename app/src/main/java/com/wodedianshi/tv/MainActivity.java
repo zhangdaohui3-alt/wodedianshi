@@ -4831,6 +4831,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean categoryMatch(Channel c,String cat,String x,String g){
     if("地方".equals(cat))return isLocalChannel(c);
     if("卫视".equals(cat))return isSatelliteChannel(c);
+    if("HD".equals(cat))return HdChannelPolicy.matches(c.name,c.group,c.tvgName,c.tvgId);
     if(cat.equals("自建频道"))return "自建频道".equals(g)||"自定义".equals(g);
     if(cat.startsWith("城市:")){
       String city=cat.substring(3);
