@@ -9134,23 +9134,86 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(currentVodPanel!=null||!activityStarted||currentMediaId.isEmpty()){
       toast("请先正常播放直播频道，再选择回看");return;
     }
+    final Channel originChannel=channels.get(selected);
+    final int originChannelIndex=selected;
     final long now=System.currentTimeMillis();
-    final long windowStart=replayWindowStartMillis(channels.get(selected),now);
+    final long windowStart=replayWindowStartMillis(originChannel,now);
     readCurrentReplayWindow(windowStart,now,programmes->{
+      if(!activityStarted||isFinishing()||isDestroyed()
+          ||selected!=originChannelIndex||selected<0||selected>=channels.size()
+          ||channels.get(selected)!=originChannel||!currentVodPanelIsAbsentForReplay()){
+        return;
+      }
       if(programmes==null||programmes.isEmpty()){
         toast("当前频道暂无可用回看节目");return;
       }
-      final String[] labels=new String[programmes.size()];
+
+      // Dedicated EPG-style surface, separate from the generic fullscreen actions menu.
+      // Only verified replay-capable programmes are listed; EPG-only rows never imply playback.
+      final Dialog dialog=new Dialog(this);
+      LinearLayout shell=new LinearLayout(this);
+      shell.setOrientation(LinearLayout.VERTICAL);
+      shell.setPadding(dp(16),dp(12),dp(16),dp(12));
+      shell.setBackgroundColor(Color.argb(238,8,13,24));
+
+      TextView heading=new TextView(this);
+      heading.setText("回看节目单");
+      heading.setTextColor(Color.WHITE);
+      heading.setTextSize(20);
+      heading.setPadding(dp(8),dp(4),dp(8),dp(6));
+      shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
+
+      TextView channelHeading=new TextView(this);
+      channelHeading.setText(displayChannelName(originChannel)+"  ·  仅显示可回看节目");
+      channelHeading.setTextColor(Color.rgb(255,205,95));
+      channelHeading.setTextSize(14);
+      channelHeading.setPadding(dp(8),0,dp(8),dp(10));
+      shell.addView(channelHeading,new LinearLayout.LayoutParams(-1,-2));
+
+      ScrollView scroll=new ScrollView(this);
+      LinearLayout rows=new LinearLayout(this);
+      rows.setOrientation(LinearLayout.VERTICAL);
+      scroll.addView(rows,new ScrollView.LayoutParams(-1,-2));
       for(int i=0;i<programmes.size();i++){
-        ReplayProgrammeCatalog.Programme p=programmes.get(i);
-        labels[i]=android.text.format.DateFormat.format("MM-dd HH:mm",p.startMillis)
-            +"  "+p.title+"  ·  "+p.routes.size()+"个可用源";
+        final ReplayProgrammeCatalog.Programme programme=programmes.get(i);
+        Button row=new Button(this);
+        String time=android.text.format.DateFormat.format("MM-dd  HH:mm",programme.startMillis)
+            +" - "+android.text.format.DateFormat.format("HH:mm",programme.endMillis);
+        row.setText(time+"    "+programme.title+"    ·  "+programme.routes.size()+"路");
+        row.setAllCaps(false);
+        row.setTextColor(Color.WHITE);
+        row.setTextSize(15);
+        row.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
+        row.setPadding(dp(14),0,dp(10),0);
+        styleTvButton(row,Color.rgb(20,34,54));
+        row.setOnClickListener(v->{
+          if(!dialog.isShowing())return;
+          dialog.dismiss();
+          chooseReplayProgrammeSource(programme);
+        });
+        rows.addView(row,new LinearLayout.LayoutParams(-1,dp(54)));
       }
-      new AlertDialog.Builder(this).setTitle("选择回看节目")
-          .setItems(labels,(dialog,which)->{
-            if(which<0||which>=programmes.size())return;
-            chooseReplayProgrammeSource(programmes.get(which));
-          }).setNegativeButton("取消",null).show();
+      shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1.0f));
+
+      Button close=new Button(this);
+      close.setText("关闭");
+      close.setAllCaps(false);
+      close.setOnClickListener(v->dialog.dismiss());
+      shell.addView(close,new LinearLayout.LayoutParams(-1,dp(44)));
+
+      dialog.setContentView(shell);
+      Window window=dialog.getWindow();
+      if(window!=null)window.setBackgroundDrawableResource(android.R.color.transparent);
+      dialog.show();
+      if(dialog.getWindow()!=null){
+        dialog.getWindow().setDimAmount(0.12f);
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        dialog.getWindow().setLayout(
+            Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(760)),
+            Math.min(getResources().getDisplayMetrics().heightPixels-dp(64),dp(540)));
+      }
+      if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
+      else close.requestFocus();
     });
   }
 
