@@ -124,9 +124,9 @@ public class PlaylistFeedIndexTest {
     }
 
     @Test public void correctionAttributeSurvivesIndexedPagingAndOldIndexesRemainReadable() throws Exception {
-        File feed=playlist("#EXTM3U\\n"
-                +"#EXTINF:-1 catchup=\\\"append\\\" catchup-correction=\\\"-4.0\\\",频道甲\\n"
-                +"https://a.example/live\\n");
+        File feed=playlist("#EXTM3U\n"
+                +"#EXTINF:-1 catchup=\"append\" catchup-correction=\"-4.0\",频道甲\n"
+                +"https://a.example/live\n");
         List<PlaylistParser.ChannelSource> page=new ArrayList<>();
         assertEquals(1,PlaylistFeedIndex.readPage(feed,0,1,page::add));
         assertEquals("-4.0",page.get(0).catchupCorrection);
