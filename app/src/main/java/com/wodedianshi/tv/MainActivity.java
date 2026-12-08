@@ -9051,12 +9051,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       long eventGeneration,boolean decoderReleased,boolean candidateAvailable,
       com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action expectedAction){
     if(session==null)return false;
-    com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy policy=
-        new com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy();
     com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Decision decision=
-        policy.decide(new com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Input(
-            session.phase,event,playbackGeneration,eventGeneration,
-            decoderReleased,candidateAvailable));
+        playbackIntelligence.onReplayHandoff(
+            new com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Input(
+                session.phase,event,playbackGeneration,eventGeneration,
+                decoderReleased,candidateAvailable));
     if(decision.action!=expectedAction){
       saveLiveDiagnostic("REPLAY_POLICY_REJECT","event="+event+" action="+decision.action
           +" expected="+expectedAction+" reason="+decision.reason);
