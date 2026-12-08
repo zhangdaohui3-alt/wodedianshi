@@ -31,6 +31,15 @@ public class SourceChannelMergePolicyTest {
         assertEquals(1, result.size());
     }
 
+    @Test public void acceptsUppercaseHttpSchemes() {
+        List<String> result = SourceChannelMergePolicy.attachSharedEndpoint(
+                Arrays.asList("HTTPS://CDN.example/live.m3u8"),
+                "HTTP://backup.example/live.m3u8", 8, BEST_FIRST);
+        assertEquals(2, result.size());
+        assertEquals("HTTPS://CDN.example/live.m3u8", result.get(0));
+        assertEquals("HTTP://backup.example/live.m3u8", result.get(1));
+    }
+
     @Test public void replacesOnlyTheWorstSourceWhenChannelIsAtCapacity() {
         List<String> result = SourceChannelMergePolicy.attachSharedEndpoint(
                 Arrays.asList("https://best.example/live.m3u8",
