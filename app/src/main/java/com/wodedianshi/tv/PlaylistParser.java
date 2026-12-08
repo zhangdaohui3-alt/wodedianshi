@@ -15,6 +15,7 @@ public final class PlaylistParser {
     private static final Pattern TVG_ID = Pattern.compile("(?i)(?:^|\\s)tvg-id\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern GROUP_TITLE = Pattern.compile("(?i)(?:^|\\s)group-title\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern CATCHUP = Pattern.compile("(?i)(?:^|\\s)catchup\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP_TYPE = Pattern.compile("(?i)(?:^|\\s)catchup-type\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern CATCHUP_SOURCE = Pattern.compile("(?i)(?:^|\\s)catchup-source\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern CATCHUP_DAYS = Pattern.compile("(?i)(?:^|\\s)catchup-days\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
 
@@ -154,6 +155,9 @@ public final class PlaylistParser {
         String catchup = "";
         String catchupSource = "";
         String catchupDays = "";
+        String headerCatchup = "";
+        String headerCatchupSource = "";
+        String headerCatchupDays = "";
         ChannelSource lastEntry = null;
         int emitted = 0;
         int skipped = 0;
@@ -162,6 +166,16 @@ public final class PlaylistParser {
             SourceProbeTimePolicy.checkPaused(paused);
             String line = rawLine.replace("\uFEFF", "").trim();
             if (line.isEmpty()) continue;
+            if (line.startsWith("#EXTM3U")) {
+                Matcher headerMode = CATCHUP.matcher(line);
+                if (!headerMode.find()) headerMode = CATCHUP_TYPE.matcher(line);
+                if (headerMode.find(0)) headerCatchup = attributeValue(headerMode).trim();
+                Matcher headerSource = CATCHUP_SOURCE.matcher(line);
+                if (headerSource.find()) headerCatchupSource = attributeValue(headerSource).trim();
+                Matcher headerDays = CATCHUP_DAYS.matcher(line);
+                if (headerDays.find()) headerCatchupDays = attributeValue(headerDays).trim();
+                continue;
+            }
             if (line.startsWith("#EXTBURL:")) {
                 // Some maintained IPTV aggregators publish backup URLs as a
                 // non-standard tag immediately after the primary channel URL.
@@ -204,11 +218,30 @@ public final class PlaylistParser {
                 Matcher idMatcher = TVG_ID.matcher(line).region(0,attributeEnd);
                 tvgId = idMatcher.find() ? attributeValue(idMatcher).trim() : "";
                 Matcher catchupMatcher = CATCHUP.matcher(line).region(0,attributeEnd);
-                catchup = catchupMatcher.find() ? attributeValue(catchupMatcher).trim() : "";
+                boolean hasEntryCatchup = catchupMatcher.find();
+                if (!hasEntryCatchup) {
+                    catchupMatcher = CATCHUP_TYPE.matcher(line).region(0,attributeEnd);
+                    hasEntryCatchup = catchupMatcher.find();
+                }
+                String entryCatchup = hasEntryCatchup ? attributeValue(catchupMatcher).trim() : "";
+                catchup = hasEntryCatchup ? entryCatchup : headerCatchup;
                 Matcher catchupSourceMatcher = CATCHUP_SOURCE.matcher(line).region(0,attributeEnd);
-                catchupSource = catchupSourceMatcher.find() ? attributeValue(catchupSourceMatcher).trim() : "";
+                boolean hasEntryCatchupSource = catchupSourceMatcher.find();
+                if (hasEntryCatchupSource) {
+                    catchupSource = attributeValue(catchupSourceMatcher).trim();
+                } else if (hasEntryCatchup && !("default".equalsIgnoreCase(entryCatchup)
+                        || "append".equalsIgnoreCase(entryCatchup))) {
+                    catchupSource = "";
+                } else {
+                    catchupSource = headerCatchupSource;
+                }
                 Matcher catchupDaysMatcher = CATCHUP_DAYS.matcher(line).region(0,attributeEnd);
-                catchupDays = catchupDaysMatcher.find() ? attributeValue(catchupDaysMatcher).trim() : "";
+                catchupDays = catchupDaysMatcher.find()
+                        ? attributeValue(catchupDaysMatcher).trim() : headerCatchupDays;
+                // This Migu archive template is documented as same-day replay and
+                // does not publish catchup-days; bound it to one day rather than
+                // inventing a longer retention window.
+                if (catchupDays.isEmpty() && isMiguPlaybackTemplate(catchupSource)) catchupDays = "1";
                 group = pendingGroup;
                 pendingGroup = "";
                 groupTitlePresent = false;
@@ -240,6 +273,11 @@ public final class PlaylistParser {
         }
         SourceProbeTimePolicy.checkPaused(paused);
         return emitted;
+    }
+
+    private static boolean isMiguPlaybackTemplate(String source) {
+        return source != null && source.contains("playbackbegin")
+                && source.contains("playbackend");
     }
 
     private static String attributeValue(Matcher matcher) {
