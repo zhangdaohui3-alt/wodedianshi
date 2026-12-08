@@ -43,7 +43,7 @@ public class SourceDiscoveryFeedCatalogTest {
         assertEquals(china,hk);
         assertTrue(feeds[hk+1].contains("/countries/mo.m3u"));
         assertTrue(feeds[hk+2].contains("/countries/tw.m3u"));
-        assertFalse(Arrays.toString(feeds).contains("几万电影频道"));
+        assertFalse(Arrays.toString(feeds).contains("wujiangliu/live-sources"));
         assertTrue(feeds[hmt].contains("/countries/us.m3u"));
     }
 
