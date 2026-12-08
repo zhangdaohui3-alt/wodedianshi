@@ -3920,7 +3920,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             page.dismiss();
             resolveReplayRequestForProgramme(row,channelKey);
           });
-          item.setOnFocusChangeListener((v,focused)->v.setBackgroundColor(focused
+          item.setOnFocusChangeListener((v,focused)->item.setBackgroundColor(focused
               ?android.graphics.Color.rgb(48,76,105):panel));
           android.widget.LinearLayout.LayoutParams itemParams=new android.widget.LinearLayout.LayoutParams(-1,-2);
           itemParams.bottomMargin=7;
