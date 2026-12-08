@@ -177,6 +177,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private Runnable libVlcBufferingTimeout;
   private boolean libVlcRebuffering;
   private LinearLayout rootLayout, categoryPane, channelPane, mainPane;
+  // Tracks mouse hover separately because Android TV pointer hover does not always move keyboard focus.
+  private boolean categoryPointerHovered=false;
   private ScrollView channelScroll;
   private TextView playbackInfo;
   // Also checked by the isolated geographic directory worker before any download.
@@ -816,10 +818,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     b.setOnHoverListener((v,event)->{
       int action=event.getActionMasked();
       if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
+        categoryPointerHovered=true;
         GradientDrawable hover=new GradientDrawable();hover.setColor(Color.rgb(35,91,139));
         hover.setCornerRadius(dp(7));hover.setStroke(dp(2),Color.rgb(105,185,245));
         b.setBackground(hover);b.setScaleX(1.025f);b.setScaleY(1.025f);b.setElevation(dp(6));
       }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
+        categoryPointerHovered=false;
         boolean focused=b.hasFocus();b.setBackground(makeCategoryMenuBg(normalColor,focused));
         b.setScaleX(focused?1.025f:1f);b.setScaleY(focused?1.025f:1f);b.setElevation(focused?dp(6):0);
       }
@@ -6993,7 +6997,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         &&!decoderReleaseUnconfirmed&&selected>=0&&selected<channels.size()
         &&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null);
     switch(LiveBackPolicy.choose(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing(),
-        fullScreenPlayback,categoryPane!=null,isInsideView(focused,categoryPane),liveAvailable)){
+        fullScreenPlayback,categoryPane!=null,(isInsideView(focused,categoryPane)||categoryPointerHovered),liveAvailable)){
       case CLOSE_MENU: closeFullscreenChannelMenu();return;
       case EXIT_FULLSCREEN: exitFullScreenPlayback();return;
       // Only restore the layout; keep the current live engine and source.
