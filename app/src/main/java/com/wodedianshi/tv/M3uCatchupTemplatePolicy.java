@@ -50,7 +50,7 @@ public final class M3uCatchupTemplatePolicy {
                     || !isSafeHttpEndpoint(archive)) return result(Status.INVALID_ENDPOINT, "");
             return result(Status.RESOLVED, archive);
         }
-        if (catchupMode.startsWith("flussonic") && source.isEmpty()) {
+        if (("fs".equals(catchupMode) || catchupMode.startsWith("flussonic")) && source.isEmpty()) {
             String archive = flussonicVodUrl(live, request);
             if (archive == null || archive.length() > MAX_ENDPOINT_LENGTH
                     || !isSafeHttpEndpoint(archive)) return result(Status.INVALID_ENDPOINT, "");
