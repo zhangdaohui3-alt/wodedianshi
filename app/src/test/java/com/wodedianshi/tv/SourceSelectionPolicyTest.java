@@ -241,4 +241,14 @@ public class SourceSelectionPolicyTest {
         records.add(url);
         org.junit.Assert.assertTrue(SourceSelectionPolicy.isUserBlocked(records,"CCTV-10|cctv",url));
     }
+
+    @Test public void httpSchemeCompatibilityIsCaseInsensitiveAndRejectsOtherProtocols() {
+        assertTrue(SourceSelectionPolicy.isHttpUrl("http://example.com/live"));
+        assertTrue(SourceSelectionPolicy.isHttpUrl("HTTPS://example.com/live"));
+        assertTrue(SourceSelectionPolicy.isHttpUrl("hTtPs://example.com/live"));
+        assertFalse(SourceSelectionPolicy.isHttpUrl("rtsp://example.com/live"));
+        assertFalse(SourceSelectionPolicy.isHttpUrl("file:///live"));
+        assertFalse(SourceSelectionPolicy.isHttpUrl(null));
+    }
+
 }
