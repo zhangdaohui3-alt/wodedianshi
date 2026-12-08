@@ -101,9 +101,37 @@ public class M3uCatchupTemplatePolicyTest {
         assertEquals("https://archive.example/2023/11/14/22:13:20.m3u8", result.endpoint);
     }
 
+    @Test public void buildsXtreamCodesCatchupForTsAndHlsRoutes() {
+        java.util.TimeZone previous = java.util.TimeZone.getDefault();
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+            M3uCatchupTemplatePolicy.Result ts = M3uCatchupTemplatePolicy.resolve(
+                    "http://list.tv:8080/user/pass/1477", "xc", "", request());
+            assertTrue(ts.isResolved());
+            assertEquals("http://list.tv:8080/timeshift/user/pass/60/2023-11-14:22-13/1477.ts",
+                    ts.endpoint);
+            M3uCatchupTemplatePolicy.Result hls = M3uCatchupTemplatePolicy.resolve(
+                    "https://list.tv:8443/live/user%40name/p%2Fass/1477.m3u8", "xc", "", request());
+            assertTrue(hls.isResolved());
+            assertEquals("https://list.tv:8443/timeshift/user%40name/p%2Fass/60/2023-11-14:22-13/1477.m3u8",
+                    hls.endpoint);
+        } finally {
+            java.util.TimeZone.setDefault(previous);
+        }
+    }
+
+    @Test public void rejectsAmbiguousXtreamCodesRouteShapes() {
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
+                M3uCatchupTemplatePolicy.resolve("https://host.example/live/user/pass/1477?token=x",
+                        "xc", "", request()).status);
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
+                M3uCatchupTemplatePolicy.resolve("https://host.example/live/user/pass/a/b/1477",
+                        "xc", "", request()).status);
+    }
+
     @Test public void rejectsUnsupportedModesAndMissingTemplates() {
         assertEquals(M3uCatchupTemplatePolicy.Status.UNSUPPORTED_MODE,
-                M3uCatchupTemplatePolicy.resolve("https://live.example/a", "xc", "", request()).status);
+                M3uCatchupTemplatePolicy.resolve("https://live.example/a", "unknown", "", request()).status);
         assertEquals(M3uCatchupTemplatePolicy.Status.MISSING_TEMPLATE,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/a", "default", "", request()).status);
     }
