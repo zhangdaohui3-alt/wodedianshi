@@ -9141,7 +9141,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     readCurrentReplayWindow(windowStart,now,programmes->{
       if(!activityStarted||isFinishing()||isDestroyed()
           ||selected!=originChannelIndex||selected<0||selected>=channels.size()
-          ||channels.get(selected)!=originChannel||!currentVodPanelIsAbsentForReplay()){
+          ||channels.get(selected)!=originChannel||currentVodPanel!=null){
         return;
       }
       if(programmes==null||programmes.isEmpty()){
