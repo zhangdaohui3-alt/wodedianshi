@@ -51,10 +51,12 @@ public final class ReplayRuntimeResolver {
             Context context, String canonicalChannelId, String activeTvgId,
             String originLiveMediaId, String originLiveSourceUrl,
             long originLiveGeneration, ReplayProgrammeCatalog.Programme programme,
+            String selectedReplayProviderId, String selectedReplayEndpoint,
             long nowMillis) {
         if (context == null || empty(canonicalChannelId) || empty(activeTvgId)
                 || empty(originLiveMediaId) || empty(originLiveSourceUrl)
                 || originLiveGeneration < 0L || programme == null || nowMillis <= 0L
+                || empty(selectedReplayProviderId) || empty(selectedReplayEndpoint)
                 || !activeTvgId.equals(clean(programme.providerChannelId))) return null;
         try {
             ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
@@ -87,7 +89,9 @@ public final class ReplayRuntimeResolver {
                         || !activeTvgId.equals(clean(fresh.providerChannelId))
                         || !clean(fresh.title).equals(clean(programme.title))) continue;
                 for (ReplayProgrammeCandidatePolicy.Candidate route : fresh.routes) {
-                    if (route == null || !route.isReady() || route.request == null) continue;
+                    if (route == null || !route.isReady() || route.request == null
+                            || !selectedReplayProviderId.equals(clean(route.request.providerId))
+                            || !selectedReplayEndpoint.equals(clean(route.endpoint))) continue;
                     ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
                             fresh, route, canonicalChannelId, activeTvgId,
                             originLiveMediaId, originLiveSourceUrl,
