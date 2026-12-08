@@ -161,6 +161,26 @@ public class M3uCatchupTemplatePolicyTest {
         assertEquals("https://live.example/cctv1.m3u8?start=20231114221320", result.endpoint);
     }
 
+
+    @Test public void xcBuildsProviderTimeshiftUrlFromXtreamLivePath() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://panel.example/live/user/pass/12345.ts", "xc", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://panel.example/streaming/timeshift.php?username=user&password=pass&stream=12345&start=2023-11-15:06-13&duration=60",
+                result.endpoint);
+    }
+
+    @Test public void xcEncodesCredentialsAndRejectsUnrecognizedLivePaths() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://panel.example/live/john%20doe/p@ss%2Fword/12345.m3u8?token=x",
+                "xtream", "", request());
+        assertTrue(result.isResolved());
+        assertTrue(result.endpoint.contains("username=john+doe&password=p%40ss%2Fword"));
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
+                M3uCatchupTemplatePolicy.resolve(
+                        "https://live.example/channel.m3u8", "xc", "", request()).status);
+    }
+
     @Test public void expandsUtcCalendarAndDurationDivisor() {
         ReplayRequestPolicy.Request shortRequest = ReplayRequestPolicy.create("r","c","p",
                 1700000000000L,1700003600000L,1700004000000L,86400000L);
@@ -196,10 +216,12 @@ public class M3uCatchupTemplatePolicyTest {
                         "flussonic", "", request()).status);
     }
 
-    @Test public void defaultWithoutTemplateIsRejected() {
+    @Test public void defaultWithoutTemplateUsesStandardShiftQuery() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://live.example/channel.ts?token=abc", "default", "", request());
-        assertEquals(M3uCatchupTemplatePolicy.Status.MISSING_TEMPLATE, result.status);
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/channel.ts?token=abc&utc=1700000000&lutc=1700004000",
+                result.endpoint);
     }
 
 }
