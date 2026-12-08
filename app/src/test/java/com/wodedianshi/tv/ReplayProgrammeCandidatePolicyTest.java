@@ -118,6 +118,25 @@ public class ReplayProgrammeCandidatePolicyTest {
         assertEquals(NOW-5L*86400000L,result.request.retentionCutoffMillis);
     }
 
+    @Test public void catchupCorrectionAdjustsProviderRequestTimesInHours(){
+        RoomCatalogueWriter.SourceReplayMetadata corrected=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","?start={utc}&end={utcend}","7","-4.0","m3u-cctv","cctv1.cn","CCTV-1");
+        ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
+                "room-channel","https://live.example/cctv1.m3u8",china(),corrected,PROGRAMME,NOW);
+        assertTrue(result.isReady());
+        assertEquals("https://live.example/cctv1.m3u8?start=1699985600&end=1699989200",result.endpoint);
+    }
+
+    @Test public void malformedOrOutOfRangeCatchupCorrectionIsRejected(){
+        for(String correction:new String[]{"bad","-12.5","14.5"}){
+            RoomCatalogueWriter.SourceReplayMetadata invalid=new RoomCatalogueWriter.SourceReplayMetadata(
+                    "shift","","7",correction,"m3u-cctv","cctv1.cn","CCTV-1");
+            assertEquals(ReplayProgrammeCandidatePolicy.Status.INVALID_CATCHUP_CORRECTION,
+                    ReplayProgrammeCandidatePolicy.resolve("room-channel","https://live.example/a",
+                            china(),invalid,PROGRAMME,NOW).status);
+        }
+    }
+
     @Test public void explicitInvalidRetentionIsNotReplacedByDefault(){
         assertEquals(ReplayProgrammeCandidatePolicy.Status.INVALID_RETENTION,
                 ReplayProgrammeCandidatePolicy.resolve("room-channel","https://live.example/a",china(),
