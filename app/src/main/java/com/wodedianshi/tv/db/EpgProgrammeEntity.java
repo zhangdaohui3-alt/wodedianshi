@@ -2,6 +2,7 @@ package com.wodedianshi.tv.db;
 
 import androidx.annotation.NonNull;
 import androidx.room.Entity;
+import androidx.room.ColumnInfo;
 import androidx.room.Index;
 
 /** One validated XMLTV programme owned by a feed and canonical Room channel. */
@@ -13,7 +14,7 @@ public class EpgProgrammeEntity {
     @NonNull public String feedId;
     @NonNull public String channelId;
     @NonNull public String providerChannelId;
-    @NonNull public String catchupId;
+    @NonNull @ColumnInfo(defaultValue = "''") public String catchupId;
     public long startMillis;
     public long endMillis;
     @NonNull public String title;
