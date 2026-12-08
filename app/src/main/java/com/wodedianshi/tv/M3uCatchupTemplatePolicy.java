@@ -18,6 +18,7 @@ public final class M3uCatchupTemplatePolicy {
     private static final Pattern OFFSET_DIVISOR = Pattern.compile("\\{offset:([0-9]{1,6})\\}");
     private static final Pattern FORMATTED_TIME = Pattern.compile("\\{(utc|utcend|lutc):([YmdHMS-]{1,32})\\}");
     private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
+    private static final Pattern LEGACY_TIME = Pattern.compile("\\$\\{\\((b|e)\\)([yMdHmsS:/._-]{1,32})(?::(utc))?\\}");
 
     public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
     public static final class Result {
@@ -34,12 +35,26 @@ public final class M3uCatchupTemplatePolicy {
         String live = clean(liveUrl), catchupMode = clean(mode).toLowerCase(Locale.ROOT);
         String source = clean(template);
         if (request == null || !request.isReady() || live.isEmpty()) return result(Status.INVALID_INPUT, "");
-        // Kodi IPTV Simple's "shift" mode is a defined shorthand for the
-        // standard UTC start/current-time query. It needs no provider template.
-        if ("shift".equals(catchupMode)) {
+        // Shift/timeshift are standard UTC query forms. Flussonic publishes
+        // its archive as a sibling VOD playlist and needs no catchup-source.
+        if ("shift".equals(catchupMode) || "timeshift".equals(catchupMode)
+                || ("default".equals(catchupMode) && source.isEmpty())) {
             if (!source.isEmpty()) return result(Status.INVALID_INPUT, "");
             source = "?utc={utc}&lutc={lutc}";
             catchupMode = "append";
+        }
+        if ("xc".equals(catchupMode) || "xtream".equals(catchupMode)) {
+            if (!source.isEmpty()) return result(Status.INVALID_INPUT, "");
+            String archive = xtreamTimeshiftUrl(live, request);
+            if (archive == null || archive.length() > MAX_ENDPOINT_LENGTH
+                    || !isSafeHttpEndpoint(archive)) return result(Status.INVALID_ENDPOINT, "");
+            return result(Status.RESOLVED, archive);
+        }
+        if (("fs".equals(catchupMode) || catchupMode.startsWith("flussonic")) && source.isEmpty()) {
+            String archive = flussonicVodUrl(live, request);
+            if (archive == null || archive.length() > MAX_ENDPOINT_LENGTH
+                    || !isSafeHttpEndpoint(archive)) return result(Status.INVALID_ENDPOINT, "");
+            return result(Status.RESOLVED, archive);
         }
         if (!"default".equals(catchupMode) && !"append".equals(catchupMode))
             return result(Status.UNSUPPORTED_MODE, "");
@@ -68,13 +83,79 @@ public final class M3uCatchupTemplatePolicy {
         return result(Status.RESOLVED, endpoint);
     }
 
+    /**
+     * Flussonic's finite archive is /index-{start}-{duration}.m3u8 for both
+     * HLS and MPEG-TS live URLs. Preserve query tokens and URL fragments;
+     * refuse unrelated URL shapes rather than guessing.
+     */
+    private static String flussonicVodUrl(String liveUrl, ReplayRequestPolicy.Request request) {
+        int fragmentAt = liveUrl.indexOf('#');
+        String withoutFragment = fragmentAt >= 0 ? liveUrl.substring(0, fragmentAt) : liveUrl;
+        String fragment = fragmentAt >= 0 ? liveUrl.substring(fragmentAt) : "";
+        int queryAt = withoutFragment.indexOf('?');
+        String path = queryAt >= 0 ? withoutFragment.substring(0, queryAt) : withoutFragment;
+        String query = queryAt >= 0 ? withoutFragment.substring(queryAt) : "";
+        int slash = path.lastIndexOf('/');
+        if (slash <= 0) return null;
+        String leaf = path.substring(slash + 1).toLowerCase(Locale.ROOT);
+        if (!("index.m3u8".equals(leaf) || "index.ts".equals(leaf) || "mpegts".equals(leaf)))
+            return null;
+        long start = request.requestStartMillis / 1000L;
+        long duration = Math.max(1L,
+                (request.requestEndMillis - request.requestStartMillis) / 1000L);
+        return path.substring(0, slash + 1) + "index-" + start + "-" + duration
+                + ".m3u8" + query + fragment;
+    }
+
+    /**
+     * Xtream Codes catch-up from a plain M3U URL:
+     * /live/{user}/{pass}/{streamId}.ts -> /streaming/timeshift.php.
+     * China providers conventionally expect Beijing wall time; credentials are
+     * query-encoded and never copied into logs or diagnostics.
+     */
+    private static String xtreamTimeshiftUrl(String liveUrl, ReplayRequestPolicy.Request request) {
+        String withoutQuery = liveUrl;
+        int queryAt = withoutQuery.indexOf('?');
+        if (queryAt >= 0) withoutQuery = withoutQuery.substring(0, queryAt);
+        int fragmentAt = withoutQuery.indexOf('#');
+        if (fragmentAt >= 0) withoutQuery = withoutQuery.substring(0, fragmentAt);
+        java.util.regex.Matcher matcher = Pattern.compile(
+                "^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/(\\d+)(?:\\.[A-Za-z0-9]+)?$",
+                Pattern.CASE_INSENSITIVE).matcher(withoutQuery);
+        if (!matcher.matches()) return null;
+        long durationMinutes = Math.max(1L,
+                (request.requestEndMillis - request.requestStartMillis) / 60000L);
+        java.text.SimpleDateFormat format =
+                new java.text.SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.ROOT);
+        format.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
+        String start = format.format(new java.util.Date(request.requestStartMillis));
+        try {
+            String user = encodePathCredential(matcher.group(2));
+            String password = encodePathCredential(matcher.group(3));
+            String stream = java.net.URLEncoder.encode(matcher.group(4), "UTF-8");
+            return matcher.group(1) + "/streaming/timeshift.php?username=" + user
+                    + "&password=" + password + "&stream=" + stream
+                    + "&start=" + start + "&duration=" + durationMinutes;
+        } catch (java.io.UnsupportedEncodingException impossible) {
+            return null;
+        }
+    }
+
+    private static String encodePathCredential(String value)
+            throws java.io.UnsupportedEncodingException {
+        // '+' is literal in a path segment (unlike a form-encoded query value).
+        String decoded = java.net.URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
+        return java.net.URLEncoder.encode(decoded, "UTF-8");
+    }
+
     private static String expand(String template, ReplayRequestPolicy.Request request) {
         long startSeconds = request.requestStartMillis / 1000L;
         long endSeconds = request.requestEndMillis / 1000L;
         long nowSeconds = request.nowMillis / 1000L;
         long durationSeconds = Math.max(1L, (request.requestEndMillis - request.requestStartMillis) / 1000L);
         long offsetSeconds = Math.max(0L, (request.nowMillis - request.programmeStartMillis) / 1000L);
-        String value = expandFormattedTimes(template, request);
+        String value = expandLegacyTimes(template, request);
+        value = expandFormattedTimes(value, request);
         value = value.replace("{utc}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
         value = value.replace("{utcend}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
         value = value.replace("{lutc}", Long.toString(nowSeconds))
@@ -134,6 +215,34 @@ public final class M3uCatchupTemplatePolicy {
         if (Pattern.compile("\\{[^{}]*\\}|\\$\\{[^}]*\\}").matcher(value).find()) return "";
 
         return value;
+    }
+
+    /**
+     * Kodi/APTV legacy M3U date tokens used by Migu: ${(b)yyyyMMddHHmmss}
+     * and ${(e)yyyyMMddHHmmss}. Migu expects Beijing wall time unless :utc is explicit.
+     */
+    private static String expandLegacyTimes(String template, ReplayRequestPolicy.Request request) {
+        Matcher matcher = LEGACY_TIME.matcher(template);
+        StringBuffer out = new StringBuffer();
+        while (matcher.find()) {
+            long millis = "b".equals(matcher.group(1))
+                    ? request.requestStartMillis : request.requestEndMillis;
+            TimeZone zone = matcher.group(3) == null
+                    ? TimeZone.getTimeZone("Asia/Shanghai") : TimeZone.getTimeZone("UTC");
+            String formatted;
+            try {
+                java.text.SimpleDateFormat format =
+                        new java.text.SimpleDateFormat(matcher.group(2), Locale.ROOT);
+                format.setLenient(false);
+                format.setTimeZone(zone);
+                formatted = format.format(new java.util.Date(millis));
+            } catch (IllegalArgumentException invalidPattern) {
+                return "";
+            }
+            matcher.appendReplacement(out, Matcher.quoteReplacement(formatted));
+        }
+        matcher.appendTail(out);
+        return out.toString();
     }
 
     private static String expandFormattedTimes(String template, ReplayRequestPolicy.Request request) {

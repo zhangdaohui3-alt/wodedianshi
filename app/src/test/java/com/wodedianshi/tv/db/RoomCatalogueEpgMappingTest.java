@@ -33,7 +33,7 @@ public class RoomCatalogueEpgMappingTest {
         assertTrue(channel.backupSourceReplay.containsKey("https://feed-a.invalid/cctv1"));
         assertEquals("provider-cctv1", channel.backupSourceReplay.get(
                 "https://feed-a.invalid/cctv1").tvgId);
-        assertEquals(1, RoomCatalogueEpgMapping.mappings(snapshot(channel)).size());
+        assertEquals(2, RoomCatalogueEpgMapping.mappings(snapshot(channel)).size());
         XmlTvChannelMappingPolicy.Resolution result = RoomCatalogueEpgMapping.resolve(
                 snapshot(channel), "provider-cctv1");
         assertEquals(XmlTvChannelMappingPolicy.Status.MATCHED, result.status);
@@ -108,6 +108,24 @@ public class RoomCatalogueEpgMappingTest {
                 RoomCatalogueEpgMapping.resolve(snapshot(global), "provider-global").status);
         assertEquals(XmlTvChannelMappingPolicy.Status.UNMAPPED,
                 RoomCatalogueEpgMapping.resolve(snapshot(global), "provider-global-backup").status);
+    }
+
+
+    @Test public void explicitTvgIdAliasesMatchXmltvPunctuationAndCase() throws Exception {
+        RoomCatalogueReader.ChannelRecord channel = channel("canonical-cctv1", "CCTV-1", "",
+                new BackupSourceEntity("canonical-cctv1", "https://feed-a.invalid/cctv1",
+                        0, CHINA_SCOPE, "", "", "", "feed-a", "CCTV-1", "央视综合"));
+        String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<tv><programme channel=\"cctv1\" start=\"20261207080000 +0000\" stop=\"20261207090000 +0000\">"
+                + "<title>新闻联播</title></programme></tv>";
+        java.util.List<com.wodedianshi.domain.epg.XmlTvProgrammeParser.Programme> parsed =
+                com.wodedianshi.domain.epg.XmlTvProgrammeParser.parse(
+                        new java.io.ByteArrayInputStream(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                        100);
+        RoomCatalogueEpgMapping.MappingBatch batch = RoomCatalogueEpgMapping.mapProgrammes(
+                snapshot(channel), parsed);
+        assertEquals(1, batch.matched.size());
+        assertEquals("canonical-cctv1", batch.matched.get(0).canonicalChannelId);
     }
 
     @Test public void displayNameNeverActsAsAnEpgIdentityFallback() {
