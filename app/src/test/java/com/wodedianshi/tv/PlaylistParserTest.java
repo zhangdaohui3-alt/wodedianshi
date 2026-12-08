@@ -27,6 +27,19 @@ public class PlaylistParserTest {
         assertEquals("央视",items.get(2).group);
     }
 
+    @Test public void inheritsCatchupTypeHeaderAndAllowsChannelCatchupOverride() {
+        String m3u = "#EXTM3U catchup-type=\"append\" catchup-source=\"?playseek={utc}-{utcend}\" catchup-days=\"5\"\n"
+                + "#EXTINF:-1,央视一套\nhttps://a.example/live\n"
+                + "#EXTINF:-1 catchup=\"xc\",卫视一台\nhttps://b.example/live";
+        List<PlaylistParser.ChannelSource> items = PlaylistParser.parse(m3u, 10);
+        assertEquals(2, items.size());
+        assertEquals("append", items.get(0).catchup);
+        assertEquals("?playseek={utc}-{utcend}", items.get(0).catchupSource);
+        assertEquals("5", items.get(0).catchupDays);
+        assertEquals("xc", items.get(1).catchup);
+        assertEquals("?playseek={utc}-{utcend}", items.get(1).catchupSource);
+    }
+
     @Test public void handlesBomCrLfAndQuotedCommaInMetadata() {
         String m3u = "\uFEFF#EXTM3U\r\n"
                 + "#EXTINF:-1 tvg-name=\"CCTV, News\" group-title=\"央视\",中央电视台新闻频道\r\n"
