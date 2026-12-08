@@ -40,9 +40,9 @@ public class PlaylistParserTest {
     }
 
     @Test public void appliesHeaderCatchupCorrectionOnlyWhenChannelDoesNotOverrideIt() {
-        String m3u="#EXTM3U catchup-correction=\\\"+3.5\\\"\\n"
-                +"#EXTINF:-1 catchup-correction=\\\"-2\\\",覆盖\\nhttps://a.example/live\\n"
-                +"#EXTINF:-1,继承\\nhttps://b.example/live";
+        String m3u="#EXTM3U catchup-correction=\"+3.5\"\n"
+                +"#EXTINF:-1 catchup-correction=\"-2\",覆盖\nhttps://a.example/live\n"
+                +"#EXTINF:-1,继承\nhttps://b.example/live";
         List<PlaylistParser.ChannelSource> items=PlaylistParser.parse(m3u,10);
         assertEquals(2,items.size());
         assertEquals("-2",items.get(0).catchupCorrection);
