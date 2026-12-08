@@ -938,6 +938,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           android.os.SystemClock.elapsedRealtime()-restoreStarted);
       android.util.Log.i("MyTVRoom","Room-only restore complete channels="
           +roomSnapshot.channelCount+" favorites="+roomSnapshot.favorites.size());
+      if(roomSnapshot.channelCount>0)
+        EpgFeedSyncWorker.enqueueDefaultChinaFeeds(getApplicationContext());
     }catch(Throwable failure){
       synchronized(channels){channels.clear();}
       synchronized(favorites){favorites.clear();}
@@ -10539,6 +10541,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             scheduleCatalogueDerivedWarmup();
             android.util.Log.i("MyTVStartup","reloaded Room catalogue channels="
                 +roomSnapshot.channelCount+" favorites="+prepared.favorites.size());
+            if(roomSnapshot.channelCount>0)
+              EpgFeedSyncWorker.enqueueDefaultChinaFeeds(getApplicationContext());
           });
         }catch(SourceProbeTimePolicy.PublicationPausedException superseded){
           // A newer request or stopped Activity already owns the next read.
