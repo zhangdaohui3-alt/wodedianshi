@@ -9,6 +9,8 @@ public class SourceFeedScopePolicyTest {
                 "https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_cctv.m3u8"));
         assertEquals("china", SourceFeedScopePolicy.scopeForFeed(
                 "https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_province.m3u8"));
+        assertEquals("china", SourceFeedScopePolicy.scopeForFeed(
+                "https://raw.githubusercontent.com/hujingguang/ChinaIPTV/main/cnTV_AutoUpdate.m3u8"));
     }
 
     @Test public void recognizesIptvOrgChinaAndHmtCountryFeeds() {
