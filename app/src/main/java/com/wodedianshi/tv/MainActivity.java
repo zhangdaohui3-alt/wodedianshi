@@ -790,6 +790,34 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
   // DPAD and mouse focus callbacks must not write diagnostic preferences on every input.
+  private GradientDrawable makeCategoryMenuBg(int color,boolean focused){
+    GradientDrawable bg=new GradientDrawable();
+    bg.setColor(focused?Color.rgb(22,105,185):(color&0x00FFFFFF)|0x66000000);
+    bg.setCornerRadius(dp(7));
+    bg.setStroke(dp(focused?3:1),focused?Color.rgb(80,190,255):0x66768BA4);
+    return bg;
+  }
+  private void styleCategoryMenuButton(Button b,int normalColor){
+    b.setFocusable(true);b.setFocusableInTouchMode(true);b.setTextColor(Color.WHITE);
+    b.setBackground(makeCategoryMenuBg(normalColor,false));
+    b.setOnFocusChangeListener((v,focused)->{
+      if(!b.isHovered())b.setBackground(makeCategoryMenuBg(normalColor,focused));
+      b.setScaleX(focused?1.025f:1f);b.setScaleY(focused?1.025f:1f);
+      b.setElevation(focused?dp(6):0);
+    });
+    b.setOnHoverListener((v,event)->{
+      int action=event.getActionMasked();
+      if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
+        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.rgb(35,91,139));
+        hover.setCornerRadius(dp(7));hover.setStroke(dp(2),Color.rgb(105,185,245));
+        b.setBackground(hover);b.setScaleX(1.025f);b.setScaleY(1.025f);b.setElevation(dp(6));
+      }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
+        boolean focused=b.hasFocus();b.setBackground(makeCategoryMenuBg(normalColor,focused));
+        b.setScaleX(focused?1.025f:1f);b.setScaleY(focused?1.025f:1f);b.setElevation(focused?dp(6):0);
+      }
+      return false;
+    });
+  }
   private void styleTvButton(Button b,int normalColor){
     b.setFocusable(true);b.setFocusableInTouchMode(true);b.setTextColor(Color.WHITE);
     b.setBackground(makeButtonBg(normalColor,false));
@@ -1470,13 +1498,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String activeCategory="中国";
   private void makeUi(){
     LinearLayout root=new LinearLayout(this);rootLayout=root;root.setOrientation(0);root.setPadding(dp(10),dp(8),dp(10),dp(8));root.setBackgroundColor(Color.rgb(8,13,24));
-    LinearLayout cats=new LinearLayout(this);categoryPane=cats;cats.setOrientation(1);cats.setBackgroundColor(Color.rgb(16,24,40));
+    LinearLayout cats=new LinearLayout(this);categoryPane=cats;cats.setOrientation(1);cats.setBackgroundColor(Color.argb(78,16,24,40));
     TextView logo=new TextView(this);logo.setText("我的\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(-1,dp(64)));
     // China is the default home directory; CCTV, satellite and local areas remain
     // available as focused subcategories, while HK/Macau/Taiwan and global stay separate.
     String[] names={"中国","收藏","点播","央视","卫视","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
     LinearLayout catItems=new LinearLayout(this);categoryMenuItems=catItems;catItems.setOrientation(1);
-    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleTvButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;if(name.equals("点播")){vodDialog();return;}activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeButtonBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}if(name.equals("国家地区")){
+    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleCategoryMenuButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;if(name.equals("点播")){vodDialog();return;}activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeCategoryMenuBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}if(name.equals("国家地区")){
       // "国家地区" opens a picker rather than being a channel category; showing
       // the unmatched label as a filter made the entire saved list appear empty.
       activeCategory="全球频道";refresh();
@@ -5773,7 +5801,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Reparenting changes the measurement path; validate the restored tree too.
       normalizeFrameLayoutChildren(rootLayout);
       categoryPane.setVisibility(View.GONE);channelPane.setVisibility(View.GONE);
-      categoryPane.setBackgroundColor(Color.rgb(16,24,40));
+      categoryPane.setBackgroundColor(Color.argb(78,16,24,40));
       channelPane.setBackgroundColor(Color.rgb(19,29,47));
       setMenuSurfaceAlpha(categoryPane,255);
       setMenuSurfaceAlpha(channelPane,255);
