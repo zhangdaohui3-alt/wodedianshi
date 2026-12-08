@@ -399,6 +399,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private long replayProgrammeQuerySerial=0L;
   private long replayHandoffSerial=0L;
   private boolean replayFinishing=false;
+  private Runnable replayHealthCheck;
+  private long replayLastPositionMs=-1L;
+  private long replayLastProgressElapsedMs;
+  private long replayStartedElapsedMs;
+  private boolean replayFirstFrameSeen=false;
   // One playback-recovery decision owner for live playback. Player APIs remain execution-only.
   private final com.wodedianshi.domain.SystemIntelligenceCoordinator playbackIntelligence =
       new com.wodedianshi.domain.SystemIntelligenceCoordinator();
@@ -6071,6 +6076,54 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     getSharedPreferences("mytv",0).edit()
         .putString("fullscreen_menu_config_v1",config.encode()).apply();
   }
+  private void cancelReplayHealthCheck(){
+    if(replayHealthCheck!=null){
+      uiHandler.removeCallbacks(replayHealthCheck);
+      replayHealthCheck=null;
+    }
+  }
+
+  /**
+   * Replay has its own bounded progress watchdog. It deliberately does not invoke
+   * LIVE source switching or LIVE recovery listeners; on timeout it tears down
+   * the replay session and uses the normal guarded restore path.
+   */
+  private void scheduleReplayHealthCheck(ReplayPlaybackRequest request,Channel origin,
+      long generation,String mediaId,String sourceUrl,long tuneSerial,ExoPlayer owner){
+    cancelReplayHealthCheck();
+    replayHealthCheck=new Runnable(){
+      @Override public void run(){
+        if(player!=owner||playbackGeneration!=generation||!mediaId.equals(currentMediaId)
+            ||replayFinishing||!activityStarted||isFinishing()||isDestroyed())return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        int state=owner.getPlaybackState();
+        boolean wantsPlayback=owner.getPlayWhenReady();
+        long position=owner.getCurrentPosition();
+        if(wantsPlayback&&position>replayLastPositionMs){
+          replayLastPositionMs=position;
+          replayLastProgressElapsedMs=now;
+        }
+        long noProgress=now-replayLastProgressElapsedMs;
+        long startupAge=now-replayStartedElapsedMs;
+        boolean startupTimedOut=!replayFirstFrameSeen&&startupAge>=60000L;
+        boolean stalledAfterFrame=replayFirstFrameSeen&&wantsPlayback
+            &&state==Player.STATE_READY&&noProgress>=45000L;
+        boolean bufferingTimedOut=replayFirstFrameSeen&&wantsPlayback
+            &&state==Player.STATE_BUFFERING&&noProgress>=90000L;
+        if(startupTimedOut||stalledAfterFrame||bufferingTimedOut){
+          String reason=startupTimedOut?"首帧超时":bufferingTimedOut?"持续缓冲超时":"播放进度停滞";
+          saveLiveDiagnostic("REPLAY_HEALTH_TIMEOUT","reason="+reason
+              +" positionMs="+position+" state="+state);
+          finishReplayPlayback(request,origin,generation,mediaId,sourceUrl,tuneSerial,
+              "回看"+reason+"，正在释放播放器并恢复直播");
+          return;
+        }
+        uiHandler.postDelayed(this,10000L);
+      }
+    };
+    uiHandler.postDelayed(replayHealthCheck,10000L);
+  }
+
   private boolean isReplayOriginCurrent(Channel origin,String mediaId,String sourceUrl,
       long generation,long tuneSerial){
     return origin!=null&&activityStarted&&!isFinishing()&&!isDestroyed()
@@ -6175,6 +6228,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     pauseStableDiscovery();
     cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();
     replayFinishing=false;
+    cancelReplayHealthCheck();
+    replayFirstFrameSeen=false;
+    replayLastPositionMs=-1L;
+    replayStartedElapsedMs=android.os.SystemClock.elapsedRealtime();
+    replayLastProgressElapsedMs=replayStartedElapsedMs;
     final long handoff=++replayHandoffSerial;
     final long replayGeneration=++playbackGeneration;
     final String replayMediaId=request.mediaIdForGeneration(replayGeneration);
@@ -6210,6 +6268,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               Object output,long renderTimeMs){
             if(player!=replayPlayer||playbackGeneration!=replayGeneration
                 ||!replayMediaId.equals(currentMediaId))return;
+            replayFirstFrameSeen=true;
+            replayLastProgressElapsedMs=android.os.SystemClock.elapsedRealtime();
+            replayLastPositionMs=replayPlayer.getCurrentPosition();
             if(livePictureCover!=null)livePictureCover.setVisibility(View.GONE);
             if(info!=null)info.setText("回看中："+request.title);
             saveLiveDiagnostic("REPLAY_FIRST_FRAME","programme="+request.title);
@@ -6237,6 +6298,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         replayPlayer.setMediaItem(item);
         replayPlayer.prepare();
         replayPlayer.play();
+        scheduleReplayHealthCheck(request,origin,replayGeneration,replayMediaId,
+            originSourceUrl,originTuneSerial,replayPlayer);
         saveLiveDiagnostic("REPLAY_START","generation="+replayGeneration
             +" channel="+request.canonicalChannelId);
       }catch(RuntimeException failure){
@@ -6253,6 +6316,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(replayFinishing||request==null||playbackGeneration!=replayGeneration
         ||!replayMediaId.equals(currentMediaId)||liveTuneRequestSerial!=originTuneSerial)return;
     replayFinishing=true;
+    cancelReplayHealthCheck();
     final long handoff=++replayHandoffSerial;
     if(info!=null)info.setText(message);
     releasePlaybackEnginesForHandoff(released->{
