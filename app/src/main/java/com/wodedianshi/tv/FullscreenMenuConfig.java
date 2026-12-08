@@ -48,6 +48,7 @@ public final class FullscreenMenuConfig {
         Category live = new Category("live", "直播操作");
         live.items.add(new Item("favorite", "收藏当前频道"));
         live.items.add(new Item("sources", "选择备用播放源"));
+        live.items.add(new Item("replay", "回看节目 / 退出回看"));
         live.items.add(new Item("refresh_channel", "刷新当前频道"));
         live.items.add(new Item("channel_list", "打开频道列表"));
         Category picture = new Category("picture", "画面与声音");
@@ -66,7 +67,19 @@ public final class FullscreenMenuConfig {
         return config;
     }
 
-    /** Removes the legacy shortcut now that replay has a dedicated visible control. */
+    /** Keeps the legacy upgrade contract for old saved-menu migration and compatibility tests. */
+    public boolean addReplayForUpgrade() {
+        if (findItem("replay") != null) return false;
+        if (addItem("live", "replay", "回看节目 / 退出回看")) return true;
+        for (Category category : categories)
+            if (!"vod".equals(category.id) && addItem(category.id, "replay", "回看节目 / 退出回看"))
+                return true;
+        if (addCategory("live", "直播操作"))
+            return addItem("live", "replay", "回看节目 / 退出回看");
+        return false;
+    }
+
+    /** Removes replay from every legacy fullscreen category during the one-time migration. */
     public boolean removeReplayFromFullscreenMenus() {
         boolean changed = false;
         for (Category category : categories) changed |= removeItem(category.id, "replay");
