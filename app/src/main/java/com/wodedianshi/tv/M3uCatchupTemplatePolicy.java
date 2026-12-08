@@ -202,12 +202,17 @@ public final class M3uCatchupTemplatePolicy {
         }
         aptvTimestamp.appendTail(timestampExpanded);
         value = timestampExpanded.toString();
-        value = value.replace("{utc}", Long.toString(startSeconds)).replace("{start}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
-        value = value.replace("{utcend}", Long.toString(endSeconds)).replace("{end}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
-        value = value.replace("{lutc}", Long.toString(nowSeconds))
-                .replace("${now}", Long.toString(nowSeconds))
-                .replace("${timestamp}", Long.toString(nowSeconds)).replace("{now}", Long.toString(nowSeconds));
-        value = value.replace("{duration}", Long.toString(durationSeconds)).replace("${duration}", Long.toString(durationSeconds));
+        // Expand dollar-prefixed aliases before their brace-only suffixes:
+        // "{start}" is also a substring of "${start}" and would otherwise leave a stray "$".
+        value = value.replace("${start}", Long.toString(startSeconds))
+                .replace("{utc}", Long.toString(startSeconds)).replace("{start}", Long.toString(startSeconds));
+        value = value.replace("${end}", Long.toString(endSeconds))
+                .replace("{utcend}", Long.toString(endSeconds)).replace("{end}", Long.toString(endSeconds));
+        value = value.replace("${now}", Long.toString(nowSeconds))
+                .replace("${timestamp}", Long.toString(nowSeconds))
+                .replace("{lutc}", Long.toString(nowSeconds)).replace("{now}", Long.toString(nowSeconds));
+        value = value.replace("${duration}", Long.toString(durationSeconds))
+                .replace("{duration}", Long.toString(durationSeconds));
         Matcher matcher = DURATION_DIVISOR.matcher(value);
         StringBuffer divided = new StringBuffer();
         while (matcher.find()) {
