@@ -397,6 +397,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private long playbackGeneration = 0;
   // Newer programme-window requests supersede older queries within the same live session.
   private long replayProgrammeQuerySerial=0L;
+  private long replayHandoffSerial=0L;
+  private boolean replayFinishing=false;
   // One playback-recovery decision owner for live playback. Player APIs remain execution-only.
   private final com.wodedianshi.domain.SystemIntelligenceCoordinator playbackIntelligence =
       new com.wodedianshi.domain.SystemIntelligenceCoordinator();
@@ -6058,12 +6060,241 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       prefs.edit().putString("fullscreen_menu_config_v1",config.encode())
           .putBoolean("fullscreen_single_refresh_migrated",true).apply();
     }else if(saved==null)prefs.edit().putString("fullscreen_menu_config_v1",config.encode()).apply();
+    if(!prefs.getBoolean("fullscreen_replay_migrated",false)){
+      config.addReplayForUpgrade();
+      prefs.edit().putString("fullscreen_menu_config_v1",config.encode())
+          .putBoolean("fullscreen_replay_migrated",true).apply();
+    }
     return config;
   }
   private void saveFullscreenMenuConfig(FullscreenMenuConfig config){
     getSharedPreferences("mytv",0).edit()
         .putString("fullscreen_menu_config_v1",config.encode()).apply();
   }
+  private boolean isReplayOriginCurrent(Channel origin,String mediaId,String sourceUrl,
+      long generation,long tuneSerial){
+    return origin!=null&&activityStarted&&!isFinishing()&&!isDestroyed()
+        &&currentVodPanel==null&&!isAnyPlaybackLockActive()
+        &&selected>=0&&selected<channels.size()&&channels.get(selected)==origin
+        &&generation==playbackGeneration&&mediaId!=null&&mediaId.equals(currentMediaId)
+        &&sourceUrl!=null&&sourceUrl.equals(currentSourceUrl())
+        &&tuneSerial==liveTuneRequestSerial;
+  }
+
+  /** China-only EPG picker. Room reads and catch-up route resolution stay off the UI thread. */
+  private void showReplayProgrammePicker(){
+    if(!activityStarted||!fullScreenPlayback||currentVodPanel!=null
+        ||isAnyPlaybackLockActive()||selected<0||selected>=channels.size()){
+      toast("请先播放中国频道，再打开回看");return;
+    }
+    final Channel origin=channels.get(selected);
+    final String channelId=origin.roomChannelId==null?"":origin.roomChannelId.trim();
+    final String tvgId=origin.tvgId==null?"":origin.tvgId.trim();
+    final String mediaId=currentMediaId;
+    final String sourceUrl=currentSourceUrl();
+    final long generation=playbackGeneration;
+    final long tuneSerial=liveTuneRequestSerial;
+    if(channelId.isEmpty()||tvgId.isEmpty()||mediaId.isEmpty()||sourceUrl.isEmpty()){
+      toast("当前频道缺少可验证的播放身份，无法安全回看");return;
+    }
+    final long now=System.currentTimeMillis();
+    final long windowStart=Math.max(0L,now-7L*24L*60L*60L*1000L);
+    toast("正在读取该频道节目单…");
+    try{
+      worker.execute(()->{
+        List<ReplayProgrammeCatalog.Programme> programmes=
+            ReplayRuntimeResolver.readPlayableWindow(getApplicationContext(),
+                channelId,windowStart,now,now);
+        runOnUiThread(()->{
+          if(!isReplayOriginCurrent(origin,mediaId,sourceUrl,generation,tuneSerial))return;
+          if(programmes.isEmpty()){
+            toast("最近 7 天没有找到同时具备有效中国回看线路的节目");
+            return;
+          }
+          java.text.SimpleDateFormat clock=new java.text.SimpleDateFormat(
+              "MM-dd HH:mm",java.util.Locale.getDefault());
+          String[] labels=new String[programmes.size()];
+          for(int i=0;i<programmes.size();i++){
+            ReplayProgrammeCatalog.Programme programme=programmes.get(i);
+            labels[i]=clock.format(new java.util.Date(programme.startMillis))
+                +"  "+programme.title+"  · "+programme.routes.size()+" 路";
+          }
+          new AlertDialog.Builder(this).setTitle(displayChannelName(origin)+" · 回看节目")
+              .setItems(labels,(dialog,index)->{
+                if(index<0||index>=programmes.size()
+                    ||!isReplayOriginCurrent(origin,mediaId,sourceUrl,generation,tuneSerial))return;
+                prepareReplayRequest(origin,programmes.get(index),channelId,tvgId,
+                    mediaId,sourceUrl,generation,tuneSerial);
+              }).setNegativeButton("关闭",null).show();
+        });
+      });
+    }catch(java.util.concurrent.RejectedExecutionException rejected){
+      toast("节目单读取队列暂不可用，请稍后重试");
+    }
+  }
+
+  private void prepareReplayRequest(Channel origin,ReplayProgrammeCatalog.Programme programme,
+      String channelId,String tvgId,String originMediaId,String originSourceUrl,
+      long originGeneration,long tuneSerial){
+    toast("正在验证回看线路…");
+    try{
+      worker.execute(()->{
+        ReplayPlaybackRequest request=ReplayRuntimeResolver.prepareRequest(
+            getApplicationContext(),channelId,tvgId,originMediaId,originSourceUrl,
+            originGeneration,programme,System.currentTimeMillis());
+        runOnUiThread(()->{
+          if(!isReplayOriginCurrent(origin,originMediaId,originSourceUrl,
+              originGeneration,tuneSerial))return;
+          if(request==null){
+            toast("节目单存在，但没有通过精确来源身份和保留期验证的回看地址");
+            return;
+          }
+          new AlertDialog.Builder(this).setTitle("开始回看")
+              .setMessage(programme.title+"\n\n将先完整释放直播播放器，再启动回看。结束或失败后尝试恢复原频道与原线路。")
+              .setNegativeButton("取消",null)
+              .setPositiveButton("开始",(dialog,which)->startReplayPlayback(
+                  request,origin,originMediaId,originSourceUrl,originGeneration,tuneSerial))
+              .show();
+        });
+      });
+    }catch(java.util.concurrent.RejectedExecutionException rejected){
+      toast("回看线路验证队列暂不可用");
+    }
+  }
+
+  /** One decoder owner, one generation. Replay listeners never enter LIVE recovery callbacks. */
+  private void startReplayPlayback(ReplayPlaybackRequest request,Channel origin,
+      String originMediaId,String originSourceUrl,long originGeneration,long originTuneSerial){
+    if(request==null||!isReplayOriginCurrent(origin,originMediaId,originSourceUrl,
+        originGeneration,originTuneSerial)
+        ||!request.stillMatchesLive(originGeneration,originMediaId,origin.roomChannelId,
+            originSourceUrl,origin.tvgId)){
+      toast("直播频道或线路已经变化，已取消回看");return;
+    }
+    pauseStableDiscovery();
+    cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();
+    replayFinishing=false;
+    final long handoff=++replayHandoffSerial;
+    final long replayGeneration=++playbackGeneration;
+    final String replayMediaId=request.mediaIdForGeneration(replayGeneration);
+    currentMediaId=replayMediaId;
+    coverLivePicture();
+    if(info!=null)info.setText("正在释放直播播放器，准备回看："+request.title);
+    releasePlaybackEnginesForHandoff(released->{
+      if(handoff!=replayHandoffSerial||playbackGeneration!=replayGeneration
+          ||!replayMediaId.equals(currentMediaId)||liveTuneRequestSerial!=originTuneSerial
+          ||!activityStarted||isFinishing()||isDestroyed())return;
+      if(!released){
+        currentMediaId="";
+        setSourceUpdatePlaybackActive(false);
+        if(info!=null)info.setText("直播播放器未能确认释放，已阻止回看启动");
+        toast("播放器释放未确认，回看已取消");
+        return;
+      }
+      if(!acquireDecoderOwnership()){
+        currentMediaId="";
+        setSourceUpdatePlaybackActive(false);
+        toast("解码器资源尚未空闲，回看已取消");
+        return;
+      }
+      try{
+        final ExoPlayer replayPlayer=PlaybackPlayerFactory.createLivePlayer(
+            this,isDecoderFallbackEnabled());
+        player=replayPlayer;
+        if(video!=null)video.setPlayer(replayPlayer);
+        normalizeFrameLayoutChildren(liveStage);
+        setSourceUpdatePlaybackActive(true);
+        replayPlayer.addAnalyticsListener(new AnalyticsListener(){
+          @Override public void onRenderedFirstFrame(AnalyticsListener.EventTime eventTime,
+              Object output,long renderTimeMs){
+            if(player!=replayPlayer||playbackGeneration!=replayGeneration
+                ||!replayMediaId.equals(currentMediaId))return;
+            if(livePictureCover!=null)livePictureCover.setVisibility(View.GONE);
+            if(info!=null)info.setText("回看中："+request.title);
+            saveLiveDiagnostic("REPLAY_FIRST_FRAME","programme="+request.title);
+          }
+        });
+        replayPlayer.addListener(new Player.Listener(){
+          private boolean isCurrent(){
+            MediaItem item=replayPlayer.getCurrentMediaItem();
+            return player==replayPlayer&&playbackGeneration==replayGeneration
+                &&replayMediaId.equals(currentMediaId)&&item!=null
+                &&replayMediaId.equals(item.mediaId)&&activityStarted;
+          }
+          @Override public void onPlayerError(PlaybackException error){
+            if(isCurrent())finishReplayPlayback(request,origin,replayGeneration,replayMediaId,
+                originSourceUrl,originTuneSerial,"回看播放失败，正在恢复原直播");
+          }
+          @Override public void onPlaybackStateChanged(int state){
+            if(state==Player.STATE_ENDED&&isCurrent())
+              finishReplayPlayback(request,origin,replayGeneration,replayMediaId,
+                  originSourceUrl,originTuneSerial,"回看已结束，正在恢复原直播");
+          }
+        });
+        MediaItem item=new MediaItem.Builder().setUri(Uri.parse(request.endpoint))
+            .setMediaId(replayMediaId).build();
+        replayPlayer.setMediaItem(item);
+        replayPlayer.prepare();
+        replayPlayer.play();
+        saveLiveDiagnostic("REPLAY_START","generation="+replayGeneration
+            +" channel="+request.canonicalChannelId);
+      }catch(RuntimeException failure){
+        android.util.Log.e("MyTVReplay","replay player startup failed",failure);
+        finishReplayPlayback(request,origin,replayGeneration,replayMediaId,
+            originSourceUrl,originTuneSerial,"回看启动失败，正在恢复原直播");
+      }
+    });
+  }
+
+  private void finishReplayPlayback(ReplayPlaybackRequest request,Channel origin,
+      long replayGeneration,String replayMediaId,String originSourceUrl,
+      long originTuneSerial,String message){
+    if(replayFinishing||request==null||playbackGeneration!=replayGeneration
+        ||!replayMediaId.equals(currentMediaId)||liveTuneRequestSerial!=originTuneSerial)return;
+    replayFinishing=true;
+    final long handoff=++replayHandoffSerial;
+    if(info!=null)info.setText(message);
+    releasePlaybackEnginesForHandoff(released->{
+      if(handoff!=replayHandoffSerial)return;
+      replayFinishing=false;
+      if(!released){
+        if(info!=null)info.setText("回看播放器未能确认释放，解码器已隔离");
+        setSourceUpdatePlaybackActive(false);
+        return;
+      }
+      // A manual tune, app stop or newer playback generation always wins.
+      if(!activityStarted||isFinishing()||isDestroyed()
+          ||playbackGeneration!=replayGeneration||!replayMediaId.equals(currentMediaId)
+          ||liveTuneRequestSerial!=originTuneSerial||isAnyPlaybackLockActive())return;
+      int restoreIndex=-1,restoreSource=-1;
+      for(int i=0;i<channels.size();i++){
+        Channel candidate=channels.get(i);
+        if(candidate==null||!request.canonicalChannelId.equals(candidate.roomChannelId)
+            ||!request.tvgId.equals(candidate.tvgId))continue;
+        if(candidate.backups!=null)for(int j=0;j<candidate.backups.size();j++)
+          if(originSourceUrl.equals(candidate.backups.get(j))){restoreIndex=i;restoreSource=j;break;}
+        break;
+      }
+      com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.Snapshot snapshot=
+          request.restoreSnapshot(replayGeneration);
+      if(restoreIndex<0||restoreSource<0
+          ||!com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestore(
+              snapshot,playbackGeneration,currentMediaId,replayMediaId,request.tvgId,
+              originSourceUrl,request.canonicalChannelId,request.originPlaylistSourceId)){
+        currentMediaId="";
+        if(info!=null)info.setText("原直播线路已变化或不再存在，未自动切回；请手动选择频道");
+        setSourceUpdatePlaybackActive(false);
+        return;
+      }
+      selected=restoreIndex;
+      channels.get(restoreIndex).activeSource=restoreSource;
+      currentMediaId="";
+      updateLiveChannelSelection(restoreIndex);
+      if(info!=null)info.setText("正在恢复："+displayChannelName(channels.get(restoreIndex)));
+      startCurrentSource();
+    });
+  }
+
   private void showLivePlaybackActions(){showFullscreenRemoteMenu(false);}
   private void showVodPlaybackActions(){showFullscreenRemoteMenu(true);}
   private void showFullscreenRemoteMenu(boolean vodMode){
@@ -6123,6 +6354,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           String id=item.id;dialog.dismiss();
           if("favorite".equals(id)){if(vodMode)toast("收藏频道请返回直播后操作");else toggleCurrentLiveFavorite();}
           else if("sources".equals(id)){if(vodMode)toast("备用直播源请返回直播后操作");else showSourcePicker();}
+          else if("replay".equals(id)){if(vodMode)toast("回看仅适用于直播频道");else showReplayProgrammePicker();}
           else if("channel_list".equals(id)||"category".equals(id)){if(vodMode)vodDialog();else showFullscreenChannelMenu();}
           else if("aspect".equals(id)){if(vodMode)toast("画面比例设置请在直播菜单中调整");else showAspectRatioDialog(video,"live_aspect_mode");}
           else if("decoder".equals(id))decoderSettingsDialog();
@@ -6202,10 +6434,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void showFullscreenMenuAddChoice(FullscreenMenuConfig config){
     // TV remotes should choose an existing action rather than open the keyboard
     // just to add a working fullscreen menu entry.
-    final String[] names={"收藏当前频道","选择备用播放源","打开频道列表",
+    final String[] names={"收藏当前频道","选择备用播放源","回看节目单","打开频道列表",
         "画面比例","解码与声音设置","频道分类","更新频道目录","刷新当前频道",
         "播放控制","返回点播目录","新建自定义主项目…"};
-    final String[] ids={"favorite","sources","channel_list","aspect","decoder",
+    final String[] ids={"favorite","sources","replay","channel_list","aspect","decoder",
         "category","refresh","refresh_channel","vod_controls","vod_catalogue"};
     new AlertDialog.Builder(this).setTitle("选择要添加的菜单功能")
         .setItems(names,(actionDialog,actionIndex)->{
