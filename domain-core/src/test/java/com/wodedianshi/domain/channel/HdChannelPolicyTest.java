@@ -1,0 +1,34 @@
+package com.wodedianshi.domain.channel;
+
+import java.util.Arrays;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class HdChannelPolicyTest {
+    @Test public void recognizesChineseAndExplicitResolutionLabels() {
+        assertTrue(HdChannelPolicy.isHd("CCTV-1高清", "", "", "", "", null));
+        assertTrue(HdChannelPolicy.isHd("Hunan TV 1080p", "", "", "", "", null));
+        assertTrue(HdChannelPolicy.isHd("Dragon TV UHD", "", "", "", "", null));
+        assertTrue(HdChannelPolicy.isHd("Channel HD", "", "", "", "", null));
+        assertTrue(HdChannelPolicy.isHd("CCTV-4K", "", "", "", "", null));
+    }
+
+    @Test public void recognizesHdBackupRouteEvenWhenPrimaryIsSd() {
+        assertTrue(HdChannelPolicy.isHd("CCTV-1", "", "", "", "https://x/sd/index.m3u8",
+                Arrays.asList("https://x/master_5000/index.m3u8")));
+        assertTrue(HdChannelPolicy.isHd("Local TV", "", "", "", "",
+                Arrays.asList("https://x/stream?profile=1080p")));
+    }
+
+    @Test public void rejectsBareHdSubstringAndSdOnlyRoutes() {
+        assertFalse(HdChannelPolicy.isHd("HDMI News", "", "", "", "", null));
+        assertFalse(HdChannelPolicy.isHd("CCTV-1", "综合频道", "", "", "https://x/stream/hdmi/index.m3u8", null));
+        assertFalse(HdChannelPolicy.isHd("CCTV-1", "", "", "", "https://x/480p/index.m3u8", null));
+        assertFalse(HdChannelPolicy.isHd(null, null, null, null, null, null));
+    }
+
+    @Test public void detectsBitrateLabeledRoutes() {
+        assertTrue(HdChannelPolicy.isHd("Local TV", "", "", "", "https://x/live?quality=4000kbps", null));
+        assertTrue(HdChannelPolicy.isHd("Local TV", "", "", "", "https://x/master_8000/index.m3u8", null));
+    }
+}
