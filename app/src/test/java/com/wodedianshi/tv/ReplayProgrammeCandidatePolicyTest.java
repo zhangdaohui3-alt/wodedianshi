@@ -127,6 +127,15 @@ public class ReplayProgrammeCandidatePolicyTest {
         assertEquals("https://live.example/cctv1.m3u8?start=1699985600&end=1699989200",result.endpoint);
     }
 
+    @Test public void positiveCatchupCorrectionAdjustsTimesByHours(){
+        RoomCatalogueWriter.SourceReplayMetadata corrected=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","?start={utc}&end={utcend}","7","+2.5","m3u-cctv","cctv1.cn","CCTV-1");
+        ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
+                "room-channel","https://live.example/cctv1.m3u8",china(),corrected,PROGRAMME,NOW);
+        assertTrue(result.isReady());
+        assertEquals("https://live.example/cctv1.m3u8?start=1700009000&end=1700012600",result.endpoint);
+    }
+
     @Test public void malformedOrOutOfRangeCatchupCorrectionIsRejected(){
         for(String correction:new String[]{"bad","-12.5","14.5"}){
             RoomCatalogueWriter.SourceReplayMetadata invalid=new RoomCatalogueWriter.SourceReplayMetadata(
