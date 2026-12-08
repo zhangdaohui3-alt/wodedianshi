@@ -9145,24 +9145,138 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(currentVodPanel!=null||!activityStarted||currentMediaId.isEmpty()){
       toast("请先正常播放直播频道，再选择回看");return;
     }
+    final Channel channel=channels.get(selected);
     final long now=System.currentTimeMillis();
-    final long windowStart=replayWindowStartMillis(channels.get(selected),now);
-    readCurrentReplayWindow(windowStart,now,programmes->{
-      if(programmes==null||programmes.isEmpty()){
-        toast("当前频道暂无可用回看节目");return;
+    final long retentionStart=replayWindowStartMillis(channel,now);
+    if(retentionStart>=now){toast("当前频道暂无可用回看节目");return;}
+
+    final Dialog dialog=new Dialog(this);
+    LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);
+    page.setPadding(dp(22),dp(16),dp(22),dp(14));
+    page.setBackgroundColor(Color.rgb(12,19,31));
+    LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
+    TextView title=new TextView(this);title.setText("节目回看");title.setTextColor(Color.WHITE);
+    title.setTextSize(23);title.setTypeface(null,android.graphics.Typeface.BOLD);
+    header.addView(title,new LinearLayout.LayoutParams(0,dp(42),1));
+    TextView channelName=new TextView(this);
+    channelName.setText("当前频道  "+displayChannelName(channel));
+    channelName.setTextColor(Color.rgb(190,210,235));channelName.setTextSize(16);
+    header.addView(channelName,new LinearLayout.LayoutParams(-2,dp(42)));
+    page.addView(header,new LinearLayout.LayoutParams(-1,-2));
+
+    TextView hint=new TextView(this);hint.setText("仅显示已验证可用的中国频道回看节目");
+    hint.setTextColor(Color.rgb(145,164,190));hint.setTextSize(13);
+    page.addView(hint,new LinearLayout.LayoutParams(-1,dp(28)));
+
+    LinearLayout dateBar=new LinearLayout(this);dateBar.setOrientation(LinearLayout.HORIZONTAL);
+    HorizontalScrollView dateScroll=new HorizontalScrollView(this);
+    dateScroll.setHorizontalScrollBarEnabled(false);dateScroll.addView(dateBar);
+    page.addView(dateScroll,new LinearLayout.LayoutParams(-1,dp(48)));
+
+    LinearLayout axis=new LinearLayout(this);axis.setGravity(Gravity.CENTER_VERTICAL);
+    axis.setPadding(dp(10),0,dp(10),0);axis.setBackgroundColor(Color.rgb(25,39,58));
+    TextView timeHead=new TextView(this);timeHead.setText("时间");timeHead.setTextColor(Color.rgb(145,190,235));timeHead.setTextSize(13);
+    axis.addView(timeHead,new LinearLayout.LayoutParams(dp(112),dp(34)));
+    TextView programmeHead=new TextView(this);programmeHead.setText("节目单");programmeHead.setTextColor(Color.rgb(145,190,235));programmeHead.setTextSize(13);
+    axis.addView(programmeHead,new LinearLayout.LayoutParams(0,dp(34),1));
+    TextView routeHead=new TextView(this);routeHead.setText("可用线路");routeHead.setTextColor(Color.rgb(145,190,235));routeHead.setTextSize(13);
+    axis.addView(routeHead,new LinearLayout.LayoutParams(dp(82),dp(34)));
+    page.addView(axis,new LinearLayout.LayoutParams(-1,dp(36)));
+
+    ScrollView programmeScroll=new ScrollView(this);
+    LinearLayout programmeRows=new LinearLayout(this);programmeRows.setOrientation(LinearLayout.VERTICAL);
+    programmeScroll.addView(programmeRows);
+    page.addView(programmeScroll,new LinearLayout.LayoutParams(-1,0,1));
+
+    TextView footer=new TextView(this);footer.setText("选择节目即可开始回看；退出回看后恢复原直播频道");
+    footer.setTextColor(Color.rgb(145,164,190));footer.setTextSize(13);
+    footer.setGravity(Gravity.CENTER_VERTICAL);
+    page.addView(footer,new LinearLayout.LayoutParams(-1,dp(34)));
+
+    java.util.Calendar calendar=java.util.Calendar.getInstance();
+    calendar.setTimeInMillis(now);calendar.set(java.util.Calendar.HOUR_OF_DAY,0);
+    calendar.set(java.util.Calendar.MINUTE,0);calendar.set(java.util.Calendar.SECOND,0);
+    calendar.set(java.util.Calendar.MILLISECOND,0);
+    final long todayStart=calendar.getTimeInMillis();
+    calendar.setTimeInMillis(retentionStart);
+    calendar.set(java.util.Calendar.HOUR_OF_DAY,0);calendar.set(java.util.Calendar.MINUTE,0);
+    calendar.set(java.util.Calendar.SECOND,0);calendar.set(java.util.Calendar.MILLISECOND,0);
+    final long firstDay=calendar.getTimeInMillis();
+    final long selectedDay=todayStart;
+    final long dayCount=Math.max(1L,Math.min(31L,(todayStart-firstDay)/86400000L+1L));
+    final TextView loading=new TextView(this);loading.setText("正在读取可用节目…");
+    loading.setTextColor(Color.WHITE);loading.setTextSize(16);loading.setGravity(Gravity.CENTER);
+    programmeRows.addView(loading,new LinearLayout.LayoutParams(-1,dp(100)));
+
+    final Runnable[] selectDate=new Runnable[1];
+    selectDate[0]=()->{};
+    final long[] activeDay={selectedDay};
+    java.util.function.LongConsumer loadDay=day->{
+      activeDay[0]=day;
+      for(int i=0;i<dateBar.getChildCount();i++){
+        View child=dateBar.getChildAt(i);
+        if(child instanceof TextView){
+          long value=(Long)child.getTag();
+          boolean active=value==day;
+          child.setBackground(makeButtonBg(active?Color.rgb(35,105,175):Color.rgb(27,39,56),false));
+          ((TextView)child).setTextColor(active?Color.WHITE:Color.rgb(190,205,225));
+        }
       }
-      final String[] labels=new String[programmes.size()];
-      for(int i=0;i<programmes.size();i++){
-        ReplayProgrammeCatalog.Programme p=programmes.get(i);
-        labels[i]=android.text.format.DateFormat.format("MM-dd HH:mm",p.startMillis)
-            +"  "+p.title+"  ·  "+p.routes.size()+"个可用源";
-      }
-      new AlertDialog.Builder(this).setTitle("选择回看节目")
-          .setItems(labels,(dialog,which)->{
-            if(which<0||which>=programmes.size())return;
-            chooseReplayProgrammeSource(programmes.get(which));
-          }).setNegativeButton("取消",null).show();
-    });
+      programmeRows.removeAllViews();
+      TextView wait=new TextView(this);wait.setText("正在读取节目单…");wait.setTextColor(Color.WHITE);
+      wait.setTextSize(16);wait.setGravity(Gravity.CENTER);
+      programmeRows.addView(wait,new LinearLayout.LayoutParams(-1,dp(100)));
+      long end=Math.min(day+86400000L,now);
+      readCurrentReplayWindow(Math.max(day,retentionStart),end,programmes->{
+        if(!dialog.isShowing()||activeDay[0]!=day)return;
+        programmeRows.removeAllViews();
+        if(programmes==null||programmes.isEmpty()){
+          TextView empty=new TextView(this);empty.setText("这一天没有已验证可用的回看节目");
+          empty.setTextColor(Color.rgb(170,185,205));empty.setTextSize(15);
+          empty.setGravity(Gravity.CENTER);programmeRows.addView(empty,new LinearLayout.LayoutParams(-1,dp(120)));
+          return;
+        }
+        for(ReplayProgrammeCatalog.Programme programme:programmes){
+          LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+          row.setPadding(dp(10),dp(8),dp(10),dp(8));
+          row.setBackground(makeButtonBg(Color.rgb(20,31,47),false));
+          TextView time=new TextView(this);
+          time.setText(android.text.format.DateFormat.format("HH:mm",programme.startMillis)
+              +" - "+android.text.format.DateFormat.format("HH:mm",programme.endMillis));
+          time.setTextColor(Color.rgb(145,190,235));time.setTextSize(14);
+          row.addView(time,new LinearLayout.LayoutParams(dp(112),-2));
+          TextView name=new TextView(this);name.setText(programme.title);
+          name.setTextColor(Color.WHITE);name.setTextSize(16);
+          name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+          row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+          TextView routes=new TextView(this);routes.setText(programme.routes.size()+" 条");
+          routes.setTextColor(Color.rgb(150,205,170));routes.setTextSize(13);
+          routes.setGravity(Gravity.CENTER);
+          row.addView(routes,new LinearLayout.LayoutParams(dp(82),-2));
+          row.setFocusable(true);row.setClickable(true);
+          row.setOnClickListener(v->{dialog.dismiss();chooseReplayProgrammeSource(programme);});
+          LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);
+          rowParams.bottomMargin=dp(5);programmeRows.addView(row,rowParams);
+        }
+      });
+    };
+    for(int i=0;i<dayCount;i++){
+      long day=firstDay+i*86400000L;
+      TextView chip=new TextView(this);chip.setTag(day);
+      chip.setText(android.text.format.DateFormat.format("MM-dd  EEE",day));
+      chip.setGravity(Gravity.CENTER);chip.setTextSize(14);chip.setPadding(dp(14),0,dp(14),0);
+      chip.setFocusable(true);chip.setClickable(true);
+      chip.setOnClickListener(v->loadDay.accept((Long)v.getTag()));
+      LinearLayout.LayoutParams chipParams=new LinearLayout.LayoutParams(-2,dp(38));
+      chipParams.rightMargin=dp(7);dateBar.addView(chip,chipParams);
+    }
+    dialog.setContentView(page);
+    Window window=dialog.getWindow();
+    if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);
+      window.setLayout(-1,-1);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+    dialog.show();
+    if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);
+    loadDay.accept(todayStart);
   }
 
   private void chooseReplayProgrammeSource(ReplayProgrammeCatalog.Programme programme){
