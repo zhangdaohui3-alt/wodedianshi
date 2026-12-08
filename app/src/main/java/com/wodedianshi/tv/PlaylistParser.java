@@ -218,7 +218,7 @@ public final class PlaylistParser {
                     groupTitlePresent = true;
                 }
             } else if (!line.startsWith("#")
-                    && (line.startsWith("http://") || line.startsWith("https://"))) {
+                    && isHttpUrl(line)) {
                 if (name != null && !name.trim().isEmpty()) {
                     lastEntry = new ChannelSource(name, line, group, tvgId, tvgName, catchup, catchupSource, catchupDays);
                     if (skipped < skipEntries) {
@@ -248,7 +248,8 @@ public final class PlaylistParser {
     }
 
     private static boolean isHttpUrl(String value) {
-        return value != null && (value.startsWith("http://") || value.startsWith("https://"));
+        return value != null && (value.regionMatches(true, 0, "http://", 0, 7)
+                || value.regionMatches(true, 0, "https://", 0, 8));
     }
 
     private static int firstCommaOutsideQuotes(String line) {
