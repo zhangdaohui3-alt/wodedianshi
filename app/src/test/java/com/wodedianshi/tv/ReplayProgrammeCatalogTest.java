@@ -84,8 +84,12 @@ public class ReplayProgrammeCatalogTest {
                 CHANNEL,Collections.singletonList(programme),
                 Arrays.asList(lowRank,bestRank),NOW);
         assertEquals(2,result.get(0).routes.size());
-        assertEquals("https://live.example/best.m3u8",result.get(0).routes.get(0).endpoint);
-        assertEquals("https://live.example/low.m3u8",result.get(0).routes.get(1).endpoint);
+        // shift mode expands into the standard UTC query; assert route order
+        // independently from its required programme-time parameters.
+        assertTrue(result.get(0).routes.get(0).endpoint.startsWith(
+                "https://live.example/best.m3u8?utc="));
+        assertTrue(result.get(0).routes.get(1).endpoint.startsWith(
+                "https://live.example/low.m3u8?utc="));
     }
 
     private static ReplayProgrammeCatalog.SourceRoute rankedRoute(
