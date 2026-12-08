@@ -9063,7 +9063,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       worker.execute(()->{
         ReplayPlaybackRequest request=ReplayRuntimeResolver.prepareRequest(
             getApplicationContext(),channel.roomChannelId,liveTvgId,liveMediaId,
-            liveUrl,liveGeneration,programme,validationTime);
+            liveUrl,liveGeneration,programme,route.request.providerId,
+            route.endpoint,validationTime);
         uiHandler.post(()->{
           if(!activityStarted||isFinishing()||isDestroyed()||replaySession!=null
               ||selected!=channelIndex||selected<0||selected>=channels.size()
