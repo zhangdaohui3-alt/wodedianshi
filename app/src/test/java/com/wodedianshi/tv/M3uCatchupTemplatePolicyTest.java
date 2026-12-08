@@ -226,4 +226,25 @@ public class M3uCatchupTemplatePolicyTest {
             TimeZone.setDefault(previous);
         }
     }
+    @Test public void supportsProviderBoundaryPlaceholdersAndRtspCatchupEndpoints() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel/index.m3u8",
+                "default",
+                "rtsp://archive.example/iptv/Tvod/ch1205.rsc?tvdr={utc:YmdHMS}GMT-{utcend:YmdHMS}GMT",
+                request());
+        assertTrue(result.isResolved());
+        assertEquals("rtsp://archive.example/iptv/Tvod/ch1205.rsc?tvdr=20231114221320GMT-20231114231320GMT",
+                result.endpoint);
+    }
+
+    @Test public void supportsBAndEBoundaryDateTemplatesUsedByPublicIptvPlaylists() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel/index.m3u8",
+                "default",
+                "https://archive.example/play?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}",
+                request());
+        assertTrue(result.isResolved());
+        assertEquals("https://archive.example/play?playseek=20231114221320-20231114231320",
+                result.endpoint);
+    }
 }

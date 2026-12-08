@@ -20,6 +20,7 @@ public final class M3uCatchupTemplatePolicy {
     private static final Pattern OFFSET_DIVISOR = Pattern.compile("\\{offset:([0-9]{1,6})\\}");
     private static final Pattern FORMATTED_TIME = Pattern.compile("\\{(utc|utcend|lutc):([YmdHMS-]{1,32})\\}");
     private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
+    private static final Pattern FORMATTED_BOUNDS = Pattern.compile("\\$\\{\\((b|e)\\)([yMdHms]{1,32})(?:\\|(UTC|utc))?\\}");
 
     public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
     public static final class Result {
@@ -45,12 +46,12 @@ public final class M3uCatchupTemplatePolicy {
         }
         if (isFlussonicMode(catchupMode)) {
             String endpoint = buildFlussonicEndpoint(live, catchupMode, request);
-            return endpoint.isEmpty() || !isSafeHttpEndpoint(endpoint)
+            return endpoint.isEmpty() || !isSafePlaybackEndpoint(endpoint)
                     ? result(Status.INVALID_ENDPOINT, "") : result(Status.RESOLVED, endpoint);
         }
         if (isXtreamMode(catchupMode)) {
             String endpoint = buildXtreamEndpoint(live, request);
-            return endpoint.isEmpty() || !isSafeHttpEndpoint(endpoint)
+            return endpoint.isEmpty() || !isSafePlaybackEndpoint(endpoint)
                     ? result(Status.INVALID_ENDPOINT, "") : result(Status.RESOLVED, endpoint);
         }
         if (!"default".equals(catchupMode) && !"append".equals(catchupMode))
@@ -75,7 +76,7 @@ public final class M3uCatchupTemplatePolicy {
                 expanded = (hasQuery ? "&" : "?") + expanded;
             endpoint = liveBase + expanded + fragment;
         }
-        if (endpoint.length() > MAX_ENDPOINT_LENGTH || !isSafeHttpEndpoint(endpoint))
+        if (endpoint.length() > MAX_ENDPOINT_LENGTH || !isSafePlaybackEndpoint(endpoint))
             return result(Status.INVALID_ENDPOINT, "");
         return result(Status.RESOLVED, endpoint);
     }
@@ -277,7 +278,23 @@ public final class M3uCatchupTemplatePolicy {
                     Matcher.quoteReplacement(formatUtc(millis, alias.group(2))));
         }
         alias.appendTail(aliases);
-        return aliases.toString();
+        Matcher bounds = FORMATTED_BOUNDS.matcher(aliases.toString());
+        StringBuffer formattedBounds = new StringBuffer();
+        while (bounds.find()) {
+            long millis = "b".equals(bounds.group(1))
+                    ? request.requestStartMillis : request.requestEndMillis;
+            try {
+                SimpleDateFormat dateFormat = new SimpleDateFormat(bounds.group(2), Locale.ROOT);
+                dateFormat.setLenient(false);
+                dateFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
+                bounds.appendReplacement(formattedBounds,
+                        Matcher.quoteReplacement(dateFormat.format(new Date(millis))));
+            } catch (IllegalArgumentException invalidFormat) {
+                return "";
+            }
+        }
+        bounds.appendTail(formattedBounds);
+        return formattedBounds.toString();
     }
 
     private static String formatUtc(long millis, String pattern) {
@@ -299,12 +316,13 @@ public final class M3uCatchupTemplatePolicy {
     }
 
     private static String two(int value) { return value < 10 ? "0" + value : Integer.toString(value); }
-    private static boolean isSafeHttpEndpoint(String value) {
+    private static boolean isSafePlaybackEndpoint(String value) {
         try {
             URI uri = new URI(value);
             String scheme = uri.getScheme();
             return uri.isAbsolute() && uri.getHost() != null && uri.getRawUserInfo() == null
-                    && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+                    && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)
+                    || "rtsp".equalsIgnoreCase(scheme));
         } catch (Exception invalid) { return false; }
     }
     private static Result result(Status status, String endpoint) { return new Result(status, endpoint); }
