@@ -54,7 +54,20 @@ public final class ReplayRuntimeResolver {
             long originLiveGeneration, ReplayProgrammeCatalog.Programme programme,
             String selectedReplayProviderId, String selectedReplayEndpoint,
             long nowMillis) {
+        return prepareRequest(context, canonicalChannelId, activeTvgId, activeTvgId,
+                originLiveMediaId, originLiveSourceUrl, originLiveGeneration, programme,
+                selectedReplayProviderId, selectedReplayEndpoint, nowMillis);
+    }
+
+    /** Retry path preserves the EPG provider ID separately from the captured live identity. */
+    public static ReplayPlaybackRequest prepareRequest(
+            Context context, String canonicalChannelId, String activeTvgId,
+            String originLiveTvgId, String originLiveMediaId, String originLiveSourceUrl,
+            long originLiveGeneration, ReplayProgrammeCatalog.Programme programme,
+            String selectedReplayProviderId, String selectedReplayEndpoint,
+            long nowMillis) {
         if (context == null || empty(canonicalChannelId) || empty(activeTvgId)
+                || empty(originLiveTvgId)
                 || empty(originLiveMediaId) || empty(originLiveSourceUrl)
                 || originLiveGeneration < 0L || programme == null || nowMillis <= 0L
                 || empty(selectedReplayProviderId) || empty(selectedReplayEndpoint)
@@ -98,7 +111,7 @@ public final class ReplayRuntimeResolver {
                             route, selectedReplayProviderId, selectedReplayEndpoint)) continue;
                     ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
                             fresh, route, canonicalChannelId, activeTvgId,
-                            originLiveMediaId, originLiveSourceUrl,
+                            originLiveTvgId, originLiveMediaId, originLiveSourceUrl,
                             route.request.providerId, originPlaylistSourceId,
                             originLiveGeneration);
                     if (request != null) return request;
