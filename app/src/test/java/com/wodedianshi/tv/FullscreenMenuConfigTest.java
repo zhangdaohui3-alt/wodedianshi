@@ -30,13 +30,13 @@ public class FullscreenMenuConfigTest {
         assertEquals("block_current_source",config.findCategory("live").getItems().get(0).id);
     }
 
-    @Test public void replayUpgradeRepairsOldSavedMenuWithoutDuplicate(){
+    @Test public void replayIsRemovedFromOldFullscreenMenus(){
         FullscreenMenuConfig config=FullscreenMenuConfig.defaults();
-        assertTrue(config.removeItem("live","replay"));
-        assertTrue(config.addReplayForUpgrade());
-        assertFalse(config.addReplayForUpgrade());
-        assertTrue(config.findCategory("live").getItems().stream()
-                .anyMatch(i->i.id.equals("replay")&&i.title.contains("回看")));
+        assertTrue(config.addItem("live","replay","回看节目"));
+        assertTrue(config.addItem("manage","replay_backup","其他"));
+        assertTrue(config.removeReplayEntries());
+        assertFalse(config.removeReplayEntries());
+        assertFalse(config.findCategory("live").getItems().stream().anyMatch(i->i.id.equals("replay")));
     }
 
     @Test public void addRemoveRenameAndReorderCategories() {
