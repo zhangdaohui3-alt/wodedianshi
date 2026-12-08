@@ -17,6 +17,7 @@ on:
       - 'upgrade/**'
       - 'feat/**'
       - 'feature/**'
+      - 'architecture/**'
 
 concurrency:
   # Keep builds on separate branches from cancelling each other.
