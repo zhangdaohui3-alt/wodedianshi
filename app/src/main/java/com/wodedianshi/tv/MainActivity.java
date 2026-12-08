@@ -4819,23 +4819,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private boolean isHdChannel(Channel c){
     if(c==null)return false;
-    String metadata=(String.valueOf(c.name)+" "+String.valueOf(c.group)+" "
-        +String.valueOf(c.tvgName)+" "+String.valueOf(c.tvgId)).toLowerCase(Locale.ROOT);
-    if(metadata.contains("高清")||metadata.contains("超清")||metadata.contains("超高清")
-        ||metadata.matches(".*(?:^|[^a-z0-9])(?:4k|8k|uhd|fhd|fullhd|hd|1080p|1080i|720p|720i)(?:[^a-z0-9]|$).*"))return true;
-    if(isHdRouteLabel(c.url))return true;
-    if(c.backups!=null)for(String route:c.backups)if(isHdRouteLabel(route))return true;
-    return false;
-  }
-  private boolean isHdRouteLabel(String route){
-    if(route==null||route.isEmpty())return false;
-    String value=route.toLowerCase(Locale.ROOT);
-    return value.contains("1080p")||value.contains("1080i")||value.contains("720p")
-        ||value.contains("720i")||value.contains("fullhd")||value.contains("full-hd")
-        ||value.contains("master_5000")||value.contains("5000kbps")
-        ||value.contains("master_4000")||value.contains("4000kbps")
-        ||value.contains("master_3000")||value.contains("3000kbps")
-        ||value.contains("master_2300")||value.contains("2300kbps");
+    return com.wodedianshi.domain.channel.HdChannelPolicy.isHd(
+        c.name,c.group,c.tvgName,c.tvgId,c.url,c.backups);
   }
   private boolean categoryMatch(Channel c,String cat){
     if(c==null||cat==null)return false;
