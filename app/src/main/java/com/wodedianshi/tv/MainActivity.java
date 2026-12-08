@@ -6084,7 +6084,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   /** China-only EPG picker. Room reads and catch-up route resolution stay off the UI thread. */
   private void showReplayProgrammePicker(){
     if(!activityStarted||!fullScreenPlayback||currentVodPanel!=null
-        ||isAnyPlaybackLockActive()||selected<0||selected>=channels.size()){
+        ||isAnyPlaybackLockActive()||currentMediaId.startsWith("replay:")
+        ||replayFinishing||selected<0||selected>=channels.size()){
       toast("请先播放中国频道，再打开回看");return;
     }
     final Channel origin=channels.get(selected);
