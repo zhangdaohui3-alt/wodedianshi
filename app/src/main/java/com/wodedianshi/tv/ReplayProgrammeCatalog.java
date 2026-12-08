@@ -37,12 +37,13 @@ public final class ReplayProgrammeCatalog {
     }
 
     public static final class Programme {
-        public final String title, description, providerChannelId;
+        public final String title, description, providerChannelId, catchupId;
         public final long startMillis, endMillis;
         public final List<ReplayProgrammeCandidatePolicy.Candidate> routes;
-        private Programme(EpgProgrammeEntity row,
+        private Programme(EpgProgrammeEntity row, String catchupId,
                 List<ReplayProgrammeCandidatePolicy.Candidate> routes) {
             title=row.title;description=row.description;providerChannelId=row.providerChannelId;
+            this.catchupId=catchupId==null?"":catchupId;
             startMillis=row.startMillis;endMillis=row.endMillis;
             this.routes=Collections.unmodifiableList(new ArrayList<>(routes));
         }
@@ -87,6 +88,8 @@ public final class ReplayProgrammeCatalog {
         LinkedHashMap<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> ready=
                 new LinkedHashMap<>();
         LinkedHashMap<String,EpgProgrammeEntity> representatives=new LinkedHashMap<>();
+        LinkedHashMap<String,String> providerCatchupIds=new LinkedHashMap<>();
+        java.util.HashSet<String> conflictingCatchupIds=new java.util.HashSet<>();
         for(EpgProgrammeEntity row:rows) {
             if(row==null||!canonicalChannelId.equals(row.channelId)
                     ||row.endMillis<=row.startMillis||empty(row.providerChannelId)
@@ -94,7 +97,16 @@ public final class ReplayProgrammeCatalog {
             String key=row.startMillis+"|"+row.endMillis+"|"+clean(row.providerChannelId)
                     +"|"+clean(row.title);
             ArrayList<ReplayProgrammeCandidatePolicy.Candidate> resolved=ready.get(key);
-            if(resolved==null){resolved=new ArrayList<>();ready.put(key,resolved);representatives.put(key,row);}
+            if(resolved==null){
+                resolved=new ArrayList<>();ready.put(key,resolved);representatives.put(key,row);
+                providerCatchupIds.put(key,clean(row.catchupId));
+            } else {
+                String previousId=providerCatchupIds.get(key),incomingId=clean(row.catchupId);
+                if(!previousId.isEmpty()&&!incomingId.isEmpty()&&!previousId.equals(incomingId))
+                    conflictingCatchupIds.add(key);
+                else if(previousId.isEmpty()&&!incomingId.isEmpty())
+                    providerCatchupIds.put(key,incomingId);
+            }
             for(SourceRoute route:rankedRoutes) {
                 if(route==null||empty(route.url)||route.replay==null)continue;
                 ReplayProgrammeCandidatePolicy.Candidate candidate=
@@ -109,8 +121,11 @@ public final class ReplayProgrammeCatalog {
         }
         ArrayList<Programme> result=new ArrayList<>();
         for(Map.Entry<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> entry:ready.entrySet())
-            if(!entry.getValue().isEmpty())
-                result.add(new Programme(representatives.get(entry.getKey()),entry.getValue()));
+            if(!entry.getValue().isEmpty()) {
+                String key=entry.getKey();
+                String providerId=conflictingCatchupIds.contains(key)?"":providerCatchupIds.get(key);
+                result.add(new Programme(representatives.get(key),providerId,entry.getValue()));
+            }
         return Collections.unmodifiableList(result);
     }
 
