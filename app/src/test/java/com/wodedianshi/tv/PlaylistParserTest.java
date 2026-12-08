@@ -272,6 +272,20 @@ public class PlaylistParserTest {
         try{cancelled.readLine(()->checks.incrementAndGet()>4);fail("Expected pause");}
         catch(SourceProbeTimePolicy.PausedException expected){}
     }
+    @Test public void inheritsCatchupDefaultsFromM3uHeaderAndAllowsChannelOverride() {
+        String m3u="#EXTM3U catchup=append catchup-source=\"?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}\" catchup-days=7\n"
+                +"#EXTINF:-1 tvg-id=one,央视一套\nhttps://one.example/live.m3u8\n"
+                +"#EXTINF:-1 tvg-id=two catchup=shift catchup-source=\"\",央视二套\nhttps://two.example/live.m3u8";
+        List<PlaylistParser.ChannelSource> rows=PlaylistParser.parse(m3u,10);
+        assertEquals(2,rows.size());
+        assertEquals("append",rows.get(0).catchup);
+        assertEquals("?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}",rows.get(0).catchupSource);
+        assertEquals("7",rows.get(0).catchupDays);
+        assertEquals("shift",rows.get(1).catchup);
+        assertEquals("",rows.get(1).catchupSource);
+        assertEquals("7",rows.get(1).catchupDays);
+    }
+
     @Test public void parsesCatchupAttributesAndCarriesThemToBackupUrls() {
         String m3u="#EXTM3U\n"
                 +"#EXTINF:-1 tvg-id=one catchup=append catchup-source=\"?utc={utc}&lutc={lutc}\" catchup-days=7 catchup-correction=\"-4.0\",频道一\n"
