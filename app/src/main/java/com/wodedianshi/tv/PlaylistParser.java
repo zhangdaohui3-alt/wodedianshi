@@ -173,6 +173,7 @@ public final class PlaylistParser {
         String defaultCatchup = "";
         String defaultCatchupSource = "";
         String defaultCatchupDays = "";
+        String defaultCatchupCorrection = "";
         ChannelSource lastEntry = null;
         int emitted = 0;
         int skipped = 0;
@@ -195,6 +196,7 @@ public final class PlaylistParser {
                         findAttribute(line, headerEnd, CATCHUP_DAYS),
                         findAttribute(line, headerEnd, TVG_REC), headerTimeshift,
                         findAttribute(line, headerEnd, CATCHUP_TIME));
+                defaultCatchupCorrection = findAttribute(line, headerEnd, CATCHUP_CORRECTION);
                 continue;
             }
             if (line.startsWith("#EXTBURL:")) {
@@ -253,7 +255,9 @@ public final class PlaylistParser {
                         findAttribute(line, attributeEnd, TVG_REC), channelTimeshift,
                         findAttribute(line, attributeEnd, CATCHUP_TIME));
                 catchupDays = !channelDays.isEmpty() ? channelDays : defaultCatchupDays;
-                catchupCorrection = findAttribute(line, attributeEnd, CATCHUP_CORRECTION);
+                catchupCorrection = firstNonEmpty(
+                        findAttribute(line, attributeEnd, CATCHUP_CORRECTION),
+                        defaultCatchupCorrection);
                 group = pendingGroup;
                 pendingGroup = "";
                 groupTitlePresent = false;
