@@ -152,6 +152,25 @@ public class M3uCatchupTemplatePolicyTest {
         assertFalse(M3uCatchupTemplatePolicy.supportsGeneratedMode("unknown"));
     }
 
+    @Test public void preservesPipeHeadersWhenBuildingArchiveUrl() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.m3u8|User-Agent=MyTV&Referer=https%3A%2F%2Fexample.com",
+                "shift", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/channel.m3u8?utc=1700000000&lutc=1700004000"
+                + "|User-Agent=MyTV&Referer=https%3A%2F%2Fexample.com", result.endpoint);
+    }
+
+    @Test public void expandsChannelboxTimeTokensAndTimezone() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/a", "default",
+                "https://archive.example/{Y}/{m}/{d}/{H}/{M}/{S}?s={start}&e={end}&n={now}&o={offset}{tz=UTC}",
+                request());
+        assertTrue(result.isResolved());
+        assertEquals("https://archive.example/2023/11/14/22/13/20?s=1700000000&e=1700003600"
+                + "&n=1700004000&o=4000", result.endpoint);
+    }
+
     @Test public void rejectsUnsupportedModesAndMissingTemplates() {
         assertEquals(M3uCatchupTemplatePolicy.Status.UNSUPPORTED_MODE,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/a", "unknown", "", request()).status);
