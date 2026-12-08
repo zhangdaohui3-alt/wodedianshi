@@ -67,6 +67,6 @@ public final class SourceChannelMergePolicy {
     }
 
     private static boolean isHttpUrl(String value) {
-        return value != null && (value.startsWith("http://") || value.startsWith("https://"));
+        return SourceSelectionPolicy.isHttpUrl(value);
     }
 }
