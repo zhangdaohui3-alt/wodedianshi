@@ -526,21 +526,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     installCrashDiagnosticsHandler();
     getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-    // Show the real TV interface immediately. Room restoration and preference
-    // warm-up continue in the background; startup must never replace the home
-    // screen with a recovery page or make users wait on a modal/loading surface.
+    // Make the saved snapshot the first startup task. Do not schedule discovery,
+    // preference cleanup, or derived-index warm-up ahead of this Room restore.
     setSourceUpdateActivityActive(true);
-    makeUi();
-    remoteParentLockManager = new ParentRemoteLockManager(this, new ParentRemoteLockManager.Listener() {
-      @Override public void onLockStateChanged(boolean locked, String reason) {
-        if (locked) { if(remoteLockUiActive)enforceRemoteParentLock(reason); }
-        else dismissRemoteParentLock();
-      }
-      @Override public void onStatus(String message) {
-        android.util.Log.i("MyTVRemoteLock", message);
-      }
-    });
-
     worker.execute(() -> {
       // Continue on the same serial worker. Re-enqueueing here can put restore
       // behind unrelated queued work or race shutdown during Activity teardown.
@@ -607,6 +595,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         android.util.Log.i("MyTVStartup","restore_ms="+restoreElapsed+" channels="+channels.size());
       });
+    });
+
+    // Start the validated Room snapshot read before inflating the home UI.
+    // The UI is still created synchronously below on the main thread; the
+    // worker can use that time to restore the last complete saved catalogue.
+    makeUi();
+    remoteParentLockManager = new ParentRemoteLockManager(this, new ParentRemoteLockManager.Listener() {
+      @Override public void onLockStateChanged(boolean locked, String reason) {
+        if (locked) { if(remoteLockUiActive)enforceRemoteParentLock(reason); }
+        else dismissRemoteParentLock();
+      }
+      @Override public void onStatus(String message) {
+        android.util.Log.i("MyTVRemoteLock", message);
+      }
     });
   }
   /**
