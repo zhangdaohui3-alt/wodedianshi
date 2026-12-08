@@ -6486,6 +6486,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Android tracks Back from down to uncancelled up. Do not change the live
     // page on down or pass the same key to PlayerView: one gesture, one action.
     // A focusable PopupWindow handles its own Back gesture and dismisses only itself.
+    if(event.getKeyCode()==KeyEvent.KEYCODE_BACK
+        &&fullScreenPlayback&&replaySession!=null&&!fullscreenRemoteDialogOpen
+        &&(fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())){
+      // Replay Back is a confirmation, not the ordinary live channel menu.
+      if(event.getAction()==KeyEvent.ACTION_DOWN){
+        if(event.getRepeatCount()==0){
+          fullscreenBackMenuGesture=true;
+          showReplayExitConfirmation();
+        }
+        return true;
+      }
+      if(event.getAction()==KeyEvent.ACTION_UP&&fullscreenBackMenuGesture){
+        fullscreenBackMenuGesture=false;
+        return true;
+      }
+      return true;
+    }
     if(event.getKeyCode()==KeyEvent.KEYCODE_BACK){
       // In live fullscreen, Back is the same menu shortcut as DPAD_CENTER.
       // If the menu is already open, let its PopupWindow handle Back and close itself.
@@ -9171,6 +9188,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     }
     return ReplayRequestPolicy.windowStartMillis(nowMillis,retentionDays);
+  }
+
+  /** Match the reference player's replay Back behavior: ask before returning to live. */
+  private void showReplayExitConfirmation(){
+    if(replaySession==null)return;
+    AlertDialog dialog=new AlertDialog.Builder(this)
+        .setTitle("播放确认")
+        .setMessage("是否退出回看，播放直播？")
+        .setPositiveButton("播放直播",(d,which)->
+            finishReplaySession("用户确认退出回看，正在恢复直播"))
+        .setNegativeButton("继续回看",null)
+        .create();
+    if(fullScreenPlayback){
+      clearPendingRemoteZap();
+      fullscreenRemoteDialogOpen=true;
+      dialog.setOnDismissListener(d->fullscreenRemoteDialogOpen=false);
+    }
+    dialog.show();
   }
 
   private void showReplayProgrammePicker(){
