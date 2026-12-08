@@ -2181,7 +2181,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(url==null||url.trim().isEmpty())return;
     try{
       EpgFeedSyncWorker.enqueue(getApplicationContext(),"user-xmltv",url.trim());
-      android.util.Log.i("MyTVEPG","configured XMLTV sync queued");
+      EpgFeedSyncWorker.schedulePeriodic(getApplicationContext(),"user-xmltv",url.trim());
+      android.util.Log.i("MyTVEPG","configured XMLTV immediate and periodic sync queued");
     }catch(RuntimeException invalid){
       android.util.Log.w("MyTVEPG","configured XMLTV feed rejected",invalid);
     }
@@ -2213,6 +2214,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(url.isEmpty()){toast("请输入 HTTPS XMLTV 地址");return;}
         try{
           EpgFeedSyncWorker.enqueue(getApplicationContext(),"user-xmltv",url);
+          EpgFeedSyncWorker.schedulePeriodic(getApplicationContext(),"user-xmltv",url);
           prefs.edit().putString("epg_xmltv_url",url).apply();
           toast("EPG同步任务已提交");
         }catch(RuntimeException invalid){
