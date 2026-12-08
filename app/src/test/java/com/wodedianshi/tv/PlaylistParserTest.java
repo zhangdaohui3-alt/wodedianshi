@@ -296,11 +296,11 @@ public class PlaylistParserTest {
 
 
     @Test public void acceptsCaseInsensitiveHttpSchemesForPrimaryAndBackupRoutes() {
-        String m3u = "#EXTM3U\\n"
-                + "#EXTINF:-1 tvg-id=\\\"FJTV.FUZHOU\\\" group-title=\\\"福建地方台\\\",福州新闻\\n"
-                + "HTTPS://primary.example/live.m3u8\\n"
-                + "#EXTBURL:hTtPs://backup.example/live.m3u8\\n"
-                + "#EXTINF:-1,厦门综合\\nHtTp://xiamen.example/live";
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 tvg-id=\\\"FJTV.FUZHOU\\\" group-title=\\\"福建地方台\\\",福州新闻\n"
+                + "HTTPS://primary.example/live.m3u8\n"
+                + "#EXTBURL:hTtPs://backup.example/live.m3u8\n"
+                + "#EXTINF:-1,厦门综合\nHtTp://xiamen.example/live";
         List<PlaylistParser.ChannelSource> rows = PlaylistParser.parse(m3u, 10);
         assertEquals(3, rows.size());
         assertEquals("HTTPS://primary.example/live.m3u8", rows.get(0).url);
