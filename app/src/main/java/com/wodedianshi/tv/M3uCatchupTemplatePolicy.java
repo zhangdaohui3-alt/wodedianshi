@@ -121,6 +121,13 @@ public final class M3uCatchupTemplatePolicy {
         }
     }
 
+    /** Modes whose URL is generated from the exact live route and needs no explicit template. */
+    public static boolean supportsGeneratedMode(String mode) {
+        String normalized = clean(mode).toLowerCase(Locale.ROOT);
+        return "shift".equals(normalized) || "xc".equals(normalized)
+                || isFlussonicMode(normalized);
+    }
+
     private static boolean isFlussonicMode(String mode) {
         return "flussonic".equals(mode) || "flussonic-hls".equals(mode)
                 || "flussonic-ts".equals(mode) || "fs".equals(mode);
