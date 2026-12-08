@@ -35,6 +35,13 @@ public class HdChannelPolicyTest {
                 "https://stream.example/live/576p/index.m3u8", null));
     }
 
+    @Test public void recognizesUhdResolutionInRouteMetadataWithoutChannelNameHints() {
+        assertTrue(HdChannelPolicy.isHd("地方综合", "", "", "", "https://cdn.example/live/2160p/index.m3u8", null));
+        assertTrue(HdChannelPolicy.isHd("地方综合", "", "", "", "https://cdn.example/live?size=3840x2160", null));
+        assertTrue(HdChannelPolicy.isHd("地方综合", "", "", "", "https://cdn.example/live/4320p/index.m3u8", null));
+        assertFalse(HdChannelPolicy.isHd("地方综合", "", "", "", "https://cdn.example/live/720x576/index.m3u8", null));
+    }
+
     @Test public void detectsBitrateLabeledRoutes() {
         assertTrue(HdChannelPolicy.isHd("Local TV", "", "", "", "https://x/live?quality=4000kbps", null));
         assertTrue(HdChannelPolicy.isHd("Local TV", "", "", "", "https://x/master_8000/index.m3u8", null));
