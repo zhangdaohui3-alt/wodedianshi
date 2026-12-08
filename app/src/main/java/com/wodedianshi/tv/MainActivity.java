@@ -3771,6 +3771,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     toast("正在读取节目单…");
     worker.execute(()->{
       java.util.List<com.wodedianshi.tv.EpgProgrammePolicy.Programme> programmes=java.util.Collections.emptyList();
+      java.util.HashSet<String> eligibleKeys=new java.util.HashSet<>();
       String failure="";
       try{
         com.wodedianshi.tv.db.AppDatabase database=com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext());
@@ -3778,44 +3779,197 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(ids==null||ids.size()!=1)failure="频道身份不唯一，已停止匹配";
         else{
           long now=System.currentTimeMillis();
-          // Keep provider-scoped replay IDs attached to the exact canonical row.
-          // EPG metadata alone is not replay authorization; capability is checked on selection.
           programmes=new com.wodedianshi.tv.db.EpgProgrammeStore(database.epgProgrammeDao())
               .getWindowWithProviderIds(ids.get(0),now-2L*60L*60L*1000L,now+24L*60L*60L*1000L);
+          com.wodedianshi.tv.db.ReplayProviderCapabilityStore capabilities=replayProviderCapabilityStore;
+          if(capabilities!=null){
+            for(com.wodedianshi.tv.EpgProgrammePolicy.Programme row:programmes){
+              if(row!=null&&!capabilities.getEligibleForProgramme(row,now).isEmpty())
+                eligibleKeys.add(replayProgrammeUiKey(row));
+            }
+          }
         }
       }catch(RuntimeException error){
         failure="节目单读取失败";
         android.util.Log.e("MyTVEPG","programme window read failed",error);
       }
       final java.util.List<com.wodedianshi.tv.EpgProgrammePolicy.Programme> rows=programmes;
+      final java.util.HashSet<String> available=eligibleKeys;
       final String errorMessage=failure;
       runOnUiThread(()->{
         if(!activityStarted||isFinishing()||isDestroyed())return;
         if(!errorMessage.isEmpty()){toast(errorMessage);return;}
-        if(rows.isEmpty()){
-          new AlertDialog.Builder(this).setTitle(channelTitle+" · 节目单")
-              .setMessage("当前没有可用节目单数据。可在“设置 → 节目单来源管理”添加 XMLTV 来源；节目单数据也不代表该频道已支持回看。")
-              .setPositiveButton("知道了",null).show();
-          return;
-        }
-        java.text.SimpleDateFormat clock=new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.getDefault());
-        String[] labels=new String[rows.size()];
-        for(int i=0;i<rows.size();i++){
-          com.wodedianshi.tv.EpgProgrammePolicy.Programme row=rows.get(i);
-          labels[i]=clock.format(new java.util.Date(row.startMillis))+"  "+row.title;
-        }
-        new AlertDialog.Builder(this).setTitle(channelTitle+" · 节目单")
-            .setItems(labels,(dialog,index)->{
-              if(index<0||index>=rows.size())return;
-              com.wodedianshi.tv.EpgProgrammePolicy.Programme row=rows.get(index);
-              String description=row.description==null||row.description.trim().isEmpty()?"暂无节目简介":row.description;
-              new AlertDialog.Builder(this).setTitle(row.title)
-                  .setMessage(clock.format(new java.util.Date(row.startMillis))+" — "+clock.format(new java.util.Date(row.endMillis))+"\n\n"+description)
-                  .setNeutralButton("检查回看源",(detail,which)->resolveReplayRequestForProgramme(row,channelKey))
-                  .setPositiveButton("关闭",null).show();
-            }).setNegativeButton("返回",null).show();
+        showReplayProgrammePage(channelKey,channelTitle,rows,available);
       });
     });
+  }
+  private String replayProgrammeUiKey(com.wodedianshi.tv.EpgProgrammePolicy.Programme row){
+    return row.channelId+"|"+row.startMillis+"|"+(row.title==null?"":row.title);
+  }
+  /** Full-screen, remote-friendly replay guide; selection enters the existing resolver directly. */
+  private void showReplayProgrammePage(String channelKey,String channelTitle,
+      java.util.List<com.wodedianshi.tv.EpgProgrammePolicy.Programme> rows,
+      java.util.Set<String> eligibleKeys){
+    final android.app.Dialog page=new android.app.Dialog(this);
+    final int background=android.graphics.Color.rgb(18,22,29);
+    final int panel=android.graphics.Color.rgb(31,38,49);
+    final int muted=android.graphics.Color.rgb(155,166,181);
+    final int accent=android.graphics.Color.rgb(70,160,235);
+    android.widget.LinearLayout root=new android.widget.LinearLayout(this);
+    root.setOrientation(android.widget.LinearLayout.VERTICAL);
+    root.setPadding(28,22,28,18);
+    root.setBackgroundColor(background);
+    android.widget.LinearLayout heading=new android.widget.LinearLayout(this);
+    heading.setGravity(android.view.Gravity.CENTER_VERTICAL);
+    heading.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+    android.widget.TextView title=new android.widget.TextView(this);
+    title.setText(channelTitle+"  ·  回看");
+    title.setTextColor(android.graphics.Color.WHITE);
+    title.setTextSize(23);
+    title.setTypeface(null,android.graphics.Typeface.BOLD);
+    heading.addView(title,new android.widget.LinearLayout.LayoutParams(0,-2,1f));
+    android.widget.TextView close=new android.widget.TextView(this);
+    close.setText("返回  ✕");
+    close.setTextColor(android.graphics.Color.WHITE);
+    close.setTextSize(16);
+    close.setFocusable(true);
+    close.setPadding(18,12,18,12);
+    close.setBackgroundColor(panel);
+    close.setOnClickListener(v->page.dismiss());
+    heading.addView(close);
+    root.addView(heading);
+    android.widget.TextView hint=new android.widget.TextView(this);
+    hint.setText("选择节目即可检查回看地址并开始播放；灰色节目暂未配置可用回看源");
+    hint.setTextColor(muted);
+    hint.setTextSize(13);
+    hint.setPadding(2,8,2,16);
+    root.addView(hint);
+    android.widget.HorizontalScrollView dateScroll=new android.widget.HorizontalScrollView(this);
+    dateScroll.setHorizontalScrollBarEnabled(false);
+    android.widget.LinearLayout dateBar=new android.widget.LinearLayout(this);
+    dateBar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+    dateScroll.addView(dateBar);
+    root.addView(dateScroll,new android.widget.LinearLayout.LayoutParams(-1,-2));
+    android.widget.ScrollView programmeScroll=new android.widget.ScrollView(this);
+    android.widget.LinearLayout programmeList=new android.widget.LinearLayout(this);
+    programmeList.setOrientation(android.widget.LinearLayout.VERTICAL);
+    programmeList.setPadding(0,12,0,8);
+    programmeScroll.addView(programmeList);
+    android.widget.LinearLayout.LayoutParams listParams=new android.widget.LinearLayout.LayoutParams(-1,0,1f);
+    listParams.topMargin=12;
+    root.addView(programmeScroll,listParams);
+    if(rows==null||rows.isEmpty()){
+      android.widget.TextView empty=new android.widget.TextView(this);
+      empty.setText("暂无节目单数据");
+      empty.setTextColor(muted);
+      empty.setTextSize(18);
+      empty.setPadding(12,28,12,28);
+      programmeList.addView(empty);
+    }else{
+      final java.text.SimpleDateFormat dayKey=new java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.getDefault());
+      final java.text.SimpleDateFormat dayLabel=new java.text.SimpleDateFormat("MM-dd EEE",java.util.Locale.getDefault());
+      final java.text.SimpleDateFormat clock=new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault());
+      final java.util.LinkedHashMap<String,java.util.List<com.wodedianshi.tv.EpgProgrammePolicy.Programme>> byDay=
+          new java.util.LinkedHashMap<>();
+      for(com.wodedianshi.tv.EpgProgrammePolicy.Programme row:rows){
+        String key=dayKey.format(new java.util.Date(row.startMillis));
+        java.util.List<com.wodedianshi.tv.EpgProgrammePolicy.Programme> bucket=byDay.get(key);
+        if(bucket==null){bucket=new java.util.ArrayList<>();byDay.put(key,bucket);}
+        bucket.add(row);
+      }
+      final java.util.ArrayList<String> days=new java.util.ArrayList<>(byDay.keySet());
+      final Runnable[] renderDay=new Runnable[1];
+      final String[] selectedDay={days.isEmpty()?"":days.get(0)};
+      renderDay[0]=()->{
+        programmeList.removeAllViews();
+        java.util.List<com.wodedianshi.tv.EpgProgrammePolicy.Programme> dayRows=byDay.get(selectedDay[0]);
+        if(dayRows==null)return;
+        for(com.wodedianshi.tv.EpgProgrammePolicy.Programme row:dayRows){
+          boolean available=eligibleKeys!=null&&eligibleKeys.contains(replayProgrammeUiKey(row));
+          android.widget.LinearLayout item=new android.widget.LinearLayout(this);
+          item.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+          item.setGravity(android.view.Gravity.CENTER_VERTICAL);
+          item.setPadding(16,13,16,13);
+          item.setBackgroundColor(panel);
+          item.setFocusable(true);
+          item.setClickable(true);
+          android.widget.TextView time=new android.widget.TextView(this);
+          time.setText(clock.format(new java.util.Date(row.startMillis))+"\n"+clock.format(new java.util.Date(row.endMillis)));
+          time.setTextColor(muted);
+          time.setTextSize(14);
+          time.setGravity(android.view.Gravity.CENTER);
+          item.addView(time,new android.widget.LinearLayout.LayoutParams(76,-2));
+          android.widget.LinearLayout details=new android.widget.LinearLayout(this);
+          details.setOrientation(android.widget.LinearLayout.VERTICAL);
+          details.setPadding(12,0,8,0);
+          android.widget.TextView name=new android.widget.TextView(this);
+          name.setText(row.title==null?"未命名节目":row.title);
+          name.setTextColor(available?android.graphics.Color.WHITE:muted);
+          name.setTextSize(17);
+          name.setMaxLines(2);
+          details.addView(name);
+          android.widget.TextView status=new android.widget.TextView(this);
+          status.setText(available?"▶  可回看":"暂无回看源");
+          status.setTextColor(available?accent:muted);
+          status.setTextSize(12);
+          status.setPadding(0,5,0,0);
+          details.addView(status);
+          item.addView(details,new android.widget.LinearLayout.LayoutParams(0,-2,1f));
+          item.setOnClickListener(v->{
+            if(!available){toast("该节目暂无已配置且有效的回看来源");return;}
+            page.dismiss();
+            resolveReplayRequestForProgramme(row,channelKey);
+          });
+          item.setOnFocusChangeListener((v,focused)->v.setBackgroundColor(focused
+              ?android.graphics.Color.rgb(48,76,105):panel));
+          android.widget.LinearLayout.LayoutParams itemParams=new android.widget.LinearLayout.LayoutParams(-1,-2);
+          itemParams.bottomMargin=7;
+          programmeList.addView(item,itemParams);
+        }
+      };
+      for(String day:days){
+        android.widget.TextView tab=new android.widget.TextView(this);
+        tab.setText(dayLabel.format(new java.util.Date(byDay.get(day).get(0).startMillis)));
+        tab.setTextSize(15);
+        tab.setTextColor(android.graphics.Color.WHITE);
+        tab.setFocusable(true);
+        tab.setPadding(18,12,18,12);
+        tab.setBackgroundColor(panel);
+        tab.setOnClickListener(v->{
+          selectedDay[0]=day;
+          for(int i=0;i<dateBar.getChildCount();i++)
+            dateBar.getChildAt(i).setBackgroundColor(dateBar.getChildAt(i)==v
+                ?android.graphics.Color.rgb(43,91,135):panel);
+          renderDay[0].run();
+        });
+        android.widget.LinearLayout.LayoutParams tabParams=new android.widget.LinearLayout.LayoutParams(-2,-2);
+        tabParams.rightMargin=8;
+        dateBar.addView(tab,tabParams);
+      }
+      if(dateBar.getChildCount()>0)dateBar.getChildAt(0).setBackgroundColor(android.graphics.Color.rgb(43,91,135));
+      renderDay[0].run();
+    }
+    page.setContentView(root);
+    page.setCancelable(true);
+    page.setOnShowListener(dialog->{
+      android.view.Window window=page.getWindow();
+      if(window!=null){
+        window.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
+            android.view.WindowManager.LayoutParams.MATCH_PARENT);
+        window.setBackgroundDrawableResource(android.R.color.transparent);
+      }
+      if(dateBarHasFocus(root))root.requestFocus();
+    });
+    page.show();
+    android.view.Window window=page.getWindow();
+    if(window!=null){
+      window.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
+          android.view.WindowManager.LayoutParams.MATCH_PARENT);
+      window.setBackgroundDrawableResource(android.R.color.transparent);
+    }
+  }
+  private boolean dateBarHasFocus(android.view.View root){
+    return root!=null&&root.isFocusable();
   }
   /**
    * Resolve a selected EPG programme into an immutable replay request without
@@ -3900,10 +4054,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             return;
           }
           preparedReplayRequest=resultRequest;
-          new AlertDialog.Builder(this).setTitle("回看来源已找到")
-              .setMessage("已找到该节目的回看地址。开始前会先完整释放直播播放器；若释放未确认，将自动停止交接。")
-              .setPositiveButton("开始回看",(dialog,which)->
-                  startReplayPlayback(resultRequest,originTarget,originHealth)).setNegativeButton("取消",null).show();
+          startReplayPlayback(resultRequest,originTarget,originHealth);
         });
       });
     }catch(java.util.concurrent.RejectedExecutionException rejected){
