@@ -29,7 +29,8 @@ public final class ReplaySourceOwnershipPolicy {
 
     private static boolean isEmpty(RoomCatalogueWriter.SourceReplayMetadata value) {
         return value.catchup.isEmpty() && value.catchupSource.isEmpty()
-                && value.catchupDays.isEmpty() && value.playlistSourceId.isEmpty()
+                && value.catchupDays.isEmpty() && value.catchupCorrection.isEmpty()
+                && value.playlistSourceId.isEmpty()
                 && value.tvgId.isEmpty() && value.tvgName.isEmpty();
     }
 
@@ -37,6 +38,7 @@ public final class ReplaySourceOwnershipPolicy {
             RoomCatalogueWriter.SourceReplayMetadata b) {
         return a.catchup.equals(b.catchup) && a.catchupSource.equals(b.catchupSource)
                 && a.catchupDays.equals(b.catchupDays)
+                && a.catchupCorrection.equals(b.catchupCorrection)
                 && a.playlistSourceId.equals(b.playlistSourceId)
                 && a.tvgId.equals(b.tvgId) && a.tvgName.equals(b.tvgName);
     }
