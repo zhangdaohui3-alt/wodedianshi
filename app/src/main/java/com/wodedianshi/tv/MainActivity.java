@@ -9151,9 +9151,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(retentionStart>=now){toast("当前频道暂无可用回看节目");return;}
 
     final Dialog dialog=new Dialog(this);
-    LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);
-    page.setPadding(dp(22),dp(16),dp(22),dp(14));
-    page.setBackgroundColor(Color.rgb(12,19,31));
+    // Match Super iTV's viewing-first guide: keep the live picture visible and
+    // place a translucent date/programme panel over its left side.
+    LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.HORIZONTAL);
+    page.setPadding(dp(10),dp(10),dp(10),dp(10));
+    page.setBackgroundColor(Color.TRANSPARENT);
+    LinearLayout dateColumn=new LinearLayout(this);dateColumn.setOrientation(LinearLayout.VERTICAL);
+    dateColumn.setPadding(dp(5),dp(8),dp(5),dp(8));dateColumn.setBackgroundColor(0xE6101B2A);
+    TextView dateTitle=new TextView(this);dateTitle.setText("日期");dateTitle.setTextColor(Color.WHITE);
+    dateTitle.setTextSize(15);dateTitle.setGravity(Gravity.CENTER);
+    dateColumn.addView(dateTitle,new LinearLayout.LayoutParams(-1,dp(42)));
+    LinearLayout contentPanel=new LinearLayout(this);contentPanel.setOrientation(LinearLayout.VERTICAL);
+    contentPanel.setPadding(dp(12),dp(8),dp(12),dp(8));contentPanel.setBackgroundColor(0xE6101B2A);
     LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
     TextView title=new TextView(this);title.setText("节目回看");title.setTextColor(Color.WHITE);
     title.setTextSize(23);title.setTypeface(null,android.graphics.Typeface.BOLD);
@@ -9162,16 +9171,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     channelName.setText("当前频道  "+displayChannelName(channel));
     channelName.setTextColor(Color.rgb(190,210,235));channelName.setTextSize(16);
     header.addView(channelName,new LinearLayout.LayoutParams(-2,dp(42)));
-    page.addView(header,new LinearLayout.LayoutParams(-1,-2));
+    contentPanel.addView(header,new LinearLayout.LayoutParams(-1,-2));
 
     TextView hint=new TextView(this);hint.setText("仅显示已验证可用的中国频道回看节目");
     hint.setTextColor(Color.rgb(145,164,190));hint.setTextSize(13);
-    page.addView(hint,new LinearLayout.LayoutParams(-1,dp(28)));
+    contentPanel.addView(hint,new LinearLayout.LayoutParams(-1,dp(28)));
 
-    LinearLayout dateBar=new LinearLayout(this);dateBar.setOrientation(LinearLayout.HORIZONTAL);
-    HorizontalScrollView dateScroll=new HorizontalScrollView(this);
-    dateScroll.setHorizontalScrollBarEnabled(false);dateScroll.addView(dateBar);
-    page.addView(dateScroll,new LinearLayout.LayoutParams(-1,dp(48)));
+    LinearLayout dateBar=new LinearLayout(this);dateBar.setOrientation(LinearLayout.VERTICAL);
+    ScrollView dateScroll=new ScrollView(this);
+    dateScroll.setVerticalScrollBarEnabled(false);dateScroll.addView(dateBar);
+    dateColumn.addView(dateScroll,new LinearLayout.LayoutParams(-1,0,1));
 
     LinearLayout axis=new LinearLayout(this);axis.setGravity(Gravity.CENTER_VERTICAL);
     axis.setPadding(dp(10),0,dp(10),0);axis.setBackgroundColor(Color.rgb(25,39,58));
@@ -9181,17 +9190,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     axis.addView(programmeHead,new LinearLayout.LayoutParams(0,dp(34),1));
     TextView routeHead=new TextView(this);routeHead.setText("可用线路");routeHead.setTextColor(Color.rgb(145,190,235));routeHead.setTextSize(13);
     axis.addView(routeHead,new LinearLayout.LayoutParams(dp(82),dp(34)));
-    page.addView(axis,new LinearLayout.LayoutParams(-1,dp(36)));
+    contentPanel.addView(axis,new LinearLayout.LayoutParams(-1,dp(36)));
 
     ScrollView programmeScroll=new ScrollView(this);
     LinearLayout programmeRows=new LinearLayout(this);programmeRows.setOrientation(LinearLayout.VERTICAL);
     programmeScroll.addView(programmeRows);
-    page.addView(programmeScroll,new LinearLayout.LayoutParams(-1,0,1));
+    contentPanel.addView(programmeScroll,new LinearLayout.LayoutParams(-1,0,1));
 
     TextView footer=new TextView(this);footer.setText("选择节目即可开始回看；退出回看后恢复原直播频道");
     footer.setTextColor(Color.rgb(145,164,190));footer.setTextSize(13);
     footer.setGravity(Gravity.CENTER_VERTICAL);
-    page.addView(footer,new LinearLayout.LayoutParams(-1,dp(34)));
+    contentPanel.addView(footer,new LinearLayout.LayoutParams(-1,dp(34)));
+    page.addView(dateColumn,new LinearLayout.LayoutParams(dp(82),-1));
+    LinearLayout.LayoutParams panelParams=new LinearLayout.LayoutParams(0,-1,1);
+    panelParams.leftMargin=dp(3);page.addView(contentPanel,panelParams);
 
     java.util.Calendar calendar=java.util.Calendar.getInstance();
     calendar.setTimeInMillis(now);calendar.set(java.util.Calendar.HOUR_OF_DAY,0);
@@ -9263,19 +9275,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     for(int i=0;i<dayCount;i++){
       long day=todayStart-i*86400000L;
       TextView chip=new TextView(this);chip.setTag(day);
-      chip.setText(android.text.format.DateFormat.format("MM-dd  EEE",day));
-      chip.setGravity(Gravity.CENTER);chip.setTextSize(14);chip.setPadding(dp(14),0,dp(14),0);
+      chip.setText(android.text.format.DateFormat.format("MM-dd",day)+"\n"
+          +android.text.format.DateFormat.format("EEE",day));
+      chip.setGravity(Gravity.CENTER);chip.setTextSize(13);chip.setPadding(dp(2),dp(4),dp(2),dp(4));
       chip.setFocusable(true);chip.setClickable(true);
       chip.setOnClickListener(v->loadDay.accept((Long)v.getTag()));
-      LinearLayout.LayoutParams chipParams=new LinearLayout.LayoutParams(-2,dp(38));
-      chipParams.rightMargin=dp(7);dateBar.addView(chip,chipParams);
+      LinearLayout.LayoutParams chipParams=new LinearLayout.LayoutParams(-1,dp(48));
+      chipParams.bottomMargin=dp(3);dateBar.addView(chip,chipParams);
     }
     dialog.setContentView(page);
     Window window=dialog.getWindow();
     if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);
-      window.setLayout(-1,-1);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+      window.setDimAmount(0.12f);window.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+      window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
     dialog.show();
-    if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);
+    if(dialog.getWindow()!=null){
+      int overlayWidth=(int)(getResources().getDisplayMetrics().widthPixels*0.44f);
+      dialog.getWindow().setLayout(overlayWidth,-1);
+    }
     loadDay.accept(todayStart);
   }
 
