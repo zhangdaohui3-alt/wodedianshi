@@ -297,7 +297,7 @@ public class PlaylistParserTest {
 
     @Test public void acceptsCaseInsensitiveHttpSchemesForPrimaryAndBackupRoutes() {
         String m3u = "#EXTM3U\n"
-                + "#EXTINF:-1 tvg-id=\\\"FJTV.FUZHOU\\\" group-title=\\\"福建地方台\\\",福州新闻\n"
+                + "#EXTINF:-1 tvg-id=\"FJTV.FUZHOU\" group-title=\"福建地方台\",福州新闻\n"
                 + "HTTPS://primary.example/live.m3u8\n"
                 + "#EXTBURL:hTtPs://backup.example/live.m3u8\n"
                 + "#EXTINF:-1,厦门综合\nHtTp://xiamen.example/live";
