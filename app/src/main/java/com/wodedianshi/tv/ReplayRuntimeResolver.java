@@ -35,8 +35,19 @@ public final class ReplayRuntimeResolver {
             List<ReplayProgrammeCatalog.SourceRoute> routes =
                     readExactRoutes(context, canonicalChannelId);
             if (routes.isEmpty()) return Collections.emptyList();
+            // Provider correction can move EPG wall-clock rows by up to +14h
+            // or -12h. Widen the raw XMLTV lookup; the candidate policy applies
+            // the exact per-source correction and rejects out-of-window entries.
+            long queryStart,queryEnd;
+            try {
+                queryStart=Math.subtractExact(windowStartMillis,14L*60L*60L*1000L);
+                queryEnd=Math.addExact(windowEndMillis,12L*60L*60L*1000L);
+            } catch(ArithmeticException overflow) {
+                queryStart=0L;
+                queryEnd=Long.MAX_VALUE;
+            }
             return ReplayProgrammeCatalog.readPlayableWindow(context, canonicalChannelId,
-                    windowStartMillis, windowEndMillis, routes, nowMillis);
+                    queryStart, queryEnd, routes, nowMillis);
         } catch (RuntimeException failure) {
             android.util.Log.w("MyTVReplay", "programme window lookup failed", failure);
             return Collections.emptyList();
