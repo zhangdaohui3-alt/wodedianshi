@@ -36,8 +36,7 @@ public final class M3uCatchupTemplatePolicy {
         if (request == null || !request.isReady() || live.isEmpty()) return result(Status.INVALID_INPUT, "");
         // Shift/timeshift are standard UTC query forms. Flussonic publishes
         // its archive as a sibling VOD playlist and needs no catchup-source.
-        if ("shift".equals(catchupMode) || "timeshift".equals(catchupMode)
-                || ("default".equals(catchupMode) && source.isEmpty())) {
+        if ("shift".equals(catchupMode) || "timeshift".equals(catchupMode)) {
             if (!source.isEmpty()) return result(Status.INVALID_INPUT, "");
             source = "?utc={utc}&lutc={lutc}";
             catchupMode = "append";
