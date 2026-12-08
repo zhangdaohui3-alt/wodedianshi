@@ -6168,6 +6168,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       prefs.edit().putString("fullscreen_menu_config_v1",config.encode())
           .putBoolean("fullscreen_replay_migrated_v2",true).apply();
     }
+    if(!prefs.getBoolean("fullscreen_block_source_migrated_v1",false)){
+      config.addBlockCurrentSourceForUpgrade();
+      prefs.edit().putString("fullscreen_menu_config_v1",config.encode())
+          .putBoolean("fullscreen_block_source_migrated_v1",true).apply();
+    }
     return config;
   }
   private void saveFullscreenMenuConfig(FullscreenMenuConfig config){
@@ -6252,7 +6257,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         rightActionButtons.add(action);
         action.setOnClickListener(v->{
           String id=item.id;dialog.dismiss();
-          if("favorite".equals(id)){if(vodMode)toast("收藏频道请返回直播后操作");else toggleCurrentLiveFavorite();}
+          if("block_current_source".equals(id)){if(vodMode)toast("请返回直播后屏蔽当前源");else blockCurrentLiveSource(currentSourceUrl(),liveTuneRequestSerial);}
+          else if("favorite".equals(id)){if(vodMode)toast("收藏频道请返回直播后操作");else toggleCurrentLiveFavorite();}
           else if("sources".equals(id)){if(vodMode)toast("备用直播源请返回直播后操作");else showSourcePicker();}
           else if("replay".equals(id)){if(vodMode)toast("回看仅适用于直播频道");else showReplayProgrammePicker();}
           else if("channel_list".equals(id)||"category".equals(id)){if(vodMode)vodDialog();else showFullscreenChannelMenu();}
@@ -6774,6 +6780,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     reloadDeferredCatalogueIfIdle();
   }
+  private void blockCurrentLiveSource(String expectedUrl,long expectedTuneSerial){
+    if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()
+        ||currentVodPanel!=null||selected<0||selected>=channels.size())return;
+    Channel channel=channels.get(selected);
+    String bad=currentSourceUrl();
+    if(bad.isEmpty()||!bad.equals(expectedUrl)||expectedTuneSerial!=liveTuneRequestSerial){
+      toast("当前播放源已变化，请重新操作");return;
+    }
+    if(isSourceBlocked(channel,bad)){toast("当前源已经屏蔽");return;}
+    setSourceBlocked(channel,bad,true);
+    saveLiveDiagnostic("SOURCE_USER_BLOCK","channel="+channel.name+" route="
+        +StableKey.url(SourceSelectionPolicy.endpointKey(bad)).substring(0,19));
+    int next=findNextUnblockedSource(channel,channel.activeSource,1);
+    if(next>=0){
+      channel.activeSource=next;automaticSwitchCount=0;failedEndpointsThisPass.clear();
+      automaticChannelSwitchCount=0;sameSourceRecoveryCount=0;manualSourceSwitch=true;
+      queueActiveSourceMutation(channel.key(),channel.backups.get(next));
+      toast("已屏蔽此源，正在切换到其他源");startCurrentSource();
+    }else stopFailedLiveSession("已屏蔽此源，本频道没有其他未屏蔽源");
+  }
+
   private void showSourcePicker(){
     if(selected<0||selected>=channels.size()){toast("请先选择频道");return;}
     Channel c=channels.get(selected);
@@ -6800,11 +6827,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(which==displayedUrls.size()){
           String bad=currentSourceUrl();
           if(bad.isEmpty()||!bad.equals(displayedActiveUrl)||displayedTuneSerial!=liveTuneRequestSerial){toast("当前播放源已变化，请重新打开换源菜单");return;}
-          setSourceBlocked(c,bad,true);
-          saveLiveDiagnostic("SOURCE_USER_BLOCK","channel="+c.name+" route="+StableKey.url(SourceSelectionPolicy.endpointKey(bad)).substring(0,19));
-          int next=findNextUnblockedSource(c,c.activeSource,1);
-          if(next>=0){c.activeSource=next;automaticSwitchCount=0;failedEndpointsThisPass.clear();automaticChannelSwitchCount=0;sameSourceRecoveryCount=0;manualSourceSwitch=true;queueActiveSourceMutation(c.key(),c.backups.get(next));toast("已屏蔽此源，正在切换到其他源");startCurrentSource();}
-          else{stopFailedLiveSession("已屏蔽此源，本频道没有其他未屏蔽源");}
+          blockCurrentLiveSource(bad,displayedTuneSerial);
           return;
         }
         if(which<0||which>=displayedUrls.size())return;
