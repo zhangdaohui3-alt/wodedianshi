@@ -3844,21 +3844,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     hint.setTextSize(13);
     hint.setPadding(2,8,2,16);
     root.addView(hint);
-    android.widget.HorizontalScrollView dateScroll=new android.widget.HorizontalScrollView(this);
-    dateScroll.setHorizontalScrollBarEnabled(false);
+    android.widget.ScrollView dateScroll=new android.widget.ScrollView(this);
+    dateScroll.setVerticalScrollBarEnabled(false);
     android.widget.LinearLayout dateBar=new android.widget.LinearLayout(this);
-    dateBar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+    dateBar.setOrientation(android.widget.LinearLayout.VERTICAL);
     dateScroll.addView(dateBar);
-    root.addView(dateScroll,new android.widget.LinearLayout.LayoutParams(-1,-2));
+    android.widget.LinearLayout.LayoutParams dateParams=new android.widget.LinearLayout.LayoutParams(142,0);
+    contentRow.addView(dateScroll,dateParams);
     final android.view.View[] initialFocus={null};
+    android.widget.LinearLayout contentRow=new android.widget.LinearLayout(this);
+    contentRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+    contentRow.setGravity(android.view.Gravity.FILL);
     android.widget.ScrollView programmeScroll=new android.widget.ScrollView(this);
     android.widget.LinearLayout programmeList=new android.widget.LinearLayout(this);
     programmeList.setOrientation(android.widget.LinearLayout.VERTICAL);
-    programmeList.setPadding(0,12,0,8);
+    programmeList.setPadding(0,4,0,8);
     programmeScroll.addView(programmeList);
-    android.widget.LinearLayout.LayoutParams listParams=new android.widget.LinearLayout.LayoutParams(-1,0,1f);
-    listParams.topMargin=12;
-    root.addView(programmeScroll,listParams);
+    android.widget.LinearLayout.LayoutParams listParams=new android.widget.LinearLayout.LayoutParams(0,0,1f);
+    listParams.leftMargin=14;
+    contentRow.addView(programmeScroll,listParams);
+    root.addView(contentRow,new android.widget.LinearLayout.LayoutParams(-1,0,1f));
     if(rows==null||rows.isEmpty()){
       android.widget.TextView empty=new android.widget.TextView(this);
       empty.setText("暂无节目单数据");
@@ -3950,8 +3955,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 ?android.graphics.Color.rgb(43,91,135):panel);
           renderDay[0].run();
         });
-        android.widget.LinearLayout.LayoutParams tabParams=new android.widget.LinearLayout.LayoutParams(-2,-2);
-        tabParams.rightMargin=8;
+        android.widget.LinearLayout.LayoutParams tabParams=new android.widget.LinearLayout.LayoutParams(-1,-2);
+        tabParams.bottomMargin=8;
         dateBar.addView(tab,tabParams);
       }
       if(dateBar.getChildCount()>0)dateBar.getChildAt(0).setBackgroundColor(android.graphics.Color.rgb(43,91,135));
