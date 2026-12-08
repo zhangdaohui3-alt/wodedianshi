@@ -1709,7 +1709,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     fullscreenReplayButton.setTextColor(Color.WHITE);fullscreenReplayButton.setTextSize(16);
     fullscreenReplayButton.setGravity(Gravity.CENTER);fullscreenReplayButton.setPadding(dp(16),dp(9),dp(16),dp(9));
     fullscreenReplayButton.setBackground(makeButtonBg(Color.rgb(20,35,58),false));
-    fullscreenReplayButton.setElevation(dp(12));fullscreenReplayButton.setFocusable(false);
+    fullscreenReplayButton.setElevation(dp(12));fullscreenReplayButton.setFocusable(true);fullscreenReplayButton.setFocusableInTouchMode(true);
     fullscreenReplayButton.setClickable(true);fullscreenReplayButton.setContentDescription("打开当前中国频道回看节目单");
     fullscreenReplayButton.setOnClickListener(v->{
       if(!activityStarted||!fullScreenPlayback||currentVodPanel!=null||isAnyPlaybackLockActive()
@@ -6044,7 +6044,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void hideFullscreenControlsNow(){
     if(!fullScreenPlayback)return;
     fullscreenControlsVisible=false;fullscreenControlGesture=false;
-    TextView[] controls={fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenActionsButton};
+    TextView[] controls={fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenActionsButton,fullscreenReplayButton};
     for(TextView control:controls){control.animate().cancel();control.animate().alpha(0f).setDuration(220).withEndAction(()->{if(!fullscreenControlsVisible&&fullScreenPlayback)control.setVisibility(View.GONE);}).start();}
     if(hideFullscreenControls!=null)uiHandler.removeCallbacks(hideFullscreenControls);
   }
