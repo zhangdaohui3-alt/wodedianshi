@@ -68,6 +68,25 @@ public final class ReplayLiveRestorePolicy {
                 ||snapshot.playlistSourceId.equals(clean(currentPlaylistSourceId));
     }
 
+    /**
+     * Fail-closed check for the captured live route after replay startup failed
+     * or after the replay decoder was released. The caller performs the actual
+     * source-list lookup and passes whether that exact route is still present.
+     */
+    public static boolean canRestoreOriginalRoute(String expectedTvgId,
+            String expectedSourceUrl, String expectedCanonicalChannelId,
+            String expectedPlaylistSourceId, String currentTvgId,
+            String currentCanonicalChannelId, String currentPlaylistSourceId,
+            boolean originalSourceStillPresent) {
+        if (!originalSourceStillPresent) return false;
+        if (clean(expectedTvgId).isEmpty() || clean(expectedSourceUrl).isEmpty()
+                || clean(expectedCanonicalChannelId).isEmpty()) return false;
+        if (!clean(expectedTvgId).equals(clean(currentTvgId))) return false;
+        if (!clean(expectedCanonicalChannelId).equals(clean(currentCanonicalChannelId))) return false;
+        return clean(expectedPlaylistSourceId).isEmpty()
+                || clean(expectedPlaylistSourceId).equals(clean(currentPlaylistSourceId));
+    }
+
     private static String clean(String value) {
         return value == null ? "" : value.trim();
     }
