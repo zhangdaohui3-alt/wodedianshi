@@ -49,6 +49,7 @@ public final class FullscreenMenuConfig {
         live.items.add(new Item("favorite", "收藏当前频道"));
         live.items.add(new Item("sources", "选择备用播放源"));
         live.items.add(new Item("refresh_channel", "刷新当前频道"));
+        live.items.add(new Item("replay", "回看节目 / 退出回看"));
         live.items.add(new Item("channel_list", "打开频道列表"));
         Category picture = new Category("picture", "画面与声音");
         picture.items.add(new Item("aspect", "画面比例"));
@@ -69,12 +70,12 @@ public final class FullscreenMenuConfig {
     /** Adds replay to existing user menus once without changing their saved ordering. */
     public boolean addReplayForUpgrade() {
         if (findItem("replay") != null) return false;
-        if (addItem("live", "replay", "回看节目单")) return true;
+        if (addItem("live", "replay", "回看节目 / 退出回看")) return true;
         for (Category category : categories)
-            if (!"vod".equals(category.id) && addItem(category.id, "replay", "回看节目单"))
+            if (!"vod".equals(category.id) && addItem(category.id, "replay", "回看节目 / 退出回看"))
                 return true;
         if (addCategory("live", "直播操作"))
-            return addItem("live", "replay", "回看节目单");
+            return addItem("live", "replay", "回看节目 / 退出回看");
         return false;
     }
 
