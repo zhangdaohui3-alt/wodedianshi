@@ -5375,6 +5375,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       b.setContentDescription(channelKey.equals(selectedKey)?"当前正在播放："+title:title);
       b.setTextSize(16);b.setMinHeight(dp(52));styleLiveChannelButton(b,Color.rgb(35,45,62));
       b.setOnClickListener(v->playChannelByKey(channelKey,currentIndex));
+      // Channel-list Right opens replay for the currently playing row.
+      // Source selection remains on long-press and in the dedicated fullscreen source picker.
+      b.setOnKeyListener((view,keyCode,event)->{
+        if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0
+            &&keyCode==KeyEvent.KEYCODE_DPAD_RIGHT){
+          int target=findChannelIndexByKey(channelKey,currentIndex);
+          if(target<0)return true;
+          if(target!=selected){toast("请先按确认播放该频道，再按右键打开回看");return true;}
+          showReplayProgrammePicker();
+          return true;
+        }
+        return false;
+      });
       b.setOnLongClickListener(v->{
         int current=findChannelIndexByKey(channelKey,currentIndex);if(current<0)return true;
         Channel latest;
@@ -6313,8 +6326,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       subheading.setTextColor(Color.rgb(255,205,95));subheading.setTextSize(16);
       subheading.setPadding(dp(10),dp(7),dp(6),dp(7));right.addView(subheading);
       for(FullscreenMenuConfig.Item item:category.getItems()){
-        // Replay is a dedicated EPG surface, not a child of the generic fullscreen menu.
-        if("replay".equals(item.id))continue;
         Button action=new Button(this);action.setText(item.title);action.setAllCaps(false);
         action.setTextColor(Color.WHITE);action.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
         action.setPadding(dp(12),0,dp(8),0);styleTvButton(action,Color.rgb(20,34,54));
@@ -6608,7 +6619,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             }else if(key==KeyEvent.KEYCODE_DPAD_DOWN||channelDown){
               lastChannelZapKeyAt=now;stepChannel(1);
             }else if(event.getRepeatCount()==0&&key==KeyEvent.KEYCODE_DPAD_LEFT)stepSource(-1);
-            else if(event.getRepeatCount()==0&&key==KeyEvent.KEYCODE_DPAD_RIGHT)showReplayProgrammePicker();
+            else if(event.getRepeatCount()==0&&key==KeyEvent.KEYCODE_DPAD_RIGHT)stepSource(1);
           }
         }
         return true;
