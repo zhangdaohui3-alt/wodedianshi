@@ -1,0 +1,132 @@
+package com.wodedianshi.tv;
+
+import android.content.Context;
+import com.wodedianshi.tv.db.BackupSourceEntity;
+import com.wodedianshi.tv.db.ChannelEntity;
+import com.wodedianshi.tv.db.RoomCatalogueWriter;
+import com.wodedianshi.tv.db.RoomDatabaseProvider;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+
+/**
+ * Room-backed adapter from the active channel/source snapshot to replay candidates.
+ *
+ * <p>This class only resolves user-owned EPG and M3U metadata. It does not own a
+ * player or mutate playback state; MainActivity remains the sole playback owner.</p>
+ */
+public final class ReplayRuntimeResolver {
+    private ReplayRuntimeResolver() {}
+
+    /** Reads only programmes with at least one exact, China-scoped replay route. */
+    public static List<ReplayProgrammeCatalog.Programme> readPlayableWindow(
+            Context context, String canonicalChannelId,
+            long windowStartMillis, long windowEndMillis, long nowMillis) {
+        if (context == null || empty(canonicalChannelId) || windowEndMillis <= windowStartMillis
+                || nowMillis <= 0L) return Collections.emptyList();
+        try {
+            ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
+                    .channelDao().getChannelById(canonicalChannelId);
+            if (channel == null) return Collections.emptyList();
+            List<ReplayProgrammeCatalog.SourceRoute> routes =
+                    readExactRoutes(context, canonicalChannelId);
+            if (routes.isEmpty()) return Collections.emptyList();
+            return ReplayProgrammeCatalog.readPlayableWindow(context, canonicalChannelId,
+                    windowStartMillis, windowEndMillis, routes, nowMillis);
+        } catch (RuntimeException failure) {
+            android.util.Log.w("MyTVReplay", "programme window lookup failed", failure);
+            return Collections.emptyList();
+        }
+    }
+
+    /**
+     * Binds one selected programme to the exact current LIVE route. A missing
+     * source identity is a hard rejection: no channel-name or URL-similarity fallback.
+     */
+    public static ReplayPlaybackRequest prepareRequest(
+            Context context, String canonicalChannelId, String activeTvgId,
+            String originLiveMediaId, String originLiveSourceUrl,
+            long originLiveGeneration, ReplayProgrammeCatalog.Programme programme,
+            long nowMillis) {
+        if (context == null || empty(canonicalChannelId) || empty(activeTvgId)
+                || empty(originLiveMediaId) || empty(originLiveSourceUrl)
+                || originLiveGeneration < 0L || programme == null || nowMillis <= 0L
+                || !activeTvgId.equals(clean(programme.providerChannelId))) return null;
+        try {
+            ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
+                    .channelDao().getChannelById(canonicalChannelId);
+            if (channel == null || !activeTvgId.equals(clean(channel.tvgId))) return null;
+
+            String originPlaylistSourceId = "";
+            for (BackupSourceEntity source : RoomDatabaseProvider.get(
+                    context.getApplicationContext()).channelDao()
+                    .getBackupSourcesForChannel(canonicalChannelId)) {
+                if (source != null && originLiveSourceUrl.equals(clean(source.url))) {
+                    originPlaylistSourceId = clean(source.playlistSourceId);
+                    break;
+                }
+            }
+            if (empty(originPlaylistSourceId)) return null;
+
+            for (ReplayProgrammeCandidatePolicy.Candidate route : programme.routes) {
+                if (route == null || !route.isReady() || route.request == null) continue;
+                ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
+                        programme, route, canonicalChannelId, activeTvgId,
+                        originLiveMediaId, originLiveSourceUrl,
+                        route.request.providerId, originPlaylistSourceId,
+                        originLiveGeneration);
+                if (request != null) return request;
+            }
+        } catch (RuntimeException failure) {
+            android.util.Log.w("MyTVReplay", "selected programme route validation failed", failure);
+        }
+        return null;
+    }
+
+    private static List<ReplayProgrammeCatalog.SourceRoute> readExactRoutes(
+            Context context, String canonicalChannelId) {
+        List<BackupSourceEntity> sources = RoomDatabaseProvider.get(
+                context.getApplicationContext()).channelDao()
+                .getBackupSourcesForChannel(canonicalChannelId);
+        if (sources == null || sources.isEmpty()) return Collections.emptyList();
+        ArrayList<ReplayProgrammeCatalog.SourceRoute> routes = new ArrayList<>();
+        for (BackupSourceEntity source : sources) {
+            if (source == null || empty(source.url)) continue;
+            Set<String> scopes = parseScopes(source.scopesJson);
+            RoomCatalogueWriter.SourceReplayMetadata replay =
+                    new RoomCatalogueWriter.SourceReplayMetadata(
+                            source.catchup, source.catchupSource, source.catchupDays,
+                            source.playlistSourceId, source.tvgId, source.tvgName);
+            routes.add(new ReplayProgrammeCatalog.SourceRoute(source.url, scopes, replay));
+        }
+        return Collections.unmodifiableList(routes);
+    }
+
+    private static Set<String> parseScopes(String json) {
+        if (empty(json)) return Collections.emptySet();
+        try {
+            JSONArray values = new JSONArray(json);
+            HashSet<String> scopes = new HashSet<>();
+            for (int i = 0; i < values.length(); i++) {
+                String value = clean(values.optString(i, ""));
+                if (!value.isEmpty()) scopes.add(value);
+            }
+            return scopes;
+        } catch (JSONException malformed) {
+            // Malformed scope metadata must never be promoted into China scope.
+            return Collections.emptySet();
+        }
+    }
+
+    private static String clean(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static boolean empty(String value) {
+        return clean(value).isEmpty();
+    }
+}
