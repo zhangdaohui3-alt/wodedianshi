@@ -105,18 +105,37 @@ public final class EpgFeedSyncWorker extends Worker {
 
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(feedUrl).openConnection();
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
-            connection.setInstanceFollowRedirects(false);
-            connection.setRequestMethod("GET");
-            connection.setRequestProperty("Accept", "application/xml, text/xml");
-            connection.setRequestProperty("Accept-Encoding", "identity");
-            connection.setRequestProperty("User-Agent", "MyTV/4.0 XMLTV");
-            int status = connection.getResponseCode();
-            if (status == 408 || status == 429 || status >= 500) return Result.retry();
-            if (status != HttpURLConnection.HTTP_OK) return Result.failure();
-            if (!"https".equalsIgnoreCase(connection.getURL().getProtocol())) return Result.failure();
+            URL requestUrl = new URL(feedUrl);
+            int redirects = 0;
+            while (true) {
+                connection = (HttpURLConnection) requestUrl.openConnection();
+                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                connection.setReadTimeout(READ_TIMEOUT_MS);
+                // Resolve redirects ourselves: never follow an HTTPS feed to HTTP,
+                // credentials, or a non-standard port, and cap redirect chains.
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestMethod("GET");
+                connection.setRequestProperty("Accept", "application/xml, text/xml");
+                connection.setRequestProperty("Accept-Encoding", "identity");
+                connection.setRequestProperty("User-Agent", "MyTV/4.0 XMLTV");
+                int status = connection.getResponseCode();
+                if (status == 301 || status == 302 || status == 303
+                        || status == 307 || status == 308) {
+                    String location = connection.getHeaderField("Location");
+                    if (location == null || redirects >= 3) return Result.failure();
+                    URL redirected = new URL(requestUrl, location);
+                    if (!validHttpsUrl(redirected.toString())) return Result.failure();
+                    redirects++;
+                    connection.disconnect();
+                    connection = null;
+                    requestUrl = redirected;
+                    continue;
+                }
+                if (status == 408 || status == 429 || status >= 500) return Result.retry();
+                if (status != HttpURLConnection.HTTP_OK) return Result.failure();
+                if (!"https".equalsIgnoreCase(connection.getURL().getProtocol())) return Result.failure();
+                break;
+            }
             String contentType = connection.getContentType();
             if (contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).contains("text/html"))
                 return Result.failure();
