@@ -15,6 +15,7 @@ public final class PlaylistParser {
     private static final Pattern TVG_ID = Pattern.compile("(?i)(?:^|\\s)tvg-id\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern GROUP_TITLE = Pattern.compile("(?i)(?:^|\\s)group-title\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern CATCHUP = Pattern.compile("(?i)(?:^|\\s)catchup\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP_TYPE = Pattern.compile("(?i)(?:^|\\s)catchup-type\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern CATCHUP_SOURCE = Pattern.compile("(?i)(?:^|\\s)catchup-source\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern CATCHUP_DAYS = Pattern.compile("(?i)(?:^|\\s)catchup-days\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern CATCHUP_CORRECTION = Pattern.compile("(?i)(?:^|\\s)catchup-correction\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
@@ -179,7 +180,8 @@ public final class PlaylistParser {
             if (line.startsWith("#EXTM3U")) {
                 // APTV/Kodi-style playlists may declare catch-up defaults once
                 // in the header; channel-level EXTINF attributes override them.
-                defaultCatchup = attributeOrDefault(CATCHUP, line, "");
+                defaultCatchup = attributeOrDefault(CATCHUP, line,
+                        attributeOrDefault(CATCHUP_TYPE, line, ""));
                 defaultCatchupSource = attributeOrDefault(CATCHUP_SOURCE, line, "");
                 defaultCatchupDays = attributeOrDefault(CATCHUP_DAYS, line, "");
                 defaultCatchupCorrection = attributeOrDefault(CATCHUP_CORRECTION, line, "");
@@ -227,8 +229,9 @@ public final class PlaylistParser {
                 if (name.isEmpty()) name = "未命名频道";
                 Matcher idMatcher = TVG_ID.matcher(line).region(0,attributeEnd);
                 tvgId = idMatcher.find() ? attributeValue(idMatcher).trim() : "";
-                Matcher catchupMatcher = CATCHUP.matcher(line).region(0,attributeEnd);
-                catchup = attributeOrDefault(CATCHUP, line.substring(0, attributeEnd), defaultCatchup);
+                String attributes = line.substring(0, attributeEnd);
+                catchup = attributeOrDefault(CATCHUP, attributes,
+                        attributeOrDefault(CATCHUP_TYPE, attributes, defaultCatchup));
                 catchupSource = attributeOrDefault(CATCHUP_SOURCE, line.substring(0, attributeEnd), defaultCatchupSource);
                 catchupDays = attributeOrDefault(CATCHUP_DAYS, line.substring(0, attributeEnd), defaultCatchupDays);
                 catchupCorrection = attributeOrDefault(CATCHUP_CORRECTION, line.substring(0, attributeEnd), defaultCatchupCorrection);
