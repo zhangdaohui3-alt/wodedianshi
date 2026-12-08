@@ -6533,7 +6533,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             }else if(key==KeyEvent.KEYCODE_DPAD_DOWN||channelDown){
               lastChannelZapKeyAt=now;stepChannel(1);
             }else if(event.getRepeatCount()==0&&key==KeyEvent.KEYCODE_DPAD_LEFT)stepSource(-1);
-            else if(event.getRepeatCount()==0&&key==KeyEvent.KEYCODE_DPAD_RIGHT)stepSource(1);
+            else if(event.getRepeatCount()==0&&key==KeyEvent.KEYCODE_DPAD_RIGHT)showReplayProgrammePicker();
           }
         }
         return true;
