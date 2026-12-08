@@ -59,6 +59,17 @@ public class ReplayProgrammeCandidatePolicyTest {
                 ReplayProgrammeCandidatePolicy.resolve("room-channel","https://live.example/a",china(),
                         metadata("shift","","7","feed","cctv2.cn"),PROGRAMME,NOW).status);
     }
+    @Test public void expandsOnlyExplicitProviderCatchupIdAndUrlEncodesIt(){
+        EpgProgrammeEntity withId=new EpgProgrammeEntity("xmltv-feed","room-channel","cctv1.cn",
+                "archive/episode 42",1700000000000L,1700003600000L,"新闻联播","",NOW);
+        ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
+                "room-channel","https://live.example/a",china(),
+                metadata("default","https://archive.example/{catchup-id}.m3u8","7","feed","cctv1.cn"),
+                withId,NOW);
+        assertTrue(result.isReady());
+        assertEquals("https://archive.example/archive%2Fepisode%2042.m3u8",result.endpoint);
+    }
+
     @Test public void rejectsSyntheticCatchupIdTemplate(){
         ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
                 "room-channel","https://live.example/a",china(),
