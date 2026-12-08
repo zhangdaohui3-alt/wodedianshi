@@ -6489,7 +6489,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(event.getKeyCode()==KeyEvent.KEYCODE_BACK
         &&fullScreenPlayback&&replaySession!=null&&!fullscreenRemoteDialogOpen
         &&(fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())){
-      // Replay Back is a confirmation, not the ordinary live channel menu.
+      // Replay Back exits to the captured live channel; an open replay dialog owns Back first.
       if(event.getAction()==KeyEvent.ACTION_DOWN){
         if(event.getRepeatCount()==0){
           fullscreenBackMenuGesture=true;
@@ -9219,6 +9219,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     loadingDialog.setContentView(loadingLabel);
     loadingDialog.setCancelable(true);
     loadingDialog.setOnCancelListener(ignored->++replayProgrammeQuerySerial);
+    if(fullScreenPlayback){
+      clearPendingRemoteZap();
+      fullscreenRemoteDialogOpen=true;
+      loadingDialog.setOnDismissListener(d->fullscreenRemoteDialogOpen=false);
+    }
     loadingDialog.show();
     if(loadingDialog.getWindow()!=null){
       loadingDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
@@ -9398,6 +9403,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       dialog.setContentView(shell);
       Window window=dialog.getWindow();
       if(window!=null)window.setBackgroundDrawableResource(android.R.color.transparent);
+      if(fullScreenPlayback){
+        clearPendingRemoteZap();
+        fullscreenRemoteDialogOpen=true;
+        dialog.setOnDismissListener(d->fullscreenRemoteDialogOpen=false);
+      }
       dialog.show();
       if(dialog.getWindow()!=null){
         dialog.getWindow().setDimAmount(0.12f);
