@@ -142,6 +142,25 @@ public class M3uCatchupTemplatePolicyTest {
                         "https://archive.example/{catchup-id}.m3u8", request()).status);
     }
 
+
+    @Test public void expandsMiguLegacyProgrammeTimesInBeijingTime() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/cctv1.m3u8", "append",
+                "&playbackbegin=\u0024{(b)yyyyMMddHHmmss}&playbackend=\u0024{(e)yyyyMMddHHmmss}",
+                request());
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/cctv1.m3u8?playbackbegin=20231115061320&playbackend=20231115071320",
+                result.endpoint);
+    }
+
+    @Test public void legacyProgrammeTimeCanExplicitlyRequestUtc() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/cctv1.m3u8", "append",
+                "?start=\u0024{(b)yyyyMMddHHmmss:utc}", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/cctv1.m3u8?start=20231114221320", result.endpoint);
+    }
+
     @Test public void expandsUtcCalendarAndDurationDivisor() {
         ReplayRequestPolicy.Request shortRequest = ReplayRequestPolicy.create("r","c","p",
                 1700000000000L,1700003600000L,1700004000000L,86400000L);
