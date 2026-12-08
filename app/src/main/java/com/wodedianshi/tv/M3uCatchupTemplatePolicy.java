@@ -115,7 +115,7 @@ public final class M3uCatchupTemplatePolicy {
             }
             if (stream.isEmpty() || stream.contains("/") || stream.contains("\\")) return "";
             return scheme + "://" + authority + "/timeshift/" + username + "/" + password
-                    + "/{duration:60}/\${(b)yyyy-MM-dd:HH-mm}/" + stream + extension;
+                    + "/{duration:60}/${(b)yyyy-MM-dd:HH-mm}/" + stream + extension;
         } catch (Exception invalid) {
             return "";
         }
