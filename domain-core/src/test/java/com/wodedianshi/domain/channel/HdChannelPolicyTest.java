@@ -27,6 +27,14 @@ public class HdChannelPolicyTest {
         assertFalse(HdChannelPolicy.isHd(null, null, null, null, null, null));
     }
 
+    @Test public void recognizesQualityQualifiedEpgIdsAndActual4kRouteLabels() {
+        assertTrue(HdChannelPolicy.isHd("CCTV-1", "中国-综合", "", "CCTV1.cn@HD", "", null));
+        assertTrue(HdChannelPolicy.isHd("苏州4K", "中国-地方", "", "Suzhou4K.cn@UHD",
+                "https://stream.example/live/2160p/index.m3u8", null));
+        assertFalse(HdChannelPolicy.isHd("CCTV-1", "中国-综合", "", "CCTV1.cn@SD",
+                "https://stream.example/live/576p/index.m3u8", null));
+    }
+
     @Test public void detectsBitrateLabeledRoutes() {
         assertTrue(HdChannelPolicy.isHd("Local TV", "", "", "", "https://x/live?quality=4000kbps", null));
         assertTrue(HdChannelPolicy.isHd("Local TV", "", "", "", "https://x/master_8000/index.m3u8", null));
