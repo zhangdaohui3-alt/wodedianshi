@@ -9040,14 +9040,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void chooseReplayProgrammeSource(ReplayProgrammeCatalog.Programme programme){
     if(programme==null||programme.routes==null||programme.routes.isEmpty())return;
-    if(programme.routes.size()==1){beginReplayHandoff(programme,programme.routes.get(0));return;}
-    String[] labels=new String[programme.routes.size()];
-    for(int i=0;i<labels.length;i++)labels[i]="回看线路 "+(i+1);
-    new AlertDialog.Builder(this).setTitle("选择回看线路")
-        .setItems(labels,(dialog,which)->{
-          if(which>=0&&which<programme.routes.size())
-            beginReplayHandoff(programme,programme.routes.get(which));
-        }).setNegativeButton("取消",null).show();
+    // Source routes arrive in the same rank order already used by the live
+    // catalogue. Pick the best route automatically; do not force TV users
+    // through a redundant route-selection dialog for every programme.
+    beginReplayHandoff(programme,programme.routes.get(0));
   }
 
   private boolean advanceReplayPolicy(ReplaySession session,
