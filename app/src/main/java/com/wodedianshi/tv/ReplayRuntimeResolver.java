@@ -124,7 +124,7 @@ public final class ReplayRuntimeResolver {
                     new RoomCatalogueWriter.SourceReplayMetadata(
                             source.catchup, source.catchupSource, source.catchupDays,
                             source.playlistSourceId, source.tvgId, source.tvgName);
-            routes.add(new ReplayProgrammeCatalog.SourceRoute(source.url, scopes, replay));
+            routes.add(new ReplayProgrammeCatalog.SourceRoute(source.url, scopes, replay, source.priority));
         }
         return Collections.unmodifiableList(routes);
     }
