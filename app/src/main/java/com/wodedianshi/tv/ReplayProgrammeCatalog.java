@@ -55,7 +55,7 @@ public final class ReplayProgrammeCatalog {
                 "replay-retry",request.canonicalChannelId,request.tvgId,
                 request.programmeStartMillis,request.programmeEndMillis,
                 request.title,"",0L);
-        return new Programme(identity,Collections.emptyList());
+        return new Programme(identity,identity.catchupId,Collections.emptyList());
     }
 
     private ReplayProgrammeCatalog() {}
