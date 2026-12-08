@@ -49,6 +49,19 @@ public class ReplaySourceOwnershipPolicyTest {
         assertEquals(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID,conflict.playlistSourceId);
     }
 
+    @Test public void conflictingTimeCorrectionCannotBeResolvedByLastWriterWins() {
+        RoomCatalogueWriter.SourceReplayMetadata first=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","?start={utc}","7","-4.0","feed-a","cctv1.cn","CCTV-1");
+        RoomCatalogueWriter.SourceReplayMetadata same=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","?start={utc}","7","-4.0","feed-a","cctv1.cn","CCTV-1");
+        assertEquals("-4.0",ReplaySourceOwnershipPolicy.merge(first,same).catchupCorrection);
+        RoomCatalogueWriter.SourceReplayMetadata conflict=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","?start={utc}","7","+2.0","feed-a","cctv1.cn","CCTV-1");
+        RoomCatalogueWriter.SourceReplayMetadata merged=ReplaySourceOwnershipPolicy.merge(first,conflict);
+        assertEquals("",merged.catchupCorrection);
+        assertEquals(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID,merged.playlistSourceId);
+    }
+
     @Test public void missingReplayMetadataDoesNotEraseKnownRouteMetadata() {
         RoomCatalogueWriter.SourceReplayMetadata known=metadata("append",
                 "https://replay.example/{utc}.m3u8","7","m3u-feed-a");
