@@ -16,7 +16,7 @@ public final class ReplayProgrammeCandidatePolicy {
     public enum Status {
         READY, NOT_CHINA_SOURCE, MISSING_LIVE_ROUTE, MISSING_SOURCE_METADATA,
         AMBIGUOUS_SOURCE_OWNER, MISSING_PROVIDER_CHANNEL_ID, EPG_ID_MISMATCH,
-        INVALID_RETENTION, PROGRAMME_OUTSIDE_RETENTION, INVALID_PROGRAMME_WINDOW, INVALID_CATCHUP_ENDPOINT
+        INVALID_RETENTION, INVALID_CATCHUP_CORRECTION, PROGRAMME_OUTSIDE_RETENTION, INVALID_PROGRAMME_WINDOW, INVALID_CATCHUP_ENDPOINT
     }
 
     public static final class Candidate {
@@ -57,12 +57,30 @@ public final class ReplayProgrammeCandidatePolicy {
         long retentionMillis;
         try{retentionMillis=Math.multiplyExact(days,86400000L);}
         catch(ArithmeticException overflow){return failed(Status.INVALID_RETENTION);}
+        long correctionMillis;
+        try {
+            String raw=metadata.catchupCorrection==null?"":metadata.catchupCorrection.trim();
+            double hours=raw.isEmpty()?0.0d:Double.parseDouble(raw);
+            if(Double.isNaN(hours)||Double.isInfinite(hours)||hours < -12.0d||hours > 14.0d)
+                return failed(Status.INVALID_CATCHUP_CORRECTION);
+            correctionMillis=Math.round(hours*3600000.0d);
+        } catch(NumberFormatException invalid) {
+            return failed(Status.INVALID_CATCHUP_CORRECTION);
+        }
+        final long correctedStart,correctedEnd,correctedNow;
+        try {
+            correctedStart=Math.addExact(programme.startMillis,correctionMillis);
+            correctedEnd=Math.addExact(programme.endMillis,correctionMillis);
+            correctedNow=Math.addExact(nowMillis,correctionMillis);
+        } catch(ArithmeticException overflow) {
+            return failed(Status.INVALID_CATCHUP_CORRECTION);
+        }
         // XMLTV programme rows have no provider-owned catchup-id. Mark the
         // internal key synthetic so {catchup-id} templates are rejected.
         String programmeKey="xmltv:"+programme.channelId+"|"+programme.startMillis;
         ReplayRequestPolicy.Request request=ReplayRequestPolicy.create(
                 metadata.playlistSourceId,metadata.catchup,canonicalChannelId,programmeKey,
-                programme.startMillis,programme.endMillis,nowMillis,retentionMillis);
+                correctedStart,correctedEnd,correctedNow,retentionMillis);
         if(!request.isReady())return new Candidate(
                 request.status==ReplayRequestPolicy.Status.OUTSIDE_RETENTION
                         ?Status.PROGRAMME_OUTSIDE_RETENTION:Status.INVALID_PROGRAMME_WINDOW,"",request);
