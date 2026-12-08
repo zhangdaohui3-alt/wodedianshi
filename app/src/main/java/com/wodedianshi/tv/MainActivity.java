@@ -6281,7 +6281,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           else if("refresh".equals(id))startManualSourceUpdate();
           else if("vod_catalogue".equals(id)){if(vodMode&&backVodToCatalogueAction!=null)backVodToCatalogueAction.run();else vodDialog();}
           else if("vod_controls".equals(id)){if(revealVodControlsAction!=null)revealVodControlsAction.run();else toast("点播控制暂不可用");}
-          else if("replay".equals(id))showReplayProgrammePicker();
           else toast("此快捷项目尚未绑定操作："+item.title);
         });
         right.addView(action,new LinearLayout.LayoutParams(-1,dp(48)));
