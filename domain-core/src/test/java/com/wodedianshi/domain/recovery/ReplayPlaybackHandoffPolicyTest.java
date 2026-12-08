@@ -112,6 +112,45 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertEquals(ReplayPlaybackHandoffPolicy.Phase.CANCELLED, d.nextPhase);
     }
 
+    @Test public void newerUserTuneCancelsEveryInFlightHandoffPhase() {
+        ReplayPlaybackHandoffPolicy.Phase[] phases = {
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_LIVE_PAUSE,
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_LIVE_RELEASE,
+                ReplayPlaybackHandoffPolicy.Phase.RESOLVING_REPLAY,
+                ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING,
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_REPLAY_RELEASE,
+                ReplayPlaybackHandoffPolicy.Phase.RESTORING_LIVE
+        };
+        for (ReplayPlaybackHandoffPolicy.Phase phase : phases) {
+            ReplayPlaybackHandoffPolicy.Decision d = decide(
+                    phase, ReplayPlaybackHandoffPolicy.Event.USER_TUNE,
+                    20, 21, true, true);
+            assertEquals("phase=" + phase,
+                    ReplayPlaybackHandoffPolicy.Phase.CANCELLED, d.nextPhase);
+            assertEquals("phase=" + phase,
+                    ReplayPlaybackHandoffPolicy.Action.CANCEL_HANDOFF, d.action);
+        }
+    }
+
+    @Test public void staleUserTuneCannotCancelAnyInFlightHandoffPhase() {
+        ReplayPlaybackHandoffPolicy.Phase[] phases = {
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_LIVE_PAUSE,
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_LIVE_RELEASE,
+                ReplayPlaybackHandoffPolicy.Phase.RESOLVING_REPLAY,
+                ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING,
+                ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_REPLAY_RELEASE,
+                ReplayPlaybackHandoffPolicy.Phase.RESTORING_LIVE
+        };
+        for (ReplayPlaybackHandoffPolicy.Phase phase : phases) {
+            ReplayPlaybackHandoffPolicy.Decision d = decide(
+                    phase, ReplayPlaybackHandoffPolicy.Event.USER_TUNE,
+                    21, 20, true, true);
+            assertEquals("phase=" + phase, phase, d.nextPhase);
+            assertEquals("phase=" + phase,
+                    ReplayPlaybackHandoffPolicy.Action.REJECT_STALE_EVENT, d.action);
+        }
+    }
+
     @Test public void sameGenerationUserTuneCannotCancelReplayHandoff() {
         ReplayPlaybackHandoffPolicy.Decision d = decide(
                 ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING,
