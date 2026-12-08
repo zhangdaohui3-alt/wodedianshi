@@ -79,6 +79,28 @@ public final class FullscreenMenuConfig {
         return false;
     }
 
+    /** Pin the safety action to the top of live operations on upgraded installs. */
+    public boolean addBlockCurrentSourceForUpgrade() {
+        Category live = findCategory("live");
+        if (live == null) {
+            if (!addCategory("live", "直播操作")) return false;
+            live = findCategory("live");
+        }
+        for (Category category : categories) {
+            for (int i = 0; i < category.items.size(); i++) {
+                Item item = category.items.get(i);
+                if (!"block_current_source".equals(item.id)) continue;
+                if (category == live && i == 0) return false;
+                category.items.remove(i);
+                live.items.add(0, item);
+                return true;
+            }
+        }
+        if (live.items.size() >= MAX_ITEMS_PER_CATEGORY) return false;
+        live.items.add(0, new Item("block_current_source", "屏蔽本频道当前源"));
+        return true;
+    }
+
     /** One-time upgrade for previously saved custom menus; never reset their
      * order or put a live operation into a VOD-only category. */
     public boolean addSingleChannelRefreshForUpgrade(){
