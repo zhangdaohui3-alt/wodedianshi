@@ -73,4 +73,27 @@ public class ReplayProgrammeCatalogTest {
                 Collections.singletonList(malformed),
                 Collections.singletonList(route("https://live.example/a.m3u8","china","source","cctv1.cn")),NOW).isEmpty());
     }
+    @Test public void ordersReplayRoutesByExistingCataloguePriorityAndBoundsPool(){
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        ReplayProgrammeCatalog.SourceRoute lowRank=rankedRoute(
+                "https://live.example/low.m3u8","source-low",20);
+        ReplayProgrammeCatalog.SourceRoute bestRank=rankedRoute(
+                "https://live.example/best.m3u8","source-best",2);
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),
+                Arrays.asList(lowRank,bestRank),NOW);
+        assertEquals(2,result.get(0).routes.size());
+        assertEquals("https://live.example/best.m3u8",result.get(0).routes.get(0).endpoint);
+        assertEquals("https://live.example/low.m3u8",result.get(0).routes.get(1).endpoint);
+    }
+
+    private static ReplayProgrammeCatalog.SourceRoute rankedRoute(
+            String url,String owner,int priority){
+        RoomCatalogueWriter.SourceReplayMetadata metadata=
+                new RoomCatalogueWriter.SourceReplayMetadata("shift","","7",owner,"cctv1.cn","");
+        return new ReplayProgrammeCatalog.SourceRoute(url,Collections.singleton("china"),
+                metadata,priority);
+    }
+
 }
