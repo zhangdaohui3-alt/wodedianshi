@@ -8,6 +8,8 @@ import androidx.work.Data;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
+import androidx.work.PeriodicWorkRequest;
+import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
@@ -57,6 +59,30 @@ public final class EpgFeedSyncWorker extends Worker {
                 .build();
         WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
                 "mytv_china_epg_" + feedId.trim(), ExistingWorkPolicy.KEEP, request);
+    }
+
+    /**
+     * Keep the explicitly configured programme guide fresh even when the app
+     * is not opened. WorkManager enforces the platform minimum interval and
+     * runs only with network connectivity; foreground source discovery still
+     * takes priority inside doWork().
+     */
+    public static void schedulePeriodic(Context context, String feedId, String feedUrl) {
+        if (context == null || !validFeedId(feedId) || !validHttpsUrl(feedUrl))
+            throw new IllegalArgumentException("A valid feed ID and HTTPS XMLTV URL are required");
+        Constraints constraints = new Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED).build();
+        Data input = new Data.Builder().putString(KEY_FEED_ID, feedId.trim())
+                .putString(KEY_FEED_URL, feedUrl.trim()).build();
+        PeriodicWorkRequest request = new PeriodicWorkRequest.Builder(
+                EpgFeedSyncWorker.class, 12, TimeUnit.HOURS)
+                .setConstraints(constraints)
+                .setInputData(input)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build();
+        WorkManager.getInstance(context.getApplicationContext()).enqueueUniquePeriodicWork(
+                "mytv_china_epg_periodic_" + feedId.trim(),
+                ExistingPeriodicWorkPolicy.UPDATE, request);
     }
 
     @NonNull @Override public Result doWork() {
