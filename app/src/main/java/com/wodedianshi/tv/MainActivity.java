@@ -9167,13 +9167,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void restoreReplayChannelSnapshot(ReplaySession session){
-    if(session==null||session.channel==null||session.channel.backups==null
-        ||session.channel.backups.isEmpty())return;
-    // Restore by source identity only. Numeric indexes are unstable when the
-    // catalogue is refreshed or re-ranked while a replay session is active.
-    int original=SourceSelectionPolicy.findEquivalentSource(
-        session.channel.backups,session.request.originLiveSourceUrl);
-    if(original>=0)session.channel.activeSource=original;
+    // A replay cancellation may restore only the captured live route after
+    // the same canonical channel, TVG identity, and optional playlist owner
+    // are still present. Never map an old URL onto a changed channel snapshot.
+    if(!restoreOriginalLiveSourceIfStillOwned(session))
+      saveLiveDiagnostic("REPLAY_LIVE_SNAPSHOT_REJECTED",
+          "original channel or source identity changed; kept current source selection");
   }
 
   /** Restore only the exact live route captured before replay; never fall through to another source. */
