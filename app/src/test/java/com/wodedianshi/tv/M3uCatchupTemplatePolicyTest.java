@@ -9,6 +9,24 @@ public class M3uCatchupTemplatePolicyTest {
                 1700000000000L, 1700003600000L, 1700004000000L, 86400000L);
     }
 
+    @Test public void expandsAptvDocumentedStartAndEndTimeTokensInUtc() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.m3u8", "append",
+                "?playseek=${(b)yyyyMMddHHmmss:utc}-${(e)yyyyMMddHHmmss:utc}", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/channel.m3u8?playseek=20231114221320-20231114231320",
+                result.endpoint);
+    }
+
+    @Test public void expandsAptvDocumentedStartAndEndTimeTokensInLocalTime() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.m3u8", "append",
+                "?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}", request());
+        assertTrue(result.isResolved());
+        assertFalse(result.endpoint.contains("${(b)"));
+        assertFalse(result.endpoint.contains("${(e)"));
+    }
+
     @Test public void defaultUsesExplicitFullUrlAndExpandsUtcTokens() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://live.example/channel.m3u8", "default",
