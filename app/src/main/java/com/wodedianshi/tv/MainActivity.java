@@ -893,6 +893,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           android.os.SystemClock.elapsedRealtime()-restoreStarted);
       android.util.Log.i("MyTVRoom","Room-only restore complete channels="
           +roomSnapshot.channelCount+" favorites="+roomSnapshot.favorites.size());
+      if(roomSnapshot.channelCount>0)
+        EpgFeedSyncWorker.enqueueDefaultChinaFeeds(getApplicationContext());
     }catch(Throwable failure){
       synchronized(channels){channels.clear();}
       synchronized(favorites){favorites.clear();}
@@ -8984,6 +8986,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * while Room is being queried. This only discovers replay choices; it does
    * not take decoder ownership or alter the live session.
    */
+  /** Maximum advertised China-source catch-up retention, capped to the reference 7-day UX. */
+  private long replayWindowStartMillis(Channel channel,long nowMillis){
+    long days=1L;
+    if(channel!=null&&channel.backupSourceReplay!=null){
+      for(com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata:
+          channel.backupSourceReplay.values()){
+        if(metadata==null||metadata.catchupDays==null)continue;
+        try{
+          long advertised=Long.parseLong(metadata.catchupDays.trim());
+          if(advertised>days&&advertised<=365L)days=advertised;
+        }catch(NumberFormatException ignored){}
+      }
+    }
+    days=Math.min(7L,days);
+    return nowMillis-days*24L*60L*60L*1000L;
+  }
+
   private void showReplayProgrammePicker(){
     if(replaySession!=null){finishReplaySession("已退出回看，正在恢复直播");return;}
     if(selected<0||selected>=channels.size()){toast("请先选择中国频道");return;}
@@ -8991,7 +9010,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       toast("请先正常播放直播频道，再选择回看");return;
     }
     final long now=System.currentTimeMillis();
-    final long windowStart=now-24L*60L*60L*1000L;
+    final long windowStart=replayWindowStartMillis(channels.get(selected),now);
     readCurrentReplayWindow(windowStart,now,programmes->{
       if(programmes==null||programmes.isEmpty()){
         toast("当前频道暂无可用回看节目");return;
@@ -10317,6 +10336,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             refresh();
             android.util.Log.i("MyTVStartup","reloaded Room catalogue channels="
                 +roomSnapshot.channelCount+" favorites="+prepared.favorites.size());
+            if(roomSnapshot.channelCount>0)
+              EpgFeedSyncWorker.enqueueDefaultChinaFeeds(getApplicationContext());
           });
         }catch(SourceProbeTimePolicy.PublicationPausedException superseded){
           // A newer request or stopped Activity already owns the next read.
