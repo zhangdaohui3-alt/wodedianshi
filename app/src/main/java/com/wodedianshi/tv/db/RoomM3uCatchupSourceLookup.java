@@ -45,12 +45,8 @@ public final class RoomM3uCatchupSourceLookup
             exact = row;
         }
         String catchupMode = clean(exact == null ? "" : exact.catchup);
-        boolean generatedMode = "shift".equalsIgnoreCase(catchupMode)
-                || "xc".equalsIgnoreCase(catchupMode)
-                || "fs".equalsIgnoreCase(catchupMode)
-                || "flussonic".equalsIgnoreCase(catchupMode)
-                || "flussonic-hls".equalsIgnoreCase(catchupMode)
-                || "flussonic-ts".equalsIgnoreCase(catchupMode);
+        boolean generatedMode = com.wodedianshi.tv.M3uCatchupTemplatePolicy
+                .supportsGeneratedMode(catchupMode);
         if (exact == null || clean(exact.url).isEmpty()
                 || catchupMode.isEmpty() || (!generatedMode && clean(exact.catchupSource).isEmpty()))
             return null;
