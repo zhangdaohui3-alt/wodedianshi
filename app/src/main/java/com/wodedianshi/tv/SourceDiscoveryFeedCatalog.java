@@ -12,8 +12,8 @@ public final class SourceDiscoveryFeedCatalog {
 
     // Ordered phases. Moving or adding an entry requires updating the boundary
     // and triggers the worker's existing feed fingerprint reset on upgrade.
-    public static final int MAINLAND_FEED_COUNT = 15;
-    public static final int CHINESE_REGION_FEED_COUNT = 18;
+    public static final int MAINLAND_FEED_COUNT = 16;
+    public static final int CHINESE_REGION_FEED_COUNT = 19;
     // This public aggregator contains both mainland and foreign rows.
     // It is visited early for county stations, but only its verified mainland
     // metadata is probed in the first-build China priority phase.
@@ -40,6 +40,9 @@ public final class SourceDiscoveryFeedCatalog {
         // Daily refreshed city/county directory: add as candidates only; the
         // existing per-stream preflight rejects dead or unsuitable endpoints.
         "https://raw.githubusercontent.com/cupid940322/iptv-playlist/main/china-local.m3u8",
+        // Independently maintained China-only auto-refresh playlist (15-minute
+        // upstream cadence); candidates still pass this app's own preflight.
+        "https://raw.githubusercontent.com/hujingguang/ChinaIPTV/main/cnTV_AutoUpdate.m3u8",
         // Daily ffprobe-verified IPv4/IPv6 directory; preflight still decides
         // which China-tagged endpoints are usable on this device/network.
         "https://raw.githubusercontent.com/zyq1120/iptv-playlist/main/iptv-ffprobe-only.m3u",
