@@ -102,6 +102,16 @@ public class RoomM3uCatchupSourceLookupTest {
                 channelDao(rows)).find(PROVIDER, CHANNEL));
     }
 
+    @Test public void generatedXtreamAndFlussonicModesMayOmitExplicitTemplate() {
+        for (String mode : Arrays.asList("xc", "fs", "flussonic", "flussonic-hls", "flussonic-ts", "shift")) {
+            RoomM3uCatchupSourceLookup lookup = new RoomM3uCatchupSourceLookup(
+                    capabilityDao(capability(true, SOURCE, M3uCatchupProviderResolver.RESOLVER_ID)),
+                    channelDao(Collections.singletonList(
+                            source("https://x.example/live/user/pass/123.m3u8", SOURCE, mode, ""))));
+            assertNotNull("mode=" + mode, lookup.find(PROVIDER, CHANNEL));
+        }
+    }
+
     @Test public void missingCatchupTemplateIsNotAdvertisedAsReplay() {
         RoomM3uCatchupSourceLookup lookup = new RoomM3uCatchupSourceLookup(
                 capabilityDao(capability(true, SOURCE, M3uCatchupProviderResolver.RESOLVER_ID)),
