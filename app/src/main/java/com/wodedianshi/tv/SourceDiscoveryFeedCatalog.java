@@ -32,8 +32,6 @@ public final class SourceDiscoveryFeedCatalog {
         "https://iptv-org.github.io/iptv/languages/zho.m3u",
         "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u",
         "https://live.zbds.top/tv/iptv4.m3u",
-        // Dedicated Migu IPTV playlist. Its stream URLs are still individually
-        // probed; unavailable, expired or region-inaccessible entries are not published.
         // Daily refreshed city/county directory: add as candidates only; the
         // existing per-stream preflight rejects dead or unsuitable endpoints.
         "https://raw.githubusercontent.com/cupid940322/iptv-playlist/main/china-local.m3u8",
