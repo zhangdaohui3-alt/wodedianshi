@@ -7,8 +7,11 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * One-time random-access index for a cached M3U snapshot.
@@ -25,6 +28,8 @@ public final class PlaylistFeedIndex {
     private static final int COVERAGE_REPLAY_INDEX_MAGIC = 0x4D54564D; // MTVM: station-first + catch-up
     private static final int COVERAGE_IDENTITY_LIMIT = 16384;
     private static final int MAX_FIELD_BYTES = 1024 * 1024;
+    private static final Pattern XMLTV_HEADER_URL = Pattern.compile(
+            "(?i)(?:^|\\s)(?:x-tvg-url|url-tvg|tvg-url)\\s*=\\s*(?:\"([^\"]+)\"|([^\\s,]+))");
 
     private static boolean isCoverageMagic(int magic) { return magic == COVERAGE_INDEX_MAGIC || magic == COVERAGE_REPLAY_INDEX_MAGIC; }
 
@@ -44,6 +49,34 @@ public final class PlaylistFeedIndex {
     private static final class IndexWriteFailure extends RuntimeException {
         final IOException failure;
         IndexWriteFailure(IOException failure) { super(failure); this.failure=failure; }
+    }
+
+    /**
+     * Read the XMLTV URL advertised by an M3U header. HTTPS is required;
+     * plain and gzip-compressed XMLTV feeds are supported by the EPG worker.
+     * An explicitly configured guide in app settings remains the override.
+     */
+    public static String readEpgUrl(File playlist) throws IOException {
+        if (playlist == null || !playlist.isFile()) return "";
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                new FileInputStream(playlist), StandardCharsets.UTF_8))) {
+            String line = reader.readLine();
+            if (line == null) return "";
+            if (!line.isEmpty() && line.charAt(0) == 0xFEFF) line = line.substring(1);
+            line = line.trim();
+            if (!line.regionMatches(true, 0, "#EXTM3U", 0, 7)) return "";
+            Matcher matcher = XMLTV_HEADER_URL.matcher(line);
+            if (!matcher.find()) return "";
+            String value = (matcher.group(1) != null ? matcher.group(1) : matcher.group(2)).trim();
+            if (value.isEmpty() || value.length() > 2048) return "";
+            URI uri = new URI(value);
+            if (!uri.isAbsolute() || uri.getHost() == null || uri.getRawUserInfo() != null
+                    || !"https".equalsIgnoreCase(uri.getScheme())
+                    || (uri.getPort() != -1 && uri.getPort() != 443)) return "";
+            return value;
+        } catch (java.net.URISyntaxException invalid) {
+            return "";
+        }
     }
 
     public static int readPage(File playlist, int startEntry, int maxEntries,

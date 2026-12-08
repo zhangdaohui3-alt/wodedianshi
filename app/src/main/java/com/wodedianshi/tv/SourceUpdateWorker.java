@@ -964,6 +964,28 @@ public class SourceUpdateWorker extends Worker {
           // Every mode can reuse a station-first index produced by initial
           // discovery. Bind its cursor to the actual order, and repair in
           // that same order if a record is damaged during the read.
+          // Reuse the XMLTV location advertised by an M3U header when the
+          // viewer has not explicitly configured a guide. URL-based work IDs
+          // prevent each paged source scan from scheduling duplicate downloads.
+          try{
+            SharedPreferences epgPrefs=getApplicationContext().getSharedPreferences("mytv",0);
+            String configuredEpg=epgPrefs.getString("epg_xmltv_url","");
+            if(configuredEpg==null||configuredEpg.trim().isEmpty()){
+              String epgUrl=PlaylistFeedIndex.readEpgUrl(cachedFeed);
+              if(!epgUrl.isEmpty()){
+                String epgFeedId="m3u-"+Integer.toHexString(epgUrl.hashCode());
+                String prefKey="auto_epg_url_"+epgFeedId;
+                if(!epgUrl.equals(epgPrefs.getString(prefKey,""))){
+                  EpgFeedSyncWorker.enqueue(getApplicationContext(),epgFeedId,epgUrl);
+                  EpgFeedSyncWorker.schedulePeriodic(getApplicationContext(),epgFeedId,epgUrl);
+                  epgPrefs.edit().putString(prefKey,epgUrl).apply();
+                  android.util.Log.i("MyTVEPG","XMLTV URL discovered from playlist header; sync scheduled");
+                }
+              }
+            }
+          }catch(Exception epgFailure){
+            android.util.Log.w("MyTVEPG","playlist XMLTV discovery was skipped",epgFailure);
+          }
           final boolean coverageOrderForRead=PlaylistFeedIndex.hasCoverageOrder(cachedFeed);
           feedVersion=PlaylistFeedIndex.initialProbeVersion(
               PlaylistFeedCache.contentVersion(cachedFeed),coverageOrderForRead);

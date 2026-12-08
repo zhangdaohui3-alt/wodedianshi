@@ -807,4 +807,24 @@ public class PlaylistFeedIndexTest {
         assertEquals("",page.get(0).catchup);
     }
 
+
+    @Test public void readsHttpsXmltvUrlFromXOrLegacyM3uHeader() throws Exception {
+        File xTvg=playlist("#EXTM3U x-tvg-url=\"https://epg.example/guide.xml?token=a&b=c\"\n"
+                + "#EXTINF:-1,CCTV-1\nhttps://live.example/cctv1\n");
+        assertEquals("https://epg.example/guide.xml?token=a&b=c",PlaylistFeedIndex.readEpgUrl(xTvg));
+
+        File legacy=playlist("#EXTM3U url-tvg=\"https://epg.example/legacy.xml\"\n"
+                + "#EXTINF:-1,CCTV-2\nhttps://live.example/cctv2\n");
+        assertEquals("https://epg.example/legacy.xml",PlaylistFeedIndex.readEpgUrl(legacy));
+
+        File compressed=playlist("#EXTM3U x-tvg-url=\"https://epg.example/guide.xml.gz\"\n");
+        assertEquals("https://epg.example/guide.xml.gz",PlaylistFeedIndex.readEpgUrl(compressed));
+    }
+
+    @Test public void rejectsInsecureAndCredentialedEpgHeaders() throws Exception {
+        assertEquals("",PlaylistFeedIndex.readEpgUrl(playlist(
+                "#EXTM3U x-tvg-url=\"http://epg.example/guide.xml\"\n")));
+        assertEquals("",PlaylistFeedIndex.readEpgUrl(playlist(
+                "#EXTM3U x-tvg-url=\"https://user:pass@epg.example/guide.xml\"\n")));
+    }
 }

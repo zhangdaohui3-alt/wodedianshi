@@ -24,6 +24,8 @@ import org.xml.sax.SAXException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.util.Locale;
+import java.util.zip.GZIPInputStream;
 import java.net.URL;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -143,7 +145,9 @@ public final class EpgFeedSyncWorker extends Worker {
             if (declaredLength > MAX_DOCUMENT_BYTES) return Result.failure();
 
             List<XmlTvProgrammeParser.Programme> parsed;
-            try (InputStream input = connection.getInputStream()) {
+            InputStream raw = connection.getInputStream();
+            try (InputStream input = decodeXmlTvStream(raw, connection.getURL().toString(),
+                    contentType, connection.getContentEncoding())) {
                 parsed = XmlTvProgrammeParser.parse(input, XmlTvProgrammeParser.MAX_PROGRAMMES);
             }
             if (isStopped() || SourceUpdateWorker.isSourceWorkActive()
@@ -173,6 +177,23 @@ public final class EpgFeedSyncWorker extends Worker {
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    static InputStream decodeXmlTvStream(InputStream input, String feedUrl,
+            String contentType, String contentEncoding) throws IOException {
+        if (input == null) throw new IllegalArgumentException("input is required");
+        boolean gzip = contentType != null
+                && contentType.toLowerCase(Locale.ROOT).contains("gzip");
+        gzip = gzip || (contentEncoding != null
+                && contentEncoding.toLowerCase(Locale.ROOT).contains("gzip"));
+        if (!gzip && feedUrl != null) {
+            try {
+                String path = new URL(feedUrl).getPath();
+                gzip = path != null && (path.toLowerCase(Locale.ROOT).endsWith(".gz")
+                        || path.toLowerCase(Locale.ROOT).endsWith(".gzip"));
+            } catch (Exception ignored) { }
+        }
+        return gzip ? new GZIPInputStream(input) : input;
     }
 
     private static boolean validFeedId(String value) {
