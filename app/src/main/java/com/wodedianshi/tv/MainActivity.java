@@ -9190,22 +9190,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return ReplayRequestPolicy.windowStartMillis(nowMillis,retentionDays);
   }
 
-  /** Match the reference player's replay Back behavior: ask before returning to live. */
+  /** Back exits replay immediately and restores the captured live channel. */
   private void showReplayExitConfirmation(){
     if(replaySession==null)return;
-    AlertDialog dialog=new AlertDialog.Builder(this)
-        .setTitle("播放确认")
-        .setMessage("是否退出回看，播放直播？")
-        .setPositiveButton("播放直播",(d,which)->
-            finishReplaySession("用户确认退出回看，正在恢复直播"))
-        .setNegativeButton("继续回看",null)
-        .create();
-    if(fullScreenPlayback){
-      clearPendingRemoteZap();
-      fullscreenRemoteDialogOpen=true;
-      dialog.setOnDismissListener(d->fullscreenRemoteDialogOpen=false);
-    }
-    dialog.show();
+    finishReplaySession("退出回看，正在恢复直播");
   }
 
   private void showReplayProgrammePicker(){
