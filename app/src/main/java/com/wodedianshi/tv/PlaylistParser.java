@@ -164,6 +164,10 @@ public final class PlaylistParser {
         String catchupSource = "";
         String catchupDays = "";
         String catchupCorrection = "";
+        String defaultCatchup = "";
+        String defaultCatchupSource = "";
+        String defaultCatchupDays = "";
+        String defaultCatchupCorrection = "";
         ChannelSource lastEntry = null;
         int emitted = 0;
         int skipped = 0;
@@ -172,6 +176,15 @@ public final class PlaylistParser {
             SourceProbeTimePolicy.checkPaused(paused);
             String line = rawLine.replace("\uFEFF", "").trim();
             if (line.isEmpty()) continue;
+            if (line.startsWith("#EXTM3U")) {
+                // APTV/Kodi-style playlists may declare catch-up defaults once
+                // in the header; channel-level EXTINF attributes override them.
+                defaultCatchup = attributeOrDefault(CATCHUP, line, "");
+                defaultCatchupSource = attributeOrDefault(CATCHUP_SOURCE, line, "");
+                defaultCatchupDays = attributeOrDefault(CATCHUP_DAYS, line, "");
+                defaultCatchupCorrection = attributeOrDefault(CATCHUP_CORRECTION, line, "");
+                continue;
+            }
             if (line.startsWith("#EXTBURL:")) {
                 // Some maintained IPTV aggregators publish backup URLs as a
                 // non-standard tag immediately after the primary channel URL.
@@ -215,13 +228,10 @@ public final class PlaylistParser {
                 Matcher idMatcher = TVG_ID.matcher(line).region(0,attributeEnd);
                 tvgId = idMatcher.find() ? attributeValue(idMatcher).trim() : "";
                 Matcher catchupMatcher = CATCHUP.matcher(line).region(0,attributeEnd);
-                catchup = catchupMatcher.find() ? attributeValue(catchupMatcher).trim() : "";
-                Matcher catchupSourceMatcher = CATCHUP_SOURCE.matcher(line).region(0,attributeEnd);
-                catchupSource = catchupSourceMatcher.find() ? attributeValue(catchupSourceMatcher).trim() : "";
-                Matcher catchupDaysMatcher = CATCHUP_DAYS.matcher(line).region(0,attributeEnd);
-                catchupDays = catchupDaysMatcher.find() ? attributeValue(catchupDaysMatcher).trim() : "";
-                Matcher correctionMatcher = CATCHUP_CORRECTION.matcher(line).region(0,attributeEnd);
-                catchupCorrection = correctionMatcher.find() ? attributeValue(correctionMatcher).trim() : "";
+                catchup = attributeOrDefault(CATCHUP, line.substring(0, attributeEnd), defaultCatchup);
+                catchupSource = attributeOrDefault(CATCHUP_SOURCE, line.substring(0, attributeEnd), defaultCatchupSource);
+                catchupDays = attributeOrDefault(CATCHUP_DAYS, line.substring(0, attributeEnd), defaultCatchupDays);
+                catchupCorrection = attributeOrDefault(CATCHUP_CORRECTION, line.substring(0, attributeEnd), defaultCatchupCorrection);
                 group = pendingGroup;
                 pendingGroup = "";
                 groupTitlePresent = false;
@@ -254,6 +264,11 @@ public final class PlaylistParser {
         }
         SourceProbeTimePolicy.checkPaused(paused);
         return emitted;
+    }
+
+    private static String attributeOrDefault(Pattern pattern, String line, String fallback) {
+        Matcher matcher = pattern.matcher(line);
+        return matcher.find() ? attributeValue(matcher).trim() : fallback;
     }
 
     private static String attributeValue(Matcher matcher) {
