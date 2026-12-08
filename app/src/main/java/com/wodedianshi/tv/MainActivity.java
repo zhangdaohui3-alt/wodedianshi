@@ -9050,15 +9050,48 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||selected<0||selected>=channels.size()||replaySession!=null)return;
     final Channel channel=channels.get(selected);
     if(channel.backups==null||channel.backups.isEmpty()||currentMediaId.isEmpty())return;
+    final int channelIndex=selected;
     final String liveUrl=currentSourceUrl();
-    final com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata liveMetadata=
-        channel.backupSourceReplay==null?null:channel.backupSourceReplay.get(liveUrl);
-    String originPlaylistId=liveMetadata==null?"":liveMetadata.playlistSourceId;
-    ReplayPlaybackRequest request=ReplayPlaybackRequest.create(programme,route,
-        channel.roomChannelId,programme.providerChannelId,channel.tvgId,currentMediaId,liveUrl,
-        route.request.providerId,originPlaylistId,playbackGeneration);
-    if(request==null){toast("回看来源与当前频道身份不匹配，已阻止切换");return;}
-    final ReplaySession session=new ReplaySession(request,channel,selected);
+    final String liveMediaId=currentMediaId;
+    final String liveTvgId=channel.tvgId;
+    final long liveGeneration=playbackGeneration;
+    final long validationTime=System.currentTimeMillis();
+    // The picker may remain open while Room/catalogue metadata changes. Re-read
+    // the selected programme and exact China-scoped source ownership off-thread
+    // before taking the live decoder away from the current session.
+    try{
+      worker.execute(()->{
+        ReplayPlaybackRequest request=ReplayRuntimeResolver.prepareRequest(
+            getApplicationContext(),channel.roomChannelId,liveTvgId,liveMediaId,
+            liveUrl,liveGeneration,programme,validationTime);
+        uiHandler.post(()->{
+          if(!activityStarted||isFinishing()||isDestroyed()||replaySession!=null
+              ||selected!=channelIndex||selected<0||selected>=channels.size()
+              ||channels.get(selected)!=channel||playbackGeneration!=liveGeneration
+              ||!liveMediaId.equals(currentMediaId)||!liveUrl.equals(currentSourceUrl())){
+            saveLiveDiagnostic("REPLAY_REQUEST_STALE",
+                "discarded programme selection after live session or catalogue ownership changed");
+            return;
+          }
+          if(request==null){
+            toast("回看节目或线路信息已变化，请重新选择");
+            return;
+          }
+          beginValidatedReplayHandoff(request,channel,channelIndex);
+        });
+      });
+    }catch(java.util.concurrent.RejectedExecutionException rejected){
+      toast("回看校验任务暂不可用，请稍后重试");
+    }
+  }
+
+  private void beginValidatedReplayHandoff(ReplayPlaybackRequest request,
+      Channel channel,int channelIndex){
+    if(request==null||channel==null||selected!=channelIndex
+        ||selected<0||selected>=channels.size()||channels.get(selected)!=channel
+        ||replaySession!=null||!request.stillMatchesLive(playbackGeneration,
+            currentMediaId,channel.roomChannelId,currentSourceUrl(),channel.tvgId))return;
+    final ReplaySession session=new ReplaySession(request,channel,channelIndex);
     replaySession=session;
     if(!advanceReplayPolicy(session,
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.BEGIN_REPLAY,
@@ -9083,7 +9116,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // barrier used by VOD is the only path allowed to transfer decoder ownership.
     ++playbackGeneration;
     currentMediaId="";
-    saveLiveDiagnostic("REPLAY_HANDOFF_BEGIN","channel="+channel.name+" programme="+request.title);
+    saveLiveDiagnostic("REPLAY_HANDOFF_BEGIN",
+        "channel="+channel.name+" programme="+request.title);
     releasePlaybackEnginesForHandoff(released->{
       if(replaySession!=session)return;
       if(!released){
