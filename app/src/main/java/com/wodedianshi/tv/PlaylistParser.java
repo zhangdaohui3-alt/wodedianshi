@@ -248,8 +248,7 @@ public final class PlaylistParser {
     }
 
     private static boolean isHttpUrl(String value) {
-        return value != null && (value.regionMatches(true, 0, "http://", 0, 7)
-                || value.regionMatches(true, 0, "https://", 0, 8));
+        return SourceSelectionPolicy.isHttpUrl(value);
     }
 
     private static int firstCommaOutsideQuotes(String line) {
