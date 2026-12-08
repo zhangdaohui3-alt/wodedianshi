@@ -188,6 +188,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private TextView fullscreenSourceButton;
   private TextView fullscreenFavoriteButton;
   private TextView fullscreenActionsButton;
+  private TextView fullscreenReplayButton;
   private LinearLayout categoryMenuItems;
   private Button fullscreenAspectMenuItem;
   private Runnable hideFullscreenControls;
@@ -997,8 +998,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     for(com.wodedianshi.tv.db.AppStateEntity row:
         com.wodedianshi.tv.db.RoomDatabaseProvider.get(getApplicationContext()).appStateDao()
             .getValues(java.util.Arrays.asList(ROOM_STATE_LAST_CHANNEL_IDENTITY,ROOM_STATE_LAST_CHANNEL_URL,
-                ROOM_STATE_LAST_CHANNEL_NAME,ROOM_STATE_LAST_CHANNEL_GROUP,ROOM_STATE_LAST_CHANNEL_TVG_ID))){
-      saved.put(row.key,row.stateValue);
+                ROOM_STATE_LAST_CHANNEL_NAME,ROOM_STATE_LAST_CHANNEL_GROUP,ROOM_STATE_LAST_CHANNEL_TVG_ID))){      saved.put(row.key,row.stateValue);
     }
     roomLastChannel=LAST_CHANNEL_WRITER.initialize(new LastChannelState(
         saved.get(ROOM_STATE_LAST_CHANNEL_IDENTITY),saved.get(ROOM_STATE_LAST_CHANNEL_URL),
@@ -1639,7 +1639,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           fullscreenControlGesture=false;
           boolean hitsButton=fullscreenControlsVisible&&(hitsControl(fullscreenMenuButton,event)
               ||hitsControl(fullscreenSourceButton,event)||hitsControl(fullscreenFavoriteButton,event)
-              ||hitsControl(fullscreenActionsButton,event));
+              ||hitsControl(fullscreenActionsButton,event)||hitsControl(fullscreenReplayButton,event));
           if(fullScreenPlayback&&activityStarted&&currentVodPanel==null
               &&!isAnyPlaybackLockActive()&&!fullscreenRemoteDialogOpen
               &&(fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())&&hitsButton){
@@ -1702,6 +1702,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     FrameLayout.LayoutParams actionsParams=new FrameLayout.LayoutParams(-2,dp(48),Gravity.BOTTOM|Gravity.LEFT);
     actionsParams.leftMargin=dp(8);actionsParams.bottomMargin=dp(8);
     liveStage.addView(fullscreenActionsButton,actionsParams);fullscreenActionsButton.setVisibility(View.GONE);
+    // Replay is a first-class live action, not a submenu item. Keep it beside the
+    // fullscreen controls so TV users can enter catch-up in one confirmation.
+    fullscreenReplayButton=new TextView(this);fullscreenReplayButton.setText("回看");
+    fullscreenReplayButton.setTextColor(Color.WHITE);fullscreenReplayButton.setTextSize(16);
+    fullscreenReplayButton.setGravity(Gravity.CENTER);fullscreenReplayButton.setPadding(dp(16),dp(9),dp(16),dp(9));
+    fullscreenReplayButton.setBackground(makeButtonBg(Color.rgb(20,35,58),false));
+    fullscreenReplayButton.setElevation(dp(12));fullscreenReplayButton.setFocusable(false);
+    fullscreenReplayButton.setClickable(true);fullscreenReplayButton.setContentDescription("打开当前中国频道回看节目单");
+    fullscreenReplayButton.setOnClickListener(v->{
+      if(!activityStarted||!fullScreenPlayback||currentVodPanel!=null||isAnyPlaybackLockActive()
+          ||fullscreenRemoteDialogOpen||(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing()))return;
+      hideFullscreenControlsNow();showReplayProgrammePicker();
+    });
+    FrameLayout.LayoutParams replayParams=new FrameLayout.LayoutParams(-2,dp(48),Gravity.BOTTOM|Gravity.LEFT);
+    replayParams.leftMargin=dp(96);replayParams.bottomMargin=dp(8);
+    liveStage.addView(fullscreenReplayButton,replayParams);fullscreenReplayButton.setVisibility(View.GONE);
     networkSpeedOverlay=new TextView(this);networkSpeedOverlay.setElevation(dp(2));networkSpeedOverlay.setTextColor(Color.WHITE);networkSpeedOverlay.setTextSize(13);networkSpeedOverlay.setTypeface(null,android.graphics.Typeface.BOLD);networkSpeedOverlay.setPadding(dp(10),dp(6),dp(10),dp(6));GradientDrawable speedBg=new GradientDrawable();speedBg.setColor(0x99000000);speedBg.setCornerRadius(dp(7));networkSpeedOverlay.setBackground(speedBg);networkSpeedOverlay.setText("接收 0 KB/s");networkSpeedOverlay.setVisibility(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?View.VISIBLE:View.GONE);FrameLayout.LayoutParams speedParams=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);speedParams.rightMargin=dp(12);speedParams.bottomMargin=dp(12);liveStage.addView(networkSpeedOverlay,speedParams);main.addView(liveStage,new LinearLayout.LayoutParams(-1,0,1));
     root.addView(cats,new LinearLayout.LayoutParams(dp(88),-1));root.addView(channelPane,new LinearLayout.LayoutParams(dp(220),-1));root.addView(main,new LinearLayout.LayoutParams(0,-1,1));setContentView(root);normalizeFrameLayoutChildren(root);
     search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int after){}public void onTextChanged(CharSequence s,int st,int before,int count){clearPendingRemoteZap();livePageIndex=0;if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);pendingSearchRefresh=()->refresh();uiHandler.postDelayed(pendingSearchRefresh,220);}public void afterTextChanged(android.text.Editable e){}});
@@ -1997,8 +2013,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     autoEnabled,buildActive,initialRecoveryRequested)){
               initialRecoveryRequested=true;
               // KEEP handles a concurrent enqueue without cancelling it.
-              // The worker rechecks the durable completion marker before doing work.
-              try{
+              // The worker rechecks the durable completion marker before doing work.              try{
                 OneTimeWorkRequest recovery=new OneTimeWorkRequest.Builder(SourceUpdateWorker.class)
                     .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR,30L,TimeUnit.SECONDS)
@@ -2997,8 +3012,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(oldFocusedPosition>=0){
       int focusedChildIndex=oldFocusedPosition-grid.getFirstVisiblePosition();
       if(focusedChildIndex>=0&&focusedChildIndex<grid.getChildCount())
-        oldFocusedCard=grid.getChildAt(focusedChildIndex);
-    }
+        oldFocusedCard=grid.getChildAt(focusedChildIndex);    }
     int oldFocusedTop=oldFocusedCard==null?oldTop:oldFocusedCard.getTop();
     boolean preservePosition=category.equals(currentVodRenderedCategory)&&grid.getAdapter()!=null&&grid.getAdapter().getCount()>0;
     final VodGridAdapter renderedAdapter=new VodGridAdapter(items);
@@ -3997,8 +4011,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     c.setRequestProperty("Accept","application/json,*/*");
     try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
       byte[] buf=new byte[8192];int n,total=0;final int maxBytes=2*1024*1024;
-      while(true){
-        if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
+      while(true){        if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
         n=in.read(buf);
         if(n==-1)break;
         if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
@@ -4997,8 +5010,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * and membership generation so stale work can never attach to a newer snapshot.
    */
   private void scheduleCatalogueDerivedWarmup(){
-    final long version=loadedRoomCatalogueVersion;
-    final long membership=catalogueMembershipGeneration;
+    final long version=loadedRoomCatalogueVersion;    final long membership=catalogueMembershipGeneration;
     final ArrayList<Channel> entries;
     synchronized(channels){entries=new ArrayList<>(channels);}
     if(entries.isEmpty()||version<=0L)return;
@@ -5997,13 +6009,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         channelScroll.scrollTo(0,Math.max(0,target.getTop()-dp(72)));
         target.requestFocus();
       });
-    }
-  }
+    }  }
   private void clearLiveOverlayCallbacks(){
     if(hideFullscreenControls!=null){uiHandler.removeCallbacks(hideFullscreenControls);hideFullscreenControls=null;}
     if(hideChannelZapOverlay!=null){uiHandler.removeCallbacks(hideChannelZapOverlay);hideChannelZapOverlay=null;}
     fullscreenControlsVisible=false;fullscreenControlGesture=false;
-    for(TextView control:new TextView[]{fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenActionsButton}){
+    for(TextView control:new TextView[]{fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenActionsButton,fullscreenReplayButton}){
       if(control==null)continue;
       control.animate().cancel();control.setAlpha(1f);control.setVisibility(View.GONE);
     }
@@ -6012,7 +6023,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void showFullscreenControls(){
     if(!activityStarted||isFinishing()||isDestroyed()||!fullScreenPlayback)return;
     fullscreenControlsVisible=true;
-    TextView[] controls={fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenActionsButton};
+    TextView[] controls={fullscreenMenuButton,fullscreenSourceButton,fullscreenFavoriteButton,fullscreenActionsButton,fullscreenReplayButton};
     // Make visible controls hit-testable immediately rather than losing a fast
     // second tap during the fade-in. Keep a complete button gesture together.
     for(TextView control:controls){control.animate().cancel();control.setVisibility(View.VISIBLE);control.setAlpha(1f);}
@@ -6997,8 +7008,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               .putString("last_uncaught_crash_v1",detail.length()>7000?detail.substring(0,7000):detail.toString())
               .putString("last_uncaught_crash_time",new Date().toString())
               .commit();
-        }catch(Throwable ignored){}
-        if(previous!=null)previous.uncaughtException(thread,error);
+        }catch(Throwable ignored){}        if(previous!=null)previous.uncaughtException(thread,error);
       });
       crashHandlerInstalled=true;
     }
@@ -7997,8 +8007,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     pendingLiveRecoveryDecision=null;
     if(status!=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED){
-      pendingLiveRecoveryEvent=null;
-      pendingLiveRecoveryErrorName="";
+      pendingLiveRecoveryEvent=null;      pendingLiveRecoveryErrorName="";
       pendingLiveRecoveryReason="";
     }else{
       uiHandler.post(this::reevaluatePendingLiveRecovery);
@@ -8997,8 +9006,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(decoderReleaseUnconfirmed)return;
     // Keep playback admission closed across the release -> next tune handoff.
     // A worker on another thread must never observe a transient idle window.
-    ArrayList<Runnable> callbacks=new ArrayList<>(libVlcReleaseCallbacks);
-    libVlcReleaseCallbacks.clear();
+    ArrayList<Runnable> callbacks=new ArrayList<>(libVlcReleaseCallbacks);    libVlcReleaseCallbacks.clear();
     for(Runnable callback:callbacks){
       try{callback.run();}
       catch(RuntimeException failure){
@@ -9997,8 +10005,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
 
-  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
-  protected void onStart(){
+  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}  protected void onStart(){
     super.onStart();
     activityStarted=true;
     startPlaybackNetworkMonitor();
