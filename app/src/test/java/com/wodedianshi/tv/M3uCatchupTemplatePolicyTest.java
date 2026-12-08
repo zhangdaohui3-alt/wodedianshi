@@ -120,6 +120,20 @@ public class M3uCatchupTemplatePolicyTest {
         }
     }
 
+    @Test public void supportsMatureTimeshiftAndXtreamAliases() {
+        M3uCatchupTemplatePolicy.Result shifted = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.m3u8", "timeshift", "", request());
+        assertTrue(shifted.isResolved());
+        assertEquals("https://live.example/channel.m3u8?utc=1700000000&lutc=1700004000",
+                shifted.endpoint);
+
+        M3uCatchupTemplatePolicy.Result xtream = M3uCatchupTemplatePolicy.resolve(
+                "http://list.tv:8080/live/user/pass/1477.ts", "xtream", "", request());
+        assertTrue(xtream.isResolved());
+        assertEquals("http://list.tv:8080/timeshift/user/pass/60/2023-11-14:22-13/1477.ts",
+                xtream.endpoint);
+    }
+
     @Test public void rejectsAmbiguousXtreamCodesRouteShapes() {
         assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
                 M3uCatchupTemplatePolicy.resolve("https://host.example/live/user/pass/1477?token=x",
@@ -130,8 +144,8 @@ public class M3uCatchupTemplatePolicyTest {
     }
 
     @Test public void identifiesOnlyDocumentedGeneratedCatchupModes() {
-        for (String mode : new String[]{"shift", "xc", "fs", "flussonic",
-                "flussonic-hls", "flussonic-ts", "SHIFT", "XC"}) {
+        for (String mode : new String[]{"shift", "timeshift", "xc", "xtream", "fs", "flussonic",
+                "flussonic-hls", "flussonic-ts", "SHIFT", "TIMESHIFT", "XC", "XTREAM"}) {
             assertTrue(mode, M3uCatchupTemplatePolicy.supportsGeneratedMode(mode));
         }
         assertFalse(M3uCatchupTemplatePolicy.supportsGeneratedMode("append"));
