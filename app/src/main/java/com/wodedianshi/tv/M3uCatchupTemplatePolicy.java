@@ -52,6 +52,12 @@ public final class M3uCatchupTemplatePolicy {
             if (source.isEmpty()) return result(Status.INVALID_ENDPOINT, "");
             catchupMode = "default";
         }
+        if ("xc".equals(catchupMode)) {
+            if (!source.isEmpty()) return result(Status.INVALID_INPUT, "");
+            source = buildXtreamCodesTemplate(live);
+            if (source.isEmpty()) return result(Status.INVALID_ENDPOINT, "");
+            catchupMode = "default";
+        }
         if (!"default".equals(catchupMode) && !"append".equals(catchupMode))
             return result(Status.UNSUPPORTED_MODE, "");
         if (source.isEmpty()) return result(Status.MISSING_TEMPLATE, "");
@@ -77,6 +83,42 @@ public final class M3uCatchupTemplatePolicy {
         if (endpoint.length() > MAX_ENDPOINT_LENGTH || !isSafeHttpEndpoint(endpoint))
             return result(Status.INVALID_ENDPOINT, "");
         return result(Status.RESOLVED, endpoint);
+    }
+
+    /**
+     * Xtream Codes archive route documented by Kodi IPTV Simple.
+     * Ambiguous URL layouts fail closed; credentials remain in the path.
+     */
+    private static String buildXtreamCodesTemplate(String liveUrl) {
+        try {
+            URI uri = new URI(liveUrl);
+            String scheme = uri.getScheme();
+            String authority = uri.getRawAuthority();
+            String path = uri.getRawPath();
+            if (!uri.isAbsolute() || uri.getHost() == null || authority == null
+                    || uri.getRawUserInfo() != null
+                    || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    || uri.getRawQuery() != null || uri.getRawFragment() != null || path == null) return "";
+            String[] parts = path.split("/", -1);
+            int offset = parts.length > 0 && parts[0].isEmpty() ? 1 : 0;
+            if (parts.length - offset == 4 && "live".equals(parts[offset])) offset++;
+            if (parts.length - offset != 3) return "";
+            String username = parts[offset], password = parts[offset + 1], stream = parts[offset + 2];
+            if (username.isEmpty() || password.isEmpty() || stream.isEmpty()) return "";
+            String extension = ".ts";
+            int dot = stream.lastIndexOf('.');
+            if (dot >= 0) {
+                String suffix = stream.substring(dot).toLowerCase(Locale.ROOT);
+                if (!".m3u8".equals(suffix) && !".m3u".equals(suffix)) return "";
+                extension = suffix;
+                stream = stream.substring(0, dot);
+            }
+            if (stream.isEmpty() || stream.contains("/") || stream.contains("\\")) return "";
+            return scheme + "://" + authority + "/timeshift/" + username + "/" + password
+                    + "/{duration:60}/\${(b)yyyy-MM-dd:HH-mm}/" + stream + extension;
+        } catch (Exception invalid) {
+            return "";
+        }
     }
 
     private static boolean isFlussonicMode(String mode) {
