@@ -1783,7 +1783,7 @@ public class SourceUpdateWorker extends Worker {
           }
           if(!retainedEndpointUrl.isEmpty()){
             addBackupSourceScope(target,retainedEndpointUrl,e.scope);
-            addBackupSourceReplay(target,retainedEndpointUrl,e.catchup,e.catchupSource,e.catchupDays,e.playlistSourceId,e.tvgId,e.tvgName);
+            addBackupSourceReplay(target,retainedEndpointUrl,e.catchup,e.catchupSource,e.catchupDays,e.catchupCorrection,e.playlistSourceId,e.tvgId,e.tvgName);
           }
         }
         if(initialDiscoveryChain||manualRefresh)touchedStagedRows.add(stagedPositions.get(target));
