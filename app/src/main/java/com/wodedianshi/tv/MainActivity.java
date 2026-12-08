@@ -9243,8 +9243,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             ||metadata.catchupDays==null||metadata.catchupDays.trim().isEmpty()
             ||metadata.playlistSourceId==null||metadata.playlistSourceId.trim().isEmpty()
             ||ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(metadata.playlistSourceId))continue;
-        boolean automaticMode=M3uCatchupTemplatePolicy.supportsAutomaticMode(metadata.catchup);
-        if(!automaticMode&&(metadata.catchupSource==null||metadata.catchupSource.trim().isEmpty()))continue;
+        boolean shift="shift".equalsIgnoreCase(metadata.catchup.trim());
+        if(!shift&&(metadata.catchupSource==null||metadata.catchupSource.trim().isEmpty()))continue;
         if(metadata.tvgId==null||metadata.tvgId.trim().isEmpty())continue;
         retentionDays.add(metadata.catchupDays);
       }

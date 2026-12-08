@@ -195,4 +195,35 @@ public class M3uCatchupTemplatePolicyTest {
                 M3uCatchupTemplatePolicy.resolve("https://live.example/channel.mkv",
                         "flussonic", "", request()).status);
     }
+
+    @Test public void flussonicMatchesIndexMonoAndLegacyFsRoutes() {
+        M3uCatchupTemplatePolicy.Result mono = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/325/mono.m3u8?token=abc",
+                "flussonic", "", request());
+        assertTrue(mono.isResolved());
+        assertEquals("https://live.example/325/mono-timeshift_rel-4000.m3u8?token=abc",
+                mono.endpoint);
+
+        M3uCatchupTemplatePolicy.Result fs = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/325/mpegts?token=abc",
+                "fs", "", request());
+        assertTrue(fs.isResolved());
+        assertEquals("https://live.example/325/timeshift_abs-1700000000.ts?token=abc",
+                fs.endpoint);
+    }
+
+    @Test public void xtreamSupportsLegacyPathWithoutLivePrefixOrExtension() {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+            M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                    "https://xc.example/my@account.xc/password/1477",
+                    "xc", "", request());
+            assertTrue(result.isResolved());
+            assertEquals("https://xc.example/timeshift/my@account.xc/password/60/2023-11-14:22-13/1477.ts",
+                    result.endpoint);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
 }

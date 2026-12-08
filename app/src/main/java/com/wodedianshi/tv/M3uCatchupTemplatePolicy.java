@@ -108,16 +108,22 @@ public final class M3uCatchupTemplatePolicy {
             if (path == null || path.isEmpty()) return "";
             int slash = path.lastIndexOf('/');
             String filename = path.substring(slash + 1);
-            boolean forcedTs = "flussonic-ts".equals(mode);
+            boolean forcedTs = "flussonic-ts".equals(mode) || "fs".equals(mode);
             boolean forcedHls = "flussonic-hls".equals(mode);
-            boolean ts = forcedTs || (!forcedHls && filename.toLowerCase(Locale.ROOT).endsWith(".ts"));
-            if (!ts && !filename.toLowerCase(Locale.ROOT).endsWith(".m3u8")) return "";
+            boolean ts = forcedTs || (!forcedHls
+                    && (filename.equalsIgnoreCase("mpegts")
+                    || filename.toLowerCase(Locale.ROOT).endsWith(".ts")));
+            long offset = Math.max(0L,
+                    (request.nowMillis - request.requestStartMillis) / 1000L);
             String replacement;
             if (ts) {
                 replacement = "timeshift_abs-" + (request.requestStartMillis / 1000L) + ".ts";
+            } else if (filename.equalsIgnoreCase("index.m3u8")) {
+                replacement = "timeshift_rel-" + offset + ".m3u8";
+            } else if (filename.toLowerCase(Locale.ROOT).endsWith(".m3u8")) {
+                replacement = filename.substring(0, filename.length() - 5)
+                        + "-timeshift_rel-" + offset + ".m3u8";
             } else {
-                long offset = Math.max(0L,
-                        (request.nowMillis - request.requestStartMillis) / 1000L);
                 replacement = "timeshift_rel-" + offset + ".m3u8";
             }
             return withRawPath(uri, path.substring(0, slash + 1) + replacement);
@@ -137,19 +143,39 @@ public final class M3uCatchupTemplatePolicy {
             String path = uri.getRawPath();
             if (path == null) return "";
             int marker = path.indexOf("/live/");
-            if (marker < 0) return "";
-            String[] parts = path.substring(marker + 6).split("/", -1);
+            String prefix = marker >= 0 ? path.substring(0, marker) : "";
+            String route = marker >= 0 ? path.substring(marker + 6)
+                    : (path.startsWith("/") ? path.substring(1) : path);
+            String[] parts = route.split("/", -1);
             if (parts.length != 3 || parts[0].isEmpty() || parts[1].isEmpty()
-                    || !(parts[2].toLowerCase(Locale.ROOT).endsWith(".ts")
-                    || parts[2].toLowerCase(Locale.ROOT).endsWith(".m3u8"))) return "";
+                    || parts[2].isEmpty()) return "";
+            String stream = parts[2];
+            String extension;
+            String streamId;
+            String lowerStream = stream.toLowerCase(Locale.ROOT);
+            if (lowerStream.endsWith(".m3u8")) {
+                extension = ".m3u8";
+                streamId = stream.substring(0, stream.length() - 5);
+            } else if (lowerStream.endsWith(".m3u")) {
+                extension = ".m3u";
+                streamId = stream.substring(0, stream.length() - 4);
+            } else if (lowerStream.endsWith(".ts")) {
+                extension = ".ts";
+                streamId = stream.substring(0, stream.length() - 3);
+            } else if (stream.indexOf('.') < 0) {
+                extension = ".ts";
+                streamId = stream;
+            } else {
+                return "";
+            }
+            if (streamId.isEmpty()) return "";
             long durationMillis = request.requestEndMillis - request.requestStartMillis;
-            long durationMinutes = Math.max(1L, (durationMillis + 59999L) / 60000L);
+            long durationMinutes = Math.max(1L, durationMillis / 60000L);
             SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.ROOT);
             format.setTimeZone(TimeZone.getDefault());
             String localStart = format.format(new Date(request.requestStartMillis));
-            String prefix = path.substring(0, marker);
             String archivePath = prefix + "/timeshift/" + parts[0] + "/" + parts[1]
-                    + "/" + durationMinutes + "/" + localStart + "/" + parts[2];
+                    + "/" + durationMinutes + "/" + localStart + "/" + streamId + extension;
             return withRawPath(uri, archivePath);
         } catch (Exception invalid) {
             return "";

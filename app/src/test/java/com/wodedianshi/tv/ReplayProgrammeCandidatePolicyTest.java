@@ -101,4 +101,12 @@ public class ReplayProgrammeCandidatePolicyTest {
             TimeZone.setDefault(previous);
         }
     }
+
+    @Test public void flussonicTsModeIsExplicitlyAtsArchive() {
+        ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
+                "room-channel","https://live.example/325/mpegts",china(),
+                metadata("fs","","7","m3u-cctv","cctv1.cn"),PROGRAMME,NOW);
+        assertTrue(result.isReady());
+        assertEquals("https://live.example/325/timeshift_abs-1700000000.ts",result.endpoint);
+    }
 }

@@ -36,8 +36,8 @@ public final class ReplayProgrammeCandidatePolicy {
         if(metadata==null||empty(metadata.catchup)||empty(metadata.catchupDays)
                 ||empty(metadata.playlistSourceId))
             return failed(Status.MISSING_SOURCE_METADATA);
-        boolean automaticMode=M3uCatchupTemplatePolicy.supportsAutomaticMode(metadata.catchup);
-        if(!automaticMode&&empty(metadata.catchupSource))return failed(Status.MISSING_SOURCE_METADATA);
+        boolean shiftMode="shift".equalsIgnoreCase(metadata.catchup.trim());
+        if(!shiftMode&&empty(metadata.catchupSource))return failed(Status.MISSING_SOURCE_METADATA);
         if(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(metadata.playlistSourceId))
             return failed(Status.AMBIGUOUS_SOURCE_OWNER);
         if(empty(metadata.tvgId))return failed(Status.MISSING_PROVIDER_CHANNEL_ID);
