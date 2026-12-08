@@ -109,6 +109,11 @@ public final class M3uCatchupTemplatePolicy {
             if (path == null || path.isEmpty()) return "";
             int slash = path.lastIndexOf('/');
             String filename = path.substring(slash + 1);
+            String lowerFilename = filename.toLowerCase(Locale.ROOT);
+            if (lowerFilename.indexOf('.') >= 0
+                    && !lowerFilename.endsWith(".m3u8")
+                    && !lowerFilename.endsWith(".m3u")
+                    && !lowerFilename.endsWith(".ts")) return "";
             boolean forcedTs = "flussonic-ts".equals(mode) || "fs".equals(mode);
             boolean forcedHls = "flussonic-hls".equals(mode);
             boolean ts = forcedTs || (!forcedHls
