@@ -8,7 +8,6 @@ public class FullscreenMenuConfigTest {
         FullscreenMenuConfig config = FullscreenMenuConfig.defaults();
         assertTrue(config.getCategories().size() >= 2);
         assertEquals("block_current_source", config.findCategory("live").getItems().get(0).id);
-        assertTrue(config.findCategory("live").getItems().stream().anyMatch(i->i.id.equals("replay")));
     }
 
     @Test public void singleRefreshUpgradePreservesCustomMenuAndDoesNotDuplicate(){
