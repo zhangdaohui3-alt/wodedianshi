@@ -94,6 +94,18 @@ public class ReplayPlaybackRequestTest {
                 "https://live.example/cctv1.m3u8","cctv-1"));
     }
 
+    @Test public void acceptsExactLiveRestoreWhenOptionalPlaylistMetadataIsAbsent() {
+        ReplayProgrammeCatalog.Programme programme=programme();
+        ReplayPlaybackRequest request=ReplayPlaybackRequest.create(programme,
+                programme.routes.get(0),"room-channel-1","cctv-1","cctv-1-live",
+                "live:12:0","https://live.example/cctv1.m3u8",
+                "playlist-1","",12L);
+        assertNotNull(request);
+        assertTrue(request.stillMatchesLive(12L,"live:12:0","room-channel-1",
+                "https://live.example/cctv1.m3u8","cctv-1-live"));
+        assertEquals("",request.originPlaylistSourceId);
+    }
+
     @Test public void refusesToReuseLiveGeneration() {
         ReplayPlaybackRequest request=request();
         try {
