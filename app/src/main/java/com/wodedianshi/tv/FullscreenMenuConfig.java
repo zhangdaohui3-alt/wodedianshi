@@ -46,6 +46,7 @@ public final class FullscreenMenuConfig {
     public static FullscreenMenuConfig defaults() {
         FullscreenMenuConfig config = new FullscreenMenuConfig();
         Category live = new Category("live", "直播操作");
+        live.items.add(new Item("block_current_source", "屏蔽本频道当前源"));
         live.items.add(new Item("favorite", "收藏当前频道"));
         live.items.add(new Item("sources", "选择备用播放源"));
         live.items.add(new Item("refresh_channel", "刷新当前频道"));
