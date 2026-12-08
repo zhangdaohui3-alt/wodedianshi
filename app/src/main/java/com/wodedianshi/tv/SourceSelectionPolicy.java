@@ -9,6 +9,14 @@ import java.util.Set;
 public final class SourceSelectionPolicy {
     private SourceSelectionPolicy() {}
 
+    /** Accept HTTP(S) schemes case-insensitively, as required by URI syntax. */
+    public static boolean isHttpUrl(String value) {
+        if (value == null) return false;
+        String url = value.trim();
+        return url.regionMatches(true, 0, "http://", 0, 7)
+                || url.regionMatches(true, 0, "https://", 0, 8);
+    }
+
     /** Positive modulo that works on every Android API level supported by the app. */
     public static int wrapIndex(int index, int size) {
         if (size <= 0) return -1;
