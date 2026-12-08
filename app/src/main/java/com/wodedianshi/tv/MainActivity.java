@@ -183,6 +183,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private volatile boolean fullScreenPlayback = false;
   private boolean fullscreenRemoteDialogOpen = false;
   private PopupWindow fullscreenMenuPopup;
+  // Consume the complete Back key gesture after opening the fullscreen menu.
+  private boolean fullscreenBackMenuGesture=false;
   private long menuSelectedFocusGeneration=-1L;
   private TextView fullscreenMenuButton;
   private TextView fullscreenSourceButton;
@@ -6473,7 +6475,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Android tracks Back from down to uncancelled up. Do not change the live
     // page on down or pass the same key to PlayerView: one gesture, one action.
     // A focusable PopupWindow handles its own Back gesture and dismisses only itself.
-    if(event.getKeyCode()==KeyEvent.KEYCODE_BACK)return super.dispatchKeyEvent(event);
+    if(event.getKeyCode()==KeyEvent.KEYCODE_BACK){
+      // In live fullscreen, Back is the same menu shortcut as DPAD_CENTER.
+      // If the menu is already open, let its PopupWindow handle Back and close itself.
+      if(fullScreenPlayback&&!fullscreenRemoteDialogOpen
+          &&(fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())){
+        if(event.getAction()==KeyEvent.ACTION_DOWN){
+          if(event.getRepeatCount()==0){
+            fullscreenBackMenuGesture=true;
+            showFullscreenChannelMenu();
+          }
+          return true;
+        }
+        if(event.getAction()==KeyEvent.ACTION_UP&&fullscreenBackMenuGesture){
+          fullscreenBackMenuGesture=false;
+          return true;
+        }
+      }
+      return super.dispatchKeyEvent(event);
+    }
     if(fullScreenPlayback&&!fullscreenRemoteDialogOpen&&(fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())){
       int key=event.getKeyCode();
       // Dedicated EPG/Replay entry: GUIDE or INFO opens the programme surface directly.
