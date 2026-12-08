@@ -36,7 +36,11 @@ public final class M3uCatchupTemplatePolicy {
 
     public static Result resolve(String liveUrl, String mode, String template,
             ReplayRequestPolicy.Request request) {
-        String live = clean(liveUrl), catchupMode = clean(mode).toLowerCase(Locale.ROOT);
+        String rawLive = clean(liveUrl);
+        int pipeIndex = rawLive.indexOf('|');
+        String liveHeaders = pipeIndex >= 0 ? rawLive.substring(pipeIndex) : "";
+        String live = pipeIndex >= 0 ? rawLive.substring(0, pipeIndex) : rawLive;
+        String catchupMode = clean(mode).toLowerCase(Locale.ROOT);
         String source = clean(template);
         if (request == null || !request.isReady() || live.isEmpty()) return result(Status.INVALID_INPUT, "");
         // Kodi IPTV Simple's "shift" mode is a defined shorthand for the
@@ -80,7 +84,12 @@ public final class M3uCatchupTemplatePolicy {
                 expanded = (hasQuery ? "&" : "?") + expanded;
             endpoint = liveBase + expanded + fragment;
         }
-        if (endpoint.length() > MAX_ENDPOINT_LENGTH || !isSafeHttpEndpoint(endpoint))
+        // Preserve Kodi/Channelbox M3U pipe headers on archive requests.
+        if (!liveHeaders.isEmpty() && endpoint.indexOf('|') < 0) endpoint += liveHeaders;
+        String endpointForValidation = endpoint;
+        int endpointPipe = endpointForValidation.indexOf('|');
+        if (endpointPipe >= 0) endpointForValidation = endpointForValidation.substring(0, endpointPipe);
+        if (endpoint.length() > MAX_ENDPOINT_LENGTH || !isSafeHttpEndpoint(endpointForValidation))
             return result(Status.INVALID_ENDPOINT, "");
         return result(Status.RESOLVED, endpoint);
     }
@@ -193,11 +202,11 @@ public final class M3uCatchupTemplatePolicy {
         }
         aptvTimestamp.appendTail(timestampExpanded);
         value = timestampExpanded.toString();
-        value = value.replace("{utc}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
-        value = value.replace("{utcend}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
+        value = value.replace("{utc}", Long.toString(startSeconds)).replace("{start}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
+        value = value.replace("{utcend}", Long.toString(endSeconds)).replace("{end}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
         value = value.replace("{lutc}", Long.toString(nowSeconds))
                 .replace("${now}", Long.toString(nowSeconds))
-                .replace("${timestamp}", Long.toString(nowSeconds));
+                .replace("${timestamp}", Long.toString(nowSeconds)).replace("{now}", Long.toString(nowSeconds));
         value = value.replace("{duration}", Long.toString(durationSeconds)).replace("${duration}", Long.toString(durationSeconds));
         Matcher matcher = DURATION_DIVISOR.matcher(value);
         StringBuffer divided = new StringBuffer();
@@ -211,6 +220,7 @@ public final class M3uCatchupTemplatePolicy {
         matcher.appendTail(divided);
         value = divided.toString();
 
+        value = value.replace("{offset}", Long.toString(offsetSeconds)).replace("${offset}", Long.toString(offsetSeconds));
         matcher = OFFSET_DIVISOR.matcher(value);
         StringBuffer offsets = new StringBuffer();
         while (matcher.find()) {
@@ -238,7 +248,16 @@ public final class M3uCatchupTemplatePolicy {
                 return "";
             }
         }
-        Calendar utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+        Matcher zoneMatcher = Pattern.compile("\\{tz=([^}]{1,128})\\}").matcher(value);
+        String zoneId = "UTC";
+        if (zoneMatcher.find()) {
+            zoneId = zoneMatcher.group(1).trim();
+            value = zoneMatcher.replaceAll("");
+            TimeZone selectedZone = TimeZone.getTimeZone(zoneId);
+            if (selectedZone.getID().equals("GMT") && !"GMT".equalsIgnoreCase(zoneId)
+                    && !"UTC".equalsIgnoreCase(zoneId)) return "";
+        }
+        Calendar utc = Calendar.getInstance(TimeZone.getTimeZone(zoneId), Locale.ROOT);
         utc.setTimeInMillis(request.requestStartMillis);
         value = value.replace("{Y}", String.format(Locale.ROOT, "%04d", utc.get(Calendar.YEAR)))
                 .replace("{m}", two(utc.get(Calendar.MONTH) + 1))
