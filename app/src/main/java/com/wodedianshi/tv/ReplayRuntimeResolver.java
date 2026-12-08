@@ -70,7 +70,8 @@ public final class ReplayRuntimeResolver {
                     break;
                 }
             }
-            if (empty(originPlaylistSourceId)) return null;
+            // Playlist provenance is useful when present, but it is optional for
+            // restoring a live route already proven by exact channel + URL identity.
 
             // Re-read both EPG rows and source ownership immediately before
             // preparing the handoff. A programme list can remain on screen while
