@@ -1,7 +1,9 @@
 package com.wodedianshi.tv;
 
 import java.net.URI;
+import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.regex.Matcher;
@@ -41,6 +43,16 @@ public final class M3uCatchupTemplatePolicy {
             source = "?utc={utc}&lutc={lutc}";
             catchupMode = "append";
         }
+        if (isFlussonicMode(catchupMode)) {
+            String endpoint = buildFlussonicEndpoint(live, catchupMode, request);
+            return endpoint.isEmpty() || !isSafeHttpEndpoint(endpoint)
+                    ? result(Status.INVALID_ENDPOINT, "") : result(Status.RESOLVED, endpoint);
+        }
+        if (isXtreamMode(catchupMode)) {
+            String endpoint = buildXtreamEndpoint(live, request);
+            return endpoint.isEmpty() || !isSafeHttpEndpoint(endpoint)
+                    ? result(Status.INVALID_ENDPOINT, "") : result(Status.RESOLVED, endpoint);
+        }
         if (!"default".equals(catchupMode) && !"append".equals(catchupMode))
             return result(Status.UNSUPPORTED_MODE, "");
         if (source.isEmpty()) return result(Status.MISSING_TEMPLATE, "");
@@ -66,6 +78,90 @@ public final class M3uCatchupTemplatePolicy {
         if (endpoint.length() > MAX_ENDPOINT_LENGTH || !isSafeHttpEndpoint(endpoint))
             return result(Status.INVALID_ENDPOINT, "");
         return result(Status.RESOLVED, endpoint);
+    }
+
+    /** True only for modes whose archive URL is defined by the provider protocol itself. */
+    public static boolean supportsAutomaticMode(String mode) {
+        String value = clean(mode).toLowerCase(Locale.ROOT);
+        return "shift".equals(value) || isFlussonicMode(value) || isXtreamMode(value);
+    }
+
+    private static boolean isFlussonicMode(String mode) {
+        return "flussonic".equals(mode) || "flussonic-hls".equals(mode)
+                || "flussonic-ts".equals(mode) || "fs".equals(mode);
+    }
+
+    private static boolean isXtreamMode(String mode) {
+        return "xc".equals(mode) || "xtream".equals(mode) || "xstream-1".equals(mode);
+    }
+
+    /**
+     * Flussonic uses a stream-relative HLS URL or an absolute UTC TS URL.
+     * Replace only the final live manifest/file component; retain the origin,
+     * proxy prefix, query token and fragment unchanged.
+     */
+    private static String buildFlussonicEndpoint(String live, String mode,
+            ReplayRequestPolicy.Request request) {
+        try {
+            URI uri = new URI(live);
+            String path = uri.getRawPath();
+            if (path == null || path.isEmpty()) return "";
+            int slash = path.lastIndexOf('/');
+            String filename = path.substring(slash + 1);
+            boolean forcedTs = "flussonic-ts".equals(mode);
+            boolean forcedHls = "flussonic-hls".equals(mode);
+            boolean ts = forcedTs || (!forcedHls && filename.toLowerCase(Locale.ROOT).endsWith(".ts"));
+            if (!ts && !filename.toLowerCase(Locale.ROOT).endsWith(".m3u8")) return "";
+            String replacement;
+            if (ts) {
+                replacement = "timeshift_abs-" + (request.requestStartMillis / 1000L) + ".ts";
+            } else {
+                long offset = Math.max(0L,
+                        (request.nowMillis - request.requestStartMillis) / 1000L);
+                replacement = "timeshift_rel-" + offset + ".m3u8";
+            }
+            return withRawPath(uri, path.substring(0, slash + 1) + replacement);
+        } catch (Exception invalid) {
+            return "";
+        }
+    }
+
+    /**
+     * Xtream Codes archive URLs are derived only from the explicit /live/user/pass/id
+     * route shape. Its date component is provider-local wall time, so use the
+     * device timezone (the normal IPTV client convention) rather than guessing UTC.
+     */
+    private static String buildXtreamEndpoint(String live, ReplayRequestPolicy.Request request) {
+        try {
+            URI uri = new URI(live);
+            String path = uri.getRawPath();
+            if (path == null) return "";
+            int marker = path.indexOf("/live/");
+            if (marker < 0) return "";
+            String[] parts = path.substring(marker + 6).split("/", -1);
+            if (parts.length != 3 || parts[0].isEmpty() || parts[1].isEmpty()
+                    || !(parts[2].toLowerCase(Locale.ROOT).endsWith(".ts")
+                    || parts[2].toLowerCase(Locale.ROOT).endsWith(".m3u8"))) return "";
+            long durationMillis = request.requestEndMillis - request.requestStartMillis;
+            long durationMinutes = Math.max(1L, (durationMillis + 59999L) / 60000L);
+            SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.ROOT);
+            format.setTimeZone(TimeZone.getDefault());
+            String localStart = format.format(new Date(request.requestStartMillis));
+            String prefix = path.substring(0, marker);
+            String archivePath = prefix + "/timeshift/" + parts[0] + "/" + parts[1]
+                    + "/" + durationMinutes + "/" + localStart + "/" + parts[2];
+            return withRawPath(uri, archivePath);
+        } catch (Exception invalid) {
+            return "";
+        }
+    }
+
+    private static String withRawPath(URI uri, String path) {
+        StringBuilder endpoint = new StringBuilder()
+                .append(uri.getScheme()).append("://").append(uri.getRawAuthority()).append(path);
+        if (uri.getRawQuery() != null) endpoint.append('?').append(uri.getRawQuery());
+        if (uri.getRawFragment() != null) endpoint.append('#').append(uri.getRawFragment());
+        return endpoint.toString();
     }
 
     private static String expand(String template, ReplayRequestPolicy.Request request) {

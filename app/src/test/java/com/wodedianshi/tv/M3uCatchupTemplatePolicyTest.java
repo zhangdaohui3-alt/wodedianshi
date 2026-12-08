@@ -1,5 +1,7 @@
 package com.wodedianshi.tv;
 
+import java.util.TimeZone;
+
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -69,7 +71,7 @@ public class M3uCatchupTemplatePolicyTest {
 
     @Test public void rejectsUnsupportedModesAndMissingTemplates() {
         assertEquals(M3uCatchupTemplatePolicy.Status.UNSUPPORTED_MODE,
-                M3uCatchupTemplatePolicy.resolve("https://live.example/a", "flussonic", "x", request()).status);
+                M3uCatchupTemplatePolicy.resolve("https://live.example/a", "vod", "x", request()).status);
         assertEquals(M3uCatchupTemplatePolicy.Status.MISSING_TEMPLATE,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/a", "default", "", request()).status);
     }
@@ -152,5 +154,45 @@ public class M3uCatchupTemplatePolicyTest {
         assertTrue(result.isResolved());
         assertTrue(result.endpoint.contains("duration=60"));
         assertTrue(result.endpoint.contains("now=1700004000"));
+    }
+
+    @Test public void resolvesFlussonicHlsAndTsArchivePaths() {
+        M3uCatchupTemplatePolicy.Result hls = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/cctv/index.m3u8?token=abc#view",
+                "flussonic", "", request());
+        assertTrue(hls.isResolved());
+        assertEquals("https://live.example/cctv/timeshift_rel-4000.m3u8?token=abc#view",
+                hls.endpoint);
+
+        M3uCatchupTemplatePolicy.Result ts = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/cctv/stream.ts?token=abc",
+                "flussonic-ts", "", request());
+        assertTrue(ts.isResolved());
+        assertEquals("https://live.example/cctv/timeshift_abs-1700000000.ts?token=abc",
+                ts.endpoint);
+    }
+
+    @Test public void resolvesXtreamArchiveUsingProviderLocalTimeAndPreservesToken() {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+            M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                    "https://xc.example/live/user/pass/12.ts?token=abc",
+                    "xc", "", request());
+            assertTrue(result.isResolved());
+            assertEquals("https://xc.example/timeshift/user/pass/60/2023-11-14:22-13/12.ts?token=abc",
+                    result.endpoint);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
+
+    @Test public void automaticModesRequireRecognizedLiveUrlShapes() {
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
+                M3uCatchupTemplatePolicy.resolve("https://live.example/channel.m3u8",
+                        "xc", "", request()).status);
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
+                M3uCatchupTemplatePolicy.resolve("https://live.example/channel.mkv",
+                        "flussonic", "", request()).status);
     }
 }

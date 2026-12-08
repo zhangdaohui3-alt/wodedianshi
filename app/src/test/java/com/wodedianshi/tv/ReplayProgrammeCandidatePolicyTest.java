@@ -5,6 +5,7 @@ import com.wodedianshi.tv.db.RoomCatalogueWriter;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.TimeZone;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -76,5 +77,28 @@ public class ReplayProgrammeCandidatePolicyTest {
         assertEquals(ReplayProgrammeCandidatePolicy.Status.INVALID_RETENTION,
                 ReplayProgrammeCandidatePolicy.resolve("room-channel","https://live.example/a",china(),
                         metadata("shift","","999","feed","cctv1.cn"),PROGRAMME,NOW).status);
+    }
+
+    @Test public void resolvesFlussonicWithoutCustomTemplateInTheChannelList() {
+        ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
+                "room-channel","https://live.example/cctv/index.m3u8",china(),
+                metadata("flussonic","","7","m3u-cctv","cctv1.cn"),PROGRAMME,NOW);
+        assertTrue(result.isReady());
+        assertEquals("https://live.example/cctv/timeshift_rel-4000.m3u8",result.endpoint);
+    }
+
+    @Test public void resolvesXtreamWithoutCustomTemplateInTheChannelList() {
+        TimeZone previous=TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+            ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
+                    "room-channel","https://xc.example/live/user/pass/12.ts",china(),
+                    metadata("xc","","7","xtream-cctv","cctv1.cn"),PROGRAMME,NOW);
+            assertTrue(result.isReady());
+            assertEquals("https://xc.example/timeshift/user/pass/60/2023-11-14:22-13/12.ts",
+                    result.endpoint);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
     }
 }
