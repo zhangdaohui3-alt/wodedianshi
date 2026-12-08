@@ -10,7 +10,8 @@ import java.util.Set;
 
 /** Reads the single validated Room catalogue for application startup. */
 public final class RoomCatalogueReader {
-    private static final int PAGE_SIZE = 200;
+    // Keep bounded memory while reducing Room relation-read round trips at startup.
+    private static final int PAGE_SIZE = 1000;
 
     /** A concurrent Room write invalidated a paged read, not a broken database.
      * The caller may retry after outstanding user mutations finish, but must
@@ -260,10 +261,13 @@ public final class RoomCatalogueReader {
         ArrayList<ChannelRecord> allRows = consumer == null ? new ArrayList<>() : null;
         int total = initialCheckpoint.channelsCount;
         int loaded = 0;
+        int pageCount = 0;
+        final long readStartedAt = android.os.SystemClock.elapsedRealtime();
         for (int offset = 0; offset < total; offset += PAGE_SIZE) {
             if (paused != null) com.wodedianshi.tv.SourceProbeTimePolicy.checkPublicationPaused(paused);
             List<ChannelWithSources> page = dao.getAllChannelsPage(PAGE_SIZE, offset);
             if (page == null || page.isEmpty()) break;
+            pageCount++;
             ArrayList<ChannelRecord> records = new ArrayList<>(page.size());
             for (ChannelWithSources item : page) {
                 if (paused != null) com.wodedianshi.tv.SourceProbeTimePolicy.checkPublicationPaused(paused);
@@ -287,6 +291,9 @@ public final class RoomCatalogueReader {
         // A truncated read without any intervening write is a real structural
         // failure. Do not retry it endlessly or publish a partial directory.
         CatalogueReadCompletenessPolicy.requireComplete(total, loaded);
+        android.util.Log.i("MyTVRoom", "startup_snapshot_read channels=" + loaded
+                + " pages=" + pageCount + " elapsed_ms="
+                + (android.os.SystemClock.elapsedRealtime() - readStartedAt));
         if (paused != null) com.wodedianshi.tv.SourceProbeTimePolicy.checkPublicationPaused(paused);
         return new Snapshot(consumer == null ? allRows : java.util.Collections.emptyList(),
                 favorites, loaded, catalogueVersion);
