@@ -7,7 +7,8 @@ public class FullscreenMenuConfigTest {
     @Test public void defaultsAreTwoColumnAndHaveStableActions() {
         FullscreenMenuConfig config = FullscreenMenuConfig.defaults();
         assertTrue(config.getCategories().size() >= 2);
-        assertEquals("favorite", config.findCategory("live").getItems().get(0).id);
+        assertEquals("block_current_source", config.findCategory("live").getItems().get(0).id);
+        assertTrue(config.findCategory("live").getItems().stream().anyMatch(i->i.id.equals("replay")));
     }
 
     @Test public void singleRefreshUpgradePreservesCustomMenuAndDoesNotDuplicate(){
@@ -19,6 +20,15 @@ public class FullscreenMenuConfigTest {
         assertFalse(config.addSingleChannelRefreshForUpgrade());
         assertEquals("常用",config.findCategory("live").title);
         assertTrue(config.findCategory("live").getItems().stream().anyMatch(i->i.id.equals("refresh_channel")));
+    }
+
+    @Test public void blockSourceUpgradePinsSafetyActionAndRepairsMissingEntry(){
+        FullscreenMenuConfig config=FullscreenMenuConfig.defaults();
+        assertFalse(config.addBlockCurrentSourceForUpgrade());
+        assertTrue(config.removeItem("live","block_current_source"));
+        assertTrue(config.addBlockCurrentSourceForUpgrade());
+        assertFalse(config.addBlockCurrentSourceForUpgrade());
+        assertEquals("block_current_source",config.findCategory("live").getItems().get(0).id);
     }
 
     @Test public void replayUpgradeRepairsOldSavedMenuWithoutDuplicate(){
