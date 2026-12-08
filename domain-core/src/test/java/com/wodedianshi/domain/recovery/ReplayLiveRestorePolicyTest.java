@@ -61,6 +61,33 @@ public class ReplayLiveRestorePolicyTest {
                 "room-channel-1","other-playlist"));
     }
 
+    @Test public void failedReplayRestoresOnlyTheStillOwnedOriginalRoute() {
+        assertTrue(ReplayLiveRestorePolicy.canRestoreOriginalRoute(
+                "cctv-1.cn", "https://live.example/cctv1.m3u8", "room-channel-1",
+                "china-main", "cctv-1.cn", "room-channel-1", "china-main", true));
+        assertFalse(ReplayLiveRestorePolicy.canRestoreOriginalRoute(
+                "cctv-1.cn", "https://live.example/cctv1.m3u8", "room-channel-1",
+                "china-main", "cctv-2.cn", "room-channel-1", "china-main", true));
+        assertFalse(ReplayLiveRestorePolicy.canRestoreOriginalRoute(
+                "cctv-1.cn", "https://live.example/cctv1.m3u8", "room-channel-1",
+                "china-main", "cctv-1.cn", "room-channel-2", "china-main", true));
+        assertFalse(ReplayLiveRestorePolicy.canRestoreOriginalRoute(
+                "cctv-1.cn", "https://live.example/cctv1.m3u8", "room-channel-1",
+                "china-main", "cctv-1.cn", "room-channel-1", "other-playlist", true));
+        assertFalse(ReplayLiveRestorePolicy.canRestoreOriginalRoute(
+                "cctv-1.cn", "https://live.example/cctv1.m3u8", "room-channel-1",
+                "china-main", "cctv-1.cn", "room-channel-1", "china-main", false));
+    }
+
+    @Test public void missingCapturedPlaylistIdentityDoesNotInventAConstraint() {
+        assertTrue(ReplayLiveRestorePolicy.canRestoreOriginalRoute(
+                "cctv-1.cn", "https://live.example/cctv1.m3u8", "room-channel-1",
+                "", "cctv-1.cn", "room-channel-1", "", true));
+        assertFalse(ReplayLiveRestorePolicy.canRestoreOriginalRoute(
+                "", "https://live.example/cctv1.m3u8", "room-channel-1",
+                "", "cctv-1.cn", "room-channel-1", "", true));
+    }
+
     @Test public void rejectsInvalidGenerationOrder() {
         try {
             new ReplayLiveRestorePolicy.Snapshot(42L, 42L, "cctv-1.cn",
