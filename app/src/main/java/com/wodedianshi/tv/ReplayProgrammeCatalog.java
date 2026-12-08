@@ -48,6 +48,15 @@ public final class ReplayProgrammeCatalog {
         }
     }
 
+    static Programme retryIdentity(ReplayPlaybackRequest request) {
+        if(request==null)return null;
+        EpgProgrammeEntity identity=new EpgProgrammeEntity(
+                "replay-retry",request.canonicalChannelId,request.tvgId,
+                request.programmeStartMillis,request.programmeEndMillis,
+                request.title,"",0L);
+        return new Programme(identity,Collections.emptyList());
+    }
+
     private ReplayProgrammeCatalog() {}
 
     /** Room read wrapper. Call only from a worker thread. */
