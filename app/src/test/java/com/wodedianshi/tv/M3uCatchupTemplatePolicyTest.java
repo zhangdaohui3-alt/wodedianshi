@@ -153,4 +153,36 @@ public class M3uCatchupTemplatePolicyTest {
         assertTrue(result.endpoint.contains("duration=60"));
         assertTrue(result.endpoint.contains("now=1700004000"));
     }
+
+
+    @Test public void flussonicHlsBuildsSeekableProgrammeArchiveAndKeepsToken() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/live/index.m3u8?token=abc#client",
+                "flussonic", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/live/index-1700000000-3600.m3u8?token=abc#client",
+                result.endpoint);
+    }
+
+    @Test public void flussonicTsBuildsSameSeekableArchiveShape() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/live/mpegts", "flussonic-ts", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/live/index-1700000000-3600.m3u8", result.endpoint);
+    }
+
+    @Test public void flussonicRejectsUnrecognizedLiveUrlInsteadOfGuessing() {
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
+                M3uCatchupTemplatePolicy.resolve("https://edge.example/live/stream",
+                        "flussonic", "", request()).status);
+    }
+
+    @Test public void defaultWithoutTemplateUsesStandardShiftQuery() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.ts?token=abc", "default", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://live.example/channel.ts?token=abc&utc=1700000000&lutc=1700004000",
+                result.endpoint);
+    }
+
 }
