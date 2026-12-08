@@ -43,6 +43,62 @@ public final class ReplayRuntimeResolver {
         }
     }
 
+    /** One channel row in the China-first replay directory. */
+    public static final class ReplayChannel {
+        public final String canonicalChannelId;
+        public final String name;
+        public final String tvgId;
+        public final int programmeCount;
+        public ReplayChannel(String canonicalChannelId,String name,String tvgId,int programmeCount) {
+            this.canonicalChannelId=canonicalChannelId;
+            this.name=name;
+            this.tvgId=tvgId;
+            this.programmeCount=programmeCount;
+        }
+    }
+
+    /**
+     * Builds the all-channel replay directory from EPG coverage intersected with
+     * exact, China-scoped catch-up source ownership. EPG presence alone never
+     * advertises a channel as playable.
+     */
+    public static List<ReplayChannel> readPlayableChannels(
+            Context context,long windowStartMillis,long windowEndMillis,long nowMillis) {
+        if(context==null||windowEndMillis<=windowStartMillis||nowMillis<=0L)
+            return Collections.emptyList();
+        ArrayList<ReplayChannel> result=new ArrayList<>();
+        try {
+            Context app=context.getApplicationContext();
+            List<String> channelIds=com.wodedianshi.tv.db.EpgProgrammeStore.readChannelIds(
+                    app,windowStartMillis,windowEndMillis);
+            for(String channelId:channelIds) {
+                if(empty(channelId))continue;
+                ChannelEntity channel=RoomDatabaseProvider.get(app).channelDao()
+                        .getChannelById(channelId);
+                if(channel==null)continue;
+                List<ReplayProgrammeCatalog.SourceRoute> routes=readExactRoutes(app,channelId);
+                boolean chinaReplayRoute=false;
+                for(ReplayProgrammeCatalog.SourceRoute route:routes) {
+                    if(route!=null&&route.scopes.contains("china")&&route.replay!=null) {
+                        chinaReplayRoute=true;
+                        break;
+                    }
+                }
+                if(!chinaReplayRoute)continue;
+                List<ReplayProgrammeCatalog.Programme> programmes=
+                        ReplayProgrammeCatalog.readPlayableWindow(app,channelId,
+                                windowStartMillis,windowEndMillis,routes,nowMillis);
+                if(programmes.isEmpty())continue;
+                result.add(new ReplayChannel(channelId,clean(channel.name),
+                        clean(channel.tvgId),programmes.size()));
+            }
+        } catch(RuntimeException failure) {
+            android.util.Log.w("MyTVReplay","playable channel directory lookup failed",failure);
+            return Collections.emptyList();
+        }
+        return Collections.unmodifiableList(result);
+    }
+
     /**
      * Revalidates one selected programme and its exact selected China-scoped
      * replay route against fresh Room metadata. The original live channel and
