@@ -528,6 +528,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   public void onCreate(Bundle b) {
     super.onCreate(b);
     installCrashDiagnosticsHandler();
+     enqueueConfiguredEpgFeed();
     getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
     // Show the real TV interface immediately. Room restoration and preference
@@ -1531,7 +1532,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       showProvinceDialog();return;
     }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(-1,dp(43)));}
     ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
-    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else if(w==13)configureRemoteParentLock();else if(w==14)showLiveDiagnostics();else if(w==15)stopLiveForInitialDiscovery();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
+    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源","EPG节目表源设置 / 立即同步"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else if(w==13)configureRemoteParentLock();else if(w==14)showLiveDiagnostics();else if(w==15)stopLiveForInitialDiscovery();else if(w==16)configureEpgFeed();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
     LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.rgb(19,29,47));
     TextView title=new TextView(this);title.setText("频道列表");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(dp(8),dp(10),0,dp(8));channelPane.addView(title);
     search=new EditText(this);search.setSingleLine(true);search.setTextColor(Color.WHITE);search.setHintTextColor(Color.LTGRAY);search.setHint("搜索频道");search.setEnabled(false);channelPane.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -2174,6 +2175,52 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // The lifecycle observer waits for the unique chain to become terminal,
     // then reloads only committed Room state, subject to playback protection.
   }
+  private void enqueueConfiguredEpgFeed(){
+    android.content.SharedPreferences prefs=getSharedPreferences("mytv",0);
+    String url=prefs.getString("epg_xmltv_url","");
+    if(url==null||url.trim().isEmpty())return;
+    try{
+      EpgFeedSyncWorker.enqueue(getApplicationContext(),"user-xmltv",url.trim());
+      android.util.Log.i("MyTVEPG","configured XMLTV sync queued");
+    }catch(RuntimeException invalid){
+      android.util.Log.w("MyTVEPG","configured XMLTV feed rejected",invalid);
+    }
+  }
+  private void configureEpgFeed(){
+    android.content.SharedPreferences prefs=getSharedPreferences("mytv",0);
+    EditText input=new EditText(this);
+    input.setSingleLine(true);
+    input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+    input.setHint("https://…/guide.xml");
+    input.setText(prefs.getString("epg_xmltv_url",""));
+    LinearLayout content=new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    content.setPadding(dp(20),dp(8),dp(20),0);
+    TextView note=new TextView(this);
+    note.setText("填写你有权使用的 HTTPS XMLTV 节目表地址。保存后立即同步；以后每次启动应用时自动检查更新。节目表只负责显示节目，不会凭空生成回看视频源。");
+    note.setTextColor(Color.LTGRAY);
+    content.addView(note);
+    content.addView(input,new LinearLayout.LayoutParams(-1,dp(48)));
+    new AlertDialog.Builder(this).setTitle("中国频道 EPG 节目表")
+      .setView(content)
+      .setNegativeButton("取消",null)
+      .setNeutralButton("清除", (d,w)->{
+        prefs.edit().remove("epg_xmltv_url").apply();
+        toast("已清除 EPG 节目表地址");
+      })
+      .setPositiveButton("保存并同步",(d,w)->{
+        String url=input.getText()==null?"":input.getText().toString().trim();
+        if(url.isEmpty()){toast("请输入 HTTPS XMLTV 地址");return;}
+        try{
+          EpgFeedSyncWorker.enqueue(getApplicationContext(),"user-xmltv",url);
+          prefs.edit().putString("epg_xmltv_url",url).apply();
+          toast("EPG同步任务已提交");
+        }catch(RuntimeException invalid){
+          toast("地址无效：请使用 HTTPS XMLTV 地址");
+        }
+      }).show();
+  }
+
   private void showSourceUpdateStatus(){
     final boolean autoEnabled=getSharedPreferences("mytv",0).getBoolean("auto_source_update",true);
     try{
