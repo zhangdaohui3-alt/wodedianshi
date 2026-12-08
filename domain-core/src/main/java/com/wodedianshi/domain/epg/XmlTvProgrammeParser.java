@@ -116,7 +116,7 @@ public final class XmlTvProgrammeParser {
             if ("programme".equals(qName)) {
                 inProgramme = true;
                 channelId = clean(attributes.getValue("channel"));
-                catchupId = clean(attributes.getValue("catchup-id"));
+                catchupId = cleanCatchupId(attributes.getValue("catchup-id"));
                 start = clean(attributes.getValue("start"));
                 stop = clean(attributes.getValue("stop"));
                 title = "";
@@ -196,6 +196,14 @@ public final class XmlTvProgrammeParser {
         Date parsed = format.parse(timestamp, position);
         return parsed != null && position.getIndex() == timestamp.length()
                 ? parsed.getTime() : -1L;
+    }
+
+    private static String cleanCatchupId(String value) {
+        String id=clean(value);
+        if(id.length()>1024)return "";
+        for(int i=0;i<id.length();i++)
+            if(Character.isISOControl(id.charAt(i)))return "";
+        return id;
     }
 
     private static String clean(String value) {
