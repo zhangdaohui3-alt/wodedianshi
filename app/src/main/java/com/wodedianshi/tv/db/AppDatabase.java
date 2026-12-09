@@ -22,4 +22,5 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract ManualProbeQueueDao manualProbeQueueDao();
     public abstract ManualProbeQualityDao manualProbeQualityDao();
     public abstract EpgProgrammeDao epgProgrammeDao();
+    public abstract ReplayRouteDao replayRouteDao();
 }
