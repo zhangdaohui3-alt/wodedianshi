@@ -310,12 +310,12 @@ public class PlaylistParserTest {
     }
 
     @Test public void importsLegacyTimeshiftAndArchiveWindowFallbacks() {
-        String m3u = "#EXTM3U timeshift=3\\n"
-                + "#EXTINF:-1 tvg-id=header,继承旧式回看\\nhttps://a.example/live\\n"
-                + "#EXTINF:-1 tvg-id=explicit catchup=shift timeshift=4 tvg-rec=5 catchup-time=172800 catchup-days=7,显式天数优先\\nhttps://b.example/live\\n"
-                + "#EXTINF:-1 tvg-id=recording tvg-rec=5 catchup-time=172800,录制天数优先\\nhttps://c.example/live\\n"
-                + "#EXTINF:-1 tvg-id=seconds catchup=shift catchup-time=172801,秒数换算\\nhttps://d.example/live\\n"
-                + "#EXTINF:-1 tvg-id=legacy timeshift=4,频道旧式回看\\nhttps://e.example/live";
+        String m3u = "#EXTM3U timeshift=3\n"
+                + "#EXTINF:-1 tvg-id=header,继承旧式回看\nhttps://a.example/live\n"
+                + "#EXTINF:-1 tvg-id=explicit catchup=shift timeshift=4 tvg-rec=5 catchup-time=172800 catchup-days=7,显式天数优先\nhttps://b.example/live\n"
+                + "#EXTINF:-1 tvg-id=recording tvg-rec=5 catchup-time=172800,录制天数优先\nhttps://c.example/live\n"
+                + "#EXTINF:-1 tvg-id=seconds catchup=shift catchup-time=172801,秒数换算\nhttps://d.example/live\n"
+                + "#EXTINF:-1 tvg-id=legacy timeshift=4,频道旧式回看\nhttps://e.example/live";
         List<PlaylistParser.ChannelSource> rows = PlaylistParser.parse(m3u, 10);
         assertEquals(5, rows.size());
         assertEquals("shift", rows.get(0).catchup);
@@ -328,8 +328,8 @@ public class PlaylistParserTest {
     }
 
     @Test public void explicitCatchupDaysOverrideHeaderLegacyTimeshift() {
-        String m3u = "#EXTM3U timeshift=5\\n"
-                + "#EXTINF:-1 tvg-id=override catchup=append catchup-days=2,覆盖默认值\\nhttps://a.example/live";
+        String m3u = "#EXTM3U timeshift=5\n"
+                + "#EXTINF:-1 tvg-id=override catchup=append catchup-days=2,覆盖默认值\nhttps://a.example/live";
         List<PlaylistParser.ChannelSource> rows = PlaylistParser.parse(m3u, 10);
         assertEquals(1, rows.size());
         assertEquals("append", rows.get(0).catchup);
