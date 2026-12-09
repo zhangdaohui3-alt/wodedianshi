@@ -93,7 +93,23 @@ public final class MiguReplayEpgProvider {
                     }
                 }
                 if (pruned) prune.apply();
-                if (missingDays.isEmpty()) break;
+                if (missingDays.isEmpty()) {
+                    // A successful empty response for one ProgramID must not hide
+                    // another ranked Migu backup route for the same canonical channel.
+                    // Reuse this route only when its provider identity has cached rows
+                    // in the requested window; otherwise continue to the next route.
+                    boolean hasCachedRows = false;
+                    for (EpgProgrammeEntity row : EpgProgrammeStore.readWindow(
+                            context.getApplicationContext(), canonicalChannelId,
+                            windowStartMillis, windowEndMillis)) {
+                        if (row != null && providerChannelId.equals(row.providerChannelId)) {
+                            hasCachedRows = true;
+                            break;
+                        }
+                    }
+                    if (hasCachedRows) break;
+                    continue;
+                }
 
                 // Only the highest-ranked Migu route is needed to obtain the
                 // programme catalogue for this channel. Keep the request bounded
