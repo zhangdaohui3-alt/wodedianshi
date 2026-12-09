@@ -46,7 +46,7 @@ public final class SourceDiscoveryFeedCatalog {
         // Dedicated China 4K candidates; never promote them without local preflight.
         "https://raw.githubusercontent.com/zyq1120/iptv-4k/main/4k.m3u",
         // Daily maintained China feed; the worker filters this index to exact Migu CDN URLs only.
-        "https://raw.githubusercontent.com/CCSH/IPTV/refs/heads/main/live_lite.m3u",
+        "https://raw.githubusercontent.com/CCSH/IPTV/refs/heads/main/live.m3u",
         "https://iptv-org.github.io/iptv/countries/hk.m3u",
         "https://iptv-org.github.io/iptv/countries/mo.m3u",
         "https://iptv-org.github.io/iptv/countries/tw.m3u",
@@ -73,7 +73,7 @@ public final class SourceDiscoveryFeedCatalog {
                 || MIXED_MAINLAND_FEED_INDEX >= MAINLAND_FEED_COUNT
                 || MIGU_LIVE_FEED_INDEX != MAINLAND_FEED_COUNT - 1
                 || !FEEDS[MIXED_MAINLAND_FEED_INDEX].contains("/cs3306/IPTV-Sources/")
-                || !FEEDS[MIGU_LIVE_FEED_INDEX].contains("/CCSH/IPTV/refs/heads/main/live_lite.m3u"))
+                || !FEEDS[MIGU_LIVE_FEED_INDEX].contains("/CCSH/IPTV/refs/heads/main/live.m3u"))
             throw new IllegalStateException("Invalid China-first feed boundaries");
     }
 
