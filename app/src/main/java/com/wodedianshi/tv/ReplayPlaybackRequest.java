@@ -58,7 +58,7 @@ public final class ReplayPlaybackRequest {
             long originLiveGeneration) {
         if(programme==null||route==null||!route.isReady()||route.request==null
                 ||!route.request.isReady()||empty(route.endpoint)||empty(programme.title)
-                ||empty(canonicalChannelId)||empty(tvgId)||empty(originLiveTvgId)
+                ||empty(canonicalChannelId)||empty(tvgId)
                 ||empty(originLiveMediaId)||empty(originLiveSourceUrl)||empty(replayPlaylistSourceId)
                 ||originLiveGeneration<0L||programme.endMillis<=programme.startMillis
                 ||!canonicalChannelId.equals(route.request.channelId)
