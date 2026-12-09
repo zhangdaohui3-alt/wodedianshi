@@ -9567,10 +9567,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           ||channels.get(latestTarget)!=targetChannel||currentVodPanel!=null){
         return;
       }
-      if(programmes==null||programmes.isEmpty()){
-        toast("当前频道没有可播放的回看线路；节目单不等于回看源");
+      if(programmes==null||programmes.programmes.isEmpty()){
+        toast(replayUnavailableMessage(programmes));
         return;
       }
+      final List<ReplayProgrammeCatalog.Programme> playableProgrammes=programmes.programmes;
 
       // Dedicated EPG-style surface, separate from the generic fullscreen actions menu.
       // Only verified replay-capable programmes are listed; EPG-only rows never imply playback.
@@ -9598,7 +9599,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // from the programme list instead of dumping several days into one flat list.
       final TreeMap<Long,ArrayList<ReplayProgrammeCatalog.Programme>> byDay=
           new TreeMap<>(Collections.reverseOrder());
-      for(ReplayProgrammeCatalog.Programme programme:programmes){
+      for(ReplayProgrammeCatalog.Programme programme:playableProgrammes){
         if(programme==null||programme.routes==null||programme.routes.isEmpty())continue;
         Calendar day=Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"),Locale.CHINA);
         day.setTimeInMillis(programme.startMillis);
@@ -10193,41 +10194,63 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void readCurrentReplayWindow(Channel channel,int targetIndex,long windowStart,long windowEnd,
       long expectedGeneration,String expectedMediaId,
-      java.util.function.Consumer<java.util.List<ReplayProgrammeCatalog.Programme>> completion){
-    if(completion==null||channel==null||selected<0||selected>=channels.size())return;
+      java.util.function.Consumer<ReplayRuntimeResolver.WindowResult> completion){
+    if(completion==null)return;
+    if(channel==null||selected<0||selected>=channels.size()){
+      completion.accept(ReplayRuntimeResolver.unavailable(
+          ReplayRuntimeResolver.Availability.INVALID_REQUEST));return;
+    }
     final long querySerial=++replayProgrammeQuerySerial;
     final String channelKey=channel.key();
     final String canonicalId=channel.roomChannelId;
     if(canonicalId==null||canonicalId.trim().isEmpty()
         ||channel.backups==null||channel.backups.isEmpty()){
-      completion.accept(java.util.Collections.emptyList());return;
+      completion.accept(ReplayRuntimeResolver.unavailable(
+          ReplayRuntimeResolver.Availability.NO_PERSISTED_SOURCE_ROUTES));return;
     }
     final long now=System.currentTimeMillis();
     try{
       worker.execute(()->{
-        java.util.List<ReplayProgrammeCatalog.Programme> programmes;
+        ReplayRuntimeResolver.WindowResult result;
         try{
           // Resolve from the authoritative Room source rows so replay keeps each
-          // exact source's persisted priority and China scope; the in-memory
-          // channel snapshot intentionally does not duplicate catalogue ranking.
-          programmes=ReplayRuntimeResolver.readPlayableWindow(getApplicationContext(),
+          // exact source's persisted priority, China scope and catch-up ownership.
+          result=ReplayRuntimeResolver.inspectPlayableWindow(getApplicationContext(),
               canonicalId,windowStart,windowEnd,now);
         }catch(RuntimeException failure){
           android.util.Log.w("MyTVReplay","programme lookup failed",failure);
-          programmes=java.util.Collections.emptyList();
+          result=ReplayRuntimeResolver.unavailable(ReplayRuntimeResolver.Availability.LOOKUP_FAILED);
         }
-        final java.util.List<ReplayProgrammeCatalog.Programme> result=programmes;
+        final ReplayRuntimeResolver.WindowResult published=result;
         uiHandler.post(()->{
           int latestTarget=findChannelIndexByKey(channelKey,targetIndex);
           if(!activityStarted||selected<0||selected>=channels.size()
               ||playbackGeneration!=expectedGeneration||!expectedMediaId.equals(currentMediaId)
               ||latestTarget<0||channels.get(latestTarget)!=channel
               ||querySerial!=replayProgrammeQuerySerial)return;
-          completion.accept(result);
+          completion.accept(published);
         });
       });
     }catch(java.util.concurrent.RejectedExecutionException rejected){
-      completion.accept(java.util.Collections.emptyList());
+      completion.accept(ReplayRuntimeResolver.unavailable(
+          ReplayRuntimeResolver.Availability.LOOKUP_FAILED));
+    }
+  }
+
+  private String replayUnavailableMessage(ReplayRuntimeResolver.WindowResult result){
+    if(result==null)return "回看查询没有返回结果，请稍后重试";
+    switch(result.availability){
+      case NO_PERSISTED_SOURCE_ROUTES:return "回看不可用：该频道没有已保存的直播线路";
+      case NO_CHINA_SCOPED_SOURCE:return "回看不可用：没有确认归属中国源的线路";
+      case NO_CATCHUP_METADATA:return "回看不可用：直播源没有声明可用的回看协议";
+      case NO_UNAMBIGUOUS_SOURCE_OWNER:return "回看不可用：线路的来源归属缺失或冲突";
+      case NO_PROVIDER_TVG_MAPPING:return "回看不可用：缺少线路对应的节目频道映射";
+      case NO_HISTORICAL_EPG_ROWS:return "该线路暂未取得历史节目数据；普通节目单不能生成回看视频";
+      case NO_MATCHING_PROVIDER_ROUTE:return "已取得节目数据，但没有匹配到可用的历史播放线路";
+      case CHANNEL_NOT_FOUND:return "回看不可用：频道目录已变化，请刷新后重试";
+      case INVALID_REQUEST:return "回看请求信息不完整，已取消";
+      case LOOKUP_FAILED:return "回看线路查询失败，请稍后重试";
+      default:return "当前时间段没有确认可播放的回看节目";
     }
   }
   // Persistent playback observations. READY latency is not the same as a rendered first frame;
