@@ -519,7 +519,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // catch-up rule and EPG identity, but never mislabel TVG ID as owner.
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=
           new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
-              entry.catchup,entry.catchupSource,entry.catchupDays,"","","",
+              entry.catchup,entry.catchupSource,entry.catchupDays,"","",
               entry.tvgId,entry.tvgName);
       backupSourceReplay.put(source,ReplaySourceOwnershipPolicy.merge(backupSourceReplay.get(source),incoming));
     }
