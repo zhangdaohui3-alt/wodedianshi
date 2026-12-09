@@ -1271,7 +1271,10 @@ public class SourceUpdateWorker extends Worker {
         com.wodedianshi.tv.db.ManualProbeQualityStore.loadUrls(getApplicationContext(),qualityOwner,needed,
             manualQualityLoaded,measuredScores,probeFailureStreaks,pauseRequested);
       }
-      int savedScanStart=(manualRefresh||replayMiguOnly)?0:SourceSelectionPolicy.nextScanStart(savedPool.size(),position->{
+      int savedScanStart=manualRefresh?0:replayMiguOnly
+          ?(savedPool.isEmpty()?0:Math.max(0,Math.min(savedPool.size()-1,
+              roomInt("source_migu_replay_saved_scan_cursor",0))))
+          :SourceSelectionPolicy.nextScanStart(savedPool.size(),position->{
         SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
         return savedPool.get(position).url;
       },roomString("source_saved_scan_after_key",""),roomInt("source_saved_scan_cursor",0));
@@ -1924,8 +1927,10 @@ public class SourceUpdateWorker extends Worker {
         return deferredViewingResult(manual,initialDiscoveryChain);
       if(replayMiguOnly){
         int nextMiguCursor=candidates.isEmpty()?0:(discoveryScanStart+discoveryScanned)%candidates.size();
+        int nextMiguSavedCursor=savedPool.isEmpty()?0:(savedScanStart+savedScanned)%savedPool.size();
         update.putInt("source_migu_replay_scan_cursor",nextMiguCursor)
-            .putString("source_migu_replay_scan_fingerprint",discoveryFingerprint);
+            .putString("source_migu_replay_scan_fingerprint",discoveryFingerprint)
+            .putInt("source_migu_replay_saved_scan_cursor",nextMiguSavedCursor);
       }else{
         update.putInt("source_scan_cursor",candidates.isEmpty()?0:(discoveryScanStart+discoveryScanned)%candidates.size())
             .putInt("source_saved_scan_cursor",!manualRefresh&&savedScanned>0&&!savedPool.isEmpty()
