@@ -142,4 +142,38 @@ public class ReplayProgrammeCatalogTest {
                 metadata,priority);
     }
 
+    @Test public void diagnosticsExposeExactReasonsWhenNoReplayRouteMatches() {
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        ReplayProgrammeCatalog.Diagnostics diagnostics=new ReplayProgrammeCatalog.Diagnostics();
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),Arrays.asList(
+                        route("https://live.example/wrong-id.m3u8","china","source-a","cctv2.cn"),
+                        route("https://live.example/global.m3u8","global","source-b","cctv1.cn")),
+                NOW,diagnostics);
+        assertTrue(result.isEmpty());
+        assertEquals(1,diagnostics.epgRowsSeen);
+        assertEquals(2,diagnostics.routesSeen);
+        assertEquals(2,diagnostics.candidatesChecked);
+        assertEquals(0,diagnostics.readyCandidates);
+        assertEquals(1,diagnostics.count(ReplayProgrammeCandidatePolicy.Status.EPG_ID_MISMATCH));
+        assertEquals(1,diagnostics.count(ReplayProgrammeCandidatePolicy.Status.NOT_CHINA_SOURCE));
+        assertTrue(diagnostics.summary().contains("EPG_ID_MISMATCH=1"));
+        assertTrue(diagnostics.summary().contains("NOT_CHINA_SOURCE=1"));
+    }
+
+    @Test public void diagnosticsCountRoutesWithoutPersistedReplayMetadata() {
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        ReplayProgrammeCatalog.Diagnostics diagnostics=new ReplayProgrammeCatalog.Diagnostics();
+        ReplayProgrammeCatalog.resolveRows(CHANNEL,Collections.singletonList(programme),
+                Collections.singletonList(new ReplayProgrammeCatalog.SourceRoute(
+                        "https://live.example/no-metadata.m3u8",
+                        Collections.singleton("china"),null)),NOW,diagnostics);
+        assertEquals(1,diagnostics.routesWithoutMetadata);
+        assertEquals(1,diagnostics.count(
+                ReplayProgrammeCandidatePolicy.Status.MISSING_SOURCE_METADATA));
+        assertEquals(0,diagnostics.candidatesChecked);
+    }
+
 }
