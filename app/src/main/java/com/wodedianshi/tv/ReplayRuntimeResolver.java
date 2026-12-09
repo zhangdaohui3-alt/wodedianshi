@@ -55,6 +55,15 @@ public final class ReplayRuntimeResolver {
             // the exact per-source correction and rejects out-of-window entries.
             long queryStart=ReplayEpgWindowPolicy.queryStart(windowStartMillis);
             long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
+            // Migu catch-up URLs expose a provider ProgramID in their already-resolved
+            // CDN URL. Fetch the corresponding historical programme days on demand
+            // before reading Room; never infer replay for a non-Migu source.
+            try {
+                MiguReplayEpgProvider.refreshWindow(context.getApplicationContext(),
+                        canonicalChannelId, routes, queryStart, queryEnd, nowMillis);
+            } catch (RuntimeException providerFailure) {
+                android.util.Log.w("MyTVReplay", "Migu historical EPG refresh failed", providerFailure);
+            }
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
                     context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
             List<ReplayProgrammeCatalog.Programme> playable =
@@ -112,7 +121,10 @@ public final class ReplayRuntimeResolver {
         try {
             ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
                     .channelDao().getChannelById(canonicalChannelId);
-            if (channel == null || !activeTvgId.equals(clean(channel.tvgId))) return null;
+            // The active replay-capable backup may carry its own provider TVG ID
+            // (for example Migu), which need not equal the channel's canonical live
+            // TVG ID. The captured origin live identity remains channel-scoped.
+            if (channel == null || !originLiveTvgId.equals(clean(channel.tvgId))) return null;
 
             String originPlaylistSourceId = "";
             boolean originLiveSourceStillOwned = false;
