@@ -247,8 +247,9 @@ public final class PlaylistParser {
                 boolean hasEntryCatchupSource = catchupSourceMatcher.find();
                 if (hasEntryCatchupSource) {
                     catchupSource = attributeValue(catchupSourceMatcher).trim();
-                } else if (hasEntryCatchup && !("default".equalsIgnoreCase(entryCatchup)
-                        || "append".equalsIgnoreCase(entryCatchup))) {
+                } else if (!entryTimeshift.isEmpty()
+                        || (hasEntryCatchup && !("default".equalsIgnoreCase(entryCatchup)
+                        || "append".equalsIgnoreCase(entryCatchup)))) {
                     catchupSource = "";
                 } else {
                     catchupSource = headerCatchupSource;
