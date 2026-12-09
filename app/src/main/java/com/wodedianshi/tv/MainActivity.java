@@ -9630,7 +9630,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean identityStillAvailable=
           com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestoreOriginalRoute(
               session.request.originLiveTvgId,session.request.originLiveSourceUrl,
-              session.request.canonicalChannelId,session.request.originPlaylistSourceId,
+              session.request.originLiveCanonicalChannelId,session.request.originPlaylistSourceId,
               session.originChannel.tvgId,session.originChannel.roomChannelId,currentPlaylistId,
               currentOriginalSourceIndex>=0);
       boolean restoreAllowed=allowed&&identityStillAvailable;
