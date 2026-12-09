@@ -47,7 +47,7 @@ public class SourceDiscoveryFeedCatalogTest {
         assertTrue(SourceDiscoveryFeedCatalog.isMiguLiveFeed(SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX));
         assertFalse(SourceDiscoveryFeedCatalog.isMiguLiveFeed(hk));
         assertTrue(feeds[SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX]
-                .contains("/CCSH/IPTV/refs/heads/main/live_lite.m3u"));
+                .contains("/CCSH/IPTV/refs/heads/main/live.m3u"));
         assertFalse(Arrays.toString(feeds).contains("wujiangliu/live-sources"));
         assertFalse(Arrays.toString(feeds).contains("migu_video/interface.txt"));
         assertTrue(feeds[hmt].contains("/countries/us.m3u"));
