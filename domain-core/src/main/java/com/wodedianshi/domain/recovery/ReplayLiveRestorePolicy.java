@@ -34,7 +34,10 @@ public final class ReplayLiveRestorePolicy {
         }
 
         public boolean hasRestorableIdentity() {
-            return !tvgId.isEmpty() && !sourceUrl.isEmpty();
+            // Some provider-direct channels have no TVG ID. Their exact Room
+            // channel identity plus exact original source URL is still sufficient;
+            // a channel-name-only or URL-only restore remains forbidden.
+            return !sourceUrl.isEmpty() && (!tvgId.isEmpty() || !canonicalChannelId.isEmpty());
         }
     }
 
@@ -79,7 +82,7 @@ public final class ReplayLiveRestorePolicy {
             String currentCanonicalChannelId, String currentPlaylistSourceId,
             boolean originalSourceStillPresent) {
         if (!originalSourceStillPresent) return false;
-        if (clean(expectedTvgId).isEmpty() || clean(expectedSourceUrl).isEmpty()
+        if (clean(expectedSourceUrl).isEmpty()
                 || clean(expectedCanonicalChannelId).isEmpty()) return false;
         if (!clean(expectedTvgId).equals(clean(currentTvgId))) return false;
         if (!clean(expectedCanonicalChannelId).equals(clean(currentCanonicalChannelId))) return false;
