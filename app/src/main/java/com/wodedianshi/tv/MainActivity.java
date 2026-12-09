@@ -9695,7 +9695,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       worker.execute(()->{
         ReplayPlaybackRequest validated=ReplayRuntimeResolver.prepareRequest(
             getApplicationContext(),previous.canonicalChannelId,previous.tvgId,
-            previous.originLiveTvgId,previous.originLiveMediaId,
+            previous.originLiveCanonicalChannelId,previous.originLiveTvgId,previous.originLiveMediaId,
             previous.originLiveSourceUrl,previous.originLiveGeneration,
             ReplayProgrammeCatalog.retryIdentity(previous),
             next.request.providerId,next.endpoint,System.currentTimeMillis());
@@ -9759,23 +9759,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   /** Restore only the exact live route captured before replay; never fall through to another source. */
   private boolean restoreOriginalLiveSourceIfStillOwned(ReplaySession session){
-    if(session==null||session.request==null||session.channel==null
-        ||session.channel.backups==null)return false;
+    if(session==null||session.request==null||session.originLiveChannel==null
+        ||session.originLiveChannel.backups==null)return false;
+    Channel liveChannel=session.originLiveChannel;
     int sourceIndex=SourceSelectionPolicy.findEquivalentSource(
-        session.channel.backups,session.request.originLiveSourceUrl);
+        liveChannel.backups,session.request.originLiveSourceUrl);
     String currentPlaylistId="";
-    if(session.channel.backupSourceReplay!=null){
+    if(liveChannel.backupSourceReplay!=null){
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata=
-          session.channel.backupSourceReplay.get(session.request.originLiveSourceUrl);
+          liveChannel.backupSourceReplay.get(session.request.originLiveSourceUrl);
       currentPlaylistId=metadata==null?"":metadata.playlistSourceId;
     }
     boolean allowed=com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy
         .canRestoreOriginalRoute(session.request.originLiveTvgId,
-            session.request.originLiveSourceUrl,session.request.canonicalChannelId,
-            session.request.originPlaylistSourceId,session.channel.tvgId,
-            session.channel.roomChannelId,currentPlaylistId,sourceIndex>=0);
+            session.request.originLiveSourceUrl,session.request.originLiveCanonicalChannelId,
+            session.request.originPlaylistSourceId,liveChannel.tvgId,
+            liveChannel.roomChannelId,currentPlaylistId,sourceIndex>=0);
     if(!allowed)return false;
-    session.channel.activeSource=sourceIndex;
+    liveChannel.activeSource=sourceIndex;
     return true;
   }
 
