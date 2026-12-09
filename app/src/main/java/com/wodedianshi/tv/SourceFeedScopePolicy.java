@@ -23,6 +23,12 @@ final class SourceFeedScopePolicy {
             return "china";
         }
 
+        // The CCSH live-lite directory is a China/HMT channel master list.
+        // Its discovery entry is additionally filtered to Migu CDN routes only.
+        if (value.equals("https://raw.githubusercontent.com/ccsh/iptv/refs/heads/main/live_lite.m3u")) {
+            return "china";
+        }
+
         // Explicitly named China auto-refresh playlist; avoid broad "cn" substring matches.
         if (fileName.equals("cntv_autoupdate.m3u8")) {
             return "china";
