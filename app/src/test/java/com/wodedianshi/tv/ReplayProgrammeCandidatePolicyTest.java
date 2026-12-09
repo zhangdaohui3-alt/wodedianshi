@@ -81,13 +81,11 @@ public class ReplayProgrammeCandidatePolicyTest {
         assertEquals("https://edge.example/live/timeshift_rel-4000.m3u8?token=abc",
                 result.endpoint);
     }
-    @Test public void defaultModeWithoutTemplateUsesStandardShiftFallback(){
+    @Test public void defaultModeWithoutTemplateIsNotAdvertisedAsReplay(){
         ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
                 "room-channel","https://live.example/cctv1.ts",china(),
                 metadata("default","","7","m3u-cctv","cctv1.cn"),PROGRAMME,NOW);
-        assertTrue(result.isReady());
-        assertEquals("https://live.example/cctv1.ts?utc=1700000000&lutc=1700004000",
-                result.endpoint);
+        assertEquals(ReplayProgrammeCandidatePolicy.Status.MISSING_SOURCE_METADATA,result.status);
     }
 
 
