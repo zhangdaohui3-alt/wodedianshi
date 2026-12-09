@@ -54,7 +54,7 @@ public final class MiguReplayUrlResolver {
             String query = "sign=" + sign
                     + "&rateType=3&contId=" + programId
                     + "&timestamp=" + timestamp + "&salt=" + salt
-                    + "&flvEnable=true&super4k=true";
+                    + "&super4k=true&h265N=true";
             URL url = new URL(PLAY_URL + "?" + query);
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
@@ -93,6 +93,15 @@ public final class MiguReplayUrlResolver {
                         + " programId=" + programId);
                 return "";
             }
+            // Migu may return an intermediate bofang redirect. Resolve the CDN
+            // Location first; replay/signature parameters must be attached to the
+            // final media URL, not to a short-lived redirect wrapper.
+            freshUrl = resolveFinalPlaybackUrl(freshUrl);
+            if (freshUrl.isEmpty()) {
+                android.util.Log.w("MyTVReplay", "Migu CDN redirect did not yield a media URL"
+                        + " programId=" + programId);
+                return "";
+            }
             String puData = queryValue(freshUrl, "puData");
             String ddCalcu = buildGuestDdCalcu(puData, programId, nowMillis);
             if (ddCalcu.isEmpty()) {
@@ -118,6 +127,66 @@ public final class MiguReplayUrlResolver {
             return "";
         } finally {
             if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static String resolveFinalPlaybackUrl(String initialUrl) {
+        if (initialUrl == null || initialUrl.trim().isEmpty()) return "";
+        String current = initialUrl.trim();
+        boolean sawIntermediateRedirect = false;
+        for (int attempt = 0; attempt < 6; attempt++) {
+            HttpURLConnection probe = null;
+            try {
+                probe = (HttpURLConnection) new URL(current).openConnection();
+                probe.setRequestMethod("GET");
+                probe.setConnectTimeout(5000);
+                probe.setReadTimeout(5000);
+                probe.setInstanceFollowRedirects(false);
+                probe.setRequestProperty("User-Agent", "Mozilla/5.0");
+                int status = probe.getResponseCode();
+                String location = probe.getHeaderField("Location");
+                if (location != null && !location.trim().isEmpty()) {
+                    String next = redirectTarget(current, location);
+                    if (next.isEmpty()) {
+                        sawIntermediateRedirect = true;
+                    } else {
+                        return next;
+                    }
+                } else if (status < 300 || status >= 400) {
+                    // Some Migu edges return the final media URL directly.
+                    return current;
+                }
+            } catch (Exception transientFailure) {
+                // The provider's edge may briefly return an empty/invalid redirect.
+            } finally {
+                if (probe != null) probe.disconnect();
+            }
+            if (attempt < 5) {
+                try { Thread.sleep(150L); }
+                catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return "";
+                }
+            }
+        }
+        return sawIntermediateRedirect ? "" : current;
+    }
+
+    static String redirectTarget(String currentUrl, String location) {
+        if (currentUrl == null || location == null || location.trim().isEmpty()) return "";
+        String target = location.trim();
+        if (target.regionMatches(true, 0, "http://bofang", 0, "http://bofang".length())) {
+            return "";
+        }
+        try {
+            URL base = new URL(currentUrl);
+            URL resolved = new URL(base, target);
+            String scheme = resolved.getProtocol();
+            if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    || resolved.getHost() == null) return "";
+            return resolved.toExternalForm();
+        } catch (Exception invalid) {
+            return "";
         }
     }
 
