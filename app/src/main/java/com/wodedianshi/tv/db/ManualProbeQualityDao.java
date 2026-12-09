@@ -31,8 +31,8 @@ public interface ManualProbeQualityDao {
         + "SELECT :target,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt,playbackVerified FROM manual_probe_quality "
         + "WHERE owner=:source AND sourceKey>:after AND sourceKey<=:through")
     void copyRange(String source,String target,String after,String through);
-    @Query("INSERT OR REPLACE INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt) "
-        + "SELECT :target,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt FROM manual_probe_quality "
+    @Query("INSERT OR REPLACE INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt,playbackVerified) "
+        + "SELECT :target,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt,playbackVerified FROM manual_probe_quality "
         + "WHERE owner=:source AND sourceKey IN (:keys)")
     void copyKeys(String source,String target,List<String> keys);
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND sourceKey IN (:keys)")
@@ -63,7 +63,7 @@ public interface ManualProbeQualityDao {
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner")
     void clearOwner(String owner);
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND score IS NULL AND failureStreak IS NULL "
-        + "AND width IS NULL AND height IS NULL")
+        + "AND width IS NULL AND height IS NULL AND playbackVerified=0")
     int removeEmptyRows(String owner);
     @Query("UPDATE manual_probe_quality SET owner=:published WHERE owner=:owner")
     void publish(String owner,String published);
