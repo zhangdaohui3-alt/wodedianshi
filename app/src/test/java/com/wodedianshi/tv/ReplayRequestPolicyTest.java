@@ -20,4 +20,20 @@ public class ReplayRequestPolicyTest {
  @Test public void replayWindowRejectsInvalidCurrentTime(){
   assertEquals(0L,ReplayRequestPolicy.windowStartMillis(0L,java.util.Arrays.asList("7")));
  }
+ @Test public void replayWindowRecognizesGeneratedArchiveModes(){
+  assertTrue(ReplayRequestPolicy.hasReplayWindow("shift",""));
+  assertTrue(ReplayRequestPolicy.hasReplayWindow("timeshift",""));
+  assertTrue(ReplayRequestPolicy.hasReplayWindow("fs",""));
+  assertTrue(ReplayRequestPolicy.hasReplayWindow("flussonic-hls",""));
+  assertTrue(ReplayRequestPolicy.hasReplayWindow("flussonic-ts",""));
+  assertTrue(ReplayRequestPolicy.hasReplayWindow("xc",""));
+  assertTrue(ReplayRequestPolicy.hasReplayWindow("xtream",""));
+ }
+ @Test public void replayWindowRequiresExplicitTemplateForDefaultAndAppend(){
+  assertFalse(ReplayRequestPolicy.hasReplayWindow("default",""));
+  assertFalse(ReplayRequestPolicy.hasReplayWindow("append",""));
+  assertTrue(ReplayRequestPolicy.hasReplayWindow("default","https://archive.example/{utc}.m3u8"));
+  assertTrue(ReplayRequestPolicy.hasReplayWindow("append","?start={utc}"));
+ }
+
 }
