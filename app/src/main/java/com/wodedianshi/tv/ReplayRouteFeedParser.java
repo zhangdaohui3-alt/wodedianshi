@@ -51,7 +51,11 @@ public final class ReplayRouteFeedParser {
                         row.optString("tvg_id", row.optString("tvgId", ""))));
                 String catchupDays = clean(row.optString("catchupDays",
                         row.optString("catchup_days", "")));
-                if (empty(channel) || !isHttpUrl(source)) { rejected++; continue; }
+                if (empty(channel) || empty(providerChannelId) || !validDays(catchupDays)
+                        || !hasTimePlaceholder(source) || !isHttpUrl(source)) {
+                    rejected++;
+                    continue;
+                }
                 accepted.add(new ReplayRouteEntity(
                         feedId.trim(), channel, providerChannelId, source, catchupDays,
                         clean(row.optString("isp", "")),
@@ -76,6 +80,22 @@ public final class ReplayRouteFeedParser {
         if (rows == null) rows = root.optJSONArray("data");
         if (rows == null) rows = root.optJSONArray("rows");
         return rows == null ? new JSONArray() : rows;
+    }
+
+    private static boolean validDays(String value) {
+        try {
+            int days = Integer.parseInt(value);
+            return days > 0 && days <= 30;
+        } catch (Exception invalid) {
+            return false;
+        }
+    }
+
+    private static boolean hasTimePlaceholder(String value) {
+        String lower = value == null ? "" : value.toLowerCase(Locale.ROOT);
+        return lower.contains("${utc:") || lower.contains("${utcend:")
+                || lower.contains("${(b)") || lower.contains("${(e)")
+                || lower.contains("{utc:") || lower.contains("{utcend:");
     }
 
     private static boolean isHttpUrl(String value) {
