@@ -85,6 +85,27 @@ public class ReplaySourceMetadataFlowTest {
         assertEquals("manual-migu-owner", metadata.playlistSourceId);
     }
 
+
+    @Test public void explicitChinaFeedScopeEnablesMiguCatchupForUnrecognizedChannelLabels() {
+        String playlist = "#EXTM3U\\n"
+                + "#EXTINF:-1,专项测试频道\\n"
+                + "https://gslbmgsplive.miguvideo.com/live/test.m3u8?ProgramID=923287211&token=short-lived\\n";
+        final PlaylistParser.ChannelSource[] parsed = new PlaylistParser.ChannelSource[1];
+        assertEquals(1, PlaylistParser.parseEach(playlist, 2, entry -> parsed[0] = entry));
+
+        com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata china =
+                MainActivity.replayMetadataFromPlaylistEntry(parsed[0], "china-feed-owner", "china");
+        assertEquals("append", china.catchup);
+        assertEquals(MiguReplayPolicy.CATCHUP_SOURCE, china.catchupSource);
+        assertEquals("7", china.catchupDays);
+        assertEquals("migu:923287211", china.tvgId);
+
+        com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata global =
+                MainActivity.replayMetadataFromPlaylistEntry(parsed[0], "global-feed-owner", "global");
+        assertEquals("", global.catchup);
+        assertEquals("", global.catchupSource);
+    }
+
     @Test public void discoveredMiguCdnEntryGetsReplayContractOnlyInChinaScope() {
         String feed = SourceDiscoveryFeedCatalog.feeds()[0];
         String sourceId = SourceDiscoveryFeedCatalog.sourceId(feed);
