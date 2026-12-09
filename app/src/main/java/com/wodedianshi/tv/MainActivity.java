@@ -465,7 +465,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         entry.catchupCorrection,entry.tvgId,entry.tvgName);
     return new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
         replay.catchup,replay.catchupSource,replay.catchupDays,replay.catchupCorrection,
-        playlistSourceId,replay.tvgId,replay.tvgName);
+        playlistSourceId,replay.replayTvgId,replay.tvgName);
   }
 
   private static class Channel {
