@@ -24,20 +24,24 @@ public final class MiguReplayPolicy {
         public final String catchupSource;
         public final String catchupDays;
         public final String catchupCorrection;
+        /** Original channel identity; never replace it with a Migu ProgramID. */
         public final String tvgId;
         public final String tvgName;
+        /** Provider-scoped replay/EPG identity stored on the exact backup source. */
+        public final String replayTvgId;
         public final String programId;
         public final boolean autoEnabled;
 
         private Attributes(String catchup, String catchupSource, String catchupDays,
                 String catchupCorrection, String tvgId, String tvgName,
-                String programId, boolean autoEnabled) {
+                String replayTvgId, String programId, boolean autoEnabled) {
             this.catchup = clean(catchup);
             this.catchupSource = clean(catchupSource);
             this.catchupDays = clean(catchupDays);
             this.catchupCorrection = clean(catchupCorrection);
             this.tvgId = clean(tvgId);
             this.tvgName = clean(tvgName);
+            this.replayTvgId = clean(replayTvgId);
             this.programId = clean(programId);
             this.autoEnabled = autoEnabled;
         }
@@ -104,19 +108,20 @@ public final class MiguReplayPolicy {
                 || ("append".equalsIgnoreCase(mode) && template.isEmpty());
         if (!eligible || "none".equalsIgnoreCase(mode)
                 || !miguDefaultEligible || !template.isEmpty()) {
-            return new Attributes(mode, template, days, correction, providerId,
-                    displayName, programId, false);
+            return new Attributes(mode, template, days, correction, tvgId,
+                    displayName, providerId, programId, false);
         }
 
         // Migu expects Beijing wall-clock playbackbegin/playbackend values.
         // A generic shift template that emits utc/lutc is not the Migu wire format;
         // translate an untemplated shift to Migu's exact provider parameters.
-        // Keep the playlist's TVG identity for EPG mapping. A private provider
-        // key is only a fallback when the source did not declare a TVG ID.
+        // Preserve the original channel TVG identity for cross-feed merging.
+        // The synthetic fallback belongs only to this exact source's replay
+        // metadata, never to the canonical channel's identity.
         if (providerId.isEmpty()) providerId = "migu:" + programId;
         if (days.isEmpty()) days = DEFAULT_RETENTION_DAYS;
         return new Attributes(CATCHUP_MODE, CATCHUP_SOURCE, days, correction,
-                providerId, displayName, programId, true);
+                tvgId, displayName, providerId, programId, true);
     }
 
     public static boolean isMiguReplayRoute(String url,
