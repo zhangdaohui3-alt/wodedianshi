@@ -112,6 +112,7 @@ public final class RoomDatabaseProvider {
             database.execSQL("ALTER TABLE manual_probe_quality ADD COLUMN width INTEGER");
             database.execSQL("ALTER TABLE manual_probe_quality ADD COLUMN height INTEGER");
             database.execSQL("ALTER TABLE manual_probe_quality ADD COLUMN resolutionObservedAt INTEGER NOT NULL DEFAULT 0");
+            database.execSQL("ALTER TABLE manual_probe_quality ADD COLUMN playbackVerified INTEGER NOT NULL DEFAULT 0");
         }
     };
 
