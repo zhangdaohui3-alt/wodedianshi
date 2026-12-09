@@ -551,7 +551,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   public void onCreate(Bundle b) {
     super.onCreate(b);
     installCrashDiagnosticsHandler();
-     enqueueConfiguredEpgFeed();
     getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
     // Show the real TV interface immediately. Room restoration and preference
@@ -636,6 +635,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         android.util.Log.i("MyTVStartup","restore_ms="+restoreElapsed+" channels="+channels.size());
       });
     });
+    // EPG scheduling is secondary startup work. Queue it behind the Room snapshot
+    // restore so WorkManager initialization cannot delay the first channel screen.
+    try{worker.execute(()->enqueueConfiguredEpgFeed());}
+    catch(RuntimeException rejected){android.util.Log.w("MyTVEPG","startup EPG scheduling deferred",rejected);}
   }
   /**
    * The persisted channel snapshot owns first paint. Last-channel metadata and
