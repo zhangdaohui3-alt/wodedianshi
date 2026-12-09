@@ -56,4 +56,28 @@ public class ReplayLineDaoTest {
         assertEquals(0, database.replayLineDao().countForChannel("CCTV-1"));
         assertEquals(1, database.replayLineDao().countForChannel("CCTV-2"));
     }
+    @Test public void routeSelectionMatchesIspOrCdnAndRequiresScoreSevenWithTopTenLimit() {
+        java.util.List<ReplayLineEntity> rows = new java.util.ArrayList<>();
+        rows.add(new ReplayLineEntity("CCTV-1", "https://replay.invalid/isp",
+                "telecom", 8000, "1080P", "h264", "aac", "", 8, "ready"));
+        rows.add(new ReplayLineEntity("CCTV-1", "https://replay.invalid/cdn",
+                "cdn", 8000, "1080P", "h264", "aac", "", 9, "ready"));
+        rows.add(new ReplayLineEntity("CCTV-1", "https://replay.invalid/wrong-isp",
+                "unicom", 8000, "1080P", "h264", "aac", "", 10, "ready"));
+        rows.add(new ReplayLineEntity("CCTV-1", "https://replay.invalid/low-score",
+                "telecom", 8000, "720P", "h264", "aac", "", 6, "ready"));
+        for (int i = 0; i < 12; i++) {
+            rows.add(new ReplayLineEntity("CCTV-1", "https://replay.invalid/top-" + i,
+                    "telecom", 8000, "1080P", "h264", "aac", "", 7 + i, "ready"));
+        }
+        database.replayLineDao().replaceForChannel("CCTV-1", rows);
+
+        java.util.List<ReplayLineEntity> selected =
+                database.replayLineDao().getQualifiedForChannelAndIsp("CCTV-1", "telecom");
+
+        assertEquals(10, selected.size());
+        assertEquals(18, selected.get(0).score);
+        assertTrue(selected.stream().allMatch(x ->
+                ("telecom".equals(x.isp) || "cdn".equals(x.isp)) && x.score >= 7));
+    }
 }
