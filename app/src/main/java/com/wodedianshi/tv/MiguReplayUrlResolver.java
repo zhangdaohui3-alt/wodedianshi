@@ -207,9 +207,7 @@ public final class MiguReplayUrlResolver {
     static String redirectTarget(String currentUrl, String location) {
         if (currentUrl == null || location == null || location.trim().isEmpty()) return "";
         String target = location.trim();
-        if (target.regionMatches(true, 0, "http://bofang", 0, "http://bofang".length())) {
-            return "";
-        }
+        if (isBofangWaitRedirect(target)) return "";
         try {
             URL base = new URL(currentUrl);
             URL resolved = new URL(base, target);
