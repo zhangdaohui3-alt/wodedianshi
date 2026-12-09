@@ -9176,13 +9176,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final String originMediaId=currentMediaId;
     final String originUrl=currentSourceUrl();
     final long now=System.currentTimeMillis();
-    long earliestWindow=now;
-    for(Channel candidate:channels)
-      earliestWindow=Math.min(earliestWindow,replayWindowStartMillis(candidate,now));
-    final long windowStart=earliestWindow;
+    final ArrayList<Channel> directoryChannels=new ArrayList<>(channels);
     final long querySerial=++replayProgrammeQuerySerial;
     try{
       worker.execute(()->{
+        long earliestWindow=now;
+        for(Channel candidate:directoryChannels)
+          earliestWindow=Math.min(earliestWindow,replayWindowStartMillis(candidate,now));
+        final long windowStart=earliestWindow;
         List<ReplayRuntimeResolver.ReplayChannel> directory=
             ReplayRuntimeResolver.readPlayableChannels(getApplicationContext(),windowStart,now,now);
         uiHandler.post(()->{
