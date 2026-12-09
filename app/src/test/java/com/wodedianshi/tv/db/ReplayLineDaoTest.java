@@ -1,7 +1,6 @@
 package com.wodedianshi.tv.db;
 
 import androidx.room.Room;
-import androidx.test.core.app.ApplicationProvider;
 import android.content.Context;
 import java.util.Arrays;
 import java.util.Collections;
@@ -19,7 +18,7 @@ public class ReplayLineDaoTest {
     private AppDatabase database;
 
     @Before public void setUp() {
-        Context context = ApplicationProvider.getApplicationContext();
+        Context context = org.robolectric.RuntimeEnvironment.getApplication();
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries().build();
     }
