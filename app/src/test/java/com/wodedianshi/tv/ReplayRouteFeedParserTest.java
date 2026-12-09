@@ -12,8 +12,9 @@ public class ReplayRouteFeedParserTest {
     @Test public void parsesSuperItvStyleReplayRowsWithoutTreatingEpgAsRoutes() {
         String json = "{\"replay_list\":["
                 + "{\"ename\":\"CCTV-1\",\"src\":\"https://archive.example/cctv1\","
+                + "\"providerChannelId\":\"cctv1.provider\",\"catchupDays\":\"7\","
                 + "\"isp\":\"cdn\",\"bt\":\"hd\",\"psize\":\"1080\","
-                + "\"vfmt\":\"h264\",\"afmt\":\"aac\",\"timeshift\":\"1\","
+                + "\"vfmt\":\"h264\",\"afmt\":\"aac\",\"timeshift\":\"1\",
                 + "\"score\":9,\"work\":\"1\"},"
                 + "{\"ename\":\"CCTV-2\",\"src\":\"file:///private/replay\",\"score\":10}"
                 + "]}";
@@ -24,6 +25,8 @@ public class ReplayRouteFeedParserTest {
         ReplayRouteEntity route = result.routes.get(0);
         assertEquals("approved-feed", route.feedId);
         assertEquals("CCTV-1", route.channelKey);
+        assertEquals("cctv1.provider", route.providerChannelId);
+        assertEquals("7", route.catchupDays);
         assertEquals("https://archive.example/cctv1", route.sourceUrl);
         assertEquals("cdn", route.isp);
         assertEquals("1", route.timeshift);
