@@ -77,8 +77,20 @@ public final class ReplayRuntimeResolver {
             long originLiveGeneration, ReplayProgrammeCatalog.Programme programme,
             String selectedReplayProviderId, String selectedReplayEndpoint,
             long nowMillis) {
+        return prepareRequest(context,canonicalChannelId,activeTvgId,canonicalChannelId,
+                originLiveTvgId,originLiveMediaId,originLiveSourceUrl,originLiveGeneration,
+                programme,selectedReplayProviderId,selectedReplayEndpoint,nowMillis);
+    }
+
+    public static ReplayPlaybackRequest prepareRequest(
+            Context context, String canonicalChannelId, String activeTvgId,
+            String originLiveCanonicalChannelId, String originLiveTvgId,
+            String originLiveMediaId, String originLiveSourceUrl,
+            long originLiveGeneration, ReplayProgrammeCatalog.Programme programme,
+            String selectedReplayProviderId, String selectedReplayEndpoint,
+            long nowMillis) {
         if (context == null || empty(canonicalChannelId) || empty(activeTvgId)
-                || empty(originLiveTvgId)
+                || empty(originLiveCanonicalChannelId) || empty(originLiveTvgId)
                 || empty(originLiveMediaId) || empty(originLiveSourceUrl)
                 || originLiveGeneration < 0L || programme == null || nowMillis <= 0L
                 || empty(selectedReplayProviderId) || empty(selectedReplayEndpoint)
@@ -92,7 +104,7 @@ public final class ReplayRuntimeResolver {
             boolean originLiveSourceStillOwned = false;
             for (BackupSourceEntity source : RoomDatabaseProvider.get(
                     context.getApplicationContext()).channelDao()
-                    .getBackupSourcesForChannel(canonicalChannelId)) {
+                    .getBackupSourcesForChannel(originLiveCanonicalChannelId)) {
                 if (source != null && originLiveSourceUrl.equals(clean(source.url))) {
                     originLiveSourceStillOwned = true;
                     originPlaylistSourceId = clean(source.playlistSourceId);
@@ -121,8 +133,8 @@ public final class ReplayRuntimeResolver {
                     if (!ReplayProgrammeCandidatePolicy.matchesSelectedRoute(
                             route, selectedReplayProviderId, selectedReplayEndpoint)) continue;
                     ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
-                            fresh, route, canonicalChannelId, activeTvgId,
-                            originLiveTvgId, originLiveMediaId, originLiveSourceUrl,
+                            fresh, route, canonicalChannelId, originLiveCanonicalChannelId,
+                            activeTvgId, originLiveTvgId, originLiveMediaId, originLiveSourceUrl,
                             route.request.providerId, originPlaylistSourceId,
                             originLiveGeneration);
                     if (request != null) return request;
