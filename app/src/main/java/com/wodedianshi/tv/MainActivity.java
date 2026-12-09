@@ -9365,7 +9365,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.LIVE_PAUSED,
         playbackGeneration,false,true,
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER)){
-      replaySession=null;return;
+      restoreReplayChannelSnapshot(session);replaySession=null;return;
     }
     // Fence every live callback before releasing either engine. The same release
     // barrier used by VOD is the only path allowed to transfer decoder ownership.
@@ -9507,7 +9507,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     boolean allowed=com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy
         .canRestoreOriginalRoute(session.request.originLiveTvgId,
-            session.request.originLiveSourceUrl,session.request.canonicalChannelId,
+            session.request.originLiveSourceUrl,session.request.originLiveCanonicalChannelId,
             session.request.originPlaylistSourceId,session.originChannel.tvgId,
             session.originChannel.roomChannelId,currentPlaylistId,sourceIndex>=0);
     if(!allowed)return false;
