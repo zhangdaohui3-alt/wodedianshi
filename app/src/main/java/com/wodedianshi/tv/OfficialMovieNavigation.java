@@ -55,7 +55,9 @@ public final class OfficialMovieNavigation {
         {"com.tencent.qqlivepad", "com.tencent.qqlive"},
         {"com.youku.tv", "com.youku.phone"},
         {"com.bilibili.tv", "tv.danmaku.bili"},
-        {"com.cmcc.cmvideo"},
+        // Prefer the dedicated TV client on Android TV; retain the
+        // provider's general Android client as a fallback.
+        {"cn.miguvideo.migutv", "com.cmcc.cmvideo"},
         {"com.cctv.yangshipin.app.androidp"}
     };
 
