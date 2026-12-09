@@ -134,6 +134,26 @@ public class ReplayProgrammeCatalogTest {
                 "https://live.example/low.m3u8?utc="));
     }
 
+
+    @Test public void sameEndpointRetainsIndependentPlaylistOwnersButDeduplicatesSameOwner(){
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        ReplayProgrammeCatalog.SourceRoute ownerA=rankedRoute(
+                "https://live.example/shared.m3u8","source-a",2);
+        ReplayProgrammeCatalog.SourceRoute ownerB=rankedRoute(
+                "https://live.example/shared.m3u8","source-b",3);
+        ReplayProgrammeCatalog.SourceRoute duplicateOwnerA=rankedRoute(
+                "https://live.example/shared.m3u8","source-a",4);
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),
+                Arrays.asList(ownerA,ownerB,duplicateOwnerA),NOW);
+        assertEquals(1,result.size());
+        assertEquals(2,result.get(0).routes.size());
+        assertEquals("source-a",result.get(0).routes.get(0).request.providerId);
+        assertEquals("source-b",result.get(0).routes.get(1).request.providerId);
+        assertEquals(result.get(0).routes.get(0).endpoint,result.get(0).routes.get(1).endpoint);
+    }
+
     private static ReplayProgrammeCatalog.SourceRoute rankedRoute(
             String url,String owner,int priority){
         RoomCatalogueWriter.SourceReplayMetadata metadata=

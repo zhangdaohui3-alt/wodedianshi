@@ -114,8 +114,17 @@ public final class ReplayProgrammeCatalog {
                                 route.scopes,route.replay,row,nowMillis);
                 if(!candidate.isReady())continue;
                 boolean duplicate=false;
-                for(ReplayProgrammeCandidatePolicy.Candidate existing:resolved)
-                    if(existing.endpoint.equals(candidate.endpoint)){duplicate=true;break;}
+                for(ReplayProgrammeCandidatePolicy.Candidate existing:resolved) {
+                    // An endpoint is not a complete route identity: independent
+                    // playlist owners may publish the same URL. Keep both owners
+                    // so click-time Room revalidation and retry can fall through
+                    // to the still-owned route if one feed disappears.
+                    if(existing.endpoint.equals(candidate.endpoint)
+                            &&existing.request!=null&&candidate.request!=null
+                            &&existing.request.providerId.equals(candidate.request.providerId)){
+                        duplicate=true;break;
+                    }
+                }
                 if(!duplicate)resolved.add(candidate);
             }
         }
