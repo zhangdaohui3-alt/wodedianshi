@@ -99,12 +99,18 @@ public final class MiguReplayPolicy {
 
         boolean eligible = "china".equalsIgnoreCase(clean(sourceScope))
                 && !programId.isEmpty();
+        boolean miguDefaultEligible = mode.isEmpty()
+                || "shift".equalsIgnoreCase(mode)
+                || ("append".equalsIgnoreCase(mode) && template.isEmpty());
         if (!eligible || "none".equalsIgnoreCase(mode)
-                || !mode.isEmpty() || !template.isEmpty()) {
+                || !miguDefaultEligible || !template.isEmpty()) {
             return new Attributes(mode, template, days, correction, providerId,
                     displayName, programId, false);
         }
 
+        // Migu expects Beijing wall-clock playbackbegin/playbackend values.
+        // A generic shift template that emits utc/lutc is not the Migu wire format;
+        // translate an untemplated shift to Migu's exact provider parameters.
         // Keep the playlist's TVG identity for EPG mapping. A private provider
         // key is only a fallback when the source did not declare a TVG ID.
         if (providerId.isEmpty()) providerId = "migu:" + programId;
