@@ -86,8 +86,8 @@ public final class MiguReplayUrlResolver {
             JSONObject urlInfo = body == null ? null : body.optJSONObject("urlInfo");
             JSONObject content = body == null ? null : body.optJSONObject("content");
             String freshUrl = urlInfo == null ? "" : urlInfo.optString("url", "");
-            String resolvedProgramId = content == null ? programId
-                    : content.optString("contId", programId);
+            String resolvedProgramId = content == null ? ""
+                    : content.optString("contId", "");
             if (freshUrl.isEmpty() || !programId.equals(resolvedProgramId)) {
                 android.util.Log.w("MyTVReplay", "Migu URL refresh returned no matching media route"
                         + " programId=" + programId);
@@ -165,8 +165,11 @@ public final class MiguReplayUrlResolver {
                 } else if (status < 300 || status >= 400) {
                     // Some Migu edges return the final media URL directly.
                     return current;
+                } else if (status >= 300 && status < 400) {
+                    // Some Migu edges briefly return an empty Location header.
+                    // Retry the same resolver URL, with the bounded delay below.
+                    sawIntermediateRedirect = true;
                 } else {
-                    // A redirect without a Location cannot be resolved safely.
                     return "";
                 }
             } catch (Exception transientFailure) {
