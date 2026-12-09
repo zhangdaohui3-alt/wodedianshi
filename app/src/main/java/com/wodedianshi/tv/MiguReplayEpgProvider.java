@@ -42,6 +42,10 @@ public final class MiguReplayEpgProvider {
             "https://program-sc.miguvideo.com/live/v2/tv-programs-data/";
     private static final int CONNECT_TIMEOUT_MS = 4500;
     private static final int READ_TIMEOUT_MS = 5500;
+    // CNTV is only an EPG fallback; cap its first attempt so Migu can still
+    // be tried within the bounded per-day replay lookup budget.
+    private static final int CNTV_CONNECT_TIMEOUT_MS = 2500;
+    private static final int CNTV_READ_TIMEOUT_MS = 3500;
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     // Seven rolling days plus the EPG correction margins can touch ten China calendar dates.
     private static final int MAX_DAYS_PER_LOOKUP = 10;
@@ -68,10 +72,10 @@ public final class MiguReplayEpgProvider {
         Set<String> visited = new HashSet<>();
         int published = 0;
         // Ten China calendar dates (seven rolling days plus EPG correction
-        // margins) must finish within the UI's 40s lookup budget. Four workers
-        // reduce the worst-case schedule from four 11s waves to three, without
-        // launching an unbounded request per date.
-        ExecutorService pool = Executors.newFixedThreadPool(4);
+        // margins) must finish within the UI's 40s lookup budget. Five bounded
+        // workers process the dates in two waves; this also leaves time for a
+        // CNTV miss to fall back to the Migu programme endpoint.
+        ExecutorService pool = Executors.newFixedThreadPool(5);
         try {
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
                 if (route == null || route.scopes == null || !route.scopes.contains("china")
@@ -140,10 +144,9 @@ public final class MiguReplayEpgProvider {
                     Future<DayResult> future = pending.get(i);
                     String requestedDay = missingDays.get(i);
                     try {
-                        // Per-date network timeouts are bounded to 10s total.
-                        // Leave a small scheduling margin; cancellation must not
-                        // hold the UI past its independently enforced 40s deadline.
-                        DayResult result = future.get(11L, TimeUnit.SECONDS);
+                        // One date can include a bounded CNTV attempt plus Migu
+                        // fallback. Five workers keep ten dates within two waves.
+                        DayResult result = future.get(17L, TimeUnit.SECONDS);
                         if (result.success) {
                             completedDays.add(requestedDay);
                             rows.addAll(result.rows);
@@ -310,8 +313,8 @@ public final class MiguReplayEpgProvider {
             URL url = new URL("https://api.cntv.cn/epg/epginfo3?serviceId=shiyi&d="
                     + day + "&c=" + java.net.URLEncoder.encode(code, "UTF-8"));
             connection = (HttpURLConnection) url.openConnection();
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setConnectTimeout(CNTV_CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(CNTV_READ_TIMEOUT_MS);
             connection.setInstanceFollowRedirects(true);
             connection.setRequestMethod("GET");
             connection.setRequestProperty("Accept", "application/json");
