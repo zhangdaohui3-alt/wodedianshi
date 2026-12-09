@@ -5544,7 +5544,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         Channel latest;
         synchronized(channels){latest=current<channels.size()?channels.get(current):null;if(latest==null||!channelKey.equals(latest.key()))return true;}
         ArrayList<String> sourceUrls=latest.backups==null?new ArrayList<>():new ArrayList<>(latest.backups);
-        new AlertDialog.Builder(this).setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏","查看/选择备用源（"+sourceUrls.size()+"个）","删除频道"},(d,w)->{
+        new AlertDialog.Builder(this).setTitle(title+" · 频道操作")
+            .setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏",
+                "线路选择（"+sourceUrls.size()+"条）","节目回看","删除频道"},(d,w)->{
           if(w==0){
             boolean nowFavorite=toggleFavoriteMembership(channelKey);
             // Favorite-only changes must not serialize and CAS-write the entire
@@ -5554,10 +5556,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             refresh();
           }
           else if(w==1){
-            if(sourceUrls.isEmpty())return;
+            if(sourceUrls.isEmpty()){toast("当前频道没有备用线路");return;}
             String[] opts=new String[sourceUrls.size()];
             for(int j=0;j<opts.length;j++)opts[j]="播放源 "+(j+1)+(j==0?"（主源）":"（备用）");
-            new AlertDialog.Builder(this).setTitle(title+" · 播放源").setItems(opts,(dd,j)->{if(j>=0&&j<sourceUrls.size())playChannelSourceByKey(channelKey,sourceUrls.get(j));}).setNegativeButton("关闭",null).show();
+            new AlertDialog.Builder(this).setTitle(title+" · 线路选择").setItems(opts,(dd,j)->{if(j>=0&&j<sourceUrls.size())playChannelSourceByKey(channelKey,sourceUrls.get(j));}).setNegativeButton("关闭",null).show();
+          }else if(w==2){
+            showReplayProgrammePicker(current,channelKey,b);
           }else{
             new AlertDialog.Builder(this).setTitle("删除频道？")
                 .setMessage(title+"。删除时若正在直播，将先安全停止播放器；保留的当前频道会重新播放。")
