@@ -5411,6 +5411,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         return false;
       });
+      // Mouse/air-mouse context-click mirrors the remote's right-arrow action.
+      // The channel row remains the anchor, so the replay panel tracks that row.
+      if(android.os.Build.VERSION.SDK_INT>=23){
+        b.setOnContextClickListener(v->{
+          int target=findChannelIndexByKey(channelKey,currentIndex);
+          if(target<0)return true;
+          if(target!=selected){toast("请先按确认播放该频道，再右键打开回看");return true;}
+          showReplayProgrammePicker(b);
+          return true;
+        });
+      }
       b.setOnLongClickListener(v->{
         int current=findChannelIndexByKey(channelKey,currentIndex);if(current<0)return true;
         Channel latest;
