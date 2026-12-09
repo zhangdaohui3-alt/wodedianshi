@@ -9289,6 +9289,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ?c.backups.get(c.activeSource):c.url;
   }
 
+  /** Returns the EPG identity carried by the exact live route, falling back to the channel record. */
+  private String liveTvgIdForRoute(Channel channel,String sourceUrl){
+    if(channel==null)return "";
+    com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata=
+        channel.backupSourceReplay==null?null:channel.backupSourceReplay.get(sourceUrl);
+    return ReplayRuntimeResolver.liveRouteTvgId(
+        metadata==null?"":metadata.tvgId,channel.tvgId);
+  }
+
   /**
    * Reads the current channel's real replay programmes without blocking the UI.
    * The callback is discarded if the user changes channel or playback session
@@ -9627,7 +9636,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int channelIndex=selected;
     final String liveUrl=currentSourceUrl();
     final String liveMediaId=currentMediaId;
-    final String liveTvgId=channel.tvgId;
+    final String liveTvgId=liveTvgIdForRoute(channel,liveUrl);
     final long liveGeneration=playbackGeneration;
     final long validationTime=System.currentTimeMillis();
     // The picker may remain open while Room/catalogue metadata changes. Re-read
@@ -9644,8 +9653,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(ReplayProgrammeCandidatePolicy.Candidate candidate:routes){
           if(candidate==null||!candidate.isReady()||candidate.request==null)continue;
           request=ReplayRuntimeResolver.prepareRequest(
-              getApplicationContext(),channel.roomChannelId,liveTvgId,liveMediaId,
-              liveUrl,liveGeneration,programme,candidate.request.providerId,
+              getApplicationContext(),channel.roomChannelId,programme.providerChannelId,liveTvgId,
+              liveMediaId,liveUrl,liveGeneration,programme,candidate.request.providerId,
               candidate.endpoint,validationTime);
           if(request!=null){chosenRoute=candidate;chosenRouteIndex=routes.indexOf(candidate);break;}
         }
@@ -9684,7 +9693,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(request==null||channel==null||selected!=channelIndex
         ||selected<0||selected>=channels.size()||channels.get(selected)!=channel
         ||replaySession!=null||!request.stillMatchesLive(playbackGeneration,
-            currentMediaId,channel.roomChannelId,currentSourceUrl(),channel.tvgId))return;
+            currentMediaId,channel.roomChannelId,currentSourceUrl(),liveTvgIdForRoute(channel,currentSourceUrl())))return;
     final ReplaySession session=new ReplaySession(request,channel,channelIndex,routes,routeIndex);
     replaySession=session;
     if(!advanceReplayPolicy(session,
@@ -9922,7 +9931,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean allowed=originalSourceIndex>=0
         &&com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestore(
             snapshot,playbackGeneration,currentMediaId,session.expectedMediaId,
-            session.channel.tvgId,liveUrl,session.channel.roomChannelId,playlistId);
+            liveTvgIdForRoute(session.channel,liveUrl),liveUrl,
+            session.channel.roomChannelId,playlistId);
     if(!advanceReplayPolicy(session,
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.END_REPLAY,
         playbackGeneration,true,true,
@@ -9965,7 +9975,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestoreOriginalRoute(
               session.request.originLiveTvgId,session.request.originLiveSourceUrl,
               session.request.canonicalChannelId,session.request.originPlaylistSourceId,
-              session.channel.tvgId,session.channel.roomChannelId,currentPlaylistId,
+              liveTvgIdForRoute(session.channel,session.request.originLiveSourceUrl),
+              session.channel.roomChannelId,currentPlaylistId,
               currentOriginalSourceIndex>=0);
       boolean restoreAllowed=allowed&&identityStillAvailable;
       if(restoreAllowed)session.channel.activeSource=currentOriginalSourceIndex;
