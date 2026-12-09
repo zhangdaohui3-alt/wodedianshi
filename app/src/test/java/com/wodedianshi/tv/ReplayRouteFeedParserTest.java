@@ -14,7 +14,7 @@ public class ReplayRouteFeedParserTest {
                 + "{\"ename\":\"CCTV-1\",\"src\":\"https://archive.example/cctv1\","
                 + "\"providerChannelId\":\"cctv1.provider\",\"catchupDays\":\"7\","
                 + "\"isp\":\"cdn\",\"bt\":\"hd\",\"psize\":\"1080\","
-                + "\"vfmt\":\"h264\",\"afmt\":\"aac\",\"timeshift\":\"1\",
+                + "\"vfmt\":\"h264\",\"afmt\":\"aac\",\"timeshift\":\"1\","
                 + "\"score\":9,\"work\":\"1\"},"
                 + "{\"ename\":\"CCTV-2\",\"src\":\"file:///private/replay\",\"score\":10}"
                 + "]}";
