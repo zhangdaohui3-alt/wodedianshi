@@ -876,6 +876,36 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return false;
     });
   }
+  private android.graphics.drawable.GradientDrawable transparentMenuOutline(boolean focused){
+    android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
+    shape.setColor(Color.TRANSPARENT);
+    shape.setCornerRadius(dp(6));
+    shape.setStroke(dp(focused?2:1),focused?Color.rgb(255,205,55):Color.argb(150,225,235,248));
+    return shape;
+  }
+  private void styleTransparentMenuButton(Button button){
+    button.setFocusable(true);button.setFocusableInTouchMode(true);
+    button.setTextColor(Color.WHITE);
+    button.setBackground(transparentMenuOutline(false));
+    button.setOnFocusChangeListener((view,focused)->{
+      button.setBackground(transparentMenuOutline(focused));
+      button.setScaleX(focused?1.025f:1f);button.setScaleY(focused?1.025f:1f);
+      button.setElevation(focused?dp(5):0);
+    });
+    button.setOnHoverListener((view,event)->{
+      int action=event.getActionMasked();
+      if(action==android.view.MotionEvent.ACTION_HOVER_ENTER
+          ||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
+        button.setBackground(transparentMenuOutline(true));
+        button.setScaleX(1.025f);button.setScaleY(1.025f);
+      }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
+        boolean focused=button.hasFocus();
+        button.setBackground(transparentMenuOutline(focused));
+        button.setScaleX(focused?1.025f:1f);button.setScaleY(focused?1.025f:1f);
+      }
+      return false;
+    });
+  }
   private void styleVodTopControl(Button b){
     final int normal=Color.rgb(28,42,60);
     final int active=Color.rgb(25,105,185);
@@ -6349,7 +6379,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final FullscreenMenuConfig config=loadFullscreenMenuConfig();
     final Dialog dialog=new Dialog(this);
     LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
-    shell.setPadding(dp(12),dp(10),dp(12),dp(10));shell.setBackgroundColor(Color.argb(208,8,13,24));
+    shell.setPadding(dp(12),dp(10),dp(12),dp(10));shell.setBackgroundColor(Color.TRANSPARENT);
     TextView heading=new TextView(this);heading.setText(vodMode?"点播全屏菜单":"直播全屏菜单");heading.setTextColor(Color.WHITE);
     heading.setTextSize(19);heading.setPadding(dp(8),dp(4),dp(8),dp(10));shell.addView(heading);
     LinearLayout columns=new LinearLayout(this);columns.setOrientation(LinearLayout.HORIZONTAL);
@@ -6364,10 +6394,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     columns.addView(rightScroll,new LinearLayout.LayoutParams(0,columnHeight,1.45f));
     shell.addView(columns);
     Button manage=new Button(this);manage.setText("管理菜单：选择 / 添加 / 排序");manage.setAllCaps(false);
-    manage.setOnClickListener(v->{dialog.dismiss();showFullscreenMenuEditor();});
+    styleTransparentMenuButton(manage);manage.setOnClickListener(v->{dialog.dismiss();showFullscreenMenuEditor();});
     shell.addView(manage,new LinearLayout.LayoutParams(-1,dp(46)));
     Button close=new Button(this);close.setText("关闭");close.setAllCaps(false);
-    close.setOnClickListener(v->dialog.dismiss());
+    styleTransparentMenuButton(close);close.setOnClickListener(v->dialog.dismiss());
     shell.addView(close,new LinearLayout.LayoutParams(-1,dp(42)));
     final int[] selectedCategory={0};
     final ArrayList<Button> leftCategoryButtons=new ArrayList<>();
@@ -6387,7 +6417,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(FullscreenMenuConfig.Item item:category.getItems()){
         Button action=new Button(this);action.setText(item.title);action.setAllCaps(false);
         action.setTextColor(Color.WHITE);action.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
-        action.setPadding(dp(12),0,dp(8),0);styleTvButton(action,Color.rgb(20,34,54));
+        action.setPadding(dp(12),0,dp(8),0);styleTransparentMenuButton(action);
         action.setOnKeyListener((view,keyCode,event)->{
           if(event.getAction()==KeyEvent.ACTION_DOWN&&keyCode==KeyEvent.KEYCODE_DPAD_LEFT){
             int leftIndex=Math.max(0,Math.min(selectedCategory[0],leftCategoryButtons.size()-1));
@@ -6426,7 +6456,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       Button button=new Button(this);button.setText(category.title);button.setAllCaps(false);
       button.setTextColor(Color.WHITE);button.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
       button.setPadding(dp(8),0,dp(4),0);
-      styleTvButton(button,i==0?Color.rgb(35,91,145):Color.rgb(18,27,43));
+      styleTransparentMenuButton(button);
       button.setOnKeyListener((view,keyCode,event)->{
         if(event.getAction()==KeyEvent.ACTION_DOWN&&keyCode==KeyEvent.KEYCODE_DPAD_RIGHT){
           if(!rightActionButtons.isEmpty())rightActionButtons.get(0).requestFocus();
@@ -9343,7 +9373,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     loadingLabel.setTextSize(18);
     loadingLabel.setGravity(Gravity.CENTER);
     loadingLabel.setPadding(dp(28),dp(24),dp(28),dp(24));
-    loadingLabel.setBackgroundColor(Color.argb(238,8,13,24));
+    loadingLabel.setBackgroundColor(Color.TRANSPARENT);
     loadingDialog.setContentView(loadingLabel);
     loadingDialog.setCancelable(true);
     final Runnable replayLookupTimeout=()->{
@@ -9365,7 +9395,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     loadingDialog.show();
     if(loadingDialog.getWindow()!=null){
       loadingDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-      loadingDialog.getWindow().setDimAmount(0.12f);
+      loadingDialog.getWindow().setDimAmount(0.0f);
       loadingDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
       loadingDialog.getWindow().setLayout(
           Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(520)),
@@ -9391,7 +9421,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       LinearLayout shell=new LinearLayout(this);
       shell.setOrientation(LinearLayout.VERTICAL);
       shell.setPadding(dp(16),dp(12),dp(16),dp(12));
-      shell.setBackgroundColor(Color.argb(238,8,13,24));
+      shell.setBackgroundColor(Color.TRANSPARENT);
 
       TextView heading=new TextView(this);
       heading.setText("回看节目单");
@@ -9465,11 +9495,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           row.setClickable(true);
           android.graphics.drawable.GradientDrawable normalBg=
               new android.graphics.drawable.GradientDrawable();
-          normalBg.setColor(Color.rgb(20,34,54));
+          normalBg.setColor(Color.TRANSPARENT);\n          normalBg.setStroke(dp(1),Color.argb(125,225,235,248));
           normalBg.setCornerRadius(dp(5));
           android.graphics.drawable.GradientDrawable focusBg=
               new android.graphics.drawable.GradientDrawable();
-          focusBg.setColor(Color.rgb(38,92,145));
+          focusBg.setColor(Color.TRANSPARENT);\n          focusBg.setStroke(dp(2),Color.rgb(255,205,55));
           focusBg.setCornerRadius(dp(5));
           row.setBackground(normalBg);
           TextView timeLabel=new TextView(this);
@@ -9522,7 +9552,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         tab.setAllCaps(false);
         tab.setTextSize(13);
         tab.setTextColor(Color.WHITE);
-        styleTvButton(tab,dayKey==selectedDay[0]?Color.rgb(38,92,145):Color.rgb(20,34,54));
+        styleTransparentMenuButton(tab);
         tab.setOnClickListener(v->{
           selectedDay[0]=dayKey;
           for(int i=0;i<tabButtons.size();i++)
@@ -9538,7 +9568,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       Button close=new Button(this);
       close.setText("关闭");
       close.setAllCaps(false);
-      close.setOnClickListener(v->dialog.dismiss());
+      styleTransparentMenuButton(close);\n      close.setOnClickListener(v->dialog.dismiss());
       shell.addView(close,new LinearLayout.LayoutParams(-1,dp(44)));
 
       dialog.setContentView(shell);
@@ -9552,7 +9582,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       dialog.show();
       if(dialog.getWindow()!=null){
         Window replayWindow=dialog.getWindow();
-        replayWindow.setDimAmount(0.12f);
+        replayWindow.setDimAmount(0.0f);
         replayWindow.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         int screenWidth=getResources().getDisplayMetrics().widthPixels;
         int screenHeight=getResources().getDisplayMetrics().heightPixels;
