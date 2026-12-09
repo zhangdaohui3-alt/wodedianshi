@@ -51,7 +51,7 @@ public final class M3uCatchupTemplatePolicy {
             return result(Status.RESOLVED, archive);
         }
         if (("fs".equals(catchupMode) || catchupMode.startsWith("flussonic")) && source.isEmpty()) {
-            String archive = flussonicVodUrl(live, request);
+            String archive = flussonicVodUrl(live, catchupMode, request);
             if (archive == null || archive.length() > MAX_ENDPOINT_LENGTH
                     || !isSafeHttpEndpoint(archive)) return result(Status.INVALID_ENDPOINT, "");
             return result(Status.RESOLVED, archive);
@@ -84,11 +84,14 @@ public final class M3uCatchupTemplatePolicy {
     }
 
     /**
-     * Flussonic's finite archive is /index-{start}-{duration}.m3u8 for both
-     * HLS and MPEG-TS live URLs. Preserve query tokens and URL fragments;
-     * refuse unrelated URL shapes rather than guessing.
+     * Kodi IPTV Simple Flussonic URL grammar:
+     * /mpegts -> /timeshift_abs-{utc}.ts
+     * /index.m3u8 -> /timeshift_rel-{offset:1}.m3u8
+     * /mono.m3u8 -> /mono-timeshift_rel-{offset:1}.m3u8
+     * Preserve provider query tokens and client fragments.
      */
-    private static String flussonicVodUrl(String liveUrl, ReplayRequestPolicy.Request request) {
+    private static String flussonicVodUrl(String liveUrl, String mode,
+            ReplayRequestPolicy.Request request) {
         int fragmentAt = liveUrl.indexOf('#');
         String withoutFragment = fragmentAt >= 0 ? liveUrl.substring(0, fragmentAt) : liveUrl;
         String fragment = fragmentAt >= 0 ? liveUrl.substring(fragmentAt) : "";
@@ -96,15 +99,25 @@ public final class M3uCatchupTemplatePolicy {
         String path = queryAt >= 0 ? withoutFragment.substring(0, queryAt) : withoutFragment;
         String query = queryAt >= 0 ? withoutFragment.substring(queryAt) : "";
         int slash = path.lastIndexOf('/');
-        if (slash <= 0) return null;
-        String leaf = path.substring(slash + 1).toLowerCase(Locale.ROOT);
-        if (!("index.m3u8".equals(leaf) || "index.ts".equals(leaf) || "mpegts".equals(leaf)))
+        if (slash <= 0 || slash == path.length() - 1) return null;
+        String leaf = path.substring(slash + 1);
+        String lowerLeaf = leaf.toLowerCase(Locale.ROOT);
+        boolean tsArchive = "fs".equals(mode) || "flussonic-ts".equals(mode)
+                || "mpegts".equals(lowerLeaf);
+        String archiveLeaf;
+        if (tsArchive) {
+            archiveLeaf = "timeshift_abs-${start}.ts";
+        } else if (lowerLeaf.endsWith(".m3u8")) {
+            String stem = leaf.substring(0, leaf.length() - ".m3u8".length());
+            archiveLeaf = ("index".equalsIgnoreCase(stem) ? "" : stem + "-")
+                    + "timeshift_rel-{offset:1}.m3u8";
+        } else if (!leaf.contains(".")) {
+            // Flussonic's generic non-HLS endpoint convention.
+            archiveLeaf = "{utc}.ts";
+        } else {
             return null;
-        long start = request.requestStartMillis / 1000L;
-        long duration = Math.max(1L,
-                (request.requestEndMillis - request.requestStartMillis) / 1000L);
-        return path.substring(0, slash + 1) + "index-" + start + "-" + duration
-                + ".m3u8" + query + fragment;
+        }
+        return path.substring(0, slash + 1) + archiveLeaf + query + fragment;
     }
 
     /**
