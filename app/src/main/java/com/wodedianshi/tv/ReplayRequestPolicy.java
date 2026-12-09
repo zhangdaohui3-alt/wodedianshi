@@ -82,7 +82,8 @@ public final class ReplayRequestPolicy {
         boolean generated = "shift".equals(value) || "timeshift".equals(value)
                 || "xc".equals(value) || "xtream".equals(value) || "fs".equals(value)
                 || value.startsWith("flussonic");
-        return generated || !clean(catchupSource).isEmpty();
+        boolean templated = "default".equals(value) || "append".equals(value);
+        return generated || (templated && !clean(catchupSource).isEmpty());
     }
 
     /**
