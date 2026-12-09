@@ -5406,7 +5406,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           int target=findChannelIndexByKey(channelKey,currentIndex);
           if(target<0)return true;
           if(target!=selected){toast("请先按确认播放该频道，再按右键打开回看");return true;}
-          showReplayProgrammePicker();
+          showReplayProgrammePicker(b);
           return true;
         }
         return false;
@@ -9308,6 +9308,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void showReplayProgrammePicker(){
+    showReplayProgrammePicker(null);
+  }
+
+  // Channel-list invocation anchors the EPG surface to the focused channel row;
+  // fullscreen GUIDE/INFO keeps the normal centered dialog presentation.
+  private void showReplayProgrammePicker(View anchor){
     if(replaySession!=null){finishReplaySession("已退出回看，正在恢复直播");return;}
     if(selected<0||selected>=channels.size()){toast("请先选择中国频道");return;}
     if(currentVodPanel!=null||!activityStarted||currentMediaId.isEmpty()){
@@ -9534,11 +9540,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
       dialog.show();
       if(dialog.getWindow()!=null){
-        dialog.getWindow().setDimAmount(0.12f);
-        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        dialog.getWindow().setLayout(
-            Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(760)),
-            Math.min(getResources().getDisplayMetrics().heightPixels-dp(64),dp(540)));
+        Window replayWindow=dialog.getWindow();
+        replayWindow.setDimAmount(0.12f);
+        replayWindow.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        int screenWidth=getResources().getDisplayMetrics().widthPixels;
+        int screenHeight=getResources().getDisplayMetrics().heightPixels;
+        int panelWidth=Math.min(screenWidth-dp(40),dp(760));
+        int panelHeight=Math.min(screenHeight-dp(64),dp(540));
+        replayWindow.setLayout(panelWidth,panelHeight);
+        if(anchor!=null&&anchor.isShown()){
+          int[] location=new int[2];
+          anchor.getLocationOnScreen(location);
+          int rowCenter=location[1]+anchor.getHeight()/2;
+          int top=Math.max(dp(12),Math.min(screenHeight-panelHeight-dp(12),
+              rowCenter-panelHeight/2));
+          replayWindow.setGravity(Gravity.TOP|Gravity.RIGHT);
+          WindowManager.LayoutParams params=replayWindow.getAttributes();
+          params.x=dp(12);
+          params.y=top;
+          replayWindow.setAttributes(params);
+        }
       }
       if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
       else close.requestFocus();
