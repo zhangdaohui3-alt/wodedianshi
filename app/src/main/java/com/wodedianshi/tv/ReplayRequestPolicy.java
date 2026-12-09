@@ -73,6 +73,19 @@ public final class ReplayRequestPolicy {
     }
 
     /**
+     * Whether this source can resolve an archive without an explicit URL template.
+     * Plain default/append modes require a provider-owned catchup-source; accepting
+     * them without one would make the directory advertise a guessed replay route.
+     */
+    public static boolean hasReplayWindow(String mode, String catchupSource) {
+        String value = clean(mode).toLowerCase(java.util.Locale.ROOT);
+        boolean generated = "shift".equals(value) || "timeshift".equals(value)
+                || "xc".equals(value) || "xtream".equals(value) || "fs".equals(value)
+                || value.startsWith("flussonic");
+        return generated || !clean(catchupSource).isEmpty();
+    }
+
+    /**
      * Returns the oldest programme window worth querying for this channel.
      * Invalid source retention values are ignored; the normal one-day guide
      * window remains the safe fallback when no usable provider metadata exists.
