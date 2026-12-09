@@ -227,6 +227,15 @@ public class M3uCatchupTemplatePolicyTest {
         assertEquals("https://edge.example/live/timeshift_abs-1700000000.ts", result.endpoint);
     }
 
+    @Test public void relativeCatchupOffsetUsesRetentionClampedStart() {
+        ReplayRequestPolicy.Request clipped = ReplayRequestPolicy.create("r", "c", "p",
+                1700000000000L, 1700003600000L, 1700004000000L, 3600000L);
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/live/index.m3u8", "flussonic", "", clipped);
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/live/timeshift_rel-3600.m3u8", result.endpoint);
+    }
+
     @Test public void flussonicPreservesNonIndexHlsPlaylistName() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://edge.example/325/mono.m3u8?token=secret",
