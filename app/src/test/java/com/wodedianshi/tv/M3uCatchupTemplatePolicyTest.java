@@ -163,11 +163,11 @@ public class M3uCatchupTemplatePolicyTest {
 
 
 
-    @Test public void fsAliasBuildsFlussonicArchive() {
+    @Test public void fsAliasBuildsAbsoluteTsArchive() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
-                "https://edge.example/live/index.m3u8", "fs", "", request());
+                "https://edge.example/live/mpegts", "fs", "", request());
         assertTrue(result.isResolved());
-        assertEquals("https://edge.example/live/timeshift_rel-4000.m3u8", result.endpoint);
+        assertEquals("https://edge.example/live/timeshift_abs-1700000000.ts", result.endpoint);
     }
 
     @Test public void xcBuildsProviderTimeshiftUrlFromXtreamLivePath() {
