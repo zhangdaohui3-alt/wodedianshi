@@ -237,6 +237,23 @@ public class M3uCatchupTemplatePolicyTest {
                 result.endpoint);
     }
 
+    @Test public void miguUnsuffixedPlaybackBeginAlwaysUsesBeijingTime() {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+            M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                    "https://gslbmgsplive.miguvideo.com/live/cctv1.m3u8?ProgramID=923287211",
+                    "append",
+                    "?playbackbegin=${(b)yyyyMMddHHmmss}&playbackend=${(e)yyyyMMddHHmmss}",
+                    request());
+            assertTrue(result.isResolved());
+            assertEquals("https://gslbmgsplive.miguvideo.com/live/cctv1.m3u8?ProgramID=923287211&playbackbegin=20231115061320&playbackend=20231115071320",
+                    result.endpoint);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
+
     @Test public void supportsExplicitUtcSuffixUsedByChinaCatchupPlaylists() {
         TimeZone previous = TimeZone.getDefault();
         try {
