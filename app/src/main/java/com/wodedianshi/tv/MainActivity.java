@@ -451,6 +451,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     RemoteChannelOrder withKey(String key){return new RemoteChannelOrder(key,this);}
   }
+  // Keep every M3U catch-up attribute when transferring parser data into
+  // the exact-URL Room replay record. In particular, catchup-correction is
+  // required by providers whose programme timestamps use a shifted clock.
+  static com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata
+      replayMetadataFromPlaylistEntry(PlaylistParser.ChannelSource entry,String playlistSourceId){
+    if(entry==null)return new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+        "","","","",playlistSourceId,"","");
+    return new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+        entry.catchup,entry.catchupSource,entry.catchupDays,entry.catchupCorrection,
+        playlistSourceId,entry.tvgId,entry.tvgName);
+  }
+
   private static class Channel {
     // Canonical Room identity is required for exact EPG programme lookup; never derive it from a display name or URL.
     String roomChannelId="";
@@ -519,9 +531,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // exact source route is rejected by replay's ownership gate even when
       // the playlist explicitly declares a valid catch-up contract.
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=
-          new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
-              entry.catchup,entry.catchupSource,entry.catchupDays,"",
-              playlistSourceId,entry.tvgId,entry.tvgName);
+          replayMetadataFromPlaylistEntry(entry,playlistSourceId);
       backupSourceReplay.put(source,ReplaySourceOwnershipPolicy.merge(backupSourceReplay.get(source),incoming));
     }
     void addReplayChinaOwnership(String source){
@@ -5736,7 +5746,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     });
   }
-  private String importedPlaylistSourceId(String sourceIdentity,String data){
+  static String importedPlaylistSourceId(String sourceIdentity,String data){
     String identity=sourceIdentity==null?"":sourceIdentity.trim();
     if(identity.isEmpty())identity="content:"+CatalogueFingerprint.sha256(data==null?"":data);
     // Hash the identity so signed playlist URLs and credentials are never persisted.
