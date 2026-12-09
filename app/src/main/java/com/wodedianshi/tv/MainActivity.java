@@ -1009,26 +1009,39 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   /** Read the complete validated channel list without hydrating backup-source relations. */
   private com.wodedianshi.tv.db.RoomCatalogueReader.ListSnapshot readRoomCatalogueListIntoMemory(){
-    final ArrayList<Channel> prepared=new ArrayList<>();
-    com.wodedianshi.tv.db.RoomCatalogueReader.ListSnapshot snapshot=
-        com.wodedianshi.tv.db.RoomCatalogueReader.readListSnapshot(getApplicationContext(),page->{
-      for(com.wodedianshi.tv.db.ChannelListRow row:page){
-        String identityUrl=row.legacyPrimaryUrl();
-        Channel channel=new Channel(row.name,identityUrl,row.groupName);
-        channel.roomChannelId=row.id;
-        channel.tvgId=row.tvgId==null?"":row.tvgId;
-        channel.tvgName=row.tvgName==null?"":row.tvgName;
-        channel.backups.clear();
-        String firstRoute=row.primaryUrl==null||row.primaryUrl.isEmpty()?identityUrl:row.primaryUrl;
-        if(firstRoute!=null&&!firstRoute.isEmpty())channel.backups.add(firstRoute);
-        channel.activeSource=0;
-        prepared.add(channel);
+    for(int attempt=0;attempt<3;attempt++){
+      final ArrayList<Channel> prepared=new ArrayList<>();
+      try{
+        com.wodedianshi.tv.db.RoomCatalogueReader.ListSnapshot snapshot=
+            com.wodedianshi.tv.db.RoomCatalogueReader.readListSnapshot(getApplicationContext(),page->{
+          for(com.wodedianshi.tv.db.ChannelListRow row:page){
+            String identityUrl=row.legacyPrimaryUrl();
+            Channel channel=new Channel(row.name,identityUrl,row.groupName);
+            channel.roomChannelId=row.id;
+            channel.tvgId=row.tvgId==null?"":row.tvgId;
+            channel.tvgName=row.tvgName==null?"":row.tvgName;
+            channel.backups.clear();
+            String firstRoute=row.primaryUrl==null||row.primaryUrl.isEmpty()?identityUrl:row.primaryUrl;
+            if(firstRoute!=null&&!firstRoute.isEmpty())channel.backups.add(firstRoute);
+            channel.activeSource=0;
+            prepared.add(channel);
+          }
+        });
+        if(snapshot!=null){
+          synchronized(channels){channels.clear();channels.addAll(prepared);}
+        }
+        return snapshot;
+      }catch(com.wodedianshi.tv.db.RoomCatalogueReader.StaleSnapshotException conflict){
+        if(attempt==2)throw conflict;
+        android.util.Log.i("MyTVStartup","room_lightweight_snapshot_retry="+(attempt+1));
+        try{Thread.sleep(100L*(attempt+1));}
+        catch(InterruptedException interrupted){
+          Thread.currentThread().interrupt();
+          throw new IllegalStateException("Room lightweight snapshot read interrupted",interrupted);
+        }
       }
-    });
-    if(snapshot!=null){
-      synchronized(channels){channels.clear();channels.addAll(prepared);}
     }
-    return snapshot;
+    throw new IllegalStateException("Room lightweight snapshot retry exhausted");
   }
 
   /**
