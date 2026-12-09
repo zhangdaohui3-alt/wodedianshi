@@ -38,7 +38,7 @@ public interface ManualProbeQualityDao {
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND sourceKey IN (:keys)")
     void removeKeys(String owner,List<String> keys);
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND sourceKey IN (:keys) "
-        + "AND score IS NULL AND failureStreak IS NULL")
+        + "AND score IS NULL AND failureStreak IS NULL AND width IS NULL AND height IS NULL")
     void removeEmptyKeys(String owner,List<String> keys);
     @Query("UPDATE manual_probe_quality SET score=:score,failureStreak=:failureStreak,observedAt=:observedAt,"
         + "width=COALESCE(:width,width),height=COALESCE(:height,height),"
@@ -49,6 +49,9 @@ public interface ManualProbeQualityDao {
             Integer width,Integer height,long resolutionObservedAt);
     @Insert(onConflict=OnConflictStrategy.REPLACE)
     void insertOne(ManualProbeQualityEntity row);
+    @Query("UPDATE manual_probe_quality SET width=:width,height=:height,resolutionObservedAt=:observedAt "
+        + "WHERE owner=:owner AND sourceKey=:sourceKey")
+    int updateResolution(String owner,String sourceKey,int width,int height,long observedAt);
     @androidx.room.Transaction
     default void put(List<ManualProbeQualityEntity> rows){
         for(ManualProbeQualityEntity row:rows){
@@ -58,7 +61,8 @@ public interface ManualProbeQualityDao {
     }
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner")
     void clearOwner(String owner);
-    @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND score IS NULL AND failureStreak IS NULL")
+    @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND score IS NULL AND failureStreak IS NULL "
+        + "AND width IS NULL AND height IS NULL")
     int removeEmptyRows(String owner);
     @Query("UPDATE manual_probe_quality SET owner=:published WHERE owner=:owner")
     void publish(String owner,String published);
