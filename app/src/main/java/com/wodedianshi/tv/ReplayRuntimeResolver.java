@@ -76,9 +76,8 @@ public final class ReplayRuntimeResolver {
             // SQLite bind limits are deliberately avoided by keeping each
             // directory batch small. Channel rows and source ownership are
             // fetched together instead of issuing two queries per EPG channel.
-            final int batchSize = 64;
-            for (int offset = 0; offset < channelIds.size(); offset += batchSize) {
-                int end = Math.min(channelIds.size(), offset + batchSize);
+            for (int offset = 0; offset < channelIds.size();) {
+                int end = ReplayDirectoryBatchPolicy.endIndex(channelIds.size(), offset);
                 ArrayList<String> batchIds = new ArrayList<>(channelIds.subList(offset, end));
                 batchIds.removeIf(ReplayRuntimeResolver::empty);
                 if (batchIds.isEmpty()) continue;
@@ -122,6 +121,7 @@ public final class ReplayRuntimeResolver {
                     result.add(new ReplayChannel(channelId, clean(channel.name),
                             clean(channel.tvgId), programmes.size()));
                 }
+                offset = end;
             }
         } catch(RuntimeException failure) {
             android.util.Log.w("MyTVReplay","playable channel directory lookup failed",failure);
