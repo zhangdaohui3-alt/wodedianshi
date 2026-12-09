@@ -49,6 +49,7 @@ public final class FullscreenMenuConfig {
         live.items.add(new Item("block_current_source", "屏蔽本频道当前源"));
         live.items.add(new Item("favorite", "收藏当前频道"));
         live.items.add(new Item("sources", "选择备用播放源"));
+        live.items.add(new Item("migu_official", "打开咪咕官方客户端"));
         live.items.add(new Item("refresh_channel", "刷新当前频道"));
         live.items.add(new Item("channel_list", "打开频道列表"));
         Category picture = new Category("picture", "画面与声音");
