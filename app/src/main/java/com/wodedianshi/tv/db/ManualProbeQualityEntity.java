@@ -17,8 +17,6 @@ public final class ManualProbeQualityEntity {
     @androidx.room.ColumnInfo(defaultValue="0") public long resolutionObservedAt;
     // Only a Media3 video-size callback may set this flag; HLS preflight stays false.
     @androidx.room.ColumnInfo(defaultValue="0") public boolean playbackVerified;
-    // Only the active player video-size callback sets this flag.
-    @androidx.room.ColumnInfo(defaultValue="0") public boolean playbackVerified;
     // Zero means unknown age, not expired evidence.
     @androidx.room.ColumnInfo(defaultValue="0") public long observedAt;
     @androidx.room.Ignore
