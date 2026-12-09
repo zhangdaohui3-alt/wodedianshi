@@ -112,9 +112,10 @@ public final class ReplayRuntimeResolver {
         try {
             ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
                     .channelDao().getChannelById(canonicalChannelId);
-            if (channel == null || !activeTvgId.equals(clean(channel.tvgId))) return null;
+            if (channel == null) return null;
 
             String originPlaylistSourceId = "";
+            String currentOriginLiveTvgId = "";
             boolean originLiveSourceStillOwned = false;
             for (BackupSourceEntity source : RoomDatabaseProvider.get(
                     context.getApplicationContext()).channelDao()
@@ -122,13 +123,15 @@ public final class ReplayRuntimeResolver {
                 if (source != null && originLiveSourceUrl.equals(clean(source.url))) {
                     originLiveSourceStillOwned = true;
                     originPlaylistSourceId = clean(source.playlistSourceId);
+                    currentOriginLiveTvgId = liveRouteTvgId(source.tvgId, channel.tvgId);
                     break;
                 }
             }
             // Playlist provenance is optional, but the exact live URL must still
             // belong to this channel in the fresh Room snapshot. Otherwise the
             // handoff could strand the user on replay with no valid live restore.
-            if (!originLiveSourceStillOwned) return null;
+            if (!originLiveSourceStillOwned
+                    || !clean(originLiveTvgId).equals(currentOriginLiveTvgId)) return null;
 
             // Re-read both EPG rows and source ownership immediately before
             // preparing the handoff. A programme list can remain on screen while
@@ -197,6 +200,11 @@ public final class ReplayRuntimeResolver {
             // Malformed scope metadata must never be promoted into China scope.
             return Collections.emptySet();
         }
+    }
+
+    /** Prefer the TVG identity stored on the exact live route; channel-level TVG is only a fallback. */
+    static String liveRouteTvgId(String sourceTvgId, String channelTvgId) {
+        return empty(sourceTvgId) ? clean(channelTvgId) : clean(sourceTvgId);
     }
 
     private static String clean(String value) {
