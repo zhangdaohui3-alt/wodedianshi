@@ -35,8 +35,7 @@ public class SourceQualityScorerTest {
                 > SourceQualityScorer.labelScore(migu720));
     }
 
-    @Test public void miguResolverRanksAheadOfEquivalentUnprobedSourceButFailedProbeStaysFailed() throws Exception {
-        String migu="https://develop202.github.io/migu_video/608807420";
+    @Test public void officialMiguRanksAheadOfEquivalentUnprobedSourceButFailedProbeStaysFailed() throws Exception {
         String ordinary="https://cdn.example.org/live.m3u8";
         org.json.JSONObject probes=new org.json.JSONObject();
         java.util.function.Function<String,org.json.JSONObject> noHistory=key->null;
