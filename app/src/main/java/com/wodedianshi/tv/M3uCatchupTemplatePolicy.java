@@ -103,7 +103,10 @@ public final class M3uCatchupTemplatePolicy {
         if (slash <= 0 || slash == path.length() - 1) return null;
         String leaf = path.substring(slash + 1);
         String lowerLeaf = leaf.toLowerCase(Locale.ROOT);
-        boolean tsArchive = "flussonic-ts".equals(mode) || "mpegts".equals(lowerLeaf);
+        // Kodi's legacy "fs" alias is the TS Flussonic mode; HLS has
+        // the explicit flussonic/flussonic-hls modes.
+        boolean tsArchive = "fs".equals(mode) || "flussonic-ts".equals(mode)
+                || "mpegts".equals(lowerLeaf);
         String archiveLeaf;
         if (tsArchive) {
             archiveLeaf = "timeshift_abs-${start}.ts";
