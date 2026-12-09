@@ -128,7 +128,7 @@ public final class M3uCatchupTemplatePolicy {
         String path = queryAt >= 0 ? withoutFragment.substring(0, queryAt) : withoutFragment;
         String query = queryAt >= 0 ? withoutFragment.substring(queryAt) : "";
         Matcher matcher = Pattern.compile(
-                "^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/([^/\\.]+)(\\.m3u[8]?)?$",
+                "^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/([^/\\.]+)(\\.m3u[8]?|\\.ts)?$",
                 Pattern.CASE_INSENSITIVE).matcher(path);
         if (!matcher.matches()) return null;
         // Kodi keeps the provider's original path segments verbatim.
