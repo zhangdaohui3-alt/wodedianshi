@@ -166,7 +166,7 @@ public final class M3uCatchupTemplatePolicy {
         long endSeconds = request.requestEndMillis / 1000L;
         long nowSeconds = request.nowMillis / 1000L;
         long durationSeconds = Math.max(1L, (request.requestEndMillis - request.requestStartMillis) / 1000L);
-        long offsetSeconds = Math.max(0L, (request.nowMillis - request.programmeStartMillis) / 1000L);
+        long offsetSeconds = Math.max(0L, (request.nowMillis - request.requestStartMillis) / 1000L);
         String value = expandLegacyTimes(template, request);
         value = expandFormattedTimes(value, request);
         value = value.replace("{utc}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
