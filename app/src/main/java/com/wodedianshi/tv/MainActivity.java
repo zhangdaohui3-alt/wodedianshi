@@ -1762,10 +1762,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean enabled=prefs.getBoolean("auto_source_update",true);
     if(!enabled){
       wm.cancelUniqueWork("mytv_periodic_source_update");
+      wm.cancelUniqueWork("mytv_periodic_migu_replay_source_update");
       wm.cancelUniqueWork("mytv_startup_source_refresh");
       return;
     }
     Constraints constraints=new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
+    // Migu live URLs carry short-lived signatures, unlike ordinary static M3U
+    // routes. Refresh only that one filtered feed every six hours; do not force
+    // the full 30-day catalogue-maintenance pass to run more often.
+    PeriodicWorkRequest miguReplayRefresh=new PeriodicWorkRequest.Builder(
+        SourceUpdateWorker.class,6,TimeUnit.HOURS)
+        .setConstraints(constraints)
+        .setInputData(new Data.Builder().putBoolean("replay_migu_only",true).build())
+        .build();
+    wm.enqueueUniquePeriodicWork("mytv_periodic_migu_replay_source_update",
+        ExistingPeriodicWorkPolicy.UPDATE,miguReplayRefresh);
     // The one-time full rebuild publishes an entire catalogue before routine
     // maintenance is eligible. Existing channels remain usable during this build.
     if(SourceUpdateSchedulePolicy.shouldRunInitialDiscovery(
