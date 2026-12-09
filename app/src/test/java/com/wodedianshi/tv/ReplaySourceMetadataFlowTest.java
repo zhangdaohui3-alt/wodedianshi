@@ -25,11 +25,11 @@ public class ReplaySourceMetadataFlowTest {
     }
 
     @Test public void manualM3uCatchupCorrectionSurvivesIntoRoomReplayMetadata() {
-        String playlist = "#EXTM3U\\n"
-                + "#EXTINF:-1 tvg-id=\\"cctv1\\" tvg-name=\\"CCTV-1\\" "
-                + "catchup=\\"append\\" catchup-source=\\"https://replay.example/$utc.m3u8\\" "
-                + "catchup-days=\\"7\\" catchup-correction=\\"+3600\\",CCTV-1\\n"
-                + "https://live.example/cctv1.m3u8\\n";
+        String playlist = "#EXTM3U\n"
+                + "#EXTINF:-1 tvg-id=\"cctv1\" tvg-name=\"CCTV-1\" "
+                + "catchup=\"append\" catchup-source=\"https://replay.example/$utc.m3u8\" "
+                + "catchup-days=\"7\" catchup-correction=\"+3600\",CCTV-1\n"
+                + "https://live.example/cctv1.m3u8\n";
         final PlaylistParser.ChannelSource[] parsed = new PlaylistParser.ChannelSource[1];
         assertEquals(1, PlaylistParser.parseEach(playlist, 4, entry -> parsed[0] = entry));
         assertNotNull(parsed[0]);
