@@ -14,6 +14,7 @@ public interface ReplayRouteDao {
     List<ReplayRouteEntity> forChannel(String channelKey);
 
     @Query("SELECT * FROM replay_routes WHERE channelKey IN (:keys) "
+            + "OR providerChannelId IN (:keys) "
             + "ORDER BY score DESC, fetchedAt DESC LIMIT 40")
     List<ReplayRouteEntity> forChannelKeys(List<String> keys);
 
