@@ -28,7 +28,7 @@ public class ReplaySourceMetadataFlowTest {
         String playlist = "#EXTM3U\n"
                 + "#EXTINF:-1 tvg-id=\"cctv1\" tvg-name=\"CCTV-1\" "
                 + "catchup=\"append\" catchup-source=\"https://replay.example/$utc.m3u8\" "
-                + "catchup-days=\"7\" catchup-correction=\"+3600\",CCTV-1\n"
+                + "catchup-days=\"7\" catchup-correction=\"+1.5\",CCTV-1\n"
                 + "https://live.example/cctv1.m3u8\n";
         final PlaylistParser.ChannelSource[] parsed = new PlaylistParser.ChannelSource[1];
         assertEquals(1, PlaylistParser.parseEach(playlist, 4, entry -> parsed[0] = entry));
@@ -40,7 +40,7 @@ public class ReplaySourceMetadataFlowTest {
         assertEquals("append", metadata.catchup);
         assertEquals("https://replay.example/$utc.m3u8", metadata.catchupSource);
         assertEquals("7", metadata.catchupDays);
-        assertEquals("+3600", metadata.catchupCorrection);
+        assertEquals("+1.5", metadata.catchupCorrection);
         assertEquals("import-owner-123", metadata.playlistSourceId);
         assertEquals("cctv1", metadata.tvgId);
         assertEquals("CCTV-1", metadata.tvgName);
