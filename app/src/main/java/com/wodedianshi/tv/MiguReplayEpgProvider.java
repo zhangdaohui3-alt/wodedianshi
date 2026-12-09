@@ -41,7 +41,7 @@ public final class MiguReplayEpgProvider {
     private static final int CONNECT_TIMEOUT_MS = 4500;
     private static final int READ_TIMEOUT_MS = 5500;
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
-    private static final int MAX_DAYS_PER_LOOKUP = 10;
+    private static final int MAX_DAYS_PER_LOOKUP = 9;
     private static final long CACHE_MILLIS = 4L * 60L * 60L * 1000L;
 
     private MiguReplayEpgProvider() {}
@@ -72,13 +72,20 @@ public final class MiguReplayEpgProvider {
                 if (!visited.add(identity)) continue;
 
                 String feedId = feedId(canonicalChannelId, programId, providerChannelId);
-                String cacheKey = "migu_replay_epg_" + feedId;
-                long lastSync = prefs.getLong(cacheKey, 0L);
-                if (lastSync > 0L && nowMillis >= lastSync
-                        && nowMillis - lastSync < CACHE_MILLIS) continue;
-
-                ArrayList<Future<DayResult>> pending = new ArrayList<>();
+                String cachePrefix = "migu_replay_epg_" + feedId + "_";
+                ArrayList<String> missingDays = new ArrayList<>();
                 for (String day : days) {
+                    long lastSync = prefs.getLong(cachePrefix + day, 0L);
+                    if (lastSync <= 0L || nowMillis < lastSync
+                            || nowMillis - lastSync >= CACHE_MILLIS) missingDays.add(day);
+                }
+                if (missingDays.isEmpty()) continue;
+
+                // Only the highest-ranked Migu route is needed to obtain the
+                // programme catalogue for this channel. Keep the request bounded
+                // and avoid burst-querying every duplicate backup URL.
+                ArrayList<Future<DayResult>> pending = new ArrayList<>();
+                for (String day : missingDays) {
                     final String requestedDay = day;
                     pending.add(pool.submit(() -> fetchDay(programId, requestedDay,
                             feedId, canonicalChannelId, providerChannelId,
@@ -86,12 +93,15 @@ public final class MiguReplayEpgProvider {
                 }
 
                 ArrayList<EpgProgrammeEntity> rows = new ArrayList<>();
-                boolean anyDaySucceeded = false;
-                for (Future<DayResult> future : pending) {
+                ArrayList<String> completedDays = new ArrayList<>();
+                for (int i = 0; i < pending.size(); i++) {
+                    Future<DayResult> future = pending.get(i);
                     try {
-                        DayResult result = future.get(8L, TimeUnit.SECONDS);
-                        if (result.success) anyDaySucceeded = true;
-                        rows.addAll(result.rows);
+                        DayResult result = future.get(11L, TimeUnit.SECONDS);
+                        if (result.success) {
+                            completedDays.add(missingDays.get(i));
+                            rows.addAll(result.rows);
+                        }
                     } catch (Exception dayFailure) {
                         future.cancel(true);
                     }
@@ -106,12 +116,17 @@ public final class MiguReplayEpgProvider {
                         continue;
                     }
                 }
-                // Cache a completed/partially completed provider lookup, including
-                // a valid empty day. Do not cache total network failure.
-                if (anyDaySucceeded) prefs.edit().putLong(cacheKey, nowMillis).apply();
+                // Cache each successful day independently. A failed date is retried
+                // next time instead of being hidden by a neighbouring HTTP 200.
+                SharedPreferences.Editor editor = prefs.edit();
+                for (String day : completedDays) editor.putLong(cachePrefix + day, nowMillis);
+                editor.apply();
                 android.util.Log.i(TAG, "channel=" + canonicalChannelId
-                        + " programId=" + programId + " days=" + days.size()
+                        + " programId=" + programId + " days=" + missingDays.size()
+                        + " completed=" + completedDays.size()
                         + " rows=" + rows.size() + " published=" + published);
+                // The catalogue lookup is one bounded source operation per channel.
+                break;
             }
         } finally {
             pool.shutdownNow();
