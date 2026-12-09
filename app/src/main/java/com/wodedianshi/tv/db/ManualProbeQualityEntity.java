@@ -17,6 +17,7 @@ public final class ManualProbeQualityEntity {
     @androidx.room.ColumnInfo(defaultValue="0") public long resolutionObservedAt;
     // Zero means unknown age, not expired evidence.
     @androidx.room.ColumnInfo(defaultValue="0") public long observedAt;
+    @androidx.room.Ignore
     public ManualProbeQualityEntity(@NonNull String owner,@NonNull String sourceKey,
             Integer score,Integer failureStreak,long observedAt){
         this(owner,sourceKey,score,failureStreak,observedAt,null,null,0L);
