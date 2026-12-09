@@ -139,11 +139,11 @@ public final class MiguReplayEpgProvider {
                         + " programId=" + programId + " days=" + missingDays.size()
                         + " completed=" + completedDays.size()
                         + " rows=" + rows.size() + " published=" + published);
-                // If this provider ID is completely unavailable, try the next
-                // ranked exact Migu backup route. Once any historical day is
-                // confirmed, keep this provider identity and retry only missing
-                // dates on the next lookup rather than merging unrelated EPG IDs.
-                if (!completedDays.isEmpty()) break;
+                // If this provider ID is completely unavailable, or its EPG
+                // contains no programme rows in the requested window, try the next
+                // ranked exact Migu backup route. Once real rows are present, keep
+                // this provider identity and retry only missing dates later.
+                if (!completedDays.isEmpty() && !rows.isEmpty()) break;
             }
         } finally {
             pool.shutdownNow();
@@ -205,6 +205,8 @@ public final class MiguReplayEpgProvider {
             if (status != HttpURLConnection.HTTP_OK) return new DayResult(false,
                     Collections.emptyList());
             String response = readBounded(connection.getInputStream());
+            if (!hasProgrammeArray(response))
+                return new DayResult(false, Collections.emptyList());
             return new DayResult(true, parseResponse(response, feedId, channelId,
                     providerChannelId, fetchedAt, windowStart, windowEnd));
         } catch (Exception failure) {
@@ -226,6 +228,20 @@ public final class MiguReplayEpgProvider {
                 out.write(buffer, 0, count);
             }
             return out.toString(StandardCharsets.UTF_8.name());
+        }
+    }
+
+    private static boolean hasProgrammeArray(String json) {
+        try {
+            JSONObject root = new JSONObject(json);
+            JSONObject body = root.optJSONObject("body");
+            JSONArray programs = body == null ? null : body.optJSONArray("program");
+            if (programs == null) return false;
+            if (programs.length() == 0) return true;
+            JSONObject first = programs.optJSONObject(0);
+            return first != null && first.optJSONArray("content") != null;
+        } catch (org.json.JSONException malformed) {
+            return false;
         }
     }
 
