@@ -795,14 +795,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // opacity so channel names remain readable over bright video.
   private void refreshFullscreenChannelPaneSurface(){
     if(channelPane==null||fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())return;
-    boolean active=false;
-    View focused=channelPane.findFocus();
-    if(focused!=null&&list!=null&&isInsideView(focused,list))active=true;
-    if(!active&&list!=null){
-      for(int i=0;i<list.getChildCount();i++){
-        if(list.getChildAt(i).isHovered()){active=true;break;}
-      }
-    }
     // Keep the channel list surface translucent in every interaction state.
     // Focus/hover is expressed by the row highlight, never by making the pane opaque.
     channelPane.setBackgroundColor(Color.argb(150,19,29,47));
