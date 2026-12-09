@@ -27,12 +27,12 @@ public interface ManualProbeQualityDao {
     List<String> expiredKeys(String owner,String after,long cutoff,int limit);
     @Query("SELECT sourceKey FROM manual_probe_quality WHERE owner=:owner AND sourceKey>:after ORDER BY sourceKey LIMIT :limit")
     List<String> pageKeys(String owner,String after,int limit);
-    @Query("INSERT OR REPLACE INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt) "
-        + "SELECT :target,sourceKey,score,failureStreak,observedAt FROM manual_probe_quality "
+    @Query("INSERT OR REPLACE INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt) "
+        + "SELECT :target,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt FROM manual_probe_quality "
         + "WHERE owner=:source AND sourceKey>:after AND sourceKey<=:through")
     void copyRange(String source,String target,String after,String through);
-    @Query("INSERT OR REPLACE INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt) "
-        + "SELECT :target,sourceKey,score,failureStreak,observedAt FROM manual_probe_quality "
+    @Query("INSERT OR REPLACE INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt) "
+        + "SELECT :target,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt FROM manual_probe_quality "
         + "WHERE owner=:source AND sourceKey IN (:keys)")
     void copyKeys(String source,String target,List<String> keys);
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND sourceKey IN (:keys)")
@@ -40,8 +40,21 @@ public interface ManualProbeQualityDao {
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND sourceKey IN (:keys) "
         + "AND score IS NULL AND failureStreak IS NULL")
     void removeEmptyKeys(String owner,List<String> keys);
-    @Insert(onConflict=OnConflictStrategy.REPLACE)
-    void put(List<ManualProbeQualityEntity> rows);
+    @Query("INSERT INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt) "
+        + "VALUES (:owner,:sourceKey,:score,:failureStreak,:observedAt,:width,:height,:resolutionObservedAt) "
+        + "ON CONFLICT(owner,sourceKey) DO UPDATE SET score=excluded.score,"
+        + "failureStreak=excluded.failureStreak,observedAt=excluded.observedAt,"
+        + "width=COALESCE(excluded.width,manual_probe_quality.width),"
+        + "height=COALESCE(excluded.height,manual_probe_quality.height),"
+        + "resolutionObservedAt=CASE WHEN excluded.width IS NOT NULL AND excluded.height IS NOT NULL "
+        + "THEN excluded.resolutionObservedAt ELSE manual_probe_quality.resolutionObservedAt END")
+    void putOne(String owner,String sourceKey,Integer score,Integer failureStreak,long observedAt,
+            Integer width,Integer height,long resolutionObservedAt);
+    @androidx.room.Transaction
+    default void put(List<ManualProbeQualityEntity> rows){
+        for(ManualProbeQualityEntity row:rows)putOne(row.owner,row.sourceKey,row.score,row.failureStreak,
+            row.observedAt,row.width,row.height,row.resolutionObservedAt);
+    }
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner")
     void clearOwner(String owner);
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND score IS NULL AND failureStreak IS NULL")
