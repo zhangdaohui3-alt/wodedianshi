@@ -49,6 +49,16 @@ public final class MiguReplayEpgProvider {
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     // Seven rolling days plus the EPG correction margins can touch ten China calendar dates.
     private static final int MAX_DAYS_PER_LOOKUP = 10;
+    static final int MAX_CONCURRENT_DAYS = 5;
+    static final long PER_DAY_TIMEOUT_SECONDS = 17L;
+    static final long LOOKUP_TIMEOUT_MS = 40000L;
+
+    /** Conservative upper bound for the bounded date-fetch waves. */
+    static long worstCaseLookupMillis(int dayCount) {
+        if (dayCount <= 0) return 0L;
+        long waves = (dayCount + MAX_CONCURRENT_DAYS - 1L) / MAX_CONCURRENT_DAYS;
+        return waves * PER_DAY_TIMEOUT_SECONDS * 1000L;
+    }
     private static final long CACHE_MILLIS = 4L * 60L * 60L * 1000L;
 
     private MiguReplayEpgProvider() {}
@@ -75,7 +85,7 @@ public final class MiguReplayEpgProvider {
         // margins) must finish within the UI's 40s lookup budget. Five bounded
         // workers process the dates in two waves; this also leaves time for a
         // CNTV miss to fall back to the Migu programme endpoint.
-        ExecutorService pool = Executors.newFixedThreadPool(5);
+        ExecutorService pool = Executors.newFixedThreadPool(MAX_CONCURRENT_DAYS);
         try {
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
                 if (route == null || route.scopes == null || !route.scopes.contains("china")
@@ -146,7 +156,7 @@ public final class MiguReplayEpgProvider {
                     try {
                         // One date can include a bounded CNTV attempt plus Migu
                         // fallback. Five workers keep ten dates within two waves.
-                        DayResult result = future.get(17L, TimeUnit.SECONDS);
+                        DayResult result = future.get(PER_DAY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                         if (result.success) {
                             completedDays.add(requestedDay);
                             rows.addAll(result.rows);
