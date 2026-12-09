@@ -1789,7 +1789,7 @@ public class SourceUpdateWorker extends Worker {
           }
           if(!retainedEndpointUrl.isEmpty()){
             addBackupSourceScope(target,retainedEndpointUrl,e.scope);
-            addBackupSourceReplay(target,retainedEndpointUrl,e.catchup,e.catchupSource,e.catchupDays,e.catchupCorrection,e.playlistSourceId,e.tvgId,e.tvgName);
+            addBackupSourceReplay(target,retainedEndpointUrl,e.catchup,e.catchupSource,e.catchupDays,e.catchupCorrection,e.playlistSourceId,e.replayTvgId,e.tvgName);
           }
         }
         if(initialDiscoveryChain||manualRefresh)touchedStagedRows.add(stagedPositions.get(target));
@@ -3211,7 +3211,8 @@ public class SourceUpdateWorker extends Worker {
       name=n;url=u;group=g;savedSource=saved;scope=sourceScope;
       MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(u,sourceScope,
           catchup,catchupSource,catchupDays,catchupCorrection,id,guideName);
-      tvgId=replay.tvgId;tvgName=replay.tvgName;
+      tvgId=id==null?"":id;tvgName=replay.tvgName;
+      replayTvgId=replay.replayTvgId;
       this.catchup=replay.catchup;
       this.catchupSource=replay.catchupSource;
       this.catchupDays=replay.catchupDays;
