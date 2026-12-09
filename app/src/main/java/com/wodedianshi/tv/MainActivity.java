@@ -461,10 +461,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // required by providers whose programme timestamps use a shifted clock.
   static com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata
       replayMetadataFromPlaylistEntry(PlaylistParser.ChannelSource entry,String playlistSourceId){
+    String inferredScope=entry==null?"global":RegionCategoryPolicy.catalogueScope(
+        entry.name,entry.group,entry.tvgName,entry.tvgId,"global");
+    return replayMetadataFromPlaylistEntry(entry,playlistSourceId,inferredScope);
+  }
+
+  static com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata
+      replayMetadataFromPlaylistEntry(PlaylistParser.ChannelSource entry,String playlistSourceId,
+          String sourceScope){
     if(entry==null)return new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
         "","","","",playlistSourceId,"","");
-    String scope=RegionCategoryPolicy.catalogueScope(
-        entry.name,entry.group,entry.tvgName,entry.tvgId,"global");
+    // The feed's explicit scope is part of route ownership. Do not throw it
+    // away and re-classify an unfamiliar channel label as global: doing so
+    // silently strips the Migu catch-up contract from valid China-feed routes.
+    String scope=RegionCategoryPolicy.catalogueScope(entry.name,entry.group,sourceScope);
     MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(
         entry.url,scope,entry.catchup,entry.catchupSource,entry.catchupDays,
         entry.catchupCorrection,entry.tvgId,entry.tvgName);
@@ -534,14 +544,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     }
     String key(){return (name==null?"":name)+"|"+(url==null?"":url);}
-    void mergeSourceMetadata(String source,PlaylistParser.ChannelSource entry,String playlistSourceId){
+    void mergeSourceMetadata(String source,PlaylistParser.ChannelSource entry,String playlistSourceId,
+        String sourceScope){
       if(source==null||source.isEmpty()||entry==null)return;
       if(backupSourceReplay==null)backupSourceReplay=new HashMap<>();
-      // Manual M3U imports need a stable playlist owner too. Without it the
-      // exact source route is rejected by replay's ownership gate even when
-      // the playlist explicitly declares a valid catch-up contract.
+      // Manual M3U imports need a stable playlist owner too. Preserve the
+      // explicit feed scope alongside that owner so China catch-up defaults
+      // survive even when the channel label itself is unfamiliar.
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=
-          replayMetadataFromPlaylistEntry(entry,playlistSourceId);
+          replayMetadataFromPlaylistEntry(entry,playlistSourceId,sourceScope);
       backupSourceReplay.put(source,ReplaySourceOwnershipPolicy.merge(backupSourceReplay.get(source),incoming));
     }
     void addReplayChinaOwnership(String source){
@@ -5918,8 +5929,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Keep that TVG identity consistent on the canonical channel record.
       String identityTvgId=entry.tvgId==null?"":entry.tvgId;
       String identityTvgName=entry.tvgName==null?"":entry.tvgName;
-      boolean replayChina= "china".equals(RegionCategoryPolicy.catalogueScope(
-          name,entry.group,entry.tvgName,entry.tvgId,"global"));
+      boolean replayChina="china".equals(channelScope);
       if(replayChina){
         MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(
             line,"china",entry.catchup,entry.catchupSource,entry.catchupDays,
@@ -5940,7 +5950,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // already be present in the channel's backup list.
           same.addBackupSource(line,channelScope);
           if(replayChina)same.addReplayChinaOwnership(line);
-          same.mergeSourceMetadata(line,entry,playlistSourceId);
+          same.mergeSourceMetadata(line,entry,playlistSourceId,channelScope);
           channelsByUrl.put(line,same);
           added=true;
         }else{
@@ -5948,7 +5958,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           fresh.mergeMetadata(identityTvgId,identityTvgName);
           fresh.addBackupSource(line,channelScope);
           if(replayChina)fresh.addReplayChinaOwnership(line);
-          fresh.mergeSourceMetadata(line,entry,playlistSourceId);
+          fresh.mergeSourceMetadata(line,entry,playlistSourceId,channelScope);
           normalizeBroadcasterLabel(fresh);
           channels.add(fresh);
           channelsByIdentity.put(key,fresh);
@@ -5961,7 +5971,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           existing.mergeMetadata(identityTvgId,identityTvgName);
           existing.addBackupSource(line,channelScope);
           if(replayChina)existing.addReplayChinaOwnership(line);
-          existing.mergeSourceMetadata(line,entry,playlistSourceId);
+          existing.mergeSourceMetadata(line,entry,playlistSourceId,channelScope);
           normalizeBroadcasterLabel(existing);
         }
       }
