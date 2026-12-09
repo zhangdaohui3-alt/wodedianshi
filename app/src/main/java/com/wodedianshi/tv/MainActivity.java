@@ -9511,12 +9511,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     });
   }
 
-  private void chooseReplayProgrammeSource(ReplayProgrammeCatalog.Programme programme){
+  private void chooseReplayProgrammeSource(ReplayProgrammeCatalog.Programme programme,
+      Channel targetChannel,int targetIndex,Channel originChannel,int originIndex){
     if(programme==null||programme.routes==null||programme.routes.isEmpty())return;
-    // Keep the ranked route pool. A route can become stale between the
-    // EPG query and the Room revalidation; let the resolver try the next
-    // ranked candidate instead of making the user reopen the programme list.
-    beginReplayHandoff(programme,programme.routes);
+    beginReplayHandoff(programme,programme.routes,targetChannel,targetIndex,
+        originChannel,originIndex);
   }
 
   private boolean advanceReplayPolicy(ReplaySession session,
@@ -9541,15 +9540,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void beginReplayHandoff(ReplayProgrammeCatalog.Programme programme,
-      List<ReplayProgrammeCandidatePolicy.Candidate> routes){
-    if(programme==null||routes==null||routes.isEmpty()
-        ||selected<0||selected>=channels.size()||replaySession!=null)return;
-    final Channel channel=channels.get(selected);
-    if(channel.backups==null||channel.backups.isEmpty()||currentMediaId.isEmpty())return;
-    final int channelIndex=selected;
+      List<ReplayProgrammeCandidatePolicy.Candidate> routes,Channel targetChannel,
+      int targetIndex,Channel originChannel,int originIndex){
+    if(programme==null||routes==null||routes.isEmpty()||targetChannel==null
+        ||originChannel==null||replaySession!=null||selected!=originIndex
+        ||selected<0||selected>=channels.size()||channels.get(selected)!=originChannel
+        ||targetIndex<0||targetIndex>=channels.size()||channels.get(targetIndex)!=targetChannel)return;
+    if(originChannel.backups==null||originChannel.backups.isEmpty()
+        ||targetChannel.backups==null||targetChannel.backups.isEmpty()||currentMediaId.isEmpty())return;
     final String liveUrl=currentSourceUrl();
     final String liveMediaId=currentMediaId;
-    final String liveTvgId=channel.tvgId;
+    final String liveTvgId=originChannel.tvgId;
     final long liveGeneration=playbackGeneration;
     final long validationTime=System.currentTimeMillis();
     // The picker may remain open while Room/catalogue metadata changes. Re-read
@@ -9566,18 +9567,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(ReplayProgrammeCandidatePolicy.Candidate candidate:routes){
           if(candidate==null||!candidate.isReady()||candidate.request==null)continue;
           request=ReplayRuntimeResolver.prepareRequest(
-              getApplicationContext(),channel.roomChannelId,liveTvgId,liveMediaId,
-              liveUrl,liveGeneration,programme,candidate.request.providerId,
-              candidate.endpoint,validationTime);
+              getApplicationContext(),targetChannel.roomChannelId,targetChannel.tvgId,
+              originChannel.roomChannelId,liveTvgId,liveMediaId,liveUrl,liveGeneration,
+              programme,candidate.request.providerId,candidate.endpoint,validationTime);
           if(request!=null){chosenRoute=candidate;chosenRouteIndex=routes.indexOf(candidate);break;}
         }
         final ReplayPlaybackRequest validatedRequest=request;
         final ReplayProgrammeCandidatePolicy.Candidate validatedRoute=chosenRoute;
         final int validatedRouteIndex=chosenRouteIndex;
         uiHandler.post(()->{
+          int latestTarget=findChannelIndexByKey(targetChannel.key(),targetIndex);
           if(!activityStarted||isFinishing()||isDestroyed()||replaySession!=null
-              ||selected!=channelIndex||selected<0||selected>=channels.size()
-              ||channels.get(selected)!=channel||playbackGeneration!=liveGeneration
+              ||selected!=originIndex||selected<0||selected>=channels.size()
+              ||channels.get(selected)!=originChannel||latestTarget<0
+              ||channels.get(latestTarget)!=targetChannel||playbackGeneration!=liveGeneration
               ||!liveMediaId.equals(currentMediaId)||!liveUrl.equals(currentSourceUrl())){
             saveLiveDiagnostic("REPLAY_REQUEST_STALE",
                 "discarded programme selection after live session or catalogue ownership changed");
@@ -9591,8 +9594,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
           saveLiveDiagnostic("REPLAY_ROUTE_SELECTED",
               "programme="+programme.title+" endpoint="+validatedRoute.endpoint);
-          beginValidatedReplayHandoff(validatedRequest,channel,channelIndex,
-              routes,validatedRouteIndex);
+          beginValidatedReplayHandoff(validatedRequest,targetChannel,latestTarget,
+              originChannel,originIndex,routes,validatedRouteIndex);
         });
       });
     }catch(java.util.concurrent.RejectedExecutionException rejected){
@@ -9601,14 +9604,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void beginValidatedReplayHandoff(ReplayPlaybackRequest request,
-      Channel channel,int channelIndex,
+      Channel channel,int channelIndex,Channel originChannel,int originChannelIndex,
       List<ReplayProgrammeCandidatePolicy.Candidate> routes,int routeIndex){
-    if(request==null||channel==null||selected!=channelIndex
-        ||selected<0||selected>=channels.size()||channels.get(selected)!=channel
+    if(request==null||channel==null||originChannel==null||selected!=originChannelIndex
+        ||selected<0||selected>=channels.size()||channels.get(selected)!=originChannel
+        ||channelIndex<0||channelIndex>=channels.size()||channels.get(channelIndex)!=channel
         ||replaySession!=null||!request.stillMatchesLive(playbackGeneration,
-            currentMediaId,channel.roomChannelId,currentSourceUrl(),channel.tvgId))return;
-    final ReplaySession session=new ReplaySession(request,channel,channelIndex,routes,routeIndex);
+            currentMediaId,originChannel.roomChannelId,currentSourceUrl(),originChannel.tvgId))return;
+    final ReplaySession session=new ReplaySession(request,channel,channelIndex,
+        originChannel,originChannelIndex,routes,routeIndex);
     replaySession=session;
+    selected=channelIndex;
+    updateLiveChannelSelection(selected);
     if(!advanceReplayPolicy(session,
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.BEGIN_REPLAY,
         playbackGeneration,false,true,
