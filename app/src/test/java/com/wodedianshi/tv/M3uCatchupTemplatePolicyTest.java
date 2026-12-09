@@ -167,7 +167,7 @@ public class M3uCatchupTemplatePolicyTest {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://edge.example/live/index.m3u8", "fs", "", request());
         assertTrue(result.isResolved());
-        assertEquals("https://edge.example/live/index-1700000000-3600.m3u8", result.endpoint);
+        assertEquals("https://edge.example/live/timeshift_abs-1700000000.ts", result.endpoint);
     }
 
     @Test public void xcBuildsProviderTimeshiftUrlFromXtreamLivePath() {
@@ -207,7 +207,7 @@ public class M3uCatchupTemplatePolicyTest {
                 "https://edge.example/live/index.m3u8?token=abc#client",
                 "flussonic", "", request());
         assertTrue(result.isResolved());
-        assertEquals("https://edge.example/live/index-1700000000-3600.m3u8?token=abc#client",
+        assertEquals("https://edge.example/live/timeshift_rel-4000.m3u8?token=abc#client",
                 result.endpoint);
     }
 
@@ -215,12 +215,29 @@ public class M3uCatchupTemplatePolicyTest {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://edge.example/live/mpegts", "flussonic-ts", "", request());
         assertTrue(result.isResolved());
-        assertEquals("https://edge.example/live/index-1700000000-3600.m3u8", result.endpoint);
+        assertEquals("https://edge.example/live/timeshift_abs-1700000000.ts", result.endpoint);
+    }
+
+    @Test public void flussonicPreservesNonIndexHlsPlaylistName() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/325/mono.m3u8?token=secret",
+                "flussonic-hls", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/325/mono-timeshift_rel-4000.m3u8?token=secret",
+                result.endpoint);
+    }
+
+    @Test public void flussonicGenericLivePathUsesAbsoluteUtcArchive() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/325/live?token=secret",
+                "flussonic", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/325/1700000000.ts?token=secret", result.endpoint);
     }
 
     @Test public void flussonicRejectsUnrecognizedLiveUrlInsteadOfGuessing() {
         assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
-                M3uCatchupTemplatePolicy.resolve("https://edge.example/live/stream",
+                M3uCatchupTemplatePolicy.resolve("https://edge.example/live/stream.ts",
                         "flussonic", "", request()).status);
     }
 
