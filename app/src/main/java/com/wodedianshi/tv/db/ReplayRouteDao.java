@@ -13,6 +13,10 @@ public interface ReplayRouteDao {
             + "ORDER BY score DESC, fetchedAt DESC LIMIT 40")
     List<ReplayRouteEntity> forChannel(String channelKey);
 
+    @Query("SELECT * FROM replay_routes WHERE channelKey IN (:keys) "
+            + "ORDER BY score DESC, fetchedAt DESC LIMIT 40")
+    List<ReplayRouteEntity> forChannelKeys(List<String> keys);
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void upsert(List<ReplayRouteEntity> routes);
 
