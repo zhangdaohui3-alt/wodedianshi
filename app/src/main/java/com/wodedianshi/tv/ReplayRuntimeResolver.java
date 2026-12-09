@@ -318,9 +318,7 @@ public final class ReplayRuntimeResolver {
                 Set<String> scopes = parseScopes(source.scopesJson);
                 chinaScoped |= scopes.contains("china");
                 RoomCatalogueWriter.SourceReplayMetadata replay =
-                        new RoomCatalogueWriter.SourceReplayMetadata(
-                                source.catchup, source.catchupSource, source.catchupDays,
-                                source.catchupCorrection, source.playlistSourceId, source.tvgId, source.tvgName);
+                        replayMetadataForExactSource(source, scopes);
                 routes.add(new ReplayProgrammeCatalog.SourceRoute(
                         source.url, scopes, replay, source.priority));
             }
@@ -354,6 +352,29 @@ public final class ReplayRuntimeResolver {
             }
         }
         return Collections.unmodifiableList(routes);
+    }
+
+    /**
+     * Upgrade legacy saved Migu rows in memory as well as during the periodic
+     * source refresh. This makes the exact China-scoped ProgramID route usable
+     * immediately after an app upgrade, without waiting for a worker cycle.
+     */
+    static RoomCatalogueWriter.SourceReplayMetadata replayMetadataForExactSource(
+            BackupSourceEntity source, Set<String> scopes) {
+        if (source == null) {
+            return new RoomCatalogueWriter.SourceReplayMetadata("", "", "", "", "", "", "");
+        }
+        String scope = scopes != null && scopes.contains("china") ? "china" : "";
+        MiguReplayPolicy.Attributes resolved = MiguReplayPolicy.withDefaults(
+                source.url, scope, source.catchup, source.catchupSource, source.catchupDays,
+                source.catchupCorrection, source.tvgId, source.tvgName);
+        String owner = clean(source.playlistSourceId);
+        if (empty(owner) && resolved.autoEnabled) {
+            owner = MiguReplayPolicy.replayOwnerId(source.url);
+        }
+        return new RoomCatalogueWriter.SourceReplayMetadata(
+                resolved.catchup, resolved.catchupSource, resolved.catchupDays,
+                resolved.catchupCorrection, owner, resolved.replayTvgId, resolved.tvgName);
     }
 
     private static boolean hasReplayTimePlaceholder(String value) {
