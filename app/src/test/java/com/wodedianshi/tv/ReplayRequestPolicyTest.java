@@ -32,6 +32,8 @@ public class ReplayRequestPolicyTest {
  @Test public void replayWindowRequiresExplicitTemplateForDefaultAndAppend(){
   assertFalse(ReplayRequestPolicy.hasReplayWindow("default",""));
   assertFalse(ReplayRequestPolicy.hasReplayWindow("append",""));
+  assertFalse(ReplayRequestPolicy.hasReplayWindow("vod","https://archive.example/{utc}.m3u8"));
+  assertFalse(ReplayRequestPolicy.hasReplayWindow("unknown","?start={utc}"));
   assertTrue(ReplayRequestPolicy.hasReplayWindow("default","https://archive.example/{utc}.m3u8"));
   assertTrue(ReplayRequestPolicy.hasReplayWindow("append","?start={utc}"));
  }
