@@ -53,6 +53,13 @@ public class MiguReplayUrlResolverTest {
                 "https://edge.example.com/resolve", "file:///etc/passwd"));
     }
 
+    @Test public void miguBofangRedirectIsRecognizedAsTransientWait() {
+        assertTrue(MiguReplayUrlResolver.isBofangWaitRedirect("http://bofang.example/wait"));
+        assertTrue(MiguReplayUrlResolver.isBofangWaitRedirect("https://bofang/wait"));
+        assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("file:///etc/passwd"));
+        assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("https://cdn.example.com/live.m3u8"));
+    }
+
     @Test public void invalidReplayBoundsAreRejected() {
         assertEquals("", MiguReplayUrlResolver.appendReplayWindow(
                 "https://cdn.miguvideo.com/live.m3u8?ProgramID=123456789", 10L, 10L));
