@@ -62,10 +62,10 @@ public class MiguReplayEpgProviderTest {
     }
 
     @Test public void parsesCntvSecondTimestampsIntoTheExactMiguReplayIdentity() {
-        String json = "{\\"cctv1\\":{\\"program\\":["
-                + "{\\"t\\":\\"新闻联播\\",\\"st\\":1700000000,\\"et\\":1700001800},"
-                + "{\\"t\\":\\"天气预报\\",\\"st\\":1700001800,\\"et\\":1700003600},"
-                + "{\\"t\\":\\"无效节目\\",\\"st\\":1700005000,\\"et\\":1700004000}"
+        String json = "{\"cctv1\":{\"program\":["
+                + "{\"t\":\"新闻联播\",\"st\":1700000000,\"et\":1700001800},"
+                + "{\"t\":\"天气预报\",\"st\":1700001800,\"et\":1700003600},"
+                + "{\"t\":\"无效节目\",\"st\":1700005000,\"et\":1700004000}"
                 + "]}}";
         List<EpgProgrammeEntity> rows = MiguReplayEpgProvider.parseCntvResponse(
                 json, "cctv1", "cntv-feed-a", "room-cctv1", "migu:923287154",
