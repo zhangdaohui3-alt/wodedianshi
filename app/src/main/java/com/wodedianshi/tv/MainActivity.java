@@ -9836,6 +9836,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!activityStarted||isFinishing()||isDestroyed()
             ||playbackGeneration!=restoreFence||selected!=session.channelIndex
             ||selected<0||selected>=channels.size()||channels.get(selected)!=session.channel){
+          selected=session.originLiveChannelIndex;updateLiveChannelSelection(selected);
           replaySession=null;
           return;
         }
@@ -9879,6 +9880,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.RELEASE_FAILED,
             playbackGeneration,false,true,
             com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.QUARANTINE_DECODER);
+        selected=session.originLiveChannelIndex;updateLiveChannelSelection(selected);
         replaySession=null;
         toast("播放器释放未确认，未自动恢复直播");
         return;
@@ -9887,6 +9889,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           ||playbackGeneration!=restoreFence||!currentMediaId.isEmpty()
           ||selected!=expectedChannel||selected<0||selected>=channels.size()
           ||channels.get(selected)!=session.channel){
+        selected=session.originLiveChannelIndex;updateLiveChannelSelection(selected);
         replaySession=null;
         return;
       }
@@ -9929,6 +9932,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // still owned by the same channel. A rejected snapshot must not turn into
     // an unconditional startCurrentSource() from onStart().
     boolean liveRestored=restoreOriginalLiveSourceIfStillOwned(session);
+    if(liveRestored){selected=session.originLiveChannelIndex;updateLiveChannelSelection(selected);}
     if(!liveRestored)saveLiveDiagnostic("REPLAY_LIVE_SNAPSHOT_REJECTED",
         "lifecycle resume suppressed because original channel or source identity changed");
     replaySession=null;
