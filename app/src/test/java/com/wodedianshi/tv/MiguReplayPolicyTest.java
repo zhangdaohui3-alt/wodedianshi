@@ -18,6 +18,14 @@ public class MiguReplayPolicyTest {
                 "https://example.com/live.m3u8", false));
     }
 
+    @Test public void createsStableProviderOwnerOnlyForVerifiedMiguProgramIds() {
+        assertEquals("migu-program:923287211", MiguReplayPolicy.replayOwnerId(MIGU));
+        assertEquals("", MiguReplayPolicy.replayOwnerId(
+                "https://example.com/live.m3u8?ProgramID=923287211"));
+        assertEquals("", MiguReplayPolicy.replayOwnerId(
+                "https://gslbmgsplive.miguvideo.com/live.m3u8?ProgramID=invalid"));
+    }
+
     @Test public void recognizesOnlyMiguHostsWithNumericProgramId() {
         assertEquals("923287211", MiguReplayPolicy.programIdFromUrl(MIGU));
         assertEquals("12345", MiguReplayPolicy.programIdFromUrl(
