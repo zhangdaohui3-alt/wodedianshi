@@ -28,16 +28,16 @@ public interface ManualProbeQualityDao {
     @Query("SELECT sourceKey FROM manual_probe_quality WHERE owner=:owner AND sourceKey>:after ORDER BY sourceKey LIMIT :limit")
     List<String> pageKeys(String owner,String after,int limit);
     @Query("INSERT OR REPLACE INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt,playbackVerified) "
-        + "SELECT :target,s.sourceKey,s.score,s.failureStreak,s.observedAt,COALESCE(s.width,p.width),COALESCE(s.height,p.height),"
-        + "CASE WHEN s.width IS NOT NULL AND s.height IS NOT NULL THEN s.resolutionObservedAt ELSE COALESCE(p.resolutionObservedAt,s.resolutionObservedAt) END,"
-        + "CASE WHEN s.width IS NOT NULL AND s.height IS NOT NULL THEN s.playbackVerified ELSE COALESCE(p.playbackVerified,s.playbackVerified) END "
+        + "SELECT :target,s.sourceKey,s.score,s.failureStreak,s.observedAt,CASE WHEN s.playbackVerified=1 THEN s.width ELSE COALESCE(p.width,s.width) END,CASE WHEN s.playbackVerified=1 THEN s.height ELSE COALESCE(p.height,s.height) END,"
+        + "CASE WHEN s.playbackVerified=1 THEN s.resolutionObservedAt ELSE COALESCE(p.resolutionObservedAt,s.resolutionObservedAt) END,"
+        + "CASE WHEN s.playbackVerified=1 THEN 1 ELSE COALESCE(p.playbackVerified,s.playbackVerified) END "
         + "FROM manual_probe_quality s LEFT JOIN manual_probe_quality p ON p.owner=:target AND p.sourceKey=s.sourceKey "
         + "WHERE s.owner=:source AND s.sourceKey>:after AND s.sourceKey<=:through")
     void copyRange(String source,String target,String after,String through);
     @Query("INSERT OR REPLACE INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt,playbackVerified) "
-        + "SELECT :target,s.sourceKey,s.score,s.failureStreak,s.observedAt,COALESCE(s.width,p.width),COALESCE(s.height,p.height),"
-        + "CASE WHEN s.width IS NOT NULL AND s.height IS NOT NULL THEN s.resolutionObservedAt ELSE COALESCE(p.resolutionObservedAt,s.resolutionObservedAt) END,"
-        + "CASE WHEN s.width IS NOT NULL AND s.height IS NOT NULL THEN s.playbackVerified ELSE COALESCE(p.playbackVerified,s.playbackVerified) END "
+        + "SELECT :target,s.sourceKey,s.score,s.failureStreak,s.observedAt,CASE WHEN s.playbackVerified=1 THEN s.width ELSE COALESCE(p.width,s.width) END,CASE WHEN s.playbackVerified=1 THEN s.height ELSE COALESCE(p.height,s.height) END,"
+        + "CASE WHEN s.playbackVerified=1 THEN s.resolutionObservedAt ELSE COALESCE(p.resolutionObservedAt,s.resolutionObservedAt) END,"
+        + "CASE WHEN s.playbackVerified=1 THEN 1 ELSE COALESCE(p.playbackVerified,s.playbackVerified) END "
         + "FROM manual_probe_quality s LEFT JOIN manual_probe_quality p ON p.owner=:target AND p.sourceKey=s.sourceKey "
         + "WHERE s.owner=:source AND s.sourceKey IN (:keys)")
     void copyKeys(String source,String target,List<String> keys);
