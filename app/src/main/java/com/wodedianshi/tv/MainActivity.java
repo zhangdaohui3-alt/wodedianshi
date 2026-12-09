@@ -9852,7 +9852,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean allowed=com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy
         .canRestoreOriginalRoute(session.request.originLiveTvgId,
             session.request.originLiveSourceUrl,session.request.canonicalChannelId,
-            session.request.originPlaylistSourceId,session.channel.tvgId,
+            session.request.originPlaylistSourceId,liveTvgIdForRoute(session.channel,
+                session.request.originLiveSourceUrl),
             session.channel.roomChannelId,currentPlaylistId,sourceIndex>=0);
     if(!allowed)return false;
     session.channel.activeSource=sourceIndex;
