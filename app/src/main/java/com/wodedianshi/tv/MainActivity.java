@@ -9719,7 +9719,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(ReplayProgrammeCandidatePolicy.Candidate candidate:routes){
           if(candidate==null||!candidate.isReady()||candidate.request==null)continue;
           request=ReplayRuntimeResolver.prepareRequest(
-              getApplicationContext(),targetChannel.roomChannelId,targetChannel.tvgId,
+              getApplicationContext(),targetChannel.roomChannelId,candidate.providerChannelId,
               originChannel.roomChannelId,liveTvgId,liveMediaId,liveUrl,liveGeneration,
               programme,candidate.request.providerId,candidate.endpoint,validationTime);
           if(request!=null){chosenRoute=candidate;chosenRouteIndex=routes.indexOf(candidate);break;}
