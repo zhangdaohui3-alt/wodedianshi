@@ -1535,7 +1535,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String activeCategory="中国";
   private void makeUi(){
     LinearLayout root=new LinearLayout(this);rootLayout=root;root.setOrientation(0);root.setPadding(dp(10),dp(8),dp(10),dp(8));root.setBackgroundColor(Color.rgb(8,13,24));
-    LinearLayout cats=new LinearLayout(this);categoryPane=cats;cats.setOrientation(1);cats.setBackgroundColor(Color.rgb(16,24,40));
+    LinearLayout cats=new LinearLayout(this);categoryPane=cats;cats.setOrientation(1);cats.setBackgroundColor(Color.TRANSPARENT);
     TextView logo=new TextView(this);logo.setText("我的\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(-1,dp(64)));
     // China is the default home directory; CCTV, satellite and local areas remain
     // available as focused subcategories, while HK/Macau/Taiwan and global stay separate.
@@ -1557,7 +1557,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(-1,dp(43)));}
     ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
     Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源","节目单来源管理"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)decoderSettingsDialog();else if(w==6)bufferingSwitchSettingsDialog();else if(w==7)startManualSourceUpdate();else if(w==8)toggleAutomaticSourceUpdates();else if(w==9)showSourceUpdateStatus();else if(w==10)toggleNetworkSpeed();else if(w==11)childLockSettingsDialog();else if(w==12)configureRemoteParentLock();else if(w==13)showLiveDiagnostics();else if(w==14)stopLiveForInitialDiscovery();else if(w==15)showEpgSourceManager();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
-    LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.rgb(19,29,47));
+    LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.TRANSPARENT);
     LinearLayout channelHeader=new LinearLayout(this);channelHeader.setOrientation(0);channelHeader.setGravity(Gravity.CENTER_VERTICAL);
     TextView title=new TextView(this);title.setText("频道列表");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(dp(8),dp(10),0,dp(8));
     channelHeader.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
@@ -3818,7 +3818,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     android.widget.LinearLayout root=new android.widget.LinearLayout(this);
     root.setOrientation(android.widget.LinearLayout.VERTICAL);
     root.setPadding(28,22,28,18);
-    root.setBackgroundColor(background);
+    root.setBackgroundColor(android.graphics.Color.TRANSPARENT);
     android.widget.LinearLayout heading=new android.widget.LinearLayout(this);
     heading.setGravity(android.view.Gravity.CENTER_VERTICAL);
     heading.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -3834,7 +3834,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     close.setTextSize(16);
     close.setFocusable(true);
     close.setPadding(18,12,18,12);
-    close.setBackgroundColor(panel);
+    close.setBackgroundColor(android.graphics.Color.TRANSPARENT);
     close.setOnClickListener(v->page.dismiss());
     heading.addView(close);
     root.addView(heading);
@@ -3897,7 +3897,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           item.setOrientation(android.widget.LinearLayout.HORIZONTAL);
           item.setGravity(android.view.Gravity.CENTER_VERTICAL);
           item.setPadding(16,13,16,13);
-          item.setBackgroundColor(panel);
+          item.setBackgroundColor(android.graphics.Color.TRANSPARENT);
           item.setFocusable(true);
           item.setClickable(true);
           android.widget.TextView time=new android.widget.TextView(this);
@@ -3930,7 +3930,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             resolveReplayRequestForProgramme(row,channelKey);
           });
           item.setOnFocusChangeListener((v,focused)->item.setBackgroundColor(focused
-              ?android.graphics.Color.rgb(48,76,105):panel));
+              ?android.graphics.Color.rgb(48,76,105):android.graphics.Color.TRANSPARENT));
           android.widget.LinearLayout.LayoutParams itemParams=new android.widget.LinearLayout.LayoutParams(-1,-2);
           itemParams.bottomMargin=7;
           programmeList.addView(item,itemParams);
@@ -3948,19 +3948,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         tab.setTextColor(android.graphics.Color.WHITE);
         tab.setFocusable(true);
         tab.setPadding(18,12,18,12);
-        tab.setBackgroundColor(panel);
+        tab.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         tab.setOnClickListener(v->{
           selectedDay[0]=day;
           for(int i=0;i<dateBar.getChildCount();i++)
             dateBar.getChildAt(i).setBackgroundColor(dateBar.getChildAt(i)==v
-                ?android.graphics.Color.rgb(43,91,135):panel);
+                ?android.graphics.Color.rgb(43,91,135):android.graphics.Color.TRANSPARENT);
           renderDay[0].run();
         });
         android.widget.LinearLayout.LayoutParams tabParams=new android.widget.LinearLayout.LayoutParams(-1,-2);
         tabParams.bottomMargin=8;
         dateBar.addView(tab,tabParams);
       }
-      if(dateBar.getChildCount()>0)dateBar.getChildAt(0).setBackgroundColor(android.graphics.Color.rgb(43,91,135));
+      if(dateBar.getChildCount()>0)dateBar.getChildAt(0).setBackgroundColor(android.graphics.Color.TRANSPARENT);
       renderDay[0].run();
     }
     page.setContentView(root);
@@ -4736,10 +4736,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(categoryPane.getParent()==rootLayout)rootLayout.removeView(categoryPane);
     if(channelPane.getParent()==rootLayout)rootLayout.removeView(channelPane);
     categoryPane.setVisibility(View.VISIBLE);channelPane.setVisibility(View.VISIBLE);
-    LinearLayout menu=new LinearLayout(this);menu.setOrientation(0);menu.setBackgroundColor(Color.argb(200,8,13,24));
+    LinearLayout menu=new LinearLayout(this);menu.setOrientation(0);menu.setBackgroundColor(Color.TRANSPARENT);
     // The same panes are reused on the normal screen: tint only while fullscreen.
-    categoryPane.setBackgroundColor(Color.argb(205,16,24,40));
-    channelPane.setBackgroundColor(Color.argb(205,19,29,47));
+    categoryPane.setBackgroundColor(Color.TRANSPARENT);
+    channelPane.setBackgroundColor(Color.TRANSPARENT);
     menu.addView(categoryPane,new LinearLayout.LayoutParams(dp(104),-1));
     menu.addView(channelPane,new LinearLayout.LayoutParams(dp(250),-1));
     // These panes are re-parented into a PopupWindow after initial Activity layout.
@@ -4759,8 +4759,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Reparenting changes the measurement path; validate the restored tree too.
       normalizeFrameLayoutChildren(rootLayout);
       categoryPane.setVisibility(View.GONE);channelPane.setVisibility(View.GONE);
-      categoryPane.setBackgroundColor(Color.rgb(16,24,40));
-      channelPane.setBackgroundColor(Color.rgb(19,29,47));
+      categoryPane.setBackgroundColor(Color.TRANSPARENT);
+      channelPane.setBackgroundColor(Color.TRANSPARENT);
       fullscreenMenuPopup=null;
       menuSelectedFocusGeneration=-1L;
       if(fullscreenAspectMenuItem!=null&&fullscreenAspectMenuItem.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)fullscreenAspectMenuItem.getParent()).removeView(fullscreenAspectMenuItem);
@@ -5116,7 +5116,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final FullscreenMenuConfig config=loadFullscreenMenuConfig();
     final Dialog dialog=new Dialog(this);
     LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
-    shell.setPadding(dp(12),dp(10),dp(12),dp(10));shell.setBackgroundColor(Color.argb(208,8,13,24));
+    shell.setPadding(dp(12),dp(10),dp(12),dp(10));shell.setBackgroundColor(Color.TRANSPARENT);
     TextView heading=new TextView(this);heading.setText("直播全屏菜单");heading.setTextColor(Color.WHITE);
     heading.setTextSize(19);heading.setPadding(dp(8),dp(4),dp(8),dp(10));shell.addView(heading);
     LinearLayout columns=new LinearLayout(this);columns.setOrientation(LinearLayout.HORIZONTAL);
