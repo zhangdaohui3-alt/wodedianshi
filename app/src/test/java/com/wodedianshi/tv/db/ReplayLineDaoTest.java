@@ -80,4 +80,19 @@ public class ReplayLineDaoTest {
         assertTrue(selected.stream().allMatch(x ->
                 ("telecom".equals(x.isp) || "cdn".equals(x.isp)) && x.score >= 7));
     }
+    @Test public void secondaryReplayPoolIsBoundedToBestForty() {
+        java.util.List<ReplayLineEntity> rows = new java.util.ArrayList<>();
+        for (int i = 0; i < 55; i++) {
+            rows.add(new ReplayLineEntity("CCTV-1", "https://replay.invalid/" + i,
+                    "other", 5000, "720P", "h264", "aac", "", i, "ready"));
+        }
+        database.replayLineDao().replaceForChannel("CCTV-1", rows);
+
+        java.util.List<ReplayLineEntity> fallback =
+                database.replayLineDao().getFallbackForChannel("CCTV-1");
+
+        assertEquals(40, fallback.size());
+        assertEquals(54, fallback.get(0).score);
+        assertEquals(15, fallback.get(39).score);
+    }
 }
