@@ -21,7 +21,7 @@ public class SourceQualityScorerTest {
         String ordinary1080="https://cdn.example.org/live_1080p.m3u8";
         assertTrue(SourceQualityScorer.isMiguSource(migu720));
         assertTrue(SourceQualityScorer.isMiguSource(migu1080));
-        assertTrue(SourceQualityScorer.isMiguSource(
+        assertFalse(SourceQualityScorer.isMiguSource(
                 "https://develop202.github.io/migu_video/608807420"));
         assertFalse(SourceQualityScorer.isMiguSource("https://migu.example.org.evil.test/live.m3u8"));
         assertFalse(SourceQualityScorer.isMiguSource(ordinary1080));
@@ -41,10 +41,11 @@ public class SourceQualityScorerTest {
         org.json.JSONObject probes=new org.json.JSONObject();
         java.util.function.Function<String,org.json.JSONObject> noHistory=key->null;
         long now=System.currentTimeMillis();
-        assertTrue(SourceQualityScorer.rankScore(migu,probes,noHistory,now)
+        String officialMigu="https://live.hcs.cmvideo.cn/live/channel.m3u8";
+        assertTrue(SourceQualityScorer.rankScore(officialMigu,probes,noHistory,now)
                 > SourceQualityScorer.rankScore(ordinary,probes,noHistory,now));
-        probes.put(StableKey.url(migu),-500.0d);
-        assertTrue(SourceQualityScorer.rankScore(migu,probes,noHistory,now)
+        probes.put(StableKey.url(officialMigu),-500.0d);
+        assertTrue(SourceQualityScorer.rankScore(officialMigu,probes,noHistory,now)
                 < SourceQualityScorer.rankScore(ordinary,probes,noHistory,now));
     }
 
