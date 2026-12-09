@@ -3000,6 +3000,38 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     });
   }
+  private void blockChannelActiveSource(String channelKey){
+    int index=findChannelIndexByKey(channelKey,-1);
+    if(index<0){toast("频道已变化，请重新打开菜单");return;}
+    Channel target;
+    synchronized(channels){
+      target=index<channels.size()?channels.get(index):null;
+      if(target==null||!channelKey.equals(target.key())){toast("频道已变化，请重新打开菜单");return;}
+      if(target.backups==null||target.backups.isEmpty()){toast("该频道没有可屏蔽的播放源");return;}
+    }
+    int sourceIndex=Math.max(0,Math.min(target.activeSource,target.backups.size()-1));
+    String blockedUrl=target.backups.get(sourceIndex);
+    if(blockedUrl==null||blockedUrl.trim().isEmpty()){toast("当前播放源地址无效");return;}
+    if(isSourceBlocked(target,blockedUrl)){toast("该频道当前源已经屏蔽");return;}
+    boolean isPlaying=index==selected&&fullScreenPlayback&&blockedUrl.equals(currentSourceUrl());
+    setSourceBlocked(target,blockedUrl,true);
+    int next=findNextUnblockedSource(target,sourceIndex,1);
+    if(next>=0){
+      String nextUrl=target.backups.get(next);
+      target.activeSource=next;
+      queueActiveSourceMutation(target.key(),nextUrl);
+      if(isPlaying){
+        automaticSwitchCount=0;failedEndpointsThisPass.clear();
+        automaticChannelSwitchCount=0;sameSourceRecoveryCount=0;
+        manualSourceSwitch=true;startCurrentSource();
+      }
+      toast(isPlaying?"已屏蔽当前源，正在切换备用源":"已屏蔽该频道当前源");
+    }else if(isPlaying){
+      stopFailedLiveSession("已屏蔽当前源，本频道没有其他未屏蔽源");
+    }else{
+      toast("已屏蔽该频道当前源；该频道暂无其他可用源");
+    }
+  }
   private void renderFilteredChannels(ArrayList<Channel> visible,String selectedKey,Set<String> favoriteSnapshot,
       boolean customCategory,int requestedPage,boolean preserveRequestedPage,
       int previousFocusedIndex,String previousFocusedKey,HashMap<String,Integer> sourceIndexByKey){
@@ -3048,12 +3080,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       b.setContentDescription(channelKey.equals(selectedKey)?"当前正在播放："+title:title);
       b.setTextSize(16);b.setMinHeight(dp(52));styleLiveChannelButton(b,Color.rgb(35,45,62));
       b.setOnClickListener(v->playChannelByKey(channelKey,currentIndex));
+      // Android TV remotes and mouse users can open the same channel actions
+      // from the focused row; right-click must not start playback.
+      b.setOnContextClickListener(v->{b.performLongClick();return true;});
       b.setOnLongClickListener(v->{
         int current=findChannelIndexByKey(channelKey,currentIndex);if(current<0)return true;
         Channel latest;
         synchronized(channels){latest=current<channels.size()?channels.get(current):null;if(latest==null||!channelKey.equals(latest.key()))return true;}
         ArrayList<String> sourceUrls=latest.backups==null?new ArrayList<>():new ArrayList<>(latest.backups);
-        new AlertDialog.Builder(this).setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏","查看/选择备用源（"+sourceUrls.size()+"个）","查看节目单","配置回看来源","删除频道"},(d,w)->{
+        new AlertDialog.Builder(this).setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏","查看/选择备用源（"+sourceUrls.size()+"个）","屏蔽该频道当前源","查看节目单","配置回看来源","删除频道"},(d,w)->{
           if(w==0){
             boolean nowFavorite=toggleFavoriteMembership(channelKey);
             // Favorite-only changes must not serialize and CAS-write the entire
@@ -3068,10 +3103,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             for(int j=0;j<opts.length;j++)opts[j]="播放源 "+(j+1)+(j==0?"（主源）":"（备用）");
             new AlertDialog.Builder(this).setTitle(title+" · 播放源").setItems(opts,(dd,j)->{if(j>=0&&j<sourceUrls.size())playChannelSourceByKey(channelKey,sourceUrls.get(j));}).setNegativeButton("关闭",null).show();
           }else if(w==2){
-            showEpgProgrammes(channelKey,title);
+            blockChannelActiveSource(channelKey);
           }else if(w==3){
+            showEpgProgrammes(channelKey,title);
+          }else if(w==4){
             configureReplaySourceForChannel(channelKey,title);
-          }else{
+          }else if(w==5){
             new AlertDialog.Builder(this).setTitle("删除频道？")
                 .setMessage(title+"。删除时若正在直播，将先安全停止播放器；保留的当前频道会重新播放。")
                 .setNegativeButton("取消",null).setPositiveButton("删除",(confirm,which)->deleteLiveChannel(channelKey)).show();
