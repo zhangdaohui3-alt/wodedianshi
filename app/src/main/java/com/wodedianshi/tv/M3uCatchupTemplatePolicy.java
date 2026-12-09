@@ -51,7 +51,8 @@ public final class M3uCatchupTemplatePolicy {
             return result(Status.RESOLVED, archive);
         }
         if (("fs".equals(catchupMode) || catchupMode.startsWith("flussonic")) && source.isEmpty()) {
-            String archive = flussonicVodUrl(live, catchupMode, request);
+            String archiveTemplate = flussonicVodUrl(live, catchupMode, request);
+            String archive = archiveTemplate == null ? null : expand(archiveTemplate, request);
             if (archive == null || archive.length() > MAX_ENDPOINT_LENGTH
                     || !isSafeHttpEndpoint(archive)) return result(Status.INVALID_ENDPOINT, "");
             return result(Status.RESOLVED, archive);
@@ -102,8 +103,7 @@ public final class M3uCatchupTemplatePolicy {
         if (slash <= 0 || slash == path.length() - 1) return null;
         String leaf = path.substring(slash + 1);
         String lowerLeaf = leaf.toLowerCase(Locale.ROOT);
-        boolean tsArchive = "fs".equals(mode) || "flussonic-ts".equals(mode)
-                || "mpegts".equals(lowerLeaf);
+        boolean tsArchive = "flussonic-ts".equals(mode) || "mpegts".equals(lowerLeaf);
         String archiveLeaf;
         if (tsArchive) {
             archiveLeaf = "timeshift_abs-${start}.ts";
@@ -112,19 +112,11 @@ public final class M3uCatchupTemplatePolicy {
             archiveLeaf = ("index".equalsIgnoreCase(stem) ? "" : stem + "-")
                     + "timeshift_rel-{offset:1}.m3u8";
         } else {
-            // Kodi's generic Flussonic path uses the same relative-HLS or
-            // absolute-TS archive form even when the live leaf is not index.m3u8.
-            archiveLeaf = tsArchive ? "timeshift_abs-${start}.ts"
-                    : "timeshift_rel-{offset:1}.m3u8";
+            archiveLeaf = "timeshift_rel-{offset:1}.m3u8";
         }
         return path.substring(0, slash + 1) + archiveLeaf + query + fragment;
     }
 
-    /**
-     * Xtream Codes catch-up from a plain M3U URL, matching Kodi IPTV Simple:
-     * /live/{user}/{pass}/{streamId}.ts -> /timeshift/{user}/{pass}/{minutes}/{date}/{id}.ts.
-     * Use Beijing wall time for this China-first client and preserve URL suffix metadata.
-     */
     private static String xtreamTimeshiftUrl(String liveUrl, ReplayRequestPolicy.Request request) {
         int fragmentAt = liveUrl.indexOf('#');
         String withoutFragment = fragmentAt >= 0 ? liveUrl.substring(0, fragmentAt) : liveUrl;
@@ -136,19 +128,14 @@ public final class M3uCatchupTemplatePolicy {
                 "^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/([^/\\.]+)(\\.m3u[8]?)?$",
                 Pattern.CASE_INSENSITIVE).matcher(path);
         if (!matcher.matches()) return null;
-        long durationMinutes = Math.max(1L,
-                (request.requestEndMillis - request.requestStartMillis) / 60000L);
-        java.text.SimpleDateFormat format =
-                new java.text.SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.ROOT);
-        format.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
-        String start = format.format(new java.util.Date(request.requestStartMillis));
         try {
             String user = encodePathCredential(matcher.group(2));
             String password = encodePathCredential(matcher.group(3));
             String stream = encodePathCredential(matcher.group(4));
             String extension = matcher.group(5) == null ? ".ts" : matcher.group(5);
-            return matcher.group(1) + "/timeshift/" + user + "/" + password + "/"
-                    + durationMinutes + "/" + start + "/" + stream + extension + query + fragment;
+            String template = matcher.group(1) + "/timeshift/" + user + "/" + password
+                    + "/{duration:60}/{Y}-{m}-{d}:{H}-{M}/" + stream + extension;
+            return expand(template, request) + query + fragment;
         } catch (java.io.UnsupportedEncodingException impossible) {
             return null;
         }
