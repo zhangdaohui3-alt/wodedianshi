@@ -765,7 +765,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       int action=event.getActionMasked();
       if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
 
-        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.argb(176,32,78,118));
+        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.argb(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing()?176:255,32,78,118));
         hover.setCornerRadius(dp(7));hover.setStroke(dp(2),Color.rgb(105,185,245));
         b.setBackground(hover);b.setScaleX(1.04f);b.setScaleY(1.04f);b.setElevation(dp(8));
       }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
@@ -780,6 +780,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean playing=isCurrentPlayingRow(button),focused=button.hasFocus();
     int base=playing?Color.rgb(12,92,132):normalColor;
     GradientDrawable bg=makeButtonBg(base,focused);
+    if(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing())bg.setAlpha(176);
     if(playing)bg.setStroke(dp(focused?3:2),Color.rgb(255,190,70));
     button.setBackground(bg);
     button.setTextColor(Color.WHITE);
