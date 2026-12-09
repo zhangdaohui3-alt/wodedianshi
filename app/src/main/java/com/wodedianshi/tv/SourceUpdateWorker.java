@@ -707,7 +707,7 @@ public class SourceUpdateWorker extends Worker {
       // otherwise a user reporting dead backups can scan only new candidates.
       // The viewing pause gate and the per-slice saved probe allotment still apply.
       if(!initialDiscoveryChain&&!manualRefresh
-          &&SourceUpdateSchedulePolicy.shouldBuildSavedProbePool(false,false,foregroundAtStart)){
+          &&(replayMiguOnly||SourceUpdateSchedulePolicy.shouldBuildSavedProbePool(false,false,foregroundAtStart))){
         for(int i=0;i<saved.length()&&savedPool.size()<20000;i++){
           SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
           JSONObject channel=saved.optJSONObject(i);if(channel==null)continue;
@@ -716,7 +716,8 @@ public class SourceUpdateWorker extends Worker {
           JSONArray sources=channel.optJSONArray("sources");
           if(sources!=null)for(int j=0;j<sources.length();j++){
             String u=sources.optString(j,"");
-            if(SourceSelectionPolicy.isHttpUrl(u))channelUrls.add(u);
+            if(SourceSelectionPolicy.isHttpUrl(u)
+                &&(!replayMiguOnly||!MiguReplayPolicy.programIdFromUrl(u).isEmpty()))channelUrls.add(u);
           }
           String primary=channel.optString("url","");
           if(SourceSelectionPolicy.isHttpUrl(primary))channelUrls.add(primary);
@@ -1276,7 +1277,7 @@ public class SourceUpdateWorker extends Worker {
       // During a full rebuild every probe slot belongs to newly discovered feed
       // candidates. Staged rows already retain their measured scores; repeatedly
       // health-checking them here would starve unseen entries and slow completion.
-      int savedWindow=(initialDiscoveryChain||replayMiguOnly)?0:manualRefresh?
+      int savedWindow=initialDiscoveryChain?0:manualRefresh?
           savedPool.size():
           Math.min(MAX_PROBES_PER_RUN/2,savedPool.size());
       LinkedHashSet<String> provisionalKeys=new LinkedHashSet<>();
