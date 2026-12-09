@@ -359,4 +359,19 @@ public class PlaylistParserTest {
         assertEquals("shift", items.get(2).catchup);
         assertEquals("7", items.get(2).catchupDays);
     }
+
+    @Test public void importsCatchupMetadataForEveryExactPlaylistRoute() {
+        String m3u = "#EXTM3U catchup=\"append\" catchup-source=\"&playbackbegin={utc}&playbackend={utcend}\" catchup-days=\"7\"\\n"
+                + "#EXTINF:-1 tvg-id=\"CCTV1.cn\" tvg-name=\"中央一套\" group-title=\"央视\",中央电视台综合频道\\n"
+                + "https://live.example/cctv1.m3u8\\n"
+                + "#EXTBURL:https://backup.example/cctv1.m3u8\\n";
+        List<PlaylistParser.ChannelSource> items = PlaylistParser.parse(m3u, 10);
+        assertEquals(2, items.size());
+        for (PlaylistParser.ChannelSource item : items) {
+            assertEquals("CCTV1.cn", item.tvgId);
+            assertEquals("append", item.catchup);
+            assertEquals("&playbackbegin={utc}&playbackend={utcend}", item.catchupSource);
+            assertEquals("7", item.catchupDays);
+        }
+    }
 }
