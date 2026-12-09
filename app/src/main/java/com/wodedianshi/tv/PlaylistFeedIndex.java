@@ -63,25 +63,44 @@ public final class PlaylistFeedIndex {
      * An explicitly configured guide in app settings remains the override.
      */
     public static String readEpgUrl(File playlist) throws IOException {
-        if (playlist == null || !playlist.isFile()) return "";
+        List<String> urls = readEpgUrls(playlist);
+        return urls.isEmpty() ? "" : urls.get(0);
+    }
+
+    /**
+     * Reads every explicitly advertised HTTPS XMLTV mirror, in provider order.
+     * Invalid mirrors are skipped independently so one bad URL does not hide
+     * another valid endpoint in a comma-separated x-tvg-url header.
+     */
+    public static List<String> readEpgUrls(File playlist) throws IOException {
+        if (playlist == null || !playlist.isFile()) return java.util.Collections.emptyList();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                 new FileInputStream(playlist), StandardCharsets.UTF_8))) {
             String line = reader.readLine();
-            if (line == null) return "";
+            if (line == null) return java.util.Collections.emptyList();
             if (!line.isEmpty() && line.charAt(0) == 0xFEFF) line = line.substring(1);
             line = line.trim();
-            if (!line.regionMatches(true, 0, "#EXTM3U", 0, 7)) return "";
+            if (!line.regionMatches(true, 0, "#EXTM3U", 0, 7)) return java.util.Collections.emptyList();
             Matcher matcher = XMLTV_HEADER_URL.matcher(line);
-            if (!matcher.find()) return "";
+            if (!matcher.find()) return java.util.Collections.emptyList();
             String value = (matcher.group(1) != null ? matcher.group(1) : matcher.group(2)).trim();
-            if (value.isEmpty() || value.length() > 2048) return "";
-            URI uri = new URI(value);
-            if (!uri.isAbsolute() || uri.getHost() == null || uri.getRawUserInfo() != null
-                    || !"https".equalsIgnoreCase(uri.getScheme())
-                    || (uri.getPort() != -1 && uri.getPort() != 443)) return "";
-            return value;
-        } catch (java.net.URISyntaxException invalid) {
-            return "";
+            if (value.isEmpty() || value.length() > 8192) return java.util.Collections.emptyList();
+
+            java.util.LinkedHashSet<String> urls = new java.util.LinkedHashSet<>();
+            for (String candidate : value.split("[,\\s]+")) {
+                String trimmed = candidate.trim();
+                if (trimmed.isEmpty() || trimmed.length() > 2048) continue;
+                try {
+                    URI uri = new URI(trimmed);
+                    if (!uri.isAbsolute() || uri.getHost() == null || uri.getRawUserInfo() != null
+                            || !"https".equalsIgnoreCase(uri.getScheme())
+                            || (uri.getPort() != -1 && uri.getPort() != 443)) continue;
+                    urls.add(trimmed);
+                } catch (java.net.URISyntaxException invalidMirror) {
+                    // Ignore only this mirror; continue with the remaining advertised URLs.
+                }
+            }
+            return java.util.Collections.unmodifiableList(new java.util.ArrayList<>(urls));
         }
     }
 
