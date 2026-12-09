@@ -9300,6 +9300,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * exact China-scoped replay source. The route resolver still validates each
    * programme against that individual source's retention before it is shown.
    */
+  /** The live route's own TVG identity takes precedence over the channel's legacy primary ID. */
+  private String replayLiveTvgId(Channel channel,String liveUrl){
+    if(channel==null)return "";
+    com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata=
+        channel.backupSourceReplay==null?null:channel.backupSourceReplay.get(liveUrl);
+    return ReplayRuntimeResolver.exactLiveTvgId(
+        metadata==null?"":metadata.tvgId,channel.tvgId);
+  }
+
   private long replayWindowStartMillis(Channel channel,long nowMillis){
     java.util.ArrayList<String> retentionDays=new java.util.ArrayList<>();
     if(channel!=null&&channel.backups!=null){
@@ -9393,7 +9402,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         return;
       }
       if(programmes==null||programmes.isEmpty()){
-        toast("当前频道没有可播放的回看线路；节目单不等于回看源");
+        toast("当前频道没有可播放的回看线路：需有已同步EPG，且中国直播源必须声明回看能力");
         return;
       }
 
@@ -9627,7 +9636,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int channelIndex=selected;
     final String liveUrl=currentSourceUrl();
     final String liveMediaId=currentMediaId;
-    final String liveTvgId=channel.tvgId;
+    final String liveTvgId=replayLiveTvgId(channel,liveUrl);
     final long liveGeneration=playbackGeneration;
     final long validationTime=System.currentTimeMillis();
     // The picker may remain open while Room/catalogue metadata changes. Re-read
@@ -9644,9 +9653,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(ReplayProgrammeCandidatePolicy.Candidate candidate:routes){
           if(candidate==null||!candidate.isReady()||candidate.request==null)continue;
           request=ReplayRuntimeResolver.prepareRequest(
-              getApplicationContext(),channel.roomChannelId,liveTvgId,liveMediaId,
-              liveUrl,liveGeneration,programme,candidate.request.providerId,
-              candidate.endpoint,validationTime);
+              getApplicationContext(),channel.roomChannelId,programme.providerChannelId,
+              liveTvgId,liveMediaId,liveUrl,liveGeneration,programme,
+              candidate.request.providerId,candidate.endpoint,validationTime);
           if(request!=null){chosenRoute=candidate;chosenRouteIndex=routes.indexOf(candidate);break;}
         }
         final ReplayPlaybackRequest validatedRequest=request;
@@ -9684,7 +9693,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(request==null||channel==null||selected!=channelIndex
         ||selected<0||selected>=channels.size()||channels.get(selected)!=channel
         ||replaySession!=null||!request.stillMatchesLive(playbackGeneration,
-            currentMediaId,channel.roomChannelId,currentSourceUrl(),channel.tvgId))return;
+            currentMediaId,channel.roomChannelId,currentSourceUrl(),
+            replayLiveTvgId(channel,currentSourceUrl())))return;
     final ReplaySession session=new ReplaySession(request,channel,channelIndex,routes,routeIndex);
     replaySession=session;
     if(!advanceReplayPolicy(session,
@@ -9843,7 +9853,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean allowed=com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy
         .canRestoreOriginalRoute(session.request.originLiveTvgId,
             session.request.originLiveSourceUrl,session.request.canonicalChannelId,
-            session.request.originPlaylistSourceId,session.channel.tvgId,
+            session.request.originPlaylistSourceId,
+            replayLiveTvgId(session.channel,session.request.originLiveSourceUrl),
             session.channel.roomChannelId,currentPlaylistId,sourceIndex>=0);
     if(!allowed)return false;
     session.channel.activeSource=sourceIndex;
@@ -9965,8 +9976,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestoreOriginalRoute(
               session.request.originLiveTvgId,session.request.originLiveSourceUrl,
               session.request.canonicalChannelId,session.request.originPlaylistSourceId,
-              session.channel.tvgId,session.channel.roomChannelId,currentPlaylistId,
-              currentOriginalSourceIndex>=0);
+              replayLiveTvgId(session.channel,session.request.originLiveSourceUrl),
+              session.channel.roomChannelId,currentPlaylistId,currentOriginalSourceIndex>=0);
       boolean restoreAllowed=allowed&&identityStillAvailable;
       if(restoreAllowed)session.channel.activeSource=currentOriginalSourceIndex;
       replaySession=null;
