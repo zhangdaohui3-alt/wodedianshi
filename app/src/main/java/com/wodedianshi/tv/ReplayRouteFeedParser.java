@@ -80,7 +80,8 @@ public final class ReplayRouteFeedParser {
 
     private static boolean isHttpUrl(String value) {
         try {
-            URI uri = URI.create(value);
+            String uriSafeTemplate = value.replaceAll("\\$?\\{[^}]{1,64}\\}", "placeholder");
+            URI uri = URI.create(uriSafeTemplate);
             String scheme = uri.getScheme();
             return uri.isAbsolute() && uri.getHost() != null
                     && scheme != null
