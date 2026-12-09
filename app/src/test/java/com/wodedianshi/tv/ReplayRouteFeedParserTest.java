@@ -1,0 +1,44 @@
+package com.wodedianshi.tv;
+
+import com.wodedianshi.tv.db.ReplayRouteEntity;
+import java.util.Arrays;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+public class ReplayRouteFeedParserTest {
+    @Test public void parsesSuperItvStyleReplayRowsWithoutTreatingEpgAsRoutes() {
+        String json = "{\"replay_list\":["
+                + "{\"ename\":\"CCTV-1\",\"src\":\"https://archive.example/cctv1\","
+                + "\"isp\":\"cdn\",\"bt\":\"hd\",\"psize\":\"1080\","
+                + "\"vfmt\":\"h264\",\"afmt\":\"aac\",\"timeshift\":\"1\","
+                + "\"score\":9,\"work\":\"1\"},"
+                + "{\"ename\":\"CCTV-2\",\"src\":\"file:///private/replay\",\"score\":10}"
+                + "]}";
+        ReplayRouteFeedParser.Result result =
+                ReplayRouteFeedParser.parse("approved-feed", json, 1700000000000L);
+        assertEquals(1, result.routes.size());
+        assertEquals(1, result.rejectedRows);
+        ReplayRouteEntity route = result.routes.get(0);
+        assertEquals("approved-feed", route.feedId);
+        assertEquals("CCTV-1", route.channelKey);
+        assertEquals("https://archive.example/cctv1", route.sourceUrl);
+        assertEquals("cdn", route.isp);
+        assertEquals("1", route.timeshift);
+        assertEquals(9, route.score);
+    }
+
+    @Test public void acceptsRootArrayAndWrappedDataArray() {
+        String row = "{\"ename\":\"CCTV-新闻\",\"src\":\"https://a.example/replay\"}";
+        assertEquals(1, ReplayRouteFeedParser.parse("f", "[" + row + "]", 10L).routes.size());
+        assertEquals(1, ReplayRouteFeedParser.parse("f", "{\"data\":[" + row + "]}", 10L).routes.size());
+    }
+
+    @Test public void malformedOrEmptyFeedDoesNotProduceRoutes() {
+        assertTrue(ReplayRouteFeedParser.parse("f", "not-json", 10L).routes.isEmpty());
+        assertTrue(ReplayRouteFeedParser.parse("f", "{\"replay_list\":[]}", 10L).routes.isEmpty());
+        assertTrue(ReplayRouteFeedParser.parse("", "{\"replay_list\":[]}", 10L).routes.isEmpty());
+    }
+}
