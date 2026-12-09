@@ -27,8 +27,8 @@ public interface ManualProbeQualityDao {
     List<String> expiredKeys(String owner,String after,long cutoff,int limit);
     @Query("SELECT sourceKey FROM manual_probe_quality WHERE owner=:owner AND sourceKey>:after ORDER BY sourceKey LIMIT :limit")
     List<String> pageKeys(String owner,String after,int limit);
-    @Query("INSERT OR REPLACE INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt) "
-        + "SELECT :target,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt FROM manual_probe_quality "
+    @Query("INSERT OR REPLACE INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt,playbackVerified) "
+        + "SELECT :target,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt,playbackVerified FROM manual_probe_quality "
         + "WHERE owner=:source AND sourceKey>:after AND sourceKey<=:through")
     void copyRange(String source,String target,String after,String through);
     @Query("INSERT OR REPLACE INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt) "
@@ -38,18 +38,19 @@ public interface ManualProbeQualityDao {
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND sourceKey IN (:keys)")
     void removeKeys(String owner,List<String> keys);
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND sourceKey IN (:keys) "
-        + "AND score IS NULL AND failureStreak IS NULL AND width IS NULL AND height IS NULL")
+        + "AND score IS NULL AND failureStreak IS NULL AND width IS NULL AND height IS NULL AND playbackVerified=0")
     void removeEmptyKeys(String owner,List<String> keys);
     @Query("UPDATE manual_probe_quality SET score=:score,failureStreak=:failureStreak,observedAt=:observedAt,"
         + "width=COALESCE(:width,width),height=COALESCE(:height,height),"
         + "resolutionObservedAt=CASE WHEN :width IS NOT NULL AND :height IS NOT NULL "
-        + "THEN :resolutionObservedAt ELSE resolutionObservedAt END "
+        + "THEN :resolutionObservedAt ELSE resolutionObservedAt END,"
+        + "playbackVerified=CASE WHEN :width IS NOT NULL AND :height IS NOT NULL THEN 0 ELSE playbackVerified END "
         + "WHERE owner=:owner AND sourceKey=:sourceKey")
     int updateOne(String owner,String sourceKey,Integer score,Integer failureStreak,long observedAt,
             Integer width,Integer height,long resolutionObservedAt);
     @Insert(onConflict=OnConflictStrategy.REPLACE)
     void insertOne(ManualProbeQualityEntity row);
-    @Query("UPDATE manual_probe_quality SET width=:width,height=:height,resolutionObservedAt=:observedAt "
+    @Query("UPDATE manual_probe_quality SET width=:width,height=:height,resolutionObservedAt=:observedAt,playbackVerified=1 "
         + "WHERE owner=:owner AND sourceKey=:sourceKey")
     int updateResolution(String owner,String sourceKey,int width,int height,long observedAt);
     @androidx.room.Transaction
