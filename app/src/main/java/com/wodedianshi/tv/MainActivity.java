@@ -9278,7 +9278,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // routes. Back cancels this query so a late callback cannot reopen the menu.
     final Dialog loadingDialog=new Dialog(this);
     TextView loadingLabel=new TextView(this);
-    loadingLabel.setText("正在读取回看节目单…");
+    loadingLabel.setText("正在核验节目单与真实回看线路…");
     loadingLabel.setTextColor(Color.WHITE);
     loadingLabel.setTextSize(18);
     loadingLabel.setGravity(Gravity.CENTER);
@@ -9286,7 +9286,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     loadingLabel.setBackgroundColor(Color.argb(238,8,13,24));
     loadingDialog.setContentView(loadingLabel);
     loadingDialog.setCancelable(true);
-    loadingDialog.setOnCancelListener(ignored->++replayProgrammeQuerySerial);
+    final Runnable replayLookupTimeout=()->{
+      if(loadingDialog.isShowing()){
+        ++replayProgrammeQuerySerial;
+        loadingDialog.dismiss();
+        toast("回看线路核验超时；当前没有确认可播放的线路");
+      }
+    };
+    loadingDialog.setOnCancelListener(ignored->{
+      ++replayProgrammeQuerySerial;
+      uiHandler.removeCallbacks(replayLookupTimeout);
+    });
     if(fullScreenPlayback){
       clearPendingRemoteZap();
       fullscreenRemoteDialogOpen=true;
@@ -9301,7 +9311,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(520)),
           -2);
     }
+    uiHandler.postDelayed(replayLookupTimeout,12000L);
     readCurrentReplayWindow(windowStart,now,programmes->{
+      uiHandler.removeCallbacks(replayLookupTimeout);
       if(loadingDialog.isShowing())loadingDialog.dismiss();
       if(!activityStarted||isFinishing()||isDestroyed()
           ||selected!=originChannelIndex||selected<0||selected>=channels.size()
@@ -9309,7 +9321,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         return;
       }
       if(programmes==null||programmes.isEmpty()){
-        toast("当前频道暂无可用回看节目");return;
+        toast("当前频道没有可播放的回看线路；节目单不等于回看源");
+        return;
       }
 
       // Dedicated EPG-style surface, separate from the generic fullscreen actions menu.
