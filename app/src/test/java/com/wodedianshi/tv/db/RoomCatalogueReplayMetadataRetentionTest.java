@@ -22,7 +22,7 @@ public class RoomCatalogueReplayMetadataRetentionTest {
 
     @Test public void movedExistingUrlRetainsCatchupCorrectionAcrossRoomRefresh() {
         BackupSourceEntity old = new BackupSourceEntity("channel", "https://feed.invalid/a",
-                3, "[\\"china\\"]", "append", "https://catchup.invalid/$utc", "7",
+                3, "[\"china\"]", "append", "https://catchup.invalid/$utc", "7",
                 "+1.5", "playlist-a", "cctv1", "CCTV-1");
         BackupSourceEntity refreshed = RoomCatalogueWriter.refreshedSourceRow("channel",
                 old.url, 0, "[\\"china\\"]", old);
