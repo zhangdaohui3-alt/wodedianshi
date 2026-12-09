@@ -26,6 +26,11 @@ public interface ReplayLineDao {
             + "ORDER BY score DESC LIMIT 10")
     List<ReplayLineEntity> getQualifiedForChannelAndIsp(String ename, String isp);
 
+    /** Secondary Super iTV route pool: all remaining candidates, best 40 by score. */
+    @Query("SELECT * FROM replay_list_table WHERE ename=:ename "
+            + "ORDER BY score DESC LIMIT 40")
+    List<ReplayLineEntity> getFallbackForChannel(String ename);
+
     @Query("SELECT COUNT(*) FROM replay_list_table WHERE ename=:ename")
     int countForChannel(String ename);
 
