@@ -9924,14 +9924,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return liveRestored;
   }
 
-  private void readCurrentReplayWindow(long windowStart,long windowEnd,
+  private void readCurrentReplayWindow(Channel channel,int targetIndex,long windowStart,long windowEnd,
+      long expectedGeneration,String expectedMediaId,
       java.util.function.Consumer<java.util.List<ReplayProgrammeCatalog.Programme>> completion){
-    if(completion==null||selected<0||selected>=channels.size())return;
+    if(completion==null||channel==null||selected<0||selected>=channels.size())return;
     final long querySerial=++replayProgrammeQuerySerial;
-    final Channel channel=channels.get(selected);
+    final String channelKey=channel.key();
     final String canonicalId=channel.roomChannelId;
-    final long expectedGeneration=playbackGeneration;
-    final String expectedMediaId=currentMediaId;
     if(canonicalId==null||canonicalId.trim().isEmpty()
         ||channel.backups==null||channel.backups.isEmpty()){
       completion.accept(java.util.Collections.emptyList());return;
@@ -9952,9 +9951,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         final java.util.List<ReplayProgrammeCatalog.Programme> result=programmes;
         uiHandler.post(()->{
+          int latestTarget=findChannelIndexByKey(channelKey,targetIndex);
           if(!activityStarted||selected<0||selected>=channels.size()
-              ||channels.get(selected)!=channel||playbackGeneration!=expectedGeneration
-              ||!expectedMediaId.equals(currentMediaId)
+              ||playbackGeneration!=expectedGeneration||!expectedMediaId.equals(currentMediaId)
+              ||latestTarget<0||channels.get(latestTarget)!=channel
               ||querySerial!=replayProgrammeQuerySerial)return;
           completion.accept(result);
         });
