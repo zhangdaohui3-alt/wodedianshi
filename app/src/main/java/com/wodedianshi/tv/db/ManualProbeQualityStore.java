@@ -162,6 +162,22 @@ public final class ManualProbeQualityStore {
         }
     }
 
+    /** Record dimensions from the active player's actual video track for this exact URL. */
+    public static void recordPlaybackResolution(Context context,String url,int width,int height){
+        if(url==null||url.isEmpty()||width<=0||height<=0)return;
+        AppDatabase db=RoomDatabaseProvider.get(context);
+        if(!hasPublished(context))return;
+        String key=StableKey.url(url);
+        long now=System.currentTimeMillis();
+        db.runInTransaction(()->{
+            ManualProbeQualityDao dao=db.manualProbeQualityDao();
+            if(dao.updateResolution(PUBLISHED_OWNER,key,width,height,now)==0){
+                dao.insertOne(new ManualProbeQualityEntity(PUBLISHED_OWNER,key,null,null,now,
+                    width,height,now));
+            }
+        });
+    }
+
     /** Read only recent-enough source-specific HLS rendition dimensions. These
      * describe the manifest variant, not the final rendered player track. */
     public static JSONObject readResolutionEvidence(Context context,Collection<String> urls,
@@ -418,7 +434,7 @@ public final class ManualProbeQualityStore {
             List<ManualProbeQualityEntity> retained=new ArrayList<>();
             List<String> cleared=new ArrayList<>();
             for(ManualProbeQualityEntity row:rows.subList(i,Math.min(i+256,rows.size()))){
-                if(row.score==null&&row.failureStreak==null)cleared.add(row.sourceKey);
+                if(row.score==null&&row.failureStreak==null&&row.width==null&&row.height==null)cleared.add(row.sourceKey);
                 else retained.add(row);
             }
             ManualProbeQualityDao dao=db.manualProbeQualityDao();
