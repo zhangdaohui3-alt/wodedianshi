@@ -237,6 +237,40 @@ public class M3uCatchupTemplatePolicyTest {
                 result.endpoint);
     }
 
+    @Test public void supportsExplicitUtcSuffixUsedByChinaCatchupPlaylists() {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
+            M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                    "https://live.example/channel/index.m3u8",
+                    "default",
+                    "https://archive.example/play?Playseek=${(b)yyyyMMddHHmmss:utc}-${(e)yyyyMMddHHmmss:utc}",
+                    request());
+            assertTrue(result.isResolved());
+            assertEquals("https://archive.example/play?Playseek=20231114141320-20231114151320",
+                    result.endpoint);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
+
+    @Test public void usesDeviceTimezoneWhenAptvTemplateHasNoTimezoneSuffix() {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
+            M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                    "https://live.example/channel/index.m3u8",
+                    "default",
+                    "https://archive.example/play?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}",
+                    request());
+            assertTrue(result.isResolved());
+            assertEquals("https://archive.example/play?playseek=20231114221320-20231114231320",
+                    result.endpoint);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
+
     @Test public void supportsBAndEBoundaryDateTemplatesUsedByPublicIptvPlaylists() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://live.example/channel/index.m3u8",
