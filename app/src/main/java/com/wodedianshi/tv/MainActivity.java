@@ -9659,9 +9659,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(ReplayProgrammeCandidatePolicy.Candidate candidate:routes){
           if(candidate==null||!candidate.isReady()||candidate.request==null)continue;
           request=ReplayRuntimeResolver.prepareRequest(
-              getApplicationContext(),channel.roomChannelId,liveTvgId,liveMediaId,
-              liveUrl,liveGeneration,programme,candidate.request.providerId,
-              candidate.endpoint,validationTime);
+              getApplicationContext(),channel.roomChannelId,candidate.providerChannelId,
+              liveTvgId,liveMediaId,liveUrl,liveGeneration,programme,
+              candidate.request.providerId,candidate.endpoint,validationTime);
           if(request!=null){chosenRoute=candidate;chosenRouteIndex=routes.indexOf(candidate);break;}
         }
         final ReplayPlaybackRequest validatedRequest=request;
