@@ -1,0 +1,48 @@
+package com.wodedianshi.tv;
+
+import static org.junit.Assert.*;
+import java.util.Calendar;
+import java.util.TimeZone;
+import org.junit.Test;
+
+public class MiguReplayUrlResolverTest {
+    private static long beijingMillis(int year, int month, int day, int hour, int minute, int second) {
+        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"));
+        calendar.clear();
+        calendar.set(year, month - 1, day, hour, minute, second);
+        return calendar.getTimeInMillis();
+    }
+
+    @Test public void replayWindowUsesBeijingWallClockAndPreservesExistingQuery() {
+        long start = beijingMillis(2026, 12, 8, 19, 30, 0);
+        long end = beijingMillis(2026, 12, 8, 20, 0, 0);
+        String result = MiguReplayUrlResolver.appendReplayWindow(
+                "https://cdn.miguvideo.com/live.m3u8?ProgramID=123456789&token=abc"
+                        + "&playbackbegin=old&playbackend=old#player",
+                start, end);
+        assertTrue(result.contains("ProgramID=123456789"));
+        assertTrue(result.contains("token=abc"));
+        assertTrue(result.contains("playbackbegin=20261208193000"));
+        assertTrue(result.contains("playbackend=20261208200000"));
+        assertTrue(result.endsWith("#player"));
+        assertFalse(result.contains("playbackbegin=old"));
+    }
+
+    @Test public void guestDdCalcuIsDeterministicAndRequiresProviderInputs() {
+        long now = beijingMillis(2026, 12, 8, 20, 0, 0);
+        String first = MiguReplayUrlResolver.buildGuestDdCalcu("abcdef1234567890",
+                "123456789", now);
+        String second = MiguReplayUrlResolver.buildGuestDdCalcu("abcdef1234567890",
+                "123456789", now);
+        assertFalse(first.isEmpty());
+        assertEquals(first, second);
+        assertEquals("", MiguReplayUrlResolver.buildGuestDdCalcu("", "123456789", now));
+        assertEquals("", MiguReplayUrlResolver.buildGuestDdCalcu("abcdef", "123", now));
+    }
+
+    @Test public void invalidReplayBoundsAreRejected() {
+        assertEquals("", MiguReplayUrlResolver.appendReplayWindow(
+                "https://cdn.miguvideo.com/live.m3u8?ProgramID=123456789", 10L, 10L));
+        assertEquals("", MiguReplayUrlResolver.appendReplayWindow("", 10L, 20L));
+    }
+}
