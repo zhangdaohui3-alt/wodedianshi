@@ -3203,11 +3203,13 @@ public class SourceUpdateWorker extends Worker {
     Entry(String n,String u,String g,boolean saved,String sourceScope,String id,String guideName,
           String catchup,String catchupSource,String catchupDays,String catchupCorrection,String playlistSourceId){
       name=n;url=u;group=g;savedSource=saved;scope=sourceScope;
-      tvgId=id==null?"":id;tvgName=guideName==null?"":guideName;
-      this.catchup=catchup==null?"":catchup;
-      this.catchupSource=catchupSource==null?"":catchupSource;
-      this.catchupDays=catchupDays==null?"":catchupDays;
-      this.catchupCorrection=catchupCorrection==null?"":catchupCorrection;
+      MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(u,sourceScope,
+          catchup,catchupSource,catchupDays,catchupCorrection,id,guideName);
+      tvgId=replay.tvgId;tvgName=replay.tvgName;
+      this.catchup=replay.catchup;
+      this.catchupSource=replay.catchupSource;
+      this.catchupDays=replay.catchupDays;
+      this.catchupCorrection=replay.catchupCorrection;
       this.playlistSourceId=playlistSourceId==null?"":playlistSourceId;
     }
   }
