@@ -27,7 +27,7 @@ public class ReplayRouteFeedParserTest {
         assertEquals("CCTV-1", route.channelKey);
         assertEquals("cctv1.provider", route.providerChannelId);
         assertEquals("7", route.catchupDays);
-        assertEquals("https://archive.example/cctv1", route.sourceUrl);
+        assertEquals("https://archive.example/cctv1?start=${utc:yyyyMMddHHmmss}&end=${utcend:yyyyMMddHHmmss}", route.sourceUrl);
         assertEquals("cdn", route.isp);
         assertEquals("1", route.timeshift);
         assertEquals(9, route.score);
