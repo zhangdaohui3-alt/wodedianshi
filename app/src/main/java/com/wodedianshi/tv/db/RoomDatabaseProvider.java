@@ -97,7 +97,7 @@ public final class RoomDatabaseProvider {
                     + "ename TEXT NOT NULL, src TEXT NOT NULL, isp TEXT NOT NULL, "
                     + "bt INTEGER NOT NULL, psize TEXT NOT NULL, vfmt TEXT NOT NULL, "
                     + "afmt TEXT NOT NULL, timeshift TEXT NOT NULL, score INTEGER NOT NULL, "
-                    + "work TEXT NOT NULL, PRIMARY KEY(ename, src))");
+                    + "work TEXT NOT NULL, PRIMARY KEY(ename, src, isp, bt, psize, vfmt, afmt, timeshift, score, work))");
             database.execSQL("CREATE INDEX IF NOT EXISTS index_replay_list_table_ename "
                     + "ON replay_list_table(ename)");
             database.execSQL("CREATE INDEX IF NOT EXISTS index_replay_list_table_score "
