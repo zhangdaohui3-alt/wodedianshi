@@ -9669,6 +9669,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           playbackGeneration,true,true,
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.START_REPLAY)){
         boolean liveRestored=restoreOriginalLiveSourceIfStillOwned(session);
+        selected=session.originLiveChannelIndex;
+        updateLiveChannelSelection(selected);
         replaySession=null;
         if(liveRestored)startCurrentSource();
         else toast("回看启动失败，原直播线路已变化；请手动选择频道");
@@ -9821,6 +9823,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.RELEASE_FAILED,
               playbackGeneration,false,true,
               com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.QUARANTINE_DECODER);
+          selected=session.originLiveChannelIndex;
+          updateLiveChannelSelection(selected);
           replaySession=null;
           toast("回看启动失败且播放器释放未确认，已隔离解码器");
           return;
@@ -9844,15 +9848,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(!isCurrentReplaySession())return;
     String liveUrl=session.request.originLiveSourceUrl;
-    int originalSourceIndex=session.channel.backups==null?-1:
-        SourceSelectionPolicy.findEquivalentSource(session.channel.backups,liveUrl);
+    Channel originChannel=session.originLiveChannel;
+    int originalSourceIndex=originChannel==null||originChannel.backups==null?-1:
+        SourceSelectionPolicy.findEquivalentSource(originChannel.backups,liveUrl);
     String playlistId=session.request.originPlaylistSourceId;
     com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.Snapshot snapshot=
         session.request.restoreSnapshot(session.replayGeneration);
     boolean allowed=originalSourceIndex>=0
         &&com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestore(
             snapshot,playbackGeneration,currentMediaId,session.expectedMediaId,
-            session.channel.tvgId,liveUrl,session.channel.roomChannelId,playlistId);
+            originChannel.tvgId,liveUrl,originChannel.roomChannelId,playlistId);
     if(!advanceReplayPolicy(session,
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.END_REPLAY,
         playbackGeneration,true,true,
@@ -9884,21 +9889,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED,
           playbackGeneration,true,true,
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE);
-      int currentOriginalSourceIndex=session.channel.backups==null?-1:
-          SourceSelectionPolicy.findEquivalentSource(session.channel.backups,
+      Channel liveChannel=session.originLiveChannel;
+      int currentOriginalSourceIndex=liveChannel==null||liveChannel.backups==null?-1:
+          SourceSelectionPolicy.findEquivalentSource(liveChannel.backups,
               session.request.originLiveSourceUrl);
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata currentLiveMetadata=
-          session.channel.backupSourceReplay==null?null:
-              session.channel.backupSourceReplay.get(session.request.originLiveSourceUrl);
+          liveChannel==null||liveChannel.backupSourceReplay==null?null:
+              liveChannel.backupSourceReplay.get(session.request.originLiveSourceUrl);
       String currentPlaylistId=currentLiveMetadata==null?"":currentLiveMetadata.playlistSourceId;
       boolean identityStillAvailable=
           com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestoreOriginalRoute(
               session.request.originLiveTvgId,session.request.originLiveSourceUrl,
-              session.request.canonicalChannelId,session.request.originPlaylistSourceId,
-              session.channel.tvgId,session.channel.roomChannelId,currentPlaylistId,
+              session.request.originLiveCanonicalChannelId,session.request.originPlaylistSourceId,
+              liveChannel.tvgId,liveChannel.roomChannelId,currentPlaylistId,
               currentOriginalSourceIndex>=0);
       boolean restoreAllowed=allowed&&identityStillAvailable;
-      if(restoreAllowed)session.channel.activeSource=currentOriginalSourceIndex;
+      if(restoreAllowed)liveChannel.activeSource=currentOriginalSourceIndex;
+      selected=session.originLiveChannelIndex;
+      updateLiveChannelSelection(selected);
       replaySession=null;
       if(!restoreAllowed){
         saveLiveDiagnostic("REPLAY_RESTORE_REJECTED","original live identity changed or disappeared during release");
