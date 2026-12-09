@@ -260,8 +260,30 @@ public final class ReplayRuntimeResolver {
                 for (ReplayProgrammeCandidatePolicy.Candidate route : fresh.routes) {
                     if (!ReplayProgrammeCandidatePolicy.matchesSelectedRoute(
                             route, selectedReplayProviderId, selectedReplayEndpoint)) continue;
+                    // Migu CDN playlist URLs are expiring live resolutions. Resolve the
+                    // ProgramID again for this exact selected route before adding the
+                    // historical window; never fall back to the stale URL on failure.
+                    ReplayProgrammeCandidatePolicy.Candidate playbackRoute = route;
+                    boolean miguRouteMatched = false;
+                    for (ReplayProgrammeCatalog.SourceRoute sourceRoute : freshRoutes) {
+                        if (sourceRoute == null || sourceRoute.replay == null
+                                || !MiguReplayPolicy.isMiguReplayRoute(sourceRoute.url, sourceRoute.replay)
+                                || !selectedReplayProviderId.equals(clean(sourceRoute.replay.playlistSourceId))
+                                || !activeTvgId.equals(clean(sourceRoute.replay.tvgId))) continue;
+                        M3uCatchupTemplatePolicy.Result expected = M3uCatchupTemplatePolicy.resolve(
+                                sourceRoute.url, sourceRoute.replay.catchup,
+                                sourceRoute.replay.catchupSource, route.request);
+                        if (!expected.isResolved() || !route.endpoint.equals(expected.endpoint)) continue;
+                        miguRouteMatched = true;
+                        String freshEndpoint = MiguReplayUrlResolver.resolveReplayEndpoint(
+                                sourceRoute.url, route.request, nowMillis);
+                        if (empty(freshEndpoint)) return null;
+                        playbackRoute = ReplayProgrammeCandidatePolicy.withResolvedEndpoint(
+                                route, freshEndpoint);
+                        break;
+                    }
                     ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
-                            fresh, route, canonicalChannelId, originLiveCanonicalChannelId,
+                            fresh, playbackRoute, canonicalChannelId, originLiveCanonicalChannelId,
                             activeTvgId, originLiveTvgId, originLiveMediaId, originLiveSourceUrl,
                             route.request.providerId, originPlaylistSourceId,
                             originLiveGeneration);
