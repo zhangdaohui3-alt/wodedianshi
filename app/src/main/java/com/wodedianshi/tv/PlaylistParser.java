@@ -310,7 +310,7 @@ public final class PlaylistParser {
         if (value == null || !value.matches("[0-9]{1,5}")) return "";
         try {
             long days = Long.parseLong(value);
-            return days > 0L && days <= 3650L ? Long.toString(days) : "";
+            return days > 0L && days <= 365L ? Long.toString(days) : "";
         } catch (NumberFormatException invalid) {
             return "";
         }
