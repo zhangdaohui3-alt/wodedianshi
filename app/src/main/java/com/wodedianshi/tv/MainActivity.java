@@ -3009,11 +3009,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(target==null||!channelKey.equals(target.key())){toast("频道已变化，请重新打开菜单");return;}
       if(target.backups==null||target.backups.isEmpty()){toast("该频道没有可屏蔽的播放源");return;}
     }
-    int sourceIndex=Math.max(0,Math.min(target.activeSource,target.backups.size()-1));
+    boolean isPlaying=index==selected&&fullScreenPlayback;
+    String actualUrl=isPlaying?currentSourceUrl():"";
+    int sourceIndex=actualUrl.isEmpty()?-1:target.backups.indexOf(actualUrl);
+    if(sourceIndex<0)sourceIndex=Math.max(0,Math.min(target.activeSource,target.backups.size()-1));
     String blockedUrl=target.backups.get(sourceIndex);
     if(blockedUrl==null||blockedUrl.trim().isEmpty()){toast("当前播放源地址无效");return;}
+    if(isPlaying&&!actualUrl.isEmpty()&&!actualUrl.equals(blockedUrl)){
+      toast("当前播放地址不在该频道源列表中，已取消屏蔽");return;
+    }
     if(isSourceBlocked(target,blockedUrl)){toast("该频道当前源已经屏蔽");return;}
-    boolean isPlaying=index==selected&&fullScreenPlayback&&blockedUrl.equals(currentSourceUrl());
     setSourceBlocked(target,blockedUrl,true);
     int next=findNextUnblockedSource(target,sourceIndex,1);
     if(next>=0){
