@@ -13,11 +13,13 @@ public final class SourceDiscoveryFeedCatalog {
     // Ordered phases. Moving or adding an entry requires updating the boundary
     // and triggers the worker's existing feed fingerprint reset on upgrade.
     public static final int MAINLAND_FEED_COUNT = 14;
-    public static final int CHINESE_REGION_FEED_COUNT = 17;
+    public static final int CHINESE_REGION_FEED_COUNT = 18;
     // This public aggregator contains both mainland and foreign rows.
     // It is visited early for county stations, but only its verified mainland
     // metadata is probed in the first-build China priority phase.
     public static final int MIXED_MAINLAND_FEED_INDEX = 4;
+    // Daily refreshed China master list; only its exact Migu CDN rows are consumed.
+    public static final int MIGU_LIVE_FEED_INDEX = 17;
 
     private static final String[] FEEDS = {
         "https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_cctv.m3u8",
@@ -46,6 +48,8 @@ public final class SourceDiscoveryFeedCatalog {
         "https://iptv-org.github.io/iptv/countries/hk.m3u",
         "https://iptv-org.github.io/iptv/countries/mo.m3u",
         "https://iptv-org.github.io/iptv/countries/tw.m3u",
+        // Daily maintained China feed; the worker filters this index to exact Migu CDN URLs only.
+        "https://raw.githubusercontent.com/CCSH/IPTV/refs/heads/main/live_lite.m3u",
         "https://iptv-org.github.io/iptv/countries/us.m3u",
         "https://iptv-org.github.io/iptv/categories/news.m3u",
         "https://iptv-org.github.io/iptv/categories/entertainment.m3u",
@@ -67,7 +71,9 @@ public final class SourceDiscoveryFeedCatalog {
         if (FEEDS.length <= CHINESE_REGION_FEED_COUNT
                 || CHINESE_REGION_FEED_COUNT <= MAINLAND_FEED_COUNT
                 || MIXED_MAINLAND_FEED_INDEX >= MAINLAND_FEED_COUNT
-                || !FEEDS[MIXED_MAINLAND_FEED_INDEX].contains("/cs3306/IPTV-Sources/"))
+                || MIGU_LIVE_FEED_INDEX != CHINESE_REGION_FEED_COUNT - 1
+                || !FEEDS[MIXED_MAINLAND_FEED_INDEX].contains("/cs3306/IPTV-Sources/")
+                || !FEEDS[MIGU_LIVE_FEED_INDEX].contains("/CCSH/IPTV/refs/heads/main/live_lite.m3u"))
             throw new IllegalStateException("Invalid China-first feed boundaries");
     }
 
@@ -80,6 +86,10 @@ public final class SourceDiscoveryFeedCatalog {
 
     public static boolean isMixedMainlandFeed(int index) {
         return index == MIXED_MAINLAND_FEED_INDEX;
+    }
+
+    public static boolean isMiguLiveFeed(int index) {
+        return index == MIGU_LIVE_FEED_INDEX;
     }
 
     /** The dedicated CCTV and provincial feeds occupy 0..3. The remaining
