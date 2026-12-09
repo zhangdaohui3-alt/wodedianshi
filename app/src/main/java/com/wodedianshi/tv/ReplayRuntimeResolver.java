@@ -57,21 +57,22 @@ public final class ReplayRuntimeResolver {
             long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
                     context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
+            ReplayProgrammeCatalog.Diagnostics diagnostics =
+                    new ReplayProgrammeCatalog.Diagnostics();
             List<ReplayProgrammeCatalog.Programme> playable =
-                    ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes, nowMillis);
+                    ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes,
+                            nowMillis, diagnostics);
             android.util.Log.i("MyTVReplay", "capability channel=" + canonicalChannelId
                     + " routes=" + routes.size() + " china=" + chinaRoutes
                     + " catchup=" + catchupRoutes + " owned=" + ownedRoutes
-                    + " tvgIds=" + mappedIds + " epgRows=" + (rows == null ? 0 : rows.size())
+                    + " tvgIds=" + mappedIds + " " + diagnostics.summary()
                     + " playableProgrammes=" + playable.size());
             if (playable.isEmpty()) {
-                String reason = rows == null || rows.isEmpty() ? "NO_MAPPED_EPG_ROWS"
-                        : (chinaRoutes == 0 ? "NO_CHINA_SCOPED_SOURCE"
-                        : (catchupRoutes == 0 ? "NO_CATCHUP_METADATA"
-                        : (ownedRoutes == 0 ? "NO_UNAMBIGUOUS_SOURCE_OWNER"
-                        : "NO_MATCHING_PROVIDER_ROUTE")));
-                android.util.Log.w("MyTVReplay", "unavailable reason=" + reason
-                        + " channel=" + canonicalChannelId);
+                // Keep the reason actionable: distinguish missing EPG data from
+                // exact-ID mismatch, ambiguous ownership, invalid retention and
+                // unsupported provider templates. Do not loosen matching to hide it.
+                android.util.Log.w("MyTVReplay", "unavailable channel=" + canonicalChannelId
+                        + " details={" + diagnostics.summary() + "}");
             }
             return playable;
         } catch (RuntimeException failure) {
