@@ -3,6 +3,7 @@ package com.wodedianshi.tv;
 import android.content.Context;
 import android.content.SharedPreferences;
 import com.wodedianshi.tv.db.ChannelEntity;
+import com.wodedianshi.tv.db.RoomDatabaseProvider;
 import com.wodedianshi.tv.db.EpgProgrammeEntity;
 import com.wodedianshi.tv.db.EpgProgrammeStore;
 import java.io.ByteArrayOutputStream;
