@@ -62,6 +62,26 @@ public class ReplaySourceOwnershipPolicyTest {
         assertEquals(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID,merged.playlistSourceId);
     }
 
+    @Test public void genericImportMetadataCanBeEnrichedWithVerifiedFeedOwner() {
+        RoomCatalogueWriter.SourceReplayMetadata generic=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","https://replay.example/{utc}.m3u8","7","","","cctv1.cn","CCTV-1");
+        RoomCatalogueWriter.SourceReplayMetadata verified=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","https://replay.example/{utc}.m3u8","7","feed-a","cctv1.cn","CCTV-1");
+        RoomCatalogueWriter.SourceReplayMetadata merged=ReplaySourceOwnershipPolicy.merge(generic,verified);
+        assertEquals("append",merged.catchup);
+        assertEquals("feed-a",merged.playlistSourceId);
+        assertEquals("cctv1.cn",merged.tvgId);
+    }
+
+    @Test public void genericImportDoesNotOverrideVerifiedFeedOwner() {
+        RoomCatalogueWriter.SourceReplayMetadata verified=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","https://replay.example/{utc}.m3u8","7","feed-a","cctv1.cn","CCTV-1");
+        RoomCatalogueWriter.SourceReplayMetadata generic=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","https://replay.example/{utc}.m3u8","7","","","cctv1.cn","CCTV-1");
+        RoomCatalogueWriter.SourceReplayMetadata merged=ReplaySourceOwnershipPolicy.merge(verified,generic);
+        assertEquals("feed-a",merged.playlistSourceId);
+    }
+
     @Test public void missingReplayMetadataDoesNotEraseKnownRouteMetadata() {
         RoomCatalogueWriter.SourceReplayMetadata known=metadata("append",
                 "https://replay.example/{utc}.m3u8","7","m3u-feed-a");
