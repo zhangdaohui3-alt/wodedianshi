@@ -105,25 +105,32 @@ public final class ReplayRuntimeResolver {
                 }
 
                 // Iterate the original EPG ID order, not SQLite's unspecified IN-query order.
+                // A corrupt row/provider-specific read must not erase every other
+                // channel already resolved in this directory batch.
                 for (String channelId : batchIds) {
-                    ChannelEntity channel = channelsById.get(channelId);
-                    if (channel == null) continue;
-                    List<ReplayProgrammeCatalog.SourceRoute> routes =
-                            readExactRoutes(sourcesByChannel.get(channelId));
-                    boolean chinaReplayRoute = false;
-                    for (ReplayProgrammeCatalog.SourceRoute route : routes) {
-                        if (route != null && route.scopes.contains("china") && route.replay != null) {
-                            chinaReplayRoute = true;
-                            break;
+                    try {
+                        ChannelEntity channel = channelsById.get(channelId);
+                        if (channel == null) continue;
+                        List<ReplayProgrammeCatalog.SourceRoute> routes =
+                                readExactRoutes(sourcesByChannel.get(channelId));
+                        boolean chinaReplayRoute = false;
+                        for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+                            if (route != null && route.scopes.contains("china") && route.replay != null) {
+                                chinaReplayRoute = true;
+                                break;
+                            }
                         }
+                        if (!chinaReplayRoute) continue;
+                        List<ReplayProgrammeCatalog.Programme> programmes =
+                                ReplayProgrammeCatalog.readPlayableWindow(app, channelId,
+                                        windowStartMillis, windowEndMillis, routes, nowMillis);
+                        if (programmes.isEmpty()) continue;
+                        result.add(new ReplayChannel(channelId, clean(channel.name),
+                                clean(channel.tvgId), programmes.size()));
+                    } catch (RuntimeException channelFailure) {
+                        android.util.Log.w("MyTVReplay",
+                                "skip one replay directory channel after isolated lookup failure", channelFailure);
                     }
-                    if (!chinaReplayRoute) continue;
-                    List<ReplayProgrammeCatalog.Programme> programmes =
-                            ReplayProgrammeCatalog.readPlayableWindow(app, channelId,
-                                    windowStartMillis, windowEndMillis, routes, nowMillis);
-                    if (programmes.isEmpty()) continue;
-                    result.add(new ReplayChannel(channelId, clean(channel.name),
-                            clean(channel.tvgId), programmes.size()));
                 }
             }
         } catch(RuntimeException failure) {
