@@ -126,14 +126,24 @@ public final class MiguReplayEpgProvider {
                 ArrayList<String> completedDays = new ArrayList<>();
                 for (int i = 0; i < pending.size(); i++) {
                     Future<DayResult> future = pending.get(i);
+                    String requestedDay = missingDays.get(i);
                     try {
                         DayResult result = future.get(11L, TimeUnit.SECONDS);
                         if (result.success) {
-                            completedDays.add(missingDays.get(i));
+                            completedDays.add(requestedDay);
                             rows.addAll(result.rows);
                         }
+                        android.util.Log.i(TAG, "history day=" + requestedDay
+                                + " programId=" + programId
+                                + " http=" + result.httpStatus
+                                + " result=" + result.diagnostic
+                                + " rows=" + result.rows.size());
                     } catch (Exception dayFailure) {
                         future.cancel(true);
+                        android.util.Log.w(TAG, "history day=" + requestedDay
+                                + " programId=" + programId
+                                + " result=" + (dayFailure instanceof java.util.concurrent.TimeoutException
+                                        ? "timeout" : dayFailure.getClass().getSimpleName()));
                     }
                 }
 
@@ -218,15 +228,17 @@ public final class MiguReplayEpgProvider {
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent", "MyTV/4.0 replay EPG");
             int status = connection.getResponseCode();
-            if (status != HttpURLConnection.HTTP_OK) return new DayResult(false,
-                    Collections.emptyList());
+            if (status != HttpURLConnection.HTTP_OK)
+                return new DayResult(false, Collections.emptyList(), status, "http_error");
             String response = readBounded(connection.getInputStream());
             if (!hasProgrammeArray(response))
-                return new DayResult(false, Collections.emptyList());
-            return new DayResult(true, parseResponse(response, feedId, channelId,
-                    providerChannelId, fetchedAt, windowStart, windowEnd));
+                return new DayResult(false, Collections.emptyList(), status, "invalid_response");
+            List<EpgProgrammeEntity> rows = parseResponse(response, feedId, channelId,
+                    providerChannelId, fetchedAt, windowStart, windowEnd);
+            return new DayResult(true, rows, status, rows.isEmpty() ? "empty_window" : "ok");
         } catch (Exception failure) {
-            return new DayResult(false, Collections.emptyList());
+            return new DayResult(false, Collections.emptyList(), -1,
+                    failure.getClass().getSimpleName());
         } finally {
             if (connection != null) connection.disconnect();
         }
@@ -318,9 +330,17 @@ public final class MiguReplayEpgProvider {
     private static final class DayResult {
         final boolean success;
         final List<EpgProgrammeEntity> rows;
+        final int httpStatus;
+        final String diagnostic;
         DayResult(boolean success, List<EpgProgrammeEntity> rows) {
+            this(success, rows, -1, success ? "ok" : "failed");
+        }
+        DayResult(boolean success, List<EpgProgrammeEntity> rows,
+                int httpStatus, String diagnostic) {
             this.success = success;
             this.rows = rows == null ? Collections.emptyList() : rows;
+            this.httpStatus = httpStatus;
+            this.diagnostic = diagnostic == null ? "unknown" : diagnostic;
         }
     }
 
