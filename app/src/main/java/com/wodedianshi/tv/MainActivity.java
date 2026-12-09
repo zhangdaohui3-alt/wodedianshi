@@ -5972,8 +5972,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Reparenting changes the measurement path; validate the restored tree too.
       normalizeFrameLayoutChildren(rootLayout);
       categoryPane.setVisibility(View.GONE);channelPane.setVisibility(View.GONE);
-      categoryPane.setBackgroundColor(Color.argb(78,16,24,40));
-      channelPane.setBackgroundColor(Color.rgb(19,29,47));
+      categoryPane.setBackgroundColor(Color.TRANSPARENT);
+      channelPane.setBackgroundColor(Color.TRANSPARENT);
       setMenuSurfaceAlpha(categoryPane,255);
       setMenuSurfaceAlpha(channelPane,255);
       fullscreenMenuPopup=null;
@@ -6486,7 +6486,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     dialog.setOnDismissListener(d->fullscreenRemoteDialogOpen=false);
     dialog.show();
     if(dialog.getWindow()!=null){
-      dialog.getWindow().setDimAmount(0.12f);
+      dialog.getWindow().setDimAmount(0.0f);
       dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
       dialog.getWindow().setLayout(
           Math.min(getResources().getDisplayMetrics().widthPixels-dp(32),dp(520)),
