@@ -49,11 +49,11 @@ public class ReplaySourceMetadataFlowTest {
     @Test public void miguPlaylistHeaderCatchupIsInheritedByEveryImportedChannel() {
         String playlist = "#EXTM3U x-tvg-url=\"https://epg.example/playback.xml\" "
                 + "catchup=\"append\" catchup-days=\"7\" "
-                + "catchup-source=\"?playbackbegin=${(b)yyyyMMddHHmmss}&playbackend=${(e)yyyyMMddHHmmss}\"\\n"
-                + "#EXTINF:-1 tvg-id=\"cctv1\" tvg-name=\"CCTV-1\" group-title=\"央视\",CCTV-1\\n"
-                + "https://migu-proxy.example/live/123456\\n"
-                + "#EXTINF:-1 tvg-id=\"cctv2\" tvg-name=\"CCTV-2\" group-title=\"央视\",CCTV-2\\n"
-                + "https://migu-proxy.example/live/123457\\n";
+                + "catchup-source=\"?playbackbegin=${(b)yyyyMMddHHmmss}&playbackend=${(e)yyyyMMddHHmmss}\"\n"
+                + "#EXTINF:-1 tvg-id=\"cctv1\" tvg-name=\"CCTV-1\" group-title=\"央视\",CCTV-1\n"
+                + "https://migu-proxy.example/live/123456\n"
+                + "#EXTINF:-1 tvg-id=\"cctv2\" tvg-name=\"CCTV-2\" group-title=\"央视\",CCTV-2\n"
+                + "https://migu-proxy.example/live/123457\n";
         final java.util.ArrayList<PlaylistParser.ChannelSource> parsed = new java.util.ArrayList<>();
         assertEquals(2, PlaylistParser.parseEach(playlist, 8, parsed::add));
         assertEquals(2, parsed.size());
