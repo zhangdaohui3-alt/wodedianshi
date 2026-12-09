@@ -18,7 +18,8 @@ public final class ReplaySourceOwnershipPolicy {
         if (isEmpty(incoming)) return emptyIfNull(previous);
         if (previous == null || isEmpty(previous)) return incoming;
         if (AMBIGUOUS_SOURCE_ID.equals(previous.playlistSourceId)) return ambiguous();
-        if (same(previous, incoming)) return preferKnownOwner(previous, incoming);
+        if (sameReplayRules(previous, incoming) && compatibleOwners(previous, incoming))
+            return preferKnownOwner(previous, incoming);
         return ambiguous();
     }
 
@@ -42,13 +43,18 @@ public final class ReplaySourceOwnershipPolicy {
         return a;
     }
 
-    private static boolean same(RoomCatalogueWriter.SourceReplayMetadata a,
+    private static boolean sameReplayRules(RoomCatalogueWriter.SourceReplayMetadata a,
             RoomCatalogueWriter.SourceReplayMetadata b) {
         return a.catchup.equals(b.catchup) && a.catchupSource.equals(b.catchupSource)
                 && a.catchupDays.equals(b.catchupDays)
                 && a.catchupCorrection.equals(b.catchupCorrection)
-                && a.playlistSourceId.equals(b.playlistSourceId)
                 && a.tvgId.equals(b.tvgId) && a.tvgName.equals(b.tvgName);
+    }
+
+    private static boolean compatibleOwners(RoomCatalogueWriter.SourceReplayMetadata a,
+            RoomCatalogueWriter.SourceReplayMetadata b) {
+        return a.playlistSourceId.isEmpty() || b.playlistSourceId.isEmpty()
+                || a.playlistSourceId.equals(b.playlistSourceId);
     }
 
     private static RoomCatalogueWriter.SourceReplayMetadata ambiguous() {

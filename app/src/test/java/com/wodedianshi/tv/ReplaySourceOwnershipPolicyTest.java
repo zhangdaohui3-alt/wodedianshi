@@ -73,6 +73,16 @@ public class ReplaySourceOwnershipPolicyTest {
         assertEquals("cctv1.cn",merged.tvgId);
     }
 
+    @Test public void differentVerifiedOwnersRemainAmbiguousEvenWhenReplayRulesMatch() {
+        RoomCatalogueWriter.SourceReplayMetadata first=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","https://replay.example/{utc}.m3u8","7","feed-a","cctv1.cn","CCTV-1");
+        RoomCatalogueWriter.SourceReplayMetadata second=new RoomCatalogueWriter.SourceReplayMetadata(
+                "append","https://replay.example/{utc}.m3u8","7","feed-b","cctv1.cn","CCTV-1");
+        RoomCatalogueWriter.SourceReplayMetadata merged=ReplaySourceOwnershipPolicy.merge(first,second);
+        assertEquals("",merged.catchup);
+        assertEquals(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID,merged.playlistSourceId);
+    }
+
     @Test public void genericImportDoesNotOverrideVerifiedFeedOwner() {
         RoomCatalogueWriter.SourceReplayMetadata verified=new RoomCatalogueWriter.SourceReplayMetadata(
                 "append","https://replay.example/{utc}.m3u8","7","feed-a","cctv1.cn","CCTV-1");
