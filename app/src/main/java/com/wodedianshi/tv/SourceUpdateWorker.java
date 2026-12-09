@@ -996,6 +996,12 @@ public class SourceUpdateWorker extends Worker {
           final int[] conflictingBroadcastRows={0};
           final String directoryScope=scopeForFeed(feed);
           PlaylistParser.EntryConsumer consume=source->{
+            // This daily master feed is registered specifically to refresh Migu
+            // replay-capable backups. Do not duplicate its other 2,600+ ordinary
+            // China streams; preserve the raw cursor while consuming only exact
+            // Migu CDN routes that carry a provider ProgramID.
+            if(SourceDiscoveryFeedCatalog.isMiguLiveFeed(feedIndex)
+                && MiguReplayPolicy.programIdFromUrl(source.url).isEmpty())return;
             // Reject contradictory recognized station labels before spending network budget.
             // Raw parser positions still count toward the same feed cursor.
             if(ChannelNamePolicy.consistentBroadcaster(source.name,source.tvgName,source.tvgId)==null){
