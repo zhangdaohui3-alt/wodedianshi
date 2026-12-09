@@ -40,6 +40,19 @@ public class MiguReplayUrlResolverTest {
         assertEquals("", MiguReplayUrlResolver.buildGuestDdCalcu("abcdef", "123", now));
     }
 
+    @Test public void cdnRedirectMustResolveToHttpMediaUrl() {
+        assertEquals("https://cdn.example.com/live.m3u8?token=abc",
+                MiguReplayUrlResolver.redirectTarget(
+                        "https://edge.example.com/resolve", "https://cdn.example.com/live.m3u8?token=abc"));
+        assertEquals("https://edge.example.com/media/live.m3u8",
+                MiguReplayUrlResolver.redirectTarget(
+                        "https://edge.example.com/resolve", "/media/live.m3u8"));
+        assertEquals("", MiguReplayUrlResolver.redirectTarget(
+                "https://edge.example.com/resolve", "http://bofang.example.com/wait"));
+        assertEquals("", MiguReplayUrlResolver.redirectTarget(
+                "https://edge.example.com/resolve", "file:///etc/passwd"));
+    }
+
     @Test public void invalidReplayBoundsAreRejected() {
         assertEquals("", MiguReplayUrlResolver.appendReplayWindow(
                 "https://cdn.miguvideo.com/live.m3u8?ProgramID=123456789", 10L, 10L));
