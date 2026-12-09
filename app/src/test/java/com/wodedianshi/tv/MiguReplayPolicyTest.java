@@ -57,6 +57,17 @@ public class MiguReplayPolicyTest {
         assertEquals(MiguReplayPolicy.CATCHUP_SOURCE, append.catchupSource);
     }
 
+    @Test public void supportsCurrentMiguFeedsThatProvideTvgNameButNoTvgId() {
+        MiguReplayPolicy.Attributes result = MiguReplayPolicy.withDefaults(
+                "https://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cetv1/index.m3u8?ProgramID=923287154&timestamp=20261209120254",
+                "china", "", "", "", "", "", "CETV1");
+        assertTrue(result.autoEnabled);
+        assertEquals("", result.tvgId);
+        assertEquals("CETV1", result.tvgName);
+        assertEquals("migu:923287154", result.replayTvgId);
+        assertEquals("923287154", result.programId);
+    }
+
     @Test public void preservesExplicitNoneAndThirdPartyTemplate() {
         MiguReplayPolicy.Attributes disabled = MiguReplayPolicy.withDefaults(
                 MIGU, "china", "none", "", "", "", "CCTV1", "CCTV-1");
