@@ -192,7 +192,7 @@ public class M3uCatchupTemplatePolicyTest {
                 "https://panel.example/live/john%20doe/p@ss%2Fword/12345.m3u8?token=x",
                 "xtream", "", request());
         assertTrue(result.isResolved());
-        assertTrue(result.endpoint.contains("/timeshift/john%20doe/p%40ss%2Fword/60/2023-11-14:22-13/12345.m3u8"));
+        assertTrue(result.endpoint.contains("/timeshift/john%20doe/p@ss%2Fword/60/2023-11-14:22-13/12345.m3u8"));
         assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
                 M3uCatchupTemplatePolicy.resolve(
                         "https://live.example/channel.m3u8", "xc", "", request()).status);
