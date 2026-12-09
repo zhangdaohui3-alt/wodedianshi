@@ -1,0 +1,88 @@
+package com.wodedianshi.tv;
+
+import com.wodedianshi.tv.db.ReplayRouteEntity;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Imports an explicitly configured replay-route feed.
+ *
+ * Accepted rows follow the independently published replay_list shape used by
+ * several TV catalogues: ename, src, isp, bt, psize, vfmt, afmt, timeshift,
+ * score and work. No provider signing or private API protocol is implemented.
+ */
+public final class ReplayRouteFeedParser {
+    private ReplayRouteFeedParser() {}
+
+    public static final class Result {
+        public final List<ReplayRouteEntity> routes;
+        public final int rejectedRows;
+        private Result(List<ReplayRouteEntity> routes, int rejectedRows) {
+            this.routes = Collections.unmodifiableList(routes);
+            this.rejectedRows = rejectedRows;
+        }
+    }
+
+    public static Result parse(String feedId, String json, long fetchedAt) {
+        if (empty(feedId) || empty(json) || fetchedAt <= 0L) {
+            return new Result(new ArrayList<>(), 0);
+        }
+        try {
+            JSONArray rows = rowsFrom(new JSONObject(json));
+            ArrayList<ReplayRouteEntity> accepted = new ArrayList<>();
+            int rejected = 0;
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null) { rejected++; continue; }
+                String channel = clean(row.optString("ename", ""));
+                String source = clean(row.optString("src", ""));
+                if (empty(channel) || !isHttpUrl(source)) { rejected++; continue; }
+                accepted.add(new ReplayRouteEntity(
+                        feedId.trim(), channel, source,
+                        clean(row.optString("isp", "")),
+                        clean(row.optString("bt", row.optString("psize", ""))),
+                        clean(row.optString("vfmt", "")),
+                        clean(row.optString("afmt", "")),
+                        clean(row.optString("timeshift", "")),
+                        clean(row.optString("work", "")),
+                        row.optInt("score", 0), fetchedAt));
+            }
+            return new Result(accepted, rejected);
+        } catch (JSONException malformed) {
+            return new Result(new ArrayList<>(), 0);
+        }
+    }
+
+    private static JSONArray rowsFrom(JSONObject root) {
+        JSONArray rows = root.optJSONArray("replay_list");
+        if (rows == null) rows = root.optJSONArray("data");
+        if (rows == null) rows = root.optJSONArray("rows");
+        return rows == null ? new JSONArray() : rows;
+    }
+
+    private static boolean isHttpUrl(String value) {
+        try {
+            URI uri = URI.create(value);
+            String scheme = uri.getScheme();
+            return uri.isAbsolute() && uri.getHost() != null
+                    && scheme != null
+                    && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+    }
+
+    private static String clean(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static boolean empty(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+}
