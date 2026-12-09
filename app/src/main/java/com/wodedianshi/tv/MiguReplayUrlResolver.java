@@ -153,7 +153,6 @@ public final class MiguReplayUrlResolver {
                         // the public client does; reject every other unsafe redirect.
                         if (isBofangWaitRedirect(location)) {
                             sawIntermediateRedirect = true;
-                            continue;
                         }
                         return "";
                     }
