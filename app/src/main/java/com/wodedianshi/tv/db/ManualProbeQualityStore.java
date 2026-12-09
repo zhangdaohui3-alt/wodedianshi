@@ -178,8 +178,7 @@ public final class ManualProbeQualityStore {
         });
     }
 
-    /** Read only recent-enough source-specific HLS rendition dimensions. These
-     * describe the manifest variant, not the final rendered player track. */
+    /** Read only recent source-specific dimensions confirmed by the active player video track. */
     public static JSONObject readResolutionEvidence(Context context,Collection<String> urls,
             long expectedVersion,BooleanSupplier paused)throws JSONException{
         AppDatabase db=RoomDatabaseProvider.get(context);
@@ -194,7 +193,8 @@ public final class ManualProbeQualityStore {
             List<ManualProbeQualityEntity> rows=db.manualProbeQualityDao().load(PUBLISHED_OWNER,
                 page.subList(i,Math.min(i+256,page.size())));
             for(ManualProbeQualityEntity row:rows){
-                if(!row.playbackVerified||row.width==null||row.height==null||row.width<=0||row.height<=0||row.resolutionObservedAt<=0)continue;
+                if(!row.playbackVerified||row.width==null||row.height==null||row.width<=0||row.height<=0
+                        ||row.resolutionObservedAt<=0||System.currentTimeMillis()-row.resolutionObservedAt>QUALITY_RETENTION_MS)continue;
                 JSONObject size=new JSONObject();size.put("width",row.width);size.put("height",row.height);
                 size.put("observedAt",row.resolutionObservedAt);result.put(row.sourceKey,size);
             }
