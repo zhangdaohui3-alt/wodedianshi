@@ -458,9 +458,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       replayMetadataFromPlaylistEntry(PlaylistParser.ChannelSource entry,String playlistSourceId){
     if(entry==null)return new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
         "","","","",playlistSourceId,"","");
+    String scope=RegionCategoryPolicy.catalogueScope(
+        entry.name,entry.group,entry.tvgName,entry.tvgId,"global");
+    MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(
+        entry.url,scope,entry.catchup,entry.catchupSource,entry.catchupDays,
+        entry.catchupCorrection,entry.tvgId,entry.tvgName);
     return new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
-        entry.catchup,entry.catchupSource,entry.catchupDays,entry.catchupCorrection,
-        playlistSourceId,entry.tvgId,entry.tvgName);
+        replay.catchup,replay.catchupSource,replay.catchupDays,replay.catchupCorrection,
+        playlistSourceId,replay.tvgId,replay.tvgName);
   }
 
   private static class Channel {
@@ -5807,18 +5812,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(name.isEmpty())name="频道 "+(channels.size()+1);
       // Global master indexes can include HMT stations; route them into China by metadata.
       String channelScope=RegionCategoryPolicy.catalogueScope(name,entry.group,sourceScope);
-    // Keep the imported playlist's visible "custom" category, but separately
-    // mark confidently identified China channel URLs for the China-only replay gate.
-    boolean replayChina= "china".equals(RegionCategoryPolicy.catalogueScope(
-        name,entry.group,entry.tvgName,entry.tvgId,"global"));
+      // A direct Migu CDN route may carry its programme ID in the URL while
+      // the playlist TVG identity remains the broadcaster/channel identity.
+      // Keep that TVG identity consistent on the canonical channel record.
+      String identityTvgId=entry.tvgId==null?"":entry.tvgId;
+      String identityTvgName=entry.tvgName==null?"":entry.tvgName;
+      boolean replayChina= "china".equals(RegionCategoryPolicy.catalogueScope(
+          name,entry.group,entry.tvgName,entry.tvgId,"global"));
+      if(replayChina){
+        MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(
+            line,"china",entry.catchup,entry.catchupSource,entry.catchupDays,
+            entry.catchupCorrection,identityTvgId,identityTvgName);
+        identityTvgId=replay.tvgId;
+        identityTvgName=replay.tvgName;
+      }
       if(!channelsByUrl.containsKey(line)){
         // The URL index already proved this source is new. Compute identity
         // directly from metadata instead of allocating a temporary Channel for
         // every playlist row; this matters for 15k+ entry imports.
-        String key=identity(name,entry.group,line,entry.tvgName,entry.tvgId);
+        String key=identity(name,entry.group,line,identityTvgName,identityTvgId);
         Channel same=channelsByIdentity.get(key);
         if(same!=null){
-          same.mergeMetadata(entry.tvgId,entry.tvgName);
+          same.mergeMetadata(identityTvgId,identityTvgName);
           normalizeBroadcasterLabel(same);
           // channelsByUrl.containsKey(line) was false above, so this URL cannot
           // already be present in the channel's backup list.
@@ -5829,7 +5844,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           added=true;
         }else{
           Channel fresh=new Channel(name,line,entry.group);
-          fresh.mergeMetadata(entry.tvgId,entry.tvgName);
+          fresh.mergeMetadata(identityTvgId,identityTvgName);
           fresh.addBackupSource(line,channelScope);
           if(replayChina)fresh.addReplayChinaOwnership(line);
           fresh.mergeSourceMetadata(line,entry,playlistSourceId);
@@ -5842,7 +5857,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }else{
         Channel existing=channelsByUrl.get(line);
         if(existing!=null){
-          existing.mergeMetadata(entry.tvgId,entry.tvgName);
+          existing.mergeMetadata(identityTvgId,identityTvgName);
           existing.addBackupSource(line,channelScope);
           if(replayChina)existing.addReplayChinaOwnership(line);
           existing.mergeSourceMetadata(line,entry,playlistSourceId);
