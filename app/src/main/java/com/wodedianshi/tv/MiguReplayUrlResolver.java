@@ -149,20 +149,19 @@ public final class MiguReplayUrlResolver {
                     String next = redirectTarget(current, location);
                     if (next.isEmpty()) {
                         // Migu's transient "bofang" location is a waiting response,
-                        // not a media URL. Retry the same resolver URL briefly as
-                        // the public client does; reject every other unsafe redirect.
-                        if (isBofangWaitRedirect(location)) {
-                            sawIntermediateRedirect = true;
-                        }
-                        return "";
+                        // not a media URL. Keep the same resolver URL and retry it
+                        // after the bounded 150 ms delay below, matching the public
+                        // client. Reject every other unsafe redirect immediately.
+                        if (!isBofangWaitRedirect(location)) return "";
+                        sawIntermediateRedirect = true;
+                    } else {
+                        // Migu may chain a CDN edge through more than one redirect.
+                        // Follow each hop before reading puData from the final media
+                        // URL; never sign a short-lived redirect wrapper.
+                        sawIntermediateRedirect = true;
+                        current = next;
+                        continue;
                     }
-                    // Migu may chain a bofang edge through more than one CDN
-                    // redirect. Follow each hop before reading puData from the
-                    // final media URL; returning the first Location can sign a
-                    // redirect wrapper rather than the playable stream.
-                    sawIntermediateRedirect = true;
-                    current = next;
-                    continue;
                 } else if (status < 300 || status >= 400) {
                     // Some Migu edges return the final media URL directly.
                     return current;
