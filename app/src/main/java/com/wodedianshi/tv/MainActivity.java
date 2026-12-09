@@ -6513,9 +6513,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // TV remotes should choose an existing action rather than open the keyboard
     // just to add a working fullscreen menu entry.
     final String[] names={"屏蔽本频道当前源","收藏当前频道","选择备用播放源",
-        "打开频道列表","画面比例","解码与声音设置","频道分类","更新频道目录",
+        "打开频道列表","打开咪咕官方客户端","画面比例","解码与声音设置","频道分类","更新频道目录",
         "刷新当前频道","播放控制","返回点播目录","新建自定义主项目…"};
-    final String[] ids={"block_current_source","favorite","sources","channel_list",
+    final String[] ids={"block_current_source","favorite","sources","channel_list","migu_official",
         "aspect","decoder","category","refresh","refresh_channel","vod_controls","vod_catalogue"};
     new AlertDialog.Builder(this).setTitle("选择要添加的菜单功能")
         .setItems(names,(actionDialog,actionIndex)->{
