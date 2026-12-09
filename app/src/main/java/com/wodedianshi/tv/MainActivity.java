@@ -9526,7 +9526,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int targetIndex=findChannelIndexByKey(requestedChannelKey,requestedIndex);
     if(targetIndex<0||targetIndex>=channels.size()){toast("频道目录已更新，请重新选择");return;}
     final Channel targetChannel=channels.get(targetIndex);
-    if(targetChannel==null||targetChannel.backups==null||targetChannel.backups.isEmpty()
+    // Replay-only archive feeds are intentionally not inserted into live backups.
+    // A target channel therefore needs a Room identity, not a live backup URL.
+    if(targetChannel==null
         ||targetChannel.roomChannelId==null||targetChannel.roomChannelId.trim().isEmpty()){
       toast("该频道暂无可用回看线路");return;
     }
@@ -9819,8 +9821,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||originChannel==null||replaySession!=null||selected!=originIndex
         ||selected<0||selected>=channels.size()||channels.get(selected)!=originChannel
         ||targetIndex<0||targetIndex>=channels.size()||channels.get(targetIndex)!=targetChannel)return;
+    // The captured live origin must remain restorable. The replay target may
+    // have only independent archive routes and must not be required to own live backups.
     if(originChannel.backups==null||originChannel.backups.isEmpty()
-        ||targetChannel.backups==null||targetChannel.backups.isEmpty()||currentMediaId.isEmpty())return;
+        ||currentMediaId.isEmpty())return;
     final String liveUrl=currentSourceUrl();
     final String liveMediaId=currentMediaId;
     final String liveTvgId=originChannel.tvgId;
@@ -10221,8 +10225,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final long querySerial=++replayProgrammeQuerySerial;
     final String channelKey=channel.key();
     final String canonicalId=channel.roomChannelId;
-    if(canonicalId==null||canonicalId.trim().isEmpty()
-        ||channel.backups==null||channel.backups.isEmpty()){
+    if(canonicalId==null||canonicalId.trim().isEmpty()){
       completion.accept(ReplayRuntimeResolver.unavailable(
           ReplayRuntimeResolver.Availability.NO_PERSISTED_SOURCE_ROUTES));return;
     }
