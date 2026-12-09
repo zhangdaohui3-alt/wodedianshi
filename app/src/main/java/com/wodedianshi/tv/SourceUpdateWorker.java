@@ -2518,7 +2518,7 @@ public class SourceUpdateWorker extends Worker {
       Map<String,ProbeResult> completed,long catalogueVersion,boolean finished)throws JSONException{
     // Only completed measurements need quality rows. Skipped, timed-out and
     // never-admitted candidates must not incur score hydration or writes.
-    JSONObject scores=new JSONObject(),streaks=new JSONObject();
+    JSONObject scores=new JSONObject(),streaks=new JSONObject(),dimensions=new JSONObject();
     HashSet<String> dirty=new HashSet<>();
     if(!completed.isEmpty()){
       com.wodedianshi.tv.db.ManualProbeQualityStore.loadUrls(context,
@@ -2529,6 +2529,11 @@ public class SourceUpdateWorker extends Worker {
         String url=entry.getKey();
         String key=scoreKey(url);
         storePreflightScore(scores,key,entry.getValue());
+        ProbeResult measured=entry.getValue();
+        if(measured.valid&&measured.width>0&&measured.height>0){
+          JSONObject size=new JSONObject();size.put("width",measured.width);size.put("height",measured.height);
+          dimensions.put(key,size);
+        }
         // Keep the existing failure streak for ordinary health rotation.
         dirty.add(key);
       }
