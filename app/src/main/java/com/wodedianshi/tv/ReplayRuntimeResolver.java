@@ -7,6 +7,7 @@ import com.wodedianshi.tv.db.EpgProgrammeEntity;
 import com.wodedianshi.tv.db.EpgProgrammeStore;
 import com.wodedianshi.tv.db.RoomCatalogueWriter;
 import com.wodedianshi.tv.db.RoomDatabaseProvider;
+import com.wodedianshi.tv.db.ReplayRouteEntity;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -254,21 +255,65 @@ public final class ReplayRuntimeResolver {
 
     private static List<ReplayProgrammeCatalog.SourceRoute> readExactRoutes(
             Context context, String canonicalChannelId) {
-        List<BackupSourceEntity> sources = RoomDatabaseProvider.get(
-                context.getApplicationContext()).channelDao()
-                .getBackupSourcesForChannel(canonicalChannelId);
-        if (sources == null || sources.isEmpty()) return Collections.emptyList();
+        com.wodedianshi.tv.db.AppDatabase database =
+                RoomDatabaseProvider.get(context.getApplicationContext());
+        ChannelEntity channel = database.channelDao().getChannelById(canonicalChannelId);
+        if (channel == null) return Collections.emptyList();
+        List<BackupSourceEntity> sources =
+                database.channelDao().getBackupSourcesForChannel(canonicalChannelId);
         ArrayList<ReplayProgrammeCatalog.SourceRoute> routes = new ArrayList<>();
-        for (BackupSourceEntity source : sources) {
-            if (source == null || empty(source.url)) continue;
-            Set<String> scopes = parseScopes(source.scopesJson);
-            RoomCatalogueWriter.SourceReplayMetadata replay =
-                    new RoomCatalogueWriter.SourceReplayMetadata(
-                            source.catchup, source.catchupSource, source.catchupDays,
-                            source.catchupCorrection, source.playlistSourceId, source.tvgId, source.tvgName);
-            routes.add(new ReplayProgrammeCatalog.SourceRoute(source.url, scopes, replay, source.priority));
+        boolean chinaScoped = parseScopes(channel.channelScopesJson).contains("china");
+        if (sources != null) {
+            for (BackupSourceEntity source : sources) {
+                if (source == null || empty(source.url)) continue;
+                Set<String> scopes = parseScopes(source.scopesJson);
+                chinaScoped |= scopes.contains("china");
+                RoomCatalogueWriter.SourceReplayMetadata replay =
+                        new RoomCatalogueWriter.SourceReplayMetadata(
+                                source.catchup, source.catchupSource, source.catchupDays,
+                                source.catchupCorrection, source.playlistSourceId, source.tvgId, source.tvgName);
+                routes.add(new ReplayProgrammeCatalog.SourceRoute(
+                        source.url, scopes, replay, source.priority));
+            }
+        }
+
+        // Independent replay feeds are not live backups. Join them only through
+        // an explicit channel alias AND an exact provider EPG channel ID. The
+        // archive URL must be a complete, time-templated HTTP(S) endpoint with
+        // declared retention; legacy "timeshift" flags are never interpreted
+        // as seven days or as a URL template.
+        if (chinaScoped) {
+            List<ReplayRouteEntity> replayRoutes = ReplayRouteFeedStore.routesForChannelAliases(
+                    context.getApplicationContext(), channel.tvgId, channel.tvgName, channel.name);
+            for (ReplayRouteEntity replayRoute : replayRoutes) {
+                if (replayRoute == null || empty(replayRoute.feedId)
+                        || empty(replayRoute.providerChannelId)
+                        || empty(replayRoute.catchupDays)
+                        || !hasReplayTimePlaceholder(replayRoute.sourceUrl)) continue;
+                long days;
+                try { days = Long.parseLong(replayRoute.catchupDays.trim()); }
+                catch (NumberFormatException invalid) { continue; }
+                if (days <= 0L || days > 30L) continue;
+                RoomCatalogueWriter.SourceReplayMetadata metadata =
+                        new RoomCatalogueWriter.SourceReplayMetadata(
+                                "default", replayRoute.sourceUrl, replayRoute.catchupDays,
+                                "", replayRoute.feedId, replayRoute.providerChannelId,
+                                replayRoute.channelKey);
+                routes.add(new ReplayProgrammeCatalog.SourceRoute(
+                        replayRoute.sourceUrl, Collections.singleton("china"),
+                        metadata, 100000 + Math.max(0, 100 - replayRoute.score)));
+            }
         }
         return Collections.unmodifiableList(routes);
+    }
+
+    private static boolean hasReplayTimePlaceholder(String value) {
+        if (empty(value)) return false;
+        String lower = value.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("${utc:") || lower.contains("${utcend:")
+                || lower.contains("${lutc:") || lower.contains("${(b)")
+                || lower.contains("${(e)") || lower.contains("{utc:")
+                || lower.contains("{utcend:") || lower.contains("{lutc:");
     }
 
     private static Set<String> parseScopes(String json) {
