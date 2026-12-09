@@ -11,7 +11,7 @@ import static org.junit.Assert.*;
 public class ReplayRouteFeedParserTest {
     @Test public void parsesSuperItvStyleReplayRowsWithoutTreatingEpgAsRoutes() {
         String json = "{\"replay_list\":["
-                + "{\"ename\":\"CCTV-1\",\"src\":\"https://archive.example/cctv1\","
+                + "{\"ename\":\"CCTV-1\",\"src\":\"https://archive.example/cctv1?start=${utc:yyyyMMddHHmmss}&end=${utcend:yyyyMMddHHmmss}\","
                 + "\"providerChannelId\":\"cctv1.provider\",\"catchupDays\":\"7\","
                 + "\"isp\":\"cdn\",\"bt\":\"hd\",\"psize\":\"1080\","
                 + "\"vfmt\":\"h264\",\"afmt\":\"aac\",\"timeshift\":\"1\","
