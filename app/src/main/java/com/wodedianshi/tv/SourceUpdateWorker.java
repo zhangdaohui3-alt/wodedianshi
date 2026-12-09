@@ -2539,7 +2539,7 @@ public class SourceUpdateWorker extends Worker {
     if(finished)update.putLong(SourceUpdateSchedulePolicy.PROVISIONAL_RECHECK_LAST_KEY,System.currentTimeMillis());
     if(!completed.isEmpty()){
       update.putPublishedQuality(com.wodedianshi.tv.db.ManualProbeQualityStore.changes(
-          com.wodedianshi.tv.db.ManualProbeQualityStore.PUBLISHED_OWNER,dirty,scores,streaks),pauseRequested);
+          com.wodedianshi.tv.db.ManualProbeQualityStore.PUBLISHED_OWNER,dirty,scores,streaks,dimensions),pauseRequested);
       update.putString(SourceUpdateSchedulePolicy.QUALITY_ONLY_REVISION_KEY,
           java.util.UUID.randomUUID().toString());
     }
