@@ -13,8 +13,9 @@ import androidx.room.RoomDatabase;
     CatalogueBuildRowEntity.class,
     ManualProbeQueueEntity.class,
     ManualProbeQualityEntity.class,
-    EpgProgrammeEntity.class
-}, version = 16, exportSchema = true)
+    EpgProgrammeEntity.class,
+    ReplayRouteEntity.class
+}, version = 17, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
     public abstract ChannelDao channelDao();
     public abstract AppStateDao appStateDao();
