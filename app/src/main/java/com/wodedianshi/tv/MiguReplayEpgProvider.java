@@ -67,7 +67,11 @@ public final class MiguReplayEpgProvider {
                 .getSharedPreferences("mytv", Context.MODE_PRIVATE);
         Set<String> visited = new HashSet<>();
         int published = 0;
-        ExecutorService pool = Executors.newFixedThreadPool(3);
+        // Ten China calendar dates (seven rolling days plus EPG correction
+        // margins) must finish within the UI's 40s lookup budget. Four workers
+        // reduce the worst-case schedule from four 11s waves to three, without
+        // launching an unbounded request per date.
+        ExecutorService pool = Executors.newFixedThreadPool(4);
         try {
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
                 if (route == null || route.scopes == null || !route.scopes.contains("china")
@@ -136,6 +140,9 @@ public final class MiguReplayEpgProvider {
                     Future<DayResult> future = pending.get(i);
                     String requestedDay = missingDays.get(i);
                     try {
+                        // Per-date network timeouts are bounded to 10s total.
+                        // Leave a small scheduling margin; cancellation must not
+                        // hold the UI past its independently enforced 40s deadline.
                         DayResult result = future.get(11L, TimeUnit.SECONDS);
                         if (result.success) {
                             completedDays.add(requestedDay);
