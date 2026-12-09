@@ -11,12 +11,21 @@ public final class ManualProbeQualityEntity {
     @NonNull public String sourceKey;
     public Integer score;
     public Integer failureStreak;
+    // HLS master-playlist rendition dimensions observed during a successful preflight.
+    public Integer width;
+    public Integer height;
+    @androidx.room.ColumnInfo(defaultValue="0") public long resolutionObservedAt;
     // Zero means unknown age, not expired evidence.
     @androidx.room.ColumnInfo(defaultValue="0") public long observedAt;
     public ManualProbeQualityEntity(@NonNull String owner,@NonNull String sourceKey,
             Integer score,Integer failureStreak,long observedAt){
+        this(owner,sourceKey,score,failureStreak,observedAt,null,null,0L);
+    }
+    public ManualProbeQualityEntity(@NonNull String owner,@NonNull String sourceKey,
+            Integer score,Integer failureStreak,long observedAt,Integer width,Integer height,long resolutionObservedAt){
         this.owner=owner;this.sourceKey=sourceKey;this.score=score;this.failureStreak=failureStreak;
-        this.observedAt=observedAt;
+        this.observedAt=observedAt;this.width=width;this.height=height;
+        this.resolutionObservedAt=resolutionObservedAt;
     }
     @androidx.room.Ignore
     public ManualProbeQualityEntity(@NonNull String owner,@NonNull String sourceKey,
