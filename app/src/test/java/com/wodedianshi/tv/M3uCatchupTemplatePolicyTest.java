@@ -174,7 +174,16 @@ public class M3uCatchupTemplatePolicyTest {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://panel.example/live/user/pass/12345.ts", "xc", "", request());
         assertTrue(result.isResolved());
-        assertEquals("https://panel.example/streaming/timeshift.php?username=user&password=pass&stream=12345&start=2023-11-15:06-13&duration=60",
+        assertEquals("https://panel.example/timeshift/user/pass/60/2023-11-15:06-13/12345.ts",
+                result.endpoint);
+    }
+
+    @Test public void xcPreservesM3u8ExtensionQueryAndFragment() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://panel.example/live/user/pass/12345.m3u8?token=abc#player",
+                "xc", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://panel.example/timeshift/user/pass/60/2023-11-15:06-13/12345.m3u8?token=abc#player",
                 result.endpoint);
     }
 
@@ -183,7 +192,7 @@ public class M3uCatchupTemplatePolicyTest {
                 "https://panel.example/live/john%20doe/p@ss%2Fword/12345.m3u8?token=x",
                 "xtream", "", request());
         assertTrue(result.isResolved());
-        assertTrue(result.endpoint.contains("username=john+doe&password=p%40ss%2Fword"));
+        assertTrue(result.endpoint.contains("/timeshift/john%20doe/p%40ss%2Fword/60/2023-11-15:06-13/12345.m3u8"));
         assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
                 M3uCatchupTemplatePolicy.resolve(
                         "https://live.example/channel.m3u8", "xc", "", request()).status);
