@@ -8569,6 +8569,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           long firstFrameAt=android.os.SystemClock.elapsedRealtime();
           lastVideoPipelineActivityAt=firstFrameAt;
           String renderedUrl=currentSourceUrl();
+          VideoSize renderedSize=listenerOwner.getVideoSize();
+          if(renderedSize!=null)recordCurrentPlaybackResolution(renderedUrl,renderedSize.width,renderedSize.height);
           long tuneMs=Math.max(0L,firstFrameAt-sourceAttemptStartedAt);
           recordSourceMetric(renderedUrl,"firstFrame",tuneMs);
           // First completed load is not necessarily the first byte. Keep the
@@ -8651,27 +8653,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // Start first-frame monitoring as soon as a video track is selected,
           // not only after the first frame arrives; this catches black/no-frame streams.
         }
-         @Override public void onVideoSizeChanged(VideoSize videoSize){
-          if(!isCurrent()||videoSize==null||videoSize.width<=0||videoSize.height<=0)return;
-          final String measuredUrl=currentSourceUrl();
-          if(measuredUrl==null||measuredUrl.isEmpty())return;
-          final int measuredWidth=videoSize.width,measuredHeight=videoSize.height;
-          if(selected>=0&&selected<channels.size()){
-            Channel channel=channels.get(selected);
-            if(measuredUrl.equals(currentSourceUrl())){
-              channel.measuredUrl=measuredUrl;
-              channel.measuredWidth=measuredWidth;
-              channel.measuredHeight=measuredHeight;
-            }
-          }
-          try{
-            worker.execute(()->com.wodedianshi.tv.db.ManualProbeQualityStore.recordPlaybackResolution(
-                getApplicationContext(),measuredUrl,measuredWidth,measuredHeight));
-          }catch(RejectedExecutionException rejected){
-            saveLiveDiagnostic("HD_RESOLUTION_STORE_SKIPPED","playback worker unavailable");
-          }
-          if("高清".equals(activeCategory)||"HD".equals(activeCategory))
-            uiHandler.post(()->{if(isCurrent())refresh();});
+        @Override public void onVideoSizeChanged(VideoSize videoSize){
+          if(!isCurrent()||!sourceFirstFrameRecorded||videoSize==null
+              ||videoSize.width<=0||videoSize.height<=0)return;
+          recordCurrentPlaybackResolution(currentSourceUrl(),videoSize.width,videoSize.height);
         }
         private boolean isCurrent(){
           if(listenerOwner!=MainActivity.this.player||currentMediaId.isEmpty()
@@ -10119,6 +10104,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     int index=SourceSelectionPolicy.findEquivalentSource(c.backups,remembered);
     if(index>=0&&!isSourceBlocked(c,c.backups.get(index))
         &&!SourceMemoryStore.isCoolingDown(this,c.backups.get(index)))c.activeSource=index;
+  }
+  private void recordCurrentPlaybackResolution(String url,int width,int height){
+    if(url==null||url.isEmpty()||width<=0||height<=0)return;
+    if(selected>=0&&selected<channels.size()){
+      Channel channel=channels.get(selected);
+      if(url.equals(currentSourceUrl())){
+        channel.measuredUrl=url;
+        channel.measuredWidth=width;
+        channel.measuredHeight=height;
+      }
+    }
+    try{
+      worker.execute(()->com.wodedianshi.tv.db.ManualProbeQualityStore.recordPlaybackResolution(
+          getApplicationContext(),url,width,height));
+    }catch(RejectedExecutionException rejected){
+      saveLiveDiagnostic("HD_RESOLUTION_STORE_SKIPPED","playback worker unavailable");
+    }
+    if("高清".equals(activeCategory)||"HD".equals(activeCategory))
+      uiHandler.post(()->refresh());
   }
   private void recordSourceMetric(String url,String event,long readyMs){
     // Catch-up URLs are transient playback requests, not live source-quality evidence.
