@@ -100,6 +100,12 @@ public final class ReplayRuntimeResolver {
                     .channelDao().getChannelById(canonicalChannelId);
             if (channel == null || !activeTvgId.equals(clean(channel.tvgId))) return null;
 
+            ChannelEntity originChannel = RoomDatabaseProvider.get(
+                    context.getApplicationContext()).channelDao()
+                    .getChannelById(originLiveCanonicalChannelId);
+            if (originChannel == null
+                    || !originLiveTvgId.equals(clean(originChannel.tvgId))) return null;
+
             String originPlaylistSourceId = "";
             boolean originLiveSourceStillOwned = false;
             for (BackupSourceEntity source : RoomDatabaseProvider.get(
