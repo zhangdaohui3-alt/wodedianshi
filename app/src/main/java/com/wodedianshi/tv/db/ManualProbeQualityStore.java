@@ -164,13 +164,29 @@ public final class ManualProbeQualityStore {
 
     public static List<ManualProbeQualityEntity> changes(String owner,Collection<String> keys,
             JSONObject scores,JSONObject streaks){
+        return changes(owner,keys,scores,streaks,null);
+    }
+
+    /** Attach measured manifest dimensions to the exact URL key. Missing dimensions
+     * preserve prior evidence; a score or bitrate label never fabricates dimensions. */
+    public static List<ManualProbeQualityEntity> changes(String owner,Collection<String> keys,
+            JSONObject scores,JSONObject streaks,JSONObject dimensions){
         List<ManualProbeQualityEntity> result=new ArrayList<>();
         final long observedAt=System.currentTimeMillis();
-        for(String key:keys)result.add(new ManualProbeQualityEntity(owner,key,
-            scores.has(key)?Integer.valueOf(scores.optInt(key,0)):null,
-            streaks.has(key)?Integer.valueOf(streaks.optInt(key,0)):null,observedAt));
+        for(String key:keys){
+            JSONObject size=dimensions==null?null:dimensions.optJSONObject(key);
+            Integer width=size==null?null:positive(size.optInt("width",0));
+            Integer height=size==null?null:positive(size.optInt("height",0));
+            long resolutionAt=width!=null&&height!=null?observedAt:0L;
+            result.add(new ManualProbeQualityEntity(owner,key,
+                scores.has(key)?Integer.valueOf(scores.optInt(key,0)):null,
+                streaks.has(key)?Integer.valueOf(streaks.optInt(key,0)):null,
+                observedAt,width,height,resolutionAt));
+        }
         return result;
     }
+
+    private static Integer positive(int value){return value>0?Integer.valueOf(value):null;}
 
     static void publishInTransaction(AppDatabase db,String owner,BooleanSupplier paused){
         RoomCatalogueBuildStore.requireManualOwner(db,owner);
