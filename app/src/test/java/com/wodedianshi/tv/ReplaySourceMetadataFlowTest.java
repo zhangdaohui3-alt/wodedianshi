@@ -87,9 +87,9 @@ public class ReplaySourceMetadataFlowTest {
 
 
     @Test public void explicitChinaFeedScopeEnablesMiguCatchupForUnrecognizedChannelLabels() {
-        String playlist = "#EXTM3U\\n"
-                + "#EXTINF:-1,专项测试频道\\n"
-                + "https://gslbmgsplive.miguvideo.com/live/test.m3u8?ProgramID=923287211&token=short-lived\\n";
+        String playlist = "#EXTM3U\n"
+                + "#EXTINF:-1,专项测试频道\n"
+                + "https://gslbmgsplive.miguvideo.com/live/test.m3u8?ProgramID=923287211&token=short-lived\n";
         final PlaylistParser.ChannelSource[] parsed = new PlaylistParser.ChannelSource[1];
         assertEquals(1, PlaylistParser.parseEach(playlist, 2, entry -> parsed[0] = entry));
 
