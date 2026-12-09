@@ -765,7 +765,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       int action=event.getActionMasked();
       if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
 
-        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.rgb(32,78,118));
+        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.argb(176,32,78,118));
         hover.setCornerRadius(dp(7));hover.setStroke(dp(2),Color.rgb(105,185,245));
         b.setBackground(hover);b.setScaleX(1.04f);b.setScaleY(1.04f);b.setElevation(dp(8));
       }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
@@ -826,7 +826,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // DPAD and mouse focus callbacks must not write diagnostic preferences on every input.
   private GradientDrawable makeCategoryMenuBg(int color,boolean focused){
     GradientDrawable bg=new GradientDrawable();
-    bg.setColor(focused?Color.rgb(22,105,185):(color&0x00FFFFFF)|0x66000000);
+    bg.setColor(focused?Color.argb(220,22,105,185):(color&0x00FFFFFF)|0xB8000000);
     bg.setCornerRadius(dp(7));
     bg.setStroke(dp(focused?3:1),focused?Color.rgb(80,190,255):0x66768BA4);
     return bg;
@@ -843,7 +843,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       int action=event.getActionMasked();
       if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
         categoryPointerHovered=true;
-        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.rgb(35,91,139));
+        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.argb(184,35,91,139));
         hover.setCornerRadius(dp(7));hover.setStroke(dp(2),Color.rgb(105,185,245));
         b.setBackground(hover);b.setScaleX(1.025f);b.setScaleY(1.025f);b.setElevation(dp(6));
       }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
@@ -5917,12 +5917,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     menu.setBackgroundColor(Color.TRANSPARENT);
     // Keep the live picture visible through panels and row surfaces while
     // retaining full-opacity labels and focus indicators for remote navigation.
-    categoryPane.setBackgroundColor(Color.TRANSPARENT);
-    channelPane.setBackgroundColor(Color.TRANSPARENT);
+    categoryPane.setBackgroundColor(Color.argb(176,16,24,40));
+    channelPane.setBackgroundColor(Color.argb(176,19,29,47));
     // The entire live channel menu is a true overlay: all row/panel
     // backgrounds are transparent while text and focus states stay visible.
-    setMenuSurfaceAlpha(categoryPane,0);
-    setMenuSurfaceAlpha(channelPane,0);
+    setMenuSurfaceAlpha(categoryPane,176);
+    setMenuSurfaceAlpha(channelPane,176);
     menu.addView(categoryPane,new LinearLayout.LayoutParams(dp(104),-1));
     menu.addView(channelPane,new LinearLayout.LayoutParams(dp(250),-1));
     // These panes are re-parented into a PopupWindow after initial Activity layout.
