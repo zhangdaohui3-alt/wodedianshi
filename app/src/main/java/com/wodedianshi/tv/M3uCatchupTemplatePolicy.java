@@ -111,11 +111,11 @@ public final class M3uCatchupTemplatePolicy {
             String stem = leaf.substring(0, leaf.length() - ".m3u8".length());
             archiveLeaf = ("index".equalsIgnoreCase(stem) ? "" : stem + "-")
                     + "timeshift_rel-{offset:1}.m3u8";
-        } else if (!leaf.contains(".")) {
-            // Flussonic's generic non-HLS endpoint convention.
-            archiveLeaf = "{utc}.ts";
         } else {
-            return null;
+            // Kodi's generic Flussonic path uses the same relative-HLS or
+            // absolute-TS archive form even when the live leaf is not index.m3u8.
+            archiveLeaf = tsArchive ? "timeshift_abs-${start}.ts"
+                    : "timeshift_rel-{offset:1}.m3u8";
         }
         return path.substring(0, slash + 1) + archiveLeaf + query + fragment;
     }
