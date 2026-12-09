@@ -139,8 +139,11 @@ public final class MiguReplayEpgProvider {
                         + " programId=" + programId + " days=" + missingDays.size()
                         + " completed=" + completedDays.size()
                         + " rows=" + rows.size() + " published=" + published);
-                // The catalogue lookup is one bounded source operation per channel.
-                break;
+                // If this provider ID is completely unavailable, try the next
+                // ranked exact Migu backup route. Once any historical day is
+                // confirmed, keep this provider identity and retry only missing
+                // dates on the next lookup rather than merging unrelated EPG IDs.
+                if (!completedDays.isEmpty()) break;
             }
         } finally {
             pool.shutdownNow();
@@ -229,7 +232,7 @@ public final class MiguReplayEpgProvider {
     private static long readTimestamp(Object value) {
         if (value instanceof Number) {
             double number = ((Number) value).doubleValue();
-            if (!Double.isFinite(number) || number <= 0d) return 0L;
+            if (Double.isNaN(number) || Double.isInfinite(number) || number <= 0d) return 0L;
             long result = (long) number;
             return result < 100000000000L ? result * 1000L : result;
         }
