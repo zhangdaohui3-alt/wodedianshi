@@ -77,6 +77,16 @@ public class ReplayProgrammeCandidatePolicyTest {
                 PROGRAMME,NOW);
         assertEquals(ReplayProgrammeCandidatePolicy.Status.INVALID_CATCHUP_ENDPOINT,result.status);
     }
+    @Test public void resolvesMiguNativePlaybackBeginAndEndTemplate(){
+        ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
+                "room-channel","https://migu-gateway.example/608807420",china(),
+                metadata("append","playbackbegin={utc}&playbackend={utcend}",
+                        "1","migu-playlist","cctv1.cn"),PROGRAMME,NOW);
+        assertTrue(result.isReady());
+        assertEquals("https://migu-gateway.example/608807420?playbackbegin=1700000000&playbackend=1700003600",
+                result.endpoint);
+    }
+
     @Test public void resolvesStandardShiftWithoutCustomTemplate(){
         ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
                 "room-channel","https://live.example/cctv1.m3u8",china(),
