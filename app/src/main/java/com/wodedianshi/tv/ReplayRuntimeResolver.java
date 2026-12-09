@@ -77,8 +77,12 @@ public final class ReplayRuntimeResolver {
             // directory batch small. Channel rows and source ownership are
             // fetched together instead of issuing two queries per EPG channel.
             for (int offset = 0; offset < channelIds.size();) {
-                int end = ReplayDirectoryBatchPolicy.endIndex(channelIds.size(), offset);
-                ArrayList<String> batchIds = new ArrayList<>(channelIds.subList(offset, end));
+                int start = offset;
+                int end = ReplayDirectoryBatchPolicy.endIndex(channelIds.size(), start);
+                // Advance before any empty-page continue so malformed EPG IDs
+                // cannot leave the directory worker spinning on the same page.
+                offset = end;
+                ArrayList<String> batchIds = new ArrayList<>(channelIds.subList(start, end));
                 batchIds.removeIf(ReplayRuntimeResolver::empty);
                 if (batchIds.isEmpty()) continue;
 
@@ -121,7 +125,6 @@ public final class ReplayRuntimeResolver {
                     result.add(new ReplayChannel(channelId, clean(channel.name),
                             clean(channel.tvgId), programmes.size()));
                 }
-                offset = end;
             }
         } catch(RuntimeException failure) {
             android.util.Log.w("MyTVReplay","playable channel directory lookup failed",failure);
