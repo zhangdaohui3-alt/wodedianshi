@@ -9861,7 +9861,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String playlistId=session.request.originPlaylistSourceId;
     com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.Snapshot snapshot=
         session.request.restoreSnapshot(session.replayGeneration);
-    boolean allowed=originalSourceIndex>=0
+    boolean allowed=originChannel!=null&&originalSourceIndex>=0
         &&com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestore(
             snapshot,playbackGeneration,currentMediaId,session.expectedMediaId,
             originChannel.tvgId,liveUrl,originChannel.roomChannelId,playlistId);
@@ -9906,8 +9906,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           liveChannel==null||liveChannel.backupSourceReplay==null?null:
               liveChannel.backupSourceReplay.get(session.request.originLiveSourceUrl);
       String currentPlaylistId=currentLiveMetadata==null?"":currentLiveMetadata.playlistSourceId;
-      boolean identityStillAvailable=
-          com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestoreOriginalRoute(
+      boolean identityStillAvailable=liveChannel!=null
+          &&com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestoreOriginalRoute(
               session.request.originLiveTvgId,session.request.originLiveSourceUrl,
               session.request.originLiveCanonicalChannelId,session.request.originPlaylistSourceId,
               liveChannel.tvgId,liveChannel.roomChannelId,currentPlaylistId,
