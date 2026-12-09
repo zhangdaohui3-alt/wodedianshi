@@ -163,18 +163,27 @@ public class M3uCatchupTemplatePolicyTest {
 
 
 
-    @Test public void fsAliasBuildsFlussonicArchive() {
+    @Test public void fsAliasBuildsAbsoluteTsArchive() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
-                "https://edge.example/live/index.m3u8", "fs", "", request());
+                "https://edge.example/live/mpegts", "fs", "", request());
         assertTrue(result.isResolved());
-        assertEquals("https://edge.example/live/index-1700000000-3600.m3u8", result.endpoint);
+        assertEquals("https://edge.example/live/timeshift_abs-1700000000.ts", result.endpoint);
     }
 
     @Test public void xcBuildsProviderTimeshiftUrlFromXtreamLivePath() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://panel.example/live/user/pass/12345.ts", "xc", "", request());
         assertTrue(result.isResolved());
-        assertEquals("https://panel.example/streaming/timeshift.php?username=user&password=pass&stream=12345&start=2023-11-15:06-13&duration=60",
+        assertEquals("https://panel.example/timeshift/user/pass/60/2023-11-14:22-13/12345.ts",
+                result.endpoint);
+    }
+
+    @Test public void xcPreservesM3u8ExtensionQueryAndFragment() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://panel.example/live/user/pass/12345.m3u8?token=abc#player",
+                "xc", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://panel.example/timeshift/user/pass/60/2023-11-14:22-13/12345.m3u8?token=abc#player",
                 result.endpoint);
     }
 
@@ -183,7 +192,7 @@ public class M3uCatchupTemplatePolicyTest {
                 "https://panel.example/live/john%20doe/p@ss%2Fword/12345.m3u8?token=x",
                 "xtream", "", request());
         assertTrue(result.isResolved());
-        assertTrue(result.endpoint.contains("username=john+doe&password=p%40ss%2Fword"));
+        assertTrue(result.endpoint.contains("/timeshift/john%20doe/p@ss%2Fword/60/2023-11-14:22-13/12345.m3u8"));
         assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
                 M3uCatchupTemplatePolicy.resolve(
                         "https://live.example/channel.m3u8", "xc", "", request()).status);
@@ -207,29 +216,62 @@ public class M3uCatchupTemplatePolicyTest {
                 "https://edge.example/live/index.m3u8?token=abc#client",
                 "flussonic", "", request());
         assertTrue(result.isResolved());
-        assertEquals("https://edge.example/live/index-1700000000-3600.m3u8?token=abc#client",
+        assertEquals("https://edge.example/live/timeshift_rel-4000.m3u8?token=abc#client",
                 result.endpoint);
     }
 
-    @Test public void flussonicTsBuildsSameSeekableArchiveShape() {
+    @Test public void flussonicTsBuildsAbsoluteArchiveFromMpegtsEndpoint() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://edge.example/live/mpegts", "flussonic-ts", "", request());
         assertTrue(result.isResolved());
-        assertEquals("https://edge.example/live/index-1700000000-3600.m3u8", result.endpoint);
+        assertEquals("https://edge.example/live/timeshift_abs-1700000000.ts", result.endpoint);
+    }
+
+    @Test public void relativeCatchupOffsetUsesRetentionClampedStart() {
+        ReplayRequestPolicy.Request clipped = ReplayRequestPolicy.create("r", "c", "p",
+                1700000000000L, 1700003600000L, 1700004000000L, 3600000L);
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/live/index.m3u8", "flussonic", "", clipped);
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/live/timeshift_rel-3600.m3u8", result.endpoint);
+    }
+
+    @Test public void flussonicPreservesNonIndexHlsPlaylistName() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/325/mono.m3u8?token=secret",
+                "flussonic-hls", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/325/mono-timeshift_rel-4000.m3u8?token=secret",
+                result.endpoint);
+    }
+
+    @Test public void flussonicGenericLivePathUsesRelativeArchive() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/325/live?token=secret",
+                "flussonic", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/325/timeshift_rel-4000.m3u8?token=secret", result.endpoint);
+    }
+
+    @Test public void flussonicTsGenericPathUsesAbsoluteArchive() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/325/live.ts?token=secret",
+                "flussonic-ts", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/325/timeshift_abs-1700000000.ts?token=secret",
+                result.endpoint);
     }
 
     @Test public void flussonicRejectsUnrecognizedLiveUrlInsteadOfGuessing() {
         assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
-                M3uCatchupTemplatePolicy.resolve("https://edge.example/live/stream",
+                M3uCatchupTemplatePolicy.resolve("https://edge.example/",
                         "flussonic", "", request()).status);
     }
 
-    @Test public void defaultWithoutTemplateUsesStandardShiftQuery() {
+    @Test public void defaultWithoutTemplateFailsClosed() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://live.example/channel.ts?token=abc", "default", "", request());
-        assertTrue(result.isResolved());
-        assertEquals("https://live.example/channel.ts?token=abc&utc=1700000000&lutc=1700004000",
-                result.endpoint);
+        assertEquals(M3uCatchupTemplatePolicy.Status.MISSING_TEMPLATE, result.status);
     }
 
 }

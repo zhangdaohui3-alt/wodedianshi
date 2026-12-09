@@ -18,6 +18,9 @@ public final class PlaylistParser {
     private static final Pattern CATCHUP_TYPE = Pattern.compile("(?i)(?:^|\\s)catchup-type\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern CATCHUP_SOURCE = Pattern.compile("(?i)(?:^|\\s)catchup-source\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
     private static final Pattern CATCHUP_DAYS = Pattern.compile("(?i)(?:^|\\s)catchup-days\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern LEGACY_TIMESHIFT = Pattern.compile("(?i)(?:^|\\s)timeshift\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern TVG_REC = Pattern.compile("(?i)(?:^|\\s)tvg-rec\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
+    private static final Pattern CATCHUP_TIME = Pattern.compile("(?i)(?:^|\\s)catchup-time\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))");
 
     private PlaylistParser() {}
 
@@ -158,6 +161,9 @@ public final class PlaylistParser {
         String headerCatchup = "";
         String headerCatchupSource = "";
         String headerCatchupDays = "";
+        String headerTimeshift = "";
+        String headerTvgRec = "";
+        String headerCatchupTime = "";
         ChannelSource lastEntry = null;
         int emitted = 0;
         int skipped = 0;
@@ -174,6 +180,12 @@ public final class PlaylistParser {
                 if (headerSource.find()) headerCatchupSource = attributeValue(headerSource).trim();
                 Matcher headerDays = CATCHUP_DAYS.matcher(line);
                 if (headerDays.find()) headerCatchupDays = attributeValue(headerDays).trim();
+                Matcher headerTimeshiftMatcher = LEGACY_TIMESHIFT.matcher(line);
+                if (headerTimeshiftMatcher.find()) headerTimeshift = attributeValue(headerTimeshiftMatcher).trim();
+                Matcher headerTvgRecMatcher = TVG_REC.matcher(line);
+                if (headerTvgRecMatcher.find()) headerTvgRec = attributeValue(headerTvgRecMatcher).trim();
+                Matcher headerCatchupTimeMatcher = CATCHUP_TIME.matcher(line);
+                if (headerCatchupTimeMatcher.find()) headerCatchupTime = attributeValue(headerCatchupTimeMatcher).trim();
                 continue;
             }
             if (line.startsWith("#EXTBURL:")) {
@@ -224,20 +236,39 @@ public final class PlaylistParser {
                     hasEntryCatchup = catchupMatcher.find();
                 }
                 String entryCatchup = hasEntryCatchup ? attributeValue(catchupMatcher).trim() : "";
-                catchup = hasEntryCatchup ? entryCatchup : headerCatchup;
+                Matcher entryTimeshiftMatcher = LEGACY_TIMESHIFT.matcher(line).region(0,attributeEnd);
+                String entryTimeshift = entryTimeshiftMatcher.find()
+                        ? attributeValue(entryTimeshiftMatcher).trim() : "";
+                catchup = hasEntryCatchup ? entryCatchup
+                        : (!entryTimeshift.isEmpty() ? "shift"
+                        : (!headerCatchup.isEmpty() ? headerCatchup
+                        : (!headerTimeshift.isEmpty() ? "shift" : "")));
                 Matcher catchupSourceMatcher = CATCHUP_SOURCE.matcher(line).region(0,attributeEnd);
                 boolean hasEntryCatchupSource = catchupSourceMatcher.find();
                 if (hasEntryCatchupSource) {
                     catchupSource = attributeValue(catchupSourceMatcher).trim();
-                } else if (hasEntryCatchup && !("default".equalsIgnoreCase(entryCatchup)
-                        || "append".equalsIgnoreCase(entryCatchup))) {
+                } else if (!entryTimeshift.isEmpty()
+                        || (hasEntryCatchup && !("default".equalsIgnoreCase(entryCatchup)
+                        || "append".equalsIgnoreCase(entryCatchup)))) {
                     catchupSource = "";
                 } else {
                     catchupSource = headerCatchupSource;
                 }
                 Matcher catchupDaysMatcher = CATCHUP_DAYS.matcher(line).region(0,attributeEnd);
-                catchupDays = catchupDaysMatcher.find()
-                        ? attributeValue(catchupDaysMatcher).trim() : headerCatchupDays;
+                Matcher tvgRecMatcher = TVG_REC.matcher(line).region(0,attributeEnd);
+                Matcher catchupTimeMatcher = CATCHUP_TIME.matcher(line).region(0,attributeEnd);
+                String entryTvgRec = tvgRecMatcher.find() ? attributeValue(tvgRecMatcher).trim() : "";
+                String entryCatchupTime = catchupTimeMatcher.find()
+                        ? attributeValue(catchupTimeMatcher).trim() : "";
+                String rawDays = catchupDaysMatcher.find() ? attributeValue(catchupDaysMatcher).trim()
+                        : (!entryTvgRec.isEmpty() ? entryTvgRec
+                        : (!entryCatchupTime.isEmpty() ? secondsToDays(entryCatchupTime)
+                        : (!entryTimeshift.isEmpty() ? entryTimeshift
+                        : (!headerCatchupDays.isEmpty() ? headerCatchupDays
+                        : (!headerTvgRec.isEmpty() ? headerTvgRec
+                        : (!headerCatchupTime.isEmpty() ? secondsToDays(headerCatchupTime)
+                        : headerTimeshift))))));
+                catchupDays = positiveDays(rawDays);
                 // This Migu archive template is documented as same-day replay and
                 // does not publish catchup-days; bound it to one day rather than
                 // inventing a longer retention window.
@@ -273,6 +304,27 @@ public final class PlaylistParser {
         }
         SourceProbeTimePolicy.checkPaused(paused);
         return emitted;
+    }
+
+    private static String positiveDays(String value) {
+        if (value == null || !value.matches("[0-9]{1,5}")) return "";
+        try {
+            long days = Long.parseLong(value);
+            return days > 0L && days <= 365L ? Long.toString(days) : "";
+        } catch (NumberFormatException invalid) {
+            return "";
+        }
+    }
+
+    private static String secondsToDays(String value) {
+        if (value == null || !value.matches("[0-9]{1,12}")) return "";
+        try {
+            long seconds = Long.parseLong(value);
+            if (seconds <= 0L) return "";
+            return Long.toString(Math.max(1L, (seconds + 86399L) / 86400L));
+        } catch (NumberFormatException invalid) {
+            return "";
+        }
     }
 
     private static boolean isMiguPlaybackTemplate(String source) {

@@ -78,16 +78,14 @@ public class ReplayProgrammeCandidatePolicyTest {
                 "room-channel","https://edge.example/live/index.m3u8?token=abc",china(),
                 metadata("flussonic","","7","m3u-cctv","cctv1.cn"),PROGRAMME,NOW);
         assertTrue(result.isReady());
-        assertEquals("https://edge.example/live/index-1700000000-3600.m3u8?token=abc",
+        assertEquals("https://edge.example/live/timeshift_rel-4000.m3u8?token=abc",
                 result.endpoint);
     }
-    @Test public void defaultModeWithoutTemplateUsesStandardShiftFallback(){
+    @Test public void defaultModeWithoutTemplateIsNotAdvertisedAsReplay(){
         ReplayProgrammeCandidatePolicy.Candidate result=ReplayProgrammeCandidatePolicy.resolve(
                 "room-channel","https://live.example/cctv1.ts",china(),
                 metadata("default","","7","m3u-cctv","cctv1.cn"),PROGRAMME,NOW);
-        assertTrue(result.isReady());
-        assertEquals("https://live.example/cctv1.ts?utc=1700000000&lutc=1700004000",
-                result.endpoint);
+        assertEquals(ReplayProgrammeCandidatePolicy.Status.MISSING_SOURCE_METADATA,result.status);
     }
 
 
@@ -96,7 +94,7 @@ public class ReplayProgrammeCandidatePolicyTest {
                 "room-channel","https://panel.example/live/user/pass/12345.ts",china(),
                 metadata("xc","","7","m3u-xtream","cctv1.cn"),PROGRAMME,NOW);
         assertTrue(result.isReady());
-        assertEquals("https://panel.example/streaming/timeshift.php?username=user&password=pass&stream=12345&start=2023-11-15:06-13&duration=60",
+        assertEquals("https://panel.example/timeshift/user/pass/60/2023-11-14:22-13/12345.ts",
                 result.endpoint);
     }
 
