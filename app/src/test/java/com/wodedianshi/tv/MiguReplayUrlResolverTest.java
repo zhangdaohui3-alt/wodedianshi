@@ -50,6 +50,8 @@ public class MiguReplayUrlResolverTest {
         assertEquals("", MiguReplayUrlResolver.redirectTarget(
                 "https://edge.example.com/resolve", "http://bofang.example.com/wait"));
         assertEquals("", MiguReplayUrlResolver.redirectTarget(
+                "https://edge.example.com/resolve", "https://bofang.example.com/wait"));
+        assertEquals("", MiguReplayUrlResolver.redirectTarget(
                 "https://edge.example.com/resolve", "file:///etc/passwd"));
     }
 
