@@ -22,7 +22,7 @@ public class SourceDiscoveryFeedCatalogTest {
         int china=SourceDiscoveryFeedCatalog.MAINLAND_FEED_COUNT;
         int hmt=SourceDiscoveryFeedCatalog.CHINESE_REGION_FEED_COUNT;
         assertEquals(14,china);
-        assertEquals(17,hmt);
+        assertEquals(18,hmt);
         for(int i=0;i<china;i++){
             assertFalse("Foreign country feed inside mainland stage: "+feeds[i],
                 feeds[i].contains("/countries/us.m3u"));
@@ -42,9 +42,16 @@ public class SourceDiscoveryFeedCatalogTest {
         assertEquals(china,hk);
         assertTrue(feeds[hk+1].contains("/countries/mo.m3u"));
         assertTrue(feeds[hk+2].contains("/countries/tw.m3u"));
+        assertEquals(hk+3,SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX);
+        assertTrue(SourceDiscoveryFeedCatalog.isMiguLiveFeed(SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX));
+        assertFalse(SourceDiscoveryFeedCatalog.isMiguLiveFeed(hk));
+        assertTrue(feeds[SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX]
+                .contains("/CCSH/IPTV/refs/heads/main/live_lite.m3u"));
         assertFalse(Arrays.toString(feeds).contains("wujiangliu/live-sources"));
         assertFalse(Arrays.toString(feeds).contains("migu_video/interface.txt"));
         assertTrue(feeds[hmt].contains("/countries/us.m3u"));
+        assertEquals("china",SourceFeedScopePolicy.scopeForFeed(
+                feeds[SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX]));
     }
 
     @Test public void directoryCatalogIsStableUniqueAndCallerCannotMutateIt() {
