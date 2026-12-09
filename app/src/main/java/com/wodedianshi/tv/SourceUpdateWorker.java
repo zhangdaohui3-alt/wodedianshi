@@ -1212,6 +1212,7 @@ public class SourceUpdateWorker extends Worker {
       final String qualityOwner=manualRefresh?manualId:initialDiscoveryChain?
           com.wodedianshi.tv.db.ManualProbeQualityStore.INITIAL_OWNER:com.wodedianshi.tv.db.ManualProbeQualityStore.PUBLISHED_OWNER;
       JSONObject measuredScores=new JSONObject();
+      JSONObject measuredDimensions=new JSONObject();
       // A single failed probe merely reduces its score. It cannot delete an
       // existing saved backup; three independent failures are needed.
       JSONObject probeFailureStreaks=new JSONObject();
@@ -1690,6 +1691,11 @@ public class SourceUpdateWorker extends Worker {
         // Persist each exact URL associated with a conclusive observation.
         if(exactScoreKey==null)exactScoreKey=scoreKey(e.url);
         storePreflightScore(measuredScores,exactScoreKey,measured);
+        if(measured.valid&&measured.width>0&&measured.height>0){
+          JSONObject dimensions=new JSONObject();
+          dimensions.put("width",measured.width);dimensions.put("height",measured.height);
+          measuredDimensions.put(exactScoreKey,dimensions);
+        }
         manualQualityDirty.add(exactScoreKey);
         if(e.savedSource&&savedStreakUpdatedThisRun.add(endpoint)){
           String streakKey=exactScoreKey==null?scoreKey(e.url):exactScoreKey;
@@ -1856,7 +1862,7 @@ public class SourceUpdateWorker extends Worker {
       // candidates by reachability, estimated speed and manifest resolution. This is
       // a preflight score, not a guarantee of audio/video playback.
       if(routineQuality)update.putPublishedQuality(
-          com.wodedianshi.tv.db.ManualProbeQualityStore.changes(qualityOwner,manualQualityDirty,measuredScores,probeFailureStreaks),pauseRequested);
+          com.wodedianshi.tv.db.ManualProbeQualityStore.changes(qualityOwner,manualQualityDirty,measuredScores,probeFailureStreaks,measuredDimensions),pauseRequested);
       // The database snapshot is checked again at commit time by Room's transaction;
       // no SharedPreferences catalogue comparison participates in this update.
       // Playback can begin after the last probe-loop check but before persistence.
@@ -2307,7 +2313,7 @@ public class SourceUpdateWorker extends Worker {
           manualComplete=com.wodedianshi.tv.db.RoomCatalogueBuildStore.commitManualQueueOnly(
               getApplicationContext(),manualId,feeds.length,manualFailedFeeds,
               new ArrayList<>(manualSavedKeys.subList(0,savedScanned)),
-              com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks),
+              com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks,measuredDimensions),
               pauseRequested,update);
         }else if(manualIndexed){
           manualComplete=com.wodedianshi.tv.db.RoomCatalogueBuildStore.commitManualIndexed(
