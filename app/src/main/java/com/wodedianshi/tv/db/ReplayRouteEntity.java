@@ -14,7 +14,9 @@ import androidx.room.Index;
 public final class ReplayRouteEntity {
     @NonNull public String feedId;
     @NonNull public String channelKey;
+    @NonNull public String providerChannelId;
     @NonNull public String sourceUrl;
+    @NonNull public String catchupDays;
     @NonNull public String isp;
     @NonNull public String bandwidth;
     @NonNull public String videoFormat;
@@ -25,12 +27,15 @@ public final class ReplayRouteEntity {
     public long fetchedAt;
 
     public ReplayRouteEntity(@NonNull String feedId, @NonNull String channelKey,
-            @NonNull String sourceUrl, @NonNull String isp, @NonNull String bandwidth,
+            @NonNull String providerChannelId, @NonNull String sourceUrl,
+            @NonNull String catchupDays, @NonNull String isp, @NonNull String bandwidth,
             @NonNull String videoFormat, @NonNull String audioFormat,
             @NonNull String timeshift, @NonNull String work, int score, long fetchedAt) {
         this.feedId = feedId;
         this.channelKey = channelKey;
+        this.providerChannelId = providerChannelId;
         this.sourceUrl = sourceUrl;
+        this.catchupDays = catchupDays;
         this.isp = isp;
         this.bandwidth = bandwidth;
         this.videoFormat = videoFormat;
