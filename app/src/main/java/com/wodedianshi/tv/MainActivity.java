@@ -1082,7 +1082,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     &&channels.get(selected)==current&&current.backups!=null
                     &&current.activeSource>=0&&current.activeSource<current.backups.size()
                     ?current.backups.get(current.activeSource):"";
-                current.tvgId=source.tvgId;current.tvgName=source.tvgName;
+                current.mergeMetadata(source.tvgId,source.tvgName);
+                current.localDirectoryFacts=null;
                 if(first)current.backups.clear();
                 for(String route:source.backups)if(route!=null&&!route.isEmpty()
                     &&!current.backups.contains(route))current.backups.add(route);
@@ -1092,7 +1093,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   if(scopes==null){scopes=new HashSet<>();current.backupSourceScopes.put(entry.getKey(),scopes);}
                   scopes.addAll(entry.getValue());
                 }
-                current.backupSourceReplay.putAll(source.backupSourceReplay);
+                for(Map.Entry<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> entry:source.backupSourceReplay.entrySet())
+                  current.backupSourceReplay.put(entry.getKey(),ReplaySourceOwnershipPolicy.merge(
+                      current.backupSourceReplay.get(entry.getKey()),entry.getValue()));
                 if(first){
                   int restored=source.activeSource;
                   if(!playingRoute.isEmpty()){
