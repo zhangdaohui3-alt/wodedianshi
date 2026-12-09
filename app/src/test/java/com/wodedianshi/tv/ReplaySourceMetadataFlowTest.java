@@ -70,6 +70,38 @@ public class ReplaySourceMetadataFlowTest {
         }
     }
 
+    @Test public void manualMiguCdnImportGetsProviderReplayContractWithoutLosingTvgIdentity() {
+        String playlist = "#EXTM3U\\n"
+                + "#EXTINF:-1 tvg-id=\\\"CCTV1\\\" tvg-name=\\\"CCTV-1\\\" group-title=\\\"央视\\\",CCTV-1\\n"
+                + "https://gslbmgsplive.miguvideo.com/live/cctv1.m3u8?ProgramID=923287211&token=short-lived\\n";
+        final PlaylistParser.ChannelSource[] parsed = new PlaylistParser.ChannelSource[1];
+        assertEquals(1, PlaylistParser.parseEach(playlist, 2, entry -> parsed[0] = entry));
+        com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata =
+                MainActivity.replayMetadataFromPlaylistEntry(parsed[0], "manual-migu-owner");
+        assertEquals("append", metadata.catchup);
+        assertEquals(MiguReplayPolicy.CATCHUP_SOURCE, metadata.catchupSource);
+        assertEquals("7", metadata.catchupDays);
+        assertEquals("CCTV1", metadata.tvgId);
+        assertEquals("manual-migu-owner", metadata.playlistSourceId);
+    }
+
+    @Test public void discoveredMiguCdnEntryGetsReplayContractOnlyInChinaScope() {
+        String feed = SourceDiscoveryFeedCatalog.feeds()[0];
+        String sourceId = SourceDiscoveryFeedCatalog.sourceId(feed);
+        SourceUpdateWorker.Entry china = new SourceUpdateWorker.Entry(
+                "CCTV-1", "https://gslbmgsplive.miguvideo.com/live/cctv1.m3u8?ProgramID=923287211",
+                "央视", false, "china", "CCTV1", "CCTV-1", "", "", "", sourceId);
+        assertEquals("append", china.catchup);
+        assertEquals(MiguReplayPolicy.CATCHUP_SOURCE, china.catchupSource);
+        assertEquals("7", china.catchupDays);
+        assertEquals("CCTV1", china.tvgId);
+        SourceUpdateWorker.Entry global = new SourceUpdateWorker.Entry(
+                "CCTV-1", "https://gslbmgsplive.miguvideo.com/live/cctv1.m3u8?ProgramID=923287211",
+                "央视", false, "global", "CCTV1", "CCTV-1", "", "", "", sourceId);
+        assertEquals("", global.catchup);
+        assertEquals("", global.catchupSource);
+    }
+
     @Test public void discoveryEntryRetainsReplayAttributesAndFeedIdentity() {
         String feed = SourceDiscoveryFeedCatalog.feeds()[0];
         String sourceId = SourceDiscoveryFeedCatalog.sourceId(feed);
