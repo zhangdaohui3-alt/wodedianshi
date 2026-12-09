@@ -25,7 +25,7 @@ public class RoomCatalogueReplayMetadataRetentionTest {
                 3, "[\"china\"]", "append", "https://catchup.invalid/$utc", "7",
                 "+1.5", "playlist-a", "cctv1", "CCTV-1");
         BackupSourceEntity refreshed = RoomCatalogueWriter.refreshedSourceRow("channel",
-                old.url, 0, "[\\"china\\"]", old);
+                old.url, 0, "[\"china\"]", old);
 
         assertEquals(0, refreshed.priority);
         assertEquals("+1.5", refreshed.catchupCorrection);
