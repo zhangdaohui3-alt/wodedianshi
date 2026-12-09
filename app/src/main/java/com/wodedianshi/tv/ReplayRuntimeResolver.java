@@ -113,7 +113,6 @@ public final class ReplayRuntimeResolver {
             String selectedReplayProviderId, String selectedReplayEndpoint,
             long nowMillis) {
         if (context == null || empty(canonicalChannelId) || empty(activeTvgId)
-                || empty(originLiveTvgId)
                 || empty(originLiveMediaId) || empty(originLiveSourceUrl)
                 || originLiveGeneration < 0L || programme == null || nowMillis <= 0L
                 || empty(selectedReplayProviderId) || empty(selectedReplayEndpoint)
