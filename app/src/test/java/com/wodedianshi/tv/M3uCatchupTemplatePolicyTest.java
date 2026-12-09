@@ -250,7 +250,16 @@ public class M3uCatchupTemplatePolicyTest {
                 "https://edge.example/325/live?token=secret",
                 "flussonic", "", request());
         assertTrue(result.isResolved());
-        assertEquals("https://edge.example/325/1700000000.ts?token=secret", result.endpoint);
+        assertEquals("https://edge.example/325/timeshift_rel-4000.m3u8?token=secret", result.endpoint);
+    }
+
+    @Test public void flussonicTsGenericPathUsesAbsoluteArchive() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://edge.example/325/live.ts?token=secret",
+                "flussonic-ts", "", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://edge.example/325/timeshift_abs-1700000000.ts?token=secret",
+                result.endpoint);
     }
 
     @Test public void flussonicRejectsUnrecognizedLiveUrlInsteadOfGuessing() {
