@@ -148,7 +148,13 @@ public final class MiguReplayUrlResolver {
                 if (location != null && !location.trim().isEmpty()) {
                     String next = redirectTarget(current, location);
                     if (next.isEmpty()) {
-                        // Do not accept a non-HTTP redirect or a provider waiting page.
+                        // Migu's transient "bofang" location is a waiting response,
+                        // not a media URL. Retry the same resolver URL briefly as
+                        // the public client does; reject every other unsafe redirect.
+                        if (isBofangWaitRedirect(location)) {
+                            sawIntermediateRedirect = true;
+                            continue;
+                        }
                         return "";
                     }
                     // Migu may chain a bofang edge through more than one CDN
@@ -179,6 +185,13 @@ public final class MiguReplayUrlResolver {
             }
         }
         return sawIntermediateRedirect ? "" : current;
+    }
+
+    static boolean isBofangWaitRedirect(String location) {
+        if (location == null) return false;
+        String value = location.trim().toLowerCase(Locale.ROOT);
+        return value.startsWith("http://bofang")
+                || value.startsWith("https://bofang");
     }
 
     static String redirectTarget(String currentUrl, String location) {
