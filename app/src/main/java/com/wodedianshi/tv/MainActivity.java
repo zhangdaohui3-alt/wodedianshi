@@ -6432,6 +6432,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if("block_current_source".equals(id)){if(vodMode)toast("请返回直播后屏蔽当前源");else blockCurrentLiveSource(currentSourceUrl(),liveTuneRequestSerial);}
           else if("favorite".equals(id)){if(vodMode)toast("收藏频道请返回直播后操作");else toggleCurrentLiveFavorite();}
           else if("sources".equals(id)){if(vodMode)toast("备用直播源请返回直播后操作");else showSourcePicker();}
+          else if("migu_official".equals(id)){if(vodMode)toast("请返回直播后打开咪咕官方客户端");else OfficialMovieNavigation.openMigu(this);}
           else if("channel_list".equals(id)||"category".equals(id)){if(vodMode)vodDialog();else showFullscreenChannelMenu();}
           else if("aspect".equals(id)){if(vodMode)toast("画面比例设置请在直播菜单中调整");else showAspectRatioDialog(video,"live_aspect_mode");}
           else if("decoder".equals(id))decoderSettingsDialog();
