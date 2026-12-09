@@ -33,6 +33,20 @@ public class MiguReplayPolicyTest {
         assertEquals("923287211", result.programId);
     }
 
+    @Test public void mapsUntemplatedMiguShiftToProviderSpecificBeijingFormat() {
+        MiguReplayPolicy.Attributes shift = MiguReplayPolicy.withDefaults(
+                MIGU, "china", "shift", "", "3", "", "CCTV1", "CCTV-1");
+        assertTrue(shift.autoEnabled);
+        assertEquals("append", shift.catchup);
+        assertEquals(MiguReplayPolicy.CATCHUP_SOURCE, shift.catchupSource);
+        assertEquals("3", shift.catchupDays);
+
+        MiguReplayPolicy.Attributes append = MiguReplayPolicy.withDefaults(
+                MIGU, "china", "append", "", "", "", "CCTV1", "CCTV-1");
+        assertTrue(append.autoEnabled);
+        assertEquals(MiguReplayPolicy.CATCHUP_SOURCE, append.catchupSource);
+    }
+
     @Test public void preservesExplicitNoneAndThirdPartyTemplate() {
         MiguReplayPolicy.Attributes disabled = MiguReplayPolicy.withDefaults(
                 MIGU, "china", "none", "", "", "", "CCTV1", "CCTV-1");
