@@ -2264,7 +2264,7 @@ public class SourceUpdateWorker extends Worker {
       // Commit one unit: either unpublished staging + progress or published
       // rows + checkpoint + progress. Cancellation rolls back the whole unit.
       if(initialDiscoveryChain)update.putInitialQuality(
-          com.wodedianshi.tv.db.ManualProbeQualityStore.changes(qualityOwner,manualQualityDirty,measuredScores,probeFailureStreaks),pauseRequested);
+          com.wodedianshi.tv.db.ManualProbeQualityStore.changes(qualityOwner,manualQualityDirty,measuredScores,probeFailureStreaks,measuredDimensions),pauseRequested);
       final long commitStartedAt=android.os.SystemClock.elapsedRealtime();
       if(initialDiscoveryChain)update.putString(FullDiscoveryProgressPolicy.THROUGHPUT_STATUS_KEY,
           FullDiscoveryProgressPolicy.throughputStatus(probeStartedAt-sliceStartedAt,
@@ -2320,11 +2320,11 @@ public class SourceUpdateWorker extends Worker {
               getApplicationContext(),manualId,indexedBaseCount,indexedPositions,saved,touchedStagedRows,
               pauseRequested,update,new ArrayList<>(manualSavedKeys.subList(0,savedScanned)),
               manualNextFeed,feeds.length,manualFailedFeeds,
-              com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks));
+              com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks,measuredDimensions));
         }else manualComplete=com.wodedianshi.tv.db.RoomCatalogueBuildStore.updateManualTouchedWithQuality(
             getApplicationContext(),saved,previousStagedSize,touchedStagedRows,pauseRequested,update,manualId,
             new ArrayList<>(manualSavedKeys.subList(0,savedScanned)),manualSavedOnly,manualNextFeed,feeds.length,manualFailedFeeds,
-            com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks));
+            com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks,measuredDimensions));
         // Commit completion of detection first. A preference conflict or process
         // death during final publication retries only publication, not probes.
         if(manualComplete)return publishReadyManual(manualId,manualQueueOnly||manualIndexed?
