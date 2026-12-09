@@ -79,4 +79,20 @@ public class MiguReplayEpgProviderTest {
         assertEquals(1700001800000L, rows.get(0).endMillis);
     }
 
+    @Test public void chinaDaysIncludesBothEdgesWhenCorrectionWindowSpansTenDates() {
+        java.util.Calendar start = java.util.Calendar.getInstance(
+                java.util.TimeZone.getTimeZone("Asia/Shanghai"));
+        start.clear();
+        start.set(2026, java.util.Calendar.DECEMBER, 2, 23, 0, 0);
+        java.util.Calendar end = java.util.Calendar.getInstance(
+                java.util.TimeZone.getTimeZone("Asia/Shanghai"));
+        end.clear();
+        end.set(2026, java.util.Calendar.DECEMBER, 11, 1, 0, 0);
+        List<String> days = MiguReplayEpgProvider.chinaDays(
+                start.getTimeInMillis(), end.getTimeInMillis());
+        assertEquals(10, days.size());
+        assertEquals("20261202", days.get(0));
+        assertEquals("20261211", days.get(9));
+    }
+
 }
