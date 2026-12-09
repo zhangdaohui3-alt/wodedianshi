@@ -118,7 +118,7 @@ public final class M3uCatchupTemplatePolicy {
             int dot = stream.lastIndexOf('.');
             if (dot >= 0) {
                 String suffix = stream.substring(dot).toLowerCase(Locale.ROOT);
-                if (!".m3u8".equals(suffix) && !".m3u".equals(suffix)) return "";
+                if (!".ts".equals(suffix) && !".m3u8".equals(suffix) && !".m3u".equals(suffix)) return "";
                 extension = suffix;
                 stream = stream.substring(0, dot);
             }
