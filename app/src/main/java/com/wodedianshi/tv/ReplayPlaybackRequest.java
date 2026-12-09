@@ -50,6 +50,19 @@ public final class ReplayPlaybackRequest {
                 originLiveGeneration);
     }
 
+    /** Backward-compatible factory: replay target and live origin are the same channel. */
+    public static ReplayPlaybackRequest create(
+            ReplayProgrammeCatalog.Programme programme,
+            ReplayProgrammeCandidatePolicy.Candidate route,
+            String canonicalChannelId, String tvgId, String originLiveTvgId,
+            String originLiveMediaId, String originLiveSourceUrl,
+            String replayPlaylistSourceId, String originPlaylistSourceId,
+            long originLiveGeneration) {
+        return create(programme,route,canonicalChannelId,canonicalChannelId,tvgId,
+                originLiveTvgId,originLiveMediaId,originLiveSourceUrl,
+                replayPlaylistSourceId,originPlaylistSourceId,originLiveGeneration);
+    }
+
     /** EPG provider TVG ID and original live channel TVG ID are distinct identities. */
     public static ReplayPlaybackRequest create(
             ReplayProgrammeCatalog.Programme programme,
