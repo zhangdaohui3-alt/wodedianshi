@@ -71,26 +71,57 @@ public final class ReplayRuntimeResolver {
             Context app=context.getApplicationContext();
             List<String> channelIds=com.wodedianshi.tv.db.EpgProgrammeStore.readChannelIds(
                     app,windowStartMillis,windowEndMillis);
-            for(String channelId:channelIds) {
-                if(empty(channelId))continue;
-                ChannelEntity channel=RoomDatabaseProvider.get(app).channelDao()
-                        .getChannelById(channelId);
-                if(channel==null)continue;
-                List<ReplayProgrammeCatalog.SourceRoute> routes=readExactRoutes(app,channelId);
-                boolean chinaReplayRoute=false;
-                for(ReplayProgrammeCatalog.SourceRoute route:routes) {
-                    if(route!=null&&route.scopes.contains("china")&&route.replay!=null) {
-                        chinaReplayRoute=true;
-                        break;
+            com.wodedianshi.tv.db.ChannelDao dao =
+                    RoomDatabaseProvider.get(app).channelDao();
+            // SQLite bind limits are deliberately avoided by keeping each
+            // directory batch small. Channel rows and source ownership are
+            // fetched together instead of issuing two queries per EPG channel.
+            final int batchSize = 64;
+            for (int offset = 0; offset < channelIds.size(); offset += batchSize) {
+                int end = Math.min(channelIds.size(), offset + batchSize);
+                ArrayList<String> batchIds = new ArrayList<>(channelIds.subList(offset, end));
+                batchIds.removeIf(ReplayRuntimeResolver::empty);
+                if (batchIds.isEmpty()) continue;
+
+                java.util.HashMap<String, ChannelEntity> channelsById = new java.util.HashMap<>();
+                List<ChannelEntity> batchChannels = dao.getChannelsByIds(batchIds);
+                if (batchChannels != null) {
+                    for (ChannelEntity channel : batchChannels) {
+                        if (channel != null && !empty(channel.id)) channelsById.put(channel.id, channel);
                     }
                 }
-                if(!chinaReplayRoute)continue;
-                List<ReplayProgrammeCatalog.Programme> programmes=
-                        ReplayProgrammeCatalog.readPlayableWindow(app,channelId,
-                                windowStartMillis,windowEndMillis,routes,nowMillis);
-                if(programmes.isEmpty())continue;
-                result.add(new ReplayChannel(channelId,clean(channel.name),
-                        clean(channel.tvgId),programmes.size()));
+                java.util.HashMap<String, ArrayList<BackupSourceEntity>> sourcesByChannel =
+                        new java.util.HashMap<>();
+                List<BackupSourceEntity> batchSources = dao.getBackupSourcesForChannels(batchIds);
+                if (batchSources != null) {
+                    for (BackupSourceEntity source : batchSources) {
+                        if (source == null || empty(source.channelId)) continue;
+                        sourcesByChannel.computeIfAbsent(source.channelId, ignored -> new ArrayList<>())
+                                .add(source);
+                    }
+                }
+
+                // Iterate the original EPG ID order, not SQLite's unspecified IN-query order.
+                for (String channelId : batchIds) {
+                    ChannelEntity channel = channelsById.get(channelId);
+                    if (channel == null) continue;
+                    List<ReplayProgrammeCatalog.SourceRoute> routes =
+                            readExactRoutes(sourcesByChannel.get(channelId));
+                    boolean chinaReplayRoute = false;
+                    for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+                        if (route != null && route.scopes.contains("china") && route.replay != null) {
+                            chinaReplayRoute = true;
+                            break;
+                        }
+                    }
+                    if (!chinaReplayRoute) continue;
+                    List<ReplayProgrammeCatalog.Programme> programmes =
+                            ReplayProgrammeCatalog.readPlayableWindow(app, channelId,
+                                    windowStartMillis, windowEndMillis, routes, nowMillis);
+                    if (programmes.isEmpty()) continue;
+                    result.add(new ReplayChannel(channelId, clean(channel.name),
+                            clean(channel.tvgId), programmes.size()));
+                }
             }
         } catch(RuntimeException failure) {
             android.util.Log.w("MyTVReplay","playable channel directory lookup failed",failure);
@@ -184,6 +215,11 @@ public final class ReplayRuntimeResolver {
         List<BackupSourceEntity> sources = RoomDatabaseProvider.get(
                 context.getApplicationContext()).channelDao()
                 .getBackupSourcesForChannel(canonicalChannelId);
+        return readExactRoutes(sources);
+    }
+
+    private static List<ReplayProgrammeCatalog.SourceRoute> readExactRoutes(
+            List<BackupSourceEntity> sources) {
         if (sources == null || sources.isEmpty()) return Collections.emptyList();
         ArrayList<ReplayProgrammeCatalog.SourceRoute> routes = new ArrayList<>();
         for (BackupSourceEntity source : sources) {
