@@ -99,6 +99,10 @@ public interface ChannelDao {
     @Query("SELECT * FROM channels WHERE id = :id LIMIT 1")
     ChannelEntity getChannelById(String id);
 
+    /** Bounded batch lookup for EPG/replay directories; callers use small ID pages. */
+    @Query("SELECT * FROM channels WHERE id IN (:channelIds)")
+    List<ChannelEntity> getChannelsByIds(List<String> channelIds);
+
     @Query("DELETE FROM channels WHERE id = :id")
     void deleteChannelById(String id);
 
