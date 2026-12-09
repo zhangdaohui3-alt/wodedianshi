@@ -121,10 +121,9 @@ public final class M3uCatchupTemplatePolicy {
     }
 
     /**
-     * Xtream Codes catch-up from a plain M3U URL:
-     * /live/{user}/{pass}/{streamId}.ts -> /streaming/timeshift.php.
-     * China providers conventionally expect Beijing wall time; credentials are
-     * query-encoded and never copied into logs or diagnostics.
+     * Xtream Codes catch-up from a plain M3U URL, matching Kodi IPTV Simple:
+     * /live/{user}/{pass}/{streamId}.ts -> /timeshift/{user}/{pass}/{minutes}/{date}/{id}.ts.
+     * Use Beijing wall time for this China-first client and preserve URL suffix metadata.
      */
     private static String xtreamTimeshiftUrl(String liveUrl, ReplayRequestPolicy.Request request) {
         int fragmentAt = liveUrl.indexOf('#');
