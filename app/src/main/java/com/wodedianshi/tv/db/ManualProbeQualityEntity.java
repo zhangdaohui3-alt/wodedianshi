@@ -26,6 +26,7 @@ public final class ManualProbeQualityEntity {
             Integer score,Integer failureStreak,long observedAt){
         this(owner,sourceKey,score,failureStreak,observedAt,null,null,0L,false);
     }
+    @androidx.room.Ignore
     public ManualProbeQualityEntity(@NonNull String owner,@NonNull String sourceKey,
             Integer score,Integer failureStreak,long observedAt,Integer width,Integer height,long resolutionObservedAt){
         this(owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt,false);
