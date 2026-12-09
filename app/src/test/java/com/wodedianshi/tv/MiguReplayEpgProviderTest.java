@@ -51,4 +51,32 @@ public class MiguReplayEpgProviderTest {
                 "migu-feed", "room-channel", "CCTV1", 1700000000000L,
                 1699990000000L, 1700010000000L).isEmpty());
     }
+    @Test public void mapsOnlyKnownCctvChannelAliasesToCntvProgrammeIds() {
+        assertEquals("cctv1", MiguReplayEpgProvider.cntvChannelCode("CCTV-1 综合", ""));
+        assertEquals("cctv5plus", MiguReplayEpgProvider.cntvChannelCode("CCTV5+体育赛事", ""));
+        assertEquals("cctvjilu", MiguReplayEpgProvider.cntvChannelCode("CCTV9纪录", ""));
+        assertEquals("cctvchild", MiguReplayEpgProvider.cntvChannelCode("", "CCTV14少儿"));
+        assertEquals("cctveurope", MiguReplayEpgProvider.cntvChannelCode("CCTV4欧洲", ""));
+        assertEquals("cctvamerica", MiguReplayEpgProvider.cntvChannelCode("CCTV4美洲", ""));
+        assertNull(MiguReplayEpgProvider.cntvChannelCode("江苏卫视", ""));
+    }
+
+    @Test public void parsesCntvSecondTimestampsIntoTheExactMiguReplayIdentity() {
+        String json = "{\\"cctv1\\":{\\"program\\":["
+                + "{\\"t\\":\\"新闻联播\\",\\"st\\":1700000000,\\"et\\":1700001800},"
+                + "{\\"t\\":\\"天气预报\\",\\"st\\":1700001800,\\"et\\":1700003600},"
+                + "{\\"t\\":\\"无效节目\\",\\"st\\":1700005000,\\"et\\":1700004000}"
+                + "]}}";
+        List<EpgProgrammeEntity> rows = MiguReplayEpgProvider.parseCntvResponse(
+                json, "cctv1", "cntv-feed-a", "room-cctv1", "migu:923287154",
+                1700006000000L, 1699999000000L, 1700004000000L);
+        assertEquals(2, rows.size());
+        assertEquals("cntv-feed-a", rows.get(0).feedId);
+        assertEquals("room-cctv1", rows.get(0).channelId);
+        assertEquals("migu:923287154", rows.get(0).providerChannelId);
+        assertEquals("新闻联播", rows.get(0).title);
+        assertEquals(1700000000000L, rows.get(0).startMillis);
+        assertEquals(1700001800000L, rows.get(0).endMillis);
+    }
+
 }
