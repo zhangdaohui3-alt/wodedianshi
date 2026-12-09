@@ -162,6 +162,31 @@ public final class ManualProbeQualityStore {
         }
     }
 
+    /** Read only recent-enough source-specific HLS rendition dimensions. These
+     * describe the manifest variant, not the final rendered player track. */
+    public static JSONObject readResolutionEvidence(Context context,Collection<String> urls,
+            long expectedVersion,BooleanSupplier paused)throws JSONException{
+        AppDatabase db=RoomDatabaseProvider.get(context);
+        if(!hasPublished(context))return null;
+        requireCatalogueVersion(db,expectedVersion);
+        JSONObject result=new JSONObject();
+        LinkedHashSet<String> keys=new LinkedHashSet<>();
+        for(String url:urls){SourceProbeTimePolicy.checkPublicationPaused(paused);if(url!=null&&!url.isEmpty())keys.add(StableKey.url(url));}
+        List<String> page=new ArrayList<>(keys);
+        for(int i=0;i<page.size();i+=256){
+            SourceProbeTimePolicy.checkPublicationPaused(paused);
+            List<ManualProbeQualityEntity> rows=db.manualProbeQualityDao().load(PUBLISHED_OWNER,
+                page.subList(i,Math.min(i+256,page.size())));
+            for(ManualProbeQualityEntity row:rows){
+                if(row.width==null||row.height==null||row.width<=0||row.height<=0||row.resolutionObservedAt<=0)continue;
+                JSONObject size=new JSONObject();size.put("width",row.width);size.put("height",row.height);
+                size.put("observedAt",row.resolutionObservedAt);result.put(row.sourceKey,size);
+            }
+        }
+        requireCatalogueVersion(db,expectedVersion);
+        return result;
+    }
+
     public static List<ManualProbeQualityEntity> changes(String owner,Collection<String> keys,
             JSONObject scores,JSONObject streaks){
         return changes(owner,keys,scores,streaks,null);
