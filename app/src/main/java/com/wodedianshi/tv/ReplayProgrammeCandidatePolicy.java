@@ -93,10 +93,10 @@ public final class ReplayProgrammeCandidatePolicy {
                 correctedStart,correctedEnd,correctedNow,retentionMillis);
         if(!request.isReady())return new Candidate(
                 request.status==ReplayRequestPolicy.Status.OUTSIDE_RETENTION
-                        ?Status.PROGRAMME_OUTSIDE_RETENTION:Status.INVALID_PROGRAMME_WINDOW,"",request);
+                        ?Status.PROGRAMME_OUTSIDE_RETENTION:Status.INVALID_PROGRAMME_WINDOW,"",metadata.tvgId,request);
         M3uCatchupTemplatePolicy.Result resolved=M3uCatchupTemplatePolicy.resolve(
                 liveUrl,metadata.catchup,metadata.catchupSource,request);
-        if(!resolved.isResolved())return new Candidate(Status.INVALID_CATCHUP_ENDPOINT,"",request);
+        if(!resolved.isResolved())return new Candidate(Status.INVALID_CATCHUP_ENDPOINT,"",metadata.tvgId,request);
         return new Candidate(Status.READY,resolved.endpoint,metadata.tvgId,request);
     }
 
