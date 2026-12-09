@@ -88,7 +88,7 @@ public final class MiguReplayUrlResolver {
             String freshUrl = urlInfo == null ? "" : urlInfo.optString("url", "");
             String resolvedProgramId = content == null ? ""
                     : content.optString("contId", "");
-            if (freshUrl.isEmpty() || !programId.equals(resolvedProgramId)) {
+            if (freshUrl.isEmpty() || !matchesProgramId(programId, resolvedProgramId)) {
                 android.util.Log.w("MyTVReplay", "Migu URL refresh returned no matching media route"
                         + " programId=" + programId);
                 return "";
@@ -165,7 +165,7 @@ public final class MiguReplayUrlResolver {
                 } else if (status < 300 || status >= 400) {
                     // Some Migu edges return the final media URL directly.
                     return current;
-                } else if (status >= 300 && status < 400) {
+                } else if (shouldRetryEmptyRedirect(status)) {
                     // Some Migu edges briefly return an empty Location header.
                     // Retry the same resolver URL, with the bounded delay below.
                     sawIntermediateRedirect = true;
@@ -186,6 +186,15 @@ public final class MiguReplayUrlResolver {
             }
         }
         return sawIntermediateRedirect ? "" : current;
+    }
+
+    static boolean shouldRetryEmptyRedirect(int status) {
+        return status >= 300 && status < 400;
+    }
+
+    static boolean matchesProgramId(String expected, String actual) {
+        return expected != null && !expected.isEmpty()
+                && actual != null && expected.equals(actual);
     }
 
     static boolean isBofangWaitRedirect(String location) {
