@@ -474,7 +474,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // The feed's explicit scope is part of route ownership. Do not throw it
     // away and re-classify an unfamiliar channel label as global: doing so
     // silently strips the Migu catch-up contract from valid China-feed routes.
-    String scope=RegionCategoryPolicy.catalogueScope(entry.name,entry.group,sourceScope);
+    String requestedScope=sourceScope==null||sourceScope.trim().isEmpty()?"global":sourceScope.trim();
+    String scope=RegionCategoryPolicy.catalogueScope(entry.name,entry.group,requestedScope);
     MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(
         entry.url,scope,entry.catchup,entry.catchupSource,entry.catchupDays,
         entry.catchupCorrection,entry.tvgId,entry.tvgName);
@@ -5927,7 +5928,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     synchronized(channels){
       if(name.isEmpty())name="频道 "+(channels.size()+1);
       // Global master indexes can include HMT stations; route them into China by metadata.
-      String channelScope=RegionCategoryPolicy.catalogueScope(name,entry.group,sourceScope);
+      String requestedScope=sourceScope==null||sourceScope.trim().isEmpty()?"global":sourceScope.trim();
+      String channelScope=RegionCategoryPolicy.catalogueScope(name,entry.group,requestedScope);
       // A direct Migu CDN route may carry its programme ID in the URL while
       // the playlist TVG identity remains the broadcaster/channel identity.
       // Keep that TVG identity consistent on the canonical channel record.
