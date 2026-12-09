@@ -7,6 +7,17 @@ public class MiguReplayPolicyTest {
     private static final String MIGU =
             "https://gslbmgsplive.miguvideo.com/migu/kailu/cctv1/index.m3u8?ProgramID=923287211&token=short-lived";
 
+    @Test public void miguOnlyRefreshRejectsNonMiguPrimaryAndBackupUrls() {
+        assertTrue(MiguReplayPolicy.isEligibleForMiguReplayRefresh(
+                "https://gslbmgsplive.miguvideo.com/live.m3u8?ProgramID=123456789", true));
+        assertFalse(MiguReplayPolicy.isEligibleForMiguReplayRefresh(
+                "https://example.com/live.m3u8", true));
+        assertFalse(MiguReplayPolicy.isEligibleForMiguReplayRefresh(
+                "https://gslbmgsplive.miguvideo.com/live.m3u8", true));
+        assertTrue(MiguReplayPolicy.isEligibleForMiguReplayRefresh(
+                "https://example.com/live.m3u8", false));
+    }
+
     @Test public void recognizesOnlyMiguHostsWithNumericProgramId() {
         assertEquals("923287211", MiguReplayPolicy.programIdFromUrl(MIGU));
         assertEquals("12345", MiguReplayPolicy.programIdFromUrl(
