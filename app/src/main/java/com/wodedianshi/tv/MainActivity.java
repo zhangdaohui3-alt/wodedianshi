@@ -761,25 +761,47 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     b.setTextColor(Color.WHITE);
     applyLiveChannelRowStyle(b,normalColor);
     b.setOnFocusChangeListener((v,focused)->{
-
       if(!b.isHovered())applyLiveChannelRowStyle(b,normalColor);
+      if(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing()){
+        if(focused)refreshFullscreenChannelPaneSurface();
+        else scheduleFullscreenChannelPaneSurfaceRefresh();
+      }
       b.setScaleX(focused?1.04f:1f);b.setScaleY(focused?1.04f:1f);
       b.setElevation(focused?dp(8):0);
     });
     b.setOnHoverListener((v,event)->{
       int action=event.getActionMasked();
       if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
-
         GradientDrawable hover=new GradientDrawable();hover.setColor(Color.rgb(32,78,118));
         hover.setCornerRadius(dp(7));hover.setStroke(dp(2),Color.rgb(105,185,245));
         b.setBackground(hover);b.setScaleX(1.04f);b.setScaleY(1.04f);b.setElevation(dp(8));
+        if(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing())refreshFullscreenChannelPaneSurface();
       }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
         applyLiveChannelRowStyle(b,normalColor);
         boolean focused=b.hasFocus();
         b.setScaleX(focused?1.04f:1f);b.setScaleY(focused?1.04f:1f);b.setElevation(focused?dp(8):0);
+        if(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing())scheduleFullscreenChannelPaneSurfaceRefresh();
       }
       return false;
     });
+  }
+  // In the fullscreen overlay, keep the channel pane clear until a channel row
+  // owns remote focus or mouse hover. Then raise the whole list surface to full
+  // opacity so channel names remain readable over bright video.
+  private void refreshFullscreenChannelPaneSurface(){
+    if(channelPane==null||fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())return;
+    boolean active=false;
+    View focused=channelPane.findFocus();
+    if(focused!=null&&list!=null&&isInsideView(focused,list))active=true;
+    if(!active&&list!=null){
+      for(int i=0;i<list.getChildCount();i++){
+        if(list.getChildAt(i).isHovered()){active=true;break;}
+      }
+    }
+    channelPane.setBackgroundColor(Color.argb(active?255:0,19,29,47));
+  }
+  private void scheduleFullscreenChannelPaneSurfaceRefresh(){
+    if(channelPane!=null)channelPane.post(this::refreshFullscreenChannelPaneSurface);
   }
   private void applyLiveChannelRowStyle(Button button,int normalColor){
     boolean playing=isCurrentPlayingRow(button),focused=button.hasFocus();
@@ -5945,10 +5967,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // retaining full-opacity labels and focus indicators for remote navigation.
     categoryPane.setBackgroundColor(Color.TRANSPARENT);
     channelPane.setBackgroundColor(Color.TRANSPARENT);
-    // The entire live channel menu is a true overlay: all row/panel
-    // backgrounds are transparent while text and focus states stay visible.
+    // Keep category navigation readable without hiding the live picture.
+    // Channel rows stay transparent until remote focus or mouse hover enters them.
     setMenuSurfaceAlpha(categoryPane,0);
     setMenuSurfaceAlpha(channelPane,0);
+    categoryPane.setBackgroundColor(Color.argb(150,16,24,40));
+    channelPane.setBackgroundColor(Color.TRANSPARENT);
     menu.addView(categoryPane,new LinearLayout.LayoutParams(dp(104),-1));
     menu.addView(channelPane,new LinearLayout.LayoutParams(dp(250),-1));
     // These panes are re-parented into a PopupWindow after initial Activity layout.
