@@ -4,7 +4,6 @@ import static org.junit.Assert.assertEquals;
 
 import android.content.Context;
 import androidx.room.Room;
-import androidx.test.core.app.ApplicationProvider;
 import java.util.Collections;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -16,7 +15,7 @@ import org.robolectric.annotation.Config;
 @Config(sdk = 28)
 public class ReplayRouteDaoTest {
     @Test public void matchesReplayRouteByProviderIdentityWhenDisplayAliasDiffers() {
-        Context context = ApplicationProvider.getApplicationContext();
+        Context context = org.robolectric.RuntimeEnvironment.getApplication();
         AppDatabase database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries().build();
         try {
