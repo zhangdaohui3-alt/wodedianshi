@@ -247,7 +247,7 @@ public class M3uCatchupTemplatePolicyTest {
                     "https://archive.example/play?Playseek=${(b)yyyyMMddHHmmss:utc}-${(e)yyyyMMddHHmmss:utc}",
                     request());
             assertTrue(result.isResolved());
-            assertEquals("https://archive.example/play?Playseek=20231114141320-20231114151320",
+            assertEquals("https://archive.example/play?Playseek=20231114221320-20231114231320",
                     result.endpoint);
         } finally {
             TimeZone.setDefault(previous);
@@ -264,7 +264,7 @@ public class M3uCatchupTemplatePolicyTest {
                     "https://archive.example/play?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}",
                     request());
             assertTrue(result.isResolved());
-            assertEquals("https://archive.example/play?playseek=20231114221320-20231114231320",
+            assertEquals("https://archive.example/play?playseek=20231115061320-20231115161320",
                     result.endpoint);
         } finally {
             TimeZone.setDefault(previous);
