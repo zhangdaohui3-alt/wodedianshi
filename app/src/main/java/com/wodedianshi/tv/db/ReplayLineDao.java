@@ -20,6 +20,12 @@ public interface ReplayLineDao {
     @Query("SELECT * FROM replay_list_table WHERE ename=:ename ORDER BY score DESC, src")
     List<ReplayLineEntity> getForChannel(String ename);
 
+    /** Super iTV's observed replay route query: matching ISP or CDN, score >= 7, top 10. */
+    @Query("SELECT * FROM replay_list_table WHERE ename=:ename "
+            + "AND (isp=:isp OR isp='cdn') AND score>=7 "
+            + "ORDER BY score DESC LIMIT 10")
+    List<ReplayLineEntity> getQualifiedForChannelAndIsp(String ename, String isp);
+
     @Query("SELECT COUNT(*) FROM replay_list_table WHERE ename=:ename")
     int countForChannel(String ename);
 
