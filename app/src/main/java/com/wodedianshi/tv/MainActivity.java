@@ -9266,15 +9266,31 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void showReplayProgrammePicker(){
-    if(replaySession!=null){finishReplaySession("已退出回看，正在恢复直播");return;}
     if(selected<0||selected>=channels.size()){toast("请先选择中国频道");return;}
+    showReplayProgrammePicker(selected,channels.get(selected).key());
+  }
+
+  private void showReplayProgrammePicker(int requestedIndex,String requestedChannelKey){
+    if(replaySession!=null){finishReplaySession("已退出回看，正在恢复直播");return;}
+    if(selected<0||selected>=channels.size()||requestedIndex<0||requestedIndex>=channels.size()){
+      toast("请先选择中国频道");return;
+    }
     if(currentVodPanel!=null||!activityStarted||currentMediaId.isEmpty()){
       toast("请先正常播放直播频道，再选择回看");return;
     }
     final Channel originChannel=channels.get(selected);
     final int originChannelIndex=selected;
+    final int targetIndex=findChannelIndexByKey(requestedChannelKey,requestedIndex);
+    if(targetIndex<0||targetIndex>=channels.size()){toast("频道目录已更新，请重新选择");return;}
+    final Channel targetChannel=channels.get(targetIndex);
+    if(targetChannel==null||targetChannel.backups==null||targetChannel.backups.isEmpty()
+        ||targetChannel.roomChannelId==null||targetChannel.roomChannelId.trim().isEmpty()){
+      toast("该频道暂无可用回看线路");return;
+    }
+    final long expectedGeneration=playbackGeneration;
+    final String expectedMediaId=currentMediaId;
     final long now=System.currentTimeMillis();
-    final long windowStart=replayWindowStartMillis(originChannel,now);
+    final long windowStart=replayWindowStartMillis(targetChannel,now);
     // Show the replay surface immediately while Room resolves verified programme
     // routes. Back cancels this query so a late callback cannot reopen the menu.
     final Dialog loadingDialog=new Dialog(this);
@@ -9302,11 +9318,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(520)),
           -2);
     }
-    readCurrentReplayWindow(windowStart,now,programmes->{
+    readCurrentReplayWindow(targetChannel,targetIndex,windowStart,now,
+        expectedGeneration,expectedMediaId,programmes->{
       if(loadingDialog.isShowing())loadingDialog.dismiss();
+      int latestTarget=findChannelIndexByKey(requestedChannelKey,targetIndex);
       if(!activityStarted||isFinishing()||isDestroyed()
           ||selected!=originChannelIndex||selected<0||selected>=channels.size()
-          ||channels.get(selected)!=originChannel||currentVodPanel!=null){
+          ||channels.get(selected)!=originChannel||playbackGeneration!=expectedGeneration
+          ||!expectedMediaId.equals(currentMediaId)||latestTarget<0
+          ||channels.get(latestTarget)!=targetChannel||currentVodPanel!=null){
         return;
       }
       if(programmes==null||programmes.isEmpty()){
@@ -9329,7 +9349,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
 
       TextView channelHeading=new TextView(this);
-      channelHeading.setText(displayChannelName(originChannel)+"  ·  仅显示可回看节目");
+      channelHeading.setText(displayChannelName(targetChannel)+"  ·  仅显示可回看节目");
       channelHeading.setTextColor(Color.rgb(255,205,95));
       channelHeading.setTextSize(14);
       channelHeading.setPadding(dp(8),0,dp(8),dp(10));
@@ -9428,7 +9448,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           row.setOnClickListener(v->{
             if(!dialog.isShowing())return;
             dialog.dismiss();
-            chooseReplayProgrammeSource(programme);
+            chooseReplayProgrammeSource(programme,targetChannel,targetIndex,
+                originChannel,originChannelIndex);
           });
           LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,dp(52));
           rowParams.bottomMargin=dp(4);
