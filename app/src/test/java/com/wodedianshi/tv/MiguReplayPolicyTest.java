@@ -30,7 +30,17 @@ public class MiguReplayPolicyTest {
                 result.catchupSource);
         assertEquals("7", result.catchupDays);
         assertEquals("CCTV1", result.tvgId);
+        assertEquals("CCTV1", result.replayTvgId);
         assertEquals("923287211", result.programId);
+    }
+
+    @Test public void synthesizesReplayIdentityWithoutChangingChannelIdentity() {
+        MiguReplayPolicy.Attributes result = MiguReplayPolicy.withDefaults(
+                MIGU, "china", "", "", "", "", "", "CETV2");
+        assertTrue(result.autoEnabled);
+        assertEquals("", result.tvgId);
+        assertEquals("CETV2", result.tvgName);
+        assertEquals("migu:923287211", result.replayTvgId);
     }
 
     @Test public void mapsUntemplatedMiguShiftToProviderSpecificBeijingFormat() {
