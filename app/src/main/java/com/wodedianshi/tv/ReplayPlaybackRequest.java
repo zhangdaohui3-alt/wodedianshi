@@ -9,6 +9,7 @@ public final class ReplayPlaybackRequest {
     public final String endpoint;
     public final String title;
     public final String canonicalChannelId;
+    public final String originLiveCanonicalChannelId;
     public final String tvgId;
     public final String originLiveTvgId;
     public final String originLiveMediaId;
@@ -20,12 +21,13 @@ public final class ReplayPlaybackRequest {
     public final long programmeEndMillis;
 
     private ReplayPlaybackRequest(String endpoint, String title, String canonicalChannelId,
-            String tvgId, String originLiveTvgId, String originLiveMediaId, String originLiveSourceUrl,
+            String originLiveCanonicalChannelId, String tvgId, String originLiveTvgId, String originLiveMediaId, String originLiveSourceUrl,
             String replayPlaylistSourceId, String originPlaylistSourceId, long originLiveGeneration,
             long programmeStartMillis, long programmeEndMillis) {
         this.endpoint=clean(endpoint);
         this.title=clean(title);
         this.canonicalChannelId=clean(canonicalChannelId);
+        this.originLiveCanonicalChannelId=clean(originLiveCanonicalChannelId);
         this.tvgId=clean(tvgId);
         this.originLiveTvgId=clean(originLiveTvgId);
         this.originLiveMediaId=clean(originLiveMediaId);
@@ -43,12 +45,13 @@ public final class ReplayPlaybackRequest {
             String canonicalChannelId, String tvgId, String originLiveMediaId,
             String originLiveSourceUrl, String replayPlaylistSourceId,
             String originPlaylistSourceId, long originLiveGeneration) {
-        return create(programme,route,canonicalChannelId,tvgId,tvgId,originLiveMediaId,
-                originLiveSourceUrl,replayPlaylistSourceId,originPlaylistSourceId,
-                originLiveGeneration);
+        return create(programme,route,canonicalChannelId,canonicalChannelId,tvgId,tvgId,
+                originLiveMediaId,originLiveSourceUrl,replayPlaylistSourceId,
+                originPlaylistSourceId,originLiveGeneration);
     }
 
     /** EPG provider TVG ID and original live channel TVG ID are distinct identities. */
+    /** Backward-compatible factory: replay target and live origin are the same channel. */
     public static ReplayPlaybackRequest create(
             ReplayProgrammeCatalog.Programme programme,
             ReplayProgrammeCandidatePolicy.Candidate route,
@@ -56,9 +59,23 @@ public final class ReplayPlaybackRequest {
             String originLiveMediaId, String originLiveSourceUrl,
             String replayPlaylistSourceId, String originPlaylistSourceId,
             long originLiveGeneration) {
+        return create(programme,route,canonicalChannelId,canonicalChannelId,tvgId,
+                originLiveTvgId,originLiveMediaId,originLiveSourceUrl,
+                replayPlaylistSourceId,originPlaylistSourceId,originLiveGeneration);
+    }
+
+    /** Replay target and original live channel have independent Room identities. */
+    public static ReplayPlaybackRequest create(
+            ReplayProgrammeCatalog.Programme programme,
+            ReplayProgrammeCandidatePolicy.Candidate route,
+            String canonicalChannelId, String originLiveCanonicalChannelId,
+            String tvgId, String originLiveTvgId,
+            String originLiveMediaId, String originLiveSourceUrl,
+            String replayPlaylistSourceId, String originPlaylistSourceId,
+            long originLiveGeneration) {
         if(programme==null||route==null||!route.isReady()||route.request==null
                 ||!route.request.isReady()||empty(route.endpoint)||empty(programme.title)
-                ||empty(canonicalChannelId)||empty(tvgId)
+                ||empty(canonicalChannelId)||empty(originLiveCanonicalChannelId)||empty(tvgId)
                 ||empty(originLiveMediaId)||empty(originLiveSourceUrl)||empty(replayPlaylistSourceId)
                 ||originLiveGeneration<0L||programme.endMillis<=programme.startMillis
                 ||!canonicalChannelId.equals(route.request.channelId)
@@ -68,7 +85,7 @@ public final class ReplayPlaybackRequest {
                 ||route.request.programmeEndMillis!=programme.endMillis)
             return null;
         return new ReplayPlaybackRequest(route.endpoint,programme.title,canonicalChannelId,
-                tvgId,originLiveTvgId,originLiveMediaId,originLiveSourceUrl,replayPlaylistSourceId,
+                originLiveCanonicalChannelId,tvgId,originLiveTvgId,originLiveMediaId,originLiveSourceUrl,replayPlaylistSourceId,
                 originPlaylistSourceId,originLiveGeneration,programme.startMillis,programme.endMillis);
     }
 
@@ -83,14 +100,14 @@ public final class ReplayPlaybackRequest {
             restoreSnapshot(long replayGeneration) {
         return new com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.Snapshot(
                 originLiveGeneration,replayGeneration,originLiveTvgId,originLiveSourceUrl,
-                originPlaylistSourceId,canonicalChannelId);
+                originPlaylistSourceId,originLiveCanonicalChannelId);
     }
 
     public boolean stillMatchesLive(long generation,String mediaId,String channelId,
             String sourceUrl,String currentTvgId) {
         return generation==originLiveGeneration
                 &&originLiveMediaId.equals(clean(mediaId))
-                &&canonicalChannelId.equals(clean(channelId))
+                &&originLiveCanonicalChannelId.equals(clean(channelId))
                 &&originLiveSourceUrl.equals(clean(sourceUrl))
                 &&originLiveTvgId.equals(clean(currentTvgId));
     }
