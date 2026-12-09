@@ -9326,6 +9326,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * exact China-scoped replay source. The route resolver still validates each
    * programme against that individual source's retention before it is shown.
    */
+  private static String formatReplayChinaTime(long millis,String pattern){
+    java.text.SimpleDateFormat format=new java.text.SimpleDateFormat(pattern,Locale.CHINA);
+    format.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
+    return format.format(new Date(millis));
+  }
+
   private long replayWindowStartMillis(Channel channel,long nowMillis){
     java.util.ArrayList<String> retentionDays=new java.util.ArrayList<>();
     if(channel!=null&&channel.backups!=null){
@@ -9452,7 +9458,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new TreeMap<>(Collections.reverseOrder());
       for(ReplayProgrammeCatalog.Programme programme:programmes){
         if(programme==null||programme.routes==null||programme.routes.isEmpty())continue;
-        Calendar day=Calendar.getInstance();
+        Calendar day=Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"),Locale.CHINA);
         day.setTimeInMillis(programme.startMillis);
         day.set(Calendar.HOUR_OF_DAY,0);day.set(Calendar.MINUTE,0);
         day.set(Calendar.SECOND,0);day.set(Calendar.MILLISECOND,0);
@@ -9512,8 +9518,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           focusBg.setCornerRadius(dp(5));
           row.setBackground(normalBg);
           TextView timeLabel=new TextView(this);
-          timeLabel.setText(android.text.format.DateFormat.format("HH:mm",programme.startMillis)
-              +" - "+android.text.format.DateFormat.format("HH:mm",programme.endMillis));
+          timeLabel.setText(formatReplayChinaTime(programme.startMillis,"HH:mm")
+              +" - "+formatReplayChinaTime(programme.endMillis,"HH:mm"));
           timeLabel.setTextColor(Color.rgb(255,205,95));
           timeLabel.setTextSize(14);
           timeLabel.setSingleLine(true);
@@ -9546,7 +9552,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           rows.addView(row,rowParams);
         }
       };
-      Calendar today=Calendar.getInstance();
+      Calendar today=Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"),Locale.CHINA);
       today.set(Calendar.HOUR_OF_DAY,0);today.set(Calendar.MINUTE,0);
       today.set(Calendar.SECOND,0);today.set(Calendar.MILLISECOND,0);
       final long todayKey=today.getTimeInMillis();
@@ -9556,7 +9562,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final long dayKey=entry.getKey();
         Button tab=new Button(this);
         String label=dayKey==todayKey?"今天":dayKey==yesterdayKey?"昨天":
-            android.text.format.DateFormat.format("MM-dd",dayKey).toString();
+            formatReplayChinaTime(dayKey,"MM-dd");
         tab.setText(label+"  "+entry.getValue().size());
         tab.setAllCaps(false);
         tab.setTextSize(13);
