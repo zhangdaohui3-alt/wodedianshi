@@ -971,15 +971,15 @@ public class SourceUpdateWorker extends Worker {
             SharedPreferences epgPrefs=getApplicationContext().getSharedPreferences("mytv",0);
             String configuredEpg=epgPrefs.getString("epg_xmltv_url","");
             if(configuredEpg==null||configuredEpg.trim().isEmpty()){
-              String epgUrl=PlaylistFeedIndex.readEpgUrl(cachedFeed);
-              if(!epgUrl.isEmpty()){
-                String epgFeedId="m3u-"+Integer.toHexString(epgUrl.hashCode());
+              List<String> epgUrls=PlaylistFeedIndex.readEpgUrls(cachedFeed);
+              for(String epgUrl:epgUrls){
+                String epgFeedId="m3u-"+CatalogueFingerprint.sha256(epgUrl).substring(0,24);
                 String prefKey="auto_epg_url_"+epgFeedId;
                 if(!epgUrl.equals(epgPrefs.getString(prefKey,""))){
                   EpgFeedSyncWorker.enqueue(getApplicationContext(),epgFeedId,epgUrl);
                   EpgFeedSyncWorker.schedulePeriodic(getApplicationContext(),epgFeedId,epgUrl);
                   epgPrefs.edit().putString(prefKey,epgUrl).apply();
-                  android.util.Log.i("MyTVEPG","XMLTV URL discovered from playlist header; sync scheduled");
+                  android.util.Log.i("MyTVEPG","XMLTV mirror discovered from playlist header; sync scheduled");
                 }
               }
             }
