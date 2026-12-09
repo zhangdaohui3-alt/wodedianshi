@@ -5765,9 +5765,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // after each successful row so useful rows are not lost from the progress report if
   // the remote stream later fails or exceeds the configured byte cap.
   private int parse(Reader reader,Set<String> destinationKeys,String sourceScope,int[] partialAdded)throws IOException{
+    // Reader imports are one-shot streams; give this parse invocation a distinct
+    // opaque owner instead of persisting an empty provider ID.
+    String playlistSourceId="import-"+CatalogueFingerprint.sha256(
+        "reader:"+System.identityHashCode(reader)).substring(0,24);
     final int[] added={0};
     PlaylistParser.parseEach(reader,Integer.MAX_VALUE,entry->{
-      if(mergePlaylistEntry(entry,destinationKeys,sourceScope)){
+      if(mergePlaylistEntry(entry,destinationKeys,sourceScope,playlistSourceId)){
         added[0]++;
         if(partialAdded!=null)partialAdded[0]++;
       }
