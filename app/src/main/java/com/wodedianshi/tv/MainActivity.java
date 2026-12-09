@@ -9295,11 +9295,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * while Room is being queried. This only discovers replay choices; it does
    * not take decoder ownership or alter the live session.
    */
-  /**
-   * Expand the EPG lookup window to the longest retention declared by an
-   * exact China-scoped replay source. The route resolver still validates each
-   * programme against that individual source's retention before it is shown.
-   */
   /** The live route's own TVG identity takes precedence over the channel's legacy primary ID. */
   private String replayLiveTvgId(Channel channel,String liveUrl){
     if(channel==null)return "";
@@ -9309,6 +9304,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         metadata==null?"":metadata.tvgId,channel.tvgId);
   }
 
+  /**
+   * Expand the EPG lookup window to the longest retention declared by an
+   * exact China-scoped replay source. The route resolver still validates each
+   * programme against that individual source's retention before it is shown.
+   */
   private long replayWindowStartMillis(Channel channel,long nowMillis){
     java.util.ArrayList<String> retentionDays=new java.util.ArrayList<>();
     if(channel!=null&&channel.backups!=null){
