@@ -406,6 +406,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ReplayPlaybackRequest request;
     final Channel channel;
     final int channelIndex;
+    final Channel originLiveChannel;
+    final int originLiveChannelIndex;
     final List<ReplayProgrammeCandidatePolicy.Candidate> routes;
     int nextRouteIndex;
     com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Phase phase=
@@ -414,8 +416,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String expectedMediaId="";
     boolean starting=true;
     ReplaySession(ReplayPlaybackRequest request,Channel channel,int channelIndex,
+        Channel originLiveChannel,int originLiveChannelIndex,
         List<ReplayProgrammeCandidatePolicy.Candidate> routes,int nextRouteIndex){
       this.request=request;this.channel=channel;this.channelIndex=channelIndex;
+      this.originLiveChannel=originLiveChannel;this.originLiveChannelIndex=originLiveChannelIndex;
       this.routes=routes==null?java.util.Collections.emptyList():
           new ArrayList<>(routes);
       this.nextRouteIndex=Math.max(0,nextRouteIndex+1);
@@ -5385,8 +5389,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             &&keyCode==KeyEvent.KEYCODE_DPAD_RIGHT){
           int target=findChannelIndexByKey(channelKey,currentIndex);
           if(target<0)return true;
-          if(target!=selected){toast("请先按确认播放该频道，再按右键打开回看");return true;}
-          showReplayProgrammePicker();
+          showReplayProgrammePicker(target,channelKey);
           return true;
         }
         return false;
