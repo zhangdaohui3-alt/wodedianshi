@@ -229,6 +229,12 @@ public final class OfficialMovieNavigation {
         Log.i(TAG, "navigation_open columns=" + columns + " platform_count=" + NAMES.length);
     }
 
+    /** Launches only the installed official Migu client; never extracts its streams. */
+    public static void openMigu(Activity activity) {
+        if (activity == null || activity.isFinishing()) return;
+        openPlatform(activity, 5);
+    }
+
     private static void openPlatform(Activity activity, int index) {
         if (index < 0 || index >= NAMES.length) return;
         for (String packageName : PACKAGES[index]) {
