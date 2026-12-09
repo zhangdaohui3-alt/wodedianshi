@@ -53,14 +53,8 @@ public final class ReplayRuntimeResolver {
             // Provider correction can move EPG wall-clock rows by up to +14h
             // or -12h. Widen the raw XMLTV lookup; the candidate policy applies
             // the exact per-source correction and rejects out-of-window entries.
-            long queryStart,queryEnd;
-            try {
-                queryStart=Math.subtractExact(windowStartMillis,14L*60L*60L*1000L);
-                queryEnd=Math.addExact(windowEndMillis,12L*60L*60L*1000L);
-            } catch(ArithmeticException overflow) {
-                queryStart=0L;
-                queryEnd=Long.MAX_VALUE;
-            }
+            long queryStart=ReplayEpgWindowPolicy.queryStart(windowStartMillis);
+            long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
                     context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
             List<ReplayProgrammeCatalog.Programme> playable =
@@ -141,9 +135,13 @@ public final class ReplayRuntimeResolver {
             // the catalogue refreshes; never start from a stale route snapshot.
             List<ReplayProgrammeCatalog.SourceRoute> freshRoutes =
                     readExactRoutes(context, canonicalChannelId);
+            // Use the same correction-aware raw EPG window as the initial list query.
+            // Otherwise a valid corrected programme disappears during click-time validation.
             List<ReplayProgrammeCatalog.Programme> freshProgrammes =
                     ReplayProgrammeCatalog.readPlayableWindow(context, canonicalChannelId,
-                            programme.startMillis, programme.endMillis, freshRoutes, nowMillis);
+                            ReplayEpgWindowPolicy.queryStart(programme.startMillis),
+                            ReplayEpgWindowPolicy.queryEnd(programme.endMillis),
+                            freshRoutes, nowMillis);
             for (ReplayProgrammeCatalog.Programme fresh : freshProgrammes) {
                 if (fresh == null || fresh.startMillis != programme.startMillis
                         || fresh.endMillis != programme.endMillis
