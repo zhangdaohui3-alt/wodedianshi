@@ -4579,28 +4579,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
       pv.setPlayer(vodPlayer);pv.setKeepScreenOn(true);
        MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier);vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
-         @Override public void onVideoSizeChanged(VideoSize videoSize){
-          if(!isCurrent()||videoSize==null||videoSize.width<=0||videoSize.height<=0)return;
-          final String measuredUrl=currentSourceUrl();
-          if(measuredUrl==null||measuredUrl.isEmpty())return;
-          final int measuredWidth=videoSize.width,measuredHeight=videoSize.height;
-          if(selected>=0&&selected<channels.size()){
-            Channel channel=channels.get(selected);
-            if(measuredUrl.equals(currentSourceUrl())){
-              channel.measuredUrl=measuredUrl;
-              channel.measuredWidth=measuredWidth;
-              channel.measuredHeight=measuredHeight;
-            }
-          }
-          try{
-            worker.execute(()->com.wodedianshi.tv.db.ManualProbeQualityStore.recordPlaybackResolution(
-                getApplicationContext(),measuredUrl,measuredWidth,measuredHeight));
-          }catch(RejectedExecutionException rejected){
-            saveLiveDiagnostic("HD_RESOLUTION_STORE_SKIPPED","playback worker unavailable");
-          }
-          if("高清".equals(activeCategory)||"HD".equals(activeCategory))
-            uiHandler.post(()->{if(isCurrent())refresh();});
-        }
         private boolean isCurrent(){return activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
          private void showEnded(){if(!isCurrent())return;markVodHistoryEnded(item,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}
          @Override public void onPlaybackStateChanged(int state){if(isCurrent()&&state==Player.STATE_ENDED)showEnded();}
@@ -8672,6 +8650,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }else if(!videoSelected)videoTrackSelectedAt=0L;
           // Start first-frame monitoring as soon as a video track is selected,
           // not only after the first frame arrives; this catches black/no-frame streams.
+        }
+         @Override public void onVideoSizeChanged(VideoSize videoSize){
+          if(!isCurrent()||videoSize==null||videoSize.width<=0||videoSize.height<=0)return;
+          final String measuredUrl=currentSourceUrl();
+          if(measuredUrl==null||measuredUrl.isEmpty())return;
+          final int measuredWidth=videoSize.width,measuredHeight=videoSize.height;
+          if(selected>=0&&selected<channels.size()){
+            Channel channel=channels.get(selected);
+            if(measuredUrl.equals(currentSourceUrl())){
+              channel.measuredUrl=measuredUrl;
+              channel.measuredWidth=measuredWidth;
+              channel.measuredHeight=measuredHeight;
+            }
+          }
+          try{
+            worker.execute(()->com.wodedianshi.tv.db.ManualProbeQualityStore.recordPlaybackResolution(
+                getApplicationContext(),measuredUrl,measuredWidth,measuredHeight));
+          }catch(RejectedExecutionException rejected){
+            saveLiveDiagnostic("HD_RESOLUTION_STORE_SKIPPED","playback worker unavailable");
+          }
+          if("高清".equals(activeCategory)||"HD".equals(activeCategory))
+            uiHandler.post(()->{if(isCurrent())refresh();});
         }
         private boolean isCurrent(){
           if(listenerOwner!=MainActivity.this.player||currentMediaId.isEmpty()
