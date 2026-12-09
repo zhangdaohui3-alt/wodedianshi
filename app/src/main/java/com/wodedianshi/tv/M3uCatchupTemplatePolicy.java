@@ -127,14 +127,15 @@ public final class M3uCatchupTemplatePolicy {
      * query-encoded and never copied into logs or diagnostics.
      */
     private static String xtreamTimeshiftUrl(String liveUrl, ReplayRequestPolicy.Request request) {
-        String withoutQuery = liveUrl;
-        int queryAt = withoutQuery.indexOf('?');
-        if (queryAt >= 0) withoutQuery = withoutQuery.substring(0, queryAt);
-        int fragmentAt = withoutQuery.indexOf('#');
-        if (fragmentAt >= 0) withoutQuery = withoutQuery.substring(0, fragmentAt);
-        java.util.regex.Matcher matcher = Pattern.compile(
-                "^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/(\\d+)(?:\\.[A-Za-z0-9]+)?$",
-                Pattern.CASE_INSENSITIVE).matcher(withoutQuery);
+        int fragmentAt = liveUrl.indexOf('#');
+        String withoutFragment = fragmentAt >= 0 ? liveUrl.substring(0, fragmentAt) : liveUrl;
+        String fragment = fragmentAt >= 0 ? liveUrl.substring(fragmentAt) : "";
+        int queryAt = withoutFragment.indexOf('?');
+        String path = queryAt >= 0 ? withoutFragment.substring(0, queryAt) : withoutFragment;
+        String query = queryAt >= 0 ? withoutFragment.substring(queryAt) : "";
+        Matcher matcher = Pattern.compile(
+                "^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/([^/\\.]+)(\\.m3u[8]?)?$",
+                Pattern.CASE_INSENSITIVE).matcher(path);
         if (!matcher.matches()) return null;
         long durationMinutes = Math.max(1L,
                 (request.requestEndMillis - request.requestStartMillis) / 60000L);
@@ -145,10 +146,10 @@ public final class M3uCatchupTemplatePolicy {
         try {
             String user = encodePathCredential(matcher.group(2));
             String password = encodePathCredential(matcher.group(3));
-            String stream = java.net.URLEncoder.encode(matcher.group(4), "UTF-8");
-            return matcher.group(1) + "/streaming/timeshift.php?username=" + user
-                    + "&password=" + password + "&stream=" + stream
-                    + "&start=" + start + "&duration=" + durationMinutes;
+            String stream = encodePathCredential(matcher.group(4));
+            String extension = matcher.group(5) == null ? ".ts" : matcher.group(5);
+            return matcher.group(1) + "/timeshift/" + user + "/" + password + "/"
+                    + durationMinutes + "/" + start + "/" + stream + extension + query + fragment;
         } catch (java.io.UnsupportedEncodingException impossible) {
             return null;
         }
@@ -158,7 +159,7 @@ public final class M3uCatchupTemplatePolicy {
             throws java.io.UnsupportedEncodingException {
         // '+' is literal in a path segment (unlike a form-encoded query value).
         String decoded = java.net.URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
-        return java.net.URLEncoder.encode(decoded, "UTF-8");
+        return java.net.URLEncoder.encode(decoded, "UTF-8").replace("+", "%20");
     }
 
     private static String expand(String template, ReplayRequestPolicy.Request request) {
