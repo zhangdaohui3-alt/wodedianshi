@@ -1541,7 +1541,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // available as focused subcategories, while HK/Macau/Taiwan and global stay separate.
     String[] names={"中国","收藏","央视","卫视","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
     LinearLayout catItems=new LinearLayout(this);categoryMenuItems=catItems;catItems.setOrientation(1);
-    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleTvButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeButtonBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}if(name.equals("国家地区")){
+    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleTvButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.TRANSPARENT);x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeButtonBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.TRANSPARENT,z.hasFocus()));}if(name.equals("国家地区")){
       // "国家地区" opens a picker rather than being a channel category; showing
       // the unmatched label as a filter made the entire saved list appear empty.
       activeCategory="全球频道";refresh();
@@ -1556,12 +1556,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       showProvinceDialog();return;
     }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(-1,dp(43)));}
     ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
-    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源","节目单来源管理"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)decoderSettingsDialog();else if(w==6)bufferingSwitchSettingsDialog();else if(w==7)startManualSourceUpdate();else if(w==8)toggleAutomaticSourceUpdates();else if(w==9)showSourceUpdateStatus();else if(w==10)toggleNetworkSpeed();else if(w==11)childLockSettingsDialog();else if(w==12)configureRemoteParentLock();else if(w==13)showLiveDiagnostics();else if(w==14)stopLiveForInitialDiscovery();else if(w==15)showEpgSourceManager();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
+    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.TRANSPARENT);settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源","节目单来源管理"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)decoderSettingsDialog();else if(w==6)bufferingSwitchSettingsDialog();else if(w==7)startManualSourceUpdate();else if(w==8)toggleAutomaticSourceUpdates();else if(w==9)showSourceUpdateStatus();else if(w==10)toggleNetworkSpeed();else if(w==11)childLockSettingsDialog();else if(w==12)configureRemoteParentLock();else if(w==13)showLiveDiagnostics();else if(w==14)stopLiveForInitialDiscovery();else if(w==15)showEpgSourceManager();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
     LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.TRANSPARENT);
     LinearLayout channelHeader=new LinearLayout(this);channelHeader.setOrientation(0);channelHeader.setGravity(Gravity.CENTER_VERTICAL);
     TextView title=new TextView(this);title.setText("频道列表");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(dp(8),dp(10),0,dp(8));
     channelHeader.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
-    Button replayEntry=new Button(this);replayEntry.setText("回看");replayEntry.setAllCaps(false);replayEntry.setTextSize(13);replayEntry.setMinHeight(0);replayEntry.setMinimumHeight(0);replayEntry.setPadding(dp(8),0,dp(8),0);styleTvButton(replayEntry,Color.rgb(35,91,145));
+    Button replayEntry=new Button(this);replayEntry.setText("回看");replayEntry.setAllCaps(false);replayEntry.setTextSize(13);replayEntry.setMinHeight(0);replayEntry.setMinimumHeight(0);replayEntry.setPadding(dp(8),0,dp(8),0);styleTvButton(replayEntry,Color.TRANSPARENT);
     replayEntry.setContentDescription("打开当前中国频道回看节目单");
     replayEntry.setOnClickListener(v->{
       Channel current=null;
@@ -1576,16 +1576,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     channelPane.addView(channelHeader,new LinearLayout.LayoutParams(-1,dp(48)));
     search=new EditText(this);search.setSingleLine(true);search.setTextColor(Color.WHITE);search.setHintTextColor(Color.LTGRAY);search.setHint("搜索频道");search.setEnabled(false);channelPane.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));
     LinearLayout livePaging=new LinearLayout(this);livePaging.setOrientation(0);livePaging.setGravity(Gravity.CENTER_VERTICAL);
-    livePreviousPageButton=new Button(this);livePreviousPageButton.setText("上一页");livePreviousPageButton.setAllCaps(false);livePreviousPageButton.setTextSize(12);livePreviousPageButton.setMinHeight(0);livePreviousPageButton.setMinimumHeight(0);livePreviousPageButton.setPadding(dp(2),0,dp(2),0);styleTvButton(livePreviousPageButton,Color.rgb(35,55,78));
+    livePreviousPageButton=new Button(this);livePreviousPageButton.setText("上一页");livePreviousPageButton.setAllCaps(false);livePreviousPageButton.setTextSize(12);livePreviousPageButton.setMinHeight(0);livePreviousPageButton.setMinimumHeight(0);livePreviousPageButton.setPadding(dp(2),0,dp(2),0);styleTvButton(livePreviousPageButton,Color.TRANSPARENT);
     livePageStatus=new Button(this);livePageStatus.setAllCaps(false);livePageStatus.setTextSize(11);
     livePageStatus.setSingleLine(true);livePageStatus.setMinWidth(0);livePageStatus.setMinimumWidth(0);
     livePageStatus.setMinHeight(0);livePageStatus.setMinimumHeight(0);
     livePageStatus.setGravity(Gravity.CENTER);livePageStatus.setPadding(dp(2),0,dp(2),0);
-    livePageStatus.setText("1/1 页 ▾");styleTvButton(livePageStatus,Color.rgb(35,55,78));
+    livePageStatus.setText("1/1 页 ▾");styleTvButton(livePageStatus,Color.TRANSPARENT);
     livePageStatus.setId(View.generateViewId());
     livePageStatus.setContentDescription("选择频道列表页码");
     livePageStatus.setOnClickListener(v->showLivePagePicker());
-    liveNextPageButton=new Button(this);liveNextPageButton.setText("下一页");liveNextPageButton.setAllCaps(false);liveNextPageButton.setTextSize(12);liveNextPageButton.setMinHeight(0);liveNextPageButton.setMinimumHeight(0);liveNextPageButton.setPadding(dp(2),0,dp(2),0);styleTvButton(liveNextPageButton,Color.rgb(35,55,78));
+    liveNextPageButton=new Button(this);liveNextPageButton.setText("下一页");liveNextPageButton.setAllCaps(false);liveNextPageButton.setTextSize(12);liveNextPageButton.setMinHeight(0);liveNextPageButton.setMinimumHeight(0);liveNextPageButton.setPadding(dp(2),0,dp(2),0);styleTvButton(liveNextPageButton,Color.TRANSPARENT);
     livePaging.addView(livePreviousPageButton,new LinearLayout.LayoutParams(0,dp(34),1));livePaging.addView(livePageStatus,new LinearLayout.LayoutParams(0,dp(34),1));livePaging.addView(liveNextPageButton,new LinearLayout.LayoutParams(0,dp(34),1));
     // First full source discovery is visible without covering playback or
     // blocking TV remote focus. This panel stays hidden after a completed build.
@@ -5153,7 +5153,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(FullscreenMenuConfig.Item item:category.getItems()){
         Button action=new Button(this);action.setText(item.title);action.setAllCaps(false);
         action.setTextColor(Color.WHITE);action.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
-        action.setPadding(dp(12),0,dp(8),0);styleTvButton(action,Color.rgb(20,34,54));
+        action.setPadding(dp(12),0,dp(8),0);styleTvButton(action,Color.TRANSPARENT);
         action.setOnKeyListener((view,keyCode,event)->{
           if(event.getAction()==KeyEvent.ACTION_DOWN&&keyCode==KeyEvent.KEYCODE_DPAD_LEFT){
             int leftIndex=Math.max(0,Math.min(selectedCategory[0],leftCategoryButtons.size()-1));
@@ -5189,7 +5189,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       Button button=new Button(this);button.setText(category.title);button.setAllCaps(false);
       button.setTextColor(Color.WHITE);button.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
       button.setPadding(dp(8),0,dp(4),0);
-      styleTvButton(button,i==0?Color.rgb(35,91,145):Color.rgb(18,27,43));
+      styleTvButton(button,i==0?Color.rgb(35,91,145):Color.TRANSPARENT);
       button.setOnKeyListener((view,keyCode,event)->{
         if(event.getAction()==KeyEvent.ACTION_DOWN&&keyCode==KeyEvent.KEYCODE_DPAD_RIGHT){
           if(!rightActionButtons.isEmpty())rightActionButtons.get(0).requestFocus();
@@ -5202,7 +5202,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         selectedCategory[0]=index;
         for(int n=0;n<left.getChildCount();n++){
           View child=left.getChildAt(n);
-          if(child instanceof Button)styleTvButton((Button)child,n==index?Color.rgb(35,91,145):Color.rgb(18,27,43));
+          if(child instanceof Button)styleTvButton((Button)child,n==index?Color.rgb(35,91,145):Color.TRANSPARENT);
         }
         renderRight[0].run();
       });
