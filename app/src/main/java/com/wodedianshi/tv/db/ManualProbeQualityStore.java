@@ -162,15 +162,72 @@ public final class ManualProbeQualityStore {
         }
     }
 
-    public static List<ManualProbeQualityEntity> changes(String owner,Collection<String> keys,
-            JSONObject scores,JSONObject streaks){
-        List<ManualProbeQualityEntity> result=new ArrayList<>();
-        final long observedAt=System.currentTimeMillis();
-        for(String key:keys)result.add(new ManualProbeQualityEntity(owner,key,
-            scores.has(key)?Integer.valueOf(scores.optInt(key,0)):null,
-            streaks.has(key)?Integer.valueOf(streaks.optInt(key,0)):null,observedAt));
+    /** Record dimensions from the active player's actual video track for this exact URL. */
+    public static void recordPlaybackResolution(Context context,String url,int width,int height){
+        if(url==null||url.isEmpty()||width<=0||height<=0)return;
+        AppDatabase db=RoomDatabaseProvider.get(context);
+        if(!hasPublished(context))return;
+        String key=StableKey.url(url);
+        long now=System.currentTimeMillis();
+        db.runInTransaction(()->{
+            ManualProbeQualityDao dao=db.manualProbeQualityDao();
+            if(dao.updateResolution(PUBLISHED_OWNER,key,width,height,now)==0){
+                dao.insertOne(new ManualProbeQualityEntity(PUBLISHED_OWNER,key,null,null,now,
+                    width,height,now,true));
+            }
+        });
+    }
+
+    /** Read only recent source-specific dimensions confirmed by the active player video track. */
+    public static JSONObject readResolutionEvidence(Context context,Collection<String> urls,
+            long expectedVersion,BooleanSupplier paused)throws JSONException{
+        AppDatabase db=RoomDatabaseProvider.get(context);
+        if(!hasPublished(context))return null;
+        requireCatalogueVersion(db,expectedVersion);
+        JSONObject result=new JSONObject();
+        LinkedHashSet<String> keys=new LinkedHashSet<>();
+        for(String url:urls){SourceProbeTimePolicy.checkPublicationPaused(paused);if(url!=null&&!url.isEmpty())keys.add(StableKey.url(url));}
+        List<String> page=new ArrayList<>(keys);
+        for(int i=0;i<page.size();i+=256){
+            SourceProbeTimePolicy.checkPublicationPaused(paused);
+            List<ManualProbeQualityEntity> rows=db.manualProbeQualityDao().load(PUBLISHED_OWNER,
+                page.subList(i,Math.min(i+256,page.size())));
+            for(ManualProbeQualityEntity row:rows){
+                if(!row.playbackVerified||row.width==null||row.height==null||row.width<=0||row.height<=0
+                        ||row.resolutionObservedAt<=0||System.currentTimeMillis()-row.resolutionObservedAt>QUALITY_RETENTION_MS)continue;
+                JSONObject size=new JSONObject();size.put("width",row.width);size.put("height",row.height);
+                size.put("observedAt",row.resolutionObservedAt);result.put(row.sourceKey,size);
+            }
+        }
+        requireCatalogueVersion(db,expectedVersion);
         return result;
     }
+
+    public static List<ManualProbeQualityEntity> changes(String owner,Collection<String> keys,
+            JSONObject scores,JSONObject streaks){
+        return changes(owner,keys,scores,streaks,null);
+    }
+
+    /** Attach measured manifest dimensions to the exact URL key. Missing dimensions
+     * preserve prior evidence; a score or bitrate label never fabricates dimensions. */
+    public static List<ManualProbeQualityEntity> changes(String owner,Collection<String> keys,
+            JSONObject scores,JSONObject streaks,JSONObject dimensions){
+        List<ManualProbeQualityEntity> result=new ArrayList<>();
+        final long observedAt=System.currentTimeMillis();
+        for(String key:keys){
+            JSONObject size=dimensions==null?null:dimensions.optJSONObject(key);
+            Integer width=size==null?null:positive(size.optInt("width",0));
+            Integer height=size==null?null:positive(size.optInt("height",0));
+            long resolutionAt=width!=null&&height!=null?observedAt:0L;
+            result.add(new ManualProbeQualityEntity(owner,key,
+                scores.has(key)?Integer.valueOf(scores.optInt(key,0)):null,
+                streaks.has(key)?Integer.valueOf(streaks.optInt(key,0)):null,
+                observedAt,width,height,resolutionAt));
+        }
+        return result;
+    }
+
+    private static Integer positive(int value){return value>0?Integer.valueOf(value):null;}
 
     static void publishInTransaction(AppDatabase db,String owner,BooleanSupplier paused){
         RoomCatalogueBuildStore.requireManualOwner(db,owner);
@@ -377,7 +434,7 @@ public final class ManualProbeQualityStore {
             List<ManualProbeQualityEntity> retained=new ArrayList<>();
             List<String> cleared=new ArrayList<>();
             for(ManualProbeQualityEntity row:rows.subList(i,Math.min(i+256,rows.size()))){
-                if(row.score==null&&row.failureStreak==null)cleared.add(row.sourceKey);
+                if(row.score==null&&row.failureStreak==null&&row.width==null&&row.height==null&&!row.playbackVerified)cleared.add(row.sourceKey);
                 else retained.add(row);
             }
             ManualProbeQualityDao dao=db.manualProbeQualityDao();

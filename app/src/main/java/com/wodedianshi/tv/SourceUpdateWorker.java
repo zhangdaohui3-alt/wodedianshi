@@ -1212,6 +1212,7 @@ public class SourceUpdateWorker extends Worker {
       final String qualityOwner=manualRefresh?manualId:initialDiscoveryChain?
           com.wodedianshi.tv.db.ManualProbeQualityStore.INITIAL_OWNER:com.wodedianshi.tv.db.ManualProbeQualityStore.PUBLISHED_OWNER;
       JSONObject measuredScores=new JSONObject();
+      JSONObject measuredDimensions=new JSONObject();
       // A single failed probe merely reduces its score. It cannot delete an
       // existing saved backup; three independent failures are needed.
       JSONObject probeFailureStreaks=new JSONObject();
@@ -1690,6 +1691,11 @@ public class SourceUpdateWorker extends Worker {
         // Persist each exact URL associated with a conclusive observation.
         if(exactScoreKey==null)exactScoreKey=scoreKey(e.url);
         storePreflightScore(measuredScores,exactScoreKey,measured);
+        if(measured.valid&&measured.width>0&&measured.height>0){
+          JSONObject dimensions=new JSONObject();
+          dimensions.put("width",measured.width);dimensions.put("height",measured.height);
+          measuredDimensions.put(exactScoreKey,dimensions);
+        }
         manualQualityDirty.add(exactScoreKey);
         if(e.savedSource&&savedStreakUpdatedThisRun.add(endpoint)){
           String streakKey=exactScoreKey==null?scoreKey(e.url):exactScoreKey;
@@ -1856,7 +1862,7 @@ public class SourceUpdateWorker extends Worker {
       // candidates by reachability, estimated speed and manifest resolution. This is
       // a preflight score, not a guarantee of audio/video playback.
       if(routineQuality)update.putPublishedQuality(
-          com.wodedianshi.tv.db.ManualProbeQualityStore.changes(qualityOwner,manualQualityDirty,measuredScores,probeFailureStreaks),pauseRequested);
+          com.wodedianshi.tv.db.ManualProbeQualityStore.changes(qualityOwner,manualQualityDirty,measuredScores,probeFailureStreaks,measuredDimensions),pauseRequested);
       // The database snapshot is checked again at commit time by Room's transaction;
       // no SharedPreferences catalogue comparison participates in this update.
       // Playback can begin after the last probe-loop check but before persistence.
@@ -2258,7 +2264,7 @@ public class SourceUpdateWorker extends Worker {
       // Commit one unit: either unpublished staging + progress or published
       // rows + checkpoint + progress. Cancellation rolls back the whole unit.
       if(initialDiscoveryChain)update.putInitialQuality(
-          com.wodedianshi.tv.db.ManualProbeQualityStore.changes(qualityOwner,manualQualityDirty,measuredScores,probeFailureStreaks),pauseRequested);
+          com.wodedianshi.tv.db.ManualProbeQualityStore.changes(qualityOwner,manualQualityDirty,measuredScores,probeFailureStreaks,measuredDimensions),pauseRequested);
       final long commitStartedAt=android.os.SystemClock.elapsedRealtime();
       if(initialDiscoveryChain)update.putString(FullDiscoveryProgressPolicy.THROUGHPUT_STATUS_KEY,
           FullDiscoveryProgressPolicy.throughputStatus(probeStartedAt-sliceStartedAt,
@@ -2307,18 +2313,18 @@ public class SourceUpdateWorker extends Worker {
           manualComplete=com.wodedianshi.tv.db.RoomCatalogueBuildStore.commitManualQueueOnly(
               getApplicationContext(),manualId,feeds.length,manualFailedFeeds,
               new ArrayList<>(manualSavedKeys.subList(0,savedScanned)),
-              com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks),
+              com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks,measuredDimensions),
               pauseRequested,update);
         }else if(manualIndexed){
           manualComplete=com.wodedianshi.tv.db.RoomCatalogueBuildStore.commitManualIndexed(
               getApplicationContext(),manualId,indexedBaseCount,indexedPositions,saved,touchedStagedRows,
               pauseRequested,update,new ArrayList<>(manualSavedKeys.subList(0,savedScanned)),
               manualNextFeed,feeds.length,manualFailedFeeds,
-              com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks));
+              com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks,measuredDimensions));
         }else manualComplete=com.wodedianshi.tv.db.RoomCatalogueBuildStore.updateManualTouchedWithQuality(
             getApplicationContext(),saved,previousStagedSize,touchedStagedRows,pauseRequested,update,manualId,
             new ArrayList<>(manualSavedKeys.subList(0,savedScanned)),manualSavedOnly,manualNextFeed,feeds.length,manualFailedFeeds,
-            com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks));
+            com.wodedianshi.tv.db.ManualProbeQualityStore.changes(manualId,manualQualityDirty,measuredScores,probeFailureStreaks,measuredDimensions));
         // Commit completion of detection first. A preference conflict or process
         // death during final publication retries only publication, not probes.
         if(manualComplete)return publishReadyManual(manualId,manualQueueOnly||manualIndexed?
@@ -2512,7 +2518,7 @@ public class SourceUpdateWorker extends Worker {
       Map<String,ProbeResult> completed,long catalogueVersion,boolean finished)throws JSONException{
     // Only completed measurements need quality rows. Skipped, timed-out and
     // never-admitted candidates must not incur score hydration or writes.
-    JSONObject scores=new JSONObject(),streaks=new JSONObject();
+    JSONObject scores=new JSONObject(),streaks=new JSONObject(),dimensions=new JSONObject();
     HashSet<String> dirty=new HashSet<>();
     if(!completed.isEmpty()){
       com.wodedianshi.tv.db.ManualProbeQualityStore.loadUrls(context,
@@ -2523,6 +2529,11 @@ public class SourceUpdateWorker extends Worker {
         String url=entry.getKey();
         String key=scoreKey(url);
         storePreflightScore(scores,key,entry.getValue());
+        ProbeResult measured=entry.getValue();
+        if(measured.valid&&measured.width>0&&measured.height>0){
+          JSONObject size=new JSONObject();size.put("width",measured.width);size.put("height",measured.height);
+          dimensions.put(key,size);
+        }
         // Keep the existing failure streak for ordinary health rotation.
         dirty.add(key);
       }
@@ -2533,7 +2544,7 @@ public class SourceUpdateWorker extends Worker {
     if(finished)update.putLong(SourceUpdateSchedulePolicy.PROVISIONAL_RECHECK_LAST_KEY,System.currentTimeMillis());
     if(!completed.isEmpty()){
       update.putPublishedQuality(com.wodedianshi.tv.db.ManualProbeQualityStore.changes(
-          com.wodedianshi.tv.db.ManualProbeQualityStore.PUBLISHED_OWNER,dirty,scores,streaks),pauseRequested);
+          com.wodedianshi.tv.db.ManualProbeQualityStore.PUBLISHED_OWNER,dirty,scores,streaks,dimensions),pauseRequested);
       update.putString(SourceUpdateSchedulePolicy.QUALITY_ONLY_REVISION_KEY,
           java.util.UUID.randomUUID().toString());
     }
