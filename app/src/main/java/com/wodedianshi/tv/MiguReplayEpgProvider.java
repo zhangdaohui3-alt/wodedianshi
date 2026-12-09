@@ -63,7 +63,8 @@ public final class MiguReplayEpgProvider {
         ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
-                if (route == null || !MiguReplayPolicy.isMiguReplayRoute(route.url, route.replay))
+                if (route == null || route.scopes == null || !route.scopes.contains("china")
+                        || !MiguReplayPolicy.isMiguReplayRoute(route.url, route.replay))
                     continue;
                 String programId = MiguReplayPolicy.programIdFromUrl(route.url);
                 String providerChannelId = clean(route.replay.tvgId);
@@ -73,12 +74,25 @@ public final class MiguReplayEpgProvider {
 
                 String feedId = feedId(canonicalChannelId, programId, providerChannelId);
                 String cachePrefix = "migu_replay_epg_" + feedId + "_";
+                HashSet<String> keepCacheKeys = new HashSet<>();
                 ArrayList<String> missingDays = new ArrayList<>();
                 for (String day : days) {
-                    long lastSync = prefs.getLong(cachePrefix + day, 0L);
+                    String dayKey = cachePrefix + day;
+                    keepCacheKeys.add(dayKey);
+                    long lastSync = prefs.getLong(dayKey, 0L);
                     if (lastSync <= 0L || nowMillis < lastSync
                             || nowMillis - lastSync >= CACHE_MILLIS) missingDays.add(day);
                 }
+                // Keep only the currently relevant China-date window per route.
+                SharedPreferences.Editor prune = prefs.edit();
+                boolean pruned = false;
+                for (String key : prefs.getAll().keySet()) {
+                    if (key.startsWith(cachePrefix) && !keepCacheKeys.contains(key)) {
+                        prune.remove(key);
+                        pruned = true;
+                    }
+                }
+                if (pruned) prune.apply();
                 if (missingDays.isEmpty()) break;
 
                 // Only the highest-ranked Migu route is needed to obtain the
