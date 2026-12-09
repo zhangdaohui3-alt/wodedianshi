@@ -78,6 +78,11 @@ public final class MiguReplayPolicy {
         return "";
     }
 
+    /** Shared saved-source filter used by the dedicated Migu refresh pass. */
+    public static boolean isEligibleForMiguReplayRefresh(String url, boolean replayMiguOnly) {
+        return !replayMiguOnly || !programIdFromUrl(url).isEmpty();
+    }
+
     public static boolean isMiguCdnHost(String value) {
         String host = clean(value).toLowerCase(Locale.ROOT);
         return host.equals("miguvideo.com") || host.endsWith(".miguvideo.com")
