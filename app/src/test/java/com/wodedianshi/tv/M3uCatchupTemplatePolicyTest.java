@@ -245,7 +245,7 @@ public class M3uCatchupTemplatePolicyTest {
                 result.endpoint);
     }
 
-    @Test public void flussonicGenericLivePathUsesAbsoluteUtcArchive() {
+    @Test public void flussonicGenericLivePathUsesRelativeArchive() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://edge.example/325/live?token=secret",
                 "flussonic", "", request());
