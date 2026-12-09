@@ -1736,7 +1736,7 @@ public class SourceUpdateWorker extends Worker {
           target.put("name",canonicalDisplayName(e));target.put("url",e.url);target.put("group",e.group);
           target.put("tvgId",e.tvgId);target.put("tvgName",e.tvgName);target.put("sources",sources);
           addBackupSourceScope(target,e.url,e.scope);
-          addBackupSourceReplay(target,e.url,e.catchup,e.catchupSource,e.catchupDays,e.catchupCorrection,e.playlistSourceId,e.tvgId,e.tvgName);
+          addBackupSourceReplay(target,e.url,e.catchup,e.catchupSource,e.catchupDays,e.catchupCorrection,e.playlistSourceId,e.replayTvgId,e.tvgName);
           if(initialDiscoveryChain||manualRefresh)stagedPositions.put(target,saved.length());
           saved.put(target);byIdentity.put(key,target);added++;
         }else{
@@ -3161,7 +3161,7 @@ public class SourceUpdateWorker extends Worker {
     return SourceUpdateActivityPolicy.isActivityActive();
   }
   static final class Entry{
-    final String name,group,tvgId,tvgName;
+    final String name,group,tvgId,tvgName,replayTvgId;
     String scope;boolean savedSource,skipReplay,alreadyStaged;
     final String url;
     final String catchup,catchupSource,catchupDays,catchupCorrection,playlistSourceId;
@@ -3169,7 +3169,7 @@ public class SourceUpdateWorker extends Worker {
     private String canonicalMergeIdentity;
     private String canonicalHost;
     private String canonicalOrigin;
-    List<String> exactRecordFields(){return Arrays.asList(name,url,group,tvgId,tvgName,scope,catchup,catchupSource,catchupDays,catchupCorrection,playlistSourceId);}
+    List<String> exactRecordFields(){return Arrays.asList(name,url,group,tvgId,tvgName,replayTvgId,scope,catchup,catchupSource,catchupDays,catchupCorrection,playlistSourceId);}
     // Immutable original URL, owner-confined lazy identities. Preserve the
     // existing independent host and scheme/port semantics.
     String host(){
