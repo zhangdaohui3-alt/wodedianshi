@@ -9620,6 +9620,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.BEGIN_REPLAY,
         playbackGeneration,false,true,
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.PAUSE_LIVE)){
+      selected=originChannelIndex;updateLiveChannelSelection(selected);
       replaySession=null;return;
     }
     // Execute the policy's pause action before releasing either engine.
@@ -9633,6 +9634,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.LIVE_PAUSED,
         playbackGeneration,false,true,
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER)){
+      selected=originChannelIndex;updateLiveChannelSelection(selected);
       replaySession=null;return;
     }
     // Fence every live callback before releasing either engine. The same release
@@ -9649,6 +9651,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             playbackGeneration,false,true,
             com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.QUARANTINE_DECODER);
         restoreReplayChannelSnapshot(session);
+        selected=session.originLiveChannelIndex;updateLiveChannelSelection(selected);
         replaySession=null;
         toast("播放器释放未确认，已阻止启动回看");
         return;
@@ -9657,6 +9660,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           ||selected!=session.channelIndex||selected<0||selected>=channels.size()
           ||channels.get(selected)!=channel){
         restoreReplayChannelSnapshot(session);
+        selected=session.originLiveChannelIndex;updateLiveChannelSelection(selected);
         replaySession=null;
         return;
       }
@@ -9840,6 +9844,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             playbackGeneration,true,true,
             com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE);
         boolean liveRestored=restoreOriginalLiveSourceIfStillOwned(session);
+        selected=session.originLiveChannelIndex;updateLiveChannelSelection(selected);
         replaySession=null;
         if(liveRestored)startCurrentSource();
         else toast("回看启动失败，原直播线路已变化；请手动选择频道");
