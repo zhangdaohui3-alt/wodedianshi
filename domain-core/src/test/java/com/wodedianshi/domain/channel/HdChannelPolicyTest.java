@@ -39,6 +39,16 @@ public class HdChannelPolicyTest {
         assertFalse(HdChannelPolicy.isHd(null, null, null, null, null, null));
     }
 
+    @Test public void measuredHdRequiresAtLeast1280By720() {
+        assertTrue(HdChannelPolicy.isMeasuredHd(1280,720));
+        assertTrue(HdChannelPolicy.isMeasuredHd(1920,1080));
+        assertTrue(HdChannelPolicy.isMeasuredHd(3840,2160));
+        assertFalse(HdChannelPolicy.isMeasuredHd(854,480));
+        assertFalse(HdChannelPolicy.isMeasuredHd(1024,576));
+        assertFalse(HdChannelPolicy.isMeasuredHd(1920,540));
+        assertFalse(HdChannelPolicy.isMeasuredHd(0,1080));
+    }
+
     @Test public void recognizesExplicitResolutionInRouteMetadata() {
         assertTrue(HdChannelPolicy.isHd("地方综合", "", "", "", "https://cdn.example/live/2160p/index.m3u8", null));
         assertTrue(HdChannelPolicy.isHd("地方综合", "", "", "", "https://cdn.example/live?size=3840x2160", null));
