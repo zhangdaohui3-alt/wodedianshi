@@ -8692,6 +8692,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           String renderedUrl=currentSourceUrl();
           long tuneMs=Math.max(0L,firstFrameAt-sourceAttemptStartedAt);
           recordSourceMetric(renderedUrl,"firstFrame",tuneMs);
+          if(isCurrentReplaySession()){
+            ReplaySession confirmedReplay=replaySession;
+            if(advanceReplayPolicy(confirmedReplay,
+                com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.REPLAY_FIRST_FRAME,
+                playbackGeneration,true,true,
+                com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.NONE)){
+              saveLiveDiagnostic("REPLAY_FIRST_FRAME_CONFIRMED",
+                  "programme="+confirmedReplay.request.title+" renderedMs="+tuneMs
+                      +" engine=Media3");
+            }
+          }
           // First completed load is not necessarily the first byte. Keep the
           // phases separate and never label this value as connection latency.
           long firstLoadMs=sourceFirstLoadAt>0L
