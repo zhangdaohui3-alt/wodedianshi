@@ -36,6 +36,12 @@ public final class HdChannelPolicy {
         return false;
     }
 
+    /** True only for an observed video rendition meeting the 720p HD floor.
+     * Callers must supply dimensions tied to the exact source URL being played. */
+    public static boolean isMeasuredHd(int width,int height) {
+        return width>=1280 && height>=720;
+    }
+
     private static boolean hasMetadataEvidence(String value) {
         String normalized = normalize(value);
         if (normalized.isEmpty()) return false;
