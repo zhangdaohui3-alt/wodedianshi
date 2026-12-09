@@ -78,6 +78,16 @@ public final class MiguReplayPolicy {
         return "";
     }
 
+    /**
+     * Stable fallback owner for an already verified Migu ProgramID route whose
+     * older catalogue snapshot did not retain its original playlist provenance.
+     * This identifies the provider route, not a user playlist or entitlement.
+     */
+    public static String replayOwnerId(String value) {
+        String programId = programIdFromUrl(value);
+        return programId.isEmpty() ? "" : "migu-program:" + programId;
+    }
+
     /** Shared saved-source filter used by the dedicated Migu refresh pass. */
     public static boolean isEligibleForMiguReplayRefresh(String url, boolean replayMiguOnly) {
         return !replayMiguOnly || !programIdFromUrl(url).isEmpty();
