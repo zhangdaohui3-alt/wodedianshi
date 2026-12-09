@@ -10,7 +10,7 @@ import androidx.room.Index;
  * This table is deliberately separate from live backup_sources.
  */
 @Entity(tableName = "replay_list_table",
-        primaryKeys = {"ename", "src"},
+        primaryKeys = {"ename", "src", "isp", "bt", "psize", "vfmt", "afmt", "timeshift", "score", "work"},
         indices = {@Index("ename"), @Index("score")})
 public class ReplayLineEntity {
     @NonNull @ColumnInfo(name = "ename") public String ename;
