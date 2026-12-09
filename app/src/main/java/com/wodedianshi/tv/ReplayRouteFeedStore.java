@@ -5,6 +5,8 @@ import androidx.room.RoomDatabase;
 import com.wodedianshi.tv.db.ReplayRouteEntity;
 import com.wodedianshi.tv.db.RoomDatabaseProvider;
 import java.util.Collections;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
@@ -40,9 +42,23 @@ public final class ReplayRouteFeedStore {
     }
 
     public static List<ReplayRouteEntity> routesForChannel(Context context, String channelKey) {
-        if (context == null || channelKey == null || channelKey.trim().isEmpty())
-            return Collections.emptyList();
+        return routesForChannelAliases(context, channelKey);
+    }
+
+    /** Match provider channel identity first, then explicit EPG/display aliases. */
+    public static List<ReplayRouteEntity> routesForChannelAliases(Context context,
+            String providerTvgId, String providerTvgName, String displayName) {
+        if (context == null) return Collections.emptyList();
+        LinkedHashSet<String> keys = new LinkedHashSet<>();
+        add(keys, providerTvgId);
+        add(keys, providerTvgName);
+        add(keys, displayName);
+        if (keys.isEmpty()) return Collections.emptyList();
         return RoomDatabaseProvider.get(context.getApplicationContext())
-                .replayRouteDao().forChannel(channelKey.trim());
+                .replayRouteDao().forChannelKeys(new ArrayList<>(keys));
+    }
+
+    private static void add(LinkedHashSet<String> keys, String value) {
+        if (value != null && !value.trim().isEmpty()) keys.add(value.trim());
     }
 }
