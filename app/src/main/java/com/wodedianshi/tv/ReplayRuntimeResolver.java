@@ -136,7 +136,9 @@ public final class ReplayRuntimeResolver {
                     .channelDao().getChannelById(canonicalChannelId);
             // Replay target identity and original live identity may belong to
             // different channels when the user opens replay from a focused row.
-            if (channel == null || !activeTvgId.equals(clean(channel.tvgId))) return null;
+            if (channel == null) return null;
+            // activeTvgId belongs to the selected backup source, not necessarily
+            // to the canonical channel row; the fresh route join below validates it.
             ChannelEntity originChannel = RoomDatabaseProvider.get(context.getApplicationContext())
                     .channelDao().getChannelById(originLiveCanonicalChannelId);
             if (originChannel == null
