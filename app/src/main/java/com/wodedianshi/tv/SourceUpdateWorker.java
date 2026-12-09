@@ -997,7 +997,9 @@ public class SourceUpdateWorker extends Worker {
           feedVersion=PlaylistFeedIndex.initialProbeVersion(
               PlaylistFeedCache.contentVersion(cachedFeed),coverageOrderForRead);
           feedCursor=DiscoveryBatchPolicy.cursorForVersion(feedCursor,savedProbeVersion,feedVersion);
-          int feedPageSize=replayMiguOnly?MAX_DISCOVERY_CANDIDATES_PER_RUN:
+          int feedPageSize=(replayMiguOnly
+              ||initialDiscoveryChain&&SourceDiscoveryFeedCatalog.isMiguLiveFeed(feedIndex))
+                  ?MAX_DISCOVERY_CANDIDATES_PER_RUN:
               initialDiscoveryChain?MAX_INITIAL_DISCOVERY_PER_FEED:
               manualRefresh?DiscoveryBatchPolicy.MANUAL_PAGE_SIZE:MAX_DISCOVERY_PER_FEED;
           noteInitialStage("解析目录 "+(feedIndex+1)+"/"+feeds.length+" · 游标 "+feedCursor);
