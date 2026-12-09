@@ -5863,10 +5863,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     menu.setBackgroundColor(Color.TRANSPARENT);
     // Keep the live picture visible through panels and row surfaces while
     // retaining full-opacity labels and focus indicators for remote navigation.
-    categoryPane.setBackgroundColor(Color.argb(112,16,24,40));
-    channelPane.setBackgroundColor(Color.argb(112,19,29,47));
-    setMenuSurfaceAlpha(categoryPane,132);
-    setMenuSurfaceAlpha(channelPane,132);
+    categoryPane.setBackgroundColor(Color.TRANSPARENT);
+    channelPane.setBackgroundColor(Color.TRANSPARENT);
+    // The entire live channel menu is a true overlay: all row/panel
+    // backgrounds are transparent while text and focus states stay visible.
+    setMenuSurfaceAlpha(categoryPane,0);
+    setMenuSurfaceAlpha(channelPane,0);
     menu.addView(categoryPane,new LinearLayout.LayoutParams(dp(104),-1));
     menu.addView(channelPane,new LinearLayout.LayoutParams(dp(250),-1));
     // These panes are re-parented into a PopupWindow after initial Activity layout.
