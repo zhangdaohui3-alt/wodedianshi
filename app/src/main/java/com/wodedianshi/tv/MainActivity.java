@@ -9558,6 +9558,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.RELEASE_FAILED,
               playbackGeneration,false,true,
               com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.QUARANTINE_DECODER);
+          restoreReplayChannelSnapshot(session);
           replaySession=null;
           toast("回看启动失败且播放器释放未确认，已隔离解码器");
           return;
@@ -9606,6 +9607,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.RELEASE_FAILED,
             playbackGeneration,false,true,
             com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.QUARANTINE_DECODER);
+        restoreReplayChannelSnapshot(session);
         replaySession=null;
         toast("播放器释放未确认，未自动恢复直播");
         return;
