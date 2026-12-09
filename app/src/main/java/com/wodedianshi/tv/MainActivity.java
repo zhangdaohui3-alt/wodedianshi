@@ -514,12 +514,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String key(){return (name==null?"":name)+"|"+(url==null?"":url);}
     void mergeSourceMetadata(String source,PlaylistParser.ChannelSource entry){
       if(source==null||source.isEmpty()||entry==null)return;
-      // This generic/manual parser path has no playlist-catalogue identity.
-      // TVG ID identifies a channel, not the playlist that owns its catch-up
-      // template. Persisting it as playlistSourceId makes a later verified
-      // SourceUpdateWorker record conflict and permanently marks the URL
-      // ambiguous. Keep existing verified ownership untouched; feeds that
-      // carry a real source ID are persisted by SourceUpdateWorker.
+      if(backupSourceReplay==null)backupSourceReplay=new HashMap<>();
+      // Generic/manual imports have no catalogue feed ID. Preserve their
+      // catch-up rule and EPG identity, but never mislabel TVG ID as owner.
+      com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=
+          new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+              entry.catchup,entry.catchupSource,entry.catchupDays,"","","",
+              entry.tvgId,entry.tvgName);
+      backupSourceReplay.put(source,ReplaySourceOwnershipPolicy.merge(backupSourceReplay.get(source),incoming));
     }
     void mergeMetadata(String id,String displayName){
       if((tvgId==null||tvgId.isEmpty())&&id!=null&&!id.isEmpty())tvgId=id;
