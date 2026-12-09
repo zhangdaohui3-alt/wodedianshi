@@ -187,6 +187,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private PopupWindow fullscreenMenuPopup;
   // Consume the complete Back key gesture after opening the fullscreen menu.
   private boolean fullscreenBackMenuGesture=false;
+  private boolean fullscreenBackExitAppGesture=false;
   private long menuSelectedFocusGeneration=-1L;
   private TextView fullscreenMenuButton;
   private TextView fullscreenSourceButton;
@@ -794,15 +795,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // opacity so channel names remain readable over bright video.
   private void refreshFullscreenChannelPaneSurface(){
     if(channelPane==null||fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())return;
-    boolean active=false;
-    View focused=channelPane.findFocus();
-    if(focused!=null&&list!=null&&isInsideView(focused,list))active=true;
-    if(!active&&list!=null){
-      for(int i=0;i<list.getChildCount();i++){
-        if(list.getChildAt(i).isHovered()){active=true;break;}
-      }
-    }
-    channelPane.setBackgroundColor(Color.argb(active?255:0,19,29,47));
+    // Keep the channel list surface translucent in every interaction state.
+    // Focus/hover is expressed by the row highlight, never by making the pane opaque.
+    channelPane.setBackgroundColor(Color.argb(150,19,29,47));
   }
   private void scheduleFullscreenChannelPaneSurfaceRefresh(){
     if(channelPane!=null)channelPane.post(this::refreshFullscreenChannelPaneSurface);
@@ -857,7 +852,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // DPAD and mouse focus callbacks must not write diagnostic preferences on every input.
   private GradientDrawable makeCategoryMenuBg(int color,boolean focused){
     GradientDrawable bg=new GradientDrawable();
-    bg.setColor(focused?Color.rgb(22,105,185):(color&0x00FFFFFF)|0x66000000);
+    bg.setColor(focused?Color.argb(190,22,105,185):(color&0x00FFFFFF)|0x99000000);
     bg.setCornerRadius(dp(7));
     bg.setStroke(dp(focused?3:1),focused?Color.rgb(80,190,255):0x66768BA4);
     return bg;
@@ -874,7 +869,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       int action=event.getActionMasked();
       if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
         categoryPointerHovered=true;
-        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.rgb(35,91,139));
+        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.argb(190,35,91,139));
         hover.setCornerRadius(dp(7));hover.setStroke(dp(2),Color.rgb(105,185,245));
         b.setBackground(hover);b.setScaleX(1.025f);b.setScaleY(1.025f);b.setElevation(dp(6));
       }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
@@ -5974,7 +5969,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     setMenuSurfaceAlpha(categoryPane,0);
     setMenuSurfaceAlpha(channelPane,0);
     categoryPane.setBackgroundColor(Color.argb(150,16,24,40));
-    channelPane.setBackgroundColor(Color.TRANSPARENT);
+    channelPane.setBackgroundColor(Color.argb(150,19,29,47));
     menu.addView(categoryPane,new LinearLayout.LayoutParams(dp(104),-1));
     menu.addView(channelPane,new LinearLayout.LayoutParams(dp(250),-1));
     // These panes are re-parented into a PopupWindow after initial Activity layout.
@@ -5996,6 +5991,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       categoryPane.setVisibility(View.GONE);channelPane.setVisibility(View.GONE);
       categoryPane.setBackgroundColor(Color.argb(78,16,24,40));
       channelPane.setBackgroundColor(Color.rgb(19,29,47));
+      categoryPointerHovered=false;
       setMenuSurfaceAlpha(categoryPane,255);
       setMenuSurfaceAlpha(channelPane,255);
       fullscreenMenuPopup=null;
@@ -6665,6 +6661,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // While the parental overlay is active, consume all keys delivered to this app window.
     // Android reserves HOME for the system; ordinary apps cannot reliably intercept it.
     if(remoteParentLockManager!=null&&remoteParentLockManager.isLocked())return true;
+    // If the mouse is over a category button, Back means leave the app rather
+    // than dismissing the category popup and returning to the playing screen.
+    // Own both DOWN and UP so PopupWindow cannot also consume the same gesture.
+    if(event.getKeyCode()==KeyEvent.KEYCODE_BACK&&fullScreenPlayback
+        &&fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing()
+        &&(categoryPointerHovered||fullscreenBackExitAppGesture)){
+      if(event.getAction()==KeyEvent.ACTION_DOWN){
+        if(event.getRepeatCount()==0){
+          fullscreenBackExitAppGesture=true;
+          finishAffinity();
+        }
+        return true;
+      }
+      if(event.getAction()==KeyEvent.ACTION_UP&&fullscreenBackExitAppGesture){
+        fullscreenBackExitAppGesture=false;
+        return true;
+      }
+      return true;
+    }
     // Android tracks Back from down to uncancelled up. Do not change the live
     // page on down or pass the same key to PlayerView: one gesture, one action.
     // A focusable PopupWindow handles its own Back gesture and dismisses only itself.
