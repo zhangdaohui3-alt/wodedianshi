@@ -3,6 +3,8 @@ package com.wodedianshi.tv;
 import android.content.Context;
 import com.wodedianshi.tv.db.BackupSourceEntity;
 import com.wodedianshi.tv.db.ChannelEntity;
+import com.wodedianshi.tv.db.EpgProgrammeEntity;
+import com.wodedianshi.tv.db.EpgProgrammeStore;
 import com.wodedianshi.tv.db.RoomCatalogueWriter;
 import com.wodedianshi.tv.db.RoomDatabaseProvider;
 import java.util.ArrayList;
@@ -34,7 +36,20 @@ public final class ReplayRuntimeResolver {
             if (channel == null) return Collections.emptyList();
             List<ReplayProgrammeCatalog.SourceRoute> routes =
                     readExactRoutes(context, canonicalChannelId);
-            if (routes.isEmpty()) return Collections.emptyList();
+            if (routes.isEmpty()) {
+                android.util.Log.w("MyTVReplay",
+                        "unavailable: channel has no persisted source routes; channel=" + canonicalChannelId);
+                return Collections.emptyList();
+            }
+            int chinaRoutes=0, catchupRoutes=0, ownedRoutes=0, mappedIds=0;
+            for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+                if (route == null || route.replay == null) continue;
+                if (route.scopes.contains("china")) chinaRoutes++;
+                if (route.replay.catchup != null && !route.replay.catchup.trim().isEmpty()) catchupRoutes++;
+                if (route.replay.playlistSourceId != null && !route.replay.playlistSourceId.trim().isEmpty()
+                        && !ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(route.replay.playlistSourceId)) ownedRoutes++;
+                if (route.replay.tvgId != null && !route.replay.tvgId.trim().isEmpty()) mappedIds++;
+            }
             // Provider correction can move EPG wall-clock rows by up to +14h
             // or -12h. Widen the raw XMLTV lookup; the candidate policy applies
             // the exact per-source correction and rejects out-of-window entries.
@@ -46,8 +61,25 @@ public final class ReplayRuntimeResolver {
                 queryStart=0L;
                 queryEnd=Long.MAX_VALUE;
             }
-            return ReplayProgrammeCatalog.readPlayableWindow(context, canonicalChannelId,
-                    queryStart, queryEnd, routes, nowMillis);
+            List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
+                    context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
+            List<ReplayProgrammeCatalog.Programme> playable =
+                    ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes, nowMillis);
+            android.util.Log.i("MyTVReplay", "capability channel=" + canonicalChannelId
+                    + " routes=" + routes.size() + " china=" + chinaRoutes
+                    + " catchup=" + catchupRoutes + " owned=" + ownedRoutes
+                    + " tvgIds=" + mappedIds + " epgRows=" + (rows == null ? 0 : rows.size())
+                    + " playableProgrammes=" + playable.size());
+            if (playable.isEmpty()) {
+                String reason = rows == null || rows.isEmpty() ? "NO_MAPPED_EPG_ROWS"
+                        : (chinaRoutes == 0 ? "NO_CHINA_SCOPED_SOURCE"
+                        : (catchupRoutes == 0 ? "NO_CATCHUP_METADATA"
+                        : (ownedRoutes == 0 ? "NO_UNAMBIGUOUS_SOURCE_OWNER"
+                        : "NO_MATCHING_PROVIDER_ROUTE")));
+                android.util.Log.w("MyTVReplay", "unavailable reason=" + reason
+                        + " channel=" + canonicalChannelId);
+            }
+            return playable;
         } catch (RuntimeException failure) {
             android.util.Log.w("MyTVReplay", "programme window lookup failed", failure);
             return Collections.emptyList();
