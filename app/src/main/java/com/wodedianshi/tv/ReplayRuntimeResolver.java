@@ -112,14 +112,15 @@ public final class ReplayRuntimeResolver {
         try {
             ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
                     .channelDao().getChannelById(canonicalChannelId);
-            if (channel == null || !activeTvgId.equals(clean(channel.tvgId))) return null;
+            if (channel == null) return null;
 
             String originPlaylistSourceId = "";
             boolean originLiveSourceStillOwned = false;
             for (BackupSourceEntity source : RoomDatabaseProvider.get(
                     context.getApplicationContext()).channelDao()
                     .getBackupSourcesForChannel(canonicalChannelId)) {
-                if (source != null && originLiveSourceUrl.equals(clean(source.url))) {
+                if (matchesExactLiveSource(source, originLiveSourceUrl,
+                        originLiveTvgId, channel.tvgId)) {
                     originLiveSourceStillOwned = true;
                     originPlaylistSourceId = clean(source.playlistSourceId);
                     break;
@@ -197,6 +198,19 @@ public final class ReplayRuntimeResolver {
             // Malformed scope metadata must never be promoted into China scope.
             return Collections.emptySet();
         }
+    }
+
+    /** Prefer the exact source row's TVG ID; channel-level TVG ID is only a legacy fallback. */
+    static String exactLiveTvgId(String routeTvgId, String channelTvgId) {
+        String exact=clean(routeTvgId);
+        return exact.isEmpty()?clean(channelTvgId):exact;
+    }
+
+    static boolean matchesExactLiveSource(BackupSourceEntity source, String expectedUrl,
+            String expectedTvgId, String fallbackChannelTvgId) {
+        return source!=null&&!empty(expectedUrl)&&expectedUrl.equals(clean(source.url))
+                &&!empty(expectedTvgId)
+                &&expectedTvgId.equals(exactLiveTvgId(source.tvgId,fallbackChannelTvgId));
     }
 
     private static String clean(String value) {
