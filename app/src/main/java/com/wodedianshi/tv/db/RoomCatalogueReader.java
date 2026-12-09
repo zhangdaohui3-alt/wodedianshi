@@ -236,6 +236,42 @@ public final class RoomCatalogueReader {
                 .getValidatedCheckpoint(MasterCatalogueRepository.MIGRATION_KEY)!=null;
     }
 
+    /** Lightweight first-paint snapshot. It reads channel display rows without loading every backup-source relation. */
+    public interface ListPageConsumer { void accept(List<ChannelListRow> page); }
+
+    public static final class ListSnapshot {
+        public final Set<String> favorites;
+        public final int channelCount;
+        public final long catalogueVersion;
+        ListSnapshot(Set<String> favorites,int channelCount,long catalogueVersion) {
+            this.favorites=favorites; this.channelCount=channelCount; this.catalogueVersion=catalogueVersion;
+        }
+    }
+
+    /** Read a complete validated directory using lightweight rows; source relations are hydrated later. */
+    public static ListSnapshot readListSnapshot(Context context,ListPageConsumer consumer) {
+        if(context==null)throw new IllegalArgumentException("context is null");
+        ChannelDao dao=RoomDatabaseProvider.get(context).channelDao();
+        CatalogueMigrationEntity initial=dao.getValidatedCheckpoint(MasterCatalogueRepository.MIGRATION_KEY);
+        if(initial==null)return null;
+        final long version=initial.completedAt;
+        final int total=initial.channelsCount;
+        int loaded=0;
+        for(int offset=0;offset<total;offset+=PAGE_SIZE) {
+            List<ChannelListRow> page=dao.getAllChannelListPage(PAGE_SIZE,offset);
+            if(page==null||page.isEmpty())break;
+            ArrayList<ChannelListRow> valid=new ArrayList<>(page.size());
+            for(ChannelListRow row:page)if(row!=null)valid.add(row);
+            loaded+=valid.size();
+            if(consumer!=null&&!valid.isEmpty())consumer.accept(valid);
+        }
+        HashSet<String> favorites=new HashSet<>(dao.getFavoriteLegacyKeys());
+        CatalogueMigrationEntity end=dao.getMigration(MasterCatalogueRepository.MIGRATION_KEY);
+        if(end==null||end.completedAt!=version)throw new StaleSnapshotException();
+        CatalogueReadCompletenessPolicy.requireComplete(total,loaded);
+        return new ListSnapshot(favorites,loaded,version);
+    }
+
     /** Returns null when the one-time seed/checkpoint is absent or inconsistent. */
     public static Snapshot read(Context context) {
         return read(context, null);
