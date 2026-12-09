@@ -129,9 +129,11 @@ public final class M3uCatchupTemplatePolicy {
                 Pattern.CASE_INSENSITIVE).matcher(path);
         if (!matcher.matches()) return null;
         try {
-            String user = encodePathCredential(matcher.group(2));
-            String password = encodePathCredential(matcher.group(3));
-            String stream = encodePathCredential(matcher.group(4));
+            // Kodi keeps the provider's original path segments verbatim.
+            // Preserve existing percent-escapes; URI validation rejects malformed ones.
+            String user = matcher.group(2);
+            String password = matcher.group(3);
+            String stream = matcher.group(4);
             String extension = matcher.group(5) == null ? ".ts" : matcher.group(5);
             String template = matcher.group(1) + "/timeshift/" + user + "/" + password
                     + "/{duration:60}/{Y}-{m}-{d}:{H}-{M}/" + stream + extension;
@@ -139,13 +141,6 @@ public final class M3uCatchupTemplatePolicy {
         } catch (java.io.UnsupportedEncodingException impossible) {
             return null;
         }
-    }
-
-    private static String encodePathCredential(String value)
-            throws java.io.UnsupportedEncodingException {
-        // '+' is literal in a path segment (unlike a form-encoded query value).
-        String decoded = java.net.URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
-        return java.net.URLEncoder.encode(decoded, "UTF-8").replace("+", "%20");
     }
 
     private static String expand(String template, ReplayRequestPolicy.Request request) {
