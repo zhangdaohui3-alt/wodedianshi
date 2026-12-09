@@ -58,6 +58,16 @@ public final class PlaylistFeedCache {
         return obtainBounded(context,feedUrl,false,!revalidate,paused,false,revalidate);
     }
 
+    /**
+     * Replay routes contain short-lived provider signatures. Revalidate the
+     * dedicated Migu directory on its own cadence, bypassing the normal
+     * 24-hour body-age shortcut while retaining ETag/Last-Modified validators.
+     */
+    static File obtainReplayMigu(Context context,String feedUrl,
+            java.util.function.BooleanSupplier paused) throws IOException {
+        return obtainBounded(context,feedUrl,false,false,paused,false,true);
+    }
+
     /** Reuse a successful manual acquisition only while the body identity matches. */
     static File findPreparedManual(Context context,String feedUrl,String preparedVersion) throws IOException {
         if(preparedVersion==null||preparedVersion.isEmpty())return null;
