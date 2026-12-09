@@ -111,7 +111,7 @@ public class ReplayPlaybackRequestTest {
         ReplayPlaybackRequest request=ReplayPlaybackRequest.create(programme,
                 programme.routes.get(0),"room-channel-1","room-channel-live",
                 "cctv-1","live-cctv-5","live:22:0",
-                "https://live.example/cctv5.m3u8","playlist-target","playlist-live",22L);
+                "https://live.example/cctv5.m3u8","playlist-1","playlist-live",22L);
         assertNotNull(request);
         assertEquals("room-channel-1",request.canonicalChannelId);
         assertEquals("room-channel-live",request.originLiveCanonicalChannelId);
