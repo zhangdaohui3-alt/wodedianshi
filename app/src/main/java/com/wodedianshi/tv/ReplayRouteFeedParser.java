@@ -9,6 +9,7 @@ import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 /**
  * Imports an explicitly configured replay-route feed.
@@ -34,7 +35,8 @@ public final class ReplayRouteFeedParser {
             return new Result(new ArrayList<>(), 0);
         }
         try {
-            JSONArray rows = rowsFrom(new JSONObject(json));
+            Object root = new JSONTokener(json).nextValue();
+            JSONArray rows = rowsFrom(root);
             ArrayList<ReplayRouteEntity> accepted = new ArrayList<>();
             int rejected = 0;
             for (int i = 0; i < rows.length(); i++) {
@@ -59,7 +61,10 @@ public final class ReplayRouteFeedParser {
         }
     }
 
-    private static JSONArray rowsFrom(JSONObject root) {
+    private static JSONArray rowsFrom(Object value) {
+        if (value instanceof JSONArray) return (JSONArray) value;
+        if (!(value instanceof JSONObject)) return new JSONArray();
+        JSONObject root = (JSONObject) value;
         JSONArray rows = root.optJSONArray("replay_list");
         if (rows == null) rows = root.optJSONArray("data");
         if (rows == null) rows = root.optJSONArray("rows");
