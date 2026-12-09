@@ -42,7 +42,7 @@ public final class ReplayRouteFeedStore {
     }
 
     public static List<ReplayRouteEntity> routesForChannel(Context context, String channelKey) {
-        return routesForChannelAliases(context, channelKey);
+        return routesForChannelAliases(context, channelKey, "", "");
     }
 
     /** Match provider channel identity first, then explicit EPG/display aliases. */
