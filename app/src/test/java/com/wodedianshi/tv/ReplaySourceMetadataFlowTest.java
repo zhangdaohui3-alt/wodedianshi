@@ -102,6 +102,18 @@ public class ReplaySourceMetadataFlowTest {
         assertEquals("", global.catchupSource);
     }
 
+    @Test public void MiguProviderFallbackDoesNotReplaceCanonicalChannelTvgId() {
+        SourceUpdateWorker.Entry entry = new SourceUpdateWorker.Entry(
+                "CETV2", "http://hlsztemgsplive.miguvideo.com:8080/live/cetv2.m3u8?ProgramID=923287211",
+                "央视频道", false, "china", "", "CETV2", "", "", "", "migu-feed-owner");
+        assertEquals("", entry.tvgId);
+        assertEquals("CETV2", entry.tvgName);
+        assertEquals("migu:923287211", entry.replayTvgId);
+        assertEquals("append", entry.catchup);
+        assertEquals("CETV2", MiguReplayPolicy.withDefaults(
+                entry.url, "china", "", "", "", "", "CETV2", "CETV2").replayTvgId);
+    }
+
     @Test public void discoveryEntryRetainsReplayAttributesAndFeedIdentity() {
         String feed = SourceDiscoveryFeedCatalog.feeds()[0];
         String sourceId = SourceDiscoveryFeedCatalog.sourceId(feed);
