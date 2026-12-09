@@ -100,36 +100,53 @@ public final class ReplayRuntimeResolver {
             long originLiveGeneration, ReplayProgrammeCatalog.Programme programme,
             String selectedReplayProviderId, String selectedReplayEndpoint,
             long nowMillis) {
-        return prepareRequest(context, canonicalChannelId, activeTvgId, activeTvgId,
-                originLiveMediaId, originLiveSourceUrl, originLiveGeneration, programme,
-                selectedReplayProviderId, selectedReplayEndpoint, nowMillis);
+        return prepareRequest(context, canonicalChannelId, activeTvgId, canonicalChannelId,
+                activeTvgId, originLiveMediaId, originLiveSourceUrl, originLiveGeneration,
+                programme, selectedReplayProviderId, selectedReplayEndpoint, nowMillis);
     }
 
     /** Retry path preserves the EPG provider ID separately from the captured live identity. */
+    /** Backward-compatible path when the replay target is the live origin. */
     public static ReplayPlaybackRequest prepareRequest(
             Context context, String canonicalChannelId, String activeTvgId,
             String originLiveTvgId, String originLiveMediaId, String originLiveSourceUrl,
             long originLiveGeneration, ReplayProgrammeCatalog.Programme programme,
             String selectedReplayProviderId, String selectedReplayEndpoint,
             long nowMillis) {
+        return prepareRequest(context,canonicalChannelId,activeTvgId,canonicalChannelId,
+                originLiveTvgId,originLiveMediaId,originLiveSourceUrl,originLiveGeneration,
+                programme,selectedReplayProviderId,selectedReplayEndpoint,nowMillis);
+    }
+
+    /** Validates replay against the target channel while retaining the live-origin identity. */
+    public static ReplayPlaybackRequest prepareRequest(
+            Context context, String canonicalChannelId, String activeTvgId,
+            String originLiveCanonicalChannelId, String originLiveTvgId,
+            String originLiveMediaId, String originLiveSourceUrl,
+            long originLiveGeneration, ReplayProgrammeCatalog.Programme programme,
+            String selectedReplayProviderId, String selectedReplayEndpoint,
+            long nowMillis) {
         if (context == null || empty(canonicalChannelId) || empty(activeTvgId)
-                || empty(originLiveMediaId) || empty(originLiveSourceUrl)
+                || empty(originLiveCanonicalChannelId) || empty(originLiveMediaId) || empty(originLiveSourceUrl)
                 || originLiveGeneration < 0L || programme == null || nowMillis <= 0L
                 || empty(selectedReplayProviderId) || empty(selectedReplayEndpoint)
                 || !activeTvgId.equals(clean(programme.providerChannelId))) return null;
         try {
             ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
                     .channelDao().getChannelById(canonicalChannelId);
-            // The active replay-capable backup may carry its own provider TVG ID
-            // (for example Migu), which need not equal the channel's canonical live
-            // TVG ID. The captured origin live identity remains channel-scoped.
-            if (channel == null || !originLiveTvgId.equals(clean(channel.tvgId))) return null;
+            // Replay target identity and original live identity may belong to
+            // different channels when the user opens replay from a focused row.
+            if (channel == null || !activeTvgId.equals(clean(channel.tvgId))) return null;
+            ChannelEntity originChannel = RoomDatabaseProvider.get(context.getApplicationContext())
+                    .channelDao().getChannelById(originLiveCanonicalChannelId);
+            if (originChannel == null
+                    || !originLiveTvgId.equals(clean(originChannel.tvgId))) return null;
 
             String originPlaylistSourceId = "";
             boolean originLiveSourceStillOwned = false;
             for (BackupSourceEntity source : RoomDatabaseProvider.get(
                     context.getApplicationContext()).channelDao()
-                    .getBackupSourcesForChannel(canonicalChannelId)) {
+                    .getBackupSourcesForChannel(originLiveCanonicalChannelId)) {
                 if (source != null && originLiveSourceUrl.equals(clean(source.url))) {
                     originLiveSourceStillOwned = true;
                     originPlaylistSourceId = clean(source.playlistSourceId);
@@ -162,8 +179,8 @@ public final class ReplayRuntimeResolver {
                     if (!ReplayProgrammeCandidatePolicy.matchesSelectedRoute(
                             route, selectedReplayProviderId, selectedReplayEndpoint)) continue;
                     ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
-                            fresh, route, canonicalChannelId, activeTvgId,
-                            originLiveTvgId, originLiveMediaId, originLiveSourceUrl,
+                            fresh, route, canonicalChannelId, originLiveCanonicalChannelId,
+                            activeTvgId, originLiveTvgId, originLiveMediaId, originLiveSourceUrl,
                             route.request.providerId, originPlaylistSourceId,
                             originLiveGeneration);
                     if (request != null) return request;
