@@ -461,10 +461,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // required by providers whose programme timestamps use a shifted clock.
   static com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata
       replayMetadataFromPlaylistEntry(PlaylistParser.ChannelSource entry,String playlistSourceId){
+    String inferredScope=entry==null?"global":RegionCategoryPolicy.catalogueScope(
+        entry.name,entry.group,entry.tvgName,entry.tvgId,"global");
+    return replayMetadataFromPlaylistEntry(entry,playlistSourceId,inferredScope);
+  }
+
+  static com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata
+      replayMetadataFromPlaylistEntry(PlaylistParser.ChannelSource entry,String playlistSourceId,
+          String sourceScope){
     if(entry==null)return new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
         "","","","",playlistSourceId,"","");
-    String scope=RegionCategoryPolicy.catalogueScope(
-        entry.name,entry.group,entry.tvgName,entry.tvgId,"global");
+    // The feed's explicit scope is part of route ownership. Do not throw it
+    // away and re-classify an unfamiliar channel label as global: doing so
+    // silently strips the Migu catch-up contract from valid China-feed routes.
+    String requestedScope=sourceScope==null||sourceScope.trim().isEmpty()?"global":sourceScope.trim();
+    String scope=RegionCategoryPolicy.catalogueScope(entry.name,entry.group,requestedScope);
     MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(
         entry.url,scope,entry.catchup,entry.catchupSource,entry.catchupDays,
         entry.catchupCorrection,entry.tvgId,entry.tvgName);
@@ -534,14 +545,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     }
     String key(){return (name==null?"":name)+"|"+(url==null?"":url);}
-    void mergeSourceMetadata(String source,PlaylistParser.ChannelSource entry,String playlistSourceId){
+    void mergeSourceMetadata(String source,PlaylistParser.ChannelSource entry,String playlistSourceId,
+        String sourceScope){
       if(source==null||source.isEmpty()||entry==null)return;
       if(backupSourceReplay==null)backupSourceReplay=new HashMap<>();
-      // Manual M3U imports need a stable playlist owner too. Without it the
-      // exact source route is rejected by replay's ownership gate even when
-      // the playlist explicitly declares a valid catch-up contract.
+      // Manual M3U imports need a stable playlist owner too. Preserve the
+      // explicit feed scope alongside that owner so China catch-up defaults
+      // survive even when the channel label itself is unfamiliar.
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata incoming=
-          replayMetadataFromPlaylistEntry(entry,playlistSourceId);
+          replayMetadataFromPlaylistEntry(entry,playlistSourceId,sourceScope);
       backupSourceReplay.put(source,ReplaySourceOwnershipPolicy.merge(backupSourceReplay.get(source),incoming));
     }
     void addReplayChinaOwnership(String source){
@@ -5533,7 +5545,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         Channel latest;
         synchronized(channels){latest=current<channels.size()?channels.get(current):null;if(latest==null||!channelKey.equals(latest.key()))return true;}
         ArrayList<String> sourceUrls=latest.backups==null?new ArrayList<>():new ArrayList<>(latest.backups);
-        new AlertDialog.Builder(this).setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏","查看/选择备用源（"+sourceUrls.size()+"个）","删除频道"},(d,w)->{
+        new AlertDialog.Builder(this).setTitle(title+" · 频道操作")
+            .setItems(new String[]{favorites.contains(channelKey)?"取消收藏":"加入收藏",
+                "线路选择（"+sourceUrls.size()+"条）","节目回看","删除频道"},(d,w)->{
           if(w==0){
             boolean nowFavorite=toggleFavoriteMembership(channelKey);
             // Favorite-only changes must not serialize and CAS-write the entire
@@ -5543,10 +5557,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             refresh();
           }
           else if(w==1){
-            if(sourceUrls.isEmpty())return;
+            if(sourceUrls.isEmpty()){toast("当前频道没有备用线路");return;}
             String[] opts=new String[sourceUrls.size()];
             for(int j=0;j<opts.length;j++)opts[j]="播放源 "+(j+1)+(j==0?"（主源）":"（备用）");
-            new AlertDialog.Builder(this).setTitle(title+" · 播放源").setItems(opts,(dd,j)->{if(j>=0&&j<sourceUrls.size())playChannelSourceByKey(channelKey,sourceUrls.get(j));}).setNegativeButton("关闭",null).show();
+            new AlertDialog.Builder(this).setTitle(title+" · 线路选择").setItems(opts,(dd,j)->{if(j>=0&&j<sourceUrls.size())playChannelSourceByKey(channelKey,sourceUrls.get(j));}).setNegativeButton("关闭",null).show();
+          }else if(w==2){
+            showReplayProgrammePicker(current,channelKey,b);
           }else{
             new AlertDialog.Builder(this).setTitle("删除频道？")
                 .setMessage(title+"。删除时若正在直播，将先安全停止播放器；保留的当前频道会重新播放。")
@@ -5912,14 +5928,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     synchronized(channels){
       if(name.isEmpty())name="频道 "+(channels.size()+1);
       // Global master indexes can include HMT stations; route them into China by metadata.
-      String channelScope=RegionCategoryPolicy.catalogueScope(name,entry.group,sourceScope);
+      String requestedScope=sourceScope==null||sourceScope.trim().isEmpty()?"global":sourceScope.trim();
+      String channelScope=RegionCategoryPolicy.catalogueScope(name,entry.group,requestedScope);
       // A direct Migu CDN route may carry its programme ID in the URL while
       // the playlist TVG identity remains the broadcaster/channel identity.
       // Keep that TVG identity consistent on the canonical channel record.
       String identityTvgId=entry.tvgId==null?"":entry.tvgId;
       String identityTvgName=entry.tvgName==null?"":entry.tvgName;
-      boolean replayChina= "china".equals(RegionCategoryPolicy.catalogueScope(
-          name,entry.group,entry.tvgName,entry.tvgId,"global"));
+      boolean replayChina="china".equals(channelScope);
       if(replayChina){
         MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(
             line,"china",entry.catchup,entry.catchupSource,entry.catchupDays,
@@ -5940,7 +5956,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // already be present in the channel's backup list.
           same.addBackupSource(line,channelScope);
           if(replayChina)same.addReplayChinaOwnership(line);
-          same.mergeSourceMetadata(line,entry,playlistSourceId);
+          same.mergeSourceMetadata(line,entry,playlistSourceId,channelScope);
           channelsByUrl.put(line,same);
           added=true;
         }else{
@@ -5948,7 +5964,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           fresh.mergeMetadata(identityTvgId,identityTvgName);
           fresh.addBackupSource(line,channelScope);
           if(replayChina)fresh.addReplayChinaOwnership(line);
-          fresh.mergeSourceMetadata(line,entry,playlistSourceId);
+          fresh.mergeSourceMetadata(line,entry,playlistSourceId,channelScope);
           normalizeBroadcasterLabel(fresh);
           channels.add(fresh);
           channelsByIdentity.put(key,fresh);
@@ -5961,7 +5977,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           existing.mergeMetadata(identityTvgId,identityTvgName);
           existing.addBackupSource(line,channelScope);
           if(replayChina)existing.addReplayChinaOwnership(line);
-          existing.mergeSourceMetadata(line,entry,playlistSourceId);
+          existing.mergeSourceMetadata(line,entry,playlistSourceId,channelScope);
           normalizeBroadcasterLabel(existing);
         }
       }
@@ -8676,6 +8692,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           String renderedUrl=currentSourceUrl();
           long tuneMs=Math.max(0L,firstFrameAt-sourceAttemptStartedAt);
           recordSourceMetric(renderedUrl,"firstFrame",tuneMs);
+          if(isCurrentReplaySession()){
+            ReplaySession confirmedReplay=replaySession;
+            if(advanceReplayPolicy(confirmedReplay,
+                com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.REPLAY_FIRST_FRAME,
+                playbackGeneration,true,true,
+                com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.NONE)){
+              saveLiveDiagnostic("REPLAY_FIRST_FRAME_CONFIRMED",
+                  "programme="+confirmedReplay.request.title+" renderedMs="+tuneMs
+                      +" engine=Media3");
+            }
+          }
           // First completed load is not necessarily the first byte. Keep the
           // phases separate and never label this value as connection latency.
           long firstLoadMs=sourceFirstLoadAt>0L
@@ -9557,10 +9584,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           ||channels.get(latestTarget)!=targetChannel||currentVodPanel!=null){
         return;
       }
-      if(programmes==null||programmes.isEmpty()){
-        toast("当前频道没有可播放的回看线路；节目单不等于回看源");
+      if(programmes==null||programmes.programmes.isEmpty()){
+        toast(replayUnavailableMessage(programmes));
         return;
       }
+      final List<ReplayProgrammeCatalog.Programme> playableProgrammes=programmes.programmes;
 
       // Dedicated EPG-style surface, separate from the generic fullscreen actions menu.
       // Only verified replay-capable programmes are listed; EPG-only rows never imply playback.
@@ -9588,7 +9616,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // from the programme list instead of dumping several days into one flat list.
       final TreeMap<Long,ArrayList<ReplayProgrammeCatalog.Programme>> byDay=
           new TreeMap<>(Collections.reverseOrder());
-      for(ReplayProgrammeCatalog.Programme programme:programmes){
+      for(ReplayProgrammeCatalog.Programme programme:playableProgrammes){
         if(programme==null||programme.routes==null||programme.routes.isEmpty())continue;
         Calendar day=Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"),Locale.CHINA);
         day.setTimeInMillis(programme.startMillis);
@@ -10183,41 +10211,63 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void readCurrentReplayWindow(Channel channel,int targetIndex,long windowStart,long windowEnd,
       long expectedGeneration,String expectedMediaId,
-      java.util.function.Consumer<java.util.List<ReplayProgrammeCatalog.Programme>> completion){
-    if(completion==null||channel==null||selected<0||selected>=channels.size())return;
+      java.util.function.Consumer<ReplayRuntimeResolver.WindowResult> completion){
+    if(completion==null)return;
+    if(channel==null||selected<0||selected>=channels.size()){
+      completion.accept(ReplayRuntimeResolver.unavailable(
+          ReplayRuntimeResolver.Availability.INVALID_REQUEST));return;
+    }
     final long querySerial=++replayProgrammeQuerySerial;
     final String channelKey=channel.key();
     final String canonicalId=channel.roomChannelId;
     if(canonicalId==null||canonicalId.trim().isEmpty()
         ||channel.backups==null||channel.backups.isEmpty()){
-      completion.accept(java.util.Collections.emptyList());return;
+      completion.accept(ReplayRuntimeResolver.unavailable(
+          ReplayRuntimeResolver.Availability.NO_PERSISTED_SOURCE_ROUTES));return;
     }
     final long now=System.currentTimeMillis();
     try{
       worker.execute(()->{
-        java.util.List<ReplayProgrammeCatalog.Programme> programmes;
+        ReplayRuntimeResolver.WindowResult result;
         try{
           // Resolve from the authoritative Room source rows so replay keeps each
-          // exact source's persisted priority and China scope; the in-memory
-          // channel snapshot intentionally does not duplicate catalogue ranking.
-          programmes=ReplayRuntimeResolver.readPlayableWindow(getApplicationContext(),
+          // exact source's persisted priority, China scope and catch-up ownership.
+          result=ReplayRuntimeResolver.inspectPlayableWindow(getApplicationContext(),
               canonicalId,windowStart,windowEnd,now);
         }catch(RuntimeException failure){
           android.util.Log.w("MyTVReplay","programme lookup failed",failure);
-          programmes=java.util.Collections.emptyList();
+          result=ReplayRuntimeResolver.unavailable(ReplayRuntimeResolver.Availability.LOOKUP_FAILED);
         }
-        final java.util.List<ReplayProgrammeCatalog.Programme> result=programmes;
+        final ReplayRuntimeResolver.WindowResult published=result;
         uiHandler.post(()->{
           int latestTarget=findChannelIndexByKey(channelKey,targetIndex);
           if(!activityStarted||selected<0||selected>=channels.size()
               ||playbackGeneration!=expectedGeneration||!expectedMediaId.equals(currentMediaId)
               ||latestTarget<0||channels.get(latestTarget)!=channel
               ||querySerial!=replayProgrammeQuerySerial)return;
-          completion.accept(result);
+          completion.accept(published);
         });
       });
     }catch(java.util.concurrent.RejectedExecutionException rejected){
-      completion.accept(java.util.Collections.emptyList());
+      completion.accept(ReplayRuntimeResolver.unavailable(
+          ReplayRuntimeResolver.Availability.LOOKUP_FAILED));
+    }
+  }
+
+  private String replayUnavailableMessage(ReplayRuntimeResolver.WindowResult result){
+    if(result==null)return "回看查询没有返回结果，请稍后重试";
+    switch(result.availability){
+      case NO_PERSISTED_SOURCE_ROUTES:return "回看不可用：该频道没有已保存的直播线路";
+      case NO_CHINA_SCOPED_SOURCE:return "回看不可用：没有确认归属中国源的线路";
+      case NO_CATCHUP_METADATA:return "回看不可用：直播源没有声明可用的回看协议";
+      case NO_UNAMBIGUOUS_SOURCE_OWNER:return "回看不可用：线路的来源归属缺失或冲突";
+      case NO_PROVIDER_TVG_MAPPING:return "回看不可用：缺少线路对应的节目频道映射";
+      case NO_HISTORICAL_EPG_ROWS:return "该线路暂未取得历史节目数据；普通节目单不能生成回看视频";
+      case NO_MATCHING_PROVIDER_ROUTE:return "已取得节目数据，但没有匹配到可用的历史播放线路";
+      case CHANNEL_NOT_FOUND:return "回看不可用：频道目录已变化，请刷新后重试";
+      case INVALID_REQUEST:return "回看请求信息不完整，已取消";
+      case LOOKUP_FAILED:return "回看线路查询失败，请稍后重试";
+      default:return "当前时间段没有确认可播放的回看节目";
     }
   }
   // Persistent playback observations. READY latency is not the same as a rendered first frame;

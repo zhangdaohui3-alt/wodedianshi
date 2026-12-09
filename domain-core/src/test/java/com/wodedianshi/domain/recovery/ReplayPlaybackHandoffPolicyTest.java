@@ -81,6 +81,17 @@ public class ReplayPlaybackHandoffPolicyTest {
         assertEquals(ReplayPlaybackHandoffPolicy.Phase.WAITING_FOR_REPLAY_RELEASE, d.nextPhase);
     }
 
+    @Test public void renderedReplayFirstFrameConfirmsWithoutChangingPlaybackOwner() {
+        ReplayPlaybackHandoffPolicy.Decision started = decide(
+                ReplayPlaybackHandoffPolicy.Phase.RESOLVING_REPLAY,
+                ReplayPlaybackHandoffPolicy.Event.REPLAY_RESOLVED, 3, 3, true, true);
+        ReplayPlaybackHandoffPolicy.Decision frame = decide(
+                started.nextPhase,
+                ReplayPlaybackHandoffPolicy.Event.REPLAY_FIRST_FRAME, 3, 3, true, true);
+        assertEquals(ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING, frame.nextPhase);
+        assertEquals(ReplayPlaybackHandoffPolicy.Action.NONE, frame.action);
+    }
+
     @Test public void replayEndReleasesBeforeLiveRestore() {
         ReplayPlaybackHandoffPolicy.Decision d = decide(
                 ReplayPlaybackHandoffPolicy.Phase.REPLAY_PLAYING,
