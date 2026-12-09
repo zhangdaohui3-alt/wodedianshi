@@ -173,7 +173,7 @@ public final class ManualProbeQualityStore {
             ManualProbeQualityDao dao=db.manualProbeQualityDao();
             if(dao.updateResolution(PUBLISHED_OWNER,key,width,height,now)==0){
                 dao.insertOne(new ManualProbeQualityEntity(PUBLISHED_OWNER,key,null,null,now,
-                    width,height,now));
+                    width,height,now,true));
             }
         });
     }
@@ -194,7 +194,7 @@ public final class ManualProbeQualityStore {
             List<ManualProbeQualityEntity> rows=db.manualProbeQualityDao().load(PUBLISHED_OWNER,
                 page.subList(i,Math.min(i+256,page.size())));
             for(ManualProbeQualityEntity row:rows){
-                if(row.width==null||row.height==null||row.width<=0||row.height<=0||row.resolutionObservedAt<=0)continue;
+                if(!row.playbackVerified||row.width==null||row.height==null||row.width<=0||row.height<=0||row.resolutionObservedAt<=0)continue;
                 JSONObject size=new JSONObject();size.put("width",row.width);size.put("height",row.height);
                 size.put("observedAt",row.resolutionObservedAt);result.put(row.sourceKey,size);
             }
@@ -434,7 +434,7 @@ public final class ManualProbeQualityStore {
             List<ManualProbeQualityEntity> retained=new ArrayList<>();
             List<String> cleared=new ArrayList<>();
             for(ManualProbeQualityEntity row:rows.subList(i,Math.min(i+256,rows.size()))){
-                if(row.score==null&&row.failureStreak==null&&row.width==null&&row.height==null)cleared.add(row.sourceKey);
+                if(row.score==null&&row.failureStreak==null&&row.width==null&&row.height==null&&!row.playbackVerified)cleared.add(row.sourceKey);
                 else retained.add(row);
             }
             ManualProbeQualityDao dao=db.manualProbeQualityDao();
