@@ -10,7 +10,7 @@ import java.util.Set;
 
 /** Reads the single validated Room catalogue for application startup. */
 public final class RoomCatalogueReader {
-    private static final int PAGE_SIZE = 200;
+    private static final int PAGE_SIZE = 1000;
 
     /** A concurrent Room write invalidated a paged read, not a broken database.
      * The caller may retry after outstanding user mutations finish, but must
