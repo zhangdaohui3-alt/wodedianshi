@@ -9811,7 +9811,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.REPLAY_FAILED,
           playbackGeneration,true,true,
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RELEASE_ACTIVE_PLAYER)){
-        restoreReplayChannelSnapshot(session);
+        boolean liveRestored=restoreOriginalLiveSourceIfStillOwned(session);
+        if(liveRestored){selected=session.originLiveChannelIndex;updateLiveChannelSelection(selected);}
         replaySession=null;
         return;
       }
