@@ -71,7 +71,7 @@ public final class SourceDiscoveryFeedCatalog {
         if (FEEDS.length <= CHINESE_REGION_FEED_COUNT
                 || CHINESE_REGION_FEED_COUNT <= MAINLAND_FEED_COUNT
                 || MIXED_MAINLAND_FEED_INDEX >= MAINLAND_FEED_COUNT
-                || MIGU_LIVE_FEED_INDEX != CHINESE_REGION_FEED_COUNT - 1
+                || MIGU_LIVE_FEED_INDEX != MAINLAND_FEED_COUNT - 1
                 || !FEEDS[MIXED_MAINLAND_FEED_INDEX].contains("/cs3306/IPTV-Sources/")
                 || !FEEDS[MIGU_LIVE_FEED_INDEX].contains("/CCSH/IPTV/refs/heads/main/live_lite.m3u"))
             throw new IllegalStateException("Invalid China-first feed boundaries");
