@@ -79,7 +79,7 @@ public final class MiguReplayEpgProvider {
                     if (lastSync <= 0L || nowMillis < lastSync
                             || nowMillis - lastSync >= CACHE_MILLIS) missingDays.add(day);
                 }
-                if (missingDays.isEmpty()) continue;
+                if (missingDays.isEmpty()) break;
 
                 // Only the highest-ranked Migu route is needed to obtain the
                 // programme catalogue for this channel. Keep the request bounded
