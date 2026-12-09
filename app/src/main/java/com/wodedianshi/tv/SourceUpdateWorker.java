@@ -717,10 +717,11 @@ public class SourceUpdateWorker extends Worker {
           if(sources!=null)for(int j=0;j<sources.length();j++){
             String u=sources.optString(j,"");
             if(SourceSelectionPolicy.isHttpUrl(u)
-                &&(!replayMiguOnly||!MiguReplayPolicy.programIdFromUrl(u).isEmpty()))channelUrls.add(u);
+                &&MiguReplayPolicy.isEligibleForMiguReplayRefresh(u,replayMiguOnly))channelUrls.add(u);
           }
           String primary=channel.optString("url","");
-          if(SourceSelectionPolicy.isHttpUrl(primary))channelUrls.add(primary);
+          if(SourceSelectionPolicy.isHttpUrl(primary)
+              &&MiguReplayPolicy.isEligibleForMiguReplayRefresh(primary,replayMiguOnly))channelUrls.add(primary);
           for(String u:channelUrls){
             SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
             if(savedPool.size()>=20000)break;
