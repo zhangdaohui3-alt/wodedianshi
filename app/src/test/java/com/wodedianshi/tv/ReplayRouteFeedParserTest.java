@@ -34,7 +34,7 @@ public class ReplayRouteFeedParserTest {
     }
 
     @Test public void acceptsRootArrayAndWrappedDataArray() {
-        String row = "{\"ename\":\"CCTV-新闻\",\"src\":\"https://a.example/replay\"}";
+        String row = "{\"ename\":\"CCTV-新闻\",\"providerChannelId\":\"cctv-news\",\"catchupDays\":\"7\",\"src\":\"https://a.example/replay?start=${utc:yyyyMMddHHmmss}\"}";
         assertEquals(1, ReplayRouteFeedParser.parse("f", "[" + row + "]", 10L).routes.size());
         assertEquals(1, ReplayRouteFeedParser.parse("f", "{\"data\":[" + row + "]}", 10L).routes.size());
     }
@@ -42,6 +42,7 @@ public class ReplayRouteFeedParserTest {
     @Test public void malformedOrEmptyFeedDoesNotProduceRoutes() {
         assertTrue(ReplayRouteFeedParser.parse("f", "not-json", 10L).routes.isEmpty());
         assertTrue(ReplayRouteFeedParser.parse("f", "{\"replay_list\":[]}", 10L).routes.isEmpty());
+        assertTrue(ReplayRouteFeedParser.parse("f", "{\"replay_list\":[{\"ename\":\"CCTV-1\",\"src\":\"https://a.example/live\"}]}", 10L).routes.isEmpty());
         assertTrue(ReplayRouteFeedParser.parse("", "{\"replay_list\":[]}", 10L).routes.isEmpty());
     }
 }
