@@ -16,7 +16,10 @@ import org.json.JSONTokener;
  *
  * Accepted rows follow the independently published replay_list shape used by
  * several TV catalogues: ename, src, isp, bt, psize, vfmt, afmt, timeshift,
- * score and work. No provider signing or private API protocol is implemented.
+ * score and work. Optional providerChannelId/tvg_id and catchupDays are
+ * required before a route can enter playback. src is treated only as an
+ * explicit complete archive URL template (default mode), never as a live URL.
+ * No provider signing or private API protocol is implemented.
  */
 public final class ReplayRouteFeedParser {
     private ReplayRouteFeedParser() {}
@@ -44,9 +47,13 @@ public final class ReplayRouteFeedParser {
                 if (row == null) { rejected++; continue; }
                 String channel = clean(row.optString("ename", ""));
                 String source = clean(row.optString("src", ""));
+                String providerChannelId = clean(row.optString("providerChannelId",
+                        row.optString("tvg_id", row.optString("tvgId", ""))));
+                String catchupDays = clean(row.optString("catchupDays",
+                        row.optString("catchup_days", "")));
                 if (empty(channel) || !isHttpUrl(source)) { rejected++; continue; }
                 accepted.add(new ReplayRouteEntity(
-                        feedId.trim(), channel, source,
+                        feedId.trim(), channel, providerChannelId, source, catchupDays,
                         clean(row.optString("isp", "")),
                         clean(row.optString("bt", row.optString("psize", ""))),
                         clean(row.optString("vfmt", "")),
