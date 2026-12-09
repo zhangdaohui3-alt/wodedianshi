@@ -9492,23 +9492,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   /** Restore only the exact live route captured before replay; never fall through to another source. */
   private boolean restoreOriginalLiveSourceIfStillOwned(ReplaySession session){
-    if(session==null||session.request==null||session.channel==null
-        ||session.channel.backups==null)return false;
+    if(session==null||session.request==null||session.originChannel==null
+        ||session.originChannel.backups==null
+        ||session.originChannelIndex<0||session.originChannelIndex>=channels.size()
+        ||channels.get(session.originChannelIndex)!=session.originChannel
+        ||!session.request.originLiveCanonicalChannelId.equals(session.originChannel.roomChannelId))return false;
     int sourceIndex=SourceSelectionPolicy.findEquivalentSource(
-        session.channel.backups,session.request.originLiveSourceUrl);
+        session.originChannel.backups,session.request.originLiveSourceUrl);
     String currentPlaylistId="";
-    if(session.channel.backupSourceReplay!=null){
+    if(session.originChannel.backupSourceReplay!=null){
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata=
-          session.channel.backupSourceReplay.get(session.request.originLiveSourceUrl);
+          session.originChannel.backupSourceReplay.get(session.request.originLiveSourceUrl);
       currentPlaylistId=metadata==null?"":metadata.playlistSourceId;
     }
     boolean allowed=com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy
         .canRestoreOriginalRoute(session.request.originLiveTvgId,
             session.request.originLiveSourceUrl,session.request.canonicalChannelId,
-            session.request.originPlaylistSourceId,session.channel.tvgId,
-            session.channel.roomChannelId,currentPlaylistId,sourceIndex>=0);
+            session.request.originPlaylistSourceId,session.originChannel.tvgId,
+            session.originChannel.roomChannelId,currentPlaylistId,sourceIndex>=0);
     if(!allowed)return false;
-    session.channel.activeSource=sourceIndex;
+    session.originChannel.activeSource=sourceIndex;
+    selected=session.originChannelIndex;
     return true;
   }
 
@@ -9576,15 +9580,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(!isCurrentReplaySession())return;
     String liveUrl=session.request.originLiveSourceUrl;
-    int originalSourceIndex=session.channel.backups==null?-1:
-        SourceSelectionPolicy.findEquivalentSource(session.channel.backups,liveUrl);
+    int originalSourceIndex=session.originChannel.backups==null?-1:
+        SourceSelectionPolicy.findEquivalentSource(session.originChannel.backups,liveUrl);
     String playlistId=session.request.originPlaylistSourceId;
     com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.Snapshot snapshot=
         session.request.restoreSnapshot(session.replayGeneration);
     boolean allowed=originalSourceIndex>=0
         &&com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestore(
             snapshot,playbackGeneration,currentMediaId,session.expectedMediaId,
-            session.channel.tvgId,liveUrl,session.channel.roomChannelId,playlistId);
+            session.originChannel.tvgId,liveUrl,session.originChannel.roomChannelId,playlistId);
     if(!advanceReplayPolicy(session,
         com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.END_REPLAY,
         playbackGeneration,true,true,
@@ -9616,21 +9620,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Event.DECODER_RELEASED,
           playbackGeneration,true,true,
           com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy.Action.RESTORE_ORIGINAL_LIVE);
-      int currentOriginalSourceIndex=session.channel.backups==null?-1:
-          SourceSelectionPolicy.findEquivalentSource(session.channel.backups,
+      int currentOriginalSourceIndex=session.originChannel.backups==null?-1:
+          SourceSelectionPolicy.findEquivalentSource(session.originChannel.backups,
               session.request.originLiveSourceUrl);
       com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata currentLiveMetadata=
-          session.channel.backupSourceReplay==null?null:
-              session.channel.backupSourceReplay.get(session.request.originLiveSourceUrl);
+          session.originChannel.backupSourceReplay==null?null:
+              session.originChannel.backupSourceReplay.get(session.request.originLiveSourceUrl);
       String currentPlaylistId=currentLiveMetadata==null?"":currentLiveMetadata.playlistSourceId;
       boolean identityStillAvailable=
           com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestoreOriginalRoute(
               session.request.originLiveTvgId,session.request.originLiveSourceUrl,
               session.request.canonicalChannelId,session.request.originPlaylistSourceId,
-              session.channel.tvgId,session.channel.roomChannelId,currentPlaylistId,
+              session.originChannel.tvgId,session.originChannel.roomChannelId,currentPlaylistId,
               currentOriginalSourceIndex>=0);
       boolean restoreAllowed=allowed&&identityStillAvailable;
-      if(restoreAllowed)session.channel.activeSource=currentOriginalSourceIndex;
+      if(restoreAllowed){
+        session.originChannel.activeSource=currentOriginalSourceIndex;
+        selected=session.originChannelIndex;
+      }
       replaySession=null;
       if(!restoreAllowed){
         saveLiveDiagnostic("REPLAY_RESTORE_REJECTED","original live identity changed or disappeared during release");
