@@ -79,6 +79,14 @@ public class MiguReplayEpgProviderTest {
         assertEquals(1700001800000L, rows.get(0).endMillis);
     }
 
+    @Test public void tenDateLookupFitsInsideTheReplayUiDeadline() {
+        assertEquals(5, MiguReplayEpgProvider.MAX_CONCURRENT_DAYS);
+        assertEquals(17L, MiguReplayEpgProvider.PER_DAY_TIMEOUT_SECONDS);
+        assertTrue(MiguReplayEpgProvider.worstCaseLookupMillis(10)
+                < MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS);
+        assertEquals(34000L, MiguReplayEpgProvider.worstCaseLookupMillis(10));
+    }
+
     @Test public void chinaDaysIncludesBothEdgesWhenCorrectionWindowSpansTenDates() {
         java.util.Calendar start = java.util.Calendar.getInstance(
                 java.util.TimeZone.getTimeZone("Asia/Shanghai"));
