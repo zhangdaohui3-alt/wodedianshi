@@ -45,7 +45,7 @@ public final class ReplayPlaybackRequest {
             String canonicalChannelId, String tvgId, String originLiveMediaId,
             String originLiveSourceUrl, String replayPlaylistSourceId,
             String originPlaylistSourceId, long originLiveGeneration) {
-        return create(programme,route,canonicalChannelId,tvgId,tvgId,originLiveMediaId,
+        return create(programme,route,canonicalChannelId,canonicalChannelId,tvgId,tvgId,originLiveMediaId,
                 originLiveSourceUrl,replayPlaylistSourceId,originPlaylistSourceId,
                 originLiveGeneration);
     }
