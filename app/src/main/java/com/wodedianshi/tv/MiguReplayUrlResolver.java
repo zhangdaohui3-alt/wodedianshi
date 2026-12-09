@@ -148,13 +148,22 @@ public final class MiguReplayUrlResolver {
                 if (location != null && !location.trim().isEmpty()) {
                     String next = redirectTarget(current, location);
                     if (next.isEmpty()) {
-                        sawIntermediateRedirect = true;
-                    } else {
-                        return next;
+                        // Do not accept a non-HTTP redirect or a provider waiting page.
+                        return "";
                     }
+                    // Migu may chain a bofang edge through more than one CDN
+                    // redirect. Follow each hop before reading puData from the
+                    // final media URL; returning the first Location can sign a
+                    // redirect wrapper rather than the playable stream.
+                    sawIntermediateRedirect = true;
+                    current = next;
+                    continue;
                 } else if (status < 300 || status >= 400) {
                     // Some Migu edges return the final media URL directly.
                     return current;
+                } else {
+                    // A redirect without a Location cannot be resolved safely.
+                    return "";
                 }
             } catch (Exception transientFailure) {
                 // The provider's edge may briefly return an empty/invalid redirect.
