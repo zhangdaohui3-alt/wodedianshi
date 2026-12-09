@@ -1340,8 +1340,15 @@ public class SourceUpdateWorker extends Worker {
           discoveryFingerprint=CatalogueFingerprint.sha256(coverageOrder);
         }
       }
-      int initialDiscoveryScanned=DiscoveryBatchPolicy.scannedForBatch(
-          discoveryFingerprint,previousDiscoveryFingerprint,previousScanned,candidates.size());
+      int miguReplayScanCursor=0;
+      if(replayMiguOnly&&!candidates.isEmpty()
+          &&discoveryFingerprint.equals(roomString("source_migu_replay_scan_fingerprint",""))){
+        miguReplayScanCursor=Math.max(0,Math.min(candidates.size()-1,
+            roomInt("source_migu_replay_scan_cursor",0)));
+      }
+      int initialDiscoveryScanned=replayMiguOnly?miguReplayScanCursor:
+          DiscoveryBatchPolicy.scannedForBatch(
+              discoveryFingerprint,previousDiscoveryFingerprint,previousScanned,candidates.size());
       int transientRecheck=initialDiscoveryChain&&pageFeed>=0
           ?DiscoveryBatchPolicy.resumeTransientRecheck(discoveryFingerprint.equals(previousDiscoveryFingerprint),
               roomInt(DiscoveryBatchPolicy.initialTransientRecheckKey(pageFeed),DiscoveryBatchPolicy.NO_TRANSIENT_RECHECK),
@@ -1353,8 +1360,8 @@ public class SourceUpdateWorker extends Worker {
       // Resume by exact position inside an unchanged batch. URL-based cursors are
       // unsafe because distinct channel identities can share one endpoint; choosing
       // the last duplicate URL can skip entries that were not yet scanned.
-      int discoveryScanStart=replayMiguOnly?0:DiscoveryBatchPolicy.startIndex(
-          initialDiscoveryScanned,candidates.size());
+      int discoveryScanStart=replayMiguOnly?miguReplayScanCursor:
+          DiscoveryBatchPolicy.startIndex(initialDiscoveryScanned,candidates.size());
       final int runProbeLimit=manualRefresh?DiscoveryBatchPolicy.MANUAL_PAGE_SIZE+savedWindow:
           initialDiscoveryChain?DiscoveryBatchPolicy.firstWatchProbeLimit(
               slowPlayback,previousStagedSize,roomInt("source_initial_progress_checked_urls",0)):
@@ -1915,7 +1922,11 @@ public class SourceUpdateWorker extends Worker {
         throw new IllegalStateException("Full rebuild has no validated channels");
       if(pauseRequested.getAsBoolean())
         return deferredViewingResult(manual,initialDiscoveryChain);
-      if(!replayMiguOnly){
+      if(replayMiguOnly){
+        int nextMiguCursor=candidates.isEmpty()?0:(discoveryScanStart+discoveryScanned)%candidates.size();
+        update.putInt("source_migu_replay_scan_cursor",nextMiguCursor)
+            .putString("source_migu_replay_scan_fingerprint",discoveryFingerprint);
+      }else{
         update.putInt("source_scan_cursor",candidates.isEmpty()?0:(discoveryScanStart+discoveryScanned)%candidates.size())
             .putInt("source_saved_scan_cursor",!manualRefresh&&savedScanned>0&&!savedPool.isEmpty()
                 ?(savedScanStart+savedScanned)%savedPool.size():roomInt("source_saved_scan_cursor",0))
