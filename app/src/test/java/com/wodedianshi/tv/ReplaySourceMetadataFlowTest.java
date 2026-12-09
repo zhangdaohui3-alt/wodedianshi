@@ -46,6 +46,30 @@ public class ReplaySourceMetadataFlowTest {
         assertEquals("CCTV-1", metadata.tvgName);
     }
 
+    @Test public void miguPlaylistHeaderCatchupIsInheritedByEveryImportedChannel() {
+        String playlist = "#EXTM3U x-tvg-url=\"https://epg.example/playback.xml\" "
+                + "catchup=\"append\" catchup-days=\"7\" "
+                + "catchup-source=\"?playbackbegin=${(b)yyyyMMddHHmmss}&playbackend=${(e)yyyyMMddHHmmss}\"\\n"
+                + "#EXTINF:-1 tvg-id=\"cctv1\" tvg-name=\"CCTV-1\" group-title=\"央视\",CCTV-1\\n"
+                + "https://migu-proxy.example/live/123456\\n"
+                + "#EXTINF:-1 tvg-id=\"cctv2\" tvg-name=\"CCTV-2\" group-title=\"央视\",CCTV-2\\n"
+                + "https://migu-proxy.example/live/123457\\n";
+        final java.util.ArrayList<PlaylistParser.ChannelSource> parsed = new java.util.ArrayList<>();
+        assertEquals(2, PlaylistParser.parseEach(playlist, 8, parsed::add));
+        assertEquals(2, parsed.size());
+        for (int i = 0; i < parsed.size(); i++) {
+            PlaylistParser.ChannelSource entry = parsed.get(i);
+            com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata =
+                    MainActivity.replayMetadataFromPlaylistEntry(entry, "migu-playlist-owner");
+            assertEquals("append", metadata.catchup);
+            assertEquals("7", metadata.catchupDays);
+            assertEquals("?playbackbegin=${(b)yyyyMMddHHmmss}&playbackend=${(e)yyyyMMddHHmmss}",
+                    metadata.catchupSource);
+            assertEquals(i == 0 ? "cctv1" : "cctv2", metadata.tvgId);
+            assertEquals("migu-playlist-owner", metadata.playlistSourceId);
+        }
+    }
+
     @Test public void discoveryEntryRetainsReplayAttributesAndFeedIdentity() {
         String feed = SourceDiscoveryFeedCatalog.feeds()[0];
         String sourceId = SourceDiscoveryFeedCatalog.sourceId(feed);
