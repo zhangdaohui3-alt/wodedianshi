@@ -9495,11 +9495,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           row.setClickable(true);
           android.graphics.drawable.GradientDrawable normalBg=
               new android.graphics.drawable.GradientDrawable();
-          normalBg.setColor(Color.TRANSPARENT);\n          normalBg.setStroke(dp(1),Color.argb(125,225,235,248));
+          normalBg.setColor(Color.TRANSPARENT);
+          normalBg.setStroke(dp(1),Color.argb(125,225,235,248));
           normalBg.setCornerRadius(dp(5));
           android.graphics.drawable.GradientDrawable focusBg=
               new android.graphics.drawable.GradientDrawable();
-          focusBg.setColor(Color.TRANSPARENT);\n          focusBg.setStroke(dp(2),Color.rgb(255,205,55));
+          focusBg.setColor(Color.TRANSPARENT);
+          focusBg.setStroke(dp(2),Color.rgb(255,205,55));
           focusBg.setCornerRadius(dp(5));
           row.setBackground(normalBg);
           TextView timeLabel=new TextView(this);
@@ -9568,7 +9570,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       Button close=new Button(this);
       close.setText("关闭");
       close.setAllCaps(false);
-      styleTransparentMenuButton(close);\n      close.setOnClickListener(v->dialog.dismiss());
+      styleTransparentMenuButton(close);
+      close.setOnClickListener(v->dialog.dismiss());
       shell.addView(close,new LinearLayout.LayoutParams(-1,dp(44)));
 
       dialog.setContentView(shell);
