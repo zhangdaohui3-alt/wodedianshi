@@ -50,7 +50,7 @@ public interface ManualProbeQualityDao {
             Integer width,Integer height,long resolutionObservedAt);
     @Insert(onConflict=OnConflictStrategy.REPLACE)
     void insertOne(ManualProbeQualityEntity row);
-    @Query("UPDATE manual_probe_quality SET width=:width,height=:height,resolutionObservedAt=:observedAt,playbackVerified=1 "
+    @Query("UPDATE manual_probe_quality SET width=:width,height=:height,resolutionObservedAt=:observedAt,observedAt=:observedAt,playbackVerified=1 "
         + "WHERE owner=:owner AND sourceKey=:sourceKey")
     int updateResolution(String owner,String sourceKey,int width,int height,long observedAt);
     @androidx.room.Transaction
