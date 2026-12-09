@@ -128,19 +128,15 @@ public final class M3uCatchupTemplatePolicy {
                 "^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/([^/\\.]+)(\\.m3u[8]?)?$",
                 Pattern.CASE_INSENSITIVE).matcher(path);
         if (!matcher.matches()) return null;
-        try {
-            // Kodi keeps the provider's original path segments verbatim.
-            // Preserve existing percent-escapes; URI validation rejects malformed ones.
-            String user = matcher.group(2);
-            String password = matcher.group(3);
-            String stream = matcher.group(4);
-            String extension = matcher.group(5) == null ? ".ts" : matcher.group(5);
-            String template = matcher.group(1) + "/timeshift/" + user + "/" + password
-                    + "/{duration:60}/{Y}-{m}-{d}:{H}-{M}/" + stream + extension;
-            return expand(template, request) + query + fragment;
-        } catch (java.io.UnsupportedEncodingException impossible) {
-            return null;
-        }
+        // Kodi keeps the provider's original path segments verbatim.
+        // Preserve existing percent-escapes; URI validation rejects malformed ones.
+        String user = matcher.group(2);
+        String password = matcher.group(3);
+        String stream = matcher.group(4);
+        String extension = matcher.group(5) == null ? ".ts" : matcher.group(5);
+        String template = matcher.group(1) + "/timeshift/" + user + "/" + password
+                + "/{duration:60}/{Y}-{m}-{d}:{H}-{M}/" + stream + extension;
+        return expand(template, request) + query + fragment;
     }
 
     private static String expand(String template, ReplayRequestPolicy.Request request) {
