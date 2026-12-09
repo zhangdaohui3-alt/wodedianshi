@@ -10261,7 +10261,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String replayUnavailableMessage(ReplayRuntimeResolver.WindowResult result){
     if(result==null)return "回看查询没有返回结果，请稍后重试";
     switch(result.availability){
-      case NO_PERSISTED_SOURCE_ROUTES:return "回看不可用：该频道没有已保存的直播线路";
+      case NO_PERSISTED_SOURCE_ROUTES:return "回看不可用：该频道没有已保存的回看线路";
       case NO_CHINA_SCOPED_SOURCE:return "回看不可用：没有确认归属中国源的线路";
       case NO_CATCHUP_METADATA:return "回看不可用：直播源没有声明可用的回看协议";
       case NO_UNAMBIGUOUS_SOURCE_OWNER:return "回看不可用：线路的来源归属缺失或冲突";
