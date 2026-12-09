@@ -20,7 +20,7 @@ public final class M3uCatchupTemplatePolicy {
     private static final Pattern OFFSET_DIVISOR = Pattern.compile("\\{offset:([0-9]{1,6})\\}");
     private static final Pattern FORMATTED_TIME = Pattern.compile("\\{(utc|utcend|lutc):([YmdHMS-]{1,32})\\}");
     private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
-    private static final Pattern FORMATTED_BOUNDS = Pattern.compile("\\$\\{\\((b|e)\\)([yMdHms]{1,32})(?:\\|(UTC|utc))?\\}");
+    private static final Pattern FORMATTED_BOUNDS = Pattern.compile("(?i)\\\\$\\\\{\\\\((b|e)\\\\)([yMdHms]{1,32})(?:(?::(utc))|(?:\\\\|(utc)))?\\\\}");
 
     public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
     public static final class Result {
@@ -291,7 +291,12 @@ public final class M3uCatchupTemplatePolicy {
             try {
                 SimpleDateFormat dateFormat = new SimpleDateFormat(bounds.group(2), Locale.ROOT);
                 dateFormat.setLenient(false);
-                dateFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
+                // APTV templates without a timezone suffix use the device/provider
+                // local timezone. Explicit :utc and |utc suffixes are UTC. Treating
+                // every template as UTC shifts China catch-up requests by eight hours.
+                boolean explicitUtc = bounds.group(3) != null || bounds.group(4) != null;
+                dateFormat.setTimeZone(explicitUtc
+                        ? TimeZone.getTimeZone("UTC") : TimeZone.getDefault());
                 bounds.appendReplacement(formattedBounds,
                         Matcher.quoteReplacement(dateFormat.format(new Date(millis))));
             } catch (IllegalArgumentException invalidFormat) {
