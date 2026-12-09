@@ -264,7 +264,7 @@ public class M3uCatchupTemplatePolicyTest {
                     "https://archive.example/play?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}",
                     request());
             assertTrue(result.isResolved());
-            assertEquals("https://archive.example/play?playseek=20231115061320-20231115161320",
+            assertEquals("https://archive.example/play?playseek=20231115061320-20231115071320",
                     result.endpoint);
         } finally {
             TimeZone.setDefault(previous);
