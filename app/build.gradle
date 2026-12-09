@@ -45,8 +45,7 @@ android {
 
     buildTypes {
         debug {
-            // Keep the experimental architecture installable beside stable 3.03.
-            applicationIdSuffix ".preview"
+            // Keep the original application ID so this build upgrades the existing MyTV app.
             signingConfig signingConfigs.debug
         }
     }
