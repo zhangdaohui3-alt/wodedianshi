@@ -60,6 +60,19 @@ public class MiguReplayUrlResolverTest {
         assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("https://cdn.example.com/live.m3u8"));
     }
 
+    @Test public void transientRedirectWithoutLocationIsRetryableOnlyFor3xx() {
+        assertTrue(MiguReplayUrlResolver.shouldRetryEmptyRedirect(302));
+        assertTrue(MiguReplayUrlResolver.shouldRetryEmptyRedirect(307));
+        assertFalse(MiguReplayUrlResolver.shouldRetryEmptyRedirect(200));
+        assertFalse(MiguReplayUrlResolver.shouldRetryEmptyRedirect(404));
+    }
+
+    @Test public void providerProgrammeIdentityMustBeExplicitAndExact() {
+        assertTrue(MiguReplayUrlResolver.matchesProgramId("123456789", "123456789"));
+        assertFalse(MiguReplayUrlResolver.matchesProgramId("123456789", ""));
+        assertFalse(MiguReplayUrlResolver.matchesProgramId("123456789", "987654321"));
+    }
+
     @Test public void invalidReplayBoundsAreRejected() {
         assertEquals("", MiguReplayUrlResolver.appendReplayWindow(
                 "https://cdn.miguvideo.com/live.m3u8?ProgramID=123456789", 10L, 10L));
