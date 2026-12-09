@@ -31,6 +31,9 @@ public final class ReplayRouteFeedStore {
         com.wodedianshi.tv.db.AppDatabase database =
                 RoomDatabaseProvider.get(context.getApplicationContext());
         database.runInTransaction(() -> {
+            // Replace one feed atomically; a malformed/empty response never erases
+            // the last known-good replay route snapshot.
+            database.replayRouteDao().clearFeed(feedId.trim());
             database.replayRouteDao().upsert(parsed.routes);
         });
         return new ImportResult(parsed.routes.size(), parsed.rejectedRows);
