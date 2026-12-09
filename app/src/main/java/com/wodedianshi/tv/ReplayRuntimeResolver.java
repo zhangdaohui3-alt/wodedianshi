@@ -282,6 +282,12 @@ public final class ReplayRuntimeResolver {
                                 route, freshEndpoint);
                         break;
                     }
+                    if (!miguRouteMatched
+                            && !MiguReplayPolicy.programIdFromUrl(route.endpoint).isEmpty()) {
+                        // A Migu endpoint that no longer maps to its exact Room route
+                        // must not be started with an old signed CDN URL.
+                        return null;
+                    }
                     ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
                             fresh, playbackRoute, canonicalChannelId, originLiveCanonicalChannelId,
                             activeTvgId, originLiveTvgId, originLiveMediaId, originLiveSourceUrl,
