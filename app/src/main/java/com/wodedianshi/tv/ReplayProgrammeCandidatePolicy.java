@@ -100,6 +100,14 @@ public final class ReplayProgrammeCandidatePolicy {
         return new Candidate(Status.READY,resolved.endpoint,metadata.tvgId,request);
     }
 
+    /** Copies a freshly resolved provider endpoint without changing route ownership. */
+    public static Candidate withResolvedEndpoint(Candidate candidate, String endpoint) {
+        if (candidate == null || !candidate.isReady() || candidate.request == null
+                || empty(endpoint)) return failed(Status.INVALID_CATCHUP_ENDPOINT);
+        return new Candidate(Status.READY, endpoint.trim(), candidate.providerChannelId,
+                candidate.request);
+    }
+
     /** Fresh catalogue validation must retain the route explicitly selected by the viewer. */
     public static boolean matchesSelectedRoute(Candidate candidate,
             String providerId,String endpoint) {
