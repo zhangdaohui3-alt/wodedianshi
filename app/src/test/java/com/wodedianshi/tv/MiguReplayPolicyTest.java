@@ -1,0 +1,69 @@
+package com.wodedianshi.tv;
+
+import static org.junit.Assert.*;
+import org.junit.Test;
+
+public class MiguReplayPolicyTest {
+    private static final String MIGU =
+            "https://gslbmgsplive.miguvideo.com/migu/kailu/cctv1/index.m3u8?ProgramID=923287211&token=short-lived";
+
+    @Test public void recognizesOnlyMiguHostsWithNumericProgramId() {
+        assertEquals("923287211", MiguReplayPolicy.programIdFromUrl(MIGU));
+        assertEquals("12345", MiguReplayPolicy.programIdFromUrl(
+                "https://wshlslive.migucloud.com/live/test.m3u8?ProgramID=12345"));
+        assertEquals("", MiguReplayPolicy.programIdFromUrl(
+                "https://miguvideo.com.attacker.invalid/live.m3u8?ProgramID=12345"));
+        assertEquals("", MiguReplayPolicy.programIdFromUrl(
+                "https://example.com/live.m3u8?ProgramID=12345"));
+        assertEquals("", MiguReplayPolicy.programIdFromUrl(
+                "https://gslbmgsplive.miguvideo.com/live.m3u8?pid=12345"));
+        assertEquals("", MiguReplayPolicy.programIdFromUrl(
+                "https://gslbmgsplive.miguvideo.com/live.m3u8?ProgramID=abc"));
+    }
+
+    @Test public void addsProviderCatchupOnlyForChinaMiguRoute() {
+        MiguReplayPolicy.Attributes result = MiguReplayPolicy.withDefaults(
+                MIGU, "china", "", "", "", "", "CCTV1", "CCTV-1");
+        assertTrue(result.autoEnabled);
+        assertEquals("append", result.catchup);
+        assertEquals("?playbackbegin=${(b)yyyyMMddHHmmss}&playbackend=${(e)yyyyMMddHHmmss}",
+                result.catchupSource);
+        assertEquals("7", result.catchupDays);
+        assertEquals("CCTV1", result.tvgId);
+        assertEquals("923287211", result.programId);
+    }
+
+    @Test public void preservesExplicitNoneAndThirdPartyTemplate() {
+        MiguReplayPolicy.Attributes disabled = MiguReplayPolicy.withDefaults(
+                MIGU, "china", "none", "", "", "", "CCTV1", "CCTV-1");
+        assertFalse(disabled.autoEnabled);
+        assertEquals("none", disabled.catchup);
+        assertEquals("", disabled.catchupSource);
+
+        MiguReplayPolicy.Attributes custom = MiguReplayPolicy.withDefaults(
+                MIGU, "china", "append", "?start={utc}&end={utcend}",
+                "3", "", "CCTV1", "CCTV-1");
+        assertFalse(custom.autoEnabled);
+        assertEquals("?start={utc}&end={utcend}", custom.catchupSource);
+        assertEquals("3", custom.catchupDays);
+    }
+
+    @Test public void doesNotPromoteMiguUrlOutsideChinaScope() {
+        MiguReplayPolicy.Attributes result = MiguReplayPolicy.withDefaults(
+                MIGU, "global", "", "", "", "", "CCTV1", "CCTV-1");
+        assertFalse(result.autoEnabled);
+        assertEquals("", result.catchup);
+        assertEquals("", result.catchupSource);
+    }
+
+    @Test public void miguReplayRouteRequiresTheExactKnownTemplate() {
+        com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata good =
+                new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+                        "append", MiguReplayPolicy.CATCHUP_SOURCE, "7", "owner", "CCTV1", "CCTV-1");
+        assertTrue(MiguReplayPolicy.isMiguReplayRoute(MIGU, good));
+        com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata other =
+                new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+                        "append", "?start={utc}", "7", "owner", "CCTV1", "CCTV-1");
+        assertFalse(MiguReplayPolicy.isMiguReplayRoute(MIGU, other));
+    }
+}
