@@ -24,22 +24,77 @@ import org.json.JSONException;
 public final class ReplayRuntimeResolver {
     private ReplayRuntimeResolver() {}
 
-    /** Reads only programmes with at least one exact, China-scoped replay route. */
+    public enum Availability {
+        AVAILABLE,
+        INVALID_REQUEST,
+        CHANNEL_NOT_FOUND,
+        NO_PERSISTED_SOURCE_ROUTES,
+        NO_CHINA_SCOPED_SOURCE,
+        NO_CATCHUP_METADATA,
+        NO_UNAMBIGUOUS_SOURCE_OWNER,
+        NO_PROVIDER_TVG_MAPPING,
+        NO_HISTORICAL_EPG_ROWS,
+        NO_MATCHING_PROVIDER_ROUTE,
+        LOOKUP_FAILED
+    }
+
+    /** One lookup result keeps EPG presence separate from actual replay capability. */
+    public static final class WindowResult {
+        public final List<ReplayProgrammeCatalog.Programme> programmes;
+        public final Availability availability;
+        public final int routeCount, chinaRouteCount, catchupRouteCount,
+                ownedRouteCount, mappedTvgIdCount, epgRowCount;
+
+        private WindowResult(List<ReplayProgrammeCatalog.Programme> programmes,
+                Availability availability, int routeCount, int chinaRouteCount,
+                int catchupRouteCount, int ownedRouteCount, int mappedTvgIdCount,
+                int epgRowCount) {
+            this.programmes = programmes == null ? Collections.emptyList() : programmes;
+            this.availability = availability == null ? Availability.LOOKUP_FAILED : availability;
+            this.routeCount = routeCount;
+            this.chinaRouteCount = chinaRouteCount;
+            this.catchupRouteCount = catchupRouteCount;
+            this.ownedRouteCount = ownedRouteCount;
+            this.mappedTvgIdCount = mappedTvgIdCount;
+            this.epgRowCount = epgRowCount;
+        }
+
+        public boolean hasPlayableProgrammes() {
+            return availability == Availability.AVAILABLE && !programmes.isEmpty();
+        }
+    }
+
+    public static WindowResult unavailable(Availability reason) {
+        return new WindowResult(Collections.emptyList(), reason, 0, 0, 0, 0, 0, 0);
+    }
+
+    /** Compatibility adapter for callers that need only the playable rows. */
     public static List<ReplayProgrammeCatalog.Programme> readPlayableWindow(
             Context context, String canonicalChannelId,
             long windowStartMillis, long windowEndMillis, long nowMillis) {
+        return inspectPlayableWindow(context, canonicalChannelId,
+                windowStartMillis, windowEndMillis, nowMillis).programmes;
+    }
+
+    /**
+     * Reads the exact persisted routes and returns a specific reason when a
+     * channel has EPG metadata but no genuine historical media route.
+     */
+    public static WindowResult inspectPlayableWindow(
+            Context context, String canonicalChannelId,
+            long windowStartMillis, long windowEndMillis, long nowMillis) {
         if (context == null || empty(canonicalChannelId) || windowEndMillis <= windowStartMillis
-                || nowMillis <= 0L) return Collections.emptyList();
+                || nowMillis <= 0L) return unavailable(Availability.INVALID_REQUEST);
         try {
             ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
                     .channelDao().getChannelById(canonicalChannelId);
-            if (channel == null) return Collections.emptyList();
+            if (channel == null) return unavailable(Availability.CHANNEL_NOT_FOUND);
             List<ReplayProgrammeCatalog.SourceRoute> routes =
                     readExactRoutes(context, canonicalChannelId);
             if (routes.isEmpty()) {
                 android.util.Log.w("MyTVReplay",
                         "unavailable: channel has no persisted source routes; channel=" + canonicalChannelId);
-                return Collections.emptyList();
+                return unavailable(Availability.NO_PERSISTED_SOURCE_ROUTES);
             }
             int chinaRoutes=0, catchupRoutes=0, ownedRoutes=0, mappedIds=0;
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
@@ -66,26 +121,29 @@ public final class ReplayRuntimeResolver {
             }
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
                     context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
+            int rowCount = rows == null ? 0 : rows.size();
             List<ReplayProgrammeCatalog.Programme> playable =
                     ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes, nowMillis);
+            Availability status = Availability.AVAILABLE;
+            if (playable.isEmpty()) {
+                if (chinaRoutes == 0) status = Availability.NO_CHINA_SCOPED_SOURCE;
+                else if (catchupRoutes == 0) status = Availability.NO_CATCHUP_METADATA;
+                else if (ownedRoutes == 0) status = Availability.NO_UNAMBIGUOUS_SOURCE_OWNER;
+                else if (mappedIds == 0) status = Availability.NO_PROVIDER_TVG_MAPPING;
+                else if (rowCount == 0) status = Availability.NO_HISTORICAL_EPG_ROWS;
+                else status = Availability.NO_MATCHING_PROVIDER_ROUTE;
+            }
             android.util.Log.i("MyTVReplay", "capability channel=" + canonicalChannelId
+                    + " status=" + status
                     + " routes=" + routes.size() + " china=" + chinaRoutes
                     + " catchup=" + catchupRoutes + " owned=" + ownedRoutes
-                    + " tvgIds=" + mappedIds + " epgRows=" + (rows == null ? 0 : rows.size())
+                    + " tvgIds=" + mappedIds + " epgRows=" + rowCount
                     + " playableProgrammes=" + playable.size());
-            if (playable.isEmpty()) {
-                String reason = rows == null || rows.isEmpty() ? "NO_MAPPED_EPG_ROWS"
-                        : (chinaRoutes == 0 ? "NO_CHINA_SCOPED_SOURCE"
-                        : (catchupRoutes == 0 ? "NO_CATCHUP_METADATA"
-                        : (ownedRoutes == 0 ? "NO_UNAMBIGUOUS_SOURCE_OWNER"
-                        : "NO_MATCHING_PROVIDER_ROUTE")));
-                android.util.Log.w("MyTVReplay", "unavailable reason=" + reason
-                        + " channel=" + canonicalChannelId);
-            }
-            return playable;
+            return new WindowResult(playable, status, routes.size(), chinaRoutes,
+                    catchupRoutes, ownedRoutes, mappedIds, rowCount);
         } catch (RuntimeException failure) {
             android.util.Log.w("MyTVReplay", "programme window lookup failed", failure);
-            return Collections.emptyList();
+            return unavailable(Availability.LOOKUP_FAILED);
         }
     }
 
