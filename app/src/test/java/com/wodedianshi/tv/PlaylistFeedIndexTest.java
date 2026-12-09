@@ -833,6 +833,17 @@ public class PlaylistFeedIndexTest {
         assertEquals("https://epg.example/guide.xml.gz",PlaylistFeedIndex.readEpgUrl(compressed));
     }
 
+    @Test public void readsEveryValidHttpsXmltvMirrorInHeaderOrder() throws Exception {
+        File mirrors=playlist("#EXTM3U x-tvg-url=\"http://insecure.example/a.xml,"
+                + "https://epg.example/first.xml.gz,https://user:pass@bad.example/guide.xml,"
+                + "https://epg.example/second.xml\"\\n");
+        assertEquals(java.util.Arrays.asList(
+                "https://epg.example/first.xml.gz",
+                "https://epg.example/second.xml"),
+                PlaylistFeedIndex.readEpgUrls(mirrors));
+        assertEquals("https://epg.example/first.xml.gz",PlaylistFeedIndex.readEpgUrl(mirrors));
+    }
+
     @Test public void rejectsInsecureAndCredentialedEpgHeaders() throws Exception {
         assertEquals("",PlaylistFeedIndex.readEpgUrl(playlist(
                 "#EXTM3U x-tvg-url=\"http://epg.example/guide.xml\"\n")));
