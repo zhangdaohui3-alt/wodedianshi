@@ -10,7 +10,8 @@ import androidx.room.Index;
  */
 @Entity(tableName = "replay_routes",
         primaryKeys = {"feedId", "channelKey", "sourceUrl"},
-        indices = {@Index(value = {"channelKey", "score"})})
+        indices = {@Index(value = {"channelKey", "score"}),
+                @Index(value = {"providerChannelId", "score"})})
 public final class ReplayRouteEntity {
     @NonNull public String feedId;
     @NonNull public String channelKey;
