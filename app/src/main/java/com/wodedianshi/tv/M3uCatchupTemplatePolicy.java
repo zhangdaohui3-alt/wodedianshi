@@ -20,7 +20,7 @@ public final class M3uCatchupTemplatePolicy {
     private static final Pattern OFFSET_DIVISOR = Pattern.compile("\\{offset:([0-9]{1,6})\\}");
     private static final Pattern FORMATTED_TIME = Pattern.compile("\\{(utc|utcend|lutc):([YmdHMS-]{1,32})\\}");
     private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
-    private static final Pattern FORMATTED_BOUNDS = Pattern.compile("\\$\\{\\((b|e)\\)([yMdHms]{1,32})(?:\\|(UTC|utc))?\\}");
+    private static final Pattern FORMATTED_BOUNDS = Pattern.compile("(?i)\\$\\{\\((b|e)\\)([yMdHms]{1,32})(?:(?::(utc))|(?:\\|(utc)))?\\}");
 
     public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
     public static final class Result {
@@ -57,7 +57,7 @@ public final class M3uCatchupTemplatePolicy {
         if (!"default".equals(catchupMode) && !"append".equals(catchupMode))
             return result(Status.UNSUPPORTED_MODE, "");
         if (source.isEmpty()) return result(Status.MISSING_TEMPLATE, "");
-        String expanded = expand(source, request);
+        String expanded = expand(source, request, providerWallClockZone(live));
         if (expanded.isEmpty() || expanded.length() > MAX_ENDPOINT_LENGTH) return result(Status.INVALID_ENDPOINT, "");
         String endpoint;
         if ("default".equals(catchupMode)) {
@@ -196,13 +196,13 @@ public final class M3uCatchupTemplatePolicy {
         return endpoint.toString();
     }
 
-    private static String expand(String template, ReplayRequestPolicy.Request request) {
+    private static String expand(String template, ReplayRequestPolicy.Request request, TimeZone wallClockZone) {
         long startSeconds = request.requestStartMillis / 1000L;
         long endSeconds = request.requestEndMillis / 1000L;
         long nowSeconds = request.nowMillis / 1000L;
         long durationSeconds = Math.max(1L, (request.requestEndMillis - request.requestStartMillis) / 1000L);
         long offsetSeconds = Math.max(0L, (request.nowMillis - request.programmeStartMillis) / 1000L);
-        String value = expandFormattedTimes(template, request);
+        String value = expandFormattedTimes(template, request, wallClockZone);
         value = value.replace("{utc}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
         value = value.replace("{utcend}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
         value = value.replace("{lutc}", Long.toString(nowSeconds))
@@ -264,7 +264,7 @@ public final class M3uCatchupTemplatePolicy {
         return value;
     }
 
-    private static String expandFormattedTimes(String template, ReplayRequestPolicy.Request request) {
+    private static String expandFormattedTimes(String template, ReplayRequestPolicy.Request request, TimeZone wallClockZone) {
         Matcher matcher = FORMATTED_TIME.matcher(template);
         StringBuffer out = new StringBuffer();
         while (matcher.find()) {
@@ -291,7 +291,13 @@ public final class M3uCatchupTemplatePolicy {
             try {
                 SimpleDateFormat dateFormat = new SimpleDateFormat(bounds.group(2), Locale.ROOT);
                 dateFormat.setLenient(false);
-                dateFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
+                // Explicit :utc and |utc suffixes are UTC. Unsuffixed templates
+                // use the provider wall-clock zone: Migu archives are always Beijing
+                // time (UTC+8), while ordinary APTV/Xtream-style templates use the
+                // device timezone unless their protocol says otherwise.
+                boolean explicitUtc = bounds.group(3) != null || bounds.group(4) != null;
+                dateFormat.setTimeZone(explicitUtc
+                        ? TimeZone.getTimeZone("UTC") : wallClockZone);
                 bounds.appendReplacement(formattedBounds,
                         Matcher.quoteReplacement(dateFormat.format(new Date(millis))));
             } catch (IllegalArgumentException invalidFormat) {
@@ -300,6 +306,19 @@ public final class M3uCatchupTemplatePolicy {
         }
         bounds.appendTail(formattedBounds);
         return formattedBounds.toString();
+    }
+
+    private static TimeZone providerWallClockZone(String liveUrl) {
+        try {
+            String host = new URI(liveUrl).getHost();
+            if (host != null) {
+                String value = host.toLowerCase(Locale.ROOT);
+                if (value.equals("miguvideo.com") || value.endsWith(".miguvideo.com")
+                        || value.equals("migucloud.com") || value.endsWith(".migucloud.com"))
+                    return TimeZone.getTimeZone("Asia/Shanghai");
+            }
+        } catch (Exception ignored) { }
+        return TimeZone.getDefault();
     }
 
     private static String formatUtc(long millis, String pattern) {

@@ -458,9 +458,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       replayMetadataFromPlaylistEntry(PlaylistParser.ChannelSource entry,String playlistSourceId){
     if(entry==null)return new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
         "","","","",playlistSourceId,"","");
+    String scope=RegionCategoryPolicy.catalogueScope(
+        entry.name,entry.group,entry.tvgName,entry.tvgId,"global");
+    MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(
+        entry.url,scope,entry.catchup,entry.catchupSource,entry.catchupDays,
+        entry.catchupCorrection,entry.tvgId,entry.tvgName);
     return new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
-        entry.catchup,entry.catchupSource,entry.catchupDays,entry.catchupCorrection,
-        playlistSourceId,entry.tvgId,entry.tvgName);
+        replay.catchup,replay.catchupSource,replay.catchupDays,replay.catchupCorrection,
+        playlistSourceId,replay.replayTvgId,replay.tvgName);
   }
 
   private static class Channel {
@@ -1757,10 +1762,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean enabled=prefs.getBoolean("auto_source_update",true);
     if(!enabled){
       wm.cancelUniqueWork("mytv_periodic_source_update");
+      wm.cancelUniqueWork("mytv_periodic_migu_replay_source_update");
       wm.cancelUniqueWork("mytv_startup_source_refresh");
       return;
     }
     Constraints constraints=new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
+    // Migu live URLs carry short-lived signatures, unlike ordinary static M3U
+    // routes. Refresh only that one filtered feed every six hours; do not force
+    // the full 30-day catalogue-maintenance pass to run more often.
+    PeriodicWorkRequest miguReplayRefresh=new PeriodicWorkRequest.Builder(
+        SourceUpdateWorker.class,6,TimeUnit.HOURS)
+        .setConstraints(constraints)
+        .setInputData(new Data.Builder().putBoolean("replay_migu_only",true).build())
+        .build();
+    wm.enqueueUniquePeriodicWork("mytv_periodic_migu_replay_source_update",
+        ExistingPeriodicWorkPolicy.UPDATE,miguReplayRefresh);
     // The one-time full rebuild publishes an entire catalogue before routine
     // maintenance is eligible. Existing channels remain usable during this build.
     if(SourceUpdateSchedulePolicy.shouldRunInitialDiscovery(
@@ -5807,18 +5823,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(name.isEmpty())name="频道 "+(channels.size()+1);
       // Global master indexes can include HMT stations; route them into China by metadata.
       String channelScope=RegionCategoryPolicy.catalogueScope(name,entry.group,sourceScope);
-    // Keep the imported playlist's visible "custom" category, but separately
-    // mark confidently identified China channel URLs for the China-only replay gate.
-    boolean replayChina= "china".equals(RegionCategoryPolicy.catalogueScope(
-        name,entry.group,entry.tvgName,entry.tvgId,"global"));
+      // A direct Migu CDN route may carry its programme ID in the URL while
+      // the playlist TVG identity remains the broadcaster/channel identity.
+      // Keep that TVG identity consistent on the canonical channel record.
+      String identityTvgId=entry.tvgId==null?"":entry.tvgId;
+      String identityTvgName=entry.tvgName==null?"":entry.tvgName;
+      boolean replayChina= "china".equals(RegionCategoryPolicy.catalogueScope(
+          name,entry.group,entry.tvgName,entry.tvgId,"global"));
+      if(replayChina){
+        MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(
+            line,"china",entry.catchup,entry.catchupSource,entry.catchupDays,
+            entry.catchupCorrection,identityTvgId,identityTvgName);
+        identityTvgId=replay.tvgId;
+        identityTvgName=replay.tvgName;
+      }
       if(!channelsByUrl.containsKey(line)){
         // The URL index already proved this source is new. Compute identity
         // directly from metadata instead of allocating a temporary Channel for
         // every playlist row; this matters for 15k+ entry imports.
-        String key=identity(name,entry.group,line,entry.tvgName,entry.tvgId);
+        String key=identity(name,entry.group,line,identityTvgName,identityTvgId);
         Channel same=channelsByIdentity.get(key);
         if(same!=null){
-          same.mergeMetadata(entry.tvgId,entry.tvgName);
+          same.mergeMetadata(identityTvgId,identityTvgName);
           normalizeBroadcasterLabel(same);
           // channelsByUrl.containsKey(line) was false above, so this URL cannot
           // already be present in the channel's backup list.
@@ -5829,7 +5855,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           added=true;
         }else{
           Channel fresh=new Channel(name,line,entry.group);
-          fresh.mergeMetadata(entry.tvgId,entry.tvgName);
+          fresh.mergeMetadata(identityTvgId,identityTvgName);
           fresh.addBackupSource(line,channelScope);
           if(replayChina)fresh.addReplayChinaOwnership(line);
           fresh.mergeSourceMetadata(line,entry,playlistSourceId);
@@ -5842,7 +5868,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }else{
         Channel existing=channelsByUrl.get(line);
         if(existing!=null){
-          existing.mergeMetadata(entry.tvgId,entry.tvgName);
+          existing.mergeMetadata(identityTvgId,identityTvgName);
           existing.addBackupSource(line,channelScope);
           if(replayChina)existing.addReplayChinaOwnership(line);
           existing.mergeSourceMetadata(line,entry,playlistSourceId);
@@ -9300,6 +9326,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * exact China-scoped replay source. The route resolver still validates each
    * programme against that individual source's retention before it is shown.
    */
+  private static String formatReplayChinaTime(long millis,String pattern){
+    java.text.SimpleDateFormat format=new java.text.SimpleDateFormat(pattern,Locale.CHINA);
+    format.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
+    return format.format(new Date(millis));
+  }
+
   private long replayWindowStartMillis(Channel channel,long nowMillis){
     java.util.ArrayList<String> retentionDays=new java.util.ArrayList<>();
     if(channel!=null&&channel.backups!=null){
@@ -9383,7 +9415,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(520)),
           -2);
     }
-    uiHandler.postDelayed(replayLookupTimeout,12000L);
+    // One bounded Migu history lookup may fetch up to nine China calendar days in three waves.
+    uiHandler.postDelayed(replayLookupTimeout,40000L);
     readCurrentReplayWindow(windowStart,now,programmes->{
       uiHandler.removeCallbacks(replayLookupTimeout);
       if(loadingDialog.isShowing())loadingDialog.dismiss();
@@ -9425,7 +9458,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new TreeMap<>(Collections.reverseOrder());
       for(ReplayProgrammeCatalog.Programme programme:programmes){
         if(programme==null||programme.routes==null||programme.routes.isEmpty())continue;
-        Calendar day=Calendar.getInstance();
+        Calendar day=Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"),Locale.CHINA);
         day.setTimeInMillis(programme.startMillis);
         day.set(Calendar.HOUR_OF_DAY,0);day.set(Calendar.MINUTE,0);
         day.set(Calendar.SECOND,0);day.set(Calendar.MILLISECOND,0);
@@ -9485,8 +9518,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           focusBg.setCornerRadius(dp(5));
           row.setBackground(normalBg);
           TextView timeLabel=new TextView(this);
-          timeLabel.setText(android.text.format.DateFormat.format("HH:mm",programme.startMillis)
-              +" - "+android.text.format.DateFormat.format("HH:mm",programme.endMillis));
+          timeLabel.setText(formatReplayChinaTime(programme.startMillis,"HH:mm")
+              +" - "+formatReplayChinaTime(programme.endMillis,"HH:mm"));
           timeLabel.setTextColor(Color.rgb(255,205,95));
           timeLabel.setTextSize(14);
           timeLabel.setSingleLine(true);
@@ -9519,7 +9552,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           rows.addView(row,rowParams);
         }
       };
-      Calendar today=Calendar.getInstance();
+      Calendar today=Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"),Locale.CHINA);
       today.set(Calendar.HOUR_OF_DAY,0);today.set(Calendar.MINUTE,0);
       today.set(Calendar.SECOND,0);today.set(Calendar.MILLISECOND,0);
       final long todayKey=today.getTimeInMillis();
@@ -9529,7 +9562,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final long dayKey=entry.getKey();
         Button tab=new Button(this);
         String label=dayKey==todayKey?"今天":dayKey==yesterdayKey?"昨天":
-            android.text.format.DateFormat.format("MM-dd",dayKey).toString();
+            formatReplayChinaTime(dayKey,"MM-dd");
         tab.setText(label+"  "+entry.getValue().size());
         tab.setAllCaps(false);
         tab.setTextSize(13);
@@ -9644,9 +9677,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(ReplayProgrammeCandidatePolicy.Candidate candidate:routes){
           if(candidate==null||!candidate.isReady()||candidate.request==null)continue;
           request=ReplayRuntimeResolver.prepareRequest(
-              getApplicationContext(),channel.roomChannelId,liveTvgId,liveMediaId,
-              liveUrl,liveGeneration,programme,candidate.request.providerId,
-              candidate.endpoint,validationTime);
+              getApplicationContext(),channel.roomChannelId,candidate.providerChannelId,
+              liveTvgId,liveMediaId,liveUrl,liveGeneration,programme,
+              candidate.request.providerId,candidate.endpoint,validationTime);
           if(request!=null){chosenRoute=candidate;chosenRouteIndex=routes.indexOf(candidate);break;}
         }
         final ReplayPlaybackRequest validatedRequest=request;

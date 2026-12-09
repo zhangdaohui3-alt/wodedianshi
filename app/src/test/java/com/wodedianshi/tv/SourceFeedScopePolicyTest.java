@@ -26,6 +26,13 @@ public class SourceFeedScopePolicyTest {
                 "https://iptv-org.github.io/iptv/countries/tw.m3u"));
     }
 
+    @Test public void classifiesTheDedicatedCcsHLiveLiteFeedAsChina() {
+        assertEquals("china", SourceFeedScopePolicy.scopeForFeed(
+                "https://raw.githubusercontent.com/CCSH/IPTV/refs/heads/main/live_lite.m3u"));
+        assertEquals("global", SourceFeedScopePolicy.scopeForFeed(
+                "https://raw.githubusercontent.com/example/CCSH-IPTV/main/live_lite.m3u"));
+    }
+
     @Test public void keepsGlobalAndCategoryFeedsGlobal() {
         assertEquals("global", SourceFeedScopePolicy.scopeForFeed(
                 "https://iptv-org.github.io/iptv/countries/us.m3u"));

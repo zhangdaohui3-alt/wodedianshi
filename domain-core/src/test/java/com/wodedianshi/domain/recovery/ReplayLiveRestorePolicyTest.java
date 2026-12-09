@@ -88,6 +88,28 @@ public class ReplayLiveRestorePolicyTest {
                 "", "cctv-1.cn", "room-channel-1", "", true));
     }
 
+    @Test public void exactRoomAndSourceIdentityCanRestoreWhenLiveTvgIdIsAbsent() {
+        String url = "http://migu.example/live/program.m3u8?ProgramID=12345";
+        ReplayLiveRestorePolicy.Snapshot exact = new ReplayLiveRestorePolicy.Snapshot(
+                41L, 42L, "", url, "migu-feed", "room-channel-migu");
+        assertTrue(exact.hasRestorableIdentity());
+        assertTrue(ReplayLiveRestorePolicy.canRestore(exact, 42L,
+                "replay:42:programme-7", "replay:42:programme-7",
+                "", url, "room-channel-migu", "migu-feed"));
+        assertFalse(ReplayLiveRestorePolicy.canRestore(exact, 42L,
+                "replay:42:programme-7", "replay:42:programme-7",
+                "", url, "other-room-channel", "migu-feed"));
+        assertFalse(ReplayLiveRestorePolicy.canRestore(exact, 42L,
+                "replay:42:programme-7", "replay:42:programme-7",
+                "", "http://other.example/live.m3u8", "room-channel-migu", "migu-feed"));
+        assertTrue(ReplayLiveRestorePolicy.canRestoreOriginalRoute(
+                "", url, "room-channel-migu", "migu-feed",
+                "", "room-channel-migu", "migu-feed", true));
+        assertFalse(ReplayLiveRestorePolicy.canRestoreOriginalRoute(
+                "", url, "room-channel-migu", "migu-feed",
+                "", "room-channel-migu", "migu-feed", false));
+    }
+
     @Test public void rejectsInvalidGenerationOrder() {
         try {
             new ReplayLiveRestorePolicy.Snapshot(42L, 42L, "cctv-1.cn",

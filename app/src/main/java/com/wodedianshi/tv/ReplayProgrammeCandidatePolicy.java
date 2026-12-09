@@ -22,9 +22,14 @@ public final class ReplayProgrammeCandidatePolicy {
     public static final class Candidate {
         public final Status status;
         public final String endpoint;
+        /** Provider-side channel identity associated with this exact source route. */
+        public final String providerChannelId;
         public final ReplayRequestPolicy.Request request;
-        private Candidate(Status status, String endpoint, ReplayRequestPolicy.Request request) {
-            this.status=status; this.endpoint=endpoint; this.request=request;
+        private Candidate(Status status, String endpoint, String providerChannelId,
+                ReplayRequestPolicy.Request request) {
+            this.status=status; this.endpoint=endpoint;
+            this.providerChannelId=providerChannelId==null?"":providerChannelId;
+            this.request=request;
         }
         public boolean isReady(){return status==Status.READY;}
     }
@@ -88,11 +93,11 @@ public final class ReplayProgrammeCandidatePolicy {
                 correctedStart,correctedEnd,correctedNow,retentionMillis);
         if(!request.isReady())return new Candidate(
                 request.status==ReplayRequestPolicy.Status.OUTSIDE_RETENTION
-                        ?Status.PROGRAMME_OUTSIDE_RETENTION:Status.INVALID_PROGRAMME_WINDOW,"",request);
+                        ?Status.PROGRAMME_OUTSIDE_RETENTION:Status.INVALID_PROGRAMME_WINDOW,"",metadata.tvgId,request);
         M3uCatchupTemplatePolicy.Result resolved=M3uCatchupTemplatePolicy.resolve(
                 liveUrl,metadata.catchup,metadata.catchupSource,request);
-        if(!resolved.isResolved())return new Candidate(Status.INVALID_CATCHUP_ENDPOINT,"",request);
-        return new Candidate(Status.READY,resolved.endpoint,request);
+        if(!resolved.isResolved())return new Candidate(Status.INVALID_CATCHUP_ENDPOINT,"",metadata.tvgId,request);
+        return new Candidate(Status.READY,resolved.endpoint,metadata.tvgId,request);
     }
 
     /** Fresh catalogue validation must retain the route explicitly selected by the viewer. */
@@ -104,6 +109,6 @@ public final class ReplayProgrammeCandidatePolicy {
                 &&endpoint.trim().equals(candidate.endpoint);
     }
 
-    private static Candidate failed(Status status){return new Candidate(status,"",null);}
+    private static Candidate failed(Status status){return new Candidate(status,"","",null);}
     private static boolean empty(String value){return value==null||value.trim().isEmpty();}
 }

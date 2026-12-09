@@ -38,6 +38,34 @@ public final class EpgProgrammeStore {
                 .getForChannelWindow(channelId,windowStart,windowEnd);
     }
 
+    /**
+     * Incrementally publish provider-owned programme rows without replacing
+     * other feeds or deleting dates whose request temporarily failed. Migu
+     * historical EPG is fetched day-by-day, so successful days are retained.
+     */
+    public static int upsertProviderProgrammes(Context context,
+            List<EpgProgrammeEntity> programmes) {
+        if (context == null || programmes == null || programmes.isEmpty()
+                || programmes.size() > MAX_PROGRAMMES_PER_FEED)
+            throw new IllegalArgumentException("Invalid provider EPG batch");
+        ArrayList<EpgProgrammeEntity> rows = new ArrayList<>(programmes.size());
+        String feedId = null;
+        for (EpgProgrammeEntity programme : programmes) {
+            if (programme == null || empty(programme.feedId)
+                    || empty(programme.channelId) || empty(programme.providerChannelId)
+                    || programme.startMillis <= 0L || programme.endMillis <= programme.startMillis
+                    || empty(programme.title) || programme.fetchedAt <= 0L)
+                throw new IllegalArgumentException("Invalid provider EPG programme");
+            if (feedId == null) feedId = programme.feedId;
+            else if (!feedId.equals(programme.feedId))
+                throw new IllegalArgumentException("Provider EPG batch mixes feed identities");
+            rows.add(programme);
+        }
+        RoomDatabaseProvider.get(context.getApplicationContext())
+                .epgProgrammeDao().insertAll(Collections.unmodifiableList(rows));
+        return rows.size();
+    }
+
     public static int pruneExpired(Context context,long nowMillis,long retentionMillis) {
         if(context==null||nowMillis<=0L||retentionMillis<=0L)
             throw new IllegalArgumentException("Invalid EPG retention");

@@ -1,0 +1,54 @@
+package com.wodedianshi.tv;
+
+import static org.junit.Assert.*;
+import com.wodedianshi.tv.db.EpgProgrammeEntity;
+import java.util.List;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
+public class MiguReplayEpgProviderTest {
+    @Test public void parsesMiguHistoricalProgrammesIntoTheExactRoomAndProviderIdentity() {
+        String json = "{\"body\":{\"program\":[{\"content\":["
+                + "{\"contName\":\"新闻联播\",\"startTime\":1700000000000,\"endTime\":1700003600000},"
+                + "{\"contName\":\"天气预报\",\"startTime\":1700003600000,\"endTime\":1700005400000},"
+                + "{\"contName\":\"未来节目\",\"startTime\":1700009000000,\"endTime\":1700010000000},"
+                + "{\"contName\":\"无效节目\",\"startTime\":1700008000000,\"endTime\":1700007000000}"
+                + "]}]}}";
+        List<EpgProgrammeEntity> rows = MiguReplayEpgProvider.parseResponse(
+                json, "migu-feed-a", "room-channel-1", "CCTV1", 1700006000000L,
+                1699990000000L, 1700007000000L);
+        assertEquals(2, rows.size());
+        assertEquals("migu-feed-a", rows.get(0).feedId);
+        assertEquals("room-channel-1", rows.get(0).channelId);
+        assertEquals("CCTV1", rows.get(0).providerChannelId);
+        assertEquals("新闻联播", rows.get(0).title);
+        assertEquals(1700000000000L, rows.get(0).startMillis);
+        assertEquals(1700003600000L, rows.get(0).endMillis);
+    }
+
+    @Test public void supportsSecondBasedAndMillisecondBasedMiguTimes() {
+        String json = "{\"body\":{\"program\":[{\"content\":["
+                + "{\"contName\":\"秒级时间\",\"startTime\":1700000000,\"endTime\":1700000600},"
+                + "{\"contName\":\"毫秒字符串\",\"startTime\":\"1700000600000\",\"endTime\":\"1700001200000\"}"
+                + "]}]}}";
+        List<EpgProgrammeEntity> rows = MiguReplayEpgProvider.parseResponse(
+                json, "migu-feed-b", "room-channel-2", "CCTV2", 1700002000000L,
+                1699999000000L, 1700002000000L);
+        assertEquals(2, rows.size());
+        assertEquals(1700000000000L, rows.get(0).startMillis);
+        assertEquals(1700000600000L, rows.get(1).startMillis);
+    }
+
+    @Test public void rejectsMalformedOrUnmappedMiguResponses() {
+        assertTrue(MiguReplayEpgProvider.parseResponse("not-json",
+                "migu-feed", "room-channel", "CCTV1", 1700000000000L,
+                1699990000000L, 1700010000000L).isEmpty());
+        assertTrue(MiguReplayEpgProvider.parseResponse("{\"body\":{}}",
+                "migu-feed", "room-channel", "CCTV1", 1700000000000L,
+                1699990000000L, 1700010000000L).isEmpty());
+    }
+}

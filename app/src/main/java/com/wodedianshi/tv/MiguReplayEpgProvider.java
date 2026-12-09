@@ -1,0 +1,329 @@
+package com.wodedianshi.tv;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import com.wodedianshi.tv.db.EpgProgrammeEntity;
+import com.wodedianshi.tv.db.EpgProgrammeStore;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * On-demand historical EPG bridge for already-resolved Migu CDN sources.
+ *
+ * <p>Only source URLs that pass MiguReplayPolicy's exact host + ProgramID
+ * checks are queried. The official programme catalogue is metadata only;
+ * returned rows are joined to the exact Room channel and source TVG identity.
+ * This class does not resolve, sign, decrypt or unlock the media stream.</p>
+ */
+public final class MiguReplayEpgProvider {
+    private static final String TAG = "MyTVMiguReplayEPG";
+    private static final String API =
+            "https://program-sc.miguvideo.com/live/v2/tv-programs-data/";
+    private static final int CONNECT_TIMEOUT_MS = 4500;
+    private static final int READ_TIMEOUT_MS = 5500;
+    private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
+    private static final int MAX_DAYS_PER_LOOKUP = 9;
+    private static final long CACHE_MILLIS = 4L * 60L * 60L * 1000L;
+
+    private MiguReplayEpgProvider() {}
+
+    /** Fetches missing/stale Migu programme rows before the Room window is read. */
+    public static int refreshWindow(Context context, String canonicalChannelId,
+            List<ReplayProgrammeCatalog.SourceRoute> routes,
+            long windowStartMillis, long windowEndMillis, long nowMillis) {
+        if (context == null || empty(canonicalChannelId) || routes == null
+                || routes.isEmpty() || windowEndMillis <= windowStartMillis
+                || nowMillis <= 0L) return 0;
+
+        List<String> days = chinaDays(windowStartMillis, windowEndMillis);
+        if (days.isEmpty()) return 0;
+        SharedPreferences prefs = context.getApplicationContext()
+                .getSharedPreferences("mytv", Context.MODE_PRIVATE);
+        Set<String> visited = new HashSet<>();
+        int published = 0;
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        try {
+            for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+                if (route == null || route.scopes == null || !route.scopes.contains("china")
+                        || !MiguReplayPolicy.isMiguReplayRoute(route.url, route.replay))
+                    continue;
+                String programId = MiguReplayPolicy.programIdFromUrl(route.url);
+                String providerChannelId = clean(route.replay.tvgId);
+                if (empty(programId) || empty(providerChannelId)) continue;
+                String identity = programId + "|" + providerChannelId;
+                if (!visited.add(identity)) continue;
+
+                String feedId = feedId(canonicalChannelId, programId, providerChannelId);
+                String cachePrefix = "migu_replay_epg_" + feedId + "_";
+                HashSet<String> keepCacheKeys = new HashSet<>();
+                ArrayList<String> missingDays = new ArrayList<>();
+                for (String day : days) {
+                    String dayKey = cachePrefix + day;
+                    keepCacheKeys.add(dayKey);
+                    long lastSync = prefs.getLong(dayKey, 0L);
+                    if (lastSync <= 0L || nowMillis < lastSync
+                            || nowMillis - lastSync >= CACHE_MILLIS) missingDays.add(day);
+                }
+                // Keep only the currently relevant China-date window per route.
+                SharedPreferences.Editor prune = prefs.edit();
+                boolean pruned = false;
+                for (String key : prefs.getAll().keySet()) {
+                    if (key.startsWith(cachePrefix) && !keepCacheKeys.contains(key)) {
+                        prune.remove(key);
+                        pruned = true;
+                    }
+                }
+                if (pruned) prune.apply();
+                if (missingDays.isEmpty()) {
+                    // A successful empty response for one ProgramID must not hide
+                    // another ranked Migu backup route for the same canonical channel.
+                    // Reuse this route only when its provider identity has cached rows
+                    // in the requested window; otherwise continue to the next route.
+                    boolean hasCachedRows = false;
+                    for (EpgProgrammeEntity row : EpgProgrammeStore.readWindow(
+                            context.getApplicationContext(), canonicalChannelId,
+                            windowStartMillis, windowEndMillis)) {
+                        if (row != null && providerChannelId.equals(row.providerChannelId)) {
+                            hasCachedRows = true;
+                            break;
+                        }
+                    }
+                    if (hasCachedRows) break;
+                    continue;
+                }
+
+                // Only the highest-ranked Migu route is needed to obtain the
+                // programme catalogue for this channel. Keep the request bounded
+                // and avoid burst-querying every duplicate backup URL.
+                ArrayList<Future<DayResult>> pending = new ArrayList<>();
+                for (String day : missingDays) {
+                    final String requestedDay = day;
+                    pending.add(pool.submit(() -> fetchDay(programId, requestedDay,
+                            feedId, canonicalChannelId, providerChannelId,
+                            windowStartMillis, windowEndMillis, nowMillis)));
+                }
+
+                ArrayList<EpgProgrammeEntity> rows = new ArrayList<>();
+                ArrayList<String> completedDays = new ArrayList<>();
+                for (int i = 0; i < pending.size(); i++) {
+                    Future<DayResult> future = pending.get(i);
+                    try {
+                        DayResult result = future.get(11L, TimeUnit.SECONDS);
+                        if (result.success) {
+                            completedDays.add(missingDays.get(i));
+                            rows.addAll(result.rows);
+                        }
+                    } catch (Exception dayFailure) {
+                        future.cancel(true);
+                    }
+                }
+
+                if (!rows.isEmpty()) {
+                    try {
+                        published += EpgProgrammeStore.upsertProviderProgrammes(
+                                context.getApplicationContext(), rows);
+                    } catch (RuntimeException storeFailure) {
+                        android.util.Log.w(TAG, "Migu EPG rows were rejected", storeFailure);
+                        continue;
+                    }
+                }
+                // Cache each successful day independently. A failed date is retried
+                // next time instead of being hidden by a neighbouring HTTP 200.
+                SharedPreferences.Editor editor = prefs.edit();
+                for (String day : completedDays) editor.putLong(cachePrefix + day, nowMillis);
+                editor.apply();
+                android.util.Log.i(TAG, "channel=" + canonicalChannelId
+                        + " programId=" + programId + " days=" + missingDays.size()
+                        + " completed=" + completedDays.size()
+                        + " rows=" + rows.size() + " published=" + published);
+                // If this provider ID is completely unavailable, or its EPG
+                // contains no programme rows in the requested window, try the next
+                // ranked exact Migu backup route. Once real rows are present, keep
+                // this provider identity and retry only missing dates later.
+                if (!completedDays.isEmpty() && !rows.isEmpty()) break;
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        return published;
+    }
+
+    static List<EpgProgrammeEntity> parseResponse(String json, String feedId,
+            String channelId, String providerChannelId, long fetchedAt,
+            long windowStartMillis, long windowEndMillis) {
+        if (empty(json) || empty(feedId) || empty(channelId) || empty(providerChannelId)
+                || fetchedAt <= 0L || windowEndMillis <= windowStartMillis)
+            return Collections.emptyList();
+        try {
+            JSONObject root = new JSONObject(json);
+            JSONObject body = root.optJSONObject("body");
+            JSONArray programs = body == null ? null : body.optJSONArray("program");
+            if (programs == null || programs.length() == 0) return Collections.emptyList();
+            JSONObject first = programs.optJSONObject(0);
+            JSONArray items = first == null ? null : first.optJSONArray("content");
+            if (items == null || items.length() == 0) return Collections.emptyList();
+
+            ArrayList<EpgProgrammeEntity> result = new ArrayList<>();
+            HashSet<String> seen = new HashSet<>();
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item == null) continue;
+                String title = clean(item.optString("contName", ""));
+                long start = readTimestamp(item.opt("startTime"));
+                long end = readTimestamp(item.opt("endTime"));
+                if (empty(title) || start <= 0L || end <= start
+                        || start >= windowEndMillis || end <= windowStartMillis) continue;
+                String key = start + "|" + end + "|" + title;
+                if (!seen.add(key)) continue;
+                result.add(new EpgProgrammeEntity(feedId, channelId, providerChannelId,
+                        start, end, title, "", fetchedAt));
+            }
+            return Collections.unmodifiableList(result);
+        } catch (org.json.JSONException malformed) {
+            android.util.Log.w(TAG, "Migu EPG response was not valid programme JSON");
+            return Collections.emptyList();
+        }
+    }
+
+    private static DayResult fetchDay(String programId, String day, String feedId,
+            String channelId, String providerChannelId, long windowStart, long windowEnd,
+            long fetchedAt) {
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL(API + programId + "/" + day);
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("User-Agent", "MyTV/4.0 replay EPG");
+            int status = connection.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK) return new DayResult(false,
+                    Collections.emptyList());
+            String response = readBounded(connection.getInputStream());
+            if (!hasProgrammeArray(response))
+                return new DayResult(false, Collections.emptyList());
+            return new DayResult(true, parseResponse(response, feedId, channelId,
+                    providerChannelId, fetchedAt, windowStart, windowEnd));
+        } catch (Exception failure) {
+            return new DayResult(false, Collections.emptyList());
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static String readBounded(InputStream input) throws Exception {
+        if (input == null) return "";
+        try (InputStream in = input; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                total += count;
+                if (total > MAX_RESPONSE_BYTES) throw new java.io.IOException("Migu EPG response too large");
+                out.write(buffer, 0, count);
+            }
+            return out.toString(StandardCharsets.UTF_8.name());
+        }
+    }
+
+    private static boolean hasProgrammeArray(String json) {
+        try {
+            JSONObject root = new JSONObject(json);
+            JSONObject body = root.optJSONObject("body");
+            JSONArray programs = body == null ? null : body.optJSONArray("program");
+            if (programs == null) return false;
+            if (programs.length() == 0) return true;
+            JSONObject first = programs.optJSONObject(0);
+            return first != null && first.optJSONArray("content") != null;
+        } catch (org.json.JSONException malformed) {
+            return false;
+        }
+    }
+
+    private static long readTimestamp(Object value) {
+        if (value instanceof Number) {
+            double number = ((Number) value).doubleValue();
+            if (Double.isNaN(number) || Double.isInfinite(number) || number <= 0d) return 0L;
+            long result = (long) number;
+            return result < 100000000000L ? result * 1000L : result;
+        }
+        if (value instanceof String) {
+            String text = ((String) value).trim();
+            if (!text.matches("[0-9]{9,17}")) return 0L;
+            try {
+                long result = Long.parseLong(text);
+                return result < 100000000000L ? result * 1000L : result;
+            } catch (NumberFormatException ignored) {
+                return 0L;
+            }
+        }
+        return 0L;
+    }
+
+    private static List<String> chinaDays(long startMillis, long endMillis) {
+        if (endMillis <= startMillis) return Collections.emptyList();
+        TimeZone china = TimeZone.getTimeZone("Asia/Shanghai");
+        Calendar cursor = Calendar.getInstance(china, Locale.ROOT);
+        cursor.setTimeInMillis(startMillis);
+        cursor.set(Calendar.HOUR_OF_DAY, 0);
+        cursor.set(Calendar.MINUTE, 0);
+        cursor.set(Calendar.SECOND, 0);
+        cursor.set(Calendar.MILLISECOND, 0);
+        Calendar end = Calendar.getInstance(china, Locale.ROOT);
+        end.setTimeInMillis(endMillis);
+        SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);
+        format.setTimeZone(china);
+        ArrayList<String> result = new ArrayList<>();
+        while (cursor.getTimeInMillis() <= endMillis && result.size() < MAX_DAYS_PER_LOOKUP) {
+            result.add(format.format(cursor.getTime()));
+            cursor.add(Calendar.DAY_OF_MONTH, 1);
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    private static String feedId(String channelId, String programId, String providerChannelId) {
+        try {
+            String value = channelId + "|" + programId + "|" + providerChannelId;
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (int i = 0; i < 12; i++) hex.append(String.format(Locale.ROOT, "%02x", digest[i] & 0xff));
+            return "migu-" + hex;
+        } catch (Exception impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
+        }
+    }
+
+    private static final class DayResult {
+        final boolean success;
+        final List<EpgProgrammeEntity> rows;
+        DayResult(boolean success, List<EpgProgrammeEntity> rows) {
+            this.success = success;
+            this.rows = rows == null ? Collections.emptyList() : rows;
+        }
+    }
+
+    private static boolean empty(String value) { return value == null || value.trim().isEmpty(); }
+    private static String clean(String value) { return value == null ? "" : value.trim(); }
+}

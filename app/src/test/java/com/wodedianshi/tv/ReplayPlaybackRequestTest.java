@@ -117,6 +117,25 @@ public class ReplayPlaybackRequestTest {
         assertTrue(retry.routes.isEmpty());
     }
 
+    @Test public void acceptsProviderReplayForChannelWithoutCanonicalTvgId() {
+        ReplayProgrammeCatalog.Programme programme=programme();
+        ReplayPlaybackRequest request=ReplayPlaybackRequest.create(programme,
+                programme.routes.get(0),"room-channel-1","cctv-1","",
+                "live:12:0","https://live.example/cctv1.m3u8",
+                "playlist-1","original-live-playlist",12L);
+        assertNotNull(request);
+        assertEquals("",request.originLiveTvgId);
+        assertTrue(request.stillMatchesLive(12L,"live:12:0","room-channel-1",
+                "https://live.example/cctv1.m3u8",""));
+        com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.Snapshot snapshot=
+                request.restoreSnapshot(13L);
+        assertTrue(snapshot.hasRestorableIdentity());
+        assertTrue(com.wodedianshi.domain.recovery.ReplayLiveRestorePolicy.canRestore(
+                snapshot,13L,request.mediaIdForGeneration(13L),
+                request.mediaIdForGeneration(13L),"",
+                "https://live.example/cctv1.m3u8","room-channel-1","original-live-playlist"));
+    }
+
     @Test public void refusesToReuseLiveGeneration() {
         ReplayPlaybackRequest request=request();
         try {

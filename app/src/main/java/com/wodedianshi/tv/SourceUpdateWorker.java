@@ -328,6 +328,7 @@ public class SourceUpdateWorker extends Worker {
     initialSliceExpired.set(false);
     SharedPreferences prefs=getApplicationContext().getSharedPreferences("mytv",0);
     final boolean manual=getInputData().getBoolean("manual",false);
+    final boolean replayMiguOnly=getInputData().getBoolean("replay_migu_only",false);
     final boolean initialDiscoveryChain=getInputData().getBoolean("initial_discovery_chain",false);
     final boolean manualRefresh=manual&&!initialDiscoveryChain;
     final String manualId=getInputData().getString("manual_refresh_id")==null
@@ -347,7 +348,7 @@ public class SourceUpdateWorker extends Worker {
       long lastRoutineAt=0L;
       try{lastRoutineAt=Long.parseLong(roomString("source_last_routine_maintenance_at","0"));}
       catch(NumberFormatException ignored){}
-      if(!manual&&!SourceUpdateSchedulePolicy.isRoutineMaintenanceDue(completedAt,lastRoutineAt,System.currentTimeMillis())){
+      if(!manual&&!replayMiguOnly&&!SourceUpdateSchedulePolicy.isRoutineMaintenanceDue(completedAt,lastRoutineAt,System.currentTimeMillis())){
         String pending=roomString(SourceUpdateSchedulePolicy.PROVISIONAL_RECHECK_KEY,"[]");
         long last=0L;
         try{last=Long.parseLong(roomString(SourceUpdateSchedulePolicy.PROVISIONAL_RECHECK_LAST_KEY,"0"));}
@@ -706,7 +707,7 @@ public class SourceUpdateWorker extends Worker {
       // otherwise a user reporting dead backups can scan only new candidates.
       // The viewing pause gate and the per-slice saved probe allotment still apply.
       if(!initialDiscoveryChain&&!manualRefresh
-          &&SourceUpdateSchedulePolicy.shouldBuildSavedProbePool(false,false,foregroundAtStart)){
+          &&(replayMiguOnly||SourceUpdateSchedulePolicy.shouldBuildSavedProbePool(false,false,foregroundAtStart))){
         for(int i=0;i<saved.length()&&savedPool.size()<20000;i++){
           SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
           JSONObject channel=saved.optJSONObject(i);if(channel==null)continue;
@@ -715,7 +716,8 @@ public class SourceUpdateWorker extends Worker {
           JSONArray sources=channel.optJSONArray("sources");
           if(sources!=null)for(int j=0;j<sources.length();j++){
             String u=sources.optString(j,"");
-            if(SourceSelectionPolicy.isHttpUrl(u))channelUrls.add(u);
+            if(SourceSelectionPolicy.isHttpUrl(u)
+                &&(!replayMiguOnly||!MiguReplayPolicy.programIdFromUrl(u).isEmpty()))channelUrls.add(u);
           }
           String primary=channel.optString("url","");
           if(SourceSelectionPolicy.isHttpUrl(primary))channelUrls.add(primary);
@@ -777,15 +779,18 @@ public class SourceUpdateWorker extends Worker {
           return Result.success();
         }
       }
-      int routineStart=manualRefresh?Math.max(0,Math.min(feeds.length,roomInt("source_manual_next_feed",0))):
+      int routineStart=replayMiguOnly?SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX:
+          manualRefresh?Math.max(0,Math.min(feeds.length,roomInt("source_manual_next_feed",0))):
           InitialFeedRotationPolicy.normalizeStart(roomInt("source_routine_next_feed_index",0),feeds.length);
       final boolean manualSavedOnly=manualRefresh&&routineStart>=feeds.length;
       if(manualQueueOnly&&!manualSavedOnly)throw new IllegalStateException("Queue-only feed cursor changed");
-      int routineEnd=manualRefresh?Math.min(feeds.length,routineStart+1):
+      int routineEnd=replayMiguOnly?Math.min(feeds.length,routineStart+1):
+          manualRefresh?Math.min(feeds.length,routineStart+1):
           SourceUpdateSchedulePolicy.routineSliceEnd(routineStart,feeds.length);
       int feedLimit=initialDiscoveryChain?feeds.length:routineEnd-routineStart;
       for(int feedOffset=0;feedOffset<feedLimit;feedOffset++){
-        int feedIndex=initialDiscoveryChain
+        int feedIndex=replayMiguOnly?SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX:
+            initialDiscoveryChain
             ?SourceDiscoveryPriorityPolicy.nextInitialFeedWithCache(initialNextFeedIndex,
                 inspectedFeeds,attemptedFeedsThisRun,visitedForCoverage,preparedForCoverage,failedForCoverage,
                 SourceDiscoveryFeedCatalog.MAINLAND_FEED_COUNT,
@@ -799,7 +804,7 @@ public class SourceUpdateWorker extends Worker {
         String feed=feeds[feedIndex];
         String cursorKey=initialDiscoveryChain?feedCursorKey(feedIndex):
             manualRefresh?manualFeedCursorKey(feedIndex):routineFeedCursorKey(feedIndex);
-        int feedCursor=roomInt(cursorKey,0);
+        int feedCursor=replayMiguOnly?0:roomInt(cursorKey,0);
         final String savedProbeVersion=roomString(cursorKey+"_version","");
         final int savedPartialScanned=initialDiscoveryChain?
             roomInt(DiscoveryBatchPolicy.initialBatchPrefix(feedIndex)+"scanned",0):0;
@@ -833,6 +838,8 @@ public class SourceUpdateWorker extends Worker {
           File cachedFeed;
           if(initialDiscoveryChain){
             cachedFeed=PlaylistFeedCache.findIndexedInitial(getApplicationContext(),feed);
+          }else if(replayMiguOnly){
+            cachedFeed=PlaylistFeedCache.obtainReplayMigu(getApplicationContext(),feed,pauseRequested);
           }else if(manualRefresh){
             cachedFeed=manualNewPage?PlaylistFeedCache.findPreparedManual(getApplicationContext(),feed,
                 roomString("source_manual_prepared_feed_version","")):null;
@@ -971,15 +978,15 @@ public class SourceUpdateWorker extends Worker {
             SharedPreferences epgPrefs=getApplicationContext().getSharedPreferences("mytv",0);
             String configuredEpg=epgPrefs.getString("epg_xmltv_url","");
             if(configuredEpg==null||configuredEpg.trim().isEmpty()){
-              String epgUrl=PlaylistFeedIndex.readEpgUrl(cachedFeed);
-              if(!epgUrl.isEmpty()){
-                String epgFeedId="m3u-"+Integer.toHexString(epgUrl.hashCode());
+              List<String> epgUrls=PlaylistFeedIndex.readEpgUrls(cachedFeed);
+              for(String epgUrl:epgUrls){
+                String epgFeedId="m3u-"+CatalogueFingerprint.sha256(epgUrl).substring(0,24);
                 String prefKey="auto_epg_url_"+epgFeedId;
                 if(!epgUrl.equals(epgPrefs.getString(prefKey,""))){
                   EpgFeedSyncWorker.enqueue(getApplicationContext(),epgFeedId,epgUrl);
                   EpgFeedSyncWorker.schedulePeriodic(getApplicationContext(),epgFeedId,epgUrl);
                   epgPrefs.edit().putString(prefKey,epgUrl).apply();
-                  android.util.Log.i("MyTVEPG","XMLTV URL discovered from playlist header; sync scheduled");
+                  android.util.Log.i("MyTVEPG","XMLTV mirror discovered from playlist header; sync scheduled");
                 }
               }
             }
@@ -990,12 +997,21 @@ public class SourceUpdateWorker extends Worker {
           feedVersion=PlaylistFeedIndex.initialProbeVersion(
               PlaylistFeedCache.contentVersion(cachedFeed),coverageOrderForRead);
           feedCursor=DiscoveryBatchPolicy.cursorForVersion(feedCursor,savedProbeVersion,feedVersion);
-          int feedPageSize=initialDiscoveryChain
-              ?MAX_INITIAL_DISCOVERY_PER_FEED:manualRefresh?DiscoveryBatchPolicy.MANUAL_PAGE_SIZE:MAX_DISCOVERY_PER_FEED;
+          int feedPageSize=(replayMiguOnly
+              ||initialDiscoveryChain&&SourceDiscoveryFeedCatalog.isMiguLiveFeed(feedIndex))
+                  ?MAX_DISCOVERY_CANDIDATES_PER_RUN:
+              initialDiscoveryChain?MAX_INITIAL_DISCOVERY_PER_FEED:
+              manualRefresh?DiscoveryBatchPolicy.MANUAL_PAGE_SIZE:MAX_DISCOVERY_PER_FEED;
           noteInitialStage("解析目录 "+(feedIndex+1)+"/"+feeds.length+" · 游标 "+feedCursor);
           final int[] conflictingBroadcastRows={0};
           final String directoryScope=scopeForFeed(feed);
           PlaylistParser.EntryConsumer consume=source->{
+            // This daily master feed is registered specifically to refresh Migu
+            // replay-capable backups. Do not duplicate its other 2,600+ ordinary
+            // China streams; preserve the raw cursor while consuming only exact
+            // Migu CDN routes that carry a provider ProgramID.
+            if(SourceDiscoveryFeedCatalog.isMiguLiveFeed(feedIndex)
+                && MiguReplayPolicy.programIdFromUrl(source.url).isEmpty())return;
             // Reject contradictory recognized station labels before spending network budget.
             // Raw parser positions still count toward the same feed cursor.
             if(ChannelNamePolicy.consistentBroadcaster(source.name,source.tvgName,source.tvgId)==null){
@@ -1257,7 +1273,10 @@ public class SourceUpdateWorker extends Worker {
         com.wodedianshi.tv.db.ManualProbeQualityStore.loadUrls(getApplicationContext(),qualityOwner,needed,
             manualQualityLoaded,measuredScores,probeFailureStreaks,pauseRequested);
       }
-      int savedScanStart=manualRefresh?0:SourceSelectionPolicy.nextScanStart(savedPool.size(),position->{
+      int savedScanStart=manualRefresh?0:replayMiguOnly
+          ?(savedPool.isEmpty()?0:Math.max(0,Math.min(savedPool.size()-1,
+              roomInt("source_migu_replay_saved_scan_cursor",0))))
+          :SourceSelectionPolicy.nextScanStart(savedPool.size(),position->{
         SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
         return savedPool.get(position).url;
       },roomString("source_saved_scan_after_key",""),roomInt("source_saved_scan_cursor",0));
@@ -1268,7 +1287,7 @@ public class SourceUpdateWorker extends Worker {
           savedPool.size():
           Math.min(MAX_PROBES_PER_RUN/2,savedPool.size());
       LinkedHashSet<String> provisionalKeys=new LinkedHashSet<>();
-      if(!manualRefresh){
+      if(!manualRefresh&&!replayMiguOnly){
         JSONArray pendingProvisional=new JSONArray(roomString(SourceUpdateSchedulePolicy.PROVISIONAL_RECHECK_KEY,"[]"));
         for(int i=0;i<pendingProvisional.length();i++)
           SourceUpdateSchedulePolicy.rememberProvisional(provisionalKeys,pendingProvisional.optString(i,""));
@@ -1277,7 +1296,7 @@ public class SourceUpdateWorker extends Worker {
       if(initialDiscoveryChain)for(FeedBatch batch:feedBatches)
         if(batch.success&&!batch.unavailable){pageFeed=batch.index;break;}
       String batchPrefix=initialDiscoveryChain?DiscoveryBatchPolicy.initialBatchPrefix(pageFeed):
-          manualRefresh?"source_manual_feed_batch_":"source_routine_feed_batch_";
+          manualRefresh?"source_manual_feed_batch_":replayMiguOnly?"source_migu_replay_batch_":"source_routine_feed_batch_";
       StringBuilder batchIdentity=new StringBuilder();
       appendFingerprintPart(batchIdentity,discoveryFingerprint(candidates));
       for(FeedBatch batch:feedBatches){
@@ -1289,8 +1308,8 @@ public class SourceUpdateWorker extends Worker {
         appendFingerprintPart(batchIdentity,Integer.toString(batch.cursor));
       }
       String discoveryFingerprint=CatalogueFingerprint.sha256(batchIdentity.toString());
-      String previousDiscoveryFingerprint=roomString(batchPrefix+"fingerprint","");
-      int previousScanned=roomInt(batchPrefix+"scanned",0);
+      String previousDiscoveryFingerprint=replayMiguOnly?"":roomString(batchPrefix+"fingerprint","");
+      int previousScanned=replayMiguOnly?0:roomInt(batchPrefix+"scanned",0);
       // An upgrade may have one committed legacy page. Migrate only if the
       // full page fingerprint matches (including feed, version and cursor).
       if(initialDiscoveryChain&&pageFeed>=0&&previousDiscoveryFingerprint.isEmpty()
@@ -1326,8 +1345,15 @@ public class SourceUpdateWorker extends Worker {
           discoveryFingerprint=CatalogueFingerprint.sha256(coverageOrder);
         }
       }
-      int initialDiscoveryScanned=DiscoveryBatchPolicy.scannedForBatch(
-          discoveryFingerprint,previousDiscoveryFingerprint,previousScanned,candidates.size());
+      int miguReplayScanCursor=0;
+      if(replayMiguOnly&&!candidates.isEmpty()
+          &&discoveryFingerprint.equals(roomString("source_migu_replay_scan_fingerprint",""))){
+        miguReplayScanCursor=Math.max(0,Math.min(candidates.size()-1,
+            roomInt("source_migu_replay_scan_cursor",0)));
+      }
+      int initialDiscoveryScanned=replayMiguOnly?miguReplayScanCursor:
+          DiscoveryBatchPolicy.scannedForBatch(
+              discoveryFingerprint,previousDiscoveryFingerprint,previousScanned,candidates.size());
       int transientRecheck=initialDiscoveryChain&&pageFeed>=0
           ?DiscoveryBatchPolicy.resumeTransientRecheck(discoveryFingerprint.equals(previousDiscoveryFingerprint),
               roomInt(DiscoveryBatchPolicy.initialTransientRecheckKey(pageFeed),DiscoveryBatchPolicy.NO_TRANSIENT_RECHECK),
@@ -1339,8 +1365,8 @@ public class SourceUpdateWorker extends Worker {
       // Resume by exact position inside an unchanged batch. URL-based cursors are
       // unsafe because distinct channel identities can share one endpoint; choosing
       // the last duplicate URL can skip entries that were not yet scanned.
-      int discoveryScanStart=DiscoveryBatchPolicy.startIndex(
-          initialDiscoveryScanned,candidates.size());
+      int discoveryScanStart=replayMiguOnly?miguReplayScanCursor:
+          DiscoveryBatchPolicy.startIndex(initialDiscoveryScanned,candidates.size());
       final int runProbeLimit=manualRefresh?DiscoveryBatchPolicy.MANUAL_PAGE_SIZE+savedWindow:
           initialDiscoveryChain?DiscoveryBatchPolicy.firstWatchProbeLimit(
               slowPlayback,previousStagedSize,roomInt("source_initial_progress_checked_urls",0)):
@@ -1350,7 +1376,7 @@ public class SourceUpdateWorker extends Worker {
               initialDiscoveryScanned,candidates.size()),runProbeLimit-savedWindow);
       Set<Entry> priorityRechecks=Collections.newSetFromMap(new IdentityHashMap<Entry,Boolean>());
       ArrayList<Entry> priorityOrder=new ArrayList<>();
-      if(!initialDiscoveryChain&&!manualRefresh&&!foregroundAtStart&&!provisionalKeys.isEmpty()){
+      if(!initialDiscoveryChain&&!manualRefresh&&!replayMiguOnly&&!foregroundAtStart&&!provisionalKeys.isEmpty()){
         for(int position:SourceUpdateSchedulePolicy.provisionalRecheckPositions(savedPool.size(),positionIndex->{
           SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
           return scoreKey(savedPool.get(positionIndex).url);
@@ -1730,7 +1756,7 @@ public class SourceUpdateWorker extends Worker {
           target.put("name",canonicalDisplayName(e));target.put("url",e.url);target.put("group",e.group);
           target.put("tvgId",e.tvgId);target.put("tvgName",e.tvgName);target.put("sources",sources);
           addBackupSourceScope(target,e.url,e.scope);
-          addBackupSourceReplay(target,e.url,e.catchup,e.catchupSource,e.catchupDays,e.catchupCorrection,e.playlistSourceId,e.tvgId,e.tvgName);
+          addBackupSourceReplay(target,e.url,e.catchup,e.catchupSource,e.catchupDays,e.catchupCorrection,e.playlistSourceId,e.replayTvgId,e.tvgName);
           if(initialDiscoveryChain||manualRefresh)stagedPositions.put(target,saved.length());
           saved.put(target);byIdentity.put(key,target);added++;
         }else{
@@ -1783,7 +1809,7 @@ public class SourceUpdateWorker extends Worker {
           }
           if(!retainedEndpointUrl.isEmpty()){
             addBackupSourceScope(target,retainedEndpointUrl,e.scope);
-            addBackupSourceReplay(target,retainedEndpointUrl,e.catchup,e.catchupSource,e.catchupDays,e.catchupCorrection,e.playlistSourceId,e.tvgId,e.tvgName);
+            addBackupSourceReplay(target,retainedEndpointUrl,e.catchup,e.catchupSource,e.catchupDays,e.catchupCorrection,e.playlistSourceId,e.replayTvgId,e.tvgName);
           }
         }
         if(initialDiscoveryChain||manualRefresh)touchedStagedRows.add(stagedPositions.get(target));
@@ -1901,17 +1927,24 @@ public class SourceUpdateWorker extends Worker {
         throw new IllegalStateException("Full rebuild has no validated channels");
       if(pauseRequested.getAsBoolean())
         return deferredViewingResult(manual,initialDiscoveryChain);
-      update.putInt("source_scan_cursor",candidates.isEmpty()?0:(discoveryScanStart+discoveryScanned)%candidates.size())
-          .putInt("source_saved_scan_cursor",!manualRefresh&&savedScanned>0&&!savedPool.isEmpty()
-              ?(savedScanStart+savedScanned)%savedPool.size():roomInt("source_saved_scan_cursor",0))
-          .putString("source_scan_after_key",discoveryScanned>0?SourceSelectionPolicy.lastScannedKey(candidates.size(),position->candidates.get(position).url,discoveryScanStart,discoveryScanned):roomString("source_scan_after_key",""))
-          .putString("source_saved_scan_after_key",!manualRefresh&&savedScanned>0?SourceSelectionPolicy.lastScannedKey(savedPool.size(),position->savedPool.get(position).url,savedScanStart,savedScanned):roomString("source_saved_scan_after_key",""))
-          // The exact catalogue snapshot is represented by a compact fingerprint.
-          .putString("source_update_time",now())
-          .putString("source_update_result",(initialDiscoveryChain
+      if(replayMiguOnly){
+        int nextMiguCursor=candidates.isEmpty()?0:(discoveryScanStart+discoveryScanned)%candidates.size();
+        int nextMiguSavedCursor=savedPool.isEmpty()?0:(savedScanStart+savedScanned)%savedPool.size();
+        update.putInt("source_migu_replay_scan_cursor",nextMiguCursor)
+            .putString("source_migu_replay_scan_fingerprint",discoveryFingerprint)
+            .putInt("source_migu_replay_saved_scan_cursor",nextMiguSavedCursor);
+      }else{
+        update.putInt("source_scan_cursor",candidates.isEmpty()?0:(discoveryScanStart+discoveryScanned)%candidates.size())
+            .putInt("source_saved_scan_cursor",!manualRefresh&&savedScanned>0&&!savedPool.isEmpty()
+                ?(savedScanStart+savedScanned)%savedPool.size():roomInt("source_saved_scan_cursor",0))
+            .putString("source_scan_after_key",discoveryScanned>0?SourceSelectionPolicy.lastScannedKey(candidates.size(),position->candidates.get(position).url,discoveryScanStart,discoveryScanned):roomString("source_scan_after_key",""))
+            .putString("source_saved_scan_after_key",!manualRefresh&&savedScanned>0?SourceSelectionPolicy.lastScannedKey(savedPool.size(),position->savedPool.get(position).url,savedScanStart,savedScanned):roomString("source_saved_scan_after_key",""));
+      }
+      update.putString("source_update_time",now());
+      if(!replayMiguOnly)update.putString("source_update_result",(initialDiscoveryChain
               ?(initialDiscoveryComplete?"全量目录采集完成并已原子发布；":"独立全量目录构建中，保留已发布频道；")
               :"已安全更新当前目录；")+(initialDiscoveryChain?"首次全量重建按批次覆盖全部配置目录；":(foregroundAtStart||isActivityActive(prefs)?"日常更新优先读取中国及港澳台目录，全球目录留待后台运行时补充；":"本轮已检查中国及全球公开目录；"))+(discoveryUnavailable?"公开目录暂不可用，仍完成已保存线路的轮检；":(feedsWithEntries==0?"目录可访问，但没有解析出有效频道条目；":(discoveryProbesValid==0?(initialHasValidatedSource?"本轮新增候选未通过媒体预检，未纳入已验证频道；":"已解析频道条目，但尚无候选线路通过媒体预检；"):"成功读取 "+feedsOk+" 个目录，"+feedsWithEntries+" 个含频道条目，"+discoveryProbesValid+" 条候选通过媒体预检；")))+"初筛 "+checked+" 个候选地址；新增/替换 "+added+" 个备用地址；每频道最多保留 "+MAX_SOURCES_PER_CHANNEL+" 条线路；网络初筛不能保证实际画面与声音，仍需播放器验证；"+(errors.length()>0?"部分目录失败。":""));
-      if(!manualRefresh){
+      if(!manualRefresh&&!replayMiguOnly){
         update.putString(SourceUpdateSchedulePolicy.PROVISIONAL_RECHECK_KEY,new JSONArray(provisionalKeys).toString());
       }
       if(initialDiscoveryChain){
@@ -2167,7 +2200,7 @@ public class SourceUpdateWorker extends Worker {
           update.putLong("source_update_last_success_at",completedAt)
               .putLong("source_full_rebuild_completed_at",completedAt);
         }
-      }else if(!initialDiscoveryChain&&!manualRefresh&&SourceUpdateSchedulePolicy.hasValidatedDiscoverySources(discoveryProbesValid)){
+      }else if(!initialDiscoveryChain&&!manualRefresh&&!replayMiguOnly&&SourceUpdateSchedulePolicy.hasValidatedDiscoverySources(discoveryProbesValid)){
         update.putLong("source_update_last_success_at",System.currentTimeMillis());
       }
       // A completed, committed probe pass advances the 30-day deadline;
@@ -2190,14 +2223,22 @@ public class SourceUpdateWorker extends Worker {
             .putInt("source_manual_next_feed",next)
             .putInt("source_manual_failed_feeds",failed);
       }else if(!initialDiscoveryChain){
-        int nextRoutine=SourceUpdateSchedulePolicy.routineNextFeed(routineStart,feeds.length,feedBatchComplete);
-        update.putInt("source_routine_next_feed_index",nextRoutine);
-        if(!manual&&feedBatchComplete&&nextRoutine==0&&publishedChannelCount>0&&checked>0)
-          update.putLong("source_last_routine_maintenance_at",System.currentTimeMillis());
-        update.putString("source_update_result","日常分批轮检：目录 "+(routineStart+1)+"–"+routineEnd
-            +"/"+feeds.length+"；读取成功 "+feedsOk+"，失败 "+feedsFailed
-            +"；媒体预检 "+checked+" 次；"+(feedBatchComplete?"本批已处理":"保留本批游标，下次继续")
-            +"。旧目录保留，实际播放待验证。");
+        if(replayMiguOnly){
+          update.putLong("source_migu_replay_last_refresh_at",System.currentTimeMillis())
+              .putString("source_migu_replay_refresh_result",
+                  "咪咕回看源刷新："+(feedBatchComplete?"本批已处理":"保留目录游标待重试")
+                  +"；读取 "+feedsOk+" 个目录，解析 "+feedsWithEntries+" 个含节目源目录"
+                  +"；预检 "+checked+" 条，新增/替换 "+added+" 条。");
+        }else{
+          int nextRoutine=SourceUpdateSchedulePolicy.routineNextFeed(routineStart,feeds.length,feedBatchComplete);
+          update.putInt("source_routine_next_feed_index",nextRoutine);
+          if(!manual&&feedBatchComplete&&nextRoutine==0&&publishedChannelCount>0&&checked>0)
+            update.putLong("source_last_routine_maintenance_at",System.currentTimeMillis());
+          update.putString("source_update_result","日常分批轮检：目录 "+(routineStart+1)+"–"+routineEnd
+              +"/"+feeds.length+"；读取成功 "+feedsOk+"，失败 "+feedsFailed
+              +"；媒体预检 "+checked+" 次；"+(feedBatchComplete?"本批已处理":"保留本批游标，下次继续")
+              +"。旧目录保留，实际播放待验证。");
+        }
       }
       update.remove("source_update_pending_base_fingerprint")
           .remove("source_update_pending_base")
@@ -3155,7 +3196,7 @@ public class SourceUpdateWorker extends Worker {
     return SourceUpdateActivityPolicy.isActivityActive();
   }
   static final class Entry{
-    final String name,group,tvgId,tvgName;
+    final String name,group,tvgId,tvgName,replayTvgId;
     String scope;boolean savedSource,skipReplay,alreadyStaged;
     final String url;
     final String catchup,catchupSource,catchupDays,catchupCorrection,playlistSourceId;
@@ -3163,7 +3204,7 @@ public class SourceUpdateWorker extends Worker {
     private String canonicalMergeIdentity;
     private String canonicalHost;
     private String canonicalOrigin;
-    List<String> exactRecordFields(){return Arrays.asList(name,url,group,tvgId,tvgName,scope,catchup,catchupSource,catchupDays,catchupCorrection,playlistSourceId);}
+    List<String> exactRecordFields(){return Arrays.asList(name,url,group,tvgId,tvgName,replayTvgId,scope,catchup,catchupSource,catchupDays,catchupCorrection,playlistSourceId);}
     // Immutable original URL, owner-confined lazy identities. Preserve the
     // existing independent host and scheme/port semantics.
     String host(){
@@ -3203,11 +3244,14 @@ public class SourceUpdateWorker extends Worker {
     Entry(String n,String u,String g,boolean saved,String sourceScope,String id,String guideName,
           String catchup,String catchupSource,String catchupDays,String catchupCorrection,String playlistSourceId){
       name=n;url=u;group=g;savedSource=saved;scope=sourceScope;
-      tvgId=id==null?"":id;tvgName=guideName==null?"":guideName;
-      this.catchup=catchup==null?"":catchup;
-      this.catchupSource=catchupSource==null?"":catchupSource;
-      this.catchupDays=catchupDays==null?"":catchupDays;
-      this.catchupCorrection=catchupCorrection==null?"":catchupCorrection;
+      MiguReplayPolicy.Attributes replay=MiguReplayPolicy.withDefaults(u,sourceScope,
+          catchup,catchupSource,catchupDays,catchupCorrection,id,guideName);
+      tvgId=id==null?"":id;tvgName=replay.tvgName;
+      replayTvgId=replay.replayTvgId;
+      this.catchup=replay.catchup;
+      this.catchupSource=replay.catchupSource;
+      this.catchupDays=replay.catchupDays;
+      this.catchupCorrection=replay.catchupCorrection;
       this.playlistSourceId=playlistSourceId==null?"":playlistSourceId;
     }
   }
