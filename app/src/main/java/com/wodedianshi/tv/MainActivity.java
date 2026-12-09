@@ -3849,10 +3849,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     android.widget.LinearLayout dateBar=new android.widget.LinearLayout(this);
     dateBar.setOrientation(android.widget.LinearLayout.VERTICAL);
     dateScroll.addView(dateBar);
-    android.widget.LinearLayout.LayoutParams dateParams=new android.widget.LinearLayout.LayoutParams(142,0);
-    contentRow.addView(dateScroll,dateParams);
-    contentRow.addView(programmeScroll,listParams);
-    root.addView(contentRow,new android.widget.LinearLayout.LayoutParams(-1,0,1f));
     final android.view.View[] initialFocus={null};
     android.widget.LinearLayout contentRow=new android.widget.LinearLayout(this);
     contentRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -3862,8 +3858,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     programmeList.setOrientation(android.widget.LinearLayout.VERTICAL);
     programmeList.setPadding(0,4,0,8);
     programmeScroll.addView(programmeList);
+    android.widget.LinearLayout.LayoutParams dateParams=new android.widget.LinearLayout.LayoutParams(142,0);
     android.widget.LinearLayout.LayoutParams listParams=new android.widget.LinearLayout.LayoutParams(0,0,1f);
     listParams.leftMargin=14;
+    contentRow.addView(dateScroll,dateParams);
+    contentRow.addView(programmeScroll,listParams);
+    root.addView(contentRow,new android.widget.LinearLayout.LayoutParams(-1,0,1f));
 
     if(rows==null||rows.isEmpty()){
       android.widget.TextView empty=new android.widget.TextView(this);
