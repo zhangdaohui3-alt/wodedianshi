@@ -6,6 +6,7 @@ import com.wodedianshi.tv.db.EpgProgrammeStore;
 import com.wodedianshi.tv.db.RoomCatalogueWriter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,61 @@ public final class ReplayProgrammeCatalog {
         return new Programme(identity,identity.catchupId,Collections.emptyList());
     }
 
+    /**
+     * Per-query counters make an empty replay list diagnosable without weakening
+     * exact source ownership or pretending that EPG rows are playable streams.
+     */
+    public static final class Diagnostics {
+        public int epgRowsSeen;
+        public int malformedRows;
+        public int routesSeen;
+        public int routesWithoutMetadata;
+        public int candidatesChecked;
+        public int readyCandidates;
+        private final EnumMap<ReplayProgrammeCandidatePolicy.Status,Integer> failures =
+                new EnumMap<>(ReplayProgrammeCandidatePolicy.Status.class);
+
+        private void record(ReplayProgrammeCandidatePolicy.Candidate candidate) {
+            if (candidate == null) return;
+            candidatesChecked++;
+            if (candidate.isReady()) {
+                readyCandidates++;
+            } else {
+                ReplayProgrammeCandidatePolicy.Status status = candidate.status;
+                Integer count = failures.get(status);
+                failures.put(status, count == null ? 1 : count + 1);
+            }
+        }
+
+        private void recordMissingMetadata() {
+            routesWithoutMetadata++;
+            Integer count=failures.get(ReplayProgrammeCandidatePolicy.Status.MISSING_SOURCE_METADATA);
+            failures.put(ReplayProgrammeCandidatePolicy.Status.MISSING_SOURCE_METADATA,
+                    count==null?1:count+1);
+        }
+
+        public int count(ReplayProgrammeCandidatePolicy.Status status) {
+            Integer value=failures.get(status);
+            return value==null?0:value;
+        }
+
+        public String summary() {
+            StringBuilder out=new StringBuilder();
+            out.append("epgRows=").append(epgRowsSeen)
+               .append(", malformedRows=").append(malformedRows)
+               .append(", routes=").append(routesSeen)
+               .append(", routesWithoutMetadata=").append(routesWithoutMetadata)
+               .append(", candidates=").append(candidatesChecked)
+               .append(", ready=").append(readyCandidates);
+            for (ReplayProgrammeCandidatePolicy.Status status:
+                    ReplayProgrammeCandidatePolicy.Status.values()) {
+                int count=count(status);
+                if(count>0)out.append(", ").append(status.name()).append('=').append(count);
+            }
+            return out.toString();
+        }
+    }
+
     private ReplayProgrammeCatalog() {}
 
     /** Room read wrapper. Call only from a worker thread. */
@@ -77,6 +133,16 @@ public final class ReplayProgrammeCatalog {
      */
     public static List<Programme> resolveRows(String canonicalChannelId,
             List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,long nowMillis) {
+        return resolveRows(canonicalChannelId,rows,exactRoutes,nowMillis,null);
+    }
+
+    public static List<Programme> resolveRows(String canonicalChannelId,
+            List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,long nowMillis,
+            Diagnostics diagnostics) {
+        if(diagnostics!=null) {
+            diagnostics.epgRowsSeen=rows==null?0:rows.size();
+            diagnostics.routesSeen=exactRoutes==null?0:exactRoutes.size();
+        }
         if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||exactRoutes==null
                 ||exactRoutes.isEmpty()||nowMillis<=0L)return Collections.emptyList();
         // Super ITV keeps a ranked candidate pool rather than exposing every
@@ -93,7 +159,10 @@ public final class ReplayProgrammeCatalog {
         for(EpgProgrammeEntity row:rows) {
             if(row==null||!canonicalChannelId.equals(row.channelId)
                     ||row.endMillis<=row.startMillis||empty(row.providerChannelId)
-                    ||empty(row.title))continue;
+                    ||empty(row.title)) {
+                if(diagnostics!=null)diagnostics.malformedRows++;
+                continue;
+            }
             String key=row.startMillis+"|"+row.endMillis+"|"+clean(row.providerChannelId)
                     +"|"+clean(row.title);
             ArrayList<ReplayProgrammeCandidatePolicy.Candidate> resolved=ready.get(key);
@@ -108,10 +177,14 @@ public final class ReplayProgrammeCatalog {
                     providerCatchupIds.put(key,incomingId);
             }
             for(SourceRoute route:rankedRoutes) {
-                if(route==null||empty(route.url)||route.replay==null)continue;
+                if(route==null||empty(route.url)||route.replay==null) {
+                    if(diagnostics!=null)diagnostics.recordMissingMetadata();
+                    continue;
+                }
                 ReplayProgrammeCandidatePolicy.Candidate candidate=
                         ReplayProgrammeCandidatePolicy.resolve(canonicalChannelId,route.url,
                                 route.scopes,route.replay,row,nowMillis);
+                if(diagnostics!=null)diagnostics.record(candidate);
                 if(!candidate.isReady())continue;
                 boolean duplicate=false;
                 for(ReplayProgrammeCandidatePolicy.Candidate existing:resolved)
