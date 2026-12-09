@@ -72,7 +72,7 @@ public final class OfficialMovieNavigation {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(activity, 18), dp(activity, 12), dp(activity, 18), dp(activity, 14));
-        root.setBackgroundColor(Color.rgb(8, 15, 27));
+        root.setBackgroundColor(Color.TRANSPARENT);
 
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -106,7 +106,7 @@ public final class OfficialMovieNavigation {
             Object tag = decor.getTag();
             if (tag instanceof android.app.Dialog) ((android.app.Dialog) tag).dismiss();
         });
-        close.setBackground(cardBackground(Color.rgb(35, 49, 68), false, activity));
+        close.setBackground(cardBackground(Color.TRANSPARENT, false, activity));
         header.addView(close, new LinearLayout.LayoutParams(dp(activity, 76), dp(activity, 42)));
         root.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
@@ -129,7 +129,7 @@ public final class OfficialMovieNavigation {
             card.setFocusable(true);
             card.setFocusableInTouchMode(true);
             card.setClickable(true);
-            card.setBackground(cardBackground(Color.rgb(23, 36, 54), false, activity));
+            card.setBackground(cardBackground(Color.TRANSPARENT, false, activity));
 
             // Poster-like provider cover: this is an in-app TV directory card,
             // not a disguised web page or an automatically opened browser tab.
@@ -166,7 +166,7 @@ public final class OfficialMovieNavigation {
 
             card.setOnFocusChangeListener((v, focused) -> {
                 v.setBackground(cardBackground(
-                    focused ? Color.rgb(27, 76, 119) : Color.rgb(23, 36, 54),
+                    Color.TRANSPARENT,
                     focused, activity));
                 v.setElevation(focused ? dp(activity, 8) : dp(activity, 1));
                 v.setScaleX(focused ? 1.025f : 1f);
@@ -179,11 +179,11 @@ public final class OfficialMovieNavigation {
                 if (action == android.view.MotionEvent.ACTION_HOVER_ENTER
                     || action == android.view.MotionEvent.ACTION_HOVER_MOVE) {
                     if (!v.hasFocus()) {
-                        v.setBackground(cardBackground(Color.rgb(32, 69, 101), true, activity));
+                        v.setBackground(cardBackground(Color.TRANSPARENT, true, activity));
                         v.setElevation(dp(activity, 7));
                     }
                 } else if (action == android.view.MotionEvent.ACTION_HOVER_EXIT && !v.hasFocus()) {
-                    v.setBackground(cardBackground(Color.rgb(23, 36, 54), false, activity));
+                    v.setBackground(cardBackground(Color.TRANSPARENT, false, activity));
                     v.setElevation(dp(activity, 1));
                 }
                 return false;
@@ -216,7 +216,7 @@ public final class OfficialMovieNavigation {
         dialog.setOnShowListener(d -> {
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setLayout(-1, -1);
-                dialog.getWindow().setBackgroundDrawableResource(android.R.color.black);
+                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
                 dialog.getWindow().getDecorView().setSystemUiVisibility(
                     View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                     | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
