@@ -220,11 +220,11 @@ public class M3uCatchupTemplatePolicyTest {
                 result.endpoint);
     }
 
-    @Test public void flussonicTsBuildsSameSeekableArchiveShape() {
+    @Test public void flussonicTsBuildsAbsoluteArchiveFromMpegtsEndpoint() {
         M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
                 "https://edge.example/live/mpegts", "flussonic-ts", "", request());
         assertTrue(result.isResolved());
-        assertEquals("https://edge.example/live/timeshift_rel-4000.m3u8", result.endpoint);
+        assertEquals("https://edge.example/live/timeshift_abs-1700000000.ts", result.endpoint);
     }
 
     @Test public void relativeCatchupOffsetUsesRetentionClampedStart() {
