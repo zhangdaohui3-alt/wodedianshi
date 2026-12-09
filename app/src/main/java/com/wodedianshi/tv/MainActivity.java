@@ -630,7 +630,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // Resolve the last channel before the heavier source-relation hydration.
           scheduleStartupResumeFromSnapshot();
           scheduleCatalogueSourceHydration();
-          scheduleCatalogueDerivedWarmup();
         }
         // Snapshot is now visible. Run legacy cleanup and crash-history bookkeeping
         // only after the saved catalogue has reached the screen.
@@ -1008,56 +1007,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
 
-  // Only transient optimistic read conflicts and temporarily unavailable
-  // checkpoints are retried. Structural errors still fail closed. Each
-  // attempt uses private staging pages; this runs on the startup worker.
-  private com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot readRoomCatalogueWithStartupRetry(){
-    for(int attempt=0;attempt<3;attempt++){
-      try{
-        com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot snapshot=readRoomCatalogueIntoMemory();
-        if(snapshot!=null||attempt==2)return snapshot;
-      }catch(com.wodedianshi.tv.db.RoomCatalogueReader.StaleSnapshotException conflict){
-        if(attempt==2)throw conflict;
-      }
-      android.util.Log.i("MyTVStartup","room_startup_read_retry="+(attempt+1));
-      try{Thread.sleep(100L*(attempt+1));}
-      catch(InterruptedException interrupted){
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException("Room startup read interrupted",interrupted);
-      }
-    }
-    throw new IllegalStateException("Room startup retry exhausted");
-  }
-
-  /** Read all Room pages and publish them to the in-memory UI model only on success. */
-  private com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot readRoomCatalogueIntoMemory(){
-    final ArrayList<Channel> prepared=new ArrayList<>();
-    com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot snapshot=
-        com.wodedianshi.tv.db.RoomCatalogueReader.read(getApplicationContext(),page->{
-      for(com.wodedianshi.tv.db.RoomCatalogueReader.ChannelRecord row:page){
-        Channel channel=new Channel(row.name,row.url,row.group);
-        channel.roomChannelId=row.channelId;
-        channel.tvgId=row.tvgId;
-        channel.tvgName=row.tvgName;
-        channel.backups.clear();
-        channel.backups.addAll(row.sources);
-        channel.sourceScopes.addAll(row.sourceScopes);
-        for(Map.Entry<String,HashSet<String>> entry:row.backupSourceScopes.entrySet()){
-          channel.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
-        }
-        channel.backupSourceReplay.putAll(row.backupSourceReplay);
-        channel.activeSource=Math.max(0,Math.min(row.activeSource,channel.backups.size()-1));
-        prepared.add(channel);
-      }
-    });
-    // The consumer above is private staging. A failed or stale read discards
-    // it without exposing any partial page to the shared catalogue.
-    if(snapshot!=null){
-      synchronized(channels){channels.clear();channels.addAll(prepared);}
-    }
-    return snapshot;
-  }
-
   /** Read the complete validated channel list without hydrating backup-source relations. */
   private com.wodedianshi.tv.db.RoomCatalogueReader.ListSnapshot readRoomCatalogueListIntoMemory(){
     final ArrayList<Channel> prepared=new ArrayList<>();
@@ -1118,33 +1067,46 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             int merged=0;
             synchronized(channels){
               HashMap<String,Channel> byId=new HashMap<>(Math.max(16,channels.size()*2));
-              for(Channel current:channels)if(current!=null&&current.roomChannelId!=null)
-                byId.put(current.roomChannelId,current);
+              HashMap<String,Channel> byIdentity=new HashMap<>(Math.max(16,channels.size()*2));
+              for(Channel current:channels)if(current!=null){
+                if(current.roomChannelId!=null)byId.put(current.roomChannelId,current);
+                byIdentity.put(identity(current),current);
+              }
+              HashSet<Channel> initialized=new HashSet<>();
               for(Channel source:hydrated){
                 Channel current=byId.get(source.roomChannelId);
+                if(current==null)current=byIdentity.get(identity(source));
                 if(current==null)continue;
-                String playingRoute=selected>=0&&selected<channels.size()
+                boolean first=initialized.add(current);
+                String playingRoute=first&&selected>=0&&selected<channels.size()
                     &&channels.get(selected)==current&&current.backups!=null
                     &&current.activeSource>=0&&current.activeSource<current.backups.size()
                     ?current.backups.get(current.activeSource):"";
                 current.tvgId=source.tvgId;current.tvgName=source.tvgName;
-                current.backups.clear();current.backups.addAll(source.backups);
-                current.sourceScopes.clear();current.sourceScopes.addAll(source.sourceScopes);
-                current.backupSourceScopes.clear();
-                for(Map.Entry<String,HashSet<String>> entry:source.backupSourceScopes.entrySet())
-                  current.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
-                current.backupSourceReplay.clear();current.backupSourceReplay.putAll(source.backupSourceReplay);
-                int restored=source.activeSource;
-                if(!playingRoute.isEmpty()){
-                  int playingIndex=current.backups.indexOf(playingRoute);
-                  if(playingIndex>=0)restored=playingIndex;
+                if(first)current.backups.clear();
+                for(String route:source.backups)if(route!=null&&!route.isEmpty()
+                    &&!current.backups.contains(route))current.backups.add(route);
+                current.sourceScopes.addAll(source.sourceScopes);
+                for(Map.Entry<String,HashSet<String>> entry:source.backupSourceScopes.entrySet()){
+                  HashSet<String> scopes=current.backupSourceScopes.get(entry.getKey());
+                  if(scopes==null){scopes=new HashSet<>();current.backupSourceScopes.put(entry.getKey(),scopes);}
+                  scopes.addAll(entry.getValue());
                 }
-                current.activeSource=Math.max(0,Math.min(restored,Math.max(0,current.backups.size()-1)));
+                current.backupSourceReplay.putAll(source.backupSourceReplay);
+                if(first){
+                  int restored=source.activeSource;
+                  if(!playingRoute.isEmpty()){
+                    int playingIndex=current.backups.indexOf(playingRoute);
+                    if(playingIndex>=0)restored=playingIndex;
+                  }
+                  current.activeSource=Math.max(0,Math.min(restored,Math.max(0,current.backups.size()-1)));
+                }
                 merged++;
               }
             }
             rebuildChannelIndexes();
             refresh();
+            scheduleCatalogueDerivedWarmup();
             android.util.Log.i("MyTVStartup","room_source_hydration_published channels="+merged
                 +" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-hydrationStarted));
           });
@@ -1219,16 +1181,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void saveRoomVodHistory(String json){
     roomVodHistoryJson=json==null?"[]":json;
     queueRoomAppStateWrite(ROOM_STATE_VOD_HISTORY,roomVodHistoryJson);
-  }
-
-  private int countChannelSources(){
-    int count=0;
-    synchronized(channels){
-      for(Channel channel:channels){
-        if(channel!=null&&channel.backups!=null)count+=channel.backups.size();
-      }
-    }
-    return count;
   }
 
   // Copy a complete, version-consistent Room snapshot in short channel-lock
