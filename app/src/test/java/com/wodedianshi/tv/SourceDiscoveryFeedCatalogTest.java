@@ -21,7 +21,7 @@ public class SourceDiscoveryFeedCatalogTest {
         String[] feeds=SourceDiscoveryFeedCatalog.feeds();
         int china=SourceDiscoveryFeedCatalog.MAINLAND_FEED_COUNT;
         int hmt=SourceDiscoveryFeedCatalog.CHINESE_REGION_FEED_COUNT;
-        assertEquals(14,china);
+        assertEquals(15,china);
         assertEquals(18,hmt);
         for(int i=0;i<china;i++){
             assertFalse("Foreign country feed inside mainland stage: "+feeds[i],
@@ -39,10 +39,11 @@ public class SourceDiscoveryFeedCatalogTest {
         assertEquals(local+1,autoRefresh);
         assertEquals(autoRefresh+1,verified);
         assertEquals(verified+1,fourK);
+        assertEquals(fourK+1,SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX);
+        assertEquals(china-1,SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX);
         assertEquals(china,hk);
         assertTrue(feeds[hk+1].contains("/countries/mo.m3u"));
         assertTrue(feeds[hk+2].contains("/countries/tw.m3u"));
-        assertEquals(hk+3,SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX);
         assertTrue(SourceDiscoveryFeedCatalog.isMiguLiveFeed(SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX));
         assertFalse(SourceDiscoveryFeedCatalog.isMiguLiveFeed(hk));
         assertTrue(feeds[SourceDiscoveryFeedCatalog.MIGU_LIVE_FEED_INDEX]
