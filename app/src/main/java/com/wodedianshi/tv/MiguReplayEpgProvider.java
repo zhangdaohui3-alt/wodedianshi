@@ -43,7 +43,8 @@ public final class MiguReplayEpgProvider {
     private static final int CONNECT_TIMEOUT_MS = 4500;
     private static final int READ_TIMEOUT_MS = 5500;
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
-    private static final int MAX_DAYS_PER_LOOKUP = 9;
+    // Seven rolling days plus the EPG correction margins can touch ten China calendar dates.
+    private static final int MAX_DAYS_PER_LOOKUP = 10;
     private static final long CACHE_MILLIS = 4L * 60L * 60L * 1000L;
 
     private MiguReplayEpgProvider() {}
@@ -406,7 +407,7 @@ public final class MiguReplayEpgProvider {
         return 0L;
     }
 
-    private static List<String> chinaDays(long startMillis, long endMillis) {
+    static List<String> chinaDays(long startMillis, long endMillis) {
         if (endMillis <= startMillis) return Collections.emptyList();
         TimeZone china = TimeZone.getTimeZone("Asia/Shanghai");
         Calendar cursor = Calendar.getInstance(china, Locale.ROOT);
