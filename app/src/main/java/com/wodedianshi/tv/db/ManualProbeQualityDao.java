@@ -44,7 +44,6 @@ public interface ManualProbeQualityDao {
         + "width=COALESCE(:width,width),height=COALESCE(:height,height),"
         + "resolutionObservedAt=CASE WHEN :width IS NOT NULL AND :height IS NOT NULL "
         + "THEN :resolutionObservedAt ELSE resolutionObservedAt END,"
-        + "playbackVerified=CASE WHEN :width IS NOT NULL AND :height IS NOT NULL THEN 0 ELSE playbackVerified END "
         + "WHERE owner=:owner AND sourceKey=:sourceKey")
     int updateOne(String owner,String sourceKey,Integer score,Integer failureStreak,long observedAt,
             Integer width,Integer height,long resolutionObservedAt);
