@@ -40,20 +40,21 @@ public interface ManualProbeQualityDao {
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner AND sourceKey IN (:keys) "
         + "AND score IS NULL AND failureStreak IS NULL")
     void removeEmptyKeys(String owner,List<String> keys);
-    @Query("INSERT INTO manual_probe_quality (owner,sourceKey,score,failureStreak,observedAt,width,height,resolutionObservedAt) "
-        + "VALUES (:owner,:sourceKey,:score,:failureStreak,:observedAt,:width,:height,:resolutionObservedAt) "
-        + "ON CONFLICT(owner,sourceKey) DO UPDATE SET score=excluded.score,"
-        + "failureStreak=excluded.failureStreak,observedAt=excluded.observedAt,"
-        + "width=COALESCE(excluded.width,manual_probe_quality.width),"
-        + "height=COALESCE(excluded.height,manual_probe_quality.height),"
-        + "resolutionObservedAt=CASE WHEN excluded.width IS NOT NULL AND excluded.height IS NOT NULL "
-        + "THEN excluded.resolutionObservedAt ELSE manual_probe_quality.resolutionObservedAt END")
-    void putOne(String owner,String sourceKey,Integer score,Integer failureStreak,long observedAt,
+    @Query("UPDATE manual_probe_quality SET score=:score,failureStreak=:failureStreak,observedAt=:observedAt,"
+        + "width=COALESCE(:width,width),height=COALESCE(:height,height),"
+        + "resolutionObservedAt=CASE WHEN :width IS NOT NULL AND :height IS NOT NULL "
+        + "THEN :resolutionObservedAt ELSE resolutionObservedAt END "
+        + "WHERE owner=:owner AND sourceKey=:sourceKey")
+    int updateOne(String owner,String sourceKey,Integer score,Integer failureStreak,long observedAt,
             Integer width,Integer height,long resolutionObservedAt);
+    @Insert(onConflict=OnConflictStrategy.REPLACE)
+    void insertOne(ManualProbeQualityEntity row);
     @androidx.room.Transaction
     default void put(List<ManualProbeQualityEntity> rows){
-        for(ManualProbeQualityEntity row:rows)putOne(row.owner,row.sourceKey,row.score,row.failureStreak,
-            row.observedAt,row.width,row.height,row.resolutionObservedAt);
+        for(ManualProbeQualityEntity row:rows){
+            if(updateOne(row.owner,row.sourceKey,row.score,row.failureStreak,row.observedAt,
+                    row.width,row.height,row.resolutionObservedAt)==0)insertOne(row);
+        }
     }
     @Query("DELETE FROM manual_probe_quality WHERE owner=:owner")
     void clearOwner(String owner);
