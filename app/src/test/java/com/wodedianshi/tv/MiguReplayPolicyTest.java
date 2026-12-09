@@ -66,6 +66,13 @@ public class MiguReplayPolicyTest {
         assertEquals("CETV1", result.tvgName);
         assertEquals("migu:923287154", result.replayTvgId);
         assertEquals("923287154", result.programId);
+        com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata =
+                new com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata(
+                        result.catchup, result.catchupSource, result.catchupDays,
+                        result.catchupCorrection, "migu-feed", result.replayTvgId, result.tvgName);
+        assertTrue(MiguReplayPolicy.isMiguReplayRoute(
+                "https://hlsztemgsplive.miguvideo.com:8080/migu/kailu/cetv1/index.m3u8?ProgramID=923287154&timestamp=20261209120254",
+                metadata));
     }
 
     @Test public void preservesExplicitNoneAndThirdPartyTemplate() {
