@@ -21,7 +21,7 @@ public final class M3uCatchupTemplatePolicy {
     private static final Pattern FORMATTED_TIME = Pattern.compile("\\{(utc|utcend|lutc):([YmdHMS-]{1,32})\\}");
     // Dollar-prefixed SimpleDateFormat syntax used by some China carrier M3U feeds.
     private static final Pattern DOLLAR_FORMATTED_TIME =
-            Pattern.compile("\\$\{(utc|utcend|lutc):([yMdHms]{1,32})\}");
+            Pattern.compile("\\$\\{(utc|utcend|lutc):([yMdHms]{1,32})\\}");
     private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
     private static final Pattern FORMATTED_BOUNDS = Pattern.compile("(?i)\\$\\{\\((b|e)\\)([yMdHms]{1,32})(?:(?::(utc))|(?:\\|(utc)))?\\}");
 
