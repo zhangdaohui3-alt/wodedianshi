@@ -9461,11 +9461,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * while Room is being queried. This only discovers replay choices; it does
    * not take decoder ownership or alter the live session.
    */
-  /**
-   * Expand the EPG lookup window to the longest retention declared by an
-   * exact China-scoped replay source. The route resolver still validates each
-   * programme against that individual source's retention before it is shown.
-   */
+  /** Format EPG timestamps using the provider's China calendar timezone. */
   private static String formatReplayChinaTime(long millis,String pattern){
     java.text.SimpleDateFormat format=new java.text.SimpleDateFormat(pattern,Locale.CHINA);
     format.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
