@@ -60,6 +60,35 @@ public class YangshipinReplayUrlResolverTest {
         assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl("https://example.com/live.mp4"));
     }
 
+    @Test public void completesRequestAndResponseThroughInjectedTransport() throws Exception {
+        final byte[][] captured = new byte[1][];
+        final String expected = "https://hls.cctv.cn/archive/cctv1.m3u8?token=mock";
+        String resolved = YangshipinReplayUrlResolver.resolveReplayUrl(
+                "600001859", "2024078201", 1700000000000L, 1700003600000L,
+                "fhd", packet -> {
+                    captured[0] = packet;
+                    return responsePacket(expected, 0);
+                }, 1234567, "0123456789abcdef0123456789abcdef");
+        assertEquals(expected, resolved);
+        assertNotNull(captured[0]);
+        assertEquals(25312,
+                ByteBuffer.wrap(captured[0], 9, 2).order(ByteOrder.BIG_ENDIAN).getShort() & 0xffff);
+    }
+
+    @Test public void injectedTransportRejectsProviderErrorAndUnsafeMediaUrl() throws Exception {
+        String failed = YangshipinReplayUrlResolver.resolveReplayUrl(
+                "600001859", "2024078201", 1700000000000L, 1700003600000L,
+                "fhd", packet -> responsePacket(
+                        "https://hls.cctv.cn/archive/cctv1.m3u8", 17),
+                1234567, "0123456789abcdef0123456789abcdef");
+        assertEquals("", failed);
+        String unsafe = YangshipinReplayUrlResolver.resolveReplayUrl(
+                "600001859", "2024078201", 1700000000000L, 1700003600000L,
+                "fhd", packet -> responsePacket("https://example.com/not-video.mp4", 0),
+                1234567, "0123456789abcdef0123456789abcdef");
+        assertEquals("", unsafe);
+    }
+
     private static byte[] responsePacket(String url, int error) throws Exception {
         byte[] text = url.getBytes(StandardCharsets.UTF_8);
         ByteArrayOutputStream fields = new ByteArrayOutputStream();
