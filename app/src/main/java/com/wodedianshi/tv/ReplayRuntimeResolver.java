@@ -118,8 +118,12 @@ public final class ReplayRuntimeResolver {
             // catalogue when this China channel has no Migu replay route yet.
             if (chinaScopedForReplay && !hasMiguReplayRoute) {
                 try {
-                    MiguReplayCatalogProvider.refreshIfNeeded(
-                            context.getApplicationContext(), nowMillis);
+                    MiguReplayCatalogProvider.RefreshResult catalog =
+                            MiguReplayCatalogProvider.refreshIfNeeded(
+                                    context.getApplicationContext(), nowMillis);
+                    android.util.Log.i("MyTVReplay", "Migu catalogue refreshed="
+                            + catalog.refreshed + " imported=" + catalog.imported
+                            + " unmatched=" + catalog.unmatched + " reason=" + catalog.reason);
                     routes = readExactRoutes(context, canonicalChannelId);
                 } catch (RuntimeException catalogFailure) {
                     android.util.Log.w("MyTVReplay", "Migu replay catalogue refresh failed", catalogFailure);
