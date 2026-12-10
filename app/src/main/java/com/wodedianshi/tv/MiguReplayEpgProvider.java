@@ -60,6 +60,9 @@ public final class MiguReplayEpgProvider {
         return waves * PER_DAY_TIMEOUT_SECONDS * 1000L;
     }
     private static final long CACHE_MILLIS = 4L * 60L * 60L * 1000L;
+    // Empty/zero-row responses are not proof that the channel has no history.
+    // Retry them quickly instead of suppressing replay discovery for four hours.
+    private static final long EMPTY_CACHE_MILLIS = 5L * 60L * 1000L;
 
     private MiguReplayEpgProvider() {}
 
@@ -104,10 +107,16 @@ public final class MiguReplayEpgProvider {
                 ArrayList<String> missingDays = new ArrayList<>();
                 for (String day : days) {
                     String dayKey = cachePrefix + day;
+                    String emptyDayKey = cachePrefix + "empty_" + day;
                     keepCacheKeys.add(dayKey);
+                    keepCacheKeys.add(emptyDayKey);
                     long lastSync = prefs.getLong(dayKey, 0L);
-                    if (lastSync <= 0L || nowMillis < lastSync
-                            || nowMillis - lastSync >= CACHE_MILLIS) missingDays.add(day);
+                    long emptySync = prefs.getLong(emptyDayKey, 0L);
+                    boolean hasFreshRows = lastSync > 0L && nowMillis >= lastSync
+                            && nowMillis - lastSync < CACHE_MILLIS;
+                    boolean hasFreshEmpty = emptySync > 0L && nowMillis >= emptySync
+                            && nowMillis - emptySync < EMPTY_CACHE_MILLIS;
+                    if (!hasFreshRows && !hasFreshEmpty) missingDays.add(day);
                 }
                 // Keep only the currently relevant China-date window per route.
                 SharedPreferences.Editor prune = prefs.edit();
@@ -150,6 +159,7 @@ public final class MiguReplayEpgProvider {
 
                 ArrayList<EpgProgrammeEntity> rows = new ArrayList<>();
                 ArrayList<String> completedDays = new ArrayList<>();
+                ArrayList<String> emptyDays = new ArrayList<>();
                 for (int i = 0; i < pending.size(); i++) {
                     Future<DayResult> future = pending.get(i);
                     String requestedDay = missingDays.get(i);
@@ -158,8 +168,11 @@ public final class MiguReplayEpgProvider {
                         // fallback. Five workers keep ten dates within two waves.
                         DayResult result = future.get(PER_DAY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                         if (result.success) {
-                            completedDays.add(requestedDay);
-                            rows.addAll(result.rows);
+                            if (result.rows.isEmpty()) emptyDays.add(requestedDay);
+                            else {
+                                completedDays.add(requestedDay);
+                                rows.addAll(result.rows);
+                            }
                         }
                         android.util.Log.i(TAG, "history day=" + requestedDay
                                 + " programId=" + programId
@@ -184,10 +197,18 @@ public final class MiguReplayEpgProvider {
                         continue;
                     }
                 }
-                // Cache each successful day independently. A failed date is retried
-                // next time instead of being hidden by a neighbouring HTTP 200.
+                // Cache real programme days for four hours, but cache a valid empty
+                // response for only five minutes. A transient empty provider response
+                // must not hide a channel's replay list for the full positive-cache TTL.
                 SharedPreferences.Editor editor = prefs.edit();
-                for (String day : completedDays) editor.putLong(cachePrefix + day, nowMillis);
+                for (String day : completedDays) {
+                    editor.putLong(cachePrefix + day, nowMillis);
+                    editor.remove(cachePrefix + "empty_" + day);
+                }
+                for (String day : emptyDays) {
+                    editor.putLong(cachePrefix + "empty_" + day, nowMillis);
+                    editor.remove(cachePrefix + day);
+                }
                 editor.apply();
                 android.util.Log.i(TAG, "channel=" + canonicalChannelId
                         + " programId=" + programId + " days=" + missingDays.size()
@@ -216,24 +237,27 @@ public final class MiguReplayEpgProvider {
             JSONObject body = root.optJSONObject("body");
             JSONArray programs = body == null ? null : body.optJSONArray("program");
             if (programs == null || programs.length() == 0) return Collections.emptyList();
-            JSONObject first = programs.optJSONObject(0);
-            JSONArray items = first == null ? null : first.optJSONArray("content");
-            if (items == null || items.length() == 0) return Collections.emptyList();
-
             ArrayList<EpgProgrammeEntity> result = new ArrayList<>();
             HashSet<String> seen = new HashSet<>();
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.optJSONObject(i);
-                if (item == null) continue;
-                String title = clean(item.optString("contName", ""));
-                long start = readTimestamp(item.opt("startTime"));
-                long end = readTimestamp(item.opt("endTime"));
-                if (empty(title) || start <= 0L || end <= start
-                        || start >= windowEndMillis || end <= windowStartMillis) continue;
-                String key = start + "|" + end + "|" + title;
-                if (!seen.add(key)) continue;
-                result.add(new EpgProgrammeEntity(feedId, channelId, providerChannelId,
-                        start, end, title, "", fetchedAt));
+            // The provider may split a channel's schedule across multiple program
+            // blocks. Read every content array; do not silently discard blocks after 0.
+            for (int p = 0; p < programs.length(); p++) {
+                JSONObject block = programs.optJSONObject(p);
+                JSONArray items = block == null ? null : block.optJSONArray("content");
+                if (items == null) continue;
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject item = items.optJSONObject(i);
+                    if (item == null) continue;
+                    String title = clean(item.optString("contName", ""));
+                    long start = readTimestamp(item.opt("startTime"));
+                    long end = readTimestamp(item.opt("endTime"));
+                    if (empty(title) || start <= 0L || end <= start
+                            || start >= windowEndMillis || end <= windowStartMillis) continue;
+                    String key = start + "|" + end + "|" + title;
+                    if (!seen.add(key)) continue;
+                    result.add(new EpgProgrammeEntity(feedId, channelId, providerChannelId,
+                            start, end, title, "", fetchedAt));
+                }
             }
             return Collections.unmodifiableList(result);
         } catch (org.json.JSONException malformed) {
