@@ -9554,7 +9554,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(520)),
           -2);
     }
-    // One bounded Migu history lookup may fetch up to nine China calendar days in three waves.
+    // One bounded history lookup covers up to ten China calendar dates in two five-day waves.
     uiHandler.postDelayed(replayLookupTimeout,MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS);
     readCurrentReplayWindow(targetChannel,targetIndex,windowStart,now,
         expectedGeneration,expectedMediaId,programmes->{
