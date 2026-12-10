@@ -87,7 +87,8 @@ public final class M3uCatchupTemplatePolicy {
     /** True only for modes whose archive URL is defined by the provider protocol itself. */
     public static boolean supportsAutomaticMode(String mode) {
         String value = clean(mode).toLowerCase(Locale.ROOT);
-        return "shift".equals(value) || isFlussonicMode(value) || isXtreamMode(value);
+        return "shift".equals(value) || "yangshipin".equals(value)
+                || isFlussonicMode(value) || isXtreamMode(value);
     }
 
     private static boolean isFlussonicMode(String mode) {

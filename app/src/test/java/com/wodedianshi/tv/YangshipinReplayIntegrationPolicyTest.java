@@ -1,0 +1,76 @@
+package com.wodedianshi.tv;
+
+import static org.junit.Assert.*;
+
+import com.wodedianshi.tv.db.ChannelEntity;
+import com.wodedianshi.tv.db.EpgProgrammeEntity;
+import com.wodedianshi.tv.db.RoomCatalogueWriter;
+import java.util.Collections;
+import org.junit.Test;
+
+/** Verifies the independent Yangshipin route joins only to exact CCTV EPG identity. */
+public class YangshipinReplayIntegrationPolicyTest {
+    @Test public void mappedCctvChannelCreatesProviderOwnedReplayMetadata() {
+        ChannelEntity channel = new ChannelEntity("cctv1", "CCTV1",
+                "CCTV-1 综合", "https://live.example/cctv1.m3u8", "央视",
+                "cat", "CCTV1", "CCTV1", "{\"china\":true}", 0, 1);
+
+        RoomCatalogueWriter.SourceReplayMetadata metadata =
+                ReplayRuntimeResolver.replayMetadataForYangshipinChannel(channel);
+
+        assertNotNull(metadata);
+        assertEquals("yangshipin", metadata.catchup);
+        assertEquals("7", metadata.catchupDays);
+        assertEquals("yangshipin:cctv1", metadata.playlistSourceId);
+        assertEquals("CCTV1", metadata.tvgId);
+    }
+
+    @Test public void candidateUsesInternalMarkerAndExactEpgProviderIdentity() {
+        ChannelEntity channel = new ChannelEntity("cctv1", "CCTV1",
+                "CCTV-1 综合", "https://live.example/cctv1.m3u8", "央视",
+                "cat", "CCTV1", "CCTV1", "{\"china\":true}", 0, 1);
+        RoomCatalogueWriter.SourceReplayMetadata metadata =
+                ReplayRuntimeResolver.replayMetadataForYangshipinChannel(channel);
+        long now = 1700000000000L;
+        EpgProgrammeEntity programme = new EpgProgrammeEntity(
+                "cntv", "cctv1", "CCTV1", now - 3600000L,
+                now - 1800000L, "新闻联播", "", now);
+
+        ReplayProgrammeCandidatePolicy.Candidate candidate =
+                ReplayProgrammeCandidatePolicy.resolve("cctv1",
+                        "https://www.yangshipin.cn/", Collections.singleton("china"),
+                        metadata, programme, now);
+
+        assertTrue(candidate.isReady());
+        assertEquals("yangshipin://cctv1", candidate.endpoint);
+        assertEquals("yangshipin", candidate.request.resolverId);
+        assertTrue(YangshipinReplayChannelPolicy.isRouteMarker(
+                candidate.endpoint, candidate.request.providerId));
+    }
+
+    @Test public void mismatchedEpgIdentityCannotUseYangshipinRoute() {
+        ChannelEntity channel = new ChannelEntity("cctv1", "CCTV1",
+                "CCTV-1 综合", "https://live.example/cctv1.m3u8", "央视",
+                "cat", "CCTV1", "CCTV1", "{\"china\":true}", 0, 1);
+        RoomCatalogueWriter.SourceReplayMetadata metadata =
+                ReplayRuntimeResolver.replayMetadataForYangshipinChannel(channel);
+        long now = 1700000000000L;
+        EpgProgrammeEntity programme = new EpgProgrammeEntity(
+                "cntv", "cctv1", "CCTV-13", now - 3600000L,
+                now - 1800000L, "新闻联播", "", now);
+
+        ReplayProgrammeCandidatePolicy.Candidate candidate =
+                ReplayProgrammeCandidatePolicy.resolve("cctv1",
+                        "https://www.yangshipin.cn/", Collections.singleton("china"),
+                        metadata, programme, now);
+
+        assertFalse(candidate.isReady());
+        assertEquals(ReplayProgrammeCandidatePolicy.Status.EPG_ID_MISMATCH,
+                candidate.status);
+    }
+
+    @Test public void unknownChannelNeverGetsYangshipinProviderIdentity() {
+        assertEquals("", YangshipinReplayChannelPolicy.providerIdForChannelKey("CCTV-99"));
+        assertEquals("", YangshipinReplayChannelPolicy.channelKeyFromProviderId("yangshipin:unknown"));
+    }
+}

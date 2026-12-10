@@ -301,29 +301,45 @@ public final class ReplayRuntimeResolver {
                     // ProgramID again for this exact selected route before adding the
                     // historical window; never fall back to the stale URL on failure.
                     ReplayProgrammeCandidatePolicy.Candidate playbackRoute = route;
-                    boolean miguRouteMatched = false;
-                    for (ReplayProgrammeCatalog.SourceRoute sourceRoute : freshRoutes) {
-                        if (sourceRoute == null || sourceRoute.replay == null
-                                || !MiguReplayPolicy.isMiguReplayRoute(sourceRoute.url, sourceRoute.replay)
-                                || !selectedReplayProviderId.equals(clean(sourceRoute.replay.playlistSourceId))
-                                || !activeTvgId.equals(clean(sourceRoute.replay.tvgId))) continue;
-                        M3uCatchupTemplatePolicy.Result expected = M3uCatchupTemplatePolicy.resolve(
-                                sourceRoute.url, sourceRoute.replay.catchup,
-                                sourceRoute.replay.catchupSource, route.request);
-                        if (!expected.isResolved() || !route.endpoint.equals(expected.endpoint)) continue;
-                        miguRouteMatched = true;
-                        String freshEndpoint = MiguReplayUrlResolver.resolveReplayEndpoint(
-                                sourceRoute.url, route.request, nowMillis);
+                    if ("yangshipin".equalsIgnoreCase(route.request.resolverId)) {
+                        // Resolve the selected CCTV route at click time. The list endpoint
+                        // is only an internal marker; it is never sent to the media player.
+                        String channelKey = YangshipinReplayChannelPolicy.channelKeyFromProviderId(
+                                route.request.providerId);
+                        if (channelKey.isEmpty()
+                                || !YangshipinReplayChannelPolicy.isRouteMarker(
+                                        route.endpoint, route.request.providerId)) return null;
+                        String freshEndpoint = YangshipinReplayUrlResolver.resolveReplayUrlForChannel(
+                                channelKey, route.request.requestStartMillis,
+                                route.request.requestEndMillis);
                         if (empty(freshEndpoint)) return null;
                         playbackRoute = ReplayProgrammeCandidatePolicy.withResolvedEndpoint(
                                 route, freshEndpoint);
-                        break;
-                    }
-                    if (!miguRouteMatched
-                            && !MiguReplayPolicy.programIdFromUrl(route.endpoint).isEmpty()) {
-                        // A Migu endpoint that no longer maps to its exact Room route
-                        // must not be started with an old signed CDN URL.
-                        return null;
+                    } else {
+                        boolean miguRouteMatched = false;
+                        for (ReplayProgrammeCatalog.SourceRoute sourceRoute : freshRoutes) {
+                            if (sourceRoute == null || sourceRoute.replay == null
+                                    || !MiguReplayPolicy.isMiguReplayRoute(sourceRoute.url, sourceRoute.replay)
+                                    || !selectedReplayProviderId.equals(clean(sourceRoute.replay.playlistSourceId))
+                                    || !activeTvgId.equals(clean(sourceRoute.replay.tvgId))) continue;
+                            M3uCatchupTemplatePolicy.Result expected = M3uCatchupTemplatePolicy.resolve(
+                                    sourceRoute.url, sourceRoute.replay.catchup,
+                                    sourceRoute.replay.catchupSource, route.request);
+                            if (!expected.isResolved() || !route.endpoint.equals(expected.endpoint)) continue;
+                            miguRouteMatched = true;
+                            String freshEndpoint = MiguReplayUrlResolver.resolveReplayEndpoint(
+                                    sourceRoute.url, route.request, nowMillis);
+                            if (empty(freshEndpoint)) return null;
+                            playbackRoute = ReplayProgrammeCandidatePolicy.withResolvedEndpoint(
+                                    route, freshEndpoint);
+                            break;
+                        }
+                        if (!miguRouteMatched
+                                && !MiguReplayPolicy.programIdFromUrl(route.endpoint).isEmpty()) {
+                            // A Migu endpoint that no longer maps to its exact Room route
+                            // must not be started with an old signed CDN URL.
+                            return null;
+                        }
                     }
                     ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
                             fresh, playbackRoute, canonicalChannelId, originLiveCanonicalChannelId,
@@ -378,7 +394,30 @@ public final class ReplayRuntimeResolver {
                         metadata, 100000 + Math.max(0, 100 - replayRoute.score)));
             }
         }
+
+        // Yangshipin is an independent provider resolver, not a live backup URL.
+        // Add it only for explicitly mapped CCTV channels with an exact EPG TVG ID.
+        RoomCatalogueWriter.SourceReplayMetadata yangshipin =
+                replayMetadataForYangshipinChannel(channel);
+        if (chinaScoped && yangshipin != null) {
+            routes.add(new ReplayProgrammeCatalog.SourceRoute(
+                    "https://www.yangshipin.cn/", Collections.singleton("china"),
+                    yangshipin, 90000));
+        }
         return Collections.unmodifiableList(routes);
+    }
+
+    static RoomCatalogueWriter.SourceReplayMetadata replayMetadataForYangshipinChannel(
+            ChannelEntity channel) {
+        if (channel == null || empty(channel.tvgId)) return null;
+        YangshipinReplayChannelPolicy.Identity identity =
+                YangshipinReplayChannelPolicy.forChannelLabel(channel.name, channel.tvgName);
+        if (identity == null) return null;
+        String providerId = YangshipinReplayChannelPolicy.providerIdForChannelKey(
+                identity.channelKey);
+        if (empty(providerId)) return null;
+        return new RoomCatalogueWriter.SourceReplayMetadata(
+                "yangshipin", "", "7", "", providerId, channel.tvgId, channel.tvgName);
     }
 
     /**
