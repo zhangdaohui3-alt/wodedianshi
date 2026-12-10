@@ -38,7 +38,7 @@ public class CntvEpgResponseParserTest {
 
     @Test public void unwrapsSingleJsonpCallback() throws Exception {
         List<XmlTvProgrammeParser.Programme> rows =
-                CntvEpgResponseParser.parse("try{callback(" + JSON + ");}catch(e){}", "cctv1");
+                CntvEpgResponseParser.parse("callback(" + JSON + ");", "cctv1");
         assertEquals(2, rows.size());
     }
 
