@@ -44,6 +44,10 @@ public final class MiguReplayUrlResolver {
         if (request == null || !request.isReady() || nowMillis <= 0L) return "";
         String programId = MiguReplayPolicy.programIdFromUrl(liveMiguUrl);
         if (programId.isEmpty()) return "";
+        // Bound the complete guest lookup plus CDN redirect resolution. Separate
+        // socket timeouts alone can otherwise add up to more than 30 seconds.
+        final long deadlineNanos = System.nanoTime()
+                + TimeUnit.SECONDS.toNanos(30L);
         HttpURLConnection connection = null;
         try {
             long timestamp = nowMillis;
@@ -59,8 +63,10 @@ public final class MiguReplayUrlResolver {
             URL url = new URL(PLAY_URL + "?" + query);
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
+            int requestBudget = remainingTimeoutMillis(deadlineNanos);
+            if (requestBudget <= 0) return "";
+            connection.setConnectTimeout(Math.min(CONNECT_TIMEOUT_MS, requestBudget));
+            connection.setReadTimeout(Math.min(READ_TIMEOUT_MS, requestBudget));
             connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("AppVersion", APP_VERSION);
@@ -101,7 +107,7 @@ public final class MiguReplayUrlResolver {
             // Migu may return an intermediate bofang redirect. Resolve the CDN
             // Location first; replay/signature parameters must be attached to the
             // final media URL, not to a short-lived redirect wrapper.
-            freshUrl = resolveFinalPlaybackUrl(freshUrl);
+            freshUrl = resolveFinalPlaybackUrl(freshUrl, deadlineNanos);
             if (freshUrl.isEmpty()) {
                 android.util.Log.w("MyTVReplay", "Migu CDN redirect did not yield a media URL"
                         + " programId=" + programId);
@@ -135,7 +141,7 @@ public final class MiguReplayUrlResolver {
         }
     }
 
-    private static String resolveFinalPlaybackUrl(String initialUrl) {
+    private static String resolveFinalPlaybackUrl(String initialUrl, long deadlineNanos) {
         if (initialUrl == null || initialUrl.trim().isEmpty()) return "";
         String current = initialUrl.trim();
         try {
@@ -146,10 +152,8 @@ public final class MiguReplayUrlResolver {
             return "";
         }
         boolean sawIntermediateRedirect = false;
-        // Six redirect hops with independent 5s socket timeouts could otherwise
-        // hold the replay click for close to a minute. Bound the complete chain.
-        final long deadlineNanos = System.nanoTime()
-                + TimeUnit.SECONDS.toNanos(18L);
+        // Use the same deadline as the guest playurl request; redirect hops
+        // consume only the time left in the overall resolution budget.
         for (int attempt = 0; attempt < 6; attempt++) {
             int remainingMillis = remainingTimeoutMillis(deadlineNanos);
             if (remainingMillis <= 0) return "";
