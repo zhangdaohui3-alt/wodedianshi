@@ -88,6 +88,10 @@ public final class MiguReplayUrlResolver {
             String freshUrl = urlInfo == null ? "" : urlInfo.optString("url", "");
             String resolvedProgramId = content == null ? ""
                     : content.optString("contId", "");
+            // Some guest playurl responses expose only body.urlInfo.url and omit
+            // body.content.contId. The request itself was made with this exact
+            // ProgramID; validate an echoed ID when present, but do not reject
+            // a valid URL solely because the provider omitted the optional echo.
             if (freshUrl.isEmpty() || !matchesProgramId(programId, resolvedProgramId)) {
                 android.util.Log.w("MyTVReplay", "Migu URL refresh returned no matching media route"
                         + " programId=" + programId);
@@ -193,8 +197,10 @@ public final class MiguReplayUrlResolver {
     }
 
     static boolean matchesProgramId(String expected, String actual) {
-        return expected != null && !expected.isEmpty()
-                && actual != null && expected.equals(actual);
+        if (expected == null || expected.isEmpty()) return false;
+        // The playurl API may omit body.content.contId on guest responses.
+        // If it does echo an ID, it must match the requested channel exactly.
+        return actual == null || actual.isEmpty() || expected.equals(actual);
     }
 
     static boolean isBofangWaitRedirect(String location) {
