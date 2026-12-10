@@ -85,6 +85,28 @@ public final class YangshipinReplayChannelPolicy {
         return CHANNELS.get(key);
     }
 
+    /** Resolve a channel's exact CCTV label, allowing a display suffix such as 综合/高清. */
+    public static Identity forChannelLabel(String name, String tvgName) {
+        Identity direct = forChannelKey(name);
+        if (direct != null) return direct;
+        direct = forChannelKey(tvgName);
+        if (direct != null) return direct;
+        String[] labels = new String[] { name, tvgName };
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
+                "^(?:中国中央电视台\\\\s*)?CCTV[-_ ]?(\\\\d{1,2})(\\\\+)?(?:\\\\s|$).*$",
+                java.util.regex.Pattern.CASE_INSENSITIVE);
+        for (String label : labels) {
+            if (label == null) continue;
+            java.util.regex.Matcher matcher = pattern.matcher(label.trim());
+            if (!matcher.matches()) continue;
+            String key = "cctv" + matcher.group(1)
+                    + (matcher.group(2) == null ? "" : "plus");
+            Identity identity = forChannelKey(key);
+            if (identity != null) return identity;
+        }
+        return null;
+    }
+
     public static int mappedChannelCount() {
         return CHANNELS.size();
     }
