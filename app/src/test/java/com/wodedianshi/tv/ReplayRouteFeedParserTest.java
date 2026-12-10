@@ -39,6 +39,25 @@ public class ReplayRouteFeedParserTest {
         assertEquals(1, ReplayRouteFeedParser.parse("f", "{\"data\":[" + row + "]}", 10L).routes.size());
     }
 
+    @Test public void acceptsEverySupportedTimePlaceholderFamily() {
+        String[] templates = {
+            "https://a.example/replay?start=${utc:yyyyMMddHHmmss}&end=${utcend:yyyyMMddHHmmss}",
+            "https://a.example/replay?start=${lutc:yyyyMMddHHmmss}&end=${utcend:yyyyMMddHHmmss}",
+            "https://a.example/replay?start=${start:yyyyMMddHHmmss}&end=${end:yyyyMMddHHmmss}",
+            "https://a.example/replay?start=${now:yyyyMMddHHmmss}&end=${timestamp:yyyyMMddHHmmss}",
+            "https://a.example/replay?start={utc}&end={utcend}&now={lutc}",
+            "https://a.example/replay?start=${start}&end=${end}&now=${now}"
+        };
+        for (int i = 0; i < templates.length; i++) {
+            String row = "{\\"ename\\":\\"CCTV-1\\",\\"providerChannelId\\":\\"cctv1\\","
+                    + "\\"catchupDays\\":\\"7\\",\\"src\\":\\""
+                    + templates[i] + "\\"}";
+            assertEquals("template index " + i, 1,
+                    ReplayRouteFeedParser.parse("f", "{\\"replay_list\\":[" + row + "]}", 10L)
+                            .routes.size());
+        }
+    }
+
     @Test public void malformedOrEmptyFeedDoesNotProduceRoutes() {
         assertTrue(ReplayRouteFeedParser.parse("f", "not-json", 10L).routes.isEmpty());
         assertTrue(ReplayRouteFeedParser.parse("f", "{\"replay_list\":[]}", 10L).routes.isEmpty());
