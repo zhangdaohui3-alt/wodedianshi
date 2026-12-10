@@ -67,6 +67,9 @@ public class MiguReplayUrlResolverTest {
     @Test public void miguBofangRedirectIsRecognizedAsTransientWait() {
         assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("http://bofang.example/wait"));
         assertTrue(MiguReplayUrlResolver.isBofangWaitRedirect("https://bofang/wait"));
+        assertTrue(MiguReplayUrlResolver.isBofangWaitRedirect("https://bofang.miguvideo.com/wait"));
+        assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("https://bofang-attacker.example/wait"));
+        assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("https://cdn.example.com/bofang/wait"));
         assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("file:///etc/passwd"));
         assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("https://cdn.example.com/live.m3u8"));
     }
