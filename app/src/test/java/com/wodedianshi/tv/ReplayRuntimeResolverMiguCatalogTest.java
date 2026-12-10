@@ -21,6 +21,7 @@ public class ReplayRuntimeResolverMiguCatalogTest {
         assertEquals("7", metadata.catchupDays);
         assertEquals(MiguReplayCatalogProvider.FEED_ID, metadata.playlistSourceId);
         assertEquals("CCTV1", metadata.tvgId);
+        assertTrue(MiguReplayPolicy.isMiguReplayRoute(route.sourceUrl, metadata));
     }
 
     @Test public void miguCatalogueFeedDoesNotPromoteLookalikeOrUnverifiedHosts() {
