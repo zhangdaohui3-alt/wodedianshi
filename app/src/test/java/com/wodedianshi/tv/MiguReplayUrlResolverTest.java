@@ -74,6 +74,17 @@ public class MiguReplayUrlResolverTest {
         assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("https://cdn.example.com/live.m3u8"));
     }
 
+    @Test public void finalMiguResponseMustContainAnHlsPlaylistSignature() {
+        assertTrue(MiguReplayUrlResolver.isHlsPlaylistPrefix(
+                "#EXTM3U\\n#EXT-X-VERSION:3".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertTrue(MiguReplayUrlResolver.isHlsPlaylistPrefix(
+                "\\ufeff  #EXTM3U\\r\\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertFalse(MiguReplayUrlResolver.isHlsPlaylistPrefix(
+                "<html><title>temporarily unavailable</title>".getBytes(
+                        java.nio.charset.StandardCharsets.UTF_8)));
+        assertFalse(MiguReplayUrlResolver.isHlsPlaylistPrefix(new byte[0]));
+    }
+
     @Test public void onlySuccessfulHttpResponsesCanConfirmFinalMediaUrl() {
         assertTrue(MiguReplayUrlResolver.isSuccessfulMediaStatus(200));
         assertTrue(MiguReplayUrlResolver.isSuccessfulMediaStatus(206));
