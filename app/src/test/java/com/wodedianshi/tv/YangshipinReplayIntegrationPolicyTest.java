@@ -69,6 +69,17 @@ public class YangshipinReplayIntegrationPolicyTest {
                 candidate.status);
     }
 
+    @Test public void rejectsConflictingChannelNameAndTvgNameIdentities() {
+        assertNull(YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV-1 综合", "CCTV-10 科教"));
+        assertNull(YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV-13 新闻", "CCTV-5 体育"));
+        assertEquals("cctv1", YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV-1 综合", "CCTV1").channelKey);
+        assertEquals("cctv10", YangshipinReplayChannelPolicy.forChannelLabel(
+                "", "CCTV-10 科教").channelKey);
+    }
+
     @Test public void unknownChannelNeverGetsYangshipinProviderIdentity() {
         assertEquals("", YangshipinReplayChannelPolicy.providerIdForChannelKey("CCTV-99"));
         assertEquals("", YangshipinReplayChannelPolicy.channelKeyFromProviderId("yangshipin:unknown"));

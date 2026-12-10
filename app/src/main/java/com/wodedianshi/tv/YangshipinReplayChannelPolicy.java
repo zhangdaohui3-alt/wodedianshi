@@ -85,26 +85,30 @@ public final class YangshipinReplayChannelPolicy {
         return CHANNELS.get(key);
     }
 
-    /** Resolve a channel's exact CCTV label, allowing a display suffix such as 综合/高清. */
+    /**
+     * Resolve exact CCTV aliases, but reject contradictory name/tvgName identities.
+     * A channel-name mismatch must never silently attach another channel's PID/SID.
+     */
     public static Identity forChannelLabel(String name, String tvgName) {
-        Identity direct = forChannelKey(name);
+        Identity byName = identityForLabel(name);
+        Identity byTvgName = identityForLabel(tvgName);
+        if (byName != null && byTvgName != null
+                && !byName.channelKey.equals(byTvgName.channelKey)) return null;
+        return byName != null ? byName : byTvgName;
+    }
+
+    private static Identity identityForLabel(String label) {
+        if (label == null || label.trim().isEmpty()) return null;
+        Identity direct = forChannelKey(label);
         if (direct != null) return direct;
-        direct = forChannelKey(tvgName);
-        if (direct != null) return direct;
-        String[] labels = new String[] { name, tvgName };
         java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
                 "^(?:中国中央电视台\\s*)?CCTV[-_ ]?(\\d{1,2})(\\+)?(?:\\s|$).*$",
                 java.util.regex.Pattern.CASE_INSENSITIVE);
-        for (String label : labels) {
-            if (label == null) continue;
-            java.util.regex.Matcher matcher = pattern.matcher(label.trim());
-            if (!matcher.matches()) continue;
-            String key = "cctv" + matcher.group(1)
-                    + (matcher.group(2) == null ? "" : "plus");
-            Identity identity = forChannelKey(key);
-            if (identity != null) return identity;
-        }
-        return null;
+        java.util.regex.Matcher matcher = pattern.matcher(label.trim());
+        if (!matcher.matches()) return null;
+        String key = "cctv" + matcher.group(1)
+                + (matcher.group(2) == null ? "" : "plus");
+        return forChannelKey(key);
     }
 
     public static String providerIdForChannelKey(String channelKey) {
