@@ -89,4 +89,58 @@ public class MiguReplayUrlResolverTest {
                 "https://cdn.miguvideo.com/live.m3u8?ProgramID=123456789", 10L, 10L));
         assertEquals("", MiguReplayUrlResolver.appendReplayWindow("", 10L, 20L));
     }
+
+    @Test public void resolvesCompleteMiguReplayChainWithMockedProviderAndCdn() {
+        long now=beijingMillis(2026,12,8,20,0,0);
+        long start=beijingMillis(2026,12,8,19,30,0);
+        long end=beijingMillis(2026,12,8,20,0,0);
+        ReplayRequestPolicy.Request request=ReplayRequestPolicy.create(
+                "migu","migu","room-channel","programme-1",start,end,now,7L*86400000L);
+        final int[] calls={0};
+        final String[] firstRequest={""};
+        final String[] cdnRequest={""};
+        MiguReplayUrlResolver.Transport transport=(url,headers)->{
+            calls[0]++;
+            if(calls[0]==1){
+                firstRequest[0]=url;
+                assertEquals("android",headers.get("TerminalId"));
+                assertEquals("miguvideo_default_android",headers.get("appCode"));
+                return new MiguReplayUrlResolver.Response(200,
+                        "{\\"body\\":{\\"urlInfo\\":{\\"url\\":\\"https://cdn.miguvideo.com/live.m3u8?puData=abcdef1234567890&token=abc\\"},"
+                        +"\\"content\\":{\\"contId\\":\\"123456789\\"}}}","");
+            }
+            cdnRequest[0]=url;
+            return new MiguReplayUrlResolver.Response(200,"","");
+        };
+        String result=MiguReplayUrlResolver.resolveReplayEndpoint(
+                "https://live.miguvideo.com/live.m3u8?ProgramID=123456789",
+                request,now,transport,"12345625");
+        assertEquals(2,calls[0]);
+        assertTrue(firstRequest[0].contains("contId=123456789"));
+        assertEquals("https://cdn.miguvideo.com/live.m3u8?puData=abcdef1234567890&token=abc",
+                cdnRequest[0]);
+        assertTrue(result.contains("ddCalcu=0a9bv8ca7dx6ea5f4132"));
+        assertTrue(result.contains("sv=10004"));
+        assertTrue(result.contains("ct=android"));
+        assertTrue(result.contains("playbackbegin=20261208193000"));
+        assertTrue(result.contains("playbackend=20261208200000"));
+    }
+
+    @Test public void rejectsMiguPlayResponseForAnotherProgramBeforeCdnProbe() {
+        long now=beijingMillis(2026,12,8,20,0,0);
+        ReplayRequestPolicy.Request request=ReplayRequestPolicy.create(
+                "migu","migu","room-channel","programme-1",now-1800000L,now,now,7L*86400000L);
+        final int[] calls={0};
+        MiguReplayUrlResolver.Transport transport=(url,headers)->{
+            calls[0]++;
+            return new MiguReplayUrlResolver.Response(200,
+                    "{\\"body\\":{\\"urlInfo\\":{\\"url\\":\\"https://cdn.miguvideo.com/live.m3u8?puData=abcdef1234567890\\"},"
+                    +"\\"content\\":{\\"contId\\":\\"987654321\\"}}}","");
+        };
+        assertEquals("",MiguReplayUrlResolver.resolveReplayEndpoint(
+                "https://live.miguvideo.com/live.m3u8?ProgramID=123456789",
+                request,now,transport,"12345625"));
+        assertEquals(1,calls[0]);
+    }
+
 }
