@@ -17,6 +17,8 @@ public class YangshipinReplayUrlResolverTest {
         assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
                 "file:///sdcard/replay.m3u8"));
         assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "http://cdn.example/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
                 "https://cdn.example/replay/index.ts"));
         assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
                 "https://user:pass@cdn.example/replay/index.m3u8"));

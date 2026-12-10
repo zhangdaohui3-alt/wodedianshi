@@ -273,7 +273,7 @@ public final class YangshipinReplayUrlResolver {
                     && !host.equalsIgnoreCase("localhost")
                     && !host.endsWith(".localhost")
                     && !host.endsWith(".local")
-                    && ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+                    && "https".equalsIgnoreCase(scheme)
                     && path.endsWith(".m3u8");
         } catch (IllegalArgumentException invalid) {
             return false;
