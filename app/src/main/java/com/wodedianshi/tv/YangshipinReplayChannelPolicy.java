@@ -64,7 +64,7 @@ public final class YangshipinReplayChannelPolicy {
         if (channelKey == null) return null;
         String key = channelKey.trim().toLowerCase(Locale.ROOT)
                 .replace('-', '_').replace('+', 'p').replace(' ', '_');
-        if ("cctv5p".equals(key) || "cctv_5_plus".equals(key)) key = "cctv5plus";
+        if ("cctv5p".equals(key) || "cctv_5p".equals(key) || "cctv_5_plus".equals(key)) key = "cctv5plus";
         if ("cctv_1".equals(key)) key = "cctv1";
         if ("cctv_2".equals(key)) key = "cctv2";
         if ("cctv_3".equals(key)) key = "cctv3";
