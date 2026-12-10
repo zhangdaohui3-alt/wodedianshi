@@ -173,8 +173,9 @@ public final class MiguReplayUrlResolver {
                         current = next;
                         continue;
                     }
-                } else if (status < 300 || status >= 400) {
-                    // Some Migu edges return the final media URL directly.
+                } else if (isSuccessfulMediaStatus(status)) {
+                    // Only a successful media response proves this URL is a usable
+                    // final hop. A 401/403/404/5xx response is not a playable URL.
                     return current;
                 } else if (shouldRetryEmptyRedirect(status)) {
                     // Some Migu edges briefly return an empty Location header.
@@ -197,6 +198,10 @@ public final class MiguReplayUrlResolver {
             }
         }
         return sawIntermediateRedirect ? "" : current;
+    }
+
+    static boolean isSuccessfulMediaStatus(int status) {
+        return status >= 200 && status < 300;
     }
 
     static boolean shouldRetryEmptyRedirect(int status) {
