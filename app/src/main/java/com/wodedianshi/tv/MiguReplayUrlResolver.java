@@ -137,6 +137,13 @@ public final class MiguReplayUrlResolver {
     private static String resolveFinalPlaybackUrl(String initialUrl) {
         if (initialUrl == null || initialUrl.trim().isEmpty()) return "";
         String current = initialUrl.trim();
+        try {
+            // Replay URLs carry provider signatures and time-window parameters.
+            // Never send them through a cleartext HTTP hop, even for the first probe.
+            if (!"https".equalsIgnoreCase(new URL(current).getProtocol())) return "";
+        } catch (Exception invalidInitialUrl) {
+            return "";
+        }
         boolean sawIntermediateRedirect = false;
         for (int attempt = 0; attempt < 6; attempt++) {
             HttpURLConnection probe = null;
@@ -206,8 +213,7 @@ public final class MiguReplayUrlResolver {
     static boolean isBofangWaitRedirect(String location) {
         if (location == null) return false;
         String value = location.trim().toLowerCase(Locale.ROOT);
-        return value.startsWith("http://bofang")
-                || value.startsWith("https://bofang");
+        return value.startsWith("https://bofang");
     }
 
     static String redirectTarget(String currentUrl, String location) {
@@ -218,8 +224,7 @@ public final class MiguReplayUrlResolver {
             URL base = new URL(currentUrl);
             URL resolved = new URL(base, target);
             String scheme = resolved.getProtocol();
-            if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-                    || resolved.getHost() == null) return "";
+            if (!"https".equalsIgnoreCase(scheme) || resolved.getHost() == null) return "";
             return resolved.toExternalForm();
         } catch (Exception invalid) {
             return "";
