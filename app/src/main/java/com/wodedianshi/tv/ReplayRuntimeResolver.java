@@ -90,6 +90,28 @@ public final class ReplayRuntimeResolver {
             ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
                     .channelDao().getChannelById(canonicalChannelId);
             if (channel == null) return unavailable(Availability.CHANNEL_NOT_FOUND);
+            boolean chinaScopedForReplay = parseScopes(channel.channelScopesJson).contains("china");
+            if (!chinaScopedForReplay) {
+                List<BackupSourceEntity> scopedSources = RoomDatabaseProvider
+                        .get(context.getApplicationContext()).channelDao()
+                        .getBackupSourcesForChannel(canonicalChannelId);
+                if (scopedSources != null) {
+                    for (BackupSourceEntity source : scopedSources) {
+                        if (source != null && parseScopes(source.scopesJson).contains("china")) {
+                            chinaScopedForReplay = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (chinaScopedForReplay) {
+                try {
+                    MiguReplayCatalogProvider.refreshIfNeeded(
+                            context.getApplicationContext(), nowMillis);
+                } catch (RuntimeException catalogFailure) {
+                    android.util.Log.w("MyTVReplay", "Migu replay catalogue refresh failed", catalogFailure);
+                }
+            }
             List<ReplayProgrammeCatalog.SourceRoute> routes =
                     readExactRoutes(context, canonicalChannelId);
             if (routes.isEmpty()) {
@@ -335,17 +357,29 @@ public final class ReplayRuntimeResolver {
             for (ReplayRouteEntity replayRoute : replayRoutes) {
                 if (replayRoute == null || empty(replayRoute.feedId)
                         || empty(replayRoute.providerChannelId)
-                        || empty(replayRoute.catchupDays)
-                        || !hasReplayTimePlaceholder(replayRoute.sourceUrl)) continue;
+                        || empty(replayRoute.catchupDays)) continue;
+                boolean miguCatalogRoute = MiguReplayCatalogProvider.FEED_ID.equals(replayRoute.feedId)
+                        && !MiguReplayPolicy.programIdFromUrl(replayRoute.sourceUrl).isEmpty();
+                if (!miguCatalogRoute && !hasReplayTimePlaceholder(replayRoute.sourceUrl)) continue;
                 long days;
                 try { days = Long.parseLong(replayRoute.catchupDays.trim()); }
                 catch (NumberFormatException invalid) { continue; }
                 if (days <= 0L || days > 30L) continue;
-                RoomCatalogueWriter.SourceReplayMetadata metadata =
-                        new RoomCatalogueWriter.SourceReplayMetadata(
-                                "default", replayRoute.sourceUrl, replayRoute.catchupDays,
-                                "", replayRoute.feedId, replayRoute.providerChannelId,
-                                replayRoute.channelKey);
+                RoomCatalogueWriter.SourceReplayMetadata metadata;
+                if (miguCatalogRoute) {
+                    MiguReplayPolicy.Attributes migu = MiguReplayPolicy.withDefaults(
+                            replayRoute.sourceUrl, "china", "", "", replayRoute.catchupDays,
+                            "", replayRoute.providerChannelId, replayRoute.channelKey);
+                    metadata = new RoomCatalogueWriter.SourceReplayMetadata(
+                            migu.catchup, migu.catchupSource, migu.catchupDays,
+                            migu.catchupCorrection, replayRoute.feedId,
+                            migu.replayTvgId, replayRoute.channelKey);
+                } else {
+                    metadata = new RoomCatalogueWriter.SourceReplayMetadata(
+                            "default", replayRoute.sourceUrl, replayRoute.catchupDays,
+                            "", replayRoute.feedId, replayRoute.providerChannelId,
+                            replayRoute.channelKey);
+                }
                 routes.add(new ReplayProgrammeCatalog.SourceRoute(
                         replayRoute.sourceUrl, Collections.singleton("china"),
                         metadata, 100000 + Math.max(0, 100 - replayRoute.score)));
