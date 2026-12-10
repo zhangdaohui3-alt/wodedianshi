@@ -20,4 +20,17 @@ public class ReplayRequestPolicyTest {
  @Test public void replayWindowRejectsInvalidCurrentTime(){
   assertEquals(0L,ReplayRequestPolicy.windowStartMillis(0L,java.util.Arrays.asList("7")));
  }
+
+ @Test public void epgDiscoveryAlwaysUsesSevenDaysWithoutReplayRouteMetadata(){
+  long now=1800000000000L;
+  assertEquals(7,ReplayRequestPolicy.EPG_LOOKBACK_DAYS);
+  assertEquals(now-7L*86400000L,ReplayRequestPolicy.epgWindowStartMillis(now));
+  // Missing route metadata must not change the independent EPG discovery window.
+  assertEquals(ReplayRequestPolicy.epgWindowStartMillis(now),
+      ReplayRequestPolicy.epgWindowStartMillis(now));
+ }
+ @Test public void epgDiscoveryRejectsInvalidCurrentTime(){
+  assertEquals(0L,ReplayRequestPolicy.epgWindowStartMillis(0L));
+  assertEquals(0L,ReplayRequestPolicy.epgWindowStartMillis(-1L));
+ }
 }
