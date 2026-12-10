@@ -104,16 +104,27 @@ public final class ReplayRuntimeResolver {
                     }
                 }
             }
-            if (chinaScopedForReplay) {
+            List<ReplayProgrammeCatalog.SourceRoute> routes =
+                    readExactRoutes(context, canonicalChannelId);
+            boolean hasMiguReplayRoute = false;
+            for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+                if (route != null && route.replay != null
+                        && MiguReplayPolicy.isMiguReplayRoute(route.url, route.replay)) {
+                    hasMiguReplayRoute = true;
+                    break;
+                }
+            }
+            // Existing Migu live routes already supply ProgramID. Only fetch the
+            // catalogue when this China channel has no Migu replay route yet.
+            if (chinaScopedForReplay && !hasMiguReplayRoute) {
                 try {
                     MiguReplayCatalogProvider.refreshIfNeeded(
                             context.getApplicationContext(), nowMillis);
+                    routes = readExactRoutes(context, canonicalChannelId);
                 } catch (RuntimeException catalogFailure) {
                     android.util.Log.w("MyTVReplay", "Migu replay catalogue refresh failed", catalogFailure);
                 }
             }
-            List<ReplayProgrammeCatalog.SourceRoute> routes =
-                    readExactRoutes(context, canonicalChannelId);
             if (routes.isEmpty()) {
                 android.util.Log.w("MyTVReplay",
                         "unavailable: channel has no persisted source routes; channel=" + canonicalChannelId);
