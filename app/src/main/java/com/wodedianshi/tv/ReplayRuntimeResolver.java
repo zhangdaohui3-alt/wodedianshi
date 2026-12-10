@@ -555,7 +555,6 @@ public final class ReplayRuntimeResolver {
     private static boolean empty(String value) {
         return clean(value).isEmpty();
     }
-}
 
     private static void awaitProvider(Future<?> provider, String providerName,
             long timeoutMillis) throws InterruptedException {
@@ -571,3 +570,4 @@ public final class ReplayRuntimeResolver {
                     providerFailure.getCause());
         }
     }
+}
