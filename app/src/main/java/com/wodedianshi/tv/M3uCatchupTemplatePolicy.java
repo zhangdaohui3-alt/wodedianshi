@@ -22,7 +22,7 @@ public final class M3uCatchupTemplatePolicy {
     // Dollar-prefixed SimpleDateFormat syntax used by some China carrier M3U feeds.
     private static final Pattern DOLLAR_FORMATTED_TIME =
             Pattern.compile("\\$\\{(utc|utcend|lutc):([yMdHms]{1,32})\\}");
-    private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
+    private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YyMdHMS-]{1,32})\\}");
     private static final Pattern FORMATTED_BOUNDS = Pattern.compile("(?i)\\$\\{\\((b|e)\\)([yMdHms]{1,32})(?:(?::(utc))|(?:\\|(utc)))?\\}");
 
     public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
@@ -346,7 +346,7 @@ public final class M3uCatchupTemplatePolicy {
         StringBuilder formatted = new StringBuilder();
         for (int i = 0; i < pattern.length(); i++) {
             switch (pattern.charAt(i)) {
-                case 'Y': formatted.append(String.format(Locale.ROOT, "%04d", calendar.get(Calendar.YEAR))); break;
+                case 'Y': case 'y': formatted.append(String.format(Locale.ROOT, "%04d", calendar.get(Calendar.YEAR))); break;
                 case 'm': formatted.append(two(calendar.get(Calendar.MONTH) + 1)); break;
                 case 'd': formatted.append(two(calendar.get(Calendar.DAY_OF_MONTH))); break;
                 case 'H': formatted.append(two(calendar.get(Calendar.HOUR_OF_DAY))); break;
