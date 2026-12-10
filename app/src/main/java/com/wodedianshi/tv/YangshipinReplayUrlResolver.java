@@ -42,43 +42,55 @@ public final class YangshipinReplayUrlResolver {
     /** Call from a worker thread. Times are Unix milliseconds. */
     public static String resolveReplayUrl(String pid, String sid,
             long startMillis, long endMillis, String stream) {
+        return resolveReplayUrl(pid, sid, startMillis, endMillis, stream,
+                new HttpReplayTransport(), (int) (System.currentTimeMillis() & 0x7fffffffL),
+                UUID.randomUUID().toString().replace("-", ""));
+    }
+
+    /** Injectable transport keeps the provider protocol testable without China-network access. */
+    interface ReplayTransport {
+        byte[] post(byte[] packet) throws Exception;
+    }
+
+    static String resolveReplayUrl(String pid, String sid, long startMillis,
+            long endMillis, String stream, ReplayTransport transport,
+            int requestId, String guid) {
         if (!validIdentity(pid, sid) || startMillis <= 0L || endMillis <= startMillis
-                || empty(stream)) return "";
-        HttpURLConnection connection = null;
+                || empty(stream) || transport == null) return "";
         try {
-            String guid = UUID.randomUUID().toString().replace("-", "");
-            int requestId = (int) (System.currentTimeMillis() & 0x7fffffffL);
             byte[] packet = buildRequestPacket(pid, sid, startMillis, endMillis,
                     stream, requestId, guid);
-            connection = (HttpURLConnection) new URL(API).openConnection();
-            connection.setRequestMethod("POST");
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
-            connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type", "application/octet-stream");
-            connection.setRequestProperty("Accept", "application/octet-stream");
-            connection.getOutputStream().write(packet);
-            int status = connection.getResponseCode();
-            if (status < 200 || status >= 300) {
-                android.util.Log.w("MyTVReplay", "Yangshipin timeshift HTTP " + status);
-                return "";
-            }
-            byte[] response;
-            try (InputStream input = connection.getInputStream()) {
-                response = readBounded(input);
-            }
-            String mediaUrl = parseResponseUrl(response);
-            if (!isSafeHlsUrl(mediaUrl)) {
-                android.util.Log.w("MyTVReplay", "Yangshipin timeshift returned no safe HLS URL");
-                return "";
-            }
-            return mediaUrl;
+            String mediaUrl = parseResponseUrl(transport.post(packet));
+            return isSafeHlsUrl(mediaUrl) ? mediaUrl : "";
         } catch (Exception failure) {
             android.util.Log.w("MyTVReplay", "Yangshipin timeshift failed: "
                     + failure.getClass().getSimpleName());
             return "";
-        } finally {
-            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static final class HttpReplayTransport implements ReplayTransport {
+        @Override public byte[] post(byte[] packet) throws Exception {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(API).openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                connection.setReadTimeout(READ_TIMEOUT_MS);
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/octet-stream");
+                connection.setRequestProperty("Accept", "application/octet-stream");
+                connection.getOutputStream().write(packet);
+                int status = connection.getResponseCode();
+                if (status < 200 || status >= 300) {
+                    throw new java.io.IOException("Yangshipin HTTP " + status);
+                }
+                try (InputStream input = connection.getInputStream()) {
+                    return readBounded(input);
+                }
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
         }
     }
 
