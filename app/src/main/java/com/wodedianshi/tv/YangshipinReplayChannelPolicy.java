@@ -93,7 +93,7 @@ public final class YangshipinReplayChannelPolicy {
         if (direct != null) return direct;
         String[] labels = new String[] { name, tvgName };
         java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
-                "^(?:中国中央电视台\\\\s*)?CCTV[-_ ]?(\\\\d{1,2})(\\\\+)?(?:\\\\s|$).*$",
+                "^(?:中国中央电视台\\s*)?CCTV[-_ ]?(\\d{1,2})(\\\\+)?(?:\\s|$).*$",
                 java.util.regex.Pattern.CASE_INSENSITIVE);
         for (String label : labels) {
             if (label == null) continue;
