@@ -80,6 +80,16 @@ public class YangshipinReplayIntegrationPolicyTest {
                 "", "CCTV-10 科教").channelKey);
     }
 
+    @Test public void channelsWithoutVerifiedJceTimeshiftDoNotAdvertiseReplay() {
+        for (String channel : new String[] { "cctv11", "cctv12", "cctv14", "cctv15",
+                "cctv16", "cctv16_4k", "cctv17", "cctv4k" }) {
+            assertNull(channel, YangshipinReplayChannelPolicy.forChannelKey(channel));
+            assertEquals(channel, "", YangshipinReplayChannelPolicy.providerIdForChannelKey(channel));
+        }
+        assertNotNull(YangshipinReplayChannelPolicy.forChannelKey("cctv13"));
+        assertNotNull(YangshipinReplayChannelPolicy.forChannelKey("cctv8k"));
+    }
+
     @Test public void unknownChannelNeverGetsYangshipinProviderIdentity() {
         assertEquals("", YangshipinReplayChannelPolicy.providerIdForChannelKey("CCTV-99"));
         assertEquals("", YangshipinReplayChannelPolicy.channelKeyFromProviderId("yangshipin:unknown"));
