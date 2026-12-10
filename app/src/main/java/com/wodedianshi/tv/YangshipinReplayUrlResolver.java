@@ -47,6 +47,16 @@ public final class YangshipinReplayUrlResolver {
                 UUID.randomUUID().toString().replace("-", ""));
     }
 
+    /** Resolves the explicit CCTV channel mapping and programme window in one call. */
+    static String resolveReplayUrlForChannel(String channelKey, long startMillis,
+            long endMillis, ReplayTransport transport, int requestId, String guid) {
+        YangshipinReplayChannelPolicy.Identity identity =
+                YangshipinReplayChannelPolicy.forChannelKey(channelKey);
+        if (identity == null) return "";
+        return resolveReplayUrl(identity.pid, identity.sid, startMillis, endMillis,
+                identity.stream, transport, requestId, guid);
+    }
+
     /** Injectable transport keeps the provider protocol testable without China-network access. */
     interface ReplayTransport {
         byte[] post(byte[] packet) throws Exception;
