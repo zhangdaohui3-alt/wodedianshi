@@ -26,4 +26,14 @@ public class YangshipinReplayChannelPolicyTest {
     @Test public void exposesOnlyExplicitlyMappedChannels() {
         assertEquals(21, YangshipinReplayChannelPolicy.mappedChannelCount());
     }
+    @Test public void resolvesCctvDisplayLabelsWithoutConfusingCctvOneAndTen() {
+        assertEquals("cctv1", YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV-1 综合高清", "").channelKey);
+        assertEquals("cctv10", YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV-10", "cctv10.cn").channelKey);
+        assertEquals("cctv5plus", YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV-5+ 体育赛事", "").channelKey);
+        assertNull(YangshipinReplayChannelPolicy.forChannelLabel("CCTV-100 测试", ""));
+    }
+
 }
