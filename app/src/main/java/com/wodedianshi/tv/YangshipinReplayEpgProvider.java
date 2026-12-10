@@ -140,7 +140,7 @@ public final class YangshipinReplayEpgProvider {
             connection.setInstanceFollowRedirects(true);
             connection.setRequestMethod("GET");
             connection.setRequestProperty("Accept", "application/json");
-            connection.setRequestProperty("User-Agent", "MyTV/4.26 independent replay EPG");
+            connection.setRequestProperty("User-Agent", "MyTV/4.27 independent replay EPG");
             int status = connection.getResponseCode();
             if (status != HttpURLConnection.HTTP_OK)
                 return new DayResult(false, Collections.emptyList(), status);

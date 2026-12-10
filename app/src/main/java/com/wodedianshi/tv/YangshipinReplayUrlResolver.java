@@ -100,7 +100,9 @@ public final class YangshipinReplayUrlResolver {
                 connection.setDoOutput(true);
                 connection.setRequestProperty("Content-Type", "application/octet-stream");
                 connection.setRequestProperty("Accept", "application/octet-stream");
-                connection.getOutputStream().write(packet);
+                try (java.io.OutputStream output = connection.getOutputStream()) {
+                    output.write(packet);
+                }
                 int status = connection.getResponseCode();
                 if (status < 200 || status >= 300) {
                     throw new java.io.IOException("Yangshipin HTTP " + status);
@@ -282,12 +284,17 @@ public final class YangshipinReplayUrlResolver {
         return output.toByteArray();
     }
 
-    private static byte[] gunzip(byte[] input) throws Exception {
+    static byte[] gunzip(byte[] input) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(input))) {
             byte[] buffer = new byte[4096];
-            int count;
-            while ((count = gzip.read(buffer)) != -1) output.write(buffer, 0, count);
+            int count, total = 0;
+            while ((count = gzip.read(buffer)) != -1) {
+                total += count;
+                if (total > MAX_RESPONSE_BYTES)
+                    throw new java.io.IOException("decompressed response too large");
+                output.write(buffer, 0, count);
+            }
         }
         return output.toByteArray();
     }

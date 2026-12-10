@@ -72,5 +72,33 @@ public class YangshipinReplayIntegrationPolicyTest {
     @Test public void unknownChannelNeverGetsYangshipinProviderIdentity() {
         assertEquals("", YangshipinReplayChannelPolicy.providerIdForChannelKey("CCTV-99"));
         assertEquals("", YangshipinReplayChannelPolicy.channelKeyFromProviderId("yangshipin:unknown"));
+    } 
+    @Test public void replayCatalogExposesYangshipinAndKeepsItsInternalMarkerOutOfPlaybackUrls() {
+        ChannelEntity channel = new ChannelEntity("cctv1", "CCTV1",
+                "CCTV-1 综合", "https://live.example/cctv1.m3u8", "央视",
+                "cat", "CCTV1", "CCTV1", "{\\\"china\\\":true}", 0, 1);
+        RoomCatalogueWriter.SourceReplayMetadata metadata =
+                ReplayRuntimeResolver.replayMetadataForYangshipinChannel(channel);
+        long now = 1700000000000L;
+        EpgProgrammeEntity programme = new EpgProgrammeEntity(
+                "yangshipin-cntv-feed", "cctv1", "CCTV1", now - 3600000L,
+                now - 1800000L, "新闻联播", "", now);
+        ReplayProgrammeCatalog.SourceRoute route = new ReplayProgrammeCatalog.SourceRoute(
+                "https://www.yangshipin.cn/", Collections.singleton("china"), metadata, 1);
+
+        java.util.List<ReplayProgrammeCatalog.Programme> programmes =
+                ReplayProgrammeCatalog.resolveRows("cctv1",
+                        Collections.singletonList(programme),
+                        Collections.singletonList(route), now);
+
+        assertEquals(1, programmes.size());
+        assertEquals(1, programmes.get(0).routes.size());
+        ReplayProgrammeCandidatePolicy.Candidate candidate = programmes.get(0).routes.get(0);
+        assertTrue(candidate.isReady());
+        assertEquals("yangshipin:cctv1", candidate.request.providerId);
+        assertEquals("yangshipin://cctv1", candidate.endpoint);
+        assertFalse(candidate.endpoint.startsWith("http"));
     }
+
 }
+
