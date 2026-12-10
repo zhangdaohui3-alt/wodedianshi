@@ -144,8 +144,11 @@ public final class ReplayRuntimeResolver {
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
                     context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
             int rowCount = rows == null ? 0 : rows.size();
+            YangshipinReplayChannelPolicy.Identity independentIdentity =
+                    YangshipinReplayChannelPolicy.forChannelLabel(channel.name, channel.tvgName);
             List<ReplayProgrammeCatalog.Programme> playable =
-                    ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes, nowMillis);
+                    ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes,
+                            independentIdentity == null ? "" : independentIdentity.channelKey, nowMillis);
             Availability status = Availability.AVAILABLE;
             if (playable.isEmpty()) {
                 if (chinaRoutes == 0) status = Availability.NO_CHINA_SCOPED_SOURCE;
@@ -247,11 +250,14 @@ public final class ReplayRuntimeResolver {
                     readExactRoutes(context, canonicalChannelId);
             // Use the same correction-aware raw EPG window as the initial list query.
             // Otherwise a valid corrected programme disappears during click-time validation.
+            YangshipinReplayChannelPolicy.Identity independentIdentity =
+                    YangshipinReplayChannelPolicy.forChannelLabel(channel.name, channel.tvgName);
             List<ReplayProgrammeCatalog.Programme> freshProgrammes =
                     ReplayProgrammeCatalog.readPlayableWindow(context, canonicalChannelId,
                             ReplayEpgWindowPolicy.queryStart(programme.startMillis),
                             ReplayEpgWindowPolicy.queryEnd(programme.endMillis),
-                            freshRoutes, nowMillis);
+                            freshRoutes, independentIdentity == null ? ""
+                                    : independentIdentity.channelKey, nowMillis);
             for (ReplayProgrammeCatalog.Programme fresh : freshProgrammes) {
                 if (fresh == null || fresh.startMillis != programme.startMillis
                         || fresh.endMillis != programme.endMillis
@@ -264,6 +270,20 @@ public final class ReplayRuntimeResolver {
                     // ProgramID again for this exact selected route before adding the
                     // historical window; never fall back to the stale URL on failure.
                     ReplayProgrammeCandidatePolicy.Candidate playbackRoute = route;
+                    if ("yangshipin-jce".equals(selectedReplayProviderId)) {
+                        YangshipinReplayChannelPolicy.Identity identity =
+                                YangshipinReplayChannelPolicy.forChannelLabel(
+                                        channel.name, channel.tvgName);
+                        if (identity == null
+                                || !route.endpoint.equals("yangshipin://" + identity.channelKey))
+                            return null;
+                        String historicalUrl = YangshipinReplayUrlResolver.resolveReplayUrlForChannel(
+                                identity.channelKey, route.request.requestStartMillis,
+                                route.request.requestEndMillis);
+                        if (empty(historicalUrl)) return null;
+                        playbackRoute = ReplayProgrammeCandidatePolicy.withResolvedEndpoint(
+                                route, historicalUrl);
+                    }
                     boolean miguRouteMatched = false;
                     for (ReplayProgrammeCatalog.SourceRoute sourceRoute : freshRoutes) {
                         if (sourceRoute == null || sourceRoute.replay == null
