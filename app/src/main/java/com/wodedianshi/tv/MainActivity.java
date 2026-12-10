@@ -9611,8 +9611,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(bucket==null){bucket=new ArrayList<>();byDay.put(key,bucket);}
         bucket.add(programme);
       }
-      for(ArrayList<ReplayProgrammeCatalog.Programme> bucket:byDay.values())
+      int renderedProgrammeCount=0;
+      for(ArrayList<ReplayProgrammeCatalog.Programme> bucket:byDay.values()){
         Collections.sort(bucket,(left,right)->Long.compare(left.startMillis,right.startMillis));
+        renderedProgrammeCount+=bucket.size();
+      }
+      android.util.Log.i("MyTVReplay", "epg_render channel=" + targetChannel.roomChannelId
+          + " days=" + byDay.size() + " programmes=" + renderedProgrammeCount
+          + " windowStart=" + windowStart + " windowEnd=" + now);
 
       HorizontalScrollView dayScroll=new HorizontalScrollView(this);
       dayScroll.setHorizontalScrollBarEnabled(false);
