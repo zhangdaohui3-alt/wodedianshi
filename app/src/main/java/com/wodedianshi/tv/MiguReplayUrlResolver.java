@@ -52,11 +52,13 @@ public final class MiguReplayUrlResolver {
                     + APP_VERSION.substring(0, 8));
             String sign = md5(signatureInput + SIGN_SUFFIX + salt.substring(0, 4));
             String clientId = md5(Long.toString(timestamp));
+            // Keep the proven anonymous Android HLS request shape. In
+            // particular, do not set flvEnable=true: public Migu clients report
+            // that flag can switch the response away from the expected M3U8 URL.
             String query = "sign=" + sign
                     + "&rateType=3&contId=" + programId
                     + "&timestamp=" + timestamp + "&salt=" + salt
-                    + "&flvEnable=true&super4k=true&h265N=true"
-                    + "&4kvivid=true&2Kvivid=true&vivid=2";
+                    + "&super4k=true&h265N=true";
             URL url = new URL(PLAY_URL + "?" + query);
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
@@ -236,7 +238,8 @@ public final class MiguReplayUrlResolver {
     }
 
     private static String jsonType(JSONObject object, String key) {
-        if (object == null || !object.has(key) || object.isNull(key)) return "missing";
+        if (object == null || !object.has(key)) return "missing";
+        if (object.isNull(key)) return "null";
         Object value = object.opt(key);
         if (value instanceof JSONArray) return "array";
         if (value instanceof JSONObject) return "object";
