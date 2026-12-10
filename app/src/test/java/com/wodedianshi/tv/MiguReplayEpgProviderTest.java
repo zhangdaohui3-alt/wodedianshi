@@ -51,6 +51,13 @@ public class MiguReplayEpgProviderTest {
                 "migu-feed", "room-channel", "CCTV1", 1700000000000L,
                 1699990000000L, 1700010000000L).isEmpty());
     }
+    @Test public void keepsCntvEpgMetadataWhenChannelHasNoTvgIdentity() {
+        assertEquals("cntv:cctv1",
+                MiguReplayEpgProvider.cntvMetadataIdentity("", "cctv1"));
+        assertEquals("cctv1.cn",
+                MiguReplayEpgProvider.cntvMetadataIdentity(" cctv1.cn ", "cctv1"));
+    }
+
     @Test public void mapsOnlyKnownCctvChannelAliasesToCntvProgrammeIds() {
         assertEquals("cctv1", MiguReplayEpgProvider.cntvChannelCode("CCTV-1 综合", ""));
         assertEquals("cctv5plus", MiguReplayEpgProvider.cntvChannelCode("CCTV5+体育赛事", ""));
