@@ -40,6 +40,13 @@ public class MiguReplayUrlResolverTest {
         assertEquals("", MiguReplayUrlResolver.buildGuestDdCalcu("abcdef", "123", now));
     }
 
+    @Test public void guestDdCalcuUsesTheFirstDigitOfBeijingDate() {
+        long now = beijingMillis(2035, 12, 8, 20, 0, 0);
+        assertEquals("0a9bv8ca7dx6ea5f4132",
+                MiguReplayUrlResolver.buildGuestDdCalcu(
+                        "abcdef1234567890", "123456789", now));
+    }
+
     @Test public void cdnRedirectMustResolveToHttpMediaUrl() {
         assertEquals("https://cdn.example.com/live.m3u8?token=abc",
                 MiguReplayUrlResolver.redirectTarget(
