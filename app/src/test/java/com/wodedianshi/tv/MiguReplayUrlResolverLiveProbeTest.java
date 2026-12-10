@@ -11,6 +11,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowLog;
 
 /** Optional non-blocking CI probe of the production guest Migu resolver and returned replay URL. */
 @RunWith(RobolectricTestRunner.class)
@@ -30,7 +31,15 @@ public class MiguReplayUrlResolverLiveProbeTest {
         String replayUrl = MiguReplayUrlResolver.resolveReplayEndpoint(
                 "https://cdn.miguvideo.com/live.m3u8?ProgramID=608807420",
                 request, now);
-        assertFalse("Migu guest playurl resolver returned no replay endpoint",
+        StringBuilder diagnostics = new StringBuilder();
+        for (ShadowLog.LogItem item : ShadowLog.getLogs()) {
+            if ("MyTVReplay".equals(item.tag)) {
+                if (diagnostics.length() > 0) diagnostics.append(" | ");
+                diagnostics.append(item.msg);
+            }
+        }
+        System.out.println("MIGU_LIVE_PROBE_DIAGNOSTICS=" + diagnostics);
+        assertFalse("Migu guest playurl resolver returned no replay endpoint. " + diagnostics,
                 replayUrl == null || replayUrl.trim().isEmpty());
 
         HttpURLConnection connection = null;
