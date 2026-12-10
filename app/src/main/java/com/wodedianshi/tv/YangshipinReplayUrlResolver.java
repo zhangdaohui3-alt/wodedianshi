@@ -47,6 +47,16 @@ public final class YangshipinReplayUrlResolver {
                 UUID.randomUUID().toString().replace("-", ""));
     }
 
+    /** Production entry point for a known CCTV channel key; call from a worker thread. */
+    public static String resolveReplayUrlForChannel(String channelKey,
+            long startMillis, long endMillis) {
+        YangshipinReplayChannelPolicy.Identity identity =
+                YangshipinReplayChannelPolicy.forChannelKey(channelKey);
+        if (identity == null) return "";
+        return resolveReplayUrl(identity.pid, identity.sid, startMillis, endMillis,
+                identity.stream);
+    }
+
     /** Resolves the explicit CCTV channel mapping and programme window in one call. */
     static String resolveReplayUrlForChannel(String channelKey, long startMillis,
             long endMillis, ReplayTransport transport, int requestId, String guid) {
