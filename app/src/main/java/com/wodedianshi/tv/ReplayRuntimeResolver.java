@@ -125,6 +125,9 @@ public final class ReplayRuntimeResolver {
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
                     context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
             int rowCount = rows == null ? 0 : rows.size();
+            android.util.Log.i("MyTVReplay", "epg_room_window channel=" + canonicalChannelId
+                    + " start=" + queryStart + " end=" + queryEnd
+                    + " rows=" + rowCount);
             List<ReplayProgrammeCatalog.Programme> playable =
                     ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes, nowMillis);
             boolean hasPlayableProgramme = false;
