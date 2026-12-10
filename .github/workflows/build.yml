@@ -115,6 +115,14 @@ jobs:
           PY
           rm -f "$BODY"
 
+      # Exercise the production Migu resolver against a public CCTV-1 ProgramID.
+      # This is diagnostic only: regional/provider outages must not block deterministic CI.
+      - name: Probe live Migu CCTV-1 replay URL and media response
+        continue-on-error: true
+        env:
+          MYTV_MIGU_LIVE_PROBE: 'true'
+        run: gradle testDebugUnitTest --tests com.wodedianshi.tv.MiguReplayUrlResolverLiveProbeTest --stacktrace
+
       - name: Run unit tests and build universal APK
         shell: bash
         run: |
