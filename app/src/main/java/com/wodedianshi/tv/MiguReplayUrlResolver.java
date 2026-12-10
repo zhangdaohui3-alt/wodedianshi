@@ -54,7 +54,8 @@ public final class MiguReplayUrlResolver {
             String query = "sign=" + sign
                     + "&rateType=3&contId=" + programId
                     + "&timestamp=" + timestamp + "&salt=" + salt
-                    + "&super4k=true&h265N=true";
+                    + "&flvEnable=true&super4k=true&h265N=true"
+                    + "&4kvivid=true&2Kvivid=true&vivid=2";
             URL url = new URL(PLAY_URL + "?" + query);
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
