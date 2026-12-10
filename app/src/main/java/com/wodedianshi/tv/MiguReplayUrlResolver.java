@@ -8,6 +8,9 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.TimeZone;
 import org.json.JSONObject;
@@ -32,6 +35,47 @@ public final class MiguReplayUrlResolver {
     private static final int READ_TIMEOUT_MS = 12000;
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
 
+    interface Transport {
+        Response get(String url, Map<String, String> headers) throws Exception;
+    }
+
+    static final class Response {
+        final int status;
+        final String body;
+        final String location;
+        Response(int status, String body, String location) {
+            this.status = status;
+            this.body = body == null ? "" : body;
+            this.location = location == null ? "" : location;
+        }
+    }
+
+    private static final class HttpTransport implements Transport {
+        @Override public Response get(String target, Map<String, String> headers) throws Exception {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(target).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                connection.setReadTimeout(READ_TIMEOUT_MS);
+                connection.setInstanceFollowRedirects(false);
+                if (headers != null) for (Map.Entry<String, String> entry : headers.entrySet())
+                    connection.setRequestProperty(entry.getKey(), entry.getValue());
+                int status = connection.getResponseCode();
+                String location = connection.getHeaderField("Location");
+                String body = "";
+                if (status >= 200 && status < 300) {
+                    try (InputStream input = connection.getInputStream()) {
+                        body = readBounded(input);
+                    }
+                }
+                return new Response(status, body, location);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }
+    }
+
     private MiguReplayUrlResolver() {}
 
     /**
@@ -40,13 +84,21 @@ public final class MiguReplayUrlResolver {
      */
     public static String resolveReplayEndpoint(String liveMiguUrl,
             ReplayRequestPolicy.Request request, long nowMillis) {
-        if (request == null || !request.isReady() || nowMillis <= 0L) return "";
+        String salt = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1000000)) + "25";
+        return resolveReplayEndpoint(liveMiguUrl, request, nowMillis,
+                new HttpTransport(), salt);
+    }
+
+    /** Deterministic transport seam for complete provider request/redirect tests. */
+    static String resolveReplayEndpoint(String liveMiguUrl,
+            ReplayRequestPolicy.Request request, long nowMillis,
+            Transport transport, String salt) {
+        if (request == null || !request.isReady() || nowMillis <= 0L
+                || transport == null || salt == null || !salt.matches("[0-9]{8}")) return "";
         String programId = MiguReplayPolicy.programIdFromUrl(liveMiguUrl);
         if (programId.isEmpty()) return "";
-        HttpURLConnection connection = null;
         try {
             long timestamp = nowMillis;
-            String salt = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1000000)) + "25";
             String signatureInput = md5(Long.toString(timestamp) + programId
                     + APP_VERSION.substring(0, 8));
             String sign = md5(signatureInput + SIGN_SUFFIX + salt.substring(0, 4));
@@ -55,48 +107,35 @@ public final class MiguReplayUrlResolver {
                     + "&rateType=3&contId=" + programId
                     + "&timestamp=" + timestamp + "&salt=" + salt
                     + "&super4k=true&h265N=true";
-            URL url = new URL(PLAY_URL + "?" + query);
-            connection = (HttpURLConnection) url.openConnection();
-            connection.setRequestMethod("GET");
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
-            connection.setInstanceFollowRedirects(false);
-            connection.setRequestProperty("Accept", "application/json");
-            connection.setRequestProperty("AppVersion", APP_VERSION);
-            connection.setRequestProperty("TerminalId", "android");
-            connection.setRequestProperty("X-UP-CLIENT-CHANNEL-ID", CHANNEL_ID);
-            connection.setRequestProperty("ClientId", clientId);
+            String target = PLAY_URL + "?" + query;
+            HashMap<String, String> headers = new HashMap<>();
+            headers.put("Accept", "application/json");
+            headers.put("AppVersion", APP_VERSION);
+            headers.put("TerminalId", "android");
+            headers.put("X-UP-CLIENT-CHANNEL-ID", CHANNEL_ID);
+            headers.put("ClientId", clientId);
             // CCTV5/5+ must not request the FLV appCode variant; Migu's own
             // public client documents that it can disable replay for these IDs.
-            if (!"641886683".equals(programId) && !"641886773".equals(programId)) {
-                connection.setRequestProperty("appCode", "miguvideo_default_android");
-            }
-            int status = connection.getResponseCode();
-            if (status < 200 || status >= 300) {
-                android.util.Log.w("MyTVReplay", "Migu URL refresh HTTP " + status
-                        + " programId=" + programId);
+            if (!"641886683".equals(programId) && !"641886773".equals(programId))
+                headers.put("appCode", "miguvideo_default_android");
+            Response response = transport.get(target, headers);
+            if (response == null || response.status < 200 || response.status >= 300) {
+                android.util.Log.w("MyTVReplay", "Migu URL refresh HTTP "
+                        + (response == null ? -1 : response.status) + " programId=" + programId);
                 return "";
             }
-            String payload;
-            try (InputStream input = connection.getInputStream()) {
-                payload = readBounded(input);
-            }
-            JSONObject root = new JSONObject(payload);
+            JSONObject root = new JSONObject(response.body);
             JSONObject body = root.optJSONObject("body");
             JSONObject urlInfo = body == null ? null : body.optJSONObject("urlInfo");
             JSONObject content = body == null ? null : body.optJSONObject("content");
             String freshUrl = urlInfo == null ? "" : urlInfo.optString("url", "");
-            String resolvedProgramId = content == null ? ""
-                    : content.optString("contId", "");
+            String resolvedProgramId = content == null ? "" : content.optString("contId", "");
             if (freshUrl.isEmpty() || !matchesProgramId(programId, resolvedProgramId)) {
                 android.util.Log.w("MyTVReplay", "Migu URL refresh returned no matching media route"
                         + " programId=" + programId);
                 return "";
             }
-            // Migu may return an intermediate bofang redirect. Resolve the CDN
-            // Location first; replay/signature parameters must be attached to the
-            // final media URL, not to a short-lived redirect wrapper.
-            freshUrl = resolveFinalPlaybackUrl(freshUrl);
+            freshUrl = resolveFinalPlaybackUrl(freshUrl, transport);
             if (freshUrl.isEmpty()) {
                 android.util.Log.w("MyTVReplay", "Migu CDN redirect did not yield a media URL"
                         + " programId=" + programId);
@@ -121,61 +160,42 @@ public final class MiguReplayUrlResolver {
                     + " end=" + request.requestEndMillis);
             return replayUrl;
         } catch (Exception failure) {
-            android.util.Log.w("MyTVReplay", "Migu fresh replay URL resolution failed"
+            android.util.Log.w("MyTVReplay", "Migu URL refresh failed"
                     + " programId=" + programId
                     + " reason=" + failure.getClass().getSimpleName());
             return "";
-        } finally {
-            if (connection != null) connection.disconnect();
         }
     }
 
-    private static String resolveFinalPlaybackUrl(String initialUrl) {
-        if (initialUrl == null || initialUrl.trim().isEmpty()) return "";
+    private static String resolveFinalPlaybackUrl(String initialUrl, Transport transport) {
+        if (initialUrl == null || initialUrl.trim().isEmpty() || transport == null) return "";
         String current = initialUrl.trim();
         boolean sawIntermediateRedirect = false;
         for (int attempt = 0; attempt < 6; attempt++) {
-            HttpURLConnection probe = null;
             try {
-                probe = (HttpURLConnection) new URL(current).openConnection();
-                probe.setRequestMethod("GET");
-                probe.setConnectTimeout(5000);
-                probe.setReadTimeout(5000);
-                probe.setInstanceFollowRedirects(false);
-                probe.setRequestProperty("User-Agent", "Mozilla/5.0");
-                int status = probe.getResponseCode();
-                String location = probe.getHeaderField("Location");
+                Response probe = transport.get(current,
+                        Collections.singletonMap("User-Agent", "Mozilla/5.0"));
+                if (probe == null) return "";
+                String location = probe.location;
                 if (location != null && !location.trim().isEmpty()) {
                     String next = redirectTarget(current, location);
                     if (next.isEmpty()) {
-                        // Migu's transient "bofang" location is a waiting response,
-                        // not a media URL. Keep the same resolver URL and retry it
-                        // after the bounded 150 ms delay below, matching the public
-                        // client. Reject every other unsafe redirect immediately.
                         if (!isBofangWaitRedirect(location)) return "";
                         sawIntermediateRedirect = true;
                     } else {
-                        // Migu may chain a CDN edge through more than one redirect.
-                        // Follow each hop before reading puData from the final media
-                        // URL; never sign a short-lived redirect wrapper.
                         sawIntermediateRedirect = true;
                         current = next;
                         continue;
                     }
-                } else if (status < 300 || status >= 400) {
-                    // Some Migu edges return the final media URL directly.
-                    return current;
-                } else if (shouldRetryEmptyRedirect(status)) {
-                    // Some Migu edges briefly return an empty Location header.
-                    // Retry the same resolver URL, with the bounded delay below.
+                } else if (probe.status < 300 || probe.status >= 400) {
+                    return probe.status >= 200 && probe.status < 300 ? current : "";
+                } else if (shouldRetryEmptyRedirect(probe.status)) {
                     sawIntermediateRedirect = true;
                 } else {
                     return "";
                 }
             } catch (Exception transientFailure) {
-                // The provider's edge may briefly return an empty/invalid redirect.
-            } finally {
-                if (probe != null) probe.disconnect();
+                // Retry a bounded number of transient edge failures.
             }
             if (attempt < 5) {
                 try { Thread.sleep(150L); }
