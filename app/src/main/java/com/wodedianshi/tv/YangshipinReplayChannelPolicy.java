@@ -25,6 +25,14 @@ public final class YangshipinReplayChannelPolicy {
         }
     }
 
+    // Independent implementations currently expose JCE timeshift only for this
+    // verified CCTV subset. Keep mapped PID/SID metadata separate from actual
+    // replay availability so unsupported channels never advertise a dead route.
+    private static final java.util.Set<String> TIMESHIFT_SUPPORTED =
+            Collections.unmodifiableSet(new java.util.HashSet<>(java.util.Arrays.asList(
+                    "cctv1", "cctv2", "cctv3", "cctv4", "cctv5", "cctv5plus",
+                    "cctv6", "cctv7", "cctv8", "cctv9", "cctv10", "cctv13", "cctv8k")));
+
     private static final Map<String, Identity> CHANNELS;
     static {
         LinkedHashMap<String, Identity> values = new LinkedHashMap<>();
@@ -82,7 +90,7 @@ public final class YangshipinReplayChannelPolicy {
         if ("cctv_15".equals(key)) key = "cctv15";
         if ("cctv_16".equals(key)) key = "cctv16";
         if ("cctv_17".equals(key)) key = "cctv17";
-        return CHANNELS.get(key);
+        return TIMESHIFT_SUPPORTED.contains(key) ? CHANNELS.get(key) : null;
     }
 
     /**
@@ -133,6 +141,6 @@ public final class YangshipinReplayChannelPolicy {
     }
 
     public static int mappedChannelCount() {
-        return CHANNELS.size();
+        return TIMESHIFT_SUPPORTED.size();
     }
 }
