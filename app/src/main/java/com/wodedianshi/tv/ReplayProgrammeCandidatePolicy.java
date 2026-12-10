@@ -100,6 +100,21 @@ public final class ReplayProgrammeCandidatePolicy {
         return new Candidate(Status.READY,resolved.endpoint,metadata.tvgId,request);
     }
 
+    /** Creates a bounded candidate for an independent provider resolver. */
+    public static Candidate externalProvider(String providerId, String resolverId,
+            String canonicalChannelId, EpgProgrammeEntity programme,
+            long nowMillis, long retentionMillis, String endpointIdentity) {
+        if (programme == null || empty(programme.providerChannelId)
+                || empty(endpointIdentity)) return failed(Status.INVALID_CATCHUP_ENDPOINT);
+        String programmeId = programme.startMillis + "|" + programme.endMillis + "|"
+                + programme.providerChannelId + "|" + programme.title;
+        ReplayRequestPolicy.Request request = ReplayRequestPolicy.create(
+                providerId, resolverId, canonicalChannelId, programmeId,
+                programme.startMillis, programme.endMillis, nowMillis, retentionMillis);
+        if (!request.isReady()) return failed(Status.PROGRAMME_OUTSIDE_RETENTION);
+        return new Candidate(Status.READY, endpointIdentity, programme.providerChannelId, request);
+    }
+
     /** Copies a freshly resolved provider endpoint without changing route ownership. */
     public static Candidate withResolvedEndpoint(Candidate candidate, String endpoint) {
         if (candidate == null || !candidate.isReady() || candidate.request == null
