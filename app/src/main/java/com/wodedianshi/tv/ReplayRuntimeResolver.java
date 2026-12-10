@@ -92,11 +92,9 @@ public final class ReplayRuntimeResolver {
             if (channel == null) return unavailable(Availability.CHANNEL_NOT_FOUND);
             List<ReplayProgrammeCatalog.SourceRoute> routes =
                     readExactRoutes(context, canonicalChannelId);
-            if (routes.isEmpty()) {
-                android.util.Log.w("MyTVReplay",
-                        "unavailable: channel has no persisted source routes; channel=" + canonicalChannelId);
-                return unavailable(Availability.NO_PERSISTED_SOURCE_ROUTES);
-            }
+            // Do not stop EPG discovery when there are no replay routes. CNTV
+            // programme metadata can still be fetched independently; the UI
+            // must keep that metadata distinct from playable route candidates.
             int chinaRoutes=0, catchupRoutes=0, ownedRoutes=0, mappedIds=0;
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
                 if (route == null || route.replay == null) continue;
