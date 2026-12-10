@@ -18,6 +18,14 @@ public class YangshipinReplayUrlResolverTest {
                 "file:///sdcard/replay.m3u8"));
         assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
                 "https://cdn.example/replay/index.ts"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://user:pass@cdn.example/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://localhost/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://cdn.example:8443/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://cdn.example/replay/index.m3u8#fragment"));
     }
 
     @Test public void parsesProviderIssuedUrlFromPlainAndGzipJceResponses() throws Exception {
