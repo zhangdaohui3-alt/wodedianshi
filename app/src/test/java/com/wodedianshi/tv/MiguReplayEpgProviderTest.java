@@ -115,10 +115,11 @@ public class MiguReplayEpgProviderTest {
 
     @Test public void tenDateLookupFitsInsideTheReplayUiDeadline() {
         assertEquals(5, MiguReplayEpgProvider.MAX_CONCURRENT_DAYS);
-        assertEquals(18L, MiguReplayEpgProvider.PER_DAY_TIMEOUT_SECONDS);
+        // Five concurrent dates per wave: two 17-second waves cover ten dates.
+        assertEquals(17L, MiguReplayEpgProvider.PER_DAY_TIMEOUT_SECONDS);
         assertTrue(MiguReplayEpgProvider.worstCaseLookupMillis(10)
                 < MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS);
-        assertEquals(36000L, MiguReplayEpgProvider.worstCaseLookupMillis(10));
+        assertEquals(34000L, MiguReplayEpgProvider.worstCaseLookupMillis(10));
     }
 
     @Test public void chinaDaysIncludesBothEdgesWhenCorrectionWindowSpansTenDates() {
