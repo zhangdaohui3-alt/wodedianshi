@@ -45,8 +45,8 @@ public final class MiguReplayEpgProvider {
     private static final int READ_TIMEOUT_MS = 5500;
     // CNTV is only an EPG fallback; cap its first attempt so Migu can still
     // be tried within the bounded per-day replay lookup budget.
-    private static final int CNTV_CONNECT_TIMEOUT_MS = 2500;
-    private static final int CNTV_READ_TIMEOUT_MS = 3500;
+    private static final int CNTV_CONNECT_TIMEOUT_MS = 1500;
+    private static final int CNTV_READ_TIMEOUT_MS = 2000;
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     // Seven rolling days plus the EPG correction margins can touch ten China calendar dates.
     private static final int MAX_DAYS_PER_LOOKUP = 10;
