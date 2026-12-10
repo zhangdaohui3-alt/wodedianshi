@@ -85,6 +85,23 @@ public class MiguReplayUrlResolverTest {
         assertFalse(MiguReplayUrlResolver.matchesProgramId("123456789", "987654321"));
     }
 
+    @Test public void livePlayurlResponseSelectsRequestedRateFromParallelArrays() throws Exception {
+        org.json.JSONObject body = new org.json.JSONObject(
+                "{\"urlInfos\":[{\"url\":\"https://cdn.example/sd.m3u8\"},"
+                + "{\"url\":\"https://cdn.example/hd.m3u8\"}],"
+                + "\"mediaFiles\":[{\"rateType\":\"2\"},{\"rateType\":\"3\"}]}");
+        assertEquals("https://cdn.example/hd.m3u8",
+                MiguReplayUrlResolver.selectMediaUrl(body, "3"));
+    }
+
+    @Test public void livePlayurlResponseDoesNotSilentlyDowngradeWhenRequestedRateMissing()
+            throws Exception {
+        org.json.JSONObject body = new org.json.JSONObject(
+                "{\"urlInfos\":[{\"url\":\"https://cdn.example/sd.m3u8\"}],"
+                + "\"mediaFiles\":[{\"rateType\":\"2\"}]}");
+        assertEquals("", MiguReplayUrlResolver.selectMediaUrl(body, "3"));
+    }
+
     @Test public void invalidReplayBoundsAreRejected() {
         assertEquals("", MiguReplayUrlResolver.appendReplayWindow(
                 "https://cdn.miguvideo.com/live.m3u8?ProgramID=123456789", 10L, 10L));
