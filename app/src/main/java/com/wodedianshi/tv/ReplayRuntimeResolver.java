@@ -104,32 +104,15 @@ public final class ReplayRuntimeResolver {
                         && !ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(route.replay.playlistSourceId)) ownedRoutes++;
                 if (route.replay.tvgId != null && !route.replay.tvgId.trim().isEmpty()) mappedIds++;
             }
-            // The UI's initial window is derived from live-source catch-up metadata.
-            // Independent replay feeds are deliberately not live backups, so their
-            // retention would otherwise be invisible here (often collapsing the
-            // requested history to "now"). Widen the query from every exact China
-            // replay route's declared retention before applying clock correction.
-            long routeWindowStart = windowStartMillis;
-            for (ReplayProgrammeCatalog.SourceRoute route : routes) {
-                if (route == null || route.replay == null || route.scopes == null
-                        || !route.scopes.contains("china")
-                        || empty(route.replay.catchup)
-                        || empty(route.replay.catchupDays)) continue;
-                try {
-                    long days = Long.parseLong(route.replay.catchupDays.trim());
-                    if (days <= 0L || days > 30L) continue;
-                    long retentionStart = Math.subtractExact(nowMillis,
-                            Math.multiplyExact(days, 86400000L));
-                    routeWindowStart = Math.min(routeWindowStart, retentionStart);
-                } catch (NumberFormatException | ArithmeticException invalidRetention) {
-                    // Invalid retention must not widen the historical query.
-                }
-            }
+            // EPG discovery bounds are supplied independently by the UI.
+            // Do not widen or narrow this query from replay-route retention:
+            // each route's actual retention is enforced later when candidates
+            // are resolved and when the selected route is revalidated.
+            long queryStart=ReplayEpgWindowPolicy.queryStart(windowStartMillis);
+            long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
             // Provider correction can move EPG wall-clock rows by up to +14h
             // or -12h. Widen the raw XMLTV lookup; the candidate policy applies
             // the exact per-source correction and rejects out-of-window entries.
-            long queryStart=ReplayEpgWindowPolicy.queryStart(routeWindowStart);
-            long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
             // Migu catch-up URLs expose a provider ProgramID in their already-resolved
             // CDN URL. Fetch the corresponding historical programme days on demand
             // before reading Room; never infer replay for a non-Migu source.
