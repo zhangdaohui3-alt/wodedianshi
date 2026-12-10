@@ -148,19 +148,19 @@ jobs:
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyTV-4.31-universal-debug
-          path: app/build/outputs/versioned/MyTV-4.31-universal-debug.apk
+          name: MyTV-4.32-universal-debug
+          path: app/build/outputs/versioned/MyTV-4.32-universal-debug.apk
 
       - name: Upload arm64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyTV-4.31-arm64-v8a-debug
-          path: app/build/outputs/versioned/MyTV-4.31-arm64-v8a-debug.apk
+          name: MyTV-4.32-arm64-v8a-debug
+          path: app/build/outputs/versioned/MyTV-4.32-arm64-v8a-debug.apk
 
       - name: Upload armv7 APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyTV-4.31-armeabi-v7a-debug
-          path: app/build/outputs/versioned/MyTV-4.31-armeabi-v7a-debug.apk
+          name: MyTV-4.32-armeabi-v7a-debug
+          path: app/build/outputs/versioned/MyTV-4.32-armeabi-v7a-debug.apk
 
 # Build the latest committed source for the current release.
