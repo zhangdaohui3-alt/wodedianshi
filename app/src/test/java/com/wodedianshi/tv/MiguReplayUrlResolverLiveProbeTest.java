@@ -8,8 +8,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import org.junit.Assume;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 /** Optional non-blocking CI probe of the production guest Migu resolver and returned replay URL. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
 public class MiguReplayUrlResolverLiveProbeTest {
     @Test public void resolvesAndFetchesARecentCctv1ReplayWindowWhenEnabled() throws Exception {
         Assume.assumeTrue("Live provider probe is opt-in",
