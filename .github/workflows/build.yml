@@ -115,6 +115,13 @@ jobs:
           PY
           rm -f "$BODY"
 
+      # Exercise the production CNTV provider, parser and Room persistence path.
+      - name: Probe live CNTV CCTV-1 EPG through Room
+        continue-on-error: true
+        env:
+          MYTV_CNTV_LIVE_PROBE: "true"
+        run: gradle testDebugUnitTest --tests com.wodedianshi.tv.CntvLiveEpgRoomProbeTest --stacktrace
+
       # Exercise the production Migu resolver against a public CCTV-1 ProgramID.
       # This is diagnostic only: regional/provider outages must not block deterministic CI.
       - name: Probe live Migu CCTV-1 replay URL and media response
