@@ -76,9 +76,9 @@ public class MiguReplayUrlResolverTest {
 
     @Test public void finalMiguResponseMustContainAnHlsPlaylistSignature() {
         assertTrue(MiguReplayUrlResolver.isHlsPlaylistPrefix(
-                "#EXTM3U\\n#EXT-X-VERSION:3".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                "#EXTM3U\n#EXT-X-VERSION:3".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         assertTrue(MiguReplayUrlResolver.isHlsPlaylistPrefix(
-                "\\ufeff  #EXTM3U\\r\\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                "\uFEFF  #EXTM3U\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         assertFalse(MiguReplayUrlResolver.isHlsPlaylistPrefix(
                 "<html><title>temporarily unavailable</title>".getBytes(
                         java.nio.charset.StandardCharsets.UTF_8)));
