@@ -69,13 +69,22 @@ public class YangshipinReplayUrlResolverTest {
         fields.write(text);
         fields.write(0x0b); // struct end
         if (error != 0) fields = errorResponse(url, error);
+        byte[] responseBody = fields.toByteArray();
+        if (responseBody.length > 127) throw new IllegalArgumentException("fixture too large");
+        ByteArrayOutputStream envelope = new ByteArrayOutputStream();
+        envelope.write(0x1d); // tag 1, simple byte list
+        envelope.write(0x00); // list element type byte
+        envelope.write(0x00); // compact size integer
+        envelope.write(responseBody.length);
+        envelope.write(responseBody);
+        envelope.write(0x0b); // outer response struct end
 
         ByteArrayOutputStream inner = new ByteArrayOutputStream();
         inner.write(38);
         inner.write(new byte[]{0, 0, 0, 0});
         inner.write(1);
         inner.write(new byte[10]);
-        inner.write(fields.toByteArray());
+        inner.write(envelope.toByteArray());
         inner.write(40);
         ByteArrayOutputStream zipped = new ByteArrayOutputStream();
         try (GZIPOutputStream gzip = new GZIPOutputStream(zipped)) {
