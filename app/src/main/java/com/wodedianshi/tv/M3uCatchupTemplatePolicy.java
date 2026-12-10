@@ -291,7 +291,14 @@ public final class M3uCatchupTemplatePolicy {
             try {
                 SimpleDateFormat dateFormat = new SimpleDateFormat(bounds.group(2), Locale.ROOT);
                 dateFormat.setLenient(false);
-                dateFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
+                // Migu's playbackbegin/playbackend contract is Beijing wall time,
+                // independent of the viewer device's timezone. Other providers
+                // retain the existing UTC interpretation unless they declare
+                // their own protocol-specific resolver.
+                TimeZone zone = "migu".equalsIgnoreCase(clean(request.providerId))
+                        ? TimeZone.getTimeZone("Asia/Shanghai")
+                        : TimeZone.getTimeZone("UTC");
+                dateFormat.setTimeZone(zone);
                 bounds.appendReplacement(formattedBounds,
                         Matcher.quoteReplacement(dateFormat.format(new Date(millis))));
             } catch (IllegalArgumentException invalidFormat) {
