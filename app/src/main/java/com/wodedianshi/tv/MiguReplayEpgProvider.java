@@ -433,17 +433,25 @@ public final class MiguReplayEpgProvider {
     private static DayResult fetchDayWithFallback(String programId, String cntvCode,
             String day, String feedId, String channelId, String providerChannelId,
             long windowStart, long windowEnd, long fetchedAt) {
-        if (empty(cntvCode)) {
-            return fetchDay(programId, day, feedId, channelId, providerChannelId,
-                    windowStart, windowEnd, fetchedAt);
-        }
-        DayResult cntv = fetchCntvDay(cntvCode, day, feedId, channelId,
-                providerChannelId, windowStart, windowEnd, fetchedAt);
-        if (cntv.success && !cntv.rows.isEmpty()) return cntv;
         DayResult migu = fetchDay(programId, day, feedId, channelId, providerChannelId,
                 windowStart, windowEnd, fetchedAt);
-        if (migu.success && (!migu.rows.isEmpty() || !cntv.success)) return migu;
-        return cntv.success ? cntv : migu;
+        if (empty(cntvCode)) return migu;
+        if (migu != null && migu.success && !migu.rows.isEmpty()) return migu;
+
+        // Migu is the primary programme source. CNTV is a metadata fallback
+        // only when Migu returns no usable programme rows; it never creates a
+        // replay URL or bypasses exact route validation.
+        DayResult cntv = fetchCntvDay(cntvCode, day, feedId, channelId,
+                providerChannelId, windowStart, windowEnd, fetchedAt);
+        return preferMiguThenCntv(migu, cntv);
+    }
+
+    static DayResult preferMiguThenCntv(DayResult migu, DayResult cntv) {
+        if (migu != null && migu.success && !migu.rows.isEmpty()) return migu;
+        if (cntv != null && cntv.success && !cntv.rows.isEmpty()) return cntv;
+        if (migu != null && migu.success) return migu;
+        if (cntv != null && cntv.success) return cntv;
+        return migu != null ? migu : cntv;
     }
 
     static String cntvMetadataIdentity(String channelTvgId, String code) {
