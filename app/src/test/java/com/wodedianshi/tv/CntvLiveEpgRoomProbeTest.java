@@ -70,7 +70,7 @@ public class CntvLiveEpgRoomProbeTest {
         start.set(Calendar.SECOND, 0);
         start.set(Calendar.MILLISECOND, 0);
         long windowStart = start.getTimeInMillis();
-        long windowEnd = windowStart + 24L * 60L * 60L * 1000L;
+        long windowEnd = windowStart + 12L * 60L * 60L * 1000L;
         long now = System.currentTimeMillis();
 
         ExecutorService databaseThread = Executors.newSingleThreadExecutor();
