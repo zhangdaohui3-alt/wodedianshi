@@ -89,7 +89,6 @@ public class YangshipinReplayUrlResolverTest {
         packet.write(new byte[16]);
         packet.write(new byte[]{0, 0, 0, 2}); // compressed flag at outer offset 21
         packet.write(new byte[64]);
-        packet.write(new byte[]{0, 0, 0, 0}); // inner length placeholder
         packet.write(compressed);
         packet.write(3);
         byte[] result = packet.toByteArray();
