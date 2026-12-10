@@ -98,7 +98,12 @@ public final class MiguReplayUrlResolver {
                 android.util.Log.w("MyTVReplay", "Migu URL refresh returned no matching media route"
                         + " programId=" + programId
                         + " rootKeys=" + jsonKeys(root)
+                        + " providerCode=" + safeDiagnosticValue(root, "code")
+                        + " playCode=" + safeDiagnosticValue(root, "playCode")
+                        + " httpMessage=" + safeDiagnosticValue(root, "httpmessage")
+                        + " providerMessage=" + safeDiagnosticValue(root, "message")
                         + " bodyKeys=" + jsonKeys(body)
+                        + " bodyFieldTypes=" + jsonFieldTypes(body)
                         + " urlInfosType=" + jsonType(body, "urlInfos")
                         + " mediaFilesType=" + jsonType(body, "mediaFiles")
                         + " urlInfoType=" + jsonType(body, "urlInfo")
@@ -241,6 +246,28 @@ public final class MiguReplayUrlResolver {
             return item == null ? "" : item.optString("url", "");
         }
         return "";
+    }
+
+    private static String safeDiagnosticValue(JSONObject object, String key) {
+        if (object == null || !object.has(key) || object.isNull(key)) return "null";
+        Object value = object.opt(key);
+        if (value instanceof JSONObject || value instanceof JSONArray) {
+            return value.getClass().getSimpleName();
+        }
+        String text = String.valueOf(value).replaceAll("[\\r\\n\\t]", " ");
+        return text.length() > 80 ? text.substring(0, 80) : text;
+    }
+
+    private static String jsonFieldTypes(JSONObject object) {
+        if (object == null) return "[]";
+        java.util.ArrayList<String> fields = new java.util.ArrayList<>();
+        java.util.Iterator<String> iterator = object.keys();
+        while (iterator.hasNext()) {
+            String key = iterator.next();
+            fields.add(key + ":" + jsonType(object, key));
+        }
+        java.util.Collections.sort(fields);
+        return fields.toString();
     }
 
     private static String jsonType(JSONObject object, String key) {
