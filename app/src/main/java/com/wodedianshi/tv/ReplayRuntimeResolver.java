@@ -385,8 +385,6 @@ public final class ReplayRuntimeResolver {
                 MiguReplayEpgProvider.refreshWindow(context, canonicalChannelId,
                         routes, queryStart, queryEnd, nowMillis));
         try {
-            // Give each provider its own bounded wait. A slow/blocked Yangshipin
-            // request must not cancel a healthy Migu result (or vice versa).
             // Keep one wall-clock budget for the whole refresh while still
             // cancelling only the provider that misses that shared deadline.
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(
