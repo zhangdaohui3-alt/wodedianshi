@@ -718,7 +718,7 @@ public final class MiguReplayEpgProvider {
         }
     }
 
-    private static final class DayResult {
+    static final class DayResult {
         final boolean success;
         final List<EpgProgrammeEntity> rows;
         final int httpStatus;
