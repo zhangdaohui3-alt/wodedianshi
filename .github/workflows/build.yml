@@ -148,7 +148,7 @@ jobs:
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyTV-${{ steps.version.outputs.name }}-universal-debug
+          name: MyTV-4.26-universal-debug
           path: app/build/outputs/versioned/MyTV-4.26-universal-debug.apk
 
       - name: Upload arm64 APK
