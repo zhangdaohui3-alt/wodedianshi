@@ -385,25 +385,11 @@ public final class ReplayRuntimeResolver {
                 MiguReplayEpgProvider.refreshWindow(context, canonicalChannelId,
                         routes, queryStart, queryEnd, nowMillis));
         try {
+            // Give each provider its own bounded wait. A slow/blocked Yangshipin
+            // request must not cancel a healthy Migu result (or vice versa).
             long timeout = MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS + 2000L;
-            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout);
-            Future<?>[] pending = new Future<?>[] { yangshipin, migu };
-            for (Future<?> future : pending) {
-                long remaining = deadline - System.nanoTime();
-                if (remaining <= 0L) throw new java.util.concurrent.TimeoutException();
-                try {
-                    future.get(remaining, TimeUnit.NANOSECONDS);
-                } catch (java.util.concurrent.ExecutionException providerFailure) {
-                    // One provider's failure must not cancel the other provider's
-                    // independent catalogue request.
-                    android.util.Log.w("MyTVReplay", "one replay EPG provider failed",
-                            providerFailure.getCause());
-                }
-            }
-        } catch (java.util.concurrent.TimeoutException timeout) {
-            yangshipin.cancel(true);
-            migu.cancel(true);
-            android.util.Log.w("MyTVReplay", "parallel provider EPG refresh timed out", timeout);
+            awaitProvider(yangshipin, "Yangshipin", timeout);
+            awaitProvider(migu, "Migu", timeout);
         } catch (InterruptedException interrupted) {
             yangshipin.cancel(true);
             migu.cancel(true);
@@ -570,3 +556,18 @@ public final class ReplayRuntimeResolver {
         return clean(value).isEmpty();
     }
 }
+
+    private static void awaitProvider(Future<?> provider, String providerName,
+            long timeoutMillis) throws InterruptedException {
+        try {
+            provider.get(timeoutMillis, TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException timeout) {
+            // Isolate the timed-out provider; the other future remains eligible
+            // to complete and persist its own catalogue.
+            provider.cancel(true);
+            android.util.Log.w("MyTVReplay", providerName + " replay EPG refresh timed out", timeout);
+        } catch (java.util.concurrent.ExecutionException providerFailure) {
+            android.util.Log.w("MyTVReplay", providerName + " replay EPG refresh failed",
+                    providerFailure.getCause());
+        }
+    }
