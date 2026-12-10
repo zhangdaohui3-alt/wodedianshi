@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -84,20 +85,24 @@ public final class MiguReplayUrlResolver {
             }
             JSONObject root = new JSONObject(payload);
             JSONObject body = root.optJSONObject("body");
-            JSONObject urlInfo = body == null ? null : body.optJSONObject("urlInfo");
             JSONObject content = body == null ? null : body.optJSONObject("content");
-            String freshUrl = urlInfo == null ? "" : urlInfo.optString("url", "");
+            String freshUrl = body == null ? "" : selectMediaUrl(body, "3");
             String resolvedProgramId = content == null ? ""
                     : content.optString("contId", "");
+            if (resolvedProgramId.isEmpty()) {
+                resolvedProgramId = queryValue(freshUrl, "ProgramID");
+            }
             if (freshUrl.isEmpty() || !matchesProgramId(programId, resolvedProgramId)) {
                 android.util.Log.w("MyTVReplay", "Migu URL refresh returned no matching media route"
                         + " programId=" + programId
                         + " rootKeys=" + jsonKeys(root)
                         + " bodyKeys=" + jsonKeys(body)
-                        + " urlInfoKeys=" + jsonKeys(urlInfo)
-                        + " contentKeys=" + jsonKeys(content)
-                        + " hasUrl=" + !freshUrl.isEmpty()
-                        + " hasReturnedProgramId=" + !resolvedProgramId.isEmpty()
+                        + " urlInfosType=" + jsonType(body, "urlInfos")
+                        + " mediaFilesType=" + jsonType(body, "mediaFiles")
+                        + " urlInfosCount=" + jsonArrayLength(body, "urlInfos")
+                        + " mediaFilesCount=" + jsonArrayLength(body, "mediaFiles")
+                        + " selectedUrl=" + !freshUrl.isEmpty()
+                        + " resolvedProgramIdPresent=" + !resolvedProgramId.isEmpty()
                         + " programIdMatches=" + matchesProgramId(programId, resolvedProgramId));
                 return "";
             }
@@ -196,6 +201,51 @@ public final class MiguReplayUrlResolver {
             }
         }
         return sawIntermediateRedirect ? "" : current;
+    }
+
+    static String selectMediaUrl(JSONObject body, String requestedRateType) {
+        if (body == null) return "";
+        JSONArray urls = body.optJSONArray("urlInfos");
+        JSONArray media = body.optJSONArray("mediaFiles");
+        if (urls == null) {
+            JSONObject single = body.optJSONObject("urlInfo");
+            return single == null ? "" : single.optString("url", "");
+        }
+        int fallback = -1;
+        for (int i = 0; i < urls.length(); i++) {
+            JSONObject item = urls.optJSONObject(i);
+            if (item == null) continue;
+            String candidate = item.optString("url", "");
+            if (candidate.isEmpty()) continue;
+            if (fallback < 0) fallback = i;
+            JSONObject mediaItem = media == null ? null : media.optJSONObject(i);
+            String rateType = mediaItem == null ? item.optString("rateType", "")
+                    : mediaItem.optString("rateType", item.optString("rateType", ""));
+            if (!requestedRateType.isEmpty() && requestedRateType.equals(rateType)) {
+                return candidate;
+            }
+        }
+        // Some provider responses omit rate metadata; only then use the first
+        // non-empty URL. If metadata exists but the requested quality is absent,
+        // do not silently downgrade to an unrelated rendition.
+        if (media == null || media.length() == 0) {
+            JSONObject item = fallback < 0 ? null : urls.optJSONObject(fallback);
+            return item == null ? "" : item.optString("url", "");
+        }
+        return "";
+    }
+
+    private static String jsonType(JSONObject object, String key) {
+        if (object == null || !object.has(key) || object.isNull(key)) return "missing";
+        Object value = object.opt(key);
+        if (value instanceof JSONArray) return "array";
+        if (value instanceof JSONObject) return "object";
+        return value == null ? "null" : value.getClass().getSimpleName();
+    }
+
+    private static int jsonArrayLength(JSONObject object, String key) {
+        JSONArray value = object == null ? null : object.optJSONArray(key);
+        return value == null ? -1 : value.length();
     }
 
     private static String jsonKeys(JSONObject object) {
