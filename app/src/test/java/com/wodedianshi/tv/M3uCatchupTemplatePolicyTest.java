@@ -156,6 +156,16 @@ public class M3uCatchupTemplatePolicyTest {
         assertTrue(result.endpoint.contains("now=1700004000"));
     }
 
+    @Test public void expandsDollarPrefixedCarrierUtcDateTemplates() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/channel.m3u8", "default",
+                "https://archive.example/ch/index.m3u8?starttime=${utc:yyyyMMddHHmmss}"
+                        + "&endtime=${utcend:yyyyMMddHHmmss}", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://archive.example/ch/index.m3u8?starttime=20231114221320"
+                        + "&endtime=20231114231320", result.endpoint);
+    }
+
     @Test public void resolvesFlussonicHlsAndTsArchivePaths() {
         M3uCatchupTemplatePolicy.Result hls = M3uCatchupTemplatePolicy.resolve(
                 "https://live.example/cctv/index.m3u8?token=abc#view",

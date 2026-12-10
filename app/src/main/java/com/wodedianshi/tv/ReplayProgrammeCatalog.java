@@ -63,12 +63,19 @@ public final class ReplayProgrammeCatalog {
     /** Room read wrapper. Call only from a worker thread. */
     public static List<Programme> readPlayableWindow(Context context, String canonicalChannelId,
             long windowStart, long windowEnd, List<SourceRoute> exactRoutes, long nowMillis) {
-        if(context==null||empty(canonicalChannelId)||windowEnd<=windowStart
-                ||exactRoutes==null||exactRoutes.isEmpty()||nowMillis<=0L)
+        return readPlayableWindow(context, canonicalChannelId, windowStart, windowEnd,
+                exactRoutes, "", nowMillis);
+    }
+
+    /** Room read wrapper with an independent provider route for mapped channels. */
+    public static List<Programme> readPlayableWindow(Context context, String canonicalChannelId,
+            long windowStart, long windowEnd, List<SourceRoute> exactRoutes,
+            String independentChannelKey, long nowMillis) {
+        if(context==null||empty(canonicalChannelId)||windowEnd<=windowStart||nowMillis<=0L)
             return Collections.emptyList();
         List<EpgProgrammeEntity> rows=EpgProgrammeStore.readWindow(
                 context.getApplicationContext(),canonicalChannelId,windowStart,windowEnd);
-        return resolveRows(canonicalChannelId,rows,exactRoutes,nowMillis);
+        return resolveRows(canonicalChannelId,rows,exactRoutes,independentChannelKey,nowMillis);
     }
 
     /**
@@ -77,12 +84,22 @@ public final class ReplayProgrammeCatalog {
      */
     public static List<Programme> resolveRows(String canonicalChannelId,
             List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,long nowMillis) {
-        if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||exactRoutes==null
-                ||exactRoutes.isEmpty()||nowMillis<=0L)return Collections.emptyList();
+        return resolveRows(canonicalChannelId, rows, exactRoutes, "", nowMillis);
+    }
+
+    /** Adds a lazily resolved independent route without changing persisted M3U ownership. */
+    public static List<Programme> resolveRows(String canonicalChannelId,
+            List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,
+            String independentChannelKey,long nowMillis) {
+        boolean hasIndependent = YangshipinReplayChannelPolicy.forChannelKey(independentChannelKey) != null;
+        if(empty(canonicalChannelId)||rows==null||rows.isEmpty()
+                ||((exactRoutes==null||exactRoutes.isEmpty())&&!hasIndependent)||nowMillis<=0L)
+            return Collections.emptyList();
         // Super ITV keeps a ranked candidate pool rather than exposing every
         // discovered route. MyTV reuses its own source-ranker order and bounds
         // the pool to avoid slow, noisy source lists on TV hardware.
-        ArrayList<SourceRoute> rankedRoutes=new ArrayList<>(exactRoutes);
+        ArrayList<SourceRoute> rankedRoutes=new ArrayList<>(
+                exactRoutes == null ? Collections.emptyList() : exactRoutes);
         rankedRoutes.sort((left,right)->Integer.compare(left.priority,right.priority));
         if(rankedRoutes.size()>40)rankedRoutes.subList(40,rankedRoutes.size()).clear();
         LinkedHashMap<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> ready=
@@ -126,6 +143,14 @@ public final class ReplayProgrammeCatalog {
                     }
                 }
                 if(!duplicate)resolved.add(candidate);
+            }
+            if (hasIndependent) {
+                ReplayProgrammeCandidatePolicy.Candidate independent =
+                        ReplayProgrammeCandidatePolicy.externalProvider(
+                                "yangshipin-jce", "yangshipin-jce", canonicalChannelId,
+                                row, nowMillis, 7L * 86400000L,
+                                "yangshipin://" + independentChannelKey);
+                if (independent.isReady()) resolved.add(independent);
             }
         }
         ArrayList<Programme> result=new ArrayList<>();

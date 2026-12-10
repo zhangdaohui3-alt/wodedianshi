@@ -19,6 +19,9 @@ public final class M3uCatchupTemplatePolicy {
     private static final Pattern DURATION_DIVISOR = Pattern.compile("\\{duration:([0-9]{1,6})\\}");
     private static final Pattern OFFSET_DIVISOR = Pattern.compile("\\{offset:([0-9]{1,6})\\}");
     private static final Pattern FORMATTED_TIME = Pattern.compile("\\{(utc|utcend|lutc):([YmdHMS-]{1,32})\\}");
+    // Dollar-prefixed SimpleDateFormat syntax used by some China carrier M3U feeds.
+    private static final Pattern DOLLAR_FORMATTED_TIME =
+            Pattern.compile("\\$\\{(utc|utcend|lutc):([yMdHms]{1,32})\\}");
     private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
     private static final Pattern FORMATTED_BOUNDS = Pattern.compile("(?i)\\$\\{\\((b|e)\\)([yMdHms]{1,32})(?:(?::(utc))|(?:\\|(utc)))?\\}");
 
@@ -265,7 +268,23 @@ public final class M3uCatchupTemplatePolicy {
     }
 
     private static String expandFormattedTimes(String template, ReplayRequestPolicy.Request request, TimeZone wallClockZone) {
-        Matcher matcher = FORMATTED_TIME.matcher(template);
+        Matcher dollar = DOLLAR_FORMATTED_TIME.matcher(template);
+        StringBuffer dollarFormatted = new StringBuffer();
+        while (dollar.find()) {
+            long millis = "utc".equals(dollar.group(1)) ? request.requestStartMillis
+                    : ("utcend".equals(dollar.group(1)) ? request.requestEndMillis : request.nowMillis);
+            try {
+                SimpleDateFormat dateFormat = new SimpleDateFormat(dollar.group(2), Locale.ROOT);
+                dateFormat.setLenient(false);
+                dateFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
+                dollar.appendReplacement(dollarFormatted,
+                        Matcher.quoteReplacement(dateFormat.format(new Date(millis))));
+            } catch (IllegalArgumentException invalidFormat) {
+                return "";
+            }
+        }
+        dollar.appendTail(dollarFormatted);
+        Matcher matcher = FORMATTED_TIME.matcher(dollarFormatted.toString());
         StringBuffer out = new StringBuffer();
         while (matcher.find()) {
             long millis = "utc".equals(matcher.group(1)) ? request.requestStartMillis

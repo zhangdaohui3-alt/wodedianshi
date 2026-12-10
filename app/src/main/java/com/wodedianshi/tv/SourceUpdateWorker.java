@@ -717,10 +717,11 @@ public class SourceUpdateWorker extends Worker {
           if(sources!=null)for(int j=0;j<sources.length();j++){
             String u=sources.optString(j,"");
             if(SourceSelectionPolicy.isHttpUrl(u)
-                &&(!replayMiguOnly||!MiguReplayPolicy.programIdFromUrl(u).isEmpty()))channelUrls.add(u);
+                &&MiguReplayPolicy.isEligibleForMiguReplayRefresh(u,replayMiguOnly))channelUrls.add(u);
           }
           String primary=channel.optString("url","");
-          if(SourceSelectionPolicy.isHttpUrl(primary))channelUrls.add(primary);
+          if(SourceSelectionPolicy.isHttpUrl(primary)
+              &&MiguReplayPolicy.isEligibleForMiguReplayRefresh(primary,replayMiguOnly))channelUrls.add(primary);
           for(String u:channelUrls){
             SourceProbeTimePolicy.checkPublicationPaused(pauseRequested);
             if(savedPool.size()>=20000)break;
@@ -728,8 +729,13 @@ public class SourceUpdateWorker extends Worker {
             // entries reference it. Keep the first channel identity for diagnostics.
             String endpoint=SourceSelectionPolicy.endpointKey(u);
             if(savedPoolUrls.add(endpoint)){
-              Entry entry=new Entry(channelName,u,channelGroup,true,"",
-                  channel.optString("tvgId",""),channel.optString("tvgName",""));
+              JSONObject savedReplay=savedReplayMetadataForUrl(channel,u);
+              String savedScope=savedSourceScopeForUrl(channel,u);
+              Entry entry=new Entry(channelName,u,channelGroup,true,savedScope,
+                  channel.optString("tvgId",""),channel.optString("tvgName",""),
+                  savedReplay.optString("catchup",""),savedReplay.optString("catchupSource",""),
+                  savedReplay.optString("catchupDays",""),savedReplay.optString("catchupCorrection",""),
+                  savedReplay.optString("playlistSourceId",""));
               entry.canonicalEndpoint=endpoint;
               savedPool.add(entry);
             }
@@ -3252,7 +3258,12 @@ public class SourceUpdateWorker extends Worker {
       this.catchupSource=replay.catchupSource;
       this.catchupDays=replay.catchupDays;
       this.catchupCorrection=replay.catchupCorrection;
-      this.playlistSourceId=playlistSourceId==null?"":playlistSourceId;
+      String owner=playlistSourceId==null?"":playlistSourceId.trim();
+      // Older saved rows may predate automatic Migu catch-up metadata. When
+      // exact China scope + ProgramID proves the provider route, retain the
+      // known feed owner or assign a stable provider-scoped owner if missing.
+      this.playlistSourceId=!owner.isEmpty()?owner:
+          (replay.autoEnabled?MiguReplayPolicy.replayOwnerId(u):"");
     }
   }
   private static boolean recoveredDirectoryScanned(FeedBatch batch){
@@ -3481,6 +3492,31 @@ public class SourceUpdateWorker extends Worker {
         if(entry.scope.equals(scopes.optString(j,"")))return true;
     }
     return false;
+  }
+  /** Read scope from the exact persisted URL; channel-wide scope is not enough. */
+  static String savedSourceScopeForUrl(JSONObject channel,String url){
+    if(channel==null||url==null||url.isEmpty())return "";
+    JSONArray ownership=channel.optJSONArray("backupSourceScopes");
+    if(ownership==null)return "";
+    for(int i=0;i<ownership.length();i++){
+      JSONObject item=ownership.optJSONObject(i);
+      if(item==null||!url.equals(item.optString("url","")))continue;
+      JSONArray scopes=item.optJSONArray("scopes");
+      if(scopes!=null)for(int j=0;j<scopes.length();j++)
+        if("china".equals(scopes.optString(j,"")))return "china";
+      return "";
+    }
+    return "";
+  }
+  /** Preserve the exact route's existing replay decision while refreshing its health. */
+  private static JSONObject savedReplayMetadataForUrl(JSONObject channel,String url){
+    JSONArray ownership=channel==null?null:channel.optJSONArray("backupSourceReplay");
+    if(ownership==null)return new JSONObject();
+    for(int i=0;i<ownership.length();i++){
+      JSONObject item=ownership.optJSONObject(i);
+      if(item!=null&&url!=null&&url.equals(item.optString("url","")))return item;
+    }
+    return new JSONObject();
   }
   private static boolean hasChinaScope(JSONObject channel){
     JSONArray scopes=channel.optJSONArray("sourceScopes");

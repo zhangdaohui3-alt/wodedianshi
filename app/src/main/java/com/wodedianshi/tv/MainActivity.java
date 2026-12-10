@@ -1872,10 +1872,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     Constraints constraints=new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
     // Migu live URLs carry short-lived signatures, unlike ordinary static M3U
-    // routes. Refresh only that one filtered feed every six hours; do not force
-    // the full 30-day catalogue-maintenance pass to run more often.
+    // routes. Refresh only that filtered feed hourly so replay candidates are
+    // less likely to retain an expired live signature; this is not a guarantee
+    // of token validity, so playback must still handle provider rejection.
     PeriodicWorkRequest miguReplayRefresh=new PeriodicWorkRequest.Builder(
-        SourceUpdateWorker.class,6,TimeUnit.HOURS)
+        SourceUpdateWorker.class,1,TimeUnit.HOURS)
         .setConstraints(constraints)
         .setInputData(new Data.Builder().putBoolean("replay_migu_only",true).build())
         .build();
@@ -9525,7 +9526,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int targetIndex=findChannelIndexByKey(requestedChannelKey,requestedIndex);
     if(targetIndex<0||targetIndex>=channels.size()){toast("频道目录已更新，请重新选择");return;}
     final Channel targetChannel=channels.get(targetIndex);
-    if(targetChannel==null||targetChannel.backups==null||targetChannel.backups.isEmpty()
+    // Replay-only archive feeds are intentionally not inserted into live backups.
+    // A target channel therefore needs a Room identity, not a live backup URL.
+    if(targetChannel==null
         ||targetChannel.roomChannelId==null||targetChannel.roomChannelId.trim().isEmpty()){
       toast("该频道暂无可用回看线路");return;
     }
@@ -9571,7 +9574,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           -2);
     }
     // One bounded Migu history lookup may fetch up to nine China calendar days in three waves.
-    uiHandler.postDelayed(replayLookupTimeout,40000L);
+    uiHandler.postDelayed(replayLookupTimeout,MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS);
     readCurrentReplayWindow(targetChannel,targetIndex,windowStart,now,
         expectedGeneration,expectedMediaId,programmes->{
       uiHandler.removeCallbacks(replayLookupTimeout);
@@ -9818,8 +9821,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||originChannel==null||replaySession!=null||selected!=originIndex
         ||selected<0||selected>=channels.size()||channels.get(selected)!=originChannel
         ||targetIndex<0||targetIndex>=channels.size()||channels.get(targetIndex)!=targetChannel)return;
+    // The captured live origin must remain restorable. The replay target may
+    // have only independent archive routes and must not be required to own live backups.
     if(originChannel.backups==null||originChannel.backups.isEmpty()
-        ||targetChannel.backups==null||targetChannel.backups.isEmpty()||currentMediaId.isEmpty())return;
+        ||currentMediaId.isEmpty())return;
     final String liveUrl=currentSourceUrl();
     final String liveMediaId=currentMediaId;
     final String liveTvgId=originChannel.tvgId;
@@ -10220,8 +10225,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final long querySerial=++replayProgrammeQuerySerial;
     final String channelKey=channel.key();
     final String canonicalId=channel.roomChannelId;
-    if(canonicalId==null||canonicalId.trim().isEmpty()
-        ||channel.backups==null||channel.backups.isEmpty()){
+    if(canonicalId==null||canonicalId.trim().isEmpty()){
       completion.accept(ReplayRuntimeResolver.unavailable(
           ReplayRuntimeResolver.Availability.NO_PERSISTED_SOURCE_ROUTES));return;
     }
@@ -10257,7 +10261,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String replayUnavailableMessage(ReplayRuntimeResolver.WindowResult result){
     if(result==null)return "回看查询没有返回结果，请稍后重试";
     switch(result.availability){
-      case NO_PERSISTED_SOURCE_ROUTES:return "回看不可用：该频道没有已保存的直播线路";
+      case NO_PERSISTED_SOURCE_ROUTES:return "回看不可用：该频道没有已保存的回看线路";
       case NO_CHINA_SCOPED_SOURCE:return "回看不可用：没有确认归属中国源的线路";
       case NO_CATCHUP_METADATA:return "回看不可用：直播源没有声明可用的回看协议";
       case NO_UNAMBIGUOUS_SOURCE_OWNER:return "回看不可用：线路的来源归属缺失或冲突";

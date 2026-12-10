@@ -7,6 +7,7 @@ import com.wodedianshi.tv.db.EpgProgrammeEntity;
 import com.wodedianshi.tv.db.EpgProgrammeStore;
 import com.wodedianshi.tv.db.RoomCatalogueWriter;
 import com.wodedianshi.tv.db.RoomDatabaseProvider;
+import com.wodedianshi.tv.db.ReplayRouteEntity;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -105,10 +106,37 @@ public final class ReplayRuntimeResolver {
                         && !ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(route.replay.playlistSourceId)) ownedRoutes++;
                 if (route.replay.tvgId != null && !route.replay.tvgId.trim().isEmpty()) mappedIds++;
             }
+            // The UI's initial window is derived from live-source catch-up metadata.
+            // Independent replay feeds are deliberately not live backups, so their
+            // retention would otherwise be invisible here (often collapsing the
+            // requested history to "now"). Widen the query from every exact China
+            // replay route's declared retention before applying clock correction.
+            long routeWindowStart = windowStartMillis;
+            // The independent CCTV JCE route has a seven-day request horizon
+            // and is not represented by a persisted M3U catch-up declaration.
+            if (YangshipinReplayChannelPolicy.forChannelLabel(channel.name, channel.tvgName) != null) {
+                routeWindowStart = Math.min(routeWindowStart,
+                        nowMillis - 7L * 86400000L);
+            }
+            for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+                if (route == null || route.replay == null || route.scopes == null
+                        || !route.scopes.contains("china")
+                        || empty(route.replay.catchup)
+                        || empty(route.replay.catchupDays)) continue;
+                try {
+                    long days = Long.parseLong(route.replay.catchupDays.trim());
+                    if (days <= 0L || days > 30L) continue;
+                    long retentionStart = Math.subtractExact(nowMillis,
+                            Math.multiplyExact(days, 86400000L));
+                    routeWindowStart = Math.min(routeWindowStart, retentionStart);
+                } catch (NumberFormatException | ArithmeticException invalidRetention) {
+                    // Invalid retention must not widen the historical query.
+                }
+            }
             // Provider correction can move EPG wall-clock rows by up to +14h
             // or -12h. Widen the raw XMLTV lookup; the candidate policy applies
             // the exact per-source correction and rejects out-of-window entries.
-            long queryStart=ReplayEpgWindowPolicy.queryStart(windowStartMillis);
+            long queryStart=ReplayEpgWindowPolicy.queryStart(routeWindowStart);
             long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
             // Migu catch-up URLs expose a provider ProgramID in their already-resolved
             // CDN URL. Fetch the corresponding historical programme days on demand
@@ -122,8 +150,11 @@ public final class ReplayRuntimeResolver {
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
                     context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
             int rowCount = rows == null ? 0 : rows.size();
+            YangshipinReplayChannelPolicy.Identity independentIdentity =
+                    YangshipinReplayChannelPolicy.forChannelLabel(channel.name, channel.tvgName);
             List<ReplayProgrammeCatalog.Programme> playable =
-                    ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes, nowMillis);
+                    ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes,
+                            independentIdentity == null ? "" : independentIdentity.channelKey, nowMillis);
             Availability status = Availability.AVAILABLE;
             if (playable.isEmpty()) {
                 if (chinaRoutes == 0) status = Availability.NO_CHINA_SCOPED_SOURCE;
@@ -225,11 +256,14 @@ public final class ReplayRuntimeResolver {
                     readExactRoutes(context, canonicalChannelId);
             // Use the same correction-aware raw EPG window as the initial list query.
             // Otherwise a valid corrected programme disappears during click-time validation.
+            YangshipinReplayChannelPolicy.Identity independentIdentity =
+                    YangshipinReplayChannelPolicy.forChannelLabel(channel.name, channel.tvgName);
             List<ReplayProgrammeCatalog.Programme> freshProgrammes =
                     ReplayProgrammeCatalog.readPlayableWindow(context, canonicalChannelId,
                             ReplayEpgWindowPolicy.queryStart(programme.startMillis),
                             ReplayEpgWindowPolicy.queryEnd(programme.endMillis),
-                            freshRoutes, nowMillis);
+                            freshRoutes, independentIdentity == null ? ""
+                                    : independentIdentity.channelKey, nowMillis);
             for (ReplayProgrammeCatalog.Programme fresh : freshProgrammes) {
                 if (fresh == null || fresh.startMillis != programme.startMillis
                         || fresh.endMillis != programme.endMillis
@@ -238,8 +272,50 @@ public final class ReplayRuntimeResolver {
                 for (ReplayProgrammeCandidatePolicy.Candidate route : fresh.routes) {
                     if (!ReplayProgrammeCandidatePolicy.matchesSelectedRoute(
                             route, selectedReplayProviderId, selectedReplayEndpoint)) continue;
+                    // Migu CDN playlist URLs are expiring live resolutions. Resolve the
+                    // ProgramID again for this exact selected route before adding the
+                    // historical window; never fall back to the stale URL on failure.
+                    ReplayProgrammeCandidatePolicy.Candidate playbackRoute = route;
+                    if ("yangshipin-jce".equals(selectedReplayProviderId)) {
+                        YangshipinReplayChannelPolicy.Identity identity =
+                                YangshipinReplayChannelPolicy.forChannelLabel(
+                                        channel.name, channel.tvgName);
+                        if (identity == null
+                                || !route.endpoint.equals("yangshipin://" + identity.channelKey))
+                            return null;
+                        String historicalUrl = YangshipinReplayUrlResolver.resolveReplayUrlForChannel(
+                                identity.channelKey, route.request.requestStartMillis,
+                                route.request.requestEndMillis);
+                        if (empty(historicalUrl)) return null;
+                        playbackRoute = ReplayProgrammeCandidatePolicy.withResolvedEndpoint(
+                                route, historicalUrl);
+                    }
+                    boolean miguRouteMatched = false;
+                    for (ReplayProgrammeCatalog.SourceRoute sourceRoute : freshRoutes) {
+                        if (sourceRoute == null || sourceRoute.replay == null
+                                || !MiguReplayPolicy.isMiguReplayRoute(sourceRoute.url, sourceRoute.replay)
+                                || !selectedReplayProviderId.equals(clean(sourceRoute.replay.playlistSourceId))
+                                || !activeTvgId.equals(clean(sourceRoute.replay.tvgId))) continue;
+                        M3uCatchupTemplatePolicy.Result expected = M3uCatchupTemplatePolicy.resolve(
+                                sourceRoute.url, sourceRoute.replay.catchup,
+                                sourceRoute.replay.catchupSource, route.request);
+                        if (!expected.isResolved() || !route.endpoint.equals(expected.endpoint)) continue;
+                        miguRouteMatched = true;
+                        String freshEndpoint = MiguReplayUrlResolver.resolveReplayEndpoint(
+                                sourceRoute.url, route.request, nowMillis);
+                        if (empty(freshEndpoint)) return null;
+                        playbackRoute = ReplayProgrammeCandidatePolicy.withResolvedEndpoint(
+                                route, freshEndpoint);
+                        break;
+                    }
+                    if (!miguRouteMatched
+                            && !MiguReplayPolicy.programIdFromUrl(route.endpoint).isEmpty()) {
+                        // A Migu endpoint that no longer maps to its exact Room route
+                        // must not be started with an old signed CDN URL.
+                        return null;
+                    }
                     ReplayPlaybackRequest request = ReplayPlaybackRequest.create(
-                            fresh, route, canonicalChannelId, originLiveCanonicalChannelId,
+                            fresh, playbackRoute, canonicalChannelId, originLiveCanonicalChannelId,
                             activeTvgId, originLiveTvgId, originLiveMediaId, originLiveSourceUrl,
                             route.request.providerId, originPlaylistSourceId,
                             originLiveGeneration);
@@ -254,21 +330,86 @@ public final class ReplayRuntimeResolver {
 
     private static List<ReplayProgrammeCatalog.SourceRoute> readExactRoutes(
             Context context, String canonicalChannelId) {
-        List<BackupSourceEntity> sources = RoomDatabaseProvider.get(
-                context.getApplicationContext()).channelDao()
-                .getBackupSourcesForChannel(canonicalChannelId);
-        if (sources == null || sources.isEmpty()) return Collections.emptyList();
+        com.wodedianshi.tv.db.AppDatabase database =
+                RoomDatabaseProvider.get(context.getApplicationContext());
+        ChannelEntity channel = database.channelDao().getChannelById(canonicalChannelId);
+        if (channel == null) return Collections.emptyList();
+        List<BackupSourceEntity> sources =
+                database.channelDao().getBackupSourcesForChannel(canonicalChannelId);
         ArrayList<ReplayProgrammeCatalog.SourceRoute> routes = new ArrayList<>();
-        for (BackupSourceEntity source : sources) {
-            if (source == null || empty(source.url)) continue;
-            Set<String> scopes = parseScopes(source.scopesJson);
-            RoomCatalogueWriter.SourceReplayMetadata replay =
-                    new RoomCatalogueWriter.SourceReplayMetadata(
-                            source.catchup, source.catchupSource, source.catchupDays,
-                            source.catchupCorrection, source.playlistSourceId, source.tvgId, source.tvgName);
-            routes.add(new ReplayProgrammeCatalog.SourceRoute(source.url, scopes, replay, source.priority));
+        boolean chinaScoped = parseScopes(channel.channelScopesJson).contains("china");
+        if (sources != null) {
+            for (BackupSourceEntity source : sources) {
+                if (source == null || empty(source.url)) continue;
+                Set<String> scopes = parseScopes(source.scopesJson);
+                chinaScoped |= scopes.contains("china");
+                RoomCatalogueWriter.SourceReplayMetadata replay =
+                        replayMetadataForExactSource(source, scopes);
+                routes.add(new ReplayProgrammeCatalog.SourceRoute(
+                        source.url, scopes, replay, source.priority));
+            }
+        }
+
+        // Independent replay feeds are not live backups. Join them only through
+        // an explicit channel alias AND an exact provider EPG channel ID. The
+        // archive URL must be a complete, time-templated HTTP(S) endpoint with
+        // declared retention; legacy "timeshift" flags are never interpreted
+        // as seven days or as a URL template.
+        if (chinaScoped) {
+            List<ReplayRouteEntity> replayRoutes = ReplayRouteFeedStore.routesForChannelAliases(
+                    context.getApplicationContext(), channel.tvgId, channel.tvgName, channel.name);
+            for (ReplayRouteEntity replayRoute : replayRoutes) {
+                if (replayRoute == null || empty(replayRoute.feedId)
+                        || empty(replayRoute.providerChannelId)
+                        || empty(replayRoute.catchupDays)
+                        || !hasReplayTimePlaceholder(replayRoute.sourceUrl)) continue;
+                long days;
+                try { days = Long.parseLong(replayRoute.catchupDays.trim()); }
+                catch (NumberFormatException invalid) { continue; }
+                if (days <= 0L || days > 30L) continue;
+                RoomCatalogueWriter.SourceReplayMetadata metadata =
+                        new RoomCatalogueWriter.SourceReplayMetadata(
+                                "default", replayRoute.sourceUrl, replayRoute.catchupDays,
+                                "", replayRoute.feedId, replayRoute.providerChannelId,
+                                replayRoute.channelKey);
+                routes.add(new ReplayProgrammeCatalog.SourceRoute(
+                        replayRoute.sourceUrl, Collections.singleton("china"),
+                        metadata, 100000 + Math.max(0, 100 - replayRoute.score)));
+            }
         }
         return Collections.unmodifiableList(routes);
+    }
+
+    /**
+     * Upgrade legacy saved Migu rows in memory as well as during the periodic
+     * source refresh. This makes the exact China-scoped ProgramID route usable
+     * immediately after an app upgrade, without waiting for a worker cycle.
+     */
+    static RoomCatalogueWriter.SourceReplayMetadata replayMetadataForExactSource(
+            BackupSourceEntity source, Set<String> scopes) {
+        if (source == null) {
+            return new RoomCatalogueWriter.SourceReplayMetadata("", "", "", "", "", "", "");
+        }
+        String scope = scopes != null && scopes.contains("china") ? "china" : "";
+        MiguReplayPolicy.Attributes resolved = MiguReplayPolicy.withDefaults(
+                source.url, scope, source.catchup, source.catchupSource, source.catchupDays,
+                source.catchupCorrection, source.tvgId, source.tvgName);
+        String owner = clean(source.playlistSourceId);
+        if (empty(owner) && resolved.autoEnabled) {
+            owner = MiguReplayPolicy.replayOwnerId(source.url);
+        }
+        return new RoomCatalogueWriter.SourceReplayMetadata(
+                resolved.catchup, resolved.catchupSource, resolved.catchupDays,
+                resolved.catchupCorrection, owner, resolved.replayTvgId, resolved.tvgName);
+    }
+
+    private static boolean hasReplayTimePlaceholder(String value) {
+        if (empty(value)) return false;
+        String lower = value.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("${utc:") || lower.contains("${utcend:")
+                || lower.contains("${lutc:") || lower.contains("${(b)")
+                || lower.contains("${(e)") || lower.contains("{utc:")
+                || lower.contains("{utcend:") || lower.contains("{lutc:");
     }
 
     private static Set<String> parseScopes(String json) {

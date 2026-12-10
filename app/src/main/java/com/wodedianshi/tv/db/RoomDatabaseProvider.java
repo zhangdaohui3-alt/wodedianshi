@@ -106,6 +106,38 @@ public final class RoomDatabaseProvider {
         }
     };
 
+    private static final Migration MIGRATION_16_17 = new Migration(16, 17) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            // Replay-only routes are stored independently from live backup_sources.
+            database.execSQL("CREATE TABLE IF NOT EXISTS replay_routes ("
+                    + "feedId TEXT NOT NULL, channelKey TEXT NOT NULL, sourceUrl TEXT NOT NULL, "
+                    + "isp TEXT NOT NULL, bandwidth TEXT NOT NULL, videoFormat TEXT NOT NULL, "
+                    + "audioFormat TEXT NOT NULL, timeshift TEXT NOT NULL, work TEXT NOT NULL, "
+                    + "score INTEGER NOT NULL, fetchedAt INTEGER NOT NULL, "
+                    + "PRIMARY KEY(feedId, channelKey, sourceUrl))");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_replay_routes_channelKey_score "
+                    + "ON replay_routes(channelKey, score)");
+        }
+    };
+
+    private static final Migration MIGRATION_17_18 = new Migration(17, 18) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            // Older replay feeds did not identify the provider EPG channel or
+            // declare retention. Keep those rows stored but ineligible for playback.
+            database.execSQL("ALTER TABLE replay_routes ADD COLUMN providerChannelId TEXT NOT NULL DEFAULT ''");
+            database.execSQL("ALTER TABLE replay_routes ADD COLUMN catchupDays TEXT NOT NULL DEFAULT ''");
+        }
+    };
+
+    private static final Migration MIGRATION_18_19 = new Migration(18, 19) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            // Replay-only provider identity is queried independently from its display alias.
+            database.execSQL("CREATE INDEX IF NOT EXISTS "
+                    + "index_replay_routes_providerChannelId_score "
+                    + "ON replay_routes(providerChannelId, score)");
+        }
+    };
+
     private RoomDatabaseProvider() {}
 
     public static AppDatabase get(Context context) {
@@ -118,7 +150,7 @@ public final class RoomDatabaseProvider {
                             context.getApplicationContext(),
                             AppDatabase.class,
                             "mytv_catalogue_clean_v1.db"
-                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12,MIGRATION_12_13,MIGRATION_13_14,MIGRATION_14_15,MIGRATION_15_16).build();
+                    ).addMigrations(MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11,MIGRATION_11_12,MIGRATION_12_13,MIGRATION_13_14,MIGRATION_14_15,MIGRATION_15_16,MIGRATION_16_17,MIGRATION_17_18,MIGRATION_18_19).build();
                     instance = local;
                 }
             }

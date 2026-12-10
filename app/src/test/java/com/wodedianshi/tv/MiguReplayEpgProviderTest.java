@@ -51,4 +51,83 @@ public class MiguReplayEpgProviderTest {
                 "migu-feed", "room-channel", "CCTV1", 1700000000000L,
                 1699990000000L, 1700010000000L).isEmpty());
     }
+    @Test public void mapsOnlyKnownCctvChannelAliasesToCntvProgrammeIds() {
+        assertEquals("cctv1", MiguReplayEpgProvider.cntvChannelCode("CCTV-1 综合", ""));
+        assertEquals("cctv5plus", MiguReplayEpgProvider.cntvChannelCode("CCTV5+体育赛事", ""));
+        assertEquals("cctvjilu", MiguReplayEpgProvider.cntvChannelCode("CCTV9纪录", ""));
+        assertEquals("cctvchild", MiguReplayEpgProvider.cntvChannelCode("", "CCTV14少儿"));
+        assertEquals("cctveurope", MiguReplayEpgProvider.cntvChannelCode("CCTV4欧洲", ""));
+        assertEquals("cctvamerica", MiguReplayEpgProvider.cntvChannelCode("CCTV4美洲", ""));
+        assertNull(MiguReplayEpgProvider.cntvChannelCode("江苏卫视", ""));
+    }
+
+    @Test public void parsesCntvSecondTimestampsIntoTheExactMiguReplayIdentity() {
+        String json = "{\"cctv1\":{\"program\":["
+                + "{\"t\":\"新闻联播\",\"st\":1700000000,\"et\":1700001800},"
+                + "{\"t\":\"天气预报\",\"st\":1700001800,\"et\":1700003600},"
+                + "{\"t\":\"无效节目\",\"st\":1700005000,\"et\":1700004000}"
+                + "]}}";
+        List<EpgProgrammeEntity> rows = MiguReplayEpgProvider.parseCntvResponse(
+                json, "cctv1", "cntv-feed-a", "room-cctv1", "migu:923287154",
+                1700006000000L, 1699999000000L, 1700004000000L);
+        assertEquals(2, rows.size());
+        assertEquals("cntv-feed-a", rows.get(0).feedId);
+        assertEquals("room-cctv1", rows.get(0).channelId);
+        assertEquals("migu:923287154", rows.get(0).providerChannelId);
+        assertEquals("新闻联播", rows.get(0).title);
+        assertEquals(1700000000000L, rows.get(0).startMillis);
+        assertEquals(1700001800000L, rows.get(0).endMillis);
+    }
+
+    @Test public void tenDateLookupFitsInsideTheReplayUiDeadline() {
+        assertEquals(5, MiguReplayEpgProvider.MAX_CONCURRENT_DAYS);
+        assertEquals(17L, MiguReplayEpgProvider.PER_DAY_TIMEOUT_SECONDS);
+        assertTrue(MiguReplayEpgProvider.worstCaseLookupMillis(10)
+                < MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS);
+        assertEquals(34000L, MiguReplayEpgProvider.worstCaseLookupMillis(10));
+    }
+
+    @Test public void chinaDaysIncludesBothEdgesWhenCorrectionWindowSpansTenDates() {
+        java.util.Calendar start = java.util.Calendar.getInstance(
+                java.util.TimeZone.getTimeZone("Asia/Shanghai"));
+        start.clear();
+        start.set(2026, java.util.Calendar.DECEMBER, 2, 23, 0, 0);
+        java.util.Calendar end = java.util.Calendar.getInstance(
+                java.util.TimeZone.getTimeZone("Asia/Shanghai"));
+        end.clear();
+        end.set(2026, java.util.Calendar.DECEMBER, 11, 1, 0, 0);
+        List<String> days = MiguReplayEpgProvider.chinaDays(
+                start.getTimeInMillis(), end.getTimeInMillis());
+        assertEquals(10, days.size());
+        assertEquals("20261202", days.get(0));
+        assertEquals("20261211", days.get(9));
+    }
+
+    @Test public void acceptsMiguResponseWhenOnlyLaterProgramBlockHasContent() {
+        String json = "{\"body\":{\"program\":["
+                + "{\"content\":[]},"
+                + "{\"content\":[{\"contName\":\"CCTV1节目\","
+                + "\"startTime\":1700000000000,\"endTime\":1700001800000}]}"
+                + "]}}";
+        assertTrue(MiguReplayEpgProvider.hasProgrammeArray(json));
+        assertFalse(MiguReplayEpgProvider.hasProgrammeArray(
+                "{\"body\":{\"program\":[{},null]}}"));
+    }
+
+    @Test public void parsesProgrammeContentFromEveryMiguProgramBlock() {
+        String json = "{\"body\":{\"program\":["
+                + "{\"content\":[]},"
+                + "{\"content\":[{\"contName\":\"第二节目块新闻\","
+                + "\"startTime\":1700000000000,\"endTime\":1700001800000}]},"
+                + "{\"content\":[{\"contName\":\"第三节目块天气\","
+                + "\"startTime\":1700001800000,\"endTime\":1700003600000}]}"
+                + "]}}";
+        List<EpgProgrammeEntity> rows = MiguReplayEpgProvider.parseResponse(
+                json, "migu-feed-multi", "room-channel-multi", "CCTV1",
+                1700004000000L, 1699999000000L, 1700004000000L);
+        assertEquals(2, rows.size());
+        assertEquals("第二节目块新闻", rows.get(0).title);
+        assertEquals("第三节目块天气", rows.get(1).title);
+    }
+
 }
