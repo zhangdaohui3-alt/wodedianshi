@@ -51,6 +51,13 @@ public class MiguReplayEpgProviderTest {
                 "migu-feed", "room-channel", "CCTV1", 1700000000000L,
                 1699990000000L, 1700010000000L).isEmpty());
     }
+    @Test public void keepsCntvEpgMetadataWhenChannelHasNoTvgIdentity() {
+        assertEquals("cntv:cctv1",
+                MiguReplayEpgProvider.cntvMetadataIdentity("", "cctv1"));
+        assertEquals("cctv1.cn",
+                MiguReplayEpgProvider.cntvMetadataIdentity(" cctv1.cn ", "cctv1"));
+    }
+
     @Test public void mapsOnlyKnownCctvChannelAliasesToCntvProgrammeIds() {
         assertEquals("cctv1", MiguReplayEpgProvider.cntvChannelCode("CCTV-1 综合", ""));
         assertEquals("cctv5plus", MiguReplayEpgProvider.cntvChannelCode("CCTV5+体育赛事", ""));
@@ -79,8 +86,55 @@ public class MiguReplayEpgProviderTest {
         assertEquals(1700001800000L, rows.get(0).endMillis);
     }
 
+    @Test public void parsesCntvGetEpgInfoByChannelNewDataListSchema() {
+        String json = "{\"data\":{\"cctv1\":{\"list\":["
+                + "{\"title\":\"新闻联播\",\"startTime\":1700000000,\"endTime\":1700001800},"
+                + "{\"title\":\"天气预报\",\"startTime\":1700001800000,\"endTime\":1700003600000}"
+                + "]}}}";
+        List<EpgProgrammeEntity> rows = MiguReplayEpgProvider.parseCntvResponse(
+                json, "cctv1", "cntv-feed-new", "room-cctv1", "cctv1",
+                1700006000000L, 1699999000000L, 1700004000000L);
+        assertEquals(2, rows.size());
+        assertEquals("新闻联播", rows.get(0).title);
+        assertEquals(1700000000000L, rows.get(0).startMillis);
+        assertEquals(1700001800000L, rows.get(0).endMillis);
+        assertEquals("天气预报", rows.get(1).title);
+    }
+
+    @Test public void parsesCntvJsonpAndLegacyProgramSchema() {
+        String json = "callback123({\"cctv1\":{\"program\":["
+                + "{\"t\":\"焦点访谈\",\"st\":1700000000,\"et\":1700001800}"
+                + "]}});";
+        List<EpgProgrammeEntity> rows = MiguReplayEpgProvider.parseCntvResponse(
+                json, "cctv1", "cntv-feed-legacy", "room-cctv1", "cctv1",
+                1700006000000L, 1699999000000L, 1700004000000L);
+        assertEquals(1, rows.size());
+        assertEquals("焦点访谈", rows.get(0).title);
+        assertEquals(1700000000000L, rows.get(0).startMillis);
+    }
+
+    @Test public void prefersMiguProgrammeRowsOverCntvFallbackRows() {
+        MiguReplayEpgProvider.DayResult migu = new MiguReplayEpgProvider.DayResult(
+                true, java.util.Collections.singletonList(new EpgProgrammeEntity(
+                        "migu", "room", "cctv1", 1000L, 2000L, "咪咕节目", "", 3000L)));
+        MiguReplayEpgProvider.DayResult cntv = new MiguReplayEpgProvider.DayResult(
+                true, java.util.Collections.singletonList(new EpgProgrammeEntity(
+                        "migu", "room", "cctv1", 1000L, 2000L, "CNTV节目", "", 3000L)));
+        assertSame(migu, MiguReplayEpgProvider.preferMiguThenCntv(migu, cntv));
+    }
+
+    @Test public void usesCntvProgrammeRowsWhenMiguHasNoUsableRows() {
+        MiguReplayEpgProvider.DayResult migu = new MiguReplayEpgProvider.DayResult(
+                true, java.util.Collections.emptyList());
+        MiguReplayEpgProvider.DayResult cntv = new MiguReplayEpgProvider.DayResult(
+                true, java.util.Collections.singletonList(new EpgProgrammeEntity(
+                        "migu", "room", "cctv1", 1000L, 2000L, "CNTV节目", "", 3000L)));
+        assertSame(cntv, MiguReplayEpgProvider.preferMiguThenCntv(migu, cntv));
+    }
+
     @Test public void tenDateLookupFitsInsideTheReplayUiDeadline() {
         assertEquals(5, MiguReplayEpgProvider.MAX_CONCURRENT_DAYS);
+        // Five concurrent dates per wave: two 17-second waves cover ten dates.
         assertEquals(17L, MiguReplayEpgProvider.PER_DAY_TIMEOUT_SECONDS);
         assertTrue(MiguReplayEpgProvider.worstCaseLookupMillis(10)
                 < MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS);

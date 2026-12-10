@@ -64,8 +64,7 @@ public final class ReplayProgrammeCatalog {
     public static List<Programme> readPlayableWindow(Context context, String canonicalChannelId,
             long windowStart, long windowEnd, List<SourceRoute> exactRoutes, long nowMillis) {
         if(context==null||empty(canonicalChannelId)||windowEnd<=windowStart
-                ||exactRoutes==null||exactRoutes.isEmpty()||nowMillis<=0L)
-            return Collections.emptyList();
+                ||nowMillis<=0L)return Collections.emptyList();
         List<EpgProgrammeEntity> rows=EpgProgrammeStore.readWindow(
                 context.getApplicationContext(),canonicalChannelId,windowStart,windowEnd);
         return resolveRows(canonicalChannelId,rows,exactRoutes,nowMillis);
@@ -77,12 +76,13 @@ public final class ReplayProgrammeCatalog {
      */
     public static List<Programme> resolveRows(String canonicalChannelId,
             List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,long nowMillis) {
-        if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||exactRoutes==null
-                ||exactRoutes.isEmpty()||nowMillis<=0L)return Collections.emptyList();
+        if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||nowMillis<=0L)
+            return Collections.emptyList();
         // Super ITV keeps a ranked candidate pool rather than exposing every
         // discovered route. MyTV reuses its own source-ranker order and bounds
         // the pool to avoid slow, noisy source lists on TV hardware.
-        ArrayList<SourceRoute> rankedRoutes=new ArrayList<>(exactRoutes);
+        ArrayList<SourceRoute> rankedRoutes=new ArrayList<>(
+                exactRoutes==null?Collections.emptyList():exactRoutes);
         rankedRoutes.sort((left,right)->Integer.compare(left.priority,right.priority));
         if(rankedRoutes.size()>40)rankedRoutes.subList(40,rankedRoutes.size()).clear();
         LinkedHashMap<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> ready=
@@ -130,7 +130,7 @@ public final class ReplayProgrammeCatalog {
         }
         ArrayList<Programme> result=new ArrayList<>();
         for(Map.Entry<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> entry:ready.entrySet())
-            if(!entry.getValue().isEmpty()&&!conflictingCatchupIds.contains(entry.getKey())) {
+            if(!conflictingCatchupIds.contains(entry.getKey())) {
                 String key=entry.getKey();
                 result.add(new Programme(representatives.get(key),providerCatchupIds.get(key),entry.getValue()));
             }

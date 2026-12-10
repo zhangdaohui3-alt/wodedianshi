@@ -73,9 +73,20 @@ public final class ReplayRequestPolicy {
     }
 
     /**
+     * EPG catalogue discovery target, deliberately independent from any
+     * individual replay route's retention. Route playability is checked later.
+     */
+    public static final int EPG_LOOKBACK_DAYS = 7;
+
+    public static long epgWindowStartMillis(long nowMillis) {
+        if (nowMillis <= 0L) return 0L;
+        return nowMillis - EPG_LOOKBACK_DAYS * 86400000L;
+    }
+
+    /**
      * Returns the oldest programme window worth querying for this channel.
-     * Invalid source retention values are ignored; the normal one-day guide
-     * window remains the safe fallback when no usable provider metadata exists.
+     * Invalid source retention values are ignored; this remains a separate
+     * route-retention helper and must not be used to limit EPG discovery.
      */
     public static long windowStartMillis(long nowMillis, Iterable<String> retentionDays) {
         if (nowMillis <= 0L) return 0L;
