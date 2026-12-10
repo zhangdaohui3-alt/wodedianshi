@@ -169,9 +169,15 @@ public final class ReplayRuntimeResolver {
             // the exact per-source correction and rejects out-of-window entries.
             long queryStart=ReplayEpgWindowPolicy.queryStart(routeWindowStart);
             long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
-            // Migu catch-up URLs expose a provider ProgramID in their already-resolved
-            // CDN URL. Fetch the corresponding historical programme days on demand
-            // before reading Room; never infer replay for a non-Migu source.
+            // The independent CCTV archive must be able to populate its own programme
+            // rows even when this channel has no Migu live source or ProgramID.
+            try {
+                YangshipinReplayEpgProvider.refreshWindow(context.getApplicationContext(),
+                        canonicalChannelId, queryStart, queryEnd, nowMillis);
+            } catch (RuntimeException providerFailure) {
+                android.util.Log.w("MyTVReplay", "Yangshipin/CNTV historical EPG refresh failed", providerFailure);
+            }
+            // Migu continues to refresh its own provider catalogue independently.
             try {
                 MiguReplayEpgProvider.refreshWindow(context.getApplicationContext(),
                         canonicalChannelId, routes, queryStart, queryEnd, nowMillis);
