@@ -435,10 +435,18 @@ public final class ReplayRuntimeResolver {
     private static boolean hasReplayTimePlaceholder(String value) {
         if (empty(value)) return false;
         String lower = value.toLowerCase(java.util.Locale.ROOT);
+        // Match ReplayRouteFeedParser admission and M3uCatchupTemplatePolicy:
+        // every template accepted into Room must remain eligible at runtime.
         return lower.contains("${utc:") || lower.contains("${utcend:")
-                || lower.contains("${lutc:") || lower.contains("${(b)")
+                || lower.contains("${lutc:") || lower.contains("${start:")
+                || lower.contains("${end:") || lower.contains("${now:")
+                || lower.contains("${timestamp:") || lower.contains("${(b)")
                 || lower.contains("${(e)") || lower.contains("{utc:")
-                || lower.contains("{utcend:") || lower.contains("{lutc:");
+                || lower.contains("{utcend:") || lower.contains("{lutc:")
+                || lower.contains("{utc}") || lower.contains("{utcend}")
+                || lower.contains("{lutc}") || lower.contains("${start}")
+                || lower.contains("${end}") || lower.contains("${now}")
+                || lower.contains("${timestamp}");
     }
 
     private static Set<String> parseScopes(String json) {
