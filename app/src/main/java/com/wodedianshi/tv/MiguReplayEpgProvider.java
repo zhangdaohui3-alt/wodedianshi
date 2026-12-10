@@ -2,8 +2,6 @@ package com.wodedianshi.tv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import com.wodedianshi.tv.db.ChannelEntity;
-import com.wodedianshi.tv.db.RoomDatabaseProvider;
 import com.wodedianshi.tv.db.EpgProgrammeEntity;
 import com.wodedianshi.tv.db.EpgProgrammeStore;
 import java.io.ByteArrayOutputStream;
@@ -12,15 +10,12 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -42,10 +37,6 @@ public final class MiguReplayEpgProvider {
             "https://program-sc.miguvideo.com/live/v2/tv-programs-data/";
     private static final int CONNECT_TIMEOUT_MS = 4500;
     private static final int READ_TIMEOUT_MS = 5500;
-    // CNTV is only an EPG fallback; cap its first attempt so Migu can still
-    // be tried within the bounded per-day replay lookup budget.
-    private static final int CNTV_CONNECT_TIMEOUT_MS = 2500;
-    private static final int CNTV_READ_TIMEOUT_MS = 3500;
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     // Seven rolling days plus the EPG correction margins can touch ten China calendar dates.
     private static final int MAX_DAYS_PER_LOOKUP = 10;
@@ -88,18 +79,13 @@ public final class MiguReplayEpgProvider {
 
         List<String> days = chinaDays(windowStartMillis, windowEndMillis);
         if (days.isEmpty()) return 0;
-        ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
-                .channelDao().getChannelById(canonicalChannelId);
-        String cntvCode = cntvChannelCode(channel == null ? "" : channel.name,
-                channel == null ? "" : channel.tvgName);
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences("mytv", Context.MODE_PRIVATE);
         Set<String> visited = new HashSet<>();
         int published = 0;
         // Ten China calendar dates (seven rolling days plus EPG correction
         // margins) must finish within the UI's 40s lookup budget. Five bounded
-        // workers process the dates in two waves; this also leaves time for a
-        // CNTV miss to fall back to the Migu programme endpoint.
+        // workers process the dates in two waves.
         ExecutorService pool = Executors.newFixedThreadPool(MAX_CONCURRENT_DAYS);
         try {
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
@@ -112,8 +98,7 @@ public final class MiguReplayEpgProvider {
                 String identity = programId + "|" + providerChannelId;
                 if (!visited.add(identity)) continue;
 
-                String feedId = (cntvCode == null ? "migu-" : "cntv-")
-                        + feedId(canonicalChannelId, programId, providerChannelId);
+                String feedId = "migu-" + feedId(canonicalChannelId, programId, providerChannelId);
                 String cachePrefix = "migu_replay_epg_" + feedId + "_";
                 HashSet<String> keepCacheKeys = new HashSet<>();
                 ArrayList<String> missingDays = new ArrayList<>();
@@ -164,8 +149,8 @@ public final class MiguReplayEpgProvider {
                 ArrayList<Future<DayResult>> pending = new ArrayList<>();
                 for (String day : missingDays) {
                     final String requestedDay = day;
-                    pending.add(pool.submit(() -> fetchDayWithFallback(programId, cntvCode,
-                            requestedDay, feedId, canonicalChannelId, providerChannelId,
+                    pending.add(pool.submit(() -> fetchDay(programId, requestedDay,
+                            feedId, canonicalChannelId, providerChannelId,
                             windowStartMillis, windowEndMillis, nowMillis)));
                 }
 
@@ -176,8 +161,8 @@ public final class MiguReplayEpgProvider {
                     Future<DayResult> future = pending.get(i);
                     String requestedDay = missingDays.get(i);
                     try {
-                        // One date can include a bounded CNTV attempt plus Migu
-                        // fallback. Five workers keep ten dates within two waves.
+                        // Migu owns this provider's EPG request. CNTV is refreshed
+                        // independently by YangshipinReplayEpgProvider.
                         DayResult result = future.get(PER_DAY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                         if (result.success) {
                             if (result.rows.isEmpty()) completedEmptyDays.add(requestedDay);
@@ -273,124 +258,16 @@ public final class MiguReplayEpgProvider {
         }
     }
 
-    /**
-     * CCTV uses the official CNTV EPG endpoint where available; the media route
-     * remains the exact Migu CDN source. Other Migu channels continue to use
-     * Migu's own programme API. If CNTV has no rows for a date, try Migu before
-     * accepting an empty day so one provider's coverage gap does not hide another.
-     */
-    private static DayResult fetchDayWithFallback(String programId, String cntvCode,
-            String day, String feedId, String channelId, String providerChannelId,
-            long windowStart, long windowEnd, long fetchedAt) {
-        if (empty(cntvCode)) {
-            return fetchDay(programId, day, feedId, channelId, providerChannelId,
-                    windowStart, windowEnd, fetchedAt);
-        }
-        DayResult cntv = fetchCntvDay(cntvCode, day, feedId, channelId,
-                providerChannelId, windowStart, windowEnd, fetchedAt);
-        if (cntv.success && !cntv.rows.isEmpty()) return cntv;
-        DayResult migu = fetchDay(programId, day, feedId, channelId, providerChannelId,
-                windowStart, windowEnd, fetchedAt);
-        if (migu.success && (!migu.rows.isEmpty() || !cntv.success)) return migu;
-        return cntv.success ? cntv : migu;
-    }
-
-    /** Exact CCTV programme identity map; no fuzzy channel-name matching. */
+    /** Backward-compatible facade; shared CNTV logic lives outside either provider. */
     static String cntvChannelCode(String name, String tvgName) {
-        // Treat the two catalogue names as independent identity claims. Joining
-        // them before parsing can accidentally match CCTV-1 from one field when
-        // the other field explicitly identifies CCTV-10 (or another channel).
-        String byName = cntvCodeForAlias(name);
-        String byTvgName = cntvCodeForAlias(tvgName);
-        if (byName != null && byTvgName != null && !byName.equals(byTvgName))
-            return null;
-        return byName != null ? byName : byTvgName;
-    }
-
-    private static String cntvCodeForAlias(String alias) {
-        String value = clean(alias).toUpperCase(Locale.ROOT)
-                .replaceAll("[\\s_-]", "");
-        if (value.isEmpty()) return null;
-        java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("CCTV(4欧洲|4美洲|5\\+|1[0-5]|17|[1-9])(?![0-9])")
-                .matcher(value);
-        HashSet<String> matches = new HashSet<>();
-        while (matcher.find()) {
-            String token = matcher.group(1);
-            if ("4欧洲".equals(token)) matches.add("cctveurope");
-            else if ("4美洲".equals(token)) matches.add("cctvamerica");
-            else if ("5+".equals(token)) matches.add("cctv5plus");
-            else if ("9".equals(token)) matches.add("cctvjilu");
-            else if ("14".equals(token)) matches.add("cctvchild");
-            else matches.add("cctv" + token);
-        }
-        return matches.size() == 1 ? matches.iterator().next() : null;
+        return CntvEpgPolicy.channelCode(name, tvgName);
     }
 
     static List<EpgProgrammeEntity> parseCntvResponse(String json, String code,
             String feedId, String channelId, String providerChannelId, long fetchedAt,
             long windowStartMillis, long windowEndMillis) {
-        if (empty(json) || empty(code) || empty(feedId) || empty(channelId)
-                || empty(providerChannelId) || fetchedAt <= 0L
-                || windowEndMillis <= windowStartMillis) return Collections.emptyList();
-        try {
-            JSONObject root = new JSONObject(json);
-            JSONObject body = root.optJSONObject(code);
-            JSONArray items = body == null ? null : body.optJSONArray("program");
-            if (items == null) return Collections.emptyList();
-            ArrayList<EpgProgrammeEntity> result = new ArrayList<>();
-            HashSet<String> seen = new HashSet<>();
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.optJSONObject(i);
-                if (item == null) continue;
-                String title = clean(item.optString("t", ""));
-                long start = readTimestamp(item.opt("st"));
-                long end = readTimestamp(item.opt("et"));
-                if (empty(title) || start <= 0L || end <= start
-                        || start >= windowEndMillis || end <= windowStartMillis) continue;
-                String key = start + "|" + end + "|" + title;
-                if (!seen.add(key)) continue;
-                result.add(new EpgProgrammeEntity(feedId, channelId, providerChannelId,
-                        start, end, title, "", fetchedAt));
-            }
-            return Collections.unmodifiableList(result);
-        } catch (org.json.JSONException malformed) {
-            android.util.Log.w(TAG, "CNTV EPG response was not valid programme JSON");
-            return Collections.emptyList();
-        }
-    }
-
-    private static DayResult fetchCntvDay(String code, String day, String feedId,
-            String channelId, String providerChannelId, long windowStart, long windowEnd,
-            long fetchedAt) {
-        HttpURLConnection connection = null;
-        try {
-            URL url = new URL("https://api.cntv.cn/epg/epginfo3?serviceId=shiyi&d="
-                    + day + "&c=" + java.net.URLEncoder.encode(code, "UTF-8"));
-            connection = (HttpURLConnection) url.openConnection();
-            connection.setConnectTimeout(CNTV_CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(CNTV_READ_TIMEOUT_MS);
-            connection.setInstanceFollowRedirects(true);
-            connection.setRequestMethod("GET");
-            connection.setRequestProperty("Accept", "application/json");
-            connection.setRequestProperty("User-Agent", "MyTV/4.21 replay EPG");
-            int status = connection.getResponseCode();
-            if (status != HttpURLConnection.HTTP_OK)
-                return new DayResult(false, Collections.emptyList(), status, "cntv_http_error");
-            String response = readBounded(connection.getInputStream());
-            JSONObject root = new JSONObject(response);
-            JSONObject body = root.optJSONObject(code);
-            if (body == null || body.optJSONArray("program") == null)
-                return new DayResult(false, Collections.emptyList(), status, "cntv_invalid_response");
-            List<EpgProgrammeEntity> rows = parseCntvResponse(response, code, feedId,
-                    channelId, providerChannelId, fetchedAt, windowStart, windowEnd);
-            return new DayResult(true, rows, status, rows.isEmpty() ? "cntv_empty_window" : "cntv_ok");
-        } catch (Exception failure) {
-            return new DayResult(false, Collections.emptyList(), -1,
-                    "cntv_" + failure.getClass().getSimpleName());
-        } finally {
-            if (connection != null) connection.disconnect();
-        }
+        return CntvEpgPolicy.parseResponse(json, code, feedId, channelId,
+                providerChannelId, fetchedAt, windowStartMillis, windowEndMillis);
     }
 
     private static DayResult fetchDay(String programId, String day, String feedId,
@@ -473,24 +350,7 @@ public final class MiguReplayEpgProvider {
     }
 
     static List<String> chinaDays(long startMillis, long endMillis) {
-        if (endMillis <= startMillis) return Collections.emptyList();
-        TimeZone china = TimeZone.getTimeZone("Asia/Shanghai");
-        Calendar cursor = Calendar.getInstance(china, Locale.ROOT);
-        cursor.setTimeInMillis(startMillis);
-        cursor.set(Calendar.HOUR_OF_DAY, 0);
-        cursor.set(Calendar.MINUTE, 0);
-        cursor.set(Calendar.SECOND, 0);
-        cursor.set(Calendar.MILLISECOND, 0);
-        Calendar end = Calendar.getInstance(china, Locale.ROOT);
-        end.setTimeInMillis(endMillis);
-        SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);
-        format.setTimeZone(china);
-        ArrayList<String> result = new ArrayList<>();
-        while (cursor.getTimeInMillis() <= endMillis && result.size() < MAX_DAYS_PER_LOOKUP) {
-            result.add(format.format(cursor.getTime()));
-            cursor.add(Calendar.DAY_OF_MONTH, 1);
-        }
-        return Collections.unmodifiableList(result);
+        return CntvEpgPolicy.chinaDays(startMillis, endMillis);
     }
 
     private static String feedId(String channelId, String programId, String providerChannelId) {

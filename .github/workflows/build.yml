@@ -99,9 +99,18 @@ jobs:
         run: |
           set -euo pipefail
           OUT="app/build/outputs/apk/debug"
+          VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName ['\"]([^'\"]+)['\"].*/\1/p" app/build.gradle | head -n 1)"
+          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p' app/build.gradle | head -n 1)"
+          test -n "$VERSION_NAME"
+          test -n "$VERSION_CODE"
           UNIVERSAL="$OUT/app-universal-debug.apk"
           ARM64="$OUT/app-arm64-v8a-debug.apk"
           ARMV7="$OUT/app-armeabi-v7a-debug.apk"
+          VERSIONED="app/build/outputs/versioned"
+          mkdir -p "$VERSIONED"
+          cp "$UNIVERSAL" "$VERSIONED/MyTV-$VERSION_NAME-universal-debug.apk"
+          cp "$ARM64" "$VERSIONED/MyTV-$VERSION_NAME-arm64-v8a-debug.apk"
+          cp "$ARMV7" "$VERSIONED/MyTV-$VERSION_NAME-armeabi-v7a-debug.apk"
           for APK in "$UNIVERSAL" "$ARM64" "$ARMV7"; do
             test -s "$APK"
             test "$(stat -c%s "$APK")" -gt 1000000
@@ -116,6 +125,7 @@ jobs:
           for APK in "$UNIVERSAL" "$ARM64" "$ARMV7"; do
             BADGING="$("$AAPT" dump badging "$APK")"
             echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv'"
+            echo "$BADGING" | grep -F "versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
             echo "$BADGING" | grep -F "sdkVersion:'23'"
             echo "$BADGING" | grep -F "targetSdkVersion:'28'"
             # Check the packaged branding, not just the source manifest.
@@ -138,19 +148,19 @@ jobs:
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: My-TV-APK
-          path: app/build/outputs/apk/debug/app-universal-debug.apk
+          name: MyTV-4.32-universal-debug
+          path: app/build/outputs/versioned/MyTV-4.32-universal-debug.apk
 
       - name: Upload arm64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: My-TV-APK-arm64-v8a
-          path: app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+          name: MyTV-4.32-arm64-v8a-debug
+          path: app/build/outputs/versioned/MyTV-4.32-arm64-v8a-debug.apk
 
       - name: Upload armv7 APK
         uses: actions/upload-artifact@v4
         with:
-          name: My-TV-APK-armeabi-v7a
-          path: app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk
+          name: MyTV-4.32-armeabi-v7a-debug
+          path: app/build/outputs/versioned/MyTV-4.32-armeabi-v7a-debug.apk
 
 # Build the latest committed source for the current release.

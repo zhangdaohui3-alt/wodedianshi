@@ -1,0 +1,133 @@
+package com.wodedianshi.tv;
+
+import static org.junit.Assert.*;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.zip.GZIPOutputStream;
+import org.junit.Test;
+
+public class YangshipinReplayUrlResolverTest {
+    @Test public void rejectsInvalidCctvIdentityAndUnsafeMediaUrls() {
+        assertFalse(YangshipinReplayUrlResolver.validIdentity("CCTV1", "2024078201"));
+        assertFalse(YangshipinReplayUrlResolver.validIdentity("600001859", "../sid"));
+        assertTrue(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://cdn.example/replay/index.m3u8?token=abc"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "file:///sdcard/replay.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://cdn.example/replay/index.ts"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://user:pass@cdn.example/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://localhost/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://cdn.example:8443/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://cdn.example/replay/index.m3u8#fragment"));
+    }
+
+    @Test public void parsesProviderIssuedUrlFromPlainAndGzipJceResponses() throws Exception {
+        String expected = "https://cdn.example/replay/segment.m3u8?token=abc";
+        assertEquals(expected, YangshipinReplayUrlResolver.parseResponseUrl(
+                responsePacket(expected, 0, false)));
+        assertEquals(expected, YangshipinReplayUrlResolver.parseResponseUrl(
+                responsePacket(expected, 0, true)));
+    }
+
+    @Test public void rejectsJceProviderErrorsAndMissingMediaUrl() throws Exception {
+        assertEquals("", YangshipinReplayUrlResolver.parseResponseUrl(
+                responsePacket("https://cdn.example/replay.m3u8", 7, false)));
+        assertEquals("", YangshipinReplayUrlResolver.parseResponseUrl(
+                responsePacket("", 0, false)));
+        assertEquals("", YangshipinReplayUrlResolver.parseResponseUrl(new byte[] { 19, 0, 0, 0 }));
+    }
+
+    private static byte[] responsePacket(String url, int errorCode, boolean gzip)
+            throws Exception {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        if (errorCode == 0) {
+            body.write(12); // tag 0, zero-valued Tars integer
+        } else {
+            body.write(0);  // tag 0, byte-valued Tars integer
+            body.write(errorCode);
+        }
+        if (url != null && !url.isEmpty()) {
+            byte[] value = url.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            body.write(0x26); // tag 2, short Tars string
+            body.write(value.length);
+            body.write(value);
+        }
+        byte[] responseBody = body.toByteArray();
+
+        ByteArrayOutputStream envelope = new ByteArrayOutputStream();
+        envelope.write(0x1d); // tag 1, Tars simple byte list
+        envelope.write(0x00); // element type: byte
+        envelope.write(0x00); // compact integer length field header
+        envelope.write(responseBody.length);
+        envelope.write(responseBody);
+        byte[] responseCommand = envelope.toByteArray();
+
+        ByteArrayOutputStream payload = new ByteArrayOutputStream();
+        payload.write(38);
+        writeInt(payload, responseCommand.length + 17);
+        payload.write(1);
+        payload.write(new byte[10]);
+        payload.write(responseCommand);
+        payload.write(40);
+        byte[] rawPayload = payload.toByteArray();
+        byte[] encodedPayload = rawPayload;
+        if (gzip) {
+            ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+            try (java.util.zip.GZIPOutputStream stream =
+                    new java.util.zip.GZIPOutputStream(compressed)) {
+                stream.write(rawPayload);
+            }
+            encodedPayload = compressed.toByteArray();
+        }
+
+        byte[] header = new byte[89];
+        header[0] = 19;
+        java.nio.ByteBuffer buffer = java.nio.ByteBuffer.wrap(header)
+                .order(java.nio.ByteOrder.BIG_ENDIAN);
+        buffer.putInt(1, header.length + encodedPayload.length + 1);
+        buffer.putInt(21, gzip ? 2 : 0);
+        ByteArrayOutputStream packet = new ByteArrayOutputStream();
+        packet.write(header);
+        packet.write(encodedPayload);
+        packet.write(3);
+        return packet.toByteArray();
+    }
+
+    private static void writeInt(ByteArrayOutputStream output, int value) {
+        output.write((value >>> 24) & 0xff);
+        output.write((value >>> 16) & 0xff);
+        output.write((value >>> 8) & 0xff);
+        output.write(value & 0xff);
+    }
+
+    @Test public void boundedGunzipAcceptsNormalResponse() throws Exception {
+        byte[] source = "small replay response".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(compressed)) {
+            gzip.write(source);
+        }
+        assertArrayEquals(source, YangshipinReplayUrlResolver.gunzip(compressed.toByteArray()));
+    }
+
+    @Test public void boundedGunzipRejectsOversizedExpandedResponse() throws Exception {
+        byte[] source = new byte[1024 * 1024 + 1];
+        Arrays.fill(source, (byte) 'A');
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(compressed)) {
+            gzip.write(source);
+        }
+        try {
+            YangshipinReplayUrlResolver.gunzip(compressed.toByteArray());
+            fail("oversized decompressed response must be rejected");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("too large"));
+        }
+    }
+}

@@ -94,6 +94,15 @@ public final class ReplayProgrammeCandidatePolicy {
         if(!request.isReady())return new Candidate(
                 request.status==ReplayRequestPolicy.Status.OUTSIDE_RETENTION
                         ?Status.PROGRAMME_OUTSIDE_RETENTION:Status.INVALID_PROGRAMME_WINDOW,"",metadata.tvgId,request);
+        if ("yangshipin".equalsIgnoreCase(metadata.catchup)) {
+            String channelKey = YangshipinReplayChannelPolicy.channelKeyFromProviderId(
+                    metadata.playlistSourceId);
+            if (channelKey.isEmpty()) return new Candidate(
+                    Status.INVALID_CATCHUP_ENDPOINT, "", metadata.tvgId, request);
+            return new Candidate(Status.READY,
+                    YangshipinReplayChannelPolicy.routeMarker(channelKey),
+                    metadata.tvgId, request);
+        }
         M3uCatchupTemplatePolicy.Result resolved=M3uCatchupTemplatePolicy.resolve(
                 liveUrl,metadata.catchup,metadata.catchupSource,request);
         if(!resolved.isResolved())return new Candidate(Status.INVALID_CATCHUP_ENDPOINT,"",metadata.tvgId,request);
