@@ -75,6 +75,24 @@ public class YangshipinReplayUrlResolverTest {
                 ByteBuffer.wrap(captured[0], 9, 2).order(ByteOrder.BIG_ENDIAN).getShort() & 0xffff);
     }
 
+    @Test public void channelRouteUsesExplicitCctvOnePidSidAndProgrammeWindow() throws Exception {
+        final byte[][] captured = new byte[1][];
+        String resolved = YangshipinReplayUrlResolver.resolveReplayUrlForChannel(
+                "CCTV-1", 1700000000000L, 1700003600000L, packet -> {
+                    captured[0] = packet;
+                    return responsePacket(
+                            "https://hls.cctv.cn/archive/cctv1.m3u8", 0);
+                }, 1234567, "0123456789abcdef0123456789abcdef");
+        assertEquals("https://hls.cctv.cn/archive/cctv1.m3u8", resolved);
+        assertNotNull(captured[0]);
+        assertEquals(25312,
+                ByteBuffer.wrap(captured[0], 9, 2).order(ByteOrder.BIG_ENDIAN).getShort() & 0xffff);
+        assertEquals("", YangshipinReplayUrlResolver.resolveReplayUrlForChannel(
+                "CCTV-1 综合高清", 1700000000000L, 1700003600000L,
+                packet -> responsePacket("https://hls.cctv.cn/a.m3u8", 0),
+                1234567, "0123456789abcdef0123456789abcdef"));
+    }
+
     @Test public void injectedTransportRejectsProviderErrorAndUnsafeMediaUrl() throws Exception {
         String failed = YangshipinReplayUrlResolver.resolveReplayUrl(
                 "600001859", "2024078201", 1700000000000L, 1700003600000L,
