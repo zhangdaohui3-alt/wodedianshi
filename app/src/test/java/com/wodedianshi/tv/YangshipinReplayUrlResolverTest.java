@@ -94,7 +94,6 @@ public class YangshipinReplayUrlResolverTest {
         packet.write(3);
         byte[] result = packet.toByteArray();
         ByteBuffer.wrap(result, 1, 4).order(ByteOrder.BIG_ENDIAN).putInt(result.length);
-        ByteBuffer.wrap(result, 85, 4).order(ByteOrder.BIG_ENDIAN).putInt(inner.size());
         return result;
     }
 
@@ -102,7 +101,7 @@ public class YangshipinReplayUrlResolverTest {
         byte[] text = url.getBytes(StandardCharsets.UTF_8);
         ByteArrayOutputStream fields = new ByteArrayOutputStream();
         fields.write(0x02); // tag 0, 32-bit integer
-        fields.write(new byte[]{0, 0, 0, error});
+        fields.write(new byte[]{0, 0, 0, (byte) error});
         fields.write(0x26);
         fields.write(text.length);
         fields.write(text);
