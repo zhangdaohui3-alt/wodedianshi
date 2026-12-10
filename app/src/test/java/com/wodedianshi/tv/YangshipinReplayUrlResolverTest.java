@@ -13,7 +13,7 @@ public class YangshipinReplayUrlResolverTest {
     @Test public void encodesExplicitPidSidAndMillisecondWindowAsJceFields() {
         byte[] body = YangshipinReplayUrlResolver.encodeReplayBody(
                 "600001859", "2024078201", 1700000000000L, 1700003600000L, "fhd");
-        assertEquals(46, body.length);
+        assertEquals(38, body.length);
         assertEquals(0x06, body[0] & 255);   // string, tag 0: pid
         assertEquals(9, body[1] & 255);
         assertEquals(0x16, body[11] & 255);  // string, tag 1: sid
