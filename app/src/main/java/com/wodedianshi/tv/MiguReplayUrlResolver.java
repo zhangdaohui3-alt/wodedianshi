@@ -91,7 +91,14 @@ public final class MiguReplayUrlResolver {
                     : content.optString("contId", "");
             if (freshUrl.isEmpty() || !matchesProgramId(programId, resolvedProgramId)) {
                 android.util.Log.w("MyTVReplay", "Migu URL refresh returned no matching media route"
-                        + " programId=" + programId);
+                        + " programId=" + programId
+                        + " rootKeys=" + jsonKeys(root)
+                        + " bodyKeys=" + jsonKeys(body)
+                        + " urlInfoKeys=" + jsonKeys(urlInfo)
+                        + " contentKeys=" + jsonKeys(content)
+                        + " hasUrl=" + !freshUrl.isEmpty()
+                        + " hasReturnedProgramId=" + !resolvedProgramId.isEmpty()
+                        + " programIdMatches=" + matchesProgramId(programId, resolvedProgramId));
                 return "";
             }
             // Migu may return an intermediate bofang redirect. Resolve the CDN
@@ -189,6 +196,15 @@ public final class MiguReplayUrlResolver {
             }
         }
         return sawIntermediateRedirect ? "" : current;
+    }
+
+    private static String jsonKeys(JSONObject object) {
+        if (object == null) return "[]";
+        java.util.ArrayList<String> keys = new java.util.ArrayList<>();
+        java.util.Iterator<String> iterator = object.keys();
+        while (iterator.hasNext()) keys.add(iterator.next());
+        java.util.Collections.sort(keys);
+        return keys.toString();
     }
 
     static boolean isSuccessfulMediaStatus(int status) {
