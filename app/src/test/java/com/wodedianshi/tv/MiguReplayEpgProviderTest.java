@@ -103,4 +103,20 @@ public class MiguReplayEpgProviderTest {
         assertEquals("20261211", days.get(9));
     }
 
+    @Test public void parsesProgrammeContentFromEveryMiguProgramBlock() {
+        String json = "{\"body\":{\"program\":["
+                + "{\"content\":[]},"
+                + "{\"content\":[{\"contName\":\"第二节目块新闻\","
+                + "\"startTime\":1700000000000,\"endTime\":1700001800000}]},"
+                + "{\"content\":[{\"contName\":\"第三节目块天气\","
+                + "\"startTime\":1700001800000,\"endTime\":1700003600000}]}"
+                + "]}}";
+        List<EpgProgrammeEntity> rows = MiguReplayEpgProvider.parseResponse(
+                json, "migu-feed-multi", "room-channel-multi", "CCTV1",
+                1700004000000L, 1699999000000L, 1700004000000L);
+        assertEquals(2, rows.size());
+        assertEquals("第二节目块新闻", rows.get(0).title);
+        assertEquals("第三节目块天气", rows.get(1).title);
+    }
+
 }
