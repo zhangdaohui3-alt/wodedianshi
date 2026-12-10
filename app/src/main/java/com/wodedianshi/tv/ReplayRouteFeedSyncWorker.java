@@ -54,8 +54,10 @@ public final class ReplayRouteFeedSyncWorker extends Worker {
                 .setInputData(input)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build();
+        // A newly saved feed URL must supersede an older queued/in-flight
+        // request for the same feed ID; KEEP could silently fetch the stale URL.
         WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
-                uniqueName(feedId), ExistingWorkPolicy.KEEP, request);
+                uniqueName(feedId), ExistingWorkPolicy.REPLACE, request);
     }
 
     public static void schedulePeriodic(Context context, String feedId, String feedUrl) {
