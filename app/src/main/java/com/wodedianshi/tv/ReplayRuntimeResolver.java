@@ -391,13 +391,23 @@ public final class ReplayRuntimeResolver {
             for (Future<?> future : pending) {
                 long remaining = deadline - System.nanoTime();
                 if (remaining <= 0L) throw new java.util.concurrent.TimeoutException();
-                future.get(remaining, TimeUnit.NANOSECONDS);
+                try {
+                    future.get(remaining, TimeUnit.NANOSECONDS);
+                } catch (java.util.concurrent.ExecutionException providerFailure) {
+                    // One provider's failure must not cancel the other provider's
+                    // independent catalogue request.
+                    android.util.Log.w("MyTVReplay", "one replay EPG provider failed",
+                            providerFailure.getCause());
+                }
             }
-        } catch (Exception failure) {
+        } catch (java.util.concurrent.TimeoutException timeout) {
             yangshipin.cancel(true);
             migu.cancel(true);
-            android.util.Log.w("MyTVReplay", "parallel provider EPG refresh ended early", failure);
-            if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+            android.util.Log.w("MyTVReplay", "parallel provider EPG refresh timed out", timeout);
+        } catch (InterruptedException interrupted) {
+            yangshipin.cancel(true);
+            migu.cancel(true);
+            Thread.currentThread().interrupt();
         } finally {
             providers.shutdownNow();
         }
