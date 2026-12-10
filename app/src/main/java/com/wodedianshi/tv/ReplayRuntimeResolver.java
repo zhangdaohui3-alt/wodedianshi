@@ -90,8 +90,45 @@ public final class ReplayRuntimeResolver {
             ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
                     .channelDao().getChannelById(canonicalChannelId);
             if (channel == null) return unavailable(Availability.CHANNEL_NOT_FOUND);
+            boolean chinaScopedForReplay = parseScopes(channel.channelScopesJson).contains("china");
+            if (!chinaScopedForReplay) {
+                List<BackupSourceEntity> scopedSources = RoomDatabaseProvider
+                        .get(context.getApplicationContext()).channelDao()
+                        .getBackupSourcesForChannel(canonicalChannelId);
+                if (scopedSources != null) {
+                    for (BackupSourceEntity source : scopedSources) {
+                        if (source != null && parseScopes(source.scopesJson).contains("china")) {
+                            chinaScopedForReplay = true;
+                            break;
+                        }
+                    }
+                }
+            }
             List<ReplayProgrammeCatalog.SourceRoute> routes =
                     readExactRoutes(context, canonicalChannelId);
+            boolean hasMiguReplayRoute = false;
+            for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+                if (route != null && route.replay != null
+                        && MiguReplayPolicy.isMiguReplayRoute(route.url, route.replay)) {
+                    hasMiguReplayRoute = true;
+                    break;
+                }
+            }
+            // Existing Migu live routes already supply ProgramID. Only fetch the
+            // catalogue when this China channel has no Migu replay route yet.
+            if (chinaScopedForReplay && !hasMiguReplayRoute) {
+                try {
+                    MiguReplayCatalogProvider.RefreshResult catalog =
+                            MiguReplayCatalogProvider.refreshIfNeeded(
+                                    context.getApplicationContext(), nowMillis);
+                    android.util.Log.i("MyTVReplay", "Migu catalogue refreshed="
+                            + catalog.refreshed + " imported=" + catalog.imported
+                            + " unmatched=" + catalog.unmatched + " reason=" + catalog.reason);
+                    routes = readExactRoutes(context, canonicalChannelId);
+                } catch (RuntimeException catalogFailure) {
+                    android.util.Log.w("MyTVReplay", "Migu replay catalogue refresh failed", catalogFailure);
+                }
+            }
             if (routes.isEmpty()) {
                 android.util.Log.w("MyTVReplay",
                         "unavailable: channel has no persisted source routes; channel=" + canonicalChannelId);
@@ -325,27 +362,17 @@ public final class ReplayRuntimeResolver {
         }
 
         // Independent replay feeds are not live backups. Join them only through
-        // an explicit channel alias AND an exact provider EPG channel ID. The
-        // archive URL must be a complete, time-templated HTTP(S) endpoint with
-        // declared retention; legacy "timeshift" flags are never interpreted
-        // as seven days or as a URL template.
+        // an explicit channel alias AND an exact provider EPG channel ID. Generic
+        // archives need a complete time-templated endpoint; the Migu catalogue
+        // exception carries an exact ProgramID and uses Migu's own resolver.
+        // Legacy "timeshift" flags are never interpreted as a URL template.
         if (chinaScoped) {
             List<ReplayRouteEntity> replayRoutes = ReplayRouteFeedStore.routesForChannelAliases(
                     context.getApplicationContext(), channel.tvgId, channel.tvgName, channel.name);
             for (ReplayRouteEntity replayRoute : replayRoutes) {
-                if (replayRoute == null || empty(replayRoute.feedId)
-                        || empty(replayRoute.providerChannelId)
-                        || empty(replayRoute.catchupDays)
-                        || !hasReplayTimePlaceholder(replayRoute.sourceUrl)) continue;
-                long days;
-                try { days = Long.parseLong(replayRoute.catchupDays.trim()); }
-                catch (NumberFormatException invalid) { continue; }
-                if (days <= 0L || days > 30L) continue;
                 RoomCatalogueWriter.SourceReplayMetadata metadata =
-                        new RoomCatalogueWriter.SourceReplayMetadata(
-                                "default", replayRoute.sourceUrl, replayRoute.catchupDays,
-                                "", replayRoute.feedId, replayRoute.providerChannelId,
-                                replayRoute.channelKey);
+                        replayMetadataForIndependentRoute(replayRoute);
+                if (metadata == null) continue;
                 routes.add(new ReplayProgrammeCatalog.SourceRoute(
                         replayRoute.sourceUrl, Collections.singleton("china"),
                         metadata, 100000 + Math.max(0, 100 - replayRoute.score)));
@@ -375,6 +402,34 @@ public final class ReplayRuntimeResolver {
         return new RoomCatalogueWriter.SourceReplayMetadata(
                 resolved.catchup, resolved.catchupSource, resolved.catchupDays,
                 resolved.catchupCorrection, owner, resolved.replayTvgId, resolved.tvgName);
+    }
+
+    static RoomCatalogueWriter.SourceReplayMetadata replayMetadataForIndependentRoute(
+            ReplayRouteEntity replayRoute) {
+        if (replayRoute == null || empty(replayRoute.feedId)
+                || empty(replayRoute.providerChannelId) || empty(replayRoute.catchupDays))
+            return null;
+        long days;
+        try { days = Long.parseLong(replayRoute.catchupDays.trim()); }
+        catch (NumberFormatException invalid) { return null; }
+        if (days <= 0L || days > 30L) return null;
+
+        boolean miguCatalogRoute = MiguReplayCatalogProvider.FEED_ID.equals(replayRoute.feedId)
+                && !MiguReplayPolicy.programIdFromUrl(replayRoute.sourceUrl).isEmpty();
+        if (miguCatalogRoute) {
+            MiguReplayPolicy.Attributes migu = MiguReplayPolicy.withDefaults(
+                    replayRoute.sourceUrl, "china", "", "", replayRoute.catchupDays,
+                    "", replayRoute.providerChannelId, replayRoute.channelKey);
+            return new RoomCatalogueWriter.SourceReplayMetadata(
+                    migu.catchup, migu.catchupSource, migu.catchupDays,
+                    migu.catchupCorrection, replayRoute.feedId,
+                    migu.replayTvgId, replayRoute.channelKey);
+        }
+        if (!hasReplayTimePlaceholder(replayRoute.sourceUrl)) return null;
+        return new RoomCatalogueWriter.SourceReplayMetadata(
+                "default", replayRoute.sourceUrl, replayRoute.catchupDays,
+                "", replayRoute.feedId, replayRoute.providerChannelId,
+                replayRoute.channelKey);
     }
 
     private static boolean hasReplayTimePlaceholder(String value) {

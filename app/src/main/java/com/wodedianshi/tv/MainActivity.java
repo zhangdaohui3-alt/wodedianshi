@@ -1664,7 +1664,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       showProvinceDialog();return;
     }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(-1,dp(43)));}
     ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
-    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源","EPG节目表源设置 / 立即同步"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else if(w==13)configureRemoteParentLock();else if(w==14)showLiveDiagnostics();else if(w==15)stopLiveForInitialDiscovery();else if(w==16)configureEpgFeed();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
+    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源","EPG节目表源设置 / 立即同步","独立回看线路源设置 / 立即同步"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else if(w==13)configureRemoteParentLock();else if(w==14)showLiveDiagnostics();else if(w==15)stopLiveForInitialDiscovery();else if(w==16)configureEpgFeed();else if(w==17)configureReplayRouteFeed();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
     LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.rgb(19,29,47));
     TextView title=new TextView(this);title.setText("频道列表");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(dp(8),dp(10),0,dp(8));channelPane.addView(title);
     search=new EditText(this);search.setSingleLine(true);search.setTextColor(Color.WHITE);search.setHintTextColor(Color.LTGRAY);search.setHint("搜索频道");search.setEnabled(false);channelPane.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -2322,13 +2322,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void enqueueConfiguredEpgFeed(){
     android.content.SharedPreferences prefs=getSharedPreferences("mytv",0);
     String url=prefs.getString("epg_xmltv_url","");
-    if(url==null||url.trim().isEmpty())return;
-    try{
-      EpgFeedSyncWorker.enqueue(getApplicationContext(),"user-xmltv",url.trim());
-      EpgFeedSyncWorker.schedulePeriodic(getApplicationContext(),"user-xmltv",url.trim());
-      android.util.Log.i("MyTVEPG","configured XMLTV immediate and periodic sync queued");
-    }catch(RuntimeException invalid){
-      android.util.Log.w("MyTVEPG","configured XMLTV feed rejected",invalid);
+    if(url!=null&&!url.trim().isEmpty()){
+      try{
+        EpgFeedSyncWorker.enqueue(getApplicationContext(),"user-xmltv",url.trim());
+        EpgFeedSyncWorker.schedulePeriodic(getApplicationContext(),"user-xmltv",url.trim());
+        android.util.Log.i("MyTVEPG","configured XMLTV immediate and periodic sync queued");
+      }catch(RuntimeException invalid){
+        android.util.Log.w("MyTVEPG","configured XMLTV feed rejected",invalid);
+      }
+    }
+    String replayUrl=prefs.getString("replay_route_feed_url","");
+    if(replayUrl!=null&&!replayUrl.trim().isEmpty()){
+      try{
+        ReplayRouteFeedSyncWorker.enqueue(getApplicationContext(),"user-replay",replayUrl.trim());
+        ReplayRouteFeedSyncWorker.schedulePeriodic(getApplicationContext(),"user-replay",replayUrl.trim());
+        android.util.Log.i("MyTVReplayFeed","configured independent replay route feed queued");
+      }catch(RuntimeException invalid){
+        android.util.Log.w("MyTVReplayFeed","configured replay route feed rejected",invalid);
+      }
     }
   }
   private void configureEpgFeed(){
@@ -2364,6 +2375,43 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           toast("EPG同步任务已提交");
         }catch(RuntimeException invalid){
           toast("地址无效：请使用 HTTPS XMLTV 地址");
+        }
+      }).show();
+  }
+
+  private void configureReplayRouteFeed(){
+    android.content.SharedPreferences prefs=getSharedPreferences("mytv",0);
+    EditText input=new EditText(this);
+    input.setSingleLine(true);
+    input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+    input.setHint("https://…/replay-routes.json");
+    input.setText(prefs.getString("replay_route_feed_url",""));
+    LinearLayout content=new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    content.setPadding(dp(20),dp(8),dp(20),0);
+    TextView note=new TextView(this);
+    note.setText("填写你有权使用的 HTTPS 独立回看线路 JSON 地址。数据必须包含 replay_list，且每条线路须提供准确频道ID、catchupDays 和带时间占位符的完整历史播放地址。节目单不会自动变成回看视频源；此线路与咪咕分开保存、分开匹配。保存后立即同步，并每12小时更新。");
+    note.setTextColor(Color.LTGRAY);
+    content.addView(note);
+    content.addView(input,new LinearLayout.LayoutParams(-1,dp(48)));
+    new AlertDialog.Builder(this).setTitle("独立回看线路")
+      .setView(content)
+      .setNegativeButton("取消",null)
+      .setNeutralButton("清除",(d,w)->{
+        prefs.edit().remove("replay_route_feed_url").apply();
+        ReplayRouteFeedSyncWorker.cancel(getApplicationContext(),"user-replay");
+        toast("已清除独立回看线路地址");
+      })
+      .setPositiveButton("保存并同步",(d,w)->{
+        String url=input.getText()==null?"":input.getText().toString().trim();
+        if(url.isEmpty()){toast("请输入 HTTPS JSON 地址");return;}
+        try{
+          ReplayRouteFeedSyncWorker.enqueue(getApplicationContext(),"user-replay",url);
+          ReplayRouteFeedSyncWorker.schedulePeriodic(getApplicationContext(),"user-replay",url);
+          prefs.edit().putString("replay_route_feed_url",url).apply();
+          toast("独立回看线路同步任务已提交");
+        }catch(RuntimeException invalid){
+          toast("地址无效：请使用 HTTPS JSON 地址");
         }
       }).show();
   }
