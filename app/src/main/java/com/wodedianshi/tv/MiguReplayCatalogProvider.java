@@ -129,8 +129,8 @@ public final class MiguReplayCatalogProvider {
                                 fetchJson("https://program-sc.miguvideo.com/live/v2/tv-data/"
                                         + category.vomsId), category.name)));
                     }
-                    if (requested.isEmpty())
-                        throw new IllegalStateException("Migu catalogue has no CCTV/satellite/local categories");
+                    if (requested.size() != TARGET_CATEGORIES.size())
+                        throw new IllegalStateException("Migu catalogue is missing a required CCTV/satellite/local category");
 
                     LinkedHashMap<String, MiguChannel> channelsByProgram = new LinkedHashMap<>();
                     for (int i = 0; i < futures.size(); i++) {
@@ -228,7 +228,7 @@ public final class MiguReplayCatalogProvider {
     private static List<ReplayRouteEntity> mapToChinaChannels(Context context,
             List<MiguChannel> miguChannels, long fetchedAt) {
         AppDatabase database = RoomDatabaseProvider.get(context);
-        LinkedHashMap<String, ChannelListRow> index = new LinkedHashMap<>();
+        LinkedHashMap<String, LinkedHashMap<String, ChannelListRow>> index = new LinkedHashMap<>();
         int offset = 0;
         while (true) {
             List<ChannelListRow> page = database.channelDao()
@@ -248,14 +248,8 @@ public final class MiguReplayCatalogProvider {
         for (MiguChannel migu : miguChannels) {
             String key = normalizeChannelName(migu.name);
             if (key.isEmpty()) continue;
-            LinkedHashMap<String, ChannelListRow> candidates = new LinkedHashMap<>();
-            ChannelListRow exact = index.get(key);
-            if (exact != null) candidates.put(exact.id, exact);
-            // The index stores the first row for a key; inspect the full catalogue
-            // for duplicate scoped rows so ambiguous channel ownership fails closed.
-            for (ChannelListRow row : allRowsForKey(context, key)) {
-                if (row != null && !empty(row.id)) candidates.put(row.id, row);
-            }
+            LinkedHashMap<String, ChannelListRow> candidates = index.get(key);
+            if (candidates == null || candidates.isEmpty()) continue;
             ChannelListRow matched = null;
             for (ChannelListRow candidate : candidates.values()) {
                 ChannelEntity entity = database.channelDao().getChannelById(candidate.id);
@@ -281,34 +275,17 @@ public final class MiguReplayCatalogProvider {
         return Collections.unmodifiableList(new ArrayList<>(routes.values()));
     }
 
-    /*
-     * Returns every row whose name/tvgName/tvgId has the requested normalized
-     * identity. This deliberately avoids selecting the first of duplicate
-     * China/global catalogue partitions.
-     */
-    private static List<ChannelListRow> allRowsForKey(Context context, String key) {
-        AppDatabase database = RoomDatabaseProvider.get(context);
-        ArrayList<ChannelListRow> result = new ArrayList<>();
-        int offset = 0;
-        while (true) {
-            List<ChannelListRow> page = database.channelDao()
-                    .getAllChannelListPage(PAGE_SIZE, offset);
-            if (page == null || page.isEmpty()) break;
-            for (ChannelListRow row : page) {
-                if (row != null && (key.equals(normalizeChannelName(row.name))
-                        || key.equals(normalizeChannelName(row.tvgName))
-                        || key.equals(normalizeChannelName(row.tvgId)))) result.add(row);
-            }
-            if (page.size() < PAGE_SIZE) break;
-            offset += page.size();
-        }
-        return result;
-    }
-
-    private static void addIndex(Map<String, ChannelListRow> index,
+    private static void addIndex(
+            Map<String, LinkedHashMap<String, ChannelListRow>> index,
             ChannelListRow row, String value) {
         String key = normalizeChannelName(value);
-        if (!key.isEmpty() && !index.containsKey(key)) index.put(key, row);
+        if (key.isEmpty()) return;
+        LinkedHashMap<String, ChannelListRow> matches = index.get(key);
+        if (matches == null) {
+            matches = new LinkedHashMap<>();
+            index.put(key, matches);
+        }
+        matches.put(row.id, row);
     }
 
     static String normalizeChannelName(String value) {
