@@ -2,8 +2,6 @@ package com.wodedianshi.tv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import com.wodedianshi.tv.db.ChannelEntity;
-import com.wodedianshi.tv.db.RoomDatabaseProvider;
 import com.wodedianshi.tv.db.EpgProgrammeEntity;
 import com.wodedianshi.tv.db.EpgProgrammeStore;
 import java.io.ByteArrayOutputStream;
@@ -84,16 +82,13 @@ public final class MiguReplayEpgProvider {
 
         List<String> days = chinaDays(windowStartMillis, windowEndMillis);
         if (days.isEmpty()) return 0;
-        ChannelEntity channel = RoomDatabaseProvider.get(context.getApplicationContext())
-                .channelDao().getChannelById(canonicalChannelId);
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences("mytv", Context.MODE_PRIVATE);
         Set<String> visited = new HashSet<>();
         int published = 0;
         // Ten China calendar dates (seven rolling days plus EPG correction
         // margins) must finish within the UI's 40s lookup budget. Five bounded
-        // workers process the dates in two waves; this also leaves time for a
-        // CNTV miss to fall back to the Migu programme endpoint.
+        // workers process the dates in two waves.
         ExecutorService pool = Executors.newFixedThreadPool(MAX_CONCURRENT_DAYS);
         try {
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
