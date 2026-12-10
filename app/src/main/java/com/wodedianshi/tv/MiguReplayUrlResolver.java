@@ -45,6 +45,7 @@ public final class MiguReplayUrlResolver {
         String programId = MiguReplayPolicy.programIdFromUrl(liveMiguUrl);
         if (programId.isEmpty()) return "";
         HttpURLConnection connection = null;
+        String stage = "playurl_request";
         try {
             long timestamp = nowMillis;
             String salt = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1000000)) + "25";
@@ -75,16 +76,19 @@ public final class MiguReplayUrlResolver {
             if (!"641886683".equals(programId) && !"641886773".equals(programId)) {
                 connection.setRequestProperty("appCode", "miguvideo_default_android");
             }
+            stage = "playurl_http_response";
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
                 android.util.Log.w("MyTVReplay", "Migu URL refresh HTTP " + status
                         + " programId=" + programId);
                 return "";
             }
+            stage = "playurl_response_body";
             String payload;
             try (InputStream input = connection.getInputStream()) {
                 payload = readBounded(input);
             }
+            stage = "playurl_json_parse";
             JSONObject root = new JSONObject(payload);
             JSONObject body = root.optJSONObject("body");
             JSONObject content = body == null ? null : body.optJSONObject("content");
@@ -122,12 +126,14 @@ public final class MiguReplayUrlResolver {
             // Migu may return an intermediate bofang redirect. Resolve the CDN
             // Location first; replay/signature parameters must be attached to the
             // final media URL, not to a short-lived redirect wrapper.
+            stage = "cdn_redirect_resolution";
             freshUrl = resolveFinalPlaybackUrl(freshUrl);
             if (freshUrl.isEmpty()) {
                 android.util.Log.w("MyTVReplay", "Migu CDN redirect did not yield a media URL"
                         + " programId=" + programId);
                 return "";
             }
+            stage = "guest_signature";
             String puData = queryValue(freshUrl, "puData");
             String ddCalcu = buildGuestDdCalcu(puData, programId, nowMillis);
             if (ddCalcu.isEmpty()) {
@@ -149,6 +155,7 @@ public final class MiguReplayUrlResolver {
         } catch (Exception failure) {
             android.util.Log.w("MyTVReplay", "Migu fresh replay URL resolution failed"
                     + " programId=" + programId
+                    + " stage=" + stage
                     + " reason=" + failure.getClass().getSimpleName());
             return "";
         } finally {
