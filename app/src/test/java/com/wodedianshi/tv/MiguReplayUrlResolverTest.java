@@ -39,6 +39,12 @@ public class MiguReplayUrlResolverTest {
         // ddCalcu implementation (2026-12-08, ProgramID 123456789).
         assertEquals("0a9bv8ca7dx6ea5f4132", first);
         assertEquals(first, second);
+        // The public 720p algorithm indexes the first digit of yyyyMMdd.
+        // A pre-2000 vector distinguishes date[0] from date[2], both of which
+        // happen to be '2' for current 20xx dates.
+        assertEquals("0a9bv8cd7dx6ea5f4132",
+                MiguReplayUrlResolver.buildGuestDdCalcu("abcdef1234567890",
+                        "123456789", beijingMillis(1999, 12, 8, 20, 0, 0)));
         assertEquals("", MiguReplayUrlResolver.buildGuestDdCalcu("", "123456789", now));
         assertEquals("", MiguReplayUrlResolver.buildGuestDdCalcu("abcdef", "123", now));
     }
