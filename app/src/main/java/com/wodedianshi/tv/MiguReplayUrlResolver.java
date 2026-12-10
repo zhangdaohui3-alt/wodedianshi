@@ -174,9 +174,12 @@ public final class MiguReplayUrlResolver {
                         continue;
                     }
                 } else if (isSuccessfulMediaStatus(status)) {
-                    // Only a successful media response proves this URL is a usable
-                    // final hop. A 401/403/404/5xx response is not a playable URL.
-                    return current;
+                    // A 200 HTML challenge/wait page is not a media URL. Read only
+                    // a small prefix and require the HLS playlist signature before
+                    // handing this endpoint to the player.
+                    try (InputStream media = probe.getInputStream()) {
+                        return isHlsPlaylistPrefix(readPrefix(media)) ? current : "";
+                    }
                 } else if (shouldRetryEmptyRedirect(status)) {
                     // Some Migu edges briefly return an empty Location header.
                     // Retry the same resolver URL, with the bounded delay below.
@@ -198,6 +201,36 @@ public final class MiguReplayUrlResolver {
             }
         }
         return sawIntermediateRedirect ? "" : current;
+    }
+
+    static boolean isHlsPlaylistPrefix(byte[] prefix) {
+        if (prefix == null || prefix.length == 0) return false;
+        int offset = 0;
+        if (prefix.length >= 3 && (prefix[0] & 0xff) == 0xef
+                && (prefix[1] & 0xff) == 0xbb && (prefix[2] & 0xff) == 0xbf) {
+            offset = 3;
+        }
+        while (offset < prefix.length && Character.isWhitespace((char) (prefix[offset] & 0xff))) {
+            offset++;
+        }
+        byte[] signature = "#EXTM3U".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        if (prefix.length - offset < signature.length) return false;
+        for (int i = 0; i < signature.length; i++) {
+            if (prefix[offset + i] != signature[i]) return false;
+        }
+        return true;
+    }
+
+    private static byte[] readPrefix(InputStream input) throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte[] buffer = new byte[1024];
+        int count;
+        while (output.size() < 8192 && (count = input.read(buffer, 0,
+                Math.min(buffer.length, 8192 - output.size()))) != -1) {
+            output.write(buffer, 0, count);
+            if (count == 0) break;
+        }
+        return output.toByteArray();
     }
 
     static boolean isSuccessfulMediaStatus(int status) {
