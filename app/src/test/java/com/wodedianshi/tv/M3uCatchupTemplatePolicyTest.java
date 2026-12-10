@@ -1,5 +1,7 @@
 package com.wodedianshi.tv;
 
+import com.wodedianshi.tv.db.EpgProgrammeEntity;
+import com.wodedianshi.tv.db.RoomCatalogueWriter;
 import java.util.TimeZone;
 
 import org.junit.Test;
