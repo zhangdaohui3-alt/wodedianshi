@@ -18,6 +18,7 @@ import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.After;
 import org.junit.Assume;
 import org.junit.Before;
@@ -104,7 +105,7 @@ public class CntvLiveEpgRoomProbeTest {
                 }
                 return rows;
             });
-            assertFalse(result.get().isEmpty());
+            assertFalse(result.get(50L, TimeUnit.SECONDS).isEmpty());
         } finally {
             databaseThread.shutdownNow();
         }
