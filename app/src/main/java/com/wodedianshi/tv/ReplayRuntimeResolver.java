@@ -347,10 +347,10 @@ public final class ReplayRuntimeResolver {
         }
 
         // Independent replay feeds are not live backups. Join them only through
-        // an explicit channel alias AND an exact provider EPG channel ID. The
-        // archive URL must be a complete, time-templated HTTP(S) endpoint with
-        // declared retention; legacy "timeshift" flags are never interpreted
-        // as seven days or as a URL template.
+        // an explicit channel alias AND an exact provider EPG channel ID. Generic
+        // archives need a complete time-templated endpoint; the Migu catalogue
+        // exception carries an exact ProgramID and uses Migu's own resolver.
+        // Legacy "timeshift" flags are never interpreted as a URL template.
         if (chinaScoped) {
             List<ReplayRouteEntity> replayRoutes = ReplayRouteFeedStore.routesForChannelAliases(
                     context.getApplicationContext(), channel.tvgId, channel.tvgName, channel.name);
