@@ -4,7 +4,12 @@ import static org.junit.Assert.*;
 import java.util.Calendar;
 import java.util.TimeZone;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
 public class MiguReplayUrlResolverTest {
     private static long beijingMillis(int year, int month, int day, int hour, int minute, int second) {
         Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"));
