@@ -35,6 +35,9 @@ public class MiguReplayUrlResolverTest {
         String second = MiguReplayUrlResolver.buildGuestDdCalcu("abcdef1234567890",
                 "123456789", now);
         assertFalse(first.isEmpty());
+        // Golden vector cross-checked against the public Migu Android 720p
+        // ddCalcu implementation (2026-12-08, ProgramID 123456789).
+        assertEquals("0a9bv8ca7dx6ea5f4132", first);
         assertEquals(first, second);
         assertEquals("", MiguReplayUrlResolver.buildGuestDdCalcu("", "123456789", now));
         assertEquals("", MiguReplayUrlResolver.buildGuestDdCalcu("abcdef", "123", now));
