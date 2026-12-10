@@ -74,7 +74,7 @@ jobs:
             -A 'Mozilla/5.0 (Linux; Android 9; TV) AppleWebKit/537.36 Chrome/120 Safari/537.36' \
             -H 'Referer: https://tv.cctv.com/' \
             --output "$BODY" --write-out '%{http_code}' \
-            "https://api.cntv.cn/epg/epginfo3?serviceId=shiyi&d=${DAY}&c=cctv1")"
+            "https://api.cntv.cn/epg/getEpgInfoByChannelNew?c=cctv1&serviceId=tvcctv&d=${DAY}")"
           CURL_STATUS=$?
           echo "CNTV_CCTV1_HTTP_STATUS=${HTTP:-000} CURL_EXIT=${CURL_STATUS} DATE=${DAY}"
           python3 - "$BODY" "${HTTP:-000}" <<'PY'
