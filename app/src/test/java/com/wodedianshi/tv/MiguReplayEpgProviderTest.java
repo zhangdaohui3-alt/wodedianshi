@@ -113,6 +113,25 @@ public class MiguReplayEpgProviderTest {
         assertEquals(1700000000000L, rows.get(0).startMillis);
     }
 
+    @Test public void prefersMiguProgrammeRowsOverCntvFallbackRows() {
+        MiguReplayEpgProvider.DayResult migu = new MiguReplayEpgProvider.DayResult(
+                true, java.util.Collections.singletonList(new EpgProgrammeEntity(
+                        "migu", "room", "cctv1", 1000L, 2000L, "咪咕节目", "", 3000L)));
+        MiguReplayEpgProvider.DayResult cntv = new MiguReplayEpgProvider.DayResult(
+                true, java.util.Collections.singletonList(new EpgProgrammeEntity(
+                        "migu", "room", "cctv1", 1000L, 2000L, "CNTV节目", "", 3000L)));
+        assertSame(migu, MiguReplayEpgProvider.preferMiguThenCntv(migu, cntv));
+    }
+
+    @Test public void usesCntvProgrammeRowsWhenMiguHasNoUsableRows() {
+        MiguReplayEpgProvider.DayResult migu = new MiguReplayEpgProvider.DayResult(
+                true, java.util.Collections.emptyList());
+        MiguReplayEpgProvider.DayResult cntv = new MiguReplayEpgProvider.DayResult(
+                true, java.util.Collections.singletonList(new EpgProgrammeEntity(
+                        "migu", "room", "cctv1", 1000L, 2000L, "CNTV节目", "", 3000L)));
+        assertSame(cntv, MiguReplayEpgProvider.preferMiguThenCntv(migu, cntv));
+    }
+
     @Test public void tenDateLookupFitsInsideTheReplayUiDeadline() {
         assertEquals(5, MiguReplayEpgProvider.MAX_CONCURRENT_DAYS);
         // Five concurrent dates per wave: two 17-second waves cover ten dates.
