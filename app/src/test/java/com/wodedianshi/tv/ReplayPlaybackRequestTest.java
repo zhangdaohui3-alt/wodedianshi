@@ -161,4 +161,22 @@ public class ReplayPlaybackRequestTest {
             // expected
         }
     }
+    @Test public void buildsReplayIntentFromIndependentYangshipinCandidate() {
+        long now=System.currentTimeMillis();
+        EpgProgrammeEntity row=new EpgProgrammeEntity("feed","room-channel-1","cctv1.cn",
+                now-3600000L,now-1800000L,"新闻联播","",now);
+        ReplayProgrammeCatalog.Programme programme=ReplayProgrammeCatalog.resolveRows(
+                "room-channel-1",Collections.singletonList(row),Collections.emptyList(),
+                "cctv1",now).get(0);
+        ReplayProgrammeCandidatePolicy.Candidate route=programme.routes.get(0);
+        ReplayPlaybackRequest request=ReplayPlaybackRequest.create(programme,route,
+                "room-channel-1","cctv1.cn","live:12:0",
+                "https://live.example/cctv1.m3u8","yangshipin-jce","playlist-live",12L);
+        assertNotNull(request);
+        assertEquals("yangshipin://cctv1",request.endpoint);
+        assertEquals("yangshipin-jce",request.replayPlaylistSourceId);
+        assertTrue(request.stillMatchesLive(12L,"live:12:0","room-channel-1",
+                "https://live.example/cctv1.m3u8","cctv1.cn"));
+    }
+
 }
