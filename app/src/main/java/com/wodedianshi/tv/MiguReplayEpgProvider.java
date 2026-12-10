@@ -417,15 +417,21 @@ public final class MiguReplayEpgProvider {
         }
     }
 
-    private static boolean hasProgrammeArray(String json) {
+    static boolean hasProgrammeArray(String json) {
         try {
             JSONObject root = new JSONObject(json);
             JSONObject body = root.optJSONObject("body");
             JSONArray programs = body == null ? null : body.optJSONArray("program");
             if (programs == null) return false;
             if (programs.length() == 0) return true;
-            JSONObject first = programs.optJSONObject(0);
-            return first != null && first.optJSONArray("content") != null;
+            // Match parseResponse(): the provider may put the actual content
+            // in a later block. Looking only at block 0 rejects valid CCTV/Migu
+            // payloads before the multi-block parser ever gets a chance to run.
+            for (int i = 0; i < programs.length(); i++) {
+                JSONObject block = programs.optJSONObject(i);
+                if (block != null && block.optJSONArray("content") != null) return true;
+            }
+            return false;
         } catch (org.json.JSONException malformed) {
             return false;
         }
