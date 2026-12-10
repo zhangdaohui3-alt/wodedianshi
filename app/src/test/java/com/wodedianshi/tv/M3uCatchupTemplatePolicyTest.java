@@ -247,4 +247,23 @@ public class M3uCatchupTemplatePolicyTest {
         assertEquals("https://archive.example/play?playseek=20231114221320-20231114231320",
                 result.endpoint);
     }
+
+    @Test public void miguBoundsUseBeijingTimeRegardlessOfViewerTimezone() {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"));
+            ReplayRequestPolicy.Request miguRequest = ReplayRequestPolicy.create(
+                    "migu", "migu", "cctv1", "programme-1",
+                    1700000000000L, 1700003600000L, 1700004000000L, 7L * 86400000L);
+            M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                    "https://live.example/cctv1.m3u8", "append",
+                    "?playbackbegin=${(b)yyyyMMddHHmmss}&playbackend=${(e)yyyyMMddHHmmss}",
+                    miguRequest);
+            assertTrue(result.isResolved());
+            assertEquals("https://live.example/cctv1.m3u8?playbackbegin=20231115061320&playbackend=20231115071320",
+                    result.endpoint);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
 }
