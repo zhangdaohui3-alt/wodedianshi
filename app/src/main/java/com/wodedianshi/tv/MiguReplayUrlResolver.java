@@ -145,7 +145,8 @@ public final class MiguReplayUrlResolver {
                 probe.setRequestProperty("User-Agent", "Mozilla/5.0");
                 int status = probe.getResponseCode();
                 String location = probe.getHeaderField("Location");
-                if (location != null && !location.trim().isEmpty()) {
+                if (status >= 300 && status < 400
+                        && location != null && !location.trim().isEmpty()) {
                     String next = redirectTarget(current, location);
                     if (next.isEmpty()) {
                         // Migu's transient "bofang" location is a waiting response,
@@ -162,8 +163,9 @@ public final class MiguReplayUrlResolver {
                         current = next;
                         continue;
                     }
-                } else if (status < 300 || status >= 400) {
-                    // Some Migu edges return the final media URL directly.
+                } else if (isSuccessfulMediaStatus(status)) {
+                    // A direct media response is acceptable only for successful
+                    // HTTP statuses. 4xx/5xx must never be signed as a playable URL.
                     return current;
                 } else if (shouldRetryEmptyRedirect(status)) {
                     // Some Migu edges briefly return an empty Location header.
@@ -186,6 +188,10 @@ public final class MiguReplayUrlResolver {
             }
         }
         return sawIntermediateRedirect ? "" : current;
+    }
+
+    static boolean isSuccessfulMediaStatus(int status) {
+        return status >= 200 && status < 300;
     }
 
     static boolean shouldRetryEmptyRedirect(int status) {

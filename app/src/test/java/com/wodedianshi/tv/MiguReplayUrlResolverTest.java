@@ -62,6 +62,16 @@ public class MiguReplayUrlResolverTest {
         assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("https://cdn.example.com/live.m3u8"));
     }
 
+    @Test public void directMediaResponseRequiresSuccessfulHttpStatus() {
+        assertTrue(MiguReplayUrlResolver.isSuccessfulMediaStatus(200));
+        assertTrue(MiguReplayUrlResolver.isSuccessfulMediaStatus(206));
+        assertFalse(MiguReplayUrlResolver.isSuccessfulMediaStatus(301));
+        assertFalse(MiguReplayUrlResolver.isSuccessfulMediaStatus(304));
+        assertFalse(MiguReplayUrlResolver.isSuccessfulMediaStatus(403));
+        assertFalse(MiguReplayUrlResolver.isSuccessfulMediaStatus(404));
+        assertFalse(MiguReplayUrlResolver.isSuccessfulMediaStatus(500));
+    }
+
     @Test public void transientRedirectWithoutLocationIsRetryableOnlyFor3xx() {
         assertTrue(MiguReplayUrlResolver.shouldRetryEmptyRedirect(302));
         assertTrue(MiguReplayUrlResolver.shouldRetryEmptyRedirect(307));
