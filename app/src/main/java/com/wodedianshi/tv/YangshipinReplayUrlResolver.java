@@ -94,8 +94,9 @@ public final class YangshipinReplayUrlResolver {
         TarsWriter writer = new TarsWriter();
         writer.string(pid, 0);
         writer.string(sid, 1);
-        writer.longValue(startMillis, 2);
-        writer.longValue(endMillis, 3);
+        // The JCE contract uses Unix seconds, while the app's EPG model stores milliseconds.
+        writer.longValue(startMillis / 1000L, 2);
+        writer.longValue(endMillis / 1000L, 3);
         writer.string(stream, 4);
         return writer.bytes();
     }
