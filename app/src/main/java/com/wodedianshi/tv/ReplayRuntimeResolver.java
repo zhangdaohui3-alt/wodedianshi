@@ -144,14 +144,25 @@ public final class ReplayRuntimeResolver {
             int rowCount = rows == null ? 0 : rows.size();
             List<ReplayProgrammeCatalog.Programme> playable =
                     ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes, nowMillis);
+            boolean hasPlayableProgramme = false;
+            for (ReplayProgrammeCatalog.Programme programme : playable) {
+                if (programme != null && programme.routes != null
+                        && !programme.routes.isEmpty()) {
+                    hasPlayableProgramme = true;
+                    break;
+                }
+            }
             Availability status = Availability.AVAILABLE;
-            if (playable.isEmpty()) {
-                if (chinaRoutes == 0) status = Availability.NO_CHINA_SCOPED_SOURCE;
+            if (!hasPlayableProgramme) {
+                // A fetched EPG is still useful to the user even when no exact
+                // catch-up route can play it. Keep that distinction in status.
+                if (rowCount > 0) status = Availability.NO_MATCHING_PROVIDER_ROUTE;
+                else if (routes.isEmpty()) status = Availability.NO_PERSISTED_SOURCE_ROUTES;
+                else if (chinaRoutes == 0) status = Availability.NO_CHINA_SCOPED_SOURCE;
                 else if (catchupRoutes == 0) status = Availability.NO_CATCHUP_METADATA;
                 else if (ownedRoutes == 0) status = Availability.NO_UNAMBIGUOUS_SOURCE_OWNER;
                 else if (mappedIds == 0) status = Availability.NO_PROVIDER_TVG_MAPPING;
-                else if (rowCount == 0) status = Availability.NO_HISTORICAL_EPG_ROWS;
-                else status = Availability.NO_MATCHING_PROVIDER_ROUTE;
+                else status = Availability.NO_HISTORICAL_EPG_ROWS;
             }
             android.util.Log.i("MyTVReplay", "capability channel=" + canonicalChannelId
                     + " status=" + status
