@@ -49,6 +49,9 @@ public class MiguReplayCatalogProviderTest {
     }
 
     @Test public void rejectsMalformedOrUnstructuredChannelLists() {
+        assertFalse(MiguReplayCatalogProvider.hasChannelArray("not-json"));
+        assertFalse(MiguReplayCatalogProvider.hasChannelArray("{\"body\":{}}"));
+        assertTrue(MiguReplayCatalogProvider.hasChannelArray("{\"body\":{\"dataList\":[]}}"));
         assertTrue(MiguReplayCatalogProvider.parseChannels("not-json", "央视").isEmpty());
         assertTrue(MiguReplayCatalogProvider.parseChannels("{\"body\":{}}", "央视").isEmpty());
         assertTrue(MiguReplayCatalogProvider.parseChannels(
