@@ -66,7 +66,7 @@ public final class MiguReplayUrlResolver {
             int requestBudget = remainingTimeoutMillis(deadlineNanos);
             if (requestBudget <= 0) return "";
             connection.setConnectTimeout(Math.min(CONNECT_TIMEOUT_MS, requestBudget));
-            connection.setReadTimeout(Math.min(READ_TIMEOUT_MS, requestBudget));
+            connection.setReadTimeout(Math.min(2000, requestBudget));
             connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("AppVersion", APP_VERSION);
@@ -86,7 +86,7 @@ public final class MiguReplayUrlResolver {
             }
             String payload;
             try (InputStream input = connection.getInputStream()) {
-                payload = readBounded(input);
+                payload = readBounded(input, deadlineNanos);
             }
             JSONObject root = new JSONObject(payload);
             JSONObject body = root.optJSONObject("body");
@@ -162,7 +162,7 @@ public final class MiguReplayUrlResolver {
                 probe = (HttpURLConnection) new URL(current).openConnection();
                 probe.setRequestMethod("GET");
                 probe.setConnectTimeout(Math.min(5000, remainingMillis));
-                probe.setReadTimeout(Math.min(5000, remainingMillis));
+                probe.setReadTimeout(Math.min(2000, remainingMillis));
                 probe.setInstanceFollowRedirects(false);
                 probe.setRequestProperty("User-Agent", "Mozilla/5.0");
                 int status = probe.getResponseCode();
@@ -189,7 +189,7 @@ public final class MiguReplayUrlResolver {
                     // a small prefix and require the HLS playlist signature before
                     // handing this endpoint to the player.
                     try (InputStream media = probe.getInputStream()) {
-                        return isHlsPlaylistPrefix(readPrefix(media)) ? current : "";
+                        return isHlsPlaylistPrefix(readPrefix(media, deadlineNanos)) ? current : "";
                     }
                 } else if (shouldRetryEmptyRedirect(status)) {
                     // Some Migu edges briefly return an empty Location header.
@@ -212,6 +212,12 @@ public final class MiguReplayUrlResolver {
             }
         }
         return sawIntermediateRedirect ? "" : current;
+    }
+
+    static void throwIfDeadlineExceeded(long deadlineNanos) throws java.net.SocketTimeoutException {
+        if (deadlineNanos - System.nanoTime() <= 0L) {
+            throw new java.net.SocketTimeoutException("Migu replay resolution deadline exceeded");
+        }
     }
 
     static int remainingTimeoutMillis(long deadlineNanos) {
@@ -239,12 +245,15 @@ public final class MiguReplayUrlResolver {
         return true;
     }
 
-    private static byte[] readPrefix(InputStream input) throws Exception {
+    private static byte[] readPrefix(InputStream input, long deadlineNanos) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[1024];
         int count;
-        while (output.size() < 8192 && (count = input.read(buffer, 0,
-                Math.min(buffer.length, 8192 - output.size()))) != -1) {
+        while (output.size() < 8192) {
+            throwIfDeadlineExceeded(deadlineNanos);
+            count = input.read(buffer, 0,
+                    Math.min(buffer.length, 8192 - output.size()));
+            if (count == -1) break;
             output.write(buffer, 0, count);
             if (count == 0) break;
         }
@@ -391,11 +400,14 @@ public final class MiguReplayUrlResolver {
         return result.toString();
     }
 
-    private static String readBounded(InputStream input) throws Exception {
+    private static String readBounded(InputStream input, long deadlineNanos) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
         int count, total = 0;
-        while ((count = input.read(buffer)) != -1) {
+        while (true) {
+            throwIfDeadlineExceeded(deadlineNanos);
+            count = input.read(buffer);
+            if (count == -1) break;
             total += count;
             if (total > MAX_RESPONSE_BYTES) throw new java.io.IOException("Migu response too large");
             output.write(buffer, 0, count);
