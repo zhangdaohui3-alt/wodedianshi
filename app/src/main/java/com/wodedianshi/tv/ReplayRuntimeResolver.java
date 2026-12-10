@@ -112,6 +112,12 @@ public final class ReplayRuntimeResolver {
             // requested history to "now"). Widen the query from every exact China
             // replay route's declared retention before applying clock correction.
             long routeWindowStart = windowStartMillis;
+            // The independent CCTV JCE route has a seven-day request horizon
+            // and is not represented by a persisted M3U catch-up declaration.
+            if (YangshipinReplayChannelPolicy.forChannelLabel(channel.name, channel.tvgName) != null) {
+                routeWindowStart = Math.min(routeWindowStart,
+                        nowMillis - 7L * 86400000L);
+            }
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
                 if (route == null || route.replay == null || route.scopes == null
                         || !route.scopes.contains("china")
