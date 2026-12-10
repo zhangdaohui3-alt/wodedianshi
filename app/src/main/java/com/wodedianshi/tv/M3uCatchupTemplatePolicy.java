@@ -22,7 +22,7 @@ public final class M3uCatchupTemplatePolicy {
     // Dollar-prefixed SimpleDateFormat syntax used by some China carrier M3U feeds.
     private static final Pattern DOLLAR_FORMATTED_TIME =
             Pattern.compile("\\$\\{(utc|utcend|lutc):([yMdHms]{1,32})\\}");
-    private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YyMdHMS-]{1,32})\\}");
+    private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YyMdHmsS-]{1,32})\\}");
     private static final Pattern FORMATTED_BOUNDS = Pattern.compile("(?i)\\$\\{\\((b|e)\\)([yMdHms]{1,32})(?:(?::(utc))|(?:\\|(utc)))?\\}");
 
     public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
@@ -299,7 +299,7 @@ public final class M3uCatchupTemplatePolicy {
             long millis = "start".equals(kind) ? request.requestStartMillis
                     : ("end".equals(kind) ? request.requestEndMillis : request.nowMillis);
             alias.appendReplacement(aliases,
-                    Matcher.quoteReplacement(formatUtc(millis, alias.group(2))));
+                    Matcher.quoteReplacement(formatAliasTime(millis, alias.group(2))));
         }
         alias.appendTail(aliases);
         Matcher bounds = FORMATTED_BOUNDS.matcher(aliases.toString());
@@ -338,6 +338,20 @@ public final class M3uCatchupTemplatePolicy {
             }
         } catch (Exception ignored) { }
         return TimeZone.getDefault();
+    }
+
+    private static String formatAliasTime(long millis, String pattern) {
+        // Legacy uppercase-Y aliases retain the compact custom token rules.
+        // Other aliases use the conventional SimpleDateFormat alphabet.
+        if (pattern.indexOf('Y') >= 0) return formatUtc(millis, pattern);
+        try {
+            SimpleDateFormat formatter = new SimpleDateFormat(pattern, Locale.ROOT);
+            formatter.setLenient(false);
+            formatter.setTimeZone(TimeZone.getTimeZone("UTC"));
+            return formatter.format(new Date(millis));
+        } catch (IllegalArgumentException invalidPattern) {
+            return "";
+        }
     }
 
     private static String formatUtc(long millis, String pattern) {
