@@ -90,6 +90,13 @@ public class M3uCatchupTemplatePolicyTest {
                         + "&end=20231114231320", result.endpoint);
     }
 
+    @Test public void rejectsInvalidFormattedAliasInsteadOfReturningPartialArchiveUrl() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/a", "default",
+                "https://archive.example/play?start=${start:yyyyQQdd}", request());
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT, result.status);
+    }
+
     @Test public void rejectsUnsupportedModesAndMissingTemplates() {
         assertEquals(M3uCatchupTemplatePolicy.Status.UNSUPPORTED_MODE,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/a", "vod", "x", request()).status);
