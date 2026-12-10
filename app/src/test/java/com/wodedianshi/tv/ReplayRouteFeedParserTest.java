@@ -49,11 +49,11 @@ public class ReplayRouteFeedParserTest {
             "https://a.example/replay?start=${start}&end=${end}&now=${now}"
         };
         for (int i = 0; i < templates.length; i++) {
-            String row = "{\\"ename\\":\\"CCTV-1\\",\\"providerChannelId\\":\\"cctv1\\","
-                    + "\\"catchupDays\\":\\"7\\",\\"src\\":\\""
-                    + templates[i] + "\\"}";
+            String row = "{\"ename\":\"CCTV-1\",\"providerChannelId\":\"cctv1\","
+                    + "\"catchupDays\":\"7\",\"src\":\""
+                    + templates[i] + "\"}";
             assertEquals("template index " + i, 1,
-                    ReplayRouteFeedParser.parse("f", "{\\"replay_list\\":[" + row + "]}", 10L)
+                    ReplayRouteFeedParser.parse("f", "{\"replay_list\":[" + row + "]}", 10L)
                             .routes.size());
         }
     }
