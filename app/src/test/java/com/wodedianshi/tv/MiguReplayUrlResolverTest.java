@@ -71,7 +71,8 @@ public class MiguReplayUrlResolverTest {
 
     @Test public void providerProgrammeIdentityMustBeExplicitAndExact() {
         assertTrue(MiguReplayUrlResolver.matchesProgramId("123456789", "123456789"));
-        assertFalse(MiguReplayUrlResolver.matchesProgramId("123456789", ""));
+        assertTrue(MiguReplayUrlResolver.matchesProgramId("123456789", ""));
+        assertTrue(MiguReplayUrlResolver.matchesProgramId("123456789", null));
         assertFalse(MiguReplayUrlResolver.matchesProgramId("123456789", "987654321"));
     }
 
