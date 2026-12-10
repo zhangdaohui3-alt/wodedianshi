@@ -9472,28 +9472,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return format.format(new Date(millis));
   }
 
+  /**
+   * EPG discovery has its own seven-day target window. It must not collapse
+   * to one day merely because this channel has no recognized replay route.
+   * ReplayProgrammeCandidatePolicy still enforces each route's real retention.
+   */
   private long replayWindowStartMillis(Channel channel,long nowMillis){
-    java.util.ArrayList<String> retentionDays=new java.util.ArrayList<>();
-    if(channel!=null&&channel.backups!=null){
-      for(String url:channel.backups){
-        if(url==null||url.trim().isEmpty())continue;
-        java.util.Set<String> scopes=channel.backupSourceScopes==null?null:
-            channel.backupSourceScopes.get(url);
-        if(scopes==null||!scopes.contains("china"))continue;
-        com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata=
-            channel.backupSourceReplay==null?null:channel.backupSourceReplay.get(url);
-        if(metadata==null||metadata.catchup==null||metadata.catchup.trim().isEmpty()
-            ||metadata.playlistSourceId==null||metadata.playlistSourceId.trim().isEmpty()
-            ||ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(metadata.playlistSourceId))continue;
-        boolean automaticMode=M3uCatchupTemplatePolicy.supportsAutomaticMode(metadata.catchup);
-        if(!automaticMode&&(metadata.catchupSource==null||metadata.catchupSource.trim().isEmpty()))continue;
-        if(metadata.tvgId==null||metadata.tvgId.trim().isEmpty())continue;
-        retentionDays.add(metadata.catchupDays==null||metadata.catchupDays.trim().isEmpty()
-            ?Long.toString(ReplayProgrammeCandidatePolicy.DEFAULT_RETENTION_DAYS)
-            :metadata.catchupDays);
-      }
-    }
-    return ReplayRequestPolicy.windowStartMillis(nowMillis,retentionDays);
+    return ReplayRequestPolicy.epgWindowStartMillis(nowMillis);
   }
 
   /** Back exits replay immediately and restores the captured live channel. */
