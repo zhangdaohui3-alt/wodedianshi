@@ -297,20 +297,34 @@ public final class MiguReplayEpgProvider {
 
     /** Exact CCTV programme identity map; no fuzzy channel-name matching. */
     static String cntvChannelCode(String name, String tvgName) {
-        String value = (clean(name) + " " + clean(tvgName))
-                .toUpperCase(Locale.ROOT).replaceAll("[\\s_-]", "");
-        if (value.contains("CCTV4欧洲")) return "cctveurope";
-        if (value.contains("CCTV4美洲")) return "cctvamerica";
-        if (value.contains("CCTV5+")) return "cctv5plus";
+        // Treat the two catalogue names as independent identity claims. Joining
+        // them before parsing can accidentally match CCTV-1 from one field when
+        // the other field explicitly identifies CCTV-10 (or another channel).
+        String byName = cntvCodeForAlias(name);
+        String byTvgName = cntvCodeForAlias(tvgName);
+        if (byName != null && byTvgName != null && !byName.equals(byTvgName))
+            return null;
+        return byName != null ? byName : byTvgName;
+    }
+
+    private static String cntvCodeForAlias(String alias) {
+        String value = clean(alias).toUpperCase(Locale.ROOT)
+                .replaceAll("[\\s_-]", "");
+        if (value.isEmpty()) return null;
         java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("CCTV(1[0-5]|17|[1-9])").matcher(value);
-        if (!matcher.find()) return null;
-        String number = matcher.group(1);
-        switch (number) {
-            case "9": return "cctvjilu";
-            case "14": return "cctvchild";
-            default: return "cctv" + number;
+                .compile("CCTV(4欧洲|4美洲|5\\+|1[0-5]|17|[1-9])(?![0-9])")
+                .matcher(value);
+        HashSet<String> matches = new HashSet<>();
+        while (matcher.find()) {
+            String token = matcher.group(1);
+            if ("4欧洲".equals(token)) matches.add("cctveurope");
+            else if ("4美洲".equals(token)) matches.add("cctvamerica");
+            else if ("5+".equals(token)) matches.add("cctv5plus");
+            else if ("9".equals(token)) matches.add("cctvjilu");
+            else if ("14".equals(token)) matches.add("cctvchild");
+            else matches.add("cctv" + token);
         }
+        return matches.size() == 1 ? matches.iterator().next() : null;
     }
 
     static List<EpgProgrammeEntity> parseCntvResponse(String json, String code,
