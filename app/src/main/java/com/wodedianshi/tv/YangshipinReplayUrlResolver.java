@@ -264,7 +264,15 @@ public final class YangshipinReplayUrlResolver {
             URI uri = URI.create(value.trim());
             String scheme = uri.getScheme();
             String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
-            return uri.isAbsolute() && uri.getHost() != null
+            int port = uri.getPort();
+            String host = uri.getHost();
+            return uri.isAbsolute() && host != null && !host.trim().isEmpty()
+                    && uri.getUserInfo() == null
+                    && uri.getFragment() == null
+                    && (port == -1 || port == 80 || port == 443)
+                    && !host.equalsIgnoreCase("localhost")
+                    && !host.endsWith(".localhost")
+                    && !host.endsWith(".local")
                     && ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
                     && path.endsWith(".m3u8");
         } catch (IllegalArgumentException invalid) {
