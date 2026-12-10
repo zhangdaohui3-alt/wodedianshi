@@ -82,7 +82,7 @@ public class CntvLiveEpgRoomProbeTest {
                 database.channelDao().insertChannels(Collections.singletonList(
                         new ChannelEntity("room-cctv1-live-probe", "CCTV-1|live-probe",
                                 "CCTV-1 综合", "", "央视", "live-probe", "cctv1",
-                                "CCTV-1", "[\\"china\\"]", 0, 0)));
+                                "CCTV-1", "[]", 0, 0)));
 
                 int published = MiguReplayEpgProvider.refreshWindow(context,
                         "room-cctv1-live-probe", Collections.emptyList(),
