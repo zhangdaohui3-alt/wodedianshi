@@ -266,4 +266,31 @@ public class M3uCatchupTemplatePolicyTest {
             TimeZone.setDefault(previous);
         }
     }
+
+    @Test public void miguCandidatePipelineCarriesMiguProviderTimezoneIdentity() {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"));
+            EpgProgrammeEntity programme = new EpgProgrammeEntity(
+                    "migu-epg", "cctv1", "CCTV1", "migu-programme-1",
+                    1700000000000L, 1700003600000L, "新闻联播", "",
+                    1700004000000L);
+            RoomCatalogueWriter.SourceReplayMetadata metadata =
+                    new RoomCatalogueWriter.SourceReplayMetadata(
+                            "append",
+                            "?playbackbegin=${(b)yyyyMMddHHmmss}&playbackend=${(e)yyyyMMddHHmmss}",
+                            "7", "0", "migu", "CCTV1", "CCTV-1");
+            ReplayProgrammeCandidatePolicy.Candidate candidate =
+                    ReplayProgrammeCandidatePolicy.resolve("cctv1",
+                            "https://live.example/cctv1.m3u8",
+                            java.util.Collections.singleton("china"),
+                            metadata, programme, 1700004000000L);
+            assertTrue(candidate.isReady());
+            assertEquals("migu", candidate.request.providerId);
+            assertEquals("https://live.example/cctv1.m3u8?playbackbegin=20231115061320&playbackend=20231115071320",
+                    candidate.endpoint);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
 }
