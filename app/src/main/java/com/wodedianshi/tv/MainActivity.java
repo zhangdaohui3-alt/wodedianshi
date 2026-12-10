@@ -9609,7 +9609,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
 
       TextView channelHeading=new TextView(this);
-      channelHeading.setText(displayChannelName(targetChannel)+"  ·  仅显示可回看节目");
+      channelHeading.setText(displayChannelName(targetChannel)+"  ·  有可用回看线路的节目可播放");
       channelHeading.setTextColor(Color.rgb(255,205,95));
       channelHeading.setTextSize(14);
       channelHeading.setPadding(dp(8),0,dp(8),dp(10));
@@ -9620,7 +9620,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final TreeMap<Long,ArrayList<ReplayProgrammeCatalog.Programme>> byDay=
           new TreeMap<>(Collections.reverseOrder());
       for(ReplayProgrammeCatalog.Programme programme:playableProgrammes){
-        if(programme==null||programme.routes==null||programme.routes.isEmpty())continue;
+        if(programme==null)continue;
         Calendar day=Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"),Locale.CHINA);
         day.setTimeInMillis(programme.startMillis);
         day.set(Calendar.HOUR_OF_DAY,0);day.set(Calendar.MINUTE,0);
@@ -9695,7 +9695,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           titleLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
           row.addView(titleLabel,new LinearLayout.LayoutParams(0,-2,1.0f));
           TextView routeLabel=new TextView(this);
-          routeLabel.setText(programme.routes.size()+"路");
+          boolean hasRoute=programme.routes!=null&&!programme.routes.isEmpty();
+          routeLabel.setText(hasRoute?programme.routes.size()+"路":"不可播");
           routeLabel.setTextColor(Color.LTGRAY);
           routeLabel.setTextSize(13);
           routeLabel.setGravity(Gravity.CENTER);
@@ -9707,6 +9708,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           });
           row.setOnClickListener(v->{
             if(!dialog.isShowing())return;
+            if(!hasRoute){
+              toast("已取得节目单，但该节目没有确认可用的回看线路");
+              return;
+            }
             dialog.dismiss();
             chooseReplayProgrammeSource(programme,targetChannel,targetIndex,
                 originChannel,originChannelIndex);
