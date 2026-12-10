@@ -17,7 +17,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -168,6 +167,10 @@ public final class MiguReplayCatalogProvider {
                 } finally {
                     pool.shutdownNow();
                 }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                android.util.Log.w(TAG, "Migu replay catalogue refresh interrupted");
+                return new RefreshResult(false, 0, 0, "interrupted");
             } catch (Exception failure) {
                 android.util.Log.w(TAG, "Migu replay catalogue refresh failed: "
                         + failure.getClass().getSimpleName());
@@ -279,8 +282,8 @@ public final class MiguReplayCatalogProvider {
 
             ChannelEntity entity = database.channelDao().getChannelById(matched.id);
             String providerId = empty(entity.tvgId) ? "migu:" + migu.programId : clean(entity.tvgId);
-            String channelKey = !empty(entity.tvgId) ? clean(entity.tvgId)
-                    : (!empty(entity.tvgName) ? clean(entity.tvgName) : clean(entity.name));
+            String routeTvgName = !empty(entity.tvgName) ? clean(entity.tvgName) : clean(entity.name);
+            String channelKey = !empty(entity.tvgId) ? clean(entity.tvgId) : routeTvgName;
             String sourceUrl = ROUTE_BASE + migu.programId;
             ReplayRouteEntity route = new ReplayRouteEntity(FEED_ID, channelKey,
                     providerId, sourceUrl, "7", migu.category, "", "", "",
