@@ -206,6 +206,7 @@ public final class M3uCatchupTemplatePolicy {
         long durationSeconds = Math.max(1L, (request.requestEndMillis - request.requestStartMillis) / 1000L);
         long offsetSeconds = Math.max(0L, (request.nowMillis - request.programmeStartMillis) / 1000L);
         String value = expandFormattedTimes(template, request, wallClockZone);
+        if (value.isEmpty()) return "";
         value = value.replace("{utc}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
         value = value.replace("{utcend}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
         value = value.replace("{lutc}", Long.toString(nowSeconds))
@@ -298,8 +299,9 @@ public final class M3uCatchupTemplatePolicy {
             String kind = alias.group(1);
             long millis = "start".equals(kind) ? request.requestStartMillis
                     : ("end".equals(kind) ? request.requestEndMillis : request.nowMillis);
-            alias.appendReplacement(aliases,
-                    Matcher.quoteReplacement(formatAliasTime(millis, alias.group(2))));
+            String formatted = formatAliasTime(millis, alias.group(2));
+            if (formatted.isEmpty()) return "";
+            alias.appendReplacement(aliases, Matcher.quoteReplacement(formatted));
         }
         alias.appendTail(aliases);
         Matcher bounds = FORMATTED_BOUNDS.matcher(aliases.toString());
