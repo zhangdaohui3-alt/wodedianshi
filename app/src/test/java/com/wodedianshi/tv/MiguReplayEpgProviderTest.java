@@ -79,6 +79,30 @@ public class MiguReplayEpgProviderTest {
         assertEquals(1700001800000L, rows.get(0).endMillis);
     }
 
+    @Test public void emptyHistoricalDaysRetrySoonerThanDaysWithRealProgrammes() {
+        long now = 1700000000000L;
+        assertTrue(MiguReplayEpgProvider.isDayCacheFresh(
+                now, now - 3L * 60L * 60L * 1000L, 0L));
+        assertFalse(MiguReplayEpgProvider.isDayCacheFresh(
+                now, now - 5L * 60L * 60L * 1000L, 0L));
+        assertTrue(MiguReplayEpgProvider.isDayCacheFresh(
+                now, 0L, now - 10L * 60L * 1000L));
+        assertFalse(MiguReplayEpgProvider.isDayCacheFresh(
+                now, 0L, now - 16L * 60L * 1000L));
+        assertFalse(MiguReplayEpgProvider.isDayCacheFresh(
+                now, 0L, now + 1L));
+        assertEquals(15L * 60L * 1000L, MiguReplayEpgProvider.EMPTY_CACHE_MILLIS);
+    }
+
+    @Test public void negativeHistoricalCacheExpiresAtFifteenMinutes() {
+        long now = 1700000000000L;
+        long negativeAt = now - MiguReplayEpgProvider.EMPTY_CACHE_MILLIS;
+        assertFalse(MiguReplayEpgProvider.isFreshCacheEntry(
+                now, negativeAt, MiguReplayEpgProvider.EMPTY_CACHE_MILLIS));
+        assertTrue(MiguReplayEpgProvider.isFreshCacheEntry(
+                now, negativeAt + 1L, MiguReplayEpgProvider.EMPTY_CACHE_MILLIS));
+    }
+
     @Test public void tenDateLookupFitsInsideTheReplayUiDeadline() {
         assertEquals(5, MiguReplayEpgProvider.MAX_CONCURRENT_DAYS);
         assertEquals(17L, MiguReplayEpgProvider.PER_DAY_TIMEOUT_SECONDS);

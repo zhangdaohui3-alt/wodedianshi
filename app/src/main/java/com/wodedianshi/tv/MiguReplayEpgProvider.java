@@ -60,6 +60,21 @@ public final class MiguReplayEpgProvider {
         return waves * PER_DAY_TIMEOUT_SECONDS * 1000L;
     }
     private static final long CACHE_MILLIS = 4L * 60L * 60L * 1000L;
+    // A successful empty response is not durable evidence that a past day has
+    // no programmes. Keep negative results briefly, then retry; real rows retain
+    // the longer cache to avoid repeatedly querying the provider.
+    static final long EMPTY_CACHE_MILLIS = 15L * 60L * 1000L;
+
+    static boolean isFreshCacheEntry(long nowMillis, long cachedAtMillis, long ttlMillis) {
+        return cachedAtMillis > 0L && nowMillis >= cachedAtMillis
+                && nowMillis - cachedAtMillis < ttlMillis;
+    }
+
+    static boolean isDayCacheFresh(long nowMillis, long dataCachedAtMillis,
+            long emptyCachedAtMillis) {
+        return isFreshCacheEntry(nowMillis, dataCachedAtMillis, CACHE_MILLIS)
+                || isFreshCacheEntry(nowMillis, emptyCachedAtMillis, EMPTY_CACHE_MILLIS);
+    }
 
     private MiguReplayEpgProvider() {}
 
@@ -103,11 +118,17 @@ public final class MiguReplayEpgProvider {
                 HashSet<String> keepCacheKeys = new HashSet<>();
                 ArrayList<String> missingDays = new ArrayList<>();
                 for (String day : days) {
-                    String dayKey = cachePrefix + day;
-                    keepCacheKeys.add(dayKey);
-                    long lastSync = prefs.getLong(dayKey, 0L);
-                    if (lastSync <= 0L || nowMillis < lastSync
-                            || nowMillis - lastSync >= CACHE_MILLIS) missingDays.add(day);
+                    // Split positive and negative cache entries. The old single
+                    // timestamp also cached empty HTTP-200 responses for four hours;
+                    // the new keys intentionally invalidate those legacy negatives.
+                    String dataKey = cachePrefix + day + "_data";
+                    String emptyKey = cachePrefix + day + "_empty";
+                    keepCacheKeys.add(dataKey);
+                    keepCacheKeys.add(emptyKey);
+                    long dataCachedAt = prefs.getLong(dataKey, 0L);
+                    long emptyCachedAt = prefs.getLong(emptyKey, 0L);
+                    if (!isDayCacheFresh(nowMillis, dataCachedAt, emptyCachedAt))
+                        missingDays.add(day);
                 }
                 // Keep only the currently relevant China-date window per route.
                 SharedPreferences.Editor prune = prefs.edit();
@@ -150,6 +171,7 @@ public final class MiguReplayEpgProvider {
 
                 ArrayList<EpgProgrammeEntity> rows = new ArrayList<>();
                 ArrayList<String> completedDays = new ArrayList<>();
+                ArrayList<String> completedEmptyDays = new ArrayList<>();
                 for (int i = 0; i < pending.size(); i++) {
                     Future<DayResult> future = pending.get(i);
                     String requestedDay = missingDays.get(i);
@@ -158,7 +180,8 @@ public final class MiguReplayEpgProvider {
                         // fallback. Five workers keep ten dates within two waves.
                         DayResult result = future.get(PER_DAY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                         if (result.success) {
-                            completedDays.add(requestedDay);
+                            if (result.rows.isEmpty()) completedEmptyDays.add(requestedDay);
+                            else completedDays.add(requestedDay);
                             rows.addAll(result.rows);
                         }
                         android.util.Log.i(TAG, "history day=" + requestedDay
@@ -187,11 +210,19 @@ public final class MiguReplayEpgProvider {
                 // Cache each successful day independently. A failed date is retried
                 // next time instead of being hidden by a neighbouring HTTP 200.
                 SharedPreferences.Editor editor = prefs.edit();
-                for (String day : completedDays) editor.putLong(cachePrefix + day, nowMillis);
+                for (String day : completedDays) {
+                    editor.putLong(cachePrefix + day + "_data", nowMillis);
+                    editor.remove(cachePrefix + day + "_empty");
+                }
+                for (String day : completedEmptyDays) {
+                    editor.putLong(cachePrefix + day + "_empty", nowMillis);
+                    editor.remove(cachePrefix + day + "_data");
+                }
                 editor.apply();
                 android.util.Log.i(TAG, "channel=" + canonicalChannelId
                         + " programId=" + programId + " days=" + missingDays.size()
-                        + " completed=" + completedDays.size()
+                        + " dataDays=" + completedDays.size()
+                        + " emptyDays=" + completedEmptyDays.size()
                         + " rows=" + rows.size() + " published=" + published);
                 // If this provider ID is completely unavailable, or its EPG
                 // contains no programme rows in the requested window, try the next
