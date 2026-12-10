@@ -3,7 +3,10 @@ package com.wodedianshi.tv;
 import static org.junit.Assert.*;
 import java.util.List;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
 
+@RunWith(RobolectricTestRunner.class)
 public class MiguReplayCatalogProviderTest {
     @Test public void parsesOnlyTheThreeMainlandTvCategoriesWithStableIds() {
         String json = "{\"body\":{\"liveList\":["

@@ -22,7 +22,7 @@ public final class M3uCatchupTemplatePolicy {
     // Dollar-prefixed SimpleDateFormat syntax used by some China carrier M3U feeds.
     private static final Pattern DOLLAR_FORMATTED_TIME =
             Pattern.compile("\\$\\{(utc|utcend|lutc):([yMdHms]{1,32})\\}");
-    private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YmdHMS-]{1,32})\\}");
+    private static final Pattern FORMATTED_ALIAS = Pattern.compile("\\$\\{(start|end|now|timestamp):([YyMdHmsS-]{1,32})\\}");
     private static final Pattern FORMATTED_BOUNDS = Pattern.compile("(?i)\\$\\{\\((b|e)\\)([yMdHms]{1,32})(?:(?::(utc))|(?:\\|(utc)))?\\}");
 
     public enum Status { RESOLVED, INVALID_INPUT, UNSUPPORTED_MODE, MISSING_TEMPLATE, INVALID_ENDPOINT }
@@ -206,6 +206,7 @@ public final class M3uCatchupTemplatePolicy {
         long durationSeconds = Math.max(1L, (request.requestEndMillis - request.requestStartMillis) / 1000L);
         long offsetSeconds = Math.max(0L, (request.nowMillis - request.programmeStartMillis) / 1000L);
         String value = expandFormattedTimes(template, request, wallClockZone);
+        if (value.isEmpty()) return "";
         value = value.replace("{utc}", Long.toString(startSeconds)).replace("${start}", Long.toString(startSeconds));
         value = value.replace("{utcend}", Long.toString(endSeconds)).replace("${end}", Long.toString(endSeconds));
         value = value.replace("{lutc}", Long.toString(nowSeconds))
@@ -298,8 +299,9 @@ public final class M3uCatchupTemplatePolicy {
             String kind = alias.group(1);
             long millis = "start".equals(kind) ? request.requestStartMillis
                     : ("end".equals(kind) ? request.requestEndMillis : request.nowMillis);
-            alias.appendReplacement(aliases,
-                    Matcher.quoteReplacement(formatUtc(millis, alias.group(2))));
+            String formatted = formatAliasTime(millis, alias.group(2));
+            if (formatted.isEmpty()) return "";
+            alias.appendReplacement(aliases, Matcher.quoteReplacement(formatted));
         }
         alias.appendTail(aliases);
         Matcher bounds = FORMATTED_BOUNDS.matcher(aliases.toString());
@@ -340,13 +342,27 @@ public final class M3uCatchupTemplatePolicy {
         return TimeZone.getDefault();
     }
 
+    private static String formatAliasTime(long millis, String pattern) {
+        // Legacy uppercase-Y aliases retain the compact custom token rules.
+        // Other aliases use the conventional SimpleDateFormat alphabet.
+        if (pattern.indexOf('Y') >= 0) return formatUtc(millis, pattern);
+        try {
+            SimpleDateFormat formatter = new SimpleDateFormat(pattern, Locale.ROOT);
+            formatter.setLenient(false);
+            formatter.setTimeZone(TimeZone.getTimeZone("UTC"));
+            return formatter.format(new Date(millis));
+        } catch (IllegalArgumentException invalidPattern) {
+            return "";
+        }
+    }
+
     private static String formatUtc(long millis, String pattern) {
         Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
         calendar.setTimeInMillis(millis);
         StringBuilder formatted = new StringBuilder();
         for (int i = 0; i < pattern.length(); i++) {
             switch (pattern.charAt(i)) {
-                case 'Y': formatted.append(String.format(Locale.ROOT, "%04d", calendar.get(Calendar.YEAR))); break;
+                case 'Y': case 'y': formatted.append(String.format(Locale.ROOT, "%04d", calendar.get(Calendar.YEAR))); break;
                 case 'm': formatted.append(two(calendar.get(Calendar.MONTH) + 1)); break;
                 case 'd': formatted.append(two(calendar.get(Calendar.DAY_OF_MONTH))); break;
                 case 'H': formatted.append(two(calendar.get(Calendar.HOUR_OF_DAY))); break;

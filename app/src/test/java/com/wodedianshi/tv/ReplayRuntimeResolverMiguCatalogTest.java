@@ -39,7 +39,7 @@ public class ReplayRuntimeResolverMiguCatalogTest {
     }
 
     @Test public void genericIndependentRoutesStillRequireExplicitTimeTemplate() {
-        String template = "https://archive.example/cctv1?start=${utc}&end=${utcend}";
+        String template = "https://archive.example/cctv1?start=${utc:yyyyMMddHHmmss}&end=${utcend:yyyyMMddHHmmss}";
         ReplayRouteEntity route = new ReplayRouteEntity(
                 "external-feed", "CCTV1", "CCTV1", template, "7",
                 "archive", "", "", "", "", "1", 80, 1700000000000L);

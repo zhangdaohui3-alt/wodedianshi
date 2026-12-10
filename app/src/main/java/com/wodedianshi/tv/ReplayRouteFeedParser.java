@@ -93,9 +93,19 @@ public final class ReplayRouteFeedParser {
 
     private static boolean hasTimePlaceholder(String value) {
         String lower = value == null ? "" : value.toLowerCase(Locale.ROOT);
+        // Keep feed admission aligned with M3uCatchupTemplatePolicy: reject
+        // unknown tokens, but do not discard valid provider templates that use
+        // local UTC ("lutc"), formatted aliases, or the common start/end forms.
         return lower.contains("${utc:") || lower.contains("${utcend:")
-                || lower.contains("${(b)") || lower.contains("${(e)")
-                || lower.contains("{utc:") || lower.contains("{utcend:");
+                || lower.contains("${lutc:") || lower.contains("${start:")
+                || lower.contains("${end:") || lower.contains("${now:")
+                || lower.contains("${timestamp:") || lower.contains("${(b)")
+                || lower.contains("${(e)") || lower.contains("{utc:")
+                || lower.contains("{utcend:") || lower.contains("{lutc:")
+                || lower.contains("{utc}") || lower.contains("{utcend}")
+                || lower.contains("{lutc}") || lower.contains("${start}")
+                || lower.contains("${end}") || lower.contains("${now}")
+                || lower.contains("${timestamp}");
     }
 
     private static boolean isHttpUrl(String value) {

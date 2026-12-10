@@ -88,6 +88,10 @@ public final class MiguReplayUrlResolver {
             String freshUrl = urlInfo == null ? "" : urlInfo.optString("url", "");
             String resolvedProgramId = content == null ? ""
                     : content.optString("contId", "");
+            // Some guest playurl responses expose only body.urlInfo.url and omit
+            // body.content.contId. The request itself was made with this exact
+            // ProgramID; validate an echoed ID when present, but do not reject
+            // a valid URL solely because the provider omitted the optional echo.
             if (freshUrl.isEmpty() || !matchesProgramId(programId, resolvedProgramId)) {
                 android.util.Log.w("MyTVReplay", "Migu URL refresh returned no matching media route"
                         + " programId=" + programId);
@@ -133,6 +137,13 @@ public final class MiguReplayUrlResolver {
     private static String resolveFinalPlaybackUrl(String initialUrl) {
         if (initialUrl == null || initialUrl.trim().isEmpty()) return "";
         String current = initialUrl.trim();
+        try {
+            // Replay URLs carry provider signatures and time-window parameters.
+            // Never send them through a cleartext HTTP hop, even for the first probe.
+            if (!"https".equalsIgnoreCase(new URL(current).getProtocol())) return "";
+        } catch (Exception invalidInitialUrl) {
+            return "";
+        }
         boolean sawIntermediateRedirect = false;
         for (int attempt = 0; attempt < 6; attempt++) {
             HttpURLConnection probe = null;
@@ -162,8 +173,9 @@ public final class MiguReplayUrlResolver {
                         current = next;
                         continue;
                     }
-                } else if (status < 300 || status >= 400) {
-                    // Some Migu edges return the final media URL directly.
+                } else if (isSuccessfulMediaStatus(status)) {
+                    // Only a successful media response proves this URL is a usable
+                    // final hop. A 401/403/404/5xx response is not a playable URL.
                     return current;
                 } else if (shouldRetryEmptyRedirect(status)) {
                     // Some Migu edges briefly return an empty Location header.
@@ -188,20 +200,35 @@ public final class MiguReplayUrlResolver {
         return sawIntermediateRedirect ? "" : current;
     }
 
+    static boolean isSuccessfulMediaStatus(int status) {
+        return status >= 200 && status < 300;
+    }
+
     static boolean shouldRetryEmptyRedirect(int status) {
         return status >= 300 && status < 400;
     }
 
     static boolean matchesProgramId(String expected, String actual) {
-        return expected != null && !expected.isEmpty()
-                && actual != null && expected.equals(actual);
+        if (expected == null || expected.isEmpty()) return false;
+        // The playurl API may omit body.content.contId on guest responses.
+        // If it does echo an ID, it must match the requested channel exactly.
+        return actual == null || actual.isEmpty() || expected.equals(actual);
     }
 
     static boolean isBofangWaitRedirect(String location) {
-        if (location == null) return false;
-        String value = location.trim().toLowerCase(Locale.ROOT);
-        return value.startsWith("http://bofang")
-                || value.startsWith("https://bofang");
+        if (location == null || location.trim().isEmpty()) return false;
+        try {
+            URL parsed = new URL(location.trim());
+            if (!"https".equalsIgnoreCase(parsed.getProtocol())) return false;
+            String host = parsed.getHost();
+            if (host == null) return false;
+            String normalized = host.toLowerCase(Locale.ROOT);
+            // Match the bofang host label, not arbitrary names such as
+            // bofang-attacker.example that merely share the same prefix.
+            return normalized.equals("bofang") || normalized.startsWith("bofang.");
+        } catch (Exception invalid) {
+            return false;
+        }
     }
 
     static String redirectTarget(String currentUrl, String location) {
@@ -212,8 +239,7 @@ public final class MiguReplayUrlResolver {
             URL base = new URL(currentUrl);
             URL resolved = new URL(base, target);
             String scheme = resolved.getProtocol();
-            if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-                    || resolved.getHost() == null) return "";
+            if (!"https".equalsIgnoreCase(scheme) || resolved.getHost() == null) return "";
             return resolved.toExternalForm();
         } catch (Exception invalid) {
             return "";
@@ -243,7 +269,8 @@ public final class MiguReplayUrlResolver {
             result.append(puData.charAt(puData.length() - i - 1));
             result.append(puData.charAt(i));
             if (i == 1) result.append('v');
-            else if (i == 2) result.append(keys.charAt(date.charAt(2) - '0'));
+            // Public Migu 720p clients index the key from the first digit of yyyyMMdd.
+            else if (i == 2) result.append(keys.charAt(date.charAt(0) - '0'));
             else if (i == 3) result.append(keys.charAt(programId.charAt(6) - '0'));
             else if (i == 4) result.append('a');
         }

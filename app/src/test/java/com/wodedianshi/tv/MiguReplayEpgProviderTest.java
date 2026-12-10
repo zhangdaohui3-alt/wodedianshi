@@ -59,6 +59,10 @@ public class MiguReplayEpgProviderTest {
         assertEquals("cctveurope", MiguReplayEpgProvider.cntvChannelCode("CCTV4欧洲", ""));
         assertEquals("cctvamerica", MiguReplayEpgProvider.cntvChannelCode("CCTV4美洲", ""));
         assertNull(MiguReplayEpgProvider.cntvChannelCode("江苏卫视", ""));
+        assertNull(MiguReplayEpgProvider.cntvChannelCode("CCTV-1综合", "CCTV-10科教"));
+        assertEquals("cctv10", MiguReplayEpgProvider.cntvChannelCode("CCTV-10科教", "CCTV10"));
+        assertNull(MiguReplayEpgProvider.cntvChannelCode("CCTV18", ""));
+        assertNull(MiguReplayEpgProvider.cntvChannelCode("CCTV-1 CCTV-10", ""));
     }
 
     @Test public void parsesCntvSecondTimestampsIntoTheExactMiguReplayIdentity() {

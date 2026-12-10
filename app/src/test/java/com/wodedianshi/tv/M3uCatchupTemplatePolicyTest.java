@@ -69,6 +69,34 @@ public class M3uCatchupTemplatePolicyTest {
         assertEquals("https://archive.example/20231114-22-13?end=202311142313", result.endpoint);
     }
 
+    @Test public void expandsLowercaseYearAliasesUsedByIndependentReplayFeeds() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/a", "default",
+                "https://archive.example/play?start=${start:yyyyMMddHHmmss}"
+                        + "&end=${end:yyyyMMddHHmmss}&now=${now:yyyyMMddHHmmss}",
+                request());
+        assertTrue(result.isResolved());
+        assertEquals("https://archive.example/play?start=20231114221320"
+                        + "&end=20231114231320&now=20231114232000", result.endpoint);
+    }
+
+    @Test public void formattedAliasesUseSimpleDateFormatRunsWithoutRepeatingYear() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/a", "default",
+                "https://archive.example/play?start=${start:yyyyMMddHHmmss}"
+                        + "&end=${end:yyyyMMddHHmmss}", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://archive.example/play?start=20231114221320"
+                        + "&end=20231114231320", result.endpoint);
+    }
+
+    @Test public void rejectsInvalidFormattedAliasInsteadOfReturningPartialArchiveUrl() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/a", "default",
+                "https://archive.example/play?start=${start:yyyyQQdd}", request());
+        assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT, result.status);
+    }
+
     @Test public void rejectsUnsupportedModesAndMissingTemplates() {
         assertEquals(M3uCatchupTemplatePolicy.Status.UNSUPPORTED_MODE,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/a", "vod", "x", request()).status);

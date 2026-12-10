@@ -40,6 +40,13 @@ public class MiguReplayUrlResolverTest {
         assertEquals("", MiguReplayUrlResolver.buildGuestDdCalcu("abcdef", "123", now));
     }
 
+    @Test public void guestDdCalcuUsesTheFirstDigitOfBeijingDate() {
+        long now = beijingMillis(2035, 12, 8, 20, 0, 0);
+        assertEquals("0a9bv8ca7dx6ea5f4132",
+                MiguReplayUrlResolver.buildGuestDdCalcu(
+                        "abcdef1234567890", "123456789", now));
+    }
+
     @Test public void cdnRedirectMustResolveToHttpMediaUrl() {
         assertEquals("https://cdn.example.com/live.m3u8?token=abc",
                 MiguReplayUrlResolver.redirectTarget(
@@ -53,13 +60,27 @@ public class MiguReplayUrlResolverTest {
                 "https://edge.example.com/resolve", "https://bofang.example.com/wait"));
         assertEquals("", MiguReplayUrlResolver.redirectTarget(
                 "https://edge.example.com/resolve", "file:///etc/passwd"));
+        assertEquals("", MiguReplayUrlResolver.redirectTarget(
+                "https://edge.example.com/resolve", "http://cdn.example.com/live.m3u8"));
     }
 
     @Test public void miguBofangRedirectIsRecognizedAsTransientWait() {
-        assertTrue(MiguReplayUrlResolver.isBofangWaitRedirect("http://bofang.example/wait"));
+        assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("http://bofang.example/wait"));
         assertTrue(MiguReplayUrlResolver.isBofangWaitRedirect("https://bofang/wait"));
+        assertTrue(MiguReplayUrlResolver.isBofangWaitRedirect("https://bofang.miguvideo.com/wait"));
+        assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("https://bofang-attacker.example/wait"));
+        assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("https://cdn.example.com/bofang/wait"));
         assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("file:///etc/passwd"));
         assertFalse(MiguReplayUrlResolver.isBofangWaitRedirect("https://cdn.example.com/live.m3u8"));
+    }
+
+    @Test public void onlySuccessfulHttpResponsesCanConfirmFinalMediaUrl() {
+        assertTrue(MiguReplayUrlResolver.isSuccessfulMediaStatus(200));
+        assertTrue(MiguReplayUrlResolver.isSuccessfulMediaStatus(206));
+        assertFalse(MiguReplayUrlResolver.isSuccessfulMediaStatus(302));
+        assertFalse(MiguReplayUrlResolver.isSuccessfulMediaStatus(403));
+        assertFalse(MiguReplayUrlResolver.isSuccessfulMediaStatus(404));
+        assertFalse(MiguReplayUrlResolver.isSuccessfulMediaStatus(503));
     }
 
     @Test public void transientRedirectWithoutLocationIsRetryableOnlyFor3xx() {
@@ -71,7 +92,8 @@ public class MiguReplayUrlResolverTest {
 
     @Test public void providerProgrammeIdentityMustBeExplicitAndExact() {
         assertTrue(MiguReplayUrlResolver.matchesProgramId("123456789", "123456789"));
-        assertFalse(MiguReplayUrlResolver.matchesProgramId("123456789", ""));
+        assertTrue(MiguReplayUrlResolver.matchesProgramId("123456789", ""));
+        assertTrue(MiguReplayUrlResolver.matchesProgramId("123456789", null));
         assertFalse(MiguReplayUrlResolver.matchesProgramId("123456789", "987654321"));
     }
 
