@@ -78,7 +78,7 @@ public final class MiguReplayCatalogProvider {
         }
     }
 
-    private static final class Category {
+    static final class Category {
         final String name;
         final String vomsId;
         Category(String name, String vomsId) {
