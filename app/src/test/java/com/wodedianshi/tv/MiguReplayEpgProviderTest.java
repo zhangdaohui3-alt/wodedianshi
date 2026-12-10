@@ -103,6 +103,17 @@ public class MiguReplayEpgProviderTest {
         assertEquals("20261211", days.get(9));
     }
 
+    @Test public void acceptsMiguResponseWhenOnlyLaterProgramBlockHasContent() {
+        String json = "{\"body\":{\"program\":["
+                + "{\"content\":[]},"
+                + "{\"content\":[{\"contName\":\"CCTV1节目\","
+                + "\"startTime\":1700000000000,\"endTime\":1700001800000}]}"
+                + "]}}";
+        assertTrue(MiguReplayEpgProvider.hasProgrammeArray(json));
+        assertFalse(MiguReplayEpgProvider.hasProgrammeArray(
+                "{\"body\":{\"program\":[{},null]}}"));
+    }
+
     @Test public void parsesProgrammeContentFromEveryMiguProgramBlock() {
         String json = "{\"body\":{\"program\":["
                 + "{\"content\":[]},"
