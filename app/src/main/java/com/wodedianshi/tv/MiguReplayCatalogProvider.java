@@ -311,7 +311,7 @@ public final class MiguReplayCatalogProvider {
         if (text.matches("cctv4欧洲.*")) return "cctv4europe";
         if (text.matches("cctv4美洲.*")) return "cctv4america";
         java.util.regex.Matcher cctv = java.util.regex.Pattern
-                .compile("^cctv(1[0-5]|17|[1-9])(\\+?)(?:综合|中文国际|新闻|体育赛事|体育|纪录|纪录片|少儿|农业农村|军事农业|戏曲|风云剧场|风云音乐|世界地理|高尔夫网球|怀旧剧场|女性时尚|兵器科技|第一剧场|电视指南|(?:hd))?.*$")
+                .compile("^cctv(1[0-5]|17|[1-9])(\\+?)(?:综合|中文国际|新闻|体育赛事|体育|纪录|纪录片|少儿|农业农村|国防军事|军事农业|社会与法|戏曲|风云剧场|风云音乐|世界地理|高尔夫网球|怀旧剧场|女性时尚|兵器科技|第一剧场|电视指南|科教|财经|电视剧|音乐)?$")
                 .matcher(text);
         if (cctv.matches()) return "cctv" + cctv.group(1) + cctv.group(2);
         return text;
