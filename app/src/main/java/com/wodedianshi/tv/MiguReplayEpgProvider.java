@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -71,8 +72,7 @@ public final class MiguReplayEpgProvider {
             List<ReplayProgrammeCatalog.SourceRoute> routes,
             long windowStartMillis, long windowEndMillis, long nowMillis) {
         if (context == null || empty(canonicalChannelId) || routes == null
-                || routes.isEmpty() || windowEndMillis <= windowStartMillis
-                || nowMillis <= 0L) return 0;
+                || windowEndMillis <= windowStartMillis || nowMillis <= 0L) return 0;
 
         List<String> days = chinaDays(windowStartMillis, windowEndMillis);
         if (days.isEmpty()) return 0;
@@ -82,6 +82,26 @@ public final class MiguReplayEpgProvider {
                 channel == null ? "" : channel.tvgName);
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences("mytv", Context.MODE_PRIVATE);
+
+        // EPG discovery is independent from replay-route recognition. When a
+        // CCTV channel has no recognized Migu CDN ProgramID, still query CNTV
+        // using the channel's exact TVG identity (or an explicitly mapped
+        // China-scoped route identity). This publishes programme metadata only;
+        // it does not manufacture a playable catch-up route.
+        boolean hasMiguReplayRoute = false;
+        for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+            if (route != null && route.scopes != null && route.scopes.contains("china")
+                    && MiguReplayPolicy.isMiguReplayRoute(route.url, route.replay)
+                    && !empty(MiguReplayPolicy.programIdFromUrl(route.url))) {
+                hasMiguReplayRoute = true;
+                break;
+            }
+        }
+        if (cntvCode != null && !hasMiguReplayRoute) {
+            return refreshCntvOnly(context.getApplicationContext(), canonicalChannelId,
+                    channel, routes, days, windowStartMillis, windowEndMillis, nowMillis, prefs);
+        }
+
         Set<String> visited = new HashSet<>();
         int published = 0;
         // Ten China calendar dates (seven rolling days plus EPG correction
@@ -218,6 +238,144 @@ public final class MiguReplayEpgProvider {
                 // contains no programme rows in the requested window, try the next
                 // ranked exact Migu backup route. Once real rows are present, keep
                 // this provider identity and retry only missing dates later.
+                if (!completedDays.isEmpty() && !rows.isEmpty()) break;
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        return published;
+    }
+
+    /**
+     * Fetches CNTV programme metadata without requiring a Migu CDN route.
+     * The provider TVG identity is taken from an explicit China-scoped route
+     * mapping when available, otherwise from the canonical channel's TVG ID.
+     * Rows remain metadata-only until ReplayProgrammeCandidatePolicy finds an
+     * independently valid, exact-owned catch-up route.
+     */
+    private static int refreshCntvOnly(Context context, String canonicalChannelId,
+            ChannelEntity channel, List<ReplayProgrammeCatalog.SourceRoute> routes,
+            List<String> days, long windowStartMillis, long windowEndMillis,
+            long nowMillis, SharedPreferences prefs) {
+        String code = cntvChannelCode(channel == null ? "" : channel.name,
+                channel == null ? "" : channel.tvgName);
+        if (empty(code) || days == null || days.isEmpty()) return 0;
+
+        LinkedHashSet<String> providerIds = new LinkedHashSet<>();
+        if (routes != null) {
+            for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+                if (route == null || route.scopes == null || !route.scopes.contains("china")
+                        || route.replay == null || empty(route.replay.tvgId)) continue;
+                providerIds.add(clean(route.replay.tvgId));
+            }
+        }
+        if (providerIds.isEmpty() && channel != null && !empty(channel.tvgId)) {
+            providerIds.add(clean(channel.tvgId));
+        }
+        if (providerIds.isEmpty()) {
+            android.util.Log.w(TAG, "CNTV EPG skipped: no exact provider TVG identity channel="
+                    + canonicalChannelId);
+            return 0;
+        }
+
+        int published = 0;
+        ExecutorService pool = Executors.newFixedThreadPool(MAX_CONCURRENT_DAYS);
+        try {
+            for (String providerChannelId : providerIds) {
+                String feedId = "cntv-" + feedId(canonicalChannelId, code, providerChannelId);
+                String cachePrefix = "migu_replay_epg_" + feedId + "_";
+                HashSet<String> keepKeys = new HashSet<>();
+                ArrayList<String> missingDays = new ArrayList<>();
+                for (String day : days) {
+                    String rowKey = cachePrefix + day;
+                    String emptyKey = cachePrefix + "empty_" + day;
+                    keepKeys.add(rowKey);
+                    keepKeys.add(emptyKey);
+                    long rowSync = prefs.getLong(rowKey, 0L);
+                    long emptySync = prefs.getLong(emptyKey, 0L);
+                    boolean freshRows = rowSync > 0L && nowMillis >= rowSync
+                            && nowMillis - rowSync < CACHE_MILLIS;
+                    boolean freshEmpty = emptySync > 0L && nowMillis >= emptySync
+                            && nowMillis - emptySync < EMPTY_CACHE_MILLIS;
+                    if (!freshRows && !freshEmpty) missingDays.add(day);
+                }
+                SharedPreferences.Editor prune = prefs.edit();
+                boolean pruned = false;
+                for (String key : prefs.getAll().keySet()) {
+                    if (key.startsWith(cachePrefix) && !keepKeys.contains(key)) {
+                        prune.remove(key);
+                        pruned = true;
+                    }
+                }
+                if (pruned) prune.apply();
+                if (missingDays.isEmpty()) {
+                    boolean cachedRows = false;
+                    for (EpgProgrammeEntity row : EpgProgrammeStore.readWindow(
+                            context, canonicalChannelId, windowStartMillis, windowEndMillis)) {
+                        if (row != null && providerChannelId.equals(row.providerChannelId)
+                                && feedId.equals(row.feedId)) {
+                            cachedRows = true;
+                            break;
+                        }
+                    }
+                    if (cachedRows) break;
+                    continue;
+                }
+
+                ArrayList<Future<DayResult>> pending = new ArrayList<>();
+                for (String day : missingDays) {
+                    final String requestedDay = day;
+                    pending.add(pool.submit(() -> fetchCntvDay(code, requestedDay, feedId,
+                            canonicalChannelId, providerChannelId, windowStartMillis,
+                            windowEndMillis, nowMillis)));
+                }
+                ArrayList<EpgProgrammeEntity> rows = new ArrayList<>();
+                ArrayList<String> completedDays = new ArrayList<>();
+                ArrayList<String> emptyDays = new ArrayList<>();
+                for (int i = 0; i < pending.size(); i++) {
+                    try {
+                        DayResult result = pending.get(i).get(
+                                PER_DAY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                        if (result.success) {
+                            if (result.rows.isEmpty()) emptyDays.add(missingDays.get(i));
+                            else {
+                                completedDays.add(missingDays.get(i));
+                                rows.addAll(result.rows);
+                            }
+                        }
+                        android.util.Log.i(TAG, "CNTV independent day=" + missingDays.get(i)
+                                + " code=" + code + " http=" + result.httpStatus
+                                + " result=" + result.diagnostic + " rows=" + result.rows.size());
+                    } catch (Exception failure) {
+                        pending.get(i).cancel(true);
+                        android.util.Log.w(TAG, "CNTV independent day=" + missingDays.get(i)
+                                + " code=" + code + " result="
+                                + failure.getClass().getSimpleName());
+                    }
+                }
+                if (!rows.isEmpty()) {
+                    try {
+                        published += EpgProgrammeStore.upsertProviderProgrammes(context, rows);
+                    } catch (RuntimeException storeFailure) {
+                        android.util.Log.w(TAG, "CNTV independent EPG rows were rejected",
+                                storeFailure);
+                        continue;
+                    }
+                }
+                SharedPreferences.Editor cache = prefs.edit();
+                for (String day : completedDays) {
+                    cache.putLong(cachePrefix + day, nowMillis);
+                    cache.remove(cachePrefix + "empty_" + day);
+                }
+                for (String day : emptyDays) {
+                    cache.putLong(cachePrefix + "empty_" + day, nowMillis);
+                    cache.remove(cachePrefix + day);
+                }
+                cache.apply();
+                android.util.Log.i(TAG, "CNTV independent channel=" + canonicalChannelId
+                        + " code=" + code + " providerTvgId=" + providerChannelId
+                        + " days=" + missingDays.size() + " completed=" + completedDays.size()
+                        + " rows=" + rows.size() + " published=" + published);
                 if (!completedDays.isEmpty() && !rows.isEmpty()) break;
             }
         } finally {
