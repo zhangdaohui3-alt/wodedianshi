@@ -46,6 +46,17 @@ public class YangshipinReplayUrlResolverTest {
         assertEquals("", YangshipinReplayUrlResolver.parseResponseUrl(new byte[] { 19, 0, 0, 0 }));
     }
 
+    @Test public void expiredJceResolutionDeadlineStopsResponseReads() throws Exception {
+        try {
+            YangshipinReplayUrlResolver.throwIfDeadlineExceeded(System.nanoTime() - 1L);
+            fail("expired Yangshipin deadline must stop response reads");
+        } catch (java.net.SocketTimeoutException expected) {
+            assertTrue(expected.getMessage().contains("deadline"));
+        }
+        assertEquals(0, YangshipinReplayUrlResolver.remainingTimeoutMillis(
+                System.nanoTime() - 1L));
+    }
+
     private static byte[] responsePacket(String url, int errorCode, boolean gzip)
             throws Exception {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
