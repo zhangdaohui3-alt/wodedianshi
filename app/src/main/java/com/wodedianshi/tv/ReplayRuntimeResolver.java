@@ -387,9 +387,12 @@ public final class ReplayRuntimeResolver {
         try {
             // Give each provider its own bounded wait. A slow/blocked Yangshipin
             // request must not cancel a healthy Migu result (or vice versa).
-            long timeout = MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS + 2000L;
-            awaitProvider(yangshipin, "Yangshipin", timeout);
-            awaitProvider(migu, "Migu", timeout);
+            // Keep one wall-clock budget for the whole refresh while still
+            // cancelling only the provider that misses that shared deadline.
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(
+                    MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS + 2000L);
+            awaitProvider(yangshipin, "Yangshipin", deadline);
+            awaitProvider(migu, "Migu", deadline);
         } catch (InterruptedException interrupted) {
             yangshipin.cancel(true);
             migu.cancel(true);
@@ -557,12 +560,13 @@ public final class ReplayRuntimeResolver {
     }
 
     private static void awaitProvider(Future<?> provider, String providerName,
-            long timeoutMillis) throws InterruptedException {
+            long deadlineNanos) throws InterruptedException {
+        long remainingNanos = Math.max(0L, deadlineNanos - System.nanoTime());
         try {
-            provider.get(timeoutMillis, TimeUnit.MILLISECONDS);
+            provider.get(remainingNanos, TimeUnit.NANOSECONDS);
         } catch (java.util.concurrent.TimeoutException timeout) {
-            // Isolate the timed-out provider; the other future remains eligible
-            // to complete and persist its own catalogue.
+            // Cancel only this provider. The other future may already have
+            // completed successfully and must retain its independently stored rows.
             provider.cancel(true);
             android.util.Log.w("MyTVReplay", providerName + " replay EPG refresh timed out", timeout);
         } catch (java.util.concurrent.ExecutionException providerFailure) {
