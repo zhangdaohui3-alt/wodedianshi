@@ -4,7 +4,12 @@ import static org.junit.Assert.*;
 import java.util.Calendar;
 import java.util.TimeZone;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
 public class MiguReplayUrlResolverTest {
     private static long beijingMillis(int year, int month, int day, int hour, int minute, int second) {
         Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"));
@@ -83,6 +88,23 @@ public class MiguReplayUrlResolverTest {
         assertTrue(MiguReplayUrlResolver.matchesProgramId("123456789", "123456789"));
         assertFalse(MiguReplayUrlResolver.matchesProgramId("123456789", ""));
         assertFalse(MiguReplayUrlResolver.matchesProgramId("123456789", "987654321"));
+    }
+
+    @Test public void livePlayurlResponseSelectsRequestedRateFromParallelArrays() throws Exception {
+        org.json.JSONObject body = new org.json.JSONObject(
+                "{\"urlInfos\":[{\"url\":\"https://cdn.example/sd.m3u8\"},"
+                + "{\"url\":\"https://cdn.example/hd.m3u8\"}],"
+                + "\"mediaFiles\":[{\"rateType\":\"2\"},{\"rateType\":\"3\"}]}");
+        assertEquals("https://cdn.example/hd.m3u8",
+                MiguReplayUrlResolver.selectMediaUrl(body, "3"));
+    }
+
+    @Test public void livePlayurlResponseDoesNotSilentlyDowngradeWhenRequestedRateMissing()
+            throws Exception {
+        org.json.JSONObject body = new org.json.JSONObject(
+                "{\"urlInfos\":[{\"url\":\"https://cdn.example/sd.m3u8\"}],"
+                + "\"mediaFiles\":[{\"rateType\":\"2\"}]}");
+        assertEquals("", MiguReplayUrlResolver.selectMediaUrl(body, "3"));
     }
 
     @Test public void invalidReplayBoundsAreRejected() {

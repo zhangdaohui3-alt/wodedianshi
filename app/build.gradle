@@ -10,8 +10,8 @@ android {
         applicationId 'com.wodedianshi.tv'
         minSdk 23
         targetSdk 28
-        versionCode 193
-        versionName '4.25'
+        versionCode 194
+        versionName '4.26'
         // Android TV boxes use ARM; retain both 32-bit and 64-bit ARM for older Dangbei models.
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
@@ -81,7 +81,8 @@ dependencies {
 tasks.withType(Test).configureEach {
     onOutput { descriptor, event ->
         String line = event.message.trim()
-        if (line ==~ /room_route_scale channels=\d+ routes=\d+ full_read_ms=\d+ route_scan_ms=\d+ early_exit_ms=\d+ cancelled_after=\d+/ ||
+        if (line.startsWith("MIGU_LIVE_PROBE_DIAGNOSTICS=") ||
+                line ==~ /room_route_scale channels=\d+ routes=\d+ full_read_ms=\d+ route_scan_ms=\d+ early_exit_ms=\d+ cancelled_after=\d+/ ||
                 line ==~ /mixed_probe_comparison full_requests=\d+ fast_requests=\d+ full_body_bytes=\d+ fast_body_bytes=\d+/ ||
                 line ==~ /room_pending_scale pending=\d+ matched_early_visited=\d+ matched_early_ms=\d+ missing_visited=\d+ missing_ms=\d+/ ||
                 line ==~ /room_route_balanced rounds=\d+ full_median_us=\d+ route_median_us=\d+/) {

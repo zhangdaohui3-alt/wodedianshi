@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -51,6 +52,9 @@ public final class MiguReplayUrlResolver {
                     + APP_VERSION.substring(0, 8));
             String sign = md5(signatureInput + SIGN_SUFFIX + salt.substring(0, 4));
             String clientId = md5(Long.toString(timestamp));
+            // Keep the proven anonymous Android HLS request shape. In
+            // particular, do not set flvEnable=true: public Migu clients report
+            // that flag can switch the response away from the expected M3U8 URL.
             String query = "sign=" + sign
                     + "&rateType=3&contId=" + programId
                     + "&timestamp=" + timestamp + "&salt=" + salt
@@ -83,14 +87,36 @@ public final class MiguReplayUrlResolver {
             }
             JSONObject root = new JSONObject(payload);
             JSONObject body = root.optJSONObject("body");
-            JSONObject urlInfo = body == null ? null : body.optJSONObject("urlInfo");
             JSONObject content = body == null ? null : body.optJSONObject("content");
-            String freshUrl = urlInfo == null ? "" : urlInfo.optString("url", "");
+            String freshUrl = body == null ? "" : selectMediaUrl(body, "3");
             String resolvedProgramId = content == null ? ""
                     : content.optString("contId", "");
+            if (resolvedProgramId.isEmpty()) {
+                resolvedProgramId = queryValue(freshUrl, "ProgramID");
+            }
             if (freshUrl.isEmpty() || !matchesProgramId(programId, resolvedProgramId)) {
                 android.util.Log.w("MyTVReplay", "Migu URL refresh returned no matching media route"
-                        + " programId=" + programId);
+                        + " programId=" + programId
+                        + " rootKeys=" + jsonKeys(root)
+                        + " providerCode=" + safeDiagnosticValue(root, "code")
+                        + " playCode=" + safeDiagnosticValue(root, "playCode")
+                        + " httpMessage=" + safeDiagnosticValue(root, "httpmessage")
+                        + " providerMessage=" + safeDiagnosticValue(root, "message")
+                        + " bodyKeys=" + jsonKeys(body)
+                        + " bodyFieldTypes=" + jsonFieldTypes(body)
+                        + " urlInfosType=" + jsonType(body, "urlInfos")
+                        + " mediaFilesType=" + jsonType(body, "mediaFiles")
+                        + " urlInfoType=" + jsonType(body, "urlInfo")
+                        + " urlInfoKeys=" + jsonObjectKeys(body, "urlInfo")
+                        + " urlInfosAIType=" + jsonType(body, "urlInfosAI")
+                        + " urlInfosAIKeys=" + jsonObjectKeys(body, "urlInfosAI")
+                        + " contentType=" + jsonType(body, "content")
+                        + " contentKeys=" + jsonObjectKeys(body, "content")
+                        + " urlInfosCount=" + jsonArrayLength(body, "urlInfos")
+                        + " mediaFilesCount=" + jsonArrayLength(body, "mediaFiles")
+                        + " selectedUrl=" + !freshUrl.isEmpty()
+                        + " resolvedProgramIdPresent=" + !resolvedProgramId.isEmpty()
+                        + " programIdMatches=" + matchesProgramId(programId, resolvedProgramId));
                 return "";
             }
             // Migu may return an intermediate bofang redirect. Resolve the CDN
@@ -188,6 +214,87 @@ public final class MiguReplayUrlResolver {
             }
         }
         return sawIntermediateRedirect ? "" : current;
+    }
+
+    static String selectMediaUrl(JSONObject body, String requestedRateType) {
+        if (body == null) return "";
+        JSONArray urls = body.optJSONArray("urlInfos");
+        JSONArray media = body.optJSONArray("mediaFiles");
+        if (urls == null) {
+            JSONObject single = body.optJSONObject("urlInfo");
+            return single == null ? "" : single.optString("url", "");
+        }
+        int fallback = -1;
+        for (int i = 0; i < urls.length(); i++) {
+            JSONObject item = urls.optJSONObject(i);
+            if (item == null) continue;
+            String candidate = item.optString("url", "");
+            if (candidate.isEmpty()) continue;
+            if (fallback < 0) fallback = i;
+            JSONObject mediaItem = media == null ? null : media.optJSONObject(i);
+            String rateType = mediaItem == null ? item.optString("rateType", "")
+                    : mediaItem.optString("rateType", item.optString("rateType", ""));
+            if (!requestedRateType.isEmpty() && requestedRateType.equals(rateType)) {
+                return candidate;
+            }
+        }
+        // Some provider responses omit rate metadata; only then use the first
+        // non-empty URL. If metadata exists but the requested quality is absent,
+        // do not silently downgrade to an unrelated rendition.
+        if (media == null || media.length() == 0) {
+            JSONObject item = fallback < 0 ? null : urls.optJSONObject(fallback);
+            return item == null ? "" : item.optString("url", "");
+        }
+        return "";
+    }
+
+    private static String safeDiagnosticValue(JSONObject object, String key) {
+        if (object == null || !object.has(key) || object.isNull(key)) return "null";
+        Object value = object.opt(key);
+        if (value instanceof JSONObject || value instanceof JSONArray) {
+            return value.getClass().getSimpleName();
+        }
+        String text = String.valueOf(value).replaceAll("[\\r\\n\\t]", " ");
+        return text.length() > 80 ? text.substring(0, 80) : text;
+    }
+
+    private static String jsonFieldTypes(JSONObject object) {
+        if (object == null) return "[]";
+        java.util.ArrayList<String> fields = new java.util.ArrayList<>();
+        java.util.Iterator<String> iterator = object.keys();
+        while (iterator.hasNext()) {
+            String key = iterator.next();
+            fields.add(key + ":" + jsonType(object, key));
+        }
+        java.util.Collections.sort(fields);
+        return fields.toString();
+    }
+
+    private static String jsonType(JSONObject object, String key) {
+        if (object == null || !object.has(key)) return "missing";
+        if (object.isNull(key)) return "null";
+        Object value = object.opt(key);
+        if (value instanceof JSONArray) return "array";
+        if (value instanceof JSONObject) return "object";
+        return value == null ? "null" : value.getClass().getSimpleName();
+    }
+
+    private static int jsonArrayLength(JSONObject object, String key) {
+        JSONArray value = object == null ? null : object.optJSONArray(key);
+        return value == null ? -1 : value.length();
+    }
+
+    private static String jsonObjectKeys(JSONObject parent, String key) {
+        return jsonKeys(parent == null ? null : parent.optJSONObject(key));
+    }
+
+    private static String jsonKeys(JSONObject object) {
+        if (object == null) return "[]";
+        java.util.ArrayList<String> keys = new java.util.ArrayList<>();
+        java.util.Iterator<String> iterator = object.keys();
+        while (iterator.hasNext()) keys.add(iterator.next());
+        java.util.Collections.sort(keys);
+        return keys.toString();
     }
 
     static boolean isSuccessfulMediaStatus(int status) {

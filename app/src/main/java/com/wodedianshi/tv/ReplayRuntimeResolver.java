@@ -92,11 +92,9 @@ public final class ReplayRuntimeResolver {
             if (channel == null) return unavailable(Availability.CHANNEL_NOT_FOUND);
             List<ReplayProgrammeCatalog.SourceRoute> routes =
                     readExactRoutes(context, canonicalChannelId);
-            if (routes.isEmpty()) {
-                android.util.Log.w("MyTVReplay",
-                        "unavailable: channel has no persisted source routes; channel=" + canonicalChannelId);
-                return unavailable(Availability.NO_PERSISTED_SOURCE_ROUTES);
-            }
+            // Do not stop EPG discovery when there are no replay routes. CNTV
+            // programme metadata can still be fetched independently; the UI
+            // must keep that metadata distinct from playable route candidates.
             int chinaRoutes=0, catchupRoutes=0, ownedRoutes=0, mappedIds=0;
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
                 if (route == null || route.replay == null) continue;
@@ -106,32 +104,15 @@ public final class ReplayRuntimeResolver {
                         && !ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(route.replay.playlistSourceId)) ownedRoutes++;
                 if (route.replay.tvgId != null && !route.replay.tvgId.trim().isEmpty()) mappedIds++;
             }
-            // The UI's initial window is derived from live-source catch-up metadata.
-            // Independent replay feeds are deliberately not live backups, so their
-            // retention would otherwise be invisible here (often collapsing the
-            // requested history to "now"). Widen the query from every exact China
-            // replay route's declared retention before applying clock correction.
-            long routeWindowStart = windowStartMillis;
-            for (ReplayProgrammeCatalog.SourceRoute route : routes) {
-                if (route == null || route.replay == null || route.scopes == null
-                        || !route.scopes.contains("china")
-                        || empty(route.replay.catchup)
-                        || empty(route.replay.catchupDays)) continue;
-                try {
-                    long days = Long.parseLong(route.replay.catchupDays.trim());
-                    if (days <= 0L || days > 30L) continue;
-                    long retentionStart = Math.subtractExact(nowMillis,
-                            Math.multiplyExact(days, 86400000L));
-                    routeWindowStart = Math.min(routeWindowStart, retentionStart);
-                } catch (NumberFormatException | ArithmeticException invalidRetention) {
-                    // Invalid retention must not widen the historical query.
-                }
-            }
+            // EPG discovery bounds are supplied independently by the UI.
+            // Do not widen or narrow this query from replay-route retention:
+            // each route's actual retention is enforced later when candidates
+            // are resolved and when the selected route is revalidated.
+            long queryStart=ReplayEpgWindowPolicy.queryStart(windowStartMillis);
+            long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
             // Provider correction can move EPG wall-clock rows by up to +14h
             // or -12h. Widen the raw XMLTV lookup; the candidate policy applies
             // the exact per-source correction and rejects out-of-window entries.
-            long queryStart=ReplayEpgWindowPolicy.queryStart(routeWindowStart);
-            long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
             // Migu catch-up URLs expose a provider ProgramID in their already-resolved
             // CDN URL. Fetch the corresponding historical programme days on demand
             // before reading Room; never infer replay for a non-Migu source.
@@ -144,16 +125,30 @@ public final class ReplayRuntimeResolver {
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
                     context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
             int rowCount = rows == null ? 0 : rows.size();
+            android.util.Log.i("MyTVReplay", "epg_room_window channel=" + canonicalChannelId
+                    + " start=" + queryStart + " end=" + queryEnd
+                    + " rows=" + rowCount);
             List<ReplayProgrammeCatalog.Programme> playable =
                     ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes, nowMillis);
+            boolean hasPlayableProgramme = false;
+            for (ReplayProgrammeCatalog.Programme programme : playable) {
+                if (programme != null && programme.routes != null
+                        && !programme.routes.isEmpty()) {
+                    hasPlayableProgramme = true;
+                    break;
+                }
+            }
             Availability status = Availability.AVAILABLE;
-            if (playable.isEmpty()) {
-                if (chinaRoutes == 0) status = Availability.NO_CHINA_SCOPED_SOURCE;
+            if (!hasPlayableProgramme) {
+                // A fetched EPG is still useful to the user even when no exact
+                // catch-up route can play it. Keep that distinction in status.
+                if (rowCount > 0) status = Availability.NO_MATCHING_PROVIDER_ROUTE;
+                else if (routes.isEmpty()) status = Availability.NO_PERSISTED_SOURCE_ROUTES;
+                else if (chinaRoutes == 0) status = Availability.NO_CHINA_SCOPED_SOURCE;
                 else if (catchupRoutes == 0) status = Availability.NO_CATCHUP_METADATA;
                 else if (ownedRoutes == 0) status = Availability.NO_UNAMBIGUOUS_SOURCE_OWNER;
                 else if (mappedIds == 0) status = Availability.NO_PROVIDER_TVG_MAPPING;
-                else if (rowCount == 0) status = Availability.NO_HISTORICAL_EPG_ROWS;
-                else status = Availability.NO_MATCHING_PROVIDER_ROUTE;
+                else status = Availability.NO_HISTORICAL_EPG_ROWS;
             }
             android.util.Log.i("MyTVReplay", "capability channel=" + canonicalChannelId
                     + " status=" + status

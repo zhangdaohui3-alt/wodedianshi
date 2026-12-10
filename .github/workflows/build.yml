@@ -61,6 +61,68 @@ jobs:
       - name: Verify signing key fingerprint
         run: keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA256:"
 
+      # Probe the public CCTV-1 EPG endpoint from the runner. This is diagnostic only:
+      # provider availability must not make the deterministic unit/build gate flaky.
+      - name: Probe live CNTV CCTV-1 EPG endpoint
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          DAY="$(TZ=Asia/Shanghai date +%Y%m%d)"
+          BODY="$(mktemp)"
+          HTTP="$(curl --location --connect-timeout 5 --max-time 12 --silent --show-error \
+            -A 'Mozilla/5.0 (Linux; Android 9; TV) AppleWebKit/537.36 Chrome/120 Safari/537.36' \
+            -H 'Referer: https://tv.cctv.com/' \
+            --output "$BODY" --write-out '%{http_code}' \
+            "https://api.cntv.cn/epg/getEpgInfoByChannelNew?c=cctv1&serviceId=tvcctv&d=${DAY}")"
+          CURL_STATUS=$?
+          echo "CNTV_CCTV1_HTTP_STATUS=${HTTP:-000} CURL_EXIT=${CURL_STATUS} DATE=${DAY}"
+          python3 - "$BODY" "${HTTP:-000}" <<'PY'
+          import json, pathlib, sys
+          body = pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          status = sys.argv[2]
+          first, last = body.find("{"), body.rfind("}")
+          if first < 0 or last <= first:
+              print(f"CNTV_CCTV1_RESULT http={status} schema=missing-json bytes={len(body)}")
+              sys.exit(1)
+          try:
+              root = json.loads(body[first:last + 1])
+          except Exception as exc:
+              print(f"CNTV_CCTV1_RESULT http={status} schema=invalid-json error={type(exc).__name__}")
+              sys.exit(1)
+          channel = root.get("cctv1")
+          if not isinstance(channel, dict):
+              channel = (root.get("data") or {}).get("cctv1")
+          if not isinstance(channel, dict):
+              print(f"CNTV_CCTV1_RESULT http={status} schema=unknown root_keys={list(root)[:12]}")
+              sys.exit(1)
+          rows = channel.get("program")
+          schema = "program"
+          if not isinstance(rows, list):
+              rows = channel.get("list")
+              schema = "list"
+          if not isinstance(rows, list):
+              print(f"CNTV_CCTV1_RESULT http={status} schema=channel-without-program keys={list(channel)[:12]}")
+              sys.exit(1)
+          valid = [x for x in rows if isinstance(x, dict) and
+                   (x.get("t") or x.get("title") or x.get("name")) and
+                   (x.get("st") or x.get("startTime")) and
+                   (x.get("et") or x.get("endTime"))]
+          samples = [str(x.get("t") or x.get("title") or x.get("name"))[:32] for x in valid[:3]]
+          print(f"CNTV_CCTV1_RESULT http={status} schema={schema} raw_rows={len(rows)} valid_rows={len(valid)} samples={samples}")
+          if status != "200" or not valid:
+              sys.exit(1)
+          PY
+          rm -f "$BODY"
+
+      # Exercise the production Migu resolver against a public CCTV-1 ProgramID.
+      # This is diagnostic only: regional/provider outages must not block deterministic CI.
+      - name: Probe live Migu CCTV-1 replay URL and media response
+        continue-on-error: true
+        env:
+          MYTV_MIGU_LIVE_PROBE: 'true'
+        run: gradle testDebugUnitTest --tests com.wodedianshi.tv.MiguReplayUrlResolverLiveProbeTest --stacktrace
+
       - name: Run unit tests and build universal APK
         shell: bash
         run: |

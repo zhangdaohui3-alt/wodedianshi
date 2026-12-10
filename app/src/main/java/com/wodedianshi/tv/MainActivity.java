@@ -9461,39 +9461,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * while Room is being queried. This only discovers replay choices; it does
    * not take decoder ownership or alter the live session.
    */
-  /**
-   * Expand the EPG lookup window to the longest retention declared by an
-   * exact China-scoped replay source. The route resolver still validates each
-   * programme against that individual source's retention before it is shown.
-   */
+  /** Format EPG timestamps using the provider's China calendar timezone. */
   private static String formatReplayChinaTime(long millis,String pattern){
     java.text.SimpleDateFormat format=new java.text.SimpleDateFormat(pattern,Locale.CHINA);
     format.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
     return format.format(new Date(millis));
   }
 
+  /**
+   * EPG discovery has its own seven-day target window. It must not collapse
+   * to one day merely because this channel has no recognized replay route.
+   * ReplayProgrammeCandidatePolicy still enforces each route's real retention.
+   */
   private long replayWindowStartMillis(Channel channel,long nowMillis){
-    java.util.ArrayList<String> retentionDays=new java.util.ArrayList<>();
-    if(channel!=null&&channel.backups!=null){
-      for(String url:channel.backups){
-        if(url==null||url.trim().isEmpty())continue;
-        java.util.Set<String> scopes=channel.backupSourceScopes==null?null:
-            channel.backupSourceScopes.get(url);
-        if(scopes==null||!scopes.contains("china"))continue;
-        com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata metadata=
-            channel.backupSourceReplay==null?null:channel.backupSourceReplay.get(url);
-        if(metadata==null||metadata.catchup==null||metadata.catchup.trim().isEmpty()
-            ||metadata.playlistSourceId==null||metadata.playlistSourceId.trim().isEmpty()
-            ||ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(metadata.playlistSourceId))continue;
-        boolean automaticMode=M3uCatchupTemplatePolicy.supportsAutomaticMode(metadata.catchup);
-        if(!automaticMode&&(metadata.catchupSource==null||metadata.catchupSource.trim().isEmpty()))continue;
-        if(metadata.tvgId==null||metadata.tvgId.trim().isEmpty())continue;
-        retentionDays.add(metadata.catchupDays==null||metadata.catchupDays.trim().isEmpty()
-            ?Long.toString(ReplayProgrammeCandidatePolicy.DEFAULT_RETENTION_DAYS)
-            :metadata.catchupDays);
-      }
-    }
-    return ReplayRequestPolicy.windowStartMillis(nowMillis,retentionDays);
+    return ReplayRequestPolicy.epgWindowStartMillis(nowMillis);
   }
 
   /** Back exits replay immediately and restores the captured live channel. */
@@ -9573,7 +9554,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(520)),
           -2);
     }
-    // One bounded Migu history lookup may fetch up to nine China calendar days in three waves.
+    // One bounded history lookup covers up to ten China calendar dates in two five-day waves.
     uiHandler.postDelayed(replayLookupTimeout,MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS);
     readCurrentReplayWindow(targetChannel,targetIndex,windowStart,now,
         expectedGeneration,expectedMediaId,programmes->{
@@ -9609,7 +9590,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
 
       TextView channelHeading=new TextView(this);
-      channelHeading.setText(displayChannelName(targetChannel)+"  ·  仅显示可回看节目");
+      channelHeading.setText(displayChannelName(targetChannel)+"  ·  有可用回看线路的节目可播放");
       channelHeading.setTextColor(Color.rgb(255,205,95));
       channelHeading.setTextSize(14);
       channelHeading.setPadding(dp(8),0,dp(8),dp(10));
@@ -9620,7 +9601,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final TreeMap<Long,ArrayList<ReplayProgrammeCatalog.Programme>> byDay=
           new TreeMap<>(Collections.reverseOrder());
       for(ReplayProgrammeCatalog.Programme programme:playableProgrammes){
-        if(programme==null||programme.routes==null||programme.routes.isEmpty())continue;
+        if(programme==null)continue;
         Calendar day=Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"),Locale.CHINA);
         day.setTimeInMillis(programme.startMillis);
         day.set(Calendar.HOUR_OF_DAY,0);day.set(Calendar.MINUTE,0);
@@ -9630,8 +9611,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(bucket==null){bucket=new ArrayList<>();byDay.put(key,bucket);}
         bucket.add(programme);
       }
-      for(ArrayList<ReplayProgrammeCatalog.Programme> bucket:byDay.values())
+      int renderedProgrammeCount=0;
+      for(ArrayList<ReplayProgrammeCatalog.Programme> bucket:byDay.values()){
         Collections.sort(bucket,(left,right)->Long.compare(left.startMillis,right.startMillis));
+        renderedProgrammeCount+=bucket.size();
+      }
+      android.util.Log.i("MyTVReplay", "epg_render channel=" + targetChannel.roomChannelId
+          + " days=" + byDay.size() + " programmes=" + renderedProgrammeCount
+          + " windowStart=" + windowStart + " windowEnd=" + now);
 
       HorizontalScrollView dayScroll=new HorizontalScrollView(this);
       dayScroll.setHorizontalScrollBarEnabled(false);
@@ -9695,7 +9682,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           titleLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
           row.addView(titleLabel,new LinearLayout.LayoutParams(0,-2,1.0f));
           TextView routeLabel=new TextView(this);
-          routeLabel.setText(programme.routes.size()+"路");
+          boolean hasRoute=programme.routes!=null&&!programme.routes.isEmpty();
+          routeLabel.setText(hasRoute?programme.routes.size()+"路":"不可播");
           routeLabel.setTextColor(Color.LTGRAY);
           routeLabel.setTextSize(13);
           routeLabel.setGravity(Gravity.CENTER);
@@ -9707,6 +9695,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           });
           row.setOnClickListener(v->{
             if(!dialog.isShowing())return;
+            if(!hasRoute){
+              toast("已取得节目单，但该节目没有确认可用的回看线路");
+              return;
+            }
             dialog.dismiss();
             chooseReplayProgrammeSource(programme,targetChannel,targetIndex,
                 originChannel,originChannelIndex);
