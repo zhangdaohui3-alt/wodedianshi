@@ -13,6 +13,10 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONException;
 
@@ -169,21 +173,8 @@ public final class ReplayRuntimeResolver {
             // the exact per-source correction and rejects out-of-window entries.
             long queryStart=ReplayEpgWindowPolicy.queryStart(routeWindowStart);
             long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
-            // The independent CCTV archive must be able to populate its own programme
-            // rows even when this channel has no Migu live source or ProgramID.
-            try {
-                YangshipinReplayEpgProvider.refreshWindow(context.getApplicationContext(),
-                        canonicalChannelId, queryStart, queryEnd, nowMillis);
-            } catch (RuntimeException providerFailure) {
-                android.util.Log.w("MyTVReplay", "Yangshipin/CNTV historical EPG refresh failed", providerFailure);
-            }
-            // Migu continues to refresh its own provider catalogue independently.
-            try {
-                MiguReplayEpgProvider.refreshWindow(context.getApplicationContext(),
-                        canonicalChannelId, routes, queryStart, queryEnd, nowMillis);
-            } catch (RuntimeException providerFailure) {
-                android.util.Log.w("MyTVReplay", "Migu historical EPG refresh failed", providerFailure);
-            }
+            refreshProviderEpgInParallel(context.getApplicationContext(),
+                    canonicalChannelId, routes, queryStart, queryEnd, nowMillis);
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
                     context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
             int rowCount = rows == null ? 0 : rows.size();
@@ -359,6 +350,57 @@ public final class ReplayRuntimeResolver {
             android.util.Log.w("MyTVReplay", "selected programme route validation failed", failure);
         }
         return null;
+    }
+
+    /**
+     * Refresh independent provider catalogues concurrently. CNTV/Yangshipin must
+     * not wait for a Migu ProgramID, while the two feeds must not serialize and
+     * add their worst-case network budgets to the replay-list latency.
+     */
+    private static void refreshProviderEpgInParallel(Context context,
+            String canonicalChannelId, List<ReplayProgrammeCatalog.SourceRoute> routes,
+            long queryStart, long queryEnd, long nowMillis) {
+        boolean hasYangshipinRoute = false;
+        for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+            if (route != null && route.replay != null
+                    && "yangshipin".equalsIgnoreCase(clean(route.replay.catchup))) {
+                hasYangshipinRoute = true;
+                break;
+            }
+        }
+        if (!hasYangshipinRoute) {
+            try {
+                MiguReplayEpgProvider.refreshWindow(context, canonicalChannelId,
+                        routes, queryStart, queryEnd, nowMillis);
+            } catch (RuntimeException failure) {
+                android.util.Log.w("MyTVReplay", "Migu historical EPG refresh failed", failure);
+            }
+            return;
+        }
+        ExecutorService providers = Executors.newFixedThreadPool(2);
+        Future<?> yangshipin = providers.submit(() ->
+                YangshipinReplayEpgProvider.refreshWindow(context, canonicalChannelId,
+                        queryStart, queryEnd, nowMillis));
+        Future<?> migu = providers.submit(() ->
+                MiguReplayEpgProvider.refreshWindow(context, canonicalChannelId,
+                        routes, queryStart, queryEnd, nowMillis));
+        try {
+            long timeout = MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS + 2000L;
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout);
+            Future<?>[] pending = new Future<?>[] { yangshipin, migu };
+            for (Future<?> future : pending) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0L) throw new java.util.concurrent.TimeoutException();
+                future.get(remaining, TimeUnit.NANOSECONDS);
+            }
+        } catch (Exception failure) {
+            yangshipin.cancel(true);
+            migu.cancel(true);
+            android.util.Log.w("MyTVReplay", "parallel provider EPG refresh ended early", failure);
+            if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+        } finally {
+            providers.shutdownNow();
+        }
     }
 
     private static List<ReplayProgrammeCatalog.SourceRoute> readExactRoutes(
