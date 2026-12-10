@@ -216,9 +216,19 @@ public final class MiguReplayUrlResolver {
     }
 
     static boolean isBofangWaitRedirect(String location) {
-        if (location == null) return false;
-        String value = location.trim().toLowerCase(Locale.ROOT);
-        return value.startsWith("https://bofang");
+        if (location == null || location.trim().isEmpty()) return false;
+        try {
+            URL parsed = new URL(location.trim());
+            if (!"https".equalsIgnoreCase(parsed.getProtocol())) return false;
+            String host = parsed.getHost();
+            if (host == null) return false;
+            String normalized = host.toLowerCase(Locale.ROOT);
+            // Match the bofang host label, not arbitrary names such as
+            // bofang-attacker.example that merely share the same prefix.
+            return normalized.equals("bofang") || normalized.startsWith("bofang.");
+        } catch (Exception invalid) {
+            return false;
+        }
     }
 
     static String redirectTarget(String currentUrl, String location) {
