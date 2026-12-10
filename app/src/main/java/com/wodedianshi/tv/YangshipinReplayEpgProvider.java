@@ -55,9 +55,9 @@ public final class YangshipinReplayEpgProvider {
                 || YangshipinReplayChannelPolicy.forChannelLabel(
                         channel.name, channel.tvgName) == null) return 0;
 
-        String code = MiguReplayEpgProvider.cntvChannelCode(channel.name, channel.tvgName);
+        String code = CntvEpgPolicy.channelCode(channel.name, channel.tvgName);
         if (empty(code)) return 0;
-        List<String> days = MiguReplayEpgProvider.chinaDays(
+        List<String> days = CntvEpgPolicy.chinaDays(
                 windowStartMillis, windowEndMillis);
         if (days.isEmpty()) return 0;
 
@@ -140,7 +140,7 @@ public final class YangshipinReplayEpgProvider {
             connection.setInstanceFollowRedirects(true);
             connection.setRequestMethod("GET");
             connection.setRequestProperty("Accept", "application/json");
-            connection.setRequestProperty("User-Agent", "MyTV/4.27 independent replay EPG");
+            connection.setRequestProperty("User-Agent", "MyTV/4.28 independent replay EPG");
             int status = connection.getResponseCode();
             if (status != HttpURLConnection.HTTP_OK)
                 return new DayResult(false, Collections.emptyList(), status);
@@ -152,7 +152,7 @@ public final class YangshipinReplayEpgProvider {
             JSONObject body = root.optJSONObject(code);
             if (body == null || body.optJSONArray("program") == null)
                 return new DayResult(false, Collections.emptyList(), status);
-            List<EpgProgrammeEntity> rows = MiguReplayEpgProvider.parseCntvResponse(
+            List<EpgProgrammeEntity> rows = CntvEpgPolicy.parseResponse(
                     json, code, feedId, channelId, providerChannelId, fetchedAt,
                     windowStart, windowEnd);
             return new DayResult(true, rows, status);

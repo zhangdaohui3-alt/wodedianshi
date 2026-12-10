@@ -10,15 +10,12 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -261,69 +258,16 @@ public final class MiguReplayEpgProvider {
         }
     }
 
-    /** Exact CCTV programme identity map; no fuzzy channel-name matching. */
+    /** Backward-compatible facade; shared CNTV logic lives outside either provider. */
     static String cntvChannelCode(String name, String tvgName) {
-        // Treat the two catalogue names as independent identity claims. Joining
-        // them before parsing can accidentally match CCTV-1 from one field when
-        // the other field explicitly identifies CCTV-10 (or another channel).
-        String byName = cntvCodeForAlias(name);
-        String byTvgName = cntvCodeForAlias(tvgName);
-        if (byName != null && byTvgName != null && !byName.equals(byTvgName))
-            return null;
-        return byName != null ? byName : byTvgName;
-    }
-
-    private static String cntvCodeForAlias(String alias) {
-        String value = clean(alias).toUpperCase(Locale.ROOT)
-                .replaceAll("[\\s_-]", "");
-        if (value.isEmpty()) return null;
-        java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("CCTV(4欧洲|4美洲|5\\+|1[0-5]|17|[1-9])(?![0-9])")
-                .matcher(value);
-        HashSet<String> matches = new HashSet<>();
-        while (matcher.find()) {
-            String token = matcher.group(1);
-            if ("4欧洲".equals(token)) matches.add("cctveurope");
-            else if ("4美洲".equals(token)) matches.add("cctvamerica");
-            else if ("5+".equals(token)) matches.add("cctv5plus");
-            else if ("9".equals(token)) matches.add("cctvjilu");
-            else if ("14".equals(token)) matches.add("cctvchild");
-            else matches.add("cctv" + token);
-        }
-        return matches.size() == 1 ? matches.iterator().next() : null;
+        return CntvEpgPolicy.channelCode(name, tvgName);
     }
 
     static List<EpgProgrammeEntity> parseCntvResponse(String json, String code,
             String feedId, String channelId, String providerChannelId, long fetchedAt,
             long windowStartMillis, long windowEndMillis) {
-        if (empty(json) || empty(code) || empty(feedId) || empty(channelId)
-                || empty(providerChannelId) || fetchedAt <= 0L
-                || windowEndMillis <= windowStartMillis) return Collections.emptyList();
-        try {
-            JSONObject root = new JSONObject(json);
-            JSONObject body = root.optJSONObject(code);
-            JSONArray items = body == null ? null : body.optJSONArray("program");
-            if (items == null) return Collections.emptyList();
-            ArrayList<EpgProgrammeEntity> result = new ArrayList<>();
-            HashSet<String> seen = new HashSet<>();
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.optJSONObject(i);
-                if (item == null) continue;
-                String title = clean(item.optString("t", ""));
-                long start = readTimestamp(item.opt("st"));
-                long end = readTimestamp(item.opt("et"));
-                if (empty(title) || start <= 0L || end <= start
-                        || start >= windowEndMillis || end <= windowStartMillis) continue;
-                String key = start + "|" + end + "|" + title;
-                if (!seen.add(key)) continue;
-                result.add(new EpgProgrammeEntity(feedId, channelId, providerChannelId,
-                        start, end, title, "", fetchedAt));
-            }
-            return Collections.unmodifiableList(result);
-        } catch (org.json.JSONException malformed) {
-            android.util.Log.w(TAG, "CNTV EPG response was not valid programme JSON");
-            return Collections.emptyList();
-        }
+        return CntvEpgPolicy.parseResponse(json, code, feedId, channelId,
+                providerChannelId, fetchedAt, windowStartMillis, windowEndMillis);
     }
 
     private static DayResult fetchDay(String programId, String day, String feedId,
@@ -406,24 +350,7 @@ public final class MiguReplayEpgProvider {
     }
 
     static List<String> chinaDays(long startMillis, long endMillis) {
-        if (endMillis <= startMillis) return Collections.emptyList();
-        TimeZone china = TimeZone.getTimeZone("Asia/Shanghai");
-        Calendar cursor = Calendar.getInstance(china, Locale.ROOT);
-        cursor.setTimeInMillis(startMillis);
-        cursor.set(Calendar.HOUR_OF_DAY, 0);
-        cursor.set(Calendar.MINUTE, 0);
-        cursor.set(Calendar.SECOND, 0);
-        cursor.set(Calendar.MILLISECOND, 0);
-        Calendar end = Calendar.getInstance(china, Locale.ROOT);
-        end.setTimeInMillis(endMillis);
-        SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);
-        format.setTimeZone(china);
-        ArrayList<String> result = new ArrayList<>();
-        while (cursor.getTimeInMillis() <= endMillis && result.size() < MAX_DAYS_PER_LOOKUP) {
-            result.add(format.format(cursor.getTime()));
-            cursor.add(Calendar.DAY_OF_MONTH, 1);
-        }
-        return Collections.unmodifiableList(result);
+        return CntvEpgPolicy.chinaDays(startMillis, endMillis);
     }
 
     private static String feedId(String channelId, String programId, String providerChannelId) {
