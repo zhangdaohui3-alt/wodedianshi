@@ -226,7 +226,7 @@ public final class MiguReplayEpgProvider {
                     }
                 }
                 // Cache real programme days for four hours, but cache a valid empty
-                // response for only five minutes. A transient empty provider response
+                // response for only fifteen minutes. A transient empty provider response
                 // must not hide a channel's replay list for the full positive-cache TTL.
                 SharedPreferences.Editor editor = prefs.edit();
                 for (String day : completedDays) {
