@@ -4,7 +4,12 @@ import static org.junit.Assert.*;
 import com.wodedianshi.tv.db.EpgProgrammeEntity;
 import java.util.List;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
 public class CntvEpgPolicyTest {
     @Test public void rejectsConflictingAliasesAndMapsKnownCctvVariants() {
         assertEquals("cctv1", CntvEpgPolicy.channelCode("CCTV-1 综合", ""));
