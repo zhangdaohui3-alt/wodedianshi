@@ -162,4 +162,29 @@ public class ReplayProgrammeCatalogTest {
                 metadata,priority);
     }
 
+    @Test public void addsYangshipinAsIndependentRouteForMappedCctvEpgRows() {
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",
+                1700000000000L,1700003600000L,"新闻联播");
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),Collections.emptyList(),
+                "cctv1",NOW);
+        assertEquals(1,result.size());
+        assertEquals(1,result.get(0).routes.size());
+        ReplayProgrammeCandidatePolicy.Candidate route=result.get(0).routes.get(0);
+        assertTrue(route.isReady());
+        assertEquals("yangshipin-jce",route.request.providerId);
+        assertEquals("yangshipin://cctv1",route.endpoint);
+        assertEquals(programme.providerChannelId,route.providerChannelId);
+        assertEquals(programme.startMillis,route.request.programmeStartMillis);
+        assertEquals(programme.endMillis,route.request.programmeEndMillis);
+    }
+
+    @Test public void doesNotAddYangshipinRouteForUnmappedChannels() {
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",
+                1700000000000L,1700003600000L,"新闻联播");
+        assertTrue(ReplayProgrammeCatalog.resolveRows(CHANNEL,
+                Collections.singletonList(programme),Collections.emptyList(),
+                "not-a-cctv-channel",NOW).isEmpty());
+    }
+
 }
