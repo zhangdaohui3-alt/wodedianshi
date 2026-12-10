@@ -80,6 +80,16 @@ public class M3uCatchupTemplatePolicyTest {
                         + "&end=20231114231320&now=20231114232000", result.endpoint);
     }
 
+    @Test public void formattedAliasesUseSimpleDateFormatRunsWithoutRepeatingYear() {
+        M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                "https://live.example/a", "default",
+                "https://archive.example/play?start=${start:yyyyMMddHHmmss}"
+                        + "&end=${end:yyyyMMddHHmmss}", request());
+        assertTrue(result.isResolved());
+        assertEquals("https://archive.example/play?start=20231114221320"
+                        + "&end=20231114231320", result.endpoint);
+    }
+
     @Test public void rejectsUnsupportedModesAndMissingTemplates() {
         assertEquals(M3uCatchupTemplatePolicy.Status.UNSUPPORTED_MODE,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/a", "vod", "x", request()).status);
