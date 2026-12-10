@@ -101,6 +101,12 @@ public final class MiguReplayUrlResolver {
                         + " bodyKeys=" + jsonKeys(body)
                         + " urlInfosType=" + jsonType(body, "urlInfos")
                         + " mediaFilesType=" + jsonType(body, "mediaFiles")
+                        + " urlInfoType=" + jsonType(body, "urlInfo")
+                        + " urlInfoKeys=" + jsonObjectKeys(body, "urlInfo")
+                        + " urlInfosAIType=" + jsonType(body, "urlInfosAI")
+                        + " urlInfosAIKeys=" + jsonObjectKeys(body, "urlInfosAI")
+                        + " contentType=" + jsonType(body, "content")
+                        + " contentKeys=" + jsonObjectKeys(body, "content")
                         + " urlInfosCount=" + jsonArrayLength(body, "urlInfos")
                         + " mediaFilesCount=" + jsonArrayLength(body, "mediaFiles")
                         + " selectedUrl=" + !freshUrl.isEmpty()
@@ -249,6 +255,10 @@ public final class MiguReplayUrlResolver {
     private static int jsonArrayLength(JSONObject object, String key) {
         JSONArray value = object == null ? null : object.optJSONArray(key);
         return value == null ? -1 : value.length();
+    }
+
+    private static String jsonObjectKeys(JSONObject parent, String key) {
+        return jsonKeys(parent == null ? null : parent.optJSONObject(key));
     }
 
     private static String jsonKeys(JSONObject object) {
