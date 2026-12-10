@@ -214,7 +214,10 @@ public final class YangshipinReplayUrlResolver {
             return "";
         byte[] responseStruct = new byte[payload.length - 17];
         System.arraycopy(payload, 16, responseStruct, 0, responseStruct.length);
-        Map<Integer, Object> fields = new TarsReader(responseStruct).readStruct();
+        Map<Integer, Object> envelope = new TarsReader(responseStruct).readStruct();
+        Object responseBody = envelope.get(1);
+        if (!(responseBody instanceof byte[])) return "";
+        Map<Integer, Object> fields = new TarsReader((byte[]) responseBody).readStruct();
         Object error = fields.get(0);
         if (!(error instanceof Number) || ((Number) error).intValue() != 0) return "";
         Object url = fields.get(2);
@@ -367,8 +370,7 @@ public final class YangshipinReplayUrlResolver {
                 case 13: {
                     Head sub = readHead();
                     int size = readIntValue();
-                    readBytes(size);
-                    return null;
+                    return readBytes(size);
                 }
                 default: throw new IllegalArgumentException("unsupported Tars type " + type);
             }
