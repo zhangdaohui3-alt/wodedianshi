@@ -249,7 +249,8 @@ public final class MiguReplayUrlResolver {
             result.append(puData.charAt(puData.length() - i - 1));
             result.append(puData.charAt(i));
             if (i == 1) result.append('v');
-            else if (i == 2) result.append(keys.charAt(date.charAt(2) - '0'));
+            // Public Migu 720p clients index the key from the first digit of yyyyMMdd.
+            else if (i == 2) result.append(keys.charAt(date.charAt(0) - '0'));
             else if (i == 3) result.append(keys.charAt(programId.charAt(6) - '0'));
             else if (i == 4) result.append('a');
         }
