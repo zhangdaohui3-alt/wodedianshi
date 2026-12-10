@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 /**
@@ -145,13 +146,19 @@ public final class MiguReplayUrlResolver {
             return "";
         }
         boolean sawIntermediateRedirect = false;
+        // Six redirect hops with independent 5s socket timeouts could otherwise
+        // hold the replay click for close to a minute. Bound the complete chain.
+        final long deadlineNanos = System.nanoTime()
+                + TimeUnit.SECONDS.toNanos(18L);
         for (int attempt = 0; attempt < 6; attempt++) {
+            int remainingMillis = remainingTimeoutMillis(deadlineNanos);
+            if (remainingMillis <= 0) return "";
             HttpURLConnection probe = null;
             try {
                 probe = (HttpURLConnection) new URL(current).openConnection();
                 probe.setRequestMethod("GET");
-                probe.setConnectTimeout(5000);
-                probe.setReadTimeout(5000);
+                probe.setConnectTimeout(Math.min(5000, remainingMillis));
+                probe.setReadTimeout(Math.min(5000, remainingMillis));
                 probe.setInstanceFollowRedirects(false);
                 probe.setRequestProperty("User-Agent", "Mozilla/5.0");
                 int status = probe.getResponseCode();
@@ -201,6 +208,13 @@ public final class MiguReplayUrlResolver {
             }
         }
         return sawIntermediateRedirect ? "" : current;
+    }
+
+    static int remainingTimeoutMillis(long deadlineNanos) {
+        long remainingNanos = deadlineNanos - System.nanoTime();
+        if (remainingNanos <= 0L) return 0;
+        long millis = TimeUnit.NANOSECONDS.toMillis(remainingNanos);
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(1L, millis));
     }
 
     static boolean isHlsPlaylistPrefix(byte[] prefix) {
