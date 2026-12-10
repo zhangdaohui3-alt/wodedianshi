@@ -15,7 +15,6 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -125,9 +124,14 @@ public final class MiguReplayCatalogProvider {
                     for (Category category : categories) {
                         if (!TARGET_CATEGORIES.contains(category.name)) continue;
                         requested.add(category);
-                        futures.add(pool.submit(() -> parseChannels(
-                                fetchJson("https://program-sc.miguvideo.com/live/v2/tv-data/"
-                                        + category.vomsId), category.name)));
+                        futures.add(pool.submit(() -> {
+                            String response = fetchJson(
+                                    "https://program-sc.miguvideo.com/live/v2/tv-data/"
+                                            + category.vomsId);
+                            if (!hasChannelArray(response))
+                                throw new IllegalStateException("Migu category response has no dataList");
+                            return parseChannels(response, category.name);
+                        }));
                     }
                     if (requested.size() != TARGET_CATEGORIES.size())
                         throw new IllegalStateException("Migu catalogue is missing a required CCTV/satellite/local category");
@@ -198,6 +202,17 @@ public final class MiguReplayCatalogProvider {
             return Collections.unmodifiableList(result);
         } catch (org.json.JSONException malformed) {
             return Collections.emptyList();
+        }
+    }
+
+    static boolean hasChannelArray(String json) {
+        if (empty(json)) return false;
+        try {
+            JSONObject root = new JSONObject(json);
+            JSONObject body = root.optJSONObject("body");
+            return body != null && body.optJSONArray("dataList") != null;
+        } catch (org.json.JSONException malformed) {
+            return false;
         }
     }
 
