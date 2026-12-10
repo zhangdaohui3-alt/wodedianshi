@@ -273,9 +273,9 @@ public final class MiguReplayEpgProvider {
             providerIds.add(clean(channel.tvgId));
         }
         if (providerIds.isEmpty()) {
-            android.util.Log.w(TAG, "CNTV EPG skipped: no exact provider TVG identity channel="
-                    + canonicalChannelId);
-            return 0;
+            // Keep EPG discovery independent of replay-route metadata. This
+            // synthetic identity is metadata-only and cannot match a real route.
+            providerIds.add(cntvMetadataIdentity(channel == null ? "" : channel.tvgId, code));
         }
 
         int published = 0;
@@ -446,6 +446,11 @@ public final class MiguReplayEpgProvider {
         return cntv.success ? cntv : migu;
     }
 
+    static String cntvMetadataIdentity(String channelTvgId, String code) {
+        String exact = clean(channelTvgId);
+        return empty(exact) ? "cntv:" + clean(code) : exact;
+    }
+
     /** Exact CCTV programme identity map; no fuzzy channel-name matching. */
     static String cntvChannelCode(String name, String tvgName) {
         String value = (clean(name) + " " + clean(tvgName))
@@ -523,17 +528,22 @@ public final class MiguReplayEpgProvider {
     private static DayResult fetchCntvDay(String code, String day, String feedId,
             String channelId, String providerChannelId, long windowStart, long windowEnd,
             long fetchedAt) {
-        HttpURLConnection connection = null;
+        String encodedCode;
         try {
-            String encodedCode = java.net.URLEncoder.encode(code, "UTF-8");
-            String[] endpoints = new String[] {
-                "https://api.cntv.cn/epg/getEpgInfoByChannelNew?c=" + encodedCode
-                        + "&serviceId=tvcctv&d=" + day,
-                "https://api.cntv.cn/epg/epginfo?c=" + encodedCode
-                        + "&d=" + day + "&serviceId=tvcctv"
-            };
-            DayResult lastResult = null;
-            for (int endpointIndex = 0; endpointIndex < endpoints.length; endpointIndex++) {
+            encodedCode = java.net.URLEncoder.encode(code, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException impossible) {
+            return new DayResult(false, Collections.emptyList(), -1, "cntv_encoding_error");
+        }
+        String[] endpoints = new String[] {
+            "https://api.cntv.cn/epg/getEpgInfoByChannelNew?c=" + encodedCode
+                    + "&serviceId=tvcctv&d=" + day,
+            "https://api.cntv.cn/epg/epginfo?c=" + encodedCode
+                    + "&d=" + day + "&serviceId=tvcctv"
+        };
+        DayResult lastResult = null;
+        for (int endpointIndex = 0; endpointIndex < endpoints.length; endpointIndex++) {
+            HttpURLConnection connection = null;
+            try {
                 connection = (HttpURLConnection) new URL(endpoints[endpointIndex]).openConnection();
                 connection.setConnectTimeout(CNTV_CONNECT_TIMEOUT_MS);
                 connection.setReadTimeout(CNTV_READ_TIMEOUT_MS);
@@ -547,15 +557,13 @@ public final class MiguReplayEpgProvider {
                 if (status != HttpURLConnection.HTTP_OK) {
                     lastResult = new DayResult(false, Collections.emptyList(), status,
                             "cntv_endpoint_" + endpointIndex + "_http_error");
-                    connection.disconnect();
-                    connection = null;
                     continue;
                 }
                 String response = readBounded(connection.getInputStream());
-                List<EpgProgrammeEntity> rows = parseCntvResponse(response, code, feedId,
-                        channelId, providerChannelId, fetchedAt, windowStart, windowEnd);
                 JSONObject root = parseCntvRoot(response);
                 JSONArray items = cntvProgrammeArray(root, code);
+                List<EpgProgrammeEntity> rows = parseCntvResponse(response, code, feedId,
+                        channelId, providerChannelId, fetchedAt, windowStart, windowEnd);
                 android.util.Log.i(TAG, "CNTV response channel=" + code + " day=" + day
                         + " endpoint=" + endpointIndex + " bytes="
                         + response.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
@@ -570,18 +578,17 @@ public final class MiguReplayEpgProvider {
                                 "cntv_endpoint_" + endpointIndex + "_schema_mismatch")
                         : new DayResult(true, Collections.emptyList(), status,
                                 "cntv_endpoint_" + endpointIndex + "_empty");
-                connection.disconnect();
-                connection = null;
+            } catch (Exception endpointFailure) {
+                lastResult = new DayResult(false, Collections.emptyList(), -1,
+                        "cntv_endpoint_" + endpointIndex + "_"
+                                + endpointFailure.getClass().getSimpleName());
+            } finally {
+                if (connection != null) connection.disconnect();
             }
-            return lastResult == null
-                    ? new DayResult(false, Collections.emptyList(), -1, "cntv_no_endpoint_result")
-                    : lastResult;
-        } catch (Exception failure) {
-            return new DayResult(false, Collections.emptyList(), -1,
-                    "cntv_" + failure.getClass().getSimpleName());
-        } finally {
-            if (connection != null) connection.disconnect();
         }
+        return lastResult == null
+                ? new DayResult(false, Collections.emptyList(), -1, "cntv_no_endpoint_result")
+                : lastResult;
     }
 
     private static DayResult fetchDay(String programId, String day, String feedId,
