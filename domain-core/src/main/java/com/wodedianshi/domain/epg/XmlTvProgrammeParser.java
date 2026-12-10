@@ -56,6 +56,25 @@ public final class XmlTvProgrammeParser {
             this.startMillis = startMillis;
             this.endMillis = endMillis;
         }
+
+        /**
+         * Creates a validated provider programme from a non-XML feed adapter.
+         * The provider channel ID remains untouched for the same explicit
+         * Room mapping policy used by XMLTV; no display-name matching occurs.
+         */
+        public static Programme fromProvider(String providerChannelId, String catchupId,
+                String title, String description, long startMillis, long endMillis) {
+            String channel = providerChannelId == null ? "" : providerChannelId.trim();
+            String name = title == null ? "" : title.trim();
+            String archiveId = cleanCatchupId(catchupId);
+            if (channel.isEmpty() || name.isEmpty() || startMillis <= 0L
+                    || endMillis <= startMillis) {
+                throw new IllegalArgumentException("Invalid provider programme");
+            }
+            return new Programme(channel, archiveId, name,
+                    description == null ? "" : description.trim(),
+                    startMillis, endMillis);
+        }
     }
 
     /**
