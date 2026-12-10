@@ -36,6 +36,7 @@ public final class YangshipinReplayUrlResolver {
     private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final int READ_TIMEOUT_MS = 15000;
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
+    private static final long RESOLUTION_TIMEOUT_SECONDS = 20L;
 
     private YangshipinReplayUrlResolver() {}
 
@@ -93,10 +94,14 @@ public final class YangshipinReplayUrlResolver {
         @Override public byte[] post(byte[] packet) throws Exception {
             HttpURLConnection connection = null;
             try {
+                final long deadlineNanos = System.nanoTime()
+                    + java.util.concurrent.TimeUnit.SECONDS.toNanos(RESOLUTION_TIMEOUT_SECONDS);
                 connection = (HttpURLConnection) new URL(API).openConnection();
                 connection.setRequestMethod("POST");
-                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                connection.setReadTimeout(READ_TIMEOUT_MS);
+                int initialBudget = remainingTimeoutMillis(deadlineNanos);
+                if (initialBudget <= 0) throw new java.net.SocketTimeoutException("Yangshipin replay deadline exceeded");
+                connection.setConnectTimeout(Math.min(CONNECT_TIMEOUT_MS, initialBudget));
+                connection.setReadTimeout(Math.min(2000, initialBudget));
                 connection.setDoOutput(true);
                 connection.setRequestProperty("Content-Type", "application/octet-stream");
                 connection.setRequestProperty("Accept", "application/octet-stream");
@@ -108,7 +113,7 @@ public final class YangshipinReplayUrlResolver {
                     throw new java.io.IOException("Yangshipin HTTP " + status);
                 }
                 try (InputStream input = connection.getInputStream()) {
-                    return readBounded(input);
+                    return readBounded(input, deadlineNanos);
                 }
             } finally {
                 if (connection != null) connection.disconnect();
@@ -280,11 +285,27 @@ public final class YangshipinReplayUrlResolver {
         }
     }
 
-    private static byte[] readBounded(InputStream input) throws Exception {
+    static void throwIfDeadlineExceeded(long deadlineNanos) throws java.net.SocketTimeoutException {
+        if (deadlineNanos - System.nanoTime() <= 0L) {
+            throw new java.net.SocketTimeoutException("Yangshipin replay deadline exceeded");
+        }
+    }
+
+    static int remainingTimeoutMillis(long deadlineNanos) {
+        long remainingNanos = deadlineNanos - System.nanoTime();
+        if (remainingNanos <= 0L) return 0;
+        long millis = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remainingNanos);
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(1L, millis));
+    }
+
+    private static byte[] readBounded(InputStream input, long deadlineNanos) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
         int count, total = 0;
-        while ((count = input.read(buffer)) != -1) {
+        while (true) {
+            throwIfDeadlineExceeded(deadlineNanos);
+            count = input.read(buffer);
+            if (count == -1) break;
             total += count;
             if (total > MAX_RESPONSE_BYTES) throw new java.io.IOException("response too large");
             output.write(buffer, 0, count);
