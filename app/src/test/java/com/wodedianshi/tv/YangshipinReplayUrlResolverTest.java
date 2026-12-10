@@ -17,11 +17,13 @@ public class YangshipinReplayUrlResolverTest {
         assertEquals(0x06, body[0] & 255);   // string, tag 0: pid
         assertEquals(9, body[1] & 255);
         assertEquals(0x16, body[11] & 255);  // string, tag 1: sid
-        assertEquals(0x23, body[23] & 255);  // long, tag 2: start Unix seconds
-        assertEquals(1700000000L, ByteBuffer.wrap(body, 24, 8).order(ByteOrder.BIG_ENDIAN).getLong());
-        assertEquals(0x33, body[32] & 255);  // long, tag 3: end Unix seconds
-        assertEquals(1700003600L, ByteBuffer.wrap(body, 33, 8).order(ByteOrder.BIG_ENDIAN).getLong());
-        assertEquals(0x46, body[41] & 255);  // string, tag 4: stream
+        assertEquals(0x22, body[23] & 255);  // 32-bit integer, tag 2: start Unix seconds
+        assertEquals(1700000000,
+                ByteBuffer.wrap(body, 24, 4).order(ByteOrder.BIG_ENDIAN).getInt());
+        assertEquals(0x32, body[28] & 255);  // 32-bit integer, tag 3: end Unix seconds
+        assertEquals(1700003600,
+                ByteBuffer.wrap(body, 29, 4).order(ByteOrder.BIG_ENDIAN).getInt());
+        assertEquals(0x46, body[33] & 255);  // string, tag 4: stream
     }
 
     @Test public void wrapsRequestInCompressedCctvJceEnvelope() throws Exception {
