@@ -116,6 +116,15 @@ public class MiguReplayUrlResolverTest {
                 System.nanoTime() - 1L));
     }
 
+    @Test public void expiredResolutionDeadlineStopsFurtherResponseReads() throws Exception {
+        try {
+            MiguReplayUrlResolver.throwIfDeadlineExceeded(System.nanoTime() - 1L);
+            fail("expired replay deadline must stop response reads");
+        } catch (java.net.SocketTimeoutException expected) {
+            assertTrue(expected.getMessage().contains("deadline"));
+        }
+    }
+
     @Test public void invalidReplayBoundsAreRejected() {
         assertEquals("", MiguReplayUrlResolver.appendReplayWindow(
                 "https://cdn.miguvideo.com/live.m3u8?ProgramID=123456789", 10L, 10L));
