@@ -139,6 +139,9 @@ public final class MiguReplayCatalogProvider {
                     for (int i = 0; i < futures.size(); i++) {
                         List<MiguChannel> categoryChannels =
                                 futures.get(i).get(7L, TimeUnit.SECONDS);
+                        if (categoryChannels.isEmpty())
+                            throw new IllegalStateException("Migu category returned no channels: "
+                                    + requested.get(i).name);
                         for (MiguChannel channel : categoryChannels) {
                             if (!channelsByProgram.containsKey(channel.programId))
                                 channelsByProgram.put(channel.programId, channel);
