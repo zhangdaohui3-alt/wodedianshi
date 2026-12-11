@@ -2383,7 +2383,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String selected=getSharedPreferences("mytv",0)
         .getString("replay_timezone","Asia/Shanghai");
     return "device".equals(selected)?TimeZone.getDefault()
-        :replayTimeZone();
+        :TimeZone.getTimeZone("Asia/Shanghai");
   }
 
   private void configureReplayTimeZone(){
