@@ -178,10 +178,11 @@ public final class ReplayRuntimeResolver {
             // the exact per-source correction and rejects out-of-window entries.
             long queryStart=ReplayEpgWindowPolicy.queryStart(routeWindowStart);
             long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
-            if (!routes.isEmpty()) {
-                refreshProviderEpgInParallel(context.getApplicationContext(),
-                        canonicalChannelId, routes, queryStart, queryEnd, nowMillis);
-            }
+            // CNTV/Yangshipin EPG is independent of persisted live-source routes.
+            // Always refresh the guide for mapped China channels; the Migu provider
+            // safely no-ops when there is no exact Migu route to query.
+            refreshProviderEpgInParallel(context.getApplicationContext(),
+                    canonicalChannelId, routes, queryStart, queryEnd, nowMillis);
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
                     context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
             int rowCount = rows == null ? 0 : rows.size();
