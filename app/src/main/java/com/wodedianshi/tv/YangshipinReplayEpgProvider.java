@@ -131,10 +131,12 @@ public final class YangshipinReplayEpgProvider {
                     }
                 }
             }
-            cache.apply();
+            // Publish Room rows before marking successful dates fresh. If the
+            // database write fails, leave the cache untouched so the next lookup retries.
             if (!rows.isEmpty()) {
                 published = EpgProgrammeStore.upsertProviderProgrammes(app, rows);
             }
+            cache.apply();
         } finally {
             pool.shutdownNow();
         }
