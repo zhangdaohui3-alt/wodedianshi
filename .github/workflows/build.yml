@@ -95,6 +95,7 @@ jobs:
           run_gradle_with_transient_retry :domain-core:test testDebugUnitTest assembleDebug
 
       - name: Validate universal and ABI APKs
+        id: validate_apks
         shell: bash
         run: |
           set -euo pipefail
@@ -103,6 +104,7 @@ jobs:
           VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p' app/build.gradle | head -n 1)"
           test -n "$VERSION_NAME"
           test -n "$VERSION_CODE"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           UNIVERSAL="$OUT/app-universal-debug.apk"
           ARM64="$OUT/app-arm64-v8a-debug.apk"
           ARMV7="$OUT/app-armeabi-v7a-debug.apk"
@@ -111,10 +113,6 @@ jobs:
           cp "$UNIVERSAL" "$VERSIONED/MyTV-$VERSION_NAME-universal-debug.apk"
           cp "$ARM64" "$VERSIONED/MyTV-$VERSION_NAME-arm64-v8a-debug.apk"
           cp "$ARMV7" "$VERSIONED/MyTV-$VERSION_NAME-armeabi-v7a-debug.apk"
-          # Stable artifact paths keep uploads correct whenever versionName changes.
-          cp "$UNIVERSAL" "$VERSIONED/MyTV-universal-debug.apk"
-          cp "$ARM64" "$VERSIONED/MyTV-arm64-v8a-debug.apk"
-          cp "$ARMV7" "$VERSIONED/MyTV-armeabi-v7a-debug.apk"
           for APK in "$UNIVERSAL" "$ARM64" "$ARMV7"; do
             test -s "$APK"
             test "$(stat -c%s "$APK")" -gt 1000000
@@ -152,19 +150,19 @@ jobs:
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyTV-universal-debug
-          path: app/build/outputs/versioned/MyTV-universal-debug.apk
+          name: MyTV-${{ steps.validate_apks.outputs.version_name }}-universal-debug
+          path: app/build/outputs/versioned/MyTV-${{ steps.validate_apks.outputs.version_name }}-universal-debug.apk
 
       - name: Upload arm64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyTV-arm64-v8a-debug
-          path: app/build/outputs/versioned/MyTV-arm64-v8a-debug.apk
+          name: MyTV-${{ steps.validate_apks.outputs.version_name }}-arm64-v8a-debug
+          path: app/build/outputs/versioned/MyTV-${{ steps.validate_apks.outputs.version_name }}-arm64-v8a-debug.apk
 
       - name: Upload armv7 APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyTV-armeabi-v7a-debug
-          path: app/build/outputs/versioned/MyTV-armeabi-v7a-debug.apk
+          name: MyTV-${{ steps.validate_apks.outputs.version_name }}-armeabi-v7a-debug
+          path: app/build/outputs/versioned/MyTV-${{ steps.validate_apks.outputs.version_name }}-armeabi-v7a-debug.apk
 
 # Build the latest committed source for the current release.
