@@ -107,6 +107,17 @@ public class MiguReplayEpgProviderTest {
                 now, negativeAt + 1L, MiguReplayEpgProvider.EMPTY_CACHE_MILLIS));
     }
 
+    @Test public void eachDateWaitIsBoundedByTheSharedProviderDeadline() {
+        long now = 1_000_000_000L;
+        long generousDeadline = now + 60L * 1_000_000_000L;
+        assertEquals(17L * 1_000_000_000L,
+                MiguReplayEpgProvider.remainingDayWaitNanos(generousDeadline, now));
+        assertEquals(3L * 1_000_000_000L,
+                MiguReplayEpgProvider.remainingDayWaitNanos(
+                        now + 3L * 1_000_000_000L, now));
+        assertEquals(0L, MiguReplayEpgProvider.remainingDayWaitNanos(now - 1L, now));
+    }
+
     @Test public void tenDateLookupFitsInsideTheReplayUiDeadline() {
         assertEquals(5, MiguReplayEpgProvider.MAX_CONCURRENT_DAYS);
         assertEquals(17L, MiguReplayEpgProvider.PER_DAY_TIMEOUT_SECONDS);
