@@ -138,6 +138,17 @@ public final class ReplayProgrammeCatalog {
         return Collections.unmodifiableList(result);
     }
 
+    /** True only when at least one programme has a concrete route candidate. */
+    public static boolean hasAnyPlayableRoute(List<Programme> programmes) {
+        if (programmes == null || programmes.isEmpty()) return false;
+        for (Programme programme : programmes) {
+            if (programme != null && programme.routes != null && !programme.routes.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Bounds ordinary source fan-out without dropping the independent replay
      * providers. Their high synthetic priorities must not make them disappear
