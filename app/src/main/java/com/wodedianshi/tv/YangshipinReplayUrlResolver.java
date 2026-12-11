@@ -111,6 +111,13 @@ public final class YangshipinReplayUrlResolver {
                 try (java.io.OutputStream output = connection.getOutputStream()) {
                     output.write(packet);
                 }
+                // Connection setup and request upload consume the same overall
+                // deadline. Recompute the response wait instead of granting a
+                // fresh full read timeout after those earlier stages.
+                int responseBudget = remainingTimeoutMillis(deadlineNanos);
+                if (responseBudget <= 0)
+                    throw new java.net.SocketTimeoutException("Yangshipin replay deadline exceeded");
+                connection.setReadTimeout(Math.min(READ_TIMEOUT_MS, responseBudget));
                 int status = connection.getResponseCode();
                 if (status < 200 || status >= 300) {
                     throw new java.io.IOException("Yangshipin HTTP " + status);
