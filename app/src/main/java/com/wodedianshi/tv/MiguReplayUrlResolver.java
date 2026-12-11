@@ -100,8 +100,12 @@ public final class MiguReplayUrlResolver {
             // ProgramID; validate an echoed ID when present, but do not reject
             // a valid URL solely because the provider omitted the optional echo.
             if (freshUrl.isEmpty() || !matchesProgramId(programId, resolvedProgramId)) {
+                String providerCode = safeProviderCode(root, body);
                 android.util.Log.w("MyTVReplay", "Migu URL refresh returned no matching media route"
-                        + " programId=" + programId);
+                        + " programId=" + programId
+                        + " providerCode=" + (providerCode.isEmpty() ? "not_supplied" : providerCode)
+                        + " urlPresent=" + !freshUrl.isEmpty()
+                        + " programIdEchoMatches=" + matchesProgramId(programId, resolvedProgramId));
                 return "";
             }
             // Migu may return an intermediate bofang redirect. Resolve the CDN
@@ -266,6 +270,23 @@ public final class MiguReplayUrlResolver {
 
     static boolean shouldRetryEmptyRedirect(int status) {
         return status >= 300 && status < 400;
+    }
+
+    /** Extracts only a short provider status code; never logs response text or signed URLs. */
+    static String safeProviderCode(JSONObject root, JSONObject body) {
+        String[] values = {
+                body == null ? "" : body.optString("playCode", ""),
+                body == null ? "" : body.optString("code", ""),
+                root == null ? "" : root.optString("playCode", ""),
+                root == null ? "" : root.optString("code", "")
+        };
+        for (String value : values) {
+            if (value != null) {
+                String candidate = value.trim();
+                if (candidate.matches("[A-Za-z0-9_-]{1,32}")) return candidate;
+            }
+        }
+        return "";
     }
 
     static boolean matchesProgramId(String expected, String actual) {
