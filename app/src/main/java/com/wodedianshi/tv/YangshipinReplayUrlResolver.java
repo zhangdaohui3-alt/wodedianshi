@@ -243,11 +243,29 @@ public final class YangshipinReplayUrlResolver {
     static String firstPlaylistResource(byte[] playlist) {
         if (playlist == null || !MiguReplayUrlResolver.isHlsPlaylistPrefix(playlist)) return "";
         String text = new String(playlist, StandardCharsets.UTF_8).replace("\r", "");
-        for (String raw : text.split("\n")) {
+        String[] lines = text.split("\n");
+
+        // A master playlist can list AUDIO renditions before its video variants.
+        // Probe the actual stream variant first; otherwise an audio-only playlist
+        // could pass preflight while the video route is broken.
+        boolean expectVariantUri = false;
+        for (String raw : lines) {
             String line = raw == null ? "" : raw.trim();
             if (line.isEmpty()) continue;
-            if (line.startsWith("#EXT-X-MEDIA:") || line.startsWith("#EXT-X-I-FRAME-STREAM-INF:")) {
-                int uri = line.indexOf("URI=\"");
+            if (line.startsWith("#EXT-X-STREAM-INF:")) {
+                expectVariantUri = true;
+                continue;
+            }
+            if (expectVariantUri && !line.startsWith("#")) return line;
+            if (expectVariantUri && line.startsWith("#")) expectVariantUri = false;
+        }
+
+        // Fallback for rendition-only manifests, then ordinary media playlists.
+        for (String raw : lines) {
+            String line = raw == null ? "" : raw.trim();
+            if (line.isEmpty()) continue;
+            if (line.startsWith("#EXT-X-MEDIA:")) {
+                int uri = line.indexOf("URI=\\\"");
                 if (uri >= 0) {
                     int start = uri + 5;
                     int end = line.indexOf('"', start);
