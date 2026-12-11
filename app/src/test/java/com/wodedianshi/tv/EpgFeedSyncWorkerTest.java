@@ -19,6 +19,33 @@ public class EpgFeedSyncWorkerTest {
         return output.toByteArray();
     }
 
+
+    @Test public void cntvRequestUsesExplicitProviderIdAndBeijingCalendarDate() {
+        assertEquals("https://api.cntv.cn/epg/getEpgInfoByChannelNew?c=cctv1&serviceId=tvcctv&d=20261209",
+                EpgFeedSyncWorker.buildCntvUrl("cctv1", "20261209"));
+    }
+
+    @Test public void cntvRequestRejectsMalformedDateAndChannelIdentity() {
+        try {
+            EpgFeedSyncWorker.buildCntvUrl("cctv1", "20261340");
+            fail("invalid calendar date must be rejected");
+        } catch (IllegalArgumentException expected) { }
+        try {
+            EpgFeedSyncWorker.buildCntvUrl("CCTV 1", "20261209");
+            fail("display labels must not be accepted as provider IDs");
+        } catch (IllegalArgumentException expected) { }
+    }
+
+    @Test public void cntvRequestDateIsIndependentOfDeviceTimezone() {
+        java.util.TimeZone original = java.util.TimeZone.getDefault();
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Los_Angeles"));
+            assertTrue(EpgFeedSyncWorker.buildCntvUrl("cctv1", "20261210").endsWith("&d=20261210"));
+        } finally {
+            java.util.TimeZone.setDefault(original);
+        }
+    }
+
     @Test public void decodesGzipXmltvAdvertisedByPlaylistUrl() throws Exception {
         String xml = "<tv><programme start=\"20261208010000 +0000\" "
                 + "stop=\"20261208020000 +0000\" channel=\"cctv1\">"
