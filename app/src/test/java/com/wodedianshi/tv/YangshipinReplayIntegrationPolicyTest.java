@@ -91,6 +91,15 @@ public class YangshipinReplayIntegrationPolicyTest {
                 candidate.status);
     }
 
+    @Test public void compactChineseSuffixStillResolvesExactCctvIdentity() {
+        assertEquals("cctv9", YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV9纪录", "").channelKey);
+        assertEquals("cctv5plus", YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV5+体育赛事", "").channelKey);
+        assertNull(YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV1HD", ""));
+    }
+
     @Test public void rejectsConflictingChannelNameAndTvgNameIdentities() {
         assertNull(YangshipinReplayChannelPolicy.forChannelLabel(
                 "CCTV-1 综合", "CCTV-10 科教"));
