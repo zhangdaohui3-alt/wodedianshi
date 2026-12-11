@@ -201,6 +201,38 @@ public class ReplayProgrammeCatalogTest {
                 hasYangshipin);
     }
 
+    @Test public void preservesIndependentMiguRouteBeyondFortyLiveBackups(){
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        java.util.ArrayList<ReplayProgrammeCatalog.SourceRoute> routes=
+                new java.util.ArrayList<>();
+        for(int i=0;i<45;i++){
+            routes.add(rankedRoute("https://live.example/migu-backup-"+i+".m3u8",
+                    "source-"+i,i));
+        }
+        RoomCatalogueWriter.SourceReplayMetadata migu=
+                new RoomCatalogueWriter.SourceReplayMetadata(
+                        MiguReplayPolicy.CATCHUP_MODE,MiguReplayPolicy.CATCHUP_SOURCE,
+                        "7","","migu:123456789","cctv1.cn","CCTV-1");
+        routes.add(new ReplayProgrammeCatalog.SourceRoute(
+                "https://cdn.miguvideo.com/live.m3u8?ProgramID=123456789",
+                Collections.singleton("china"),migu,90001));
+
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),routes,NOW);
+
+        assertEquals(1,result.size());
+        boolean hasMigu=false;
+        for(ReplayProgrammeCandidatePolicy.Candidate candidate:result.get(0).routes){
+            if(candidate!=null&&candidate.request!=null
+                    &&"migu:123456789".equals(candidate.request.providerId)){
+                hasMigu=true;
+                break;
+            }
+        }
+        assertTrue("independent Migu route must survive the forty-route cap",hasMigu);
+    }
+
     private static ReplayProgrammeCatalog.SourceRoute rankedRoute(
             String url,String owner,int priority){
         RoomCatalogueWriter.SourceReplayMetadata metadata=
