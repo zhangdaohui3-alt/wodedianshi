@@ -219,7 +219,7 @@ public final class EpgFeedSyncWorker extends Worker {
                 "mytv_china_epg_" + feedId, ExistingWorkPolicy.KEEP, request);
     }
 
-    /** Enqueues the preceding seven Beijing calendar days without changing device timezone. */
+    /** Enqueues the latest seven Beijing calendar days without changing device timezone. */
     public static void enqueueCntvSevenDayWindow(Context context, String providerChannelId, long nowMillis) {
         if (context == null || !validProviderChannelId(providerChannelId) || nowMillis <= 0L)
             throw new IllegalArgumentException("A provider channel ID and valid clock are required");
@@ -231,7 +231,7 @@ public final class EpgFeedSyncWorker extends Worker {
         day.set(Calendar.MILLISECOND, 0);
         SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);
         format.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
-        for (int offset = 1; offset <= 7; offset++) {
+        for (int offset = 0; offset < 7; offset++) {
             Calendar requested = (Calendar) day.clone();
             requested.add(Calendar.DAY_OF_MONTH, -offset);
             enqueueCntvDay(context, providerChannelId, format.format(requested.getTime()));
