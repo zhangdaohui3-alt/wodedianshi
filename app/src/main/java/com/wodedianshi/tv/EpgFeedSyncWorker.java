@@ -223,6 +223,14 @@ public final class EpgFeedSyncWorker extends Worker {
     public static void enqueueCntvSevenDayWindow(Context context, String providerChannelId, long nowMillis) {
         if (context == null || !validProviderChannelId(providerChannelId) || nowMillis <= 0L)
             throw new IllegalArgumentException("A provider channel ID and valid clock are required");
+        for (String date : cntvSevenDayDates(nowMillis)) {
+            enqueueCntvDay(context, providerChannelId, date);
+        }
+    }
+
+
+    static List<String> cntvSevenDayDates(long nowMillis) {
+        if (nowMillis <= 0L) throw new IllegalArgumentException("A valid clock is required");
         Calendar day = Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"), Locale.ROOT);
         day.setTimeInMillis(nowMillis);
         day.set(Calendar.HOUR_OF_DAY, 12);
@@ -231,11 +239,13 @@ public final class EpgFeedSyncWorker extends Worker {
         day.set(Calendar.MILLISECOND, 0);
         SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);
         format.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
+        java.util.ArrayList<String> dates = new java.util.ArrayList<>(7);
         for (int offset = 0; offset < 7; offset++) {
             Calendar requested = (Calendar) day.clone();
             requested.add(Calendar.DAY_OF_MONTH, -offset);
-            enqueueCntvDay(context, providerChannelId, format.format(requested.getTime()));
+            dates.add(format.format(requested.getTime()));
         }
+        return java.util.Collections.unmodifiableList(dates);
     }
 
     static String buildCntvUrl(String providerChannelId, String beijingDate) {
