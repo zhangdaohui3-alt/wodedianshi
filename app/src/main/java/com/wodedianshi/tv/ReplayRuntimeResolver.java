@@ -134,9 +134,8 @@ public final class ReplayRuntimeResolver {
                 }
             }
             if (routes.isEmpty()) {
-                android.util.Log.w("MyTVReplay",
-                        "unavailable: channel has no persisted source routes; channel=" + canonicalChannelId);
-                return unavailable(Availability.NO_PERSISTED_SOURCE_ROUTES);
+                android.util.Log.i("MyTVReplay",
+                        "guide-only lookup: no persisted replay routes; channel=" + canonicalChannelId);
             }
             int chinaRoutes=0, catchupRoutes=0, ownedRoutes=0, mappedIds=0;
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
@@ -173,8 +172,10 @@ public final class ReplayRuntimeResolver {
             // the exact per-source correction and rejects out-of-window entries.
             long queryStart=ReplayEpgWindowPolicy.queryStart(routeWindowStart);
             long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
-            refreshProviderEpgInParallel(context.getApplicationContext(),
-                    canonicalChannelId, routes, queryStart, queryEnd, nowMillis);
+            if (!routes.isEmpty()) {
+                refreshProviderEpgInParallel(context.getApplicationContext(),
+                        canonicalChannelId, routes, queryStart, queryEnd, nowMillis);
+            }
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
                     context.getApplicationContext(), canonicalChannelId, queryStart, queryEnd);
             int rowCount = rows == null ? 0 : rows.size();
