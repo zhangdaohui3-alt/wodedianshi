@@ -75,9 +75,12 @@ public class ReplayProgrammeCatalogTest {
                 "episode-43",1700000000000L,1700003600000L,"新闻联播","desc",NOW);
         RoomCatalogueWriter.SourceReplayMetadata metadata=new RoomCatalogueWriter.SourceReplayMetadata(
                 "default","https://archive.example/{catchup-id}.m3u8","7","source","cctv1.cn","");
-        assertTrue(ReplayProgrammeCatalog.resolveRows(CHANNEL,Arrays.asList(first,second),
-                Collections.singletonList(new ReplayProgrammeCatalog.SourceRoute("https://live.example/a",
-                        Collections.singleton("china"),metadata)),NOW).isEmpty());
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(CHANNEL,
+                Arrays.asList(first,second),Collections.singletonList(
+                        new ReplayProgrammeCatalog.SourceRoute("https://live.example/a",
+                                Collections.singleton("china"),metadata)),NOW);
+        assertEquals(1,result.size());
+        assertTrue(result.get(0).routes.isEmpty());
     }
 
     @Test public void excludesGlobalAndWrongProviderRoutes(){
@@ -87,7 +90,8 @@ public class ReplayProgrammeCatalogTest {
                 CHANNEL,Collections.singletonList(programme),Arrays.asList(
                         route("https://live.example/global.m3u8","global","global","cctv1.cn"),
                         route("https://live.example/wrong.m3u8","china","china-source","cctv2.cn")),NOW);
-        assertTrue(result.isEmpty());
+        assertEquals(1,result.size());
+        assertTrue(result.get(0).routes.isEmpty());
     }
 
     @Test public void excludesRowsForDifferentCanonicalRoomChannel(){
@@ -104,8 +108,19 @@ public class ReplayProgrammeCatalogTest {
                 1700003600000L,"新闻联播");
         ReplayProgrammeCatalog.SourceRoute missing=new ReplayProgrammeCatalog.SourceRoute(
                 "https://live.example/a.m3u8",Collections.singleton("china"),null);
-        assertTrue(ReplayProgrammeCatalog.resolveRows(CHANNEL,
-                Collections.singletonList(programme),Collections.singletonList(missing),NOW).isEmpty());
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(CHANNEL,
+                Collections.singletonList(programme),Collections.singletonList(missing),NOW);
+        assertEquals(1,result.size());
+        assertTrue(result.get(0).routes.isEmpty());
+    }
+
+    @Test public void retainsEpgProgrammeWhenNoSourceRoutesExist(){
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),Collections.emptyList(),NOW);
+        assertEquals(1,result.size());
+        assertTrue(result.get(0).routes.isEmpty());
     }
 
     @Test public void rejectsMalformedProgrammeWindow(){
