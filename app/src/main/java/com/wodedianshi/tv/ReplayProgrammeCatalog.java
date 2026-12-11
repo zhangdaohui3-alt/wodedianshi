@@ -79,8 +79,6 @@ public final class ReplayProgrammeCatalog {
             List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,long nowMillis) {
         if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||exactRoutes==null
                 ||exactRoutes.isEmpty()||nowMillis<=0L)return Collections.emptyList();
-        if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||exactRoutes==null
-                ||exactRoutes.isEmpty()||nowMillis<=0L)return Collections.emptyList();
         // Super ITV keeps a ranked candidate pool rather than exposing every
         // discovered route. MyTV reuses its own source-ranker order and bounds
         // the pool to avoid slow, noisy source lists on TV hardware.
