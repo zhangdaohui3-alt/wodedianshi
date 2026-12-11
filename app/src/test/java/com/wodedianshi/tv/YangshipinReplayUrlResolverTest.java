@@ -25,6 +25,8 @@ public class YangshipinReplayUrlResolverTest {
         assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
                 "https://localhost/replay/index.m3u8"));
         assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://liverecord.video.cloud.cctv.com/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
                 "https://cdn.example:8443/replay/index.m3u8"));
         assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
                 "https://cdn.example/replay/index.m3u8#fragment"));
