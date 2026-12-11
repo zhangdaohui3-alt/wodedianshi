@@ -9767,7 +9767,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           row.addView(titleLabel,new LinearLayout.LayoutParams(0,-2,1.0f));
           TextView routeLabel=new TextView(this);
           int routeCount=programme.routes==null?0:programme.routes.size();
-          routeLabel.setText(routeCount>0?routeCount+"路":"不可播");
+          routeLabel.setText(routeCount>0?"待验证":"不可播");
           routeLabel.setTextColor(Color.LTGRAY);
           routeLabel.setTextSize(13);
           routeLabel.setGravity(Gravity.CENTER);
