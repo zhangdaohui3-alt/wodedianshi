@@ -16,6 +16,9 @@ import java.util.regex.Pattern;
  */
 public final class M3uCatchupTemplatePolicy {
     private static final int MAX_ENDPOINT_LENGTH = 8192;
+    // Replay routes are currently restricted to China-scoped sources. Xtream's
+    // path timestamp is provider-local wall time; never inherit the viewer device zone.
+    private static final TimeZone CHINA_PROVIDER_TIME_ZONE = TimeZone.getTimeZone("Asia/Shanghai");
     private static final Pattern DURATION_DIVISOR = Pattern.compile("\\{duration:([0-9]{1,6})\\}");
     private static final Pattern OFFSET_DIVISOR = Pattern.compile("\\{offset:([0-9]{1,6})\\}");
     private static final Pattern FORMATTED_TIME = Pattern.compile("\\{(utc|utcend|lutc):([YmdHMS-]{1,32})\\}");
@@ -140,8 +143,8 @@ public final class M3uCatchupTemplatePolicy {
 
     /**
      * Xtream Codes archive URLs are derived only from the explicit /live/user/pass/id
-     * route shape. Its date component is provider-local wall time, so use the
-     * device timezone (the normal IPTV client convention) rather than guessing UTC.
+     * route shape. Current replay candidates are China-scoped, so the provider-local
+     * wall time is fixed to Asia/Shanghai, independent of the viewer device timezone.
      */
     private static String buildXtreamEndpoint(String live, ReplayRequestPolicy.Request request) {
         try {
@@ -178,7 +181,7 @@ public final class M3uCatchupTemplatePolicy {
             long durationMillis = request.requestEndMillis - request.requestStartMillis;
             long durationMinutes = Math.max(1L, durationMillis / 60000L);
             SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.ROOT);
-            format.setTimeZone(TimeZone.getDefault());
+            format.setTimeZone((TimeZone) CHINA_PROVIDER_TIME_ZONE.clone());
             String localStart = format.format(new Date(request.requestStartMillis));
             String archivePath = prefix + "/timeshift/" + parts[0] + "/" + parts[1]
                     + "/" + durationMinutes + "/" + localStart + "/" + streamId + extension;
