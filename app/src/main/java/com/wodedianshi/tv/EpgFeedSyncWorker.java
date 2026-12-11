@@ -115,7 +115,7 @@ public final class EpgFeedSyncWorker extends Worker {
         // Dispatch CNTV before validating the XMLTV-only feed URL; otherwise
         // every correctly enqueued CNTV request fails immediately.
         String provider = getInputData().getString(KEY_PROVIDER);
-        if (PROVIDER_CNTV.equals(provider)) return doCntvWork();
+        if (isCntvProvider(provider)) return doCntvWork();
         if (provider != null && !provider.trim().isEmpty()) return Result.failure();
 
         String feedId = getInputData().getString(KEY_FEED_ID);
@@ -235,6 +235,10 @@ public final class EpgFeedSyncWorker extends Worker {
         }
     }
 
+
+    static boolean isCntvProvider(String provider) {
+        return PROVIDER_CNTV.equals(provider);
+    }
 
     static List<String> cntvSevenDayDates(long nowMillis) {
         if (nowMillis <= 0L) throw new IllegalArgumentException("A valid clock is required");
