@@ -64,7 +64,7 @@ public final class ReplayProgrammeCatalog {
     public static List<Programme> readPlayableWindow(Context context, String canonicalChannelId,
             long windowStart, long windowEnd, List<SourceRoute> exactRoutes, long nowMillis) {
         if(context==null||empty(canonicalChannelId)||windowEnd<=windowStart
-                ||exactRoutes==null||exactRoutes.isEmpty()||nowMillis<=0L)
+                ||exactRoutes==null||nowMillis<=0L)
             return Collections.emptyList();
         List<EpgProgrammeEntity> rows=EpgProgrammeStore.readWindow(
                 context.getApplicationContext(),canonicalChannelId,windowStart,windowEnd);
