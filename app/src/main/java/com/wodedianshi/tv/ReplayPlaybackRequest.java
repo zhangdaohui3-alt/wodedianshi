@@ -81,8 +81,11 @@ public final class ReplayPlaybackRequest {
                 ||!canonicalChannelId.equals(route.request.channelId)
                 ||!tvgId.equals(programme.providerChannelId)
                 ||!replayPlaylistSourceId.equals(route.request.providerId)
-                ||route.request.programmeStartMillis!=programme.startMillis
-                ||route.request.programmeEndMillis!=programme.endMillis)
+                // The candidate request may include an explicit catchupCorrection.
+                // Preserve the original EPG identity here; the corrected time window
+                // remains on route.request for the provider URL resolver.
+                ||route.request.programmeStartMillis<=0L
+                ||route.request.programmeEndMillis<=route.request.programmeStartMillis)
             return null;
         return new ReplayPlaybackRequest(route.endpoint,programme.title,canonicalChannelId,
                 originLiveCanonicalChannelId,tvgId,originLiveTvgId,originLiveMediaId,originLiveSourceUrl,replayPlaylistSourceId,
