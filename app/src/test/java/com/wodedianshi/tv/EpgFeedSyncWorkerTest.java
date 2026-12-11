@@ -21,6 +21,13 @@ public class EpgFeedSyncWorkerTest {
 
 
 
+    @Test public void cntvWorkerDispatchUsesProviderModeBeforeXmltvUrlValidation() {
+        assertTrue(EpgFeedSyncWorker.isCntvProvider("cntv"));
+        assertFalse(EpgFeedSyncWorker.isCntvProvider(null));
+        assertFalse(EpgFeedSyncWorker.isCntvProvider(""));
+        assertFalse(EpgFeedSyncWorker.isCntvProvider("unknown"));
+    }
+
     @Test public void cntvSevenDayWindowUsesBeijingDateNotDeviceTimezone() {
         java.util.TimeZone original = java.util.TimeZone.getDefault();
         try {
