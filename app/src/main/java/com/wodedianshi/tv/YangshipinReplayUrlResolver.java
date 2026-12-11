@@ -245,7 +245,16 @@ public final class YangshipinReplayUrlResolver {
         String text = new String(playlist, StandardCharsets.UTF_8).replace("\r", "");
         for (String raw : text.split("\n")) {
             String line = raw == null ? "" : raw.trim();
-            if (!line.isEmpty() && !line.startsWith("#")) return line;
+            if (line.isEmpty()) continue;
+            if (line.startsWith("#EXT-X-MEDIA:") || line.startsWith("#EXT-X-I-FRAME-STREAM-INF:")) {
+                int uri = line.indexOf("URI=\"");
+                if (uri >= 0) {
+                    int start = uri + 5;
+                    int end = line.indexOf('"', start);
+                    if (end > start) return line.substring(start, end);
+                }
+            }
+            if (!line.startsWith("#")) return line;
         }
         return "";
     }
