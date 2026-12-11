@@ -55,14 +55,14 @@ public class YangshipinReplayUrlResolverTest {
     }
 
     @Test public void firstPlaylistResourceResolvesMediaAndMasterUrisSafely() throws Exception {
-        byte[] media = ("#EXTM3U\\n#EXTINF:6.0,\\nsegments/first.ts\\n")
+        byte[] media = ("#EXTM3U\n#EXTINF:6.0,\nsegments/first.ts\n")
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
         assertEquals("segments/first.ts", YangshipinReplayUrlResolver.firstPlaylistResource(media));
-        byte[] master = ("#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=800000\\nvariant/index.m3u8\\n")
+        byte[] master = ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nvariant/index.m3u8\n")
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
         assertEquals("variant/index.m3u8", YangshipinReplayUrlResolver.firstPlaylistResource(master));
         assertEquals("", YangshipinReplayUrlResolver.firstPlaylistResource(
-                "#EXTM3U\\n#EXT-X-ENDLIST\\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                "#EXTM3U\n#EXT-X-ENDLIST\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
     @Test public void firstSegmentMustStayOnTheSameHttpsOrigin() throws Exception {
