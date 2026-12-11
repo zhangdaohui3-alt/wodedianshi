@@ -265,7 +265,7 @@ public final class YangshipinReplayUrlResolver {
             String line = raw == null ? "" : raw.trim();
             if (line.isEmpty()) continue;
             if (line.startsWith("#EXT-X-MEDIA:")) {
-                int uri = line.indexOf("URI=\\\"");
+                int uri = line.indexOf("URI=\\"");
                 if (uri >= 0) {
                     int start = uri + 5;
                     int end = line.indexOf('"', start);
