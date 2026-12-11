@@ -172,16 +172,19 @@ public class M3uCatchupTemplatePolicyTest {
                 ts.endpoint);
     }
 
-    @Test public void resolvesXtreamArchiveUsingProviderLocalTimeAndPreservesToken() {
+    @Test public void resolvesXtreamArchiveUsingChinaTimeRegardlessOfDeviceTimezone() {
         TimeZone previous = TimeZone.getDefault();
         try {
-            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
-            M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
-                    "https://xc.example/live/user/pass/12.ts?token=abc",
-                    "xc", "", request());
-            assertTrue(result.isResolved());
-            assertEquals("https://xc.example/timeshift/user/pass/60/2023-11-14:22-13/12.ts?token=abc",
-                    result.endpoint);
+            String[] deviceZones = {"UTC", "America/Los_Angeles", "Asia/Tokyo"};
+            for (String deviceZone : deviceZones) {
+                TimeZone.setDefault(TimeZone.getTimeZone(deviceZone));
+                M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
+                        "https://xc.example/live/user/pass/12.ts?token=abc",
+                        "xc", "", request());
+                assertTrue(result.isResolved());
+                assertEquals("https://xc.example/timeshift/user/pass/60/2023-11-15:06-13/12.ts?token=abc",
+                        result.endpoint);
+            }
         } finally {
             TimeZone.setDefault(previous);
         }
