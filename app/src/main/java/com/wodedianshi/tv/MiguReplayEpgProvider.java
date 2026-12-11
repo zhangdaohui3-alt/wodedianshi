@@ -94,6 +94,11 @@ public final class MiguReplayEpgProvider {
         // margins) must finish within the UI's 40s lookup budget. Five bounded
         // workers process the dates in two waves.
         ExecutorService pool = Executors.newFixedThreadPool(MAX_CONCURRENT_DAYS);
+        // One absolute budget covers every exact Migu ProgramID fallback route,
+        // not a fresh 40 seconds per route. This keeps the whole catalogue refresh
+        // bounded even when several provider IDs are unavailable in succession.
+        final long lookupDeadlineNanos = System.nanoTime()
+                + TimeUnit.MILLISECONDS.toNanos(LOOKUP_TIMEOUT_MS);
         try {
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
                 if (route == null || route.scopes == null || !route.scopes.contains("china")
@@ -153,8 +158,6 @@ public final class MiguReplayEpgProvider {
                 // Only the highest-ranked Migu route is needed to obtain the
                 // programme catalogue for this channel. Keep the request bounded
                 // and avoid burst-querying every duplicate backup URL.
-                final long lookupDeadlineNanos = System.nanoTime()
-                        + TimeUnit.MILLISECONDS.toNanos(LOOKUP_TIMEOUT_MS);
                 ArrayList<Future<DayResult>> pending = new ArrayList<>();
                 for (String day : missingDays) {
                     final String requestedDay = day;
