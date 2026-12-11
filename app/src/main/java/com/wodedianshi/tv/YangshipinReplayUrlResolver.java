@@ -158,13 +158,108 @@ public final class YangshipinReplayUrlResolver {
                     if (count == 0) break;
                     prefix.write(buffer, 0, count);
                 }
-                return hasHlsPlaylistResource(prefix.toByteArray());
+                byte[] playlist = prefix.toByteArray();
+                if (!hasHlsPlaylistResource(playlist)) return false;
+                String firstResource = firstPlaylistResource(playlist);
+                if (empty(firstResource)) return false;
+                URL resourceUrl = new URL(new URL(mediaUrl), firstResource);
+                if (!isSameSecureOrigin(new URL(mediaUrl), resourceUrl)) return false;
+                if (resourceUrl.getPath() != null
+                        && resourceUrl.getPath().toLowerCase(Locale.ROOT).endsWith(".m3u8")) {
+                    byte[] variant = readSmallHlsResource(resourceUrl, deadlineNanos, 8192);
+                    if (variant == null || !hasHlsPlaylistResource(variant)) return false;
+                    String segment = firstPlaylistResource(variant);
+                    if (empty(segment)) return false;
+                    URL segmentUrl = new URL(resourceUrl, segment);
+                    if (!isSameSecureOrigin(new URL(mediaUrl), segmentUrl)
+                            || (segmentUrl.getPath() != null
+                            && segmentUrl.getPath().toLowerCase(Locale.ROOT).endsWith(".m3u8"))) return false;
+                    return probeFirstSegment(segmentUrl, deadlineNanos);
+                }
+                return probeFirstSegment(resourceUrl, deadlineNanos);
             }
         } catch (Exception unavailable) {
             return false;
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    private static byte[] readSmallHlsResource(URL url, long deadlineNanos, int maxBytes)
+            throws Exception {
+        HttpURLConnection connection = null;
+        try {
+            throwIfDeadlineExceeded(deadlineNanos);
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("GET");
+            connection.setInstanceFollowRedirects(false);
+            int budget = remainingTimeoutMillis(deadlineNanos);
+            if (budget <= 0) return null;
+            connection.setConnectTimeout(Math.min(2500, budget));
+            connection.setReadTimeout(Math.min(2000, budget));
+            connection.setRequestProperty("Accept", "application/vnd.apple.mpegurl,application/x-mpegURL,*/*");
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0");
+            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) return null;
+            try (InputStream input = connection.getInputStream()) {
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                byte[] buffer = new byte[1024];
+                while (output.size() < maxBytes) {
+                    throwIfDeadlineExceeded(deadlineNanos);
+                    int count = input.read(buffer, 0, Math.min(buffer.length, maxBytes - output.size()));
+                    if (count <= 0) break;
+                    output.write(buffer, 0, count);
+                }
+                return output.toByteArray();
+            }
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static boolean probeFirstSegment(URL url, long deadlineNanos) throws Exception {
+        HttpURLConnection connection = null;
+        try {
+            throwIfDeadlineExceeded(deadlineNanos);
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("GET");
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(Math.min(2500, remainingTimeoutMillis(deadlineNanos)));
+            connection.setReadTimeout(Math.min(2000, remainingTimeoutMillis(deadlineNanos)));
+            connection.setRequestProperty("Range", "bytes=0-1023");
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0");
+            int status = connection.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK && status != HttpURLConnection.HTTP_PARTIAL) return false;
+            try (InputStream input = connection.getInputStream()) {
+                throwIfDeadlineExceeded(deadlineNanos);
+                return input.read() >= 0;
+            }
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    static String firstPlaylistResource(byte[] playlist) {
+        if (playlist == null || !MiguReplayUrlResolver.isHlsPlaylistPrefix(playlist)) return "";
+        String text = new String(playlist, StandardCharsets.UTF_8).replace("\\r", "");
+        for (String raw : text.split("\\n")) {
+            String line = raw == null ? "" : raw.trim();
+            if (!line.isEmpty() && !line.startsWith("#")) return line;
+        }
+        return "";
+    }
+
+    static boolean isSameSecureOrigin(URL base, URL resource) {
+        return base != null && resource != null
+                && "https".equalsIgnoreCase(base.getProtocol())
+                && "https".equalsIgnoreCase(resource.getProtocol())
+                && base.getHost() != null && resource.getHost() != null
+                && base.getHost().equalsIgnoreCase(resource.getHost())
+                && effectivePort(base) == effectivePort(resource)
+                && resource.getUserInfo() == null;
+    }
+
+    private static int effectivePort(URL url) {
+        return url.getPort() == -1 ? 443 : url.getPort();
     }
 
     /** Reject truncated/empty manifests that advertise no playlist or media resource. */
