@@ -276,6 +276,9 @@ public final class YangshipinReplayUrlResolver {
                     && uri.getFragment() == null
                     && (port == -1 || port == 80 || port == 443)
                     && !host.equalsIgnoreCase("localhost")
+                    // The provider has been observed returning this retired replay CDN host.
+                    // A syntactically valid HLS URL on it is not a playable replay route.
+                    && !host.equalsIgnoreCase("liverecord.video.cloud.cctv.com")
                     && !host.endsWith(".localhost")
                     && !host.endsWith(".local")
                     && "https".equalsIgnoreCase(scheme)
