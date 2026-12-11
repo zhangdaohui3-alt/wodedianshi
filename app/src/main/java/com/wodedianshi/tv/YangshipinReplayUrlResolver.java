@@ -240,8 +240,8 @@ public final class YangshipinReplayUrlResolver {
 
     static String firstPlaylistResource(byte[] playlist) {
         if (playlist == null || !MiguReplayUrlResolver.isHlsPlaylistPrefix(playlist)) return "";
-        String text = new String(playlist, StandardCharsets.UTF_8).replace("\\r", "");
-        for (String raw : text.split("\\n")) {
+        String text = new String(playlist, StandardCharsets.UTF_8).replace("\r", "");
+        for (String raw : text.split("\n")) {
             String line = raw == null ? "" : raw.trim();
             if (!line.isEmpty() && !line.startsWith("#")) return line;
         }
