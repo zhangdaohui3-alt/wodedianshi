@@ -469,7 +469,7 @@ public final class ReplayRuntimeResolver {
         // Add it only for explicitly mapped CCTV channels with an exact EPG TVG ID.
         RoomCatalogueWriter.SourceReplayMetadata yangshipin =
                 replayMetadataForYangshipinChannel(channel);
-        if (chinaScoped && yangshipin != null) {
+        if (yangshipin != null) {
             routes.add(new ReplayProgrammeCatalog.SourceRoute(
                     "https://www.yangshipin.cn/", Collections.singleton("china"),
                     yangshipin, 90000));
