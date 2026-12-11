@@ -111,6 +111,13 @@ public final class EpgFeedSyncWorker extends Worker {
     }
 
     @NonNull @Override public Result doWork() {
+        // CNTV and XMLTV share this worker but have different input contracts.
+        // Dispatch CNTV before validating the XMLTV-only feed URL; otherwise
+        // every correctly enqueued CNTV request fails immediately.
+        String provider = getInputData().getString(KEY_PROVIDER);
+        if (PROVIDER_CNTV.equals(provider)) return doCntvWork();
+        if (provider != null && !provider.trim().isEmpty()) return Result.failure();
+
         String feedId = getInputData().getString(KEY_FEED_ID);
         String feedUrl = getInputData().getString(KEY_FEED_URL);
         if (!validFeedId(feedId) || !validHttpsUrl(feedUrl)) return Result.failure();
