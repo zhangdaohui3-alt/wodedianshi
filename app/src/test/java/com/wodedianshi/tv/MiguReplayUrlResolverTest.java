@@ -108,6 +108,18 @@ public class MiguReplayUrlResolverTest {
         assertFalse(MiguReplayUrlResolver.matchesProgramId("123456789", "987654321"));
     }
 
+    @Test public void providerFailureCodeIsLoggedWithoutResponseTextOrUrl() throws Exception {
+        org.json.JSONObject root = new org.json.JSONObject(
+                "{\\"body\\":{\\"playCode\\":\\"403001001\\","
+                        + "\\"message\\":\\"region restricted\\","
+                        + "\\"urlInfo\\":{\\"url\\":\\"https://secret.example/token=abc\\"}}}");
+        assertEquals("403001001", MiguReplayUrlResolver.safeProviderCode(
+                root, root.optJSONObject("body")));
+        assertEquals("", MiguReplayUrlResolver.safeProviderCode(
+                new org.json.JSONObject("{\\"body\\":{\\"message\\":\\"failed\\"}}"),
+                new org.json.JSONObject()));
+    }
+
     @Test public void redirectChainTimeoutIsBoundedAndNeverNegative() {
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2L);
         int remaining = MiguReplayUrlResolver.remainingTimeoutMillis(deadline);
