@@ -1664,7 +1664,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       showProvinceDialog();return;
     }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(-1,dp(43)));}
     ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
-    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源","EPG节目表源设置 / 立即同步","独立回看线路源设置 / 立即同步"},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else if(w==13)configureRemoteParentLock();else if(w==14)showLiveDiagnostics();else if(w==15)stopLiveForInitialDiscovery();else if(w==16)configureEpgFeed();else if(w==17)configureReplayRouteFeed();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
+    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看直播诊断记录","停止直播，继续首次抓源","EPG节目表源设置 / 立即同步","独立回看线路源设置 / 立即同步","回看时间设置 / "+(getSharedPreferences("mytv",0).getString("replay_timezone","Asia/Shanghai").equals("device")?"跟随设备":"北京时间")},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else if(w==13)configureRemoteParentLock();else if(w==14)showLiveDiagnostics();else if(w==15)stopLiveForInitialDiscovery();else if(w==16)configureEpgFeed();else if(w==17)configureReplayRouteFeed();else if(w==18)configureReplayTimeZone();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
     LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.rgb(19,29,47));
     TextView title=new TextView(this);title.setText("频道列表");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(dp(8),dp(10),0,dp(8));channelPane.addView(title);
     search=new EditText(this);search.setSingleLine(true);search.setTextColor(Color.WHITE);search.setHintTextColor(Color.LTGRAY);search.setHint("搜索频道");search.setEnabled(false);channelPane.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -2377,6 +2377,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           toast("地址无效：请使用 HTTPS XMLTV 地址");
         }
       }).show();
+  }
+
+  private TimeZone replayTimeZone(){
+    String selected=getSharedPreferences("mytv",0)
+        .getString("replay_timezone","Asia/Shanghai");
+    return "device".equals(selected)?TimeZone.getDefault()
+        :replayTimeZone();
+  }
+
+  private void configureReplayTimeZone(){
+    String current=getSharedPreferences("mytv",0)
+        .getString("replay_timezone","Asia/Shanghai");
+    String[] choices={"北京时间（中国，默认）","跟随设备时区"};
+    new AlertDialog.Builder(this).setTitle("回看节目时间")
+        .setSingleChoiceItems(choices,"device".equals(current)?1:0,(dialog,which)->{
+          String value=which==1?"device":"Asia/Shanghai";
+          getSharedPreferences("mytv",0).edit()
+              .putString("replay_timezone",value).apply();
+          dialog.dismiss();
+          toast(which==1?"回看时间已跟随设备时区":"回看时间已切换为北京时间");
+        }).setNegativeButton("取消",null).show();
   }
 
   private void configureReplayRouteFeed(){
@@ -9516,7 +9537,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    */
   private static String formatReplayChinaTime(long millis,String pattern){
     java.text.SimpleDateFormat format=new java.text.SimpleDateFormat(pattern,Locale.CHINA);
-    format.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
+    format.setTimeZone(replayTimeZone());
     return format.format(new Date(millis));
   }
 
@@ -9669,7 +9690,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new TreeMap<>(Collections.reverseOrder());
       for(ReplayProgrammeCatalog.Programme programme:playableProgrammes){
         if(programme==null||programme.routes==null||programme.routes.isEmpty())continue;
-        Calendar day=Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"),Locale.CHINA);
+        Calendar day=Calendar.getInstance(replayTimeZone(),Locale.CHINA);
         day.setTimeInMillis(programme.startMillis);
         day.set(Calendar.HOUR_OF_DAY,0);day.set(Calendar.MINUTE,0);
         day.set(Calendar.SECOND,0);day.set(Calendar.MILLISECOND,0);
@@ -9764,7 +9785,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           rows.addView(row,rowParams);
         }
       };
-      Calendar today=Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"),Locale.CHINA);
+      Calendar today=Calendar.getInstance(replayTimeZone(),Locale.CHINA);
       today.set(Calendar.HOUR_OF_DAY,0);today.set(Calendar.MINUTE,0);
       today.set(Calendar.SECOND,0);today.set(Calendar.MILLISECOND,0);
       final long todayKey=today.getTimeInMillis();
