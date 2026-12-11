@@ -398,23 +398,10 @@ public final class ReplayRuntimeResolver {
     private static void refreshProviderEpgInParallel(Context context,
             String canonicalChannelId, List<ReplayProgrammeCatalog.SourceRoute> routes,
             long queryStart, long queryEnd, long nowMillis) {
-        boolean hasYangshipinRoute = false;
-        for (ReplayProgrammeCatalog.SourceRoute route : routes) {
-            if (route != null && route.replay != null
-                    && "yangshipin".equalsIgnoreCase(clean(route.replay.catchup))) {
-                hasYangshipinRoute = true;
-                break;
-            }
-        }
-        if (!hasYangshipinRoute) {
-            try {
-                MiguReplayEpgProvider.refreshWindow(context, canonicalChannelId,
-                        routes, queryStart, queryEnd, nowMillis);
-            } catch (RuntimeException failure) {
-                android.util.Log.w("MyTVReplay", "Migu historical EPG refresh failed", failure);
-            }
-            return;
-        }
+        // CNTV EPG is a channel-identity provider, not a persisted replay-route
+        // provider. Always ask it to refresh; it performs its own exact CCTV
+        // identity check and no-ops for unsupported channels. This avoids losing
+        // programme data merely because China scope/route metadata is incomplete.
         ExecutorService providers = Executors.newFixedThreadPool(2);
         Future<?> yangshipin = providers.submit(() ->
                 YangshipinReplayEpgProvider.refreshWindow(context, canonicalChannelId,
