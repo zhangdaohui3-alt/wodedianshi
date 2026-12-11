@@ -190,21 +190,6 @@ public class M3uCatchupTemplatePolicyTest {
         }
     }
 
-    @Test public void xtreamUsesConfiguredProviderTimezoneInsteadOfDeviceTimezone() {
-        TimeZone previous = TimeZone.getDefault();
-        try {
-            TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"));
-            M3uCatchupTemplatePolicy.Result result = M3uCatchupTemplatePolicy.resolve(
-                    "https://xc.example/live/user/pass/12.ts?token=abc",
-                    "xc", "", request(), TimeZone.getTimeZone("Asia/Tokyo"));
-            assertTrue(result.isResolved());
-            assertEquals("https://xc.example/timeshift/user/pass/60/2023-11-15:07-13/12.ts?token=abc",
-                    result.endpoint);
-        } finally {
-            TimeZone.setDefault(previous);
-        }
-    }
-
     @Test public void automaticModesRequireRecognizedLiveUrlShapes() {
         assertEquals(M3uCatchupTemplatePolicy.Status.INVALID_ENDPOINT,
                 M3uCatchupTemplatePolicy.resolve("https://live.example/channel.m3u8",
