@@ -152,6 +152,35 @@ public class ReplayPlaybackRequestTest {
                 "https://live.example/cctv1.m3u8","room-channel-1","original-live-playlist"));
     }
 
+    @Test public void acceptsExplicitCatchupCorrectionWithoutLosingOriginalProgrammeIdentity() {
+        long now = System.currentTimeMillis();
+        long start = now - 3_600_000L;
+        long end = now - 1_800_000L;
+        EpgProgrammeEntity row = new EpgProgrammeEntity("feed", "room-channel-1",
+                "cctv-1", start, end, "新闻联播", "", now);
+        RoomCatalogueWriter.SourceReplayMetadata metadata =
+                new RoomCatalogueWriter.SourceReplayMetadata("shift", "", "7", "1.0",
+                        "playlist-corrected", "cctv-1", "CCTV-1");
+        ReplayProgrammeCatalog.SourceRoute source = new ReplayProgrammeCatalog.SourceRoute(
+                "https://live.example/cctv1.m3u8",
+                Collections.singleton("china"), metadata);
+        ReplayProgrammeCatalog.Programme programme = ReplayProgrammeCatalog.resolveRows(
+                "room-channel-1", Collections.singletonList(row),
+                Collections.singletonList(source), now).get(0);
+        ReplayProgrammeCandidatePolicy.Candidate route = programme.routes.get(0);
+        assertTrue(route.isReady());
+        assertEquals(start + 3_600_000L, route.request.programmeStartMillis);
+        assertEquals(end + 3_600_000L, route.request.programmeEndMillis);
+
+        ReplayPlaybackRequest request = ReplayPlaybackRequest.create(programme, route,
+                "room-channel-1", "cctv-1", "live:12:0",
+                "https://live.example/cctv1.m3u8", "playlist-corrected",
+                "playlist-corrected", 12L);
+        assertNotNull(request);
+        assertEquals(start, request.programmeStartMillis);
+        assertEquals(end, request.programmeEndMillis);
+    }
+
     @Test public void refusesToReuseLiveGeneration() {
         ReplayPlaybackRequest request=request();
         try {

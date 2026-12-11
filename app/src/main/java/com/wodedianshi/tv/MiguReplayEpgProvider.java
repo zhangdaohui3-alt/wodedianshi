@@ -44,6 +44,13 @@ public final class MiguReplayEpgProvider {
     static final long PER_DAY_TIMEOUT_SECONDS = 17L;
     static final long LOOKUP_TIMEOUT_MS = 40000L;
 
+    /** Remaining wait for one date, capped by both its timeout and the provider deadline. */
+    static long remainingDayWaitNanos(long deadlineNanos, long nowNanos) {
+        long remaining = deadlineNanos - nowNanos;
+        return Math.max(0L, Math.min(remaining,
+                TimeUnit.SECONDS.toNanos(PER_DAY_TIMEOUT_SECONDS)));
+    }
+
     /** Conservative upper bound for the bounded date-fetch waves. */
     static long worstCaseLookupMillis(int dayCount) {
         if (dayCount <= 0) return 0L;
@@ -87,6 +94,11 @@ public final class MiguReplayEpgProvider {
         // margins) must finish within the UI's 40s lookup budget. Five bounded
         // workers process the dates in two waves.
         ExecutorService pool = Executors.newFixedThreadPool(MAX_CONCURRENT_DAYS);
+        // One absolute budget covers every exact Migu ProgramID fallback route,
+        // not a fresh 40 seconds per route. This keeps the whole catalogue refresh
+        // bounded even when several provider IDs are unavailable in succession.
+        final long lookupDeadlineNanos = System.nanoTime()
+                + TimeUnit.MILLISECONDS.toNanos(LOOKUP_TIMEOUT_MS);
         try {
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
                 if (route == null || route.scopes == null || !route.scopes.contains("china")
@@ -161,9 +173,16 @@ public final class MiguReplayEpgProvider {
                     Future<DayResult> future = pending.get(i);
                     String requestedDay = missingDays.get(i);
                     try {
-                        // Migu owns this provider's EPG request. CNTV is refreshed
-                        // independently by YangshipinReplayEpgProvider.
-                        DayResult result = future.get(PER_DAY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                        // Each date gets at most its own timeout, but all dates share
+                        // one absolute provider deadline. A timed-out outer lookup must
+                        // not turn into N sequential waits while the worker is closing.
+                        long waitNanos = remainingDayWaitNanos(
+                                lookupDeadlineNanos, System.nanoTime());
+                        if (waitNanos <= 0L) {
+                            future.cancel(true);
+                            break;
+                        }
+                        DayResult result = future.get(waitNanos, TimeUnit.NANOSECONDS);
                         if (result.success) {
                             if (result.rows.isEmpty()) completedEmptyDays.add(requestedDay);
                             else completedDays.add(requestedDay);
@@ -174,6 +193,10 @@ public final class MiguReplayEpgProvider {
                                 + " http=" + result.httpStatus
                                 + " result=" + result.diagnostic
                                 + " rows=" + result.rows.size());
+                    } catch (InterruptedException interrupted) {
+                        for (Future<DayResult> outstanding : pending) outstanding.cancel(true);
+                        Thread.currentThread().interrupt();
+                        break;
                     } catch (Exception dayFailure) {
                         future.cancel(true);
                         android.util.Log.w(TAG, "history day=" + requestedDay

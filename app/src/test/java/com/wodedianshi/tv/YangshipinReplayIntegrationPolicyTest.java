@@ -25,6 +25,28 @@ public class YangshipinReplayIntegrationPolicyTest {
         assertEquals("CCTV1", metadata.tvgId);
     }
 
+    @Test public void independentCctvRouteDoesNotRequireLiveChannelChinaScopeTag() {
+        ChannelEntity channel = new ChannelEntity("cctv1", "CCTV1",
+                "CCTV-1 综合", "https://live.example/cctv1.m3u8", "央视",
+                "cat", "CCTV1", "CCTV1", "", 0, 1);
+
+        ReplayProgrammeCatalog.SourceRoute route =
+                ReplayRuntimeResolver.yangshipinRouteForChannel(channel);
+
+        assertNotNull(route);
+        assertEquals(Collections.singleton("china"), route.scopes);
+        assertEquals("yangshipin", route.replay.catchup);
+        assertEquals("yangshipin:cctv1", route.replay.playlistSourceId);
+    }
+
+    @Test public void independentCctvRouteStillRejectsConflictingChannelIdentity() {
+        ChannelEntity channel = new ChannelEntity("cctv1", "CCTV1",
+                "CCTV-1 综合", "https://live.example/cctv1.m3u8", "央视",
+                "cat", "CCTV1", "CCTV10", "", 0, 1);
+
+        assertNull(ReplayRuntimeResolver.yangshipinRouteForChannel(channel));
+    }
+
     @Test public void candidateUsesInternalMarkerAndExactEpgProviderIdentity() {
         ChannelEntity channel = new ChannelEntity("cctv1", "CCTV1",
                 "CCTV-1 综合", "https://live.example/cctv1.m3u8", "央视",
@@ -67,6 +89,15 @@ public class YangshipinReplayIntegrationPolicyTest {
         assertFalse(candidate.isReady());
         assertEquals(ReplayProgrammeCandidatePolicy.Status.EPG_ID_MISMATCH,
                 candidate.status);
+    }
+
+    @Test public void compactChineseSuffixStillResolvesExactCctvIdentity() {
+        assertEquals("cctv9", YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV9纪录", "").channelKey);
+        assertEquals("cctv5plus", YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV5+体育赛事", "").channelKey);
+        assertNull(YangshipinReplayChannelPolicy.forChannelLabel(
+                "CCTV1HD", ""));
     }
 
     @Test public void rejectsConflictingChannelNameAndTvgNameIdentities() {

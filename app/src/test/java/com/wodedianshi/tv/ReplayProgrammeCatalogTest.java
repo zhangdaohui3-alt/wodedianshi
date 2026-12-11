@@ -75,9 +75,12 @@ public class ReplayProgrammeCatalogTest {
                 "episode-43",1700000000000L,1700003600000L,"新闻联播","desc",NOW);
         RoomCatalogueWriter.SourceReplayMetadata metadata=new RoomCatalogueWriter.SourceReplayMetadata(
                 "default","https://archive.example/{catchup-id}.m3u8","7","source","cctv1.cn","");
-        assertTrue(ReplayProgrammeCatalog.resolveRows(CHANNEL,Arrays.asList(first,second),
-                Collections.singletonList(new ReplayProgrammeCatalog.SourceRoute("https://live.example/a",
-                        Collections.singleton("china"),metadata)),NOW).isEmpty());
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(CHANNEL,
+                Arrays.asList(first,second),Collections.singletonList(
+                        new ReplayProgrammeCatalog.SourceRoute("https://live.example/a",
+                                Collections.singleton("china"),metadata)),NOW);
+        assertEquals(1,result.size());
+        assertTrue(result.get(0).routes.isEmpty());
     }
 
     @Test public void excludesGlobalAndWrongProviderRoutes(){
@@ -87,7 +90,8 @@ public class ReplayProgrammeCatalogTest {
                 CHANNEL,Collections.singletonList(programme),Arrays.asList(
                         route("https://live.example/global.m3u8","global","global","cctv1.cn"),
                         route("https://live.example/wrong.m3u8","china","china-source","cctv2.cn")),NOW);
-        assertTrue(result.isEmpty());
+        assertEquals(1,result.size());
+        assertTrue(result.get(0).routes.isEmpty());
     }
 
     @Test public void excludesRowsForDifferentCanonicalRoomChannel(){
@@ -104,8 +108,38 @@ public class ReplayProgrammeCatalogTest {
                 1700003600000L,"新闻联播");
         ReplayProgrammeCatalog.SourceRoute missing=new ReplayProgrammeCatalog.SourceRoute(
                 "https://live.example/a.m3u8",Collections.singleton("china"),null);
-        assertTrue(ReplayProgrammeCatalog.resolveRows(CHANNEL,
-                Collections.singletonList(programme),Collections.singletonList(missing),NOW).isEmpty());
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(CHANNEL,
+                Collections.singletonList(programme),Collections.singletonList(missing),NOW);
+        assertEquals(1,result.size());
+        assertTrue(result.get(0).routes.isEmpty());
+    }
+
+    @Test public void retainsEpgProgrammeWhenNoSourceRoutesExist(){
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),Collections.emptyList(),NOW);
+        assertEquals(1,result.size());
+        assertTrue(result.get(0).routes.isEmpty());
+    }
+
+    @Test public void guideRowsWithoutRoutesAreNotReportedAsPlayable() {
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        List<ReplayProgrammeCatalog.Programme> guideOnly=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),Collections.emptyList(),NOW);
+        assertEquals(1,guideOnly.size());
+        assertFalse(ReplayProgrammeCatalog.hasAnyPlayableRoute(guideOnly));
+    }
+
+    @Test public void oneConcreteRouteMakesProgrammeWindowReplayCapable() {
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        List<ReplayProgrammeCatalog.Programme> withRoute=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),
+                Collections.singletonList(route("https://live.example/a.m3u8",
+                        "china","source","cctv1.cn")),NOW);
+        assertTrue(ReplayProgrammeCatalog.hasAnyPlayableRoute(withRoute));
     }
 
     @Test public void rejectsMalformedProgrammeWindow(){
@@ -152,6 +186,70 @@ public class ReplayProgrammeCatalogTest {
         assertEquals("source-a",result.get(0).routes.get(0).request.providerId);
         assertEquals("source-b",result.get(0).routes.get(1).request.providerId);
         assertEquals(result.get(0).routes.get(0).endpoint,result.get(0).routes.get(1).endpoint);
+    }
+
+    @Test public void preservesIndependentYangshipinRouteBeyondFortyLiveBackups(){
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        java.util.ArrayList<ReplayProgrammeCatalog.SourceRoute> routes=
+                new java.util.ArrayList<>();
+        for(int i=0;i<45;i++){
+            routes.add(rankedRoute("https://live.example/backup-"+i+".m3u8",
+                    "source-"+i,i));
+        }
+        RoomCatalogueWriter.SourceReplayMetadata yangshipin=
+                new RoomCatalogueWriter.SourceReplayMetadata("yangshipin","","7","",
+                        "yangshipin:cctv1","cctv1.cn","CCTV-1");
+        routes.add(new ReplayProgrammeCatalog.SourceRoute(
+                "https://www.yangshipin.cn/",Collections.singleton("china"),
+                yangshipin,90000));
+
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),routes,NOW);
+
+        assertEquals(1,result.size());
+        boolean hasYangshipin=false;
+        for(ReplayProgrammeCandidatePolicy.Candidate candidate:result.get(0).routes){
+            if(candidate!=null&&candidate.request!=null
+                    &&"yangshipin".equals(candidate.request.resolverId)){
+                hasYangshipin=true;
+                break;
+            }
+        }
+        assertTrue("independent Yangshipin route must survive the forty-route cap",
+                hasYangshipin);
+    }
+
+    @Test public void preservesIndependentMiguRouteBeyondFortyLiveBackups(){
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        java.util.ArrayList<ReplayProgrammeCatalog.SourceRoute> routes=
+                new java.util.ArrayList<>();
+        for(int i=0;i<45;i++){
+            routes.add(rankedRoute("https://live.example/migu-backup-"+i+".m3u8",
+                    "source-"+i,i));
+        }
+        RoomCatalogueWriter.SourceReplayMetadata migu=
+                new RoomCatalogueWriter.SourceReplayMetadata(
+                        MiguReplayPolicy.CATCHUP_MODE,MiguReplayPolicy.CATCHUP_SOURCE,
+                        "7","","migu:123456789","cctv1.cn","CCTV-1");
+        routes.add(new ReplayProgrammeCatalog.SourceRoute(
+                "https://cdn.miguvideo.com/live.m3u8?ProgramID=123456789",
+                Collections.singleton("china"),migu,90001));
+
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),routes,NOW);
+
+        assertEquals(1,result.size());
+        boolean hasMigu=false;
+        for(ReplayProgrammeCandidatePolicy.Candidate candidate:result.get(0).routes){
+            if(candidate!=null&&candidate.request!=null
+                    &&"migu:123456789".equals(candidate.request.providerId)){
+                hasMigu=true;
+                break;
+            }
+        }
+        assertTrue("independent Migu route must survive the forty-route cap",hasMigu);
     }
 
     private static ReplayProgrammeCatalog.SourceRoute rankedRoute(

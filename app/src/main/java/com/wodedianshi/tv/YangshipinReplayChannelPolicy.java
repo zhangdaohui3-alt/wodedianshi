@@ -110,7 +110,7 @@ public final class YangshipinReplayChannelPolicy {
         Identity direct = forChannelKey(label);
         if (direct != null) return direct;
         java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
-                "^(?:中国中央电视台\\s*)?CCTV[-_ ]?(\\d{1,2})(\\+)?(?:\\s|$).*$",
+                "^(?:中国中央电视台\\s*)?CCTV[-_ ]?(\\d{1,2})(\\+)?(?=$|\\s|[\\u4e00-\\u9fff]).*$",
                 java.util.regex.Pattern.CASE_INSENSITIVE);
         java.util.regex.Matcher matcher = pattern.matcher(label.trim());
         if (!matcher.matches()) return null;

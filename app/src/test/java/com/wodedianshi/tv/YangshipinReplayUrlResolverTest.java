@@ -25,9 +25,71 @@ public class YangshipinReplayUrlResolverTest {
         assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
                 "https://localhost/replay/index.m3u8"));
         assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
+                "https://liverecord.video.cloud.cctv.com/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
                 "https://cdn.example:8443/replay/index.m3u8"));
         assertFalse(YangshipinReplayUrlResolver.isSafeHlsUrl(
                 "https://cdn.example/replay/index.m3u8#fragment"));
+    }
+
+    @Test public void manifestProbeRejectsUnsafeOrRetiredReplayUrlsWithoutNetwork() {
+        assertFalse(YangshipinReplayUrlResolver.verifyHlsPlaylist(
+                "http://cdn.example/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.verifyHlsPlaylist(
+                "https://liverecord.video.cloud.cctv.com/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.verifyHlsPlaylist(""));
+    }
+
+    @Test public void manifestMustAdvertiseAtLeastOneMediaOrVariantResource() {
+        assertTrue(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
+                "#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:6.0,\nsegment-0001.ts\n"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertTrue(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
+                "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nvariant/index.m3u8\n"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertFalse(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
+                "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-ENDLIST\n"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertFalse(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
+                "<html>challenge</html>".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    @Test public void firstPlaylistResourceResolvesMediaAndMasterUrisSafely() throws Exception {
+        byte[] media = ("#EXTM3U\n#EXTINF:6.0,\nsegments/first.ts\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("segments/first.ts", YangshipinReplayUrlResolver.firstPlaylistResource(media));
+        byte[] master = ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nvariant/index.m3u8\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("variant/index.m3u8", YangshipinReplayUrlResolver.firstPlaylistResource(master));
+        byte[] rendition = ("#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",URI=\"audio/index.m3u8\"\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("audio/index.m3u8", YangshipinReplayUrlResolver.firstPlaylistResource(rendition));
+        byte[] masterWithAudioFirst = ("#EXTM3U\n"
+                + "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",URI=\"audio/index.m3u8\"\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=1800000\nvideo/1080p.m3u8\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("video/1080p.m3u8",
+                YangshipinReplayUrlResolver.firstPlaylistResource(masterWithAudioFirst));
+        byte[] mediaWithAudioRendition = ("#EXTM3U\n"
+                + "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",URI=\"audio/index.m3u8\"\n"
+                + "#EXTINF:6.0,\nvideo/segment-0001.ts\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("video/segment-0001.ts",
+                YangshipinReplayUrlResolver.firstPlaylistResource(mediaWithAudioRendition));
+        assertEquals("", YangshipinReplayUrlResolver.firstPlaylistResource(
+                "#EXTM3U\n#EXT-X-ENDLIST\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    @Test public void firstSegmentMustStayOnTheSameHttpsOrigin() throws Exception {
+        java.net.URL base = new java.net.URL("https://cdn.example/replay/index.m3u8?token=abc");
+        assertTrue(YangshipinReplayUrlResolver.isSameSecureOrigin(
+                base, new java.net.URL(base, "segments/first.ts?token=abc")));
+        assertFalse(YangshipinReplayUrlResolver.isSameSecureOrigin(
+                base, new java.net.URL("http://cdn.example/segments/first.ts")));
+        assertFalse(YangshipinReplayUrlResolver.isSameSecureOrigin(
+                base, new java.net.URL("https://other.example/segments/first.ts")));
+        assertFalse(YangshipinReplayUrlResolver.isSameSecureOrigin(
+                base, new java.net.URL("https://cdn.example:8443/segments/first.ts")));
     }
 
     @Test public void parsesProviderIssuedUrlFromPlainAndGzipJceResponses() throws Exception {
@@ -44,6 +106,17 @@ public class YangshipinReplayUrlResolverTest {
         assertEquals("", YangshipinReplayUrlResolver.parseResponseUrl(
                 responsePacket("", 0, false)));
         assertEquals("", YangshipinReplayUrlResolver.parseResponseUrl(new byte[] { 19, 0, 0, 0 }));
+    }
+
+    @Test public void expiredJceResolutionDeadlineStopsResponseReads() throws Exception {
+        try {
+            YangshipinReplayUrlResolver.throwIfDeadlineExceeded(System.nanoTime() - 1L);
+            fail("expired Yangshipin deadline must stop response reads");
+        } catch (java.net.SocketTimeoutException expected) {
+            assertTrue(expected.getMessage().contains("deadline"));
+        }
+        assertEquals(0, YangshipinReplayUrlResolver.remainingTimeoutMillis(
+                System.nanoTime() - 1L));
     }
 
     private static byte[] responsePacket(String url, int errorCode, boolean gzip)

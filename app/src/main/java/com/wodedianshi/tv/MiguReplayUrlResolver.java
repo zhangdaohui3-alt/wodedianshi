@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 /**
@@ -43,6 +44,10 @@ public final class MiguReplayUrlResolver {
         if (request == null || !request.isReady() || nowMillis <= 0L) return "";
         String programId = MiguReplayPolicy.programIdFromUrl(liveMiguUrl);
         if (programId.isEmpty()) return "";
+        // Bound the complete guest lookup plus CDN redirect resolution. Separate
+        // socket timeouts alone can otherwise add up to more than 30 seconds.
+        final long deadlineNanos = System.nanoTime()
+                + TimeUnit.SECONDS.toNanos(30L);
         HttpURLConnection connection = null;
         try {
             long timestamp = nowMillis;
@@ -58,8 +63,10 @@ public final class MiguReplayUrlResolver {
             URL url = new URL(PLAY_URL + "?" + query);
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
+            int requestBudget = remainingTimeoutMillis(deadlineNanos);
+            if (requestBudget <= 0) return "";
+            connection.setConnectTimeout(Math.min(CONNECT_TIMEOUT_MS, requestBudget));
+            connection.setReadTimeout(Math.min(2000, requestBudget));
             connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("AppVersion", APP_VERSION);
@@ -79,7 +86,7 @@ public final class MiguReplayUrlResolver {
             }
             String payload;
             try (InputStream input = connection.getInputStream()) {
-                payload = readBounded(input);
+                payload = readBounded(input, deadlineNanos);
             }
             JSONObject root = new JSONObject(payload);
             JSONObject body = root.optJSONObject("body");
@@ -93,14 +100,18 @@ public final class MiguReplayUrlResolver {
             // ProgramID; validate an echoed ID when present, but do not reject
             // a valid URL solely because the provider omitted the optional echo.
             if (freshUrl.isEmpty() || !matchesProgramId(programId, resolvedProgramId)) {
+                String providerCode = safeProviderCode(root, body);
                 android.util.Log.w("MyTVReplay", "Migu URL refresh returned no matching media route"
-                        + " programId=" + programId);
+                        + " programId=" + programId
+                        + " providerCode=" + (providerCode.isEmpty() ? "not_supplied" : providerCode)
+                        + " urlPresent=" + !freshUrl.isEmpty()
+                        + " programIdEchoMatches=" + matchesProgramId(programId, resolvedProgramId));
                 return "";
             }
             // Migu may return an intermediate bofang redirect. Resolve the CDN
             // Location first; replay/signature parameters must be attached to the
             // final media URL, not to a short-lived redirect wrapper.
-            freshUrl = resolveFinalPlaybackUrl(freshUrl);
+            freshUrl = resolveFinalPlaybackUrl(freshUrl, deadlineNanos);
             if (freshUrl.isEmpty()) {
                 android.util.Log.w("MyTVReplay", "Migu CDN redirect did not yield a media URL"
                         + " programId=" + programId);
@@ -134,7 +145,7 @@ public final class MiguReplayUrlResolver {
         }
     }
 
-    private static String resolveFinalPlaybackUrl(String initialUrl) {
+    private static String resolveFinalPlaybackUrl(String initialUrl, long deadlineNanos) {
         if (initialUrl == null || initialUrl.trim().isEmpty()) return "";
         String current = initialUrl.trim();
         try {
@@ -145,13 +156,17 @@ public final class MiguReplayUrlResolver {
             return "";
         }
         boolean sawIntermediateRedirect = false;
+        // Use the same deadline as the guest playurl request; redirect hops
+        // consume only the time left in the overall resolution budget.
         for (int attempt = 0; attempt < 6; attempt++) {
+            int remainingMillis = remainingTimeoutMillis(deadlineNanos);
+            if (remainingMillis <= 0) return "";
             HttpURLConnection probe = null;
             try {
                 probe = (HttpURLConnection) new URL(current).openConnection();
                 probe.setRequestMethod("GET");
-                probe.setConnectTimeout(5000);
-                probe.setReadTimeout(5000);
+                probe.setConnectTimeout(Math.min(5000, remainingMillis));
+                probe.setReadTimeout(Math.min(2000, remainingMillis));
                 probe.setInstanceFollowRedirects(false);
                 probe.setRequestProperty("User-Agent", "Mozilla/5.0");
                 int status = probe.getResponseCode();
@@ -178,7 +193,7 @@ public final class MiguReplayUrlResolver {
                     // a small prefix and require the HLS playlist signature before
                     // handing this endpoint to the player.
                     try (InputStream media = probe.getInputStream()) {
-                        return isHlsPlaylistPrefix(readPrefix(media)) ? current : "";
+                        return isHlsPlaylistPrefix(readPrefix(media, deadlineNanos)) ? current : "";
                     }
                 } else if (shouldRetryEmptyRedirect(status)) {
                     // Some Migu edges briefly return an empty Location header.
@@ -203,6 +218,19 @@ public final class MiguReplayUrlResolver {
         return sawIntermediateRedirect ? "" : current;
     }
 
+    static void throwIfDeadlineExceeded(long deadlineNanos) throws java.net.SocketTimeoutException {
+        if (deadlineNanos - System.nanoTime() <= 0L) {
+            throw new java.net.SocketTimeoutException("Migu replay resolution deadline exceeded");
+        }
+    }
+
+    static int remainingTimeoutMillis(long deadlineNanos) {
+        long remainingNanos = deadlineNanos - System.nanoTime();
+        if (remainingNanos <= 0L) return 0;
+        long millis = TimeUnit.NANOSECONDS.toMillis(remainingNanos);
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(1L, millis));
+    }
+
     static boolean isHlsPlaylistPrefix(byte[] prefix) {
         if (prefix == null || prefix.length == 0) return false;
         int offset = 0;
@@ -221,12 +249,15 @@ public final class MiguReplayUrlResolver {
         return true;
     }
 
-    private static byte[] readPrefix(InputStream input) throws Exception {
+    private static byte[] readPrefix(InputStream input, long deadlineNanos) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[1024];
         int count;
-        while (output.size() < 8192 && (count = input.read(buffer, 0,
-                Math.min(buffer.length, 8192 - output.size()))) != -1) {
+        while (output.size() < 8192) {
+            throwIfDeadlineExceeded(deadlineNanos);
+            count = input.read(buffer, 0,
+                    Math.min(buffer.length, 8192 - output.size()));
+            if (count == -1) break;
             output.write(buffer, 0, count);
             if (count == 0) break;
         }
@@ -239,6 +270,23 @@ public final class MiguReplayUrlResolver {
 
     static boolean shouldRetryEmptyRedirect(int status) {
         return status >= 300 && status < 400;
+    }
+
+    /** Extracts only a short provider status code; never logs response text or signed URLs. */
+    static String safeProviderCode(JSONObject root, JSONObject body) {
+        String[] values = {
+                body == null ? "" : body.optString("playCode", ""),
+                body == null ? "" : body.optString("code", ""),
+                root == null ? "" : root.optString("playCode", ""),
+                root == null ? "" : root.optString("code", "")
+        };
+        for (String value : values) {
+            if (value != null) {
+                String candidate = value.trim();
+                if (candidate.matches("[A-Za-z0-9_-]{1,32}")) return candidate;
+            }
+        }
+        return "";
     }
 
     static boolean matchesProgramId(String expected, String actual) {
@@ -373,11 +421,14 @@ public final class MiguReplayUrlResolver {
         return result.toString();
     }
 
-    private static String readBounded(InputStream input) throws Exception {
+    private static String readBounded(InputStream input, long deadlineNanos) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
         int count, total = 0;
-        while ((count = input.read(buffer)) != -1) {
+        while (true) {
+            throwIfDeadlineExceeded(deadlineNanos);
+            count = input.read(buffer);
+            if (count == -1) break;
             total += count;
             if (total > MAX_RESPONSE_BYTES) throw new java.io.IOException("Migu response too large");
             output.write(buffer, 0, count);

@@ -81,9 +81,24 @@ public final class ReplayPlaybackRequest {
                 ||!canonicalChannelId.equals(route.request.channelId)
                 ||!tvgId.equals(programme.providerChannelId)
                 ||!replayPlaylistSourceId.equals(route.request.providerId)
-                ||route.request.programmeStartMillis!=programme.startMillis
-                ||route.request.programmeEndMillis!=programme.endMillis)
+                ||route.request.programmeStartMillis<=0L
+                ||route.request.programmeEndMillis<=route.request.programmeStartMillis)
             return null;
+        // The request may carry a source-declared catchupCorrection. It must be
+        // the same bounded offset on both programme edges; this preserves exact
+        // programme identity without rejecting a legitimately corrected window.
+        final long startCorrection, endCorrection;
+        try {
+            startCorrection = Math.subtractExact(
+                    route.request.programmeStartMillis, programme.startMillis);
+            endCorrection = Math.subtractExact(
+                    route.request.programmeEndMillis, programme.endMillis);
+        } catch (ArithmeticException overflow) {
+            return null;
+        }
+        if (startCorrection != endCorrection
+                || startCorrection < -12L * 60L * 60L * 1000L
+                || startCorrection > 14L * 60L * 60L * 1000L) return null;
         return new ReplayPlaybackRequest(route.endpoint,programme.title,canonicalChannelId,
                 originLiveCanonicalChannelId,tvgId,originLiveTvgId,originLiveMediaId,originLiveSourceUrl,replayPlaylistSourceId,
                 originPlaylistSourceId,originLiveGeneration,programme.startMillis,programme.endMillis);

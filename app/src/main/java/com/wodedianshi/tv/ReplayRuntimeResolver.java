@@ -65,7 +65,13 @@ public final class ReplayRuntimeResolver {
         }
 
         public boolean hasPlayableProgrammes() {
-            return availability == Availability.AVAILABLE && !programmes.isEmpty();
+            if (availability != Availability.AVAILABLE) return false;
+            for (ReplayProgrammeCatalog.Programme programme : programmes) {
+                if (programme != null && programme.routes != null && !programme.routes.isEmpty()) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
@@ -134,9 +140,8 @@ public final class ReplayRuntimeResolver {
                 }
             }
             if (routes.isEmpty()) {
-                android.util.Log.w("MyTVReplay",
-                        "unavailable: channel has no persisted source routes; channel=" + canonicalChannelId);
-                return unavailable(Availability.NO_PERSISTED_SOURCE_ROUTES);
+                android.util.Log.i("MyTVReplay",
+                        "guide-only lookup: no persisted replay routes; channel=" + canonicalChannelId);
             }
             int chinaRoutes=0, catchupRoutes=0, ownedRoutes=0, mappedIds=0;
             for (ReplayProgrammeCatalog.SourceRoute route : routes) {
@@ -173,6 +178,9 @@ public final class ReplayRuntimeResolver {
             // the exact per-source correction and rejects out-of-window entries.
             long queryStart=ReplayEpgWindowPolicy.queryStart(routeWindowStart);
             long queryEnd=ReplayEpgWindowPolicy.queryEnd(windowEndMillis);
+            // CNTV/Yangshipin EPG is independent of persisted live-source routes.
+            // Always refresh the guide for mapped China channels; the Migu provider
+            // safely no-ops when there is no exact Migu route to query.
             refreshProviderEpgInParallel(context.getApplicationContext(),
                     canonicalChannelId, routes, queryStart, queryEnd, nowMillis);
             List<EpgProgrammeEntity> rows = EpgProgrammeStore.readWindow(
@@ -180,8 +188,11 @@ public final class ReplayRuntimeResolver {
             int rowCount = rows == null ? 0 : rows.size();
             List<ReplayProgrammeCatalog.Programme> playable =
                     ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes, nowMillis);
+            // resolveRows deliberately retains guide-only rows so the UI can explain
+            // why a programme cannot be replayed. Do not mistake a non-empty EPG
+            // list for actual replay capability.
             Availability status = Availability.AVAILABLE;
-            if (playable.isEmpty()) {
+            if (!ReplayProgrammeCatalog.hasAnyPlayableRoute(playable)) {
                 if (chinaRoutes == 0) status = Availability.NO_CHINA_SCOPED_SOURCE;
                 else if (catchupRoutes == 0) status = Availability.NO_CATCHUP_METADATA;
                 else if (ownedRoutes == 0) status = Availability.NO_UNAMBIGUOUS_SOURCE_OWNER;
@@ -256,7 +267,10 @@ public final class ReplayRuntimeResolver {
             ChannelEntity originChannel = RoomDatabaseProvider.get(context.getApplicationContext())
                     .channelDao().getChannelById(originLiveCanonicalChannelId);
             if (originChannel == null
-                    || !originLiveTvgId.equals(clean(originChannel.tvgId))) return null;
+                    || !originLiveTvgId.equals(clean(originChannel.tvgId))) {
+                android.util.Log.w("MyTVReplay", "click validation rejected: origin_channel_identity_changed");
+                return null;
+            }
 
             String originPlaylistSourceId = "";
             boolean originLiveSourceStillOwned = false;
@@ -272,7 +286,10 @@ public final class ReplayRuntimeResolver {
             // Playlist provenance is optional, but the exact live URL must still
             // belong to this channel in the fresh Room snapshot. Otherwise the
             // handoff could strand the user on replay with no valid live restore.
-            if (!originLiveSourceStillOwned) return null;
+            if (!originLiveSourceStillOwned) {
+                android.util.Log.w("MyTVReplay", "click validation rejected: origin_live_source_no_longer_owned");
+                return null;
+            }
 
             // Re-read both EPG rows and source ownership immediately before
             // preparing the handoff. A programme list can remain on screen while
@@ -286,14 +303,21 @@ public final class ReplayRuntimeResolver {
                             ReplayEpgWindowPolicy.queryStart(programme.startMillis),
                             ReplayEpgWindowPolicy.queryEnd(programme.endMillis),
                             freshRoutes, nowMillis);
+            android.util.Log.i("MyTVReplay", "click revalidation channel=" + canonicalChannelId
+                    + " provider=" + selectedReplayProviderId + " freshRoutes=" + freshRoutes.size()
+                    + " freshProgrammes=" + freshProgrammes.size());
+            boolean matchedProgramme = false;
+            boolean matchedSelectedRoute = false;
             for (ReplayProgrammeCatalog.Programme fresh : freshProgrammes) {
                 if (fresh == null || fresh.startMillis != programme.startMillis
                         || fresh.endMillis != programme.endMillis
                         || !activeTvgId.equals(clean(fresh.providerChannelId))
                         || !clean(fresh.title).equals(clean(programme.title))) continue;
+                matchedProgramme = true;
                 for (ReplayProgrammeCandidatePolicy.Candidate route : fresh.routes) {
                     if (!ReplayProgrammeCandidatePolicy.matchesSelectedRoute(
                             route, selectedReplayProviderId, selectedReplayEndpoint)) continue;
+                    matchedSelectedRoute = true;
                     // Migu CDN playlist URLs are expiring live resolutions. Resolve the
                     // ProgramID again for this exact selected route before adding the
                     // historical window; never fall back to the stale URL on failure.
@@ -305,11 +329,17 @@ public final class ReplayRuntimeResolver {
                                 route.request.providerId);
                         if (channelKey.isEmpty()
                                 || !YangshipinReplayChannelPolicy.isRouteMarker(
-                                        route.endpoint, route.request.providerId)) return null;
+                                        route.endpoint, route.request.providerId)) {
+                            android.util.Log.w("MyTVReplay", "click route rejected: yangshipin_marker_or_channel_mapping_invalid");
+                            return null;
+                        }
                         String freshEndpoint = YangshipinReplayUrlResolver.resolveReplayUrlForChannel(
                                 channelKey, route.request.requestStartMillis,
                                 route.request.requestEndMillis);
-                        if (empty(freshEndpoint)) return null;
+                        if (empty(freshEndpoint)) {
+                            android.util.Log.w("MyTVReplay", "click route resolution failed: provider=yangshipin stage=timeshift_url");
+                            return null;
+                        }
                         playbackRoute = ReplayProgrammeCandidatePolicy.withResolvedEndpoint(
                                 route, freshEndpoint);
                     } else {
@@ -326,7 +356,10 @@ public final class ReplayRuntimeResolver {
                             miguRouteMatched = true;
                             String freshEndpoint = MiguReplayUrlResolver.resolveReplayEndpoint(
                                     sourceRoute.url, route.request, nowMillis);
-                            if (empty(freshEndpoint)) return null;
+                            if (empty(freshEndpoint)) {
+                                android.util.Log.w("MyTVReplay", "click route resolution failed: provider=migu stage=guest_playurl_or_cdn");
+                                return null;
+                            }
                             playbackRoute = ReplayProgrammeCandidatePolicy.withResolvedEndpoint(
                                     route, freshEndpoint);
                             break;
@@ -335,6 +368,7 @@ public final class ReplayRuntimeResolver {
                                 && !MiguReplayPolicy.programIdFromUrl(route.endpoint).isEmpty()) {
                             // A Migu endpoint that no longer maps to its exact Room route
                             // must not be started with an old signed CDN URL.
+                            android.util.Log.w("MyTVReplay", "click route rejected: provider=migu stage=room_owner_or_catchup_template");
                             return null;
                         }
                     }
@@ -344,7 +378,14 @@ public final class ReplayRuntimeResolver {
                             route.request.providerId, originPlaylistSourceId,
                             originLiveGeneration);
                     if (request != null) return request;
+                    android.util.Log.w("MyTVReplay", "click route rejected: provider="
+                            + route.request.providerId + " stage=request_invariant");
                 }
+            }
+            if (!matchedProgramme) {
+                android.util.Log.w("MyTVReplay", "click validation rejected: programme_not_found_in_fresh_epg");
+            } else if (!matchedSelectedRoute) {
+                android.util.Log.w("MyTVReplay", "click validation rejected: selected_route_not_in_fresh_room_catalogue");
             }
         } catch (RuntimeException failure) {
             android.util.Log.w("MyTVReplay", "selected programme route validation failed", failure);
@@ -360,23 +401,10 @@ public final class ReplayRuntimeResolver {
     private static void refreshProviderEpgInParallel(Context context,
             String canonicalChannelId, List<ReplayProgrammeCatalog.SourceRoute> routes,
             long queryStart, long queryEnd, long nowMillis) {
-        boolean hasYangshipinRoute = false;
-        for (ReplayProgrammeCatalog.SourceRoute route : routes) {
-            if (route != null && route.replay != null
-                    && "yangshipin".equalsIgnoreCase(clean(route.replay.catchup))) {
-                hasYangshipinRoute = true;
-                break;
-            }
-        }
-        if (!hasYangshipinRoute) {
-            try {
-                MiguReplayEpgProvider.refreshWindow(context, canonicalChannelId,
-                        routes, queryStart, queryEnd, nowMillis);
-            } catch (RuntimeException failure) {
-                android.util.Log.w("MyTVReplay", "Migu historical EPG refresh failed", failure);
-            }
-            return;
-        }
+        // CNTV EPG is a channel-identity provider, not a persisted replay-route
+        // provider. Always ask it to refresh; it performs its own exact CCTV
+        // identity check and no-ops for unsupported channels. This avoids losing
+        // programme data merely because China scope/route metadata is incomplete.
         ExecutorService providers = Executors.newFixedThreadPool(2);
         Future<?> yangshipin = providers.submit(() ->
                 YangshipinReplayEpgProvider.refreshWindow(context, canonicalChannelId,
@@ -385,25 +413,12 @@ public final class ReplayRuntimeResolver {
                 MiguReplayEpgProvider.refreshWindow(context, canonicalChannelId,
                         routes, queryStart, queryEnd, nowMillis));
         try {
-            long timeout = MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS + 2000L;
-            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout);
-            Future<?>[] pending = new Future<?>[] { yangshipin, migu };
-            for (Future<?> future : pending) {
-                long remaining = deadline - System.nanoTime();
-                if (remaining <= 0L) throw new java.util.concurrent.TimeoutException();
-                try {
-                    future.get(remaining, TimeUnit.NANOSECONDS);
-                } catch (java.util.concurrent.ExecutionException providerFailure) {
-                    // One provider's failure must not cancel the other provider's
-                    // independent catalogue request.
-                    android.util.Log.w("MyTVReplay", "one replay EPG provider failed",
-                            providerFailure.getCause());
-                }
-            }
-        } catch (java.util.concurrent.TimeoutException timeout) {
-            yangshipin.cancel(true);
-            migu.cancel(true);
-            android.util.Log.w("MyTVReplay", "parallel provider EPG refresh timed out", timeout);
+            // Keep one wall-clock budget for the whole refresh while still
+            // cancelling only the provider that misses that shared deadline.
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(
+                    MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS + 2000L);
+            awaitProvider(yangshipin, "Yangshipin", deadline);
+            awaitProvider(migu, "Migu", deadline);
         } catch (InterruptedException interrupted) {
             yangshipin.cancel(true);
             migu.cancel(true);
@@ -455,14 +470,20 @@ public final class ReplayRuntimeResolver {
 
         // Yangshipin is an independent provider resolver, not a live backup URL.
         // Add it only for explicitly mapped CCTV channels with an exact EPG TVG ID.
-        RoomCatalogueWriter.SourceReplayMetadata yangshipin =
-                replayMetadataForYangshipinChannel(channel);
-        if (chinaScoped && yangshipin != null) {
-            routes.add(new ReplayProgrammeCatalog.SourceRoute(
-                    "https://www.yangshipin.cn/", Collections.singleton("china"),
-                    yangshipin, 90000));
-        }
+        ReplayProgrammeCatalog.SourceRoute yangshipinRoute =
+                yangshipinRouteForChannel(channel);
+        if (yangshipinRoute != null) routes.add(yangshipinRoute);
         return Collections.unmodifiableList(routes);
+    }
+
+    /** Independent CCTV replay admission depends on verified channel identity, not live-source scope tags. */
+    static ReplayProgrammeCatalog.SourceRoute yangshipinRouteForChannel(ChannelEntity channel) {
+        RoomCatalogueWriter.SourceReplayMetadata metadata =
+                replayMetadataForYangshipinChannel(channel);
+        if (metadata == null) return null;
+        return new ReplayProgrammeCatalog.SourceRoute(
+                "https://www.yangshipin.cn/", Collections.singleton("china"),
+                metadata, 90000);
     }
 
     static RoomCatalogueWriter.SourceReplayMetadata replayMetadataForYangshipinChannel(
@@ -568,5 +589,21 @@ public final class ReplayRuntimeResolver {
 
     private static boolean empty(String value) {
         return clean(value).isEmpty();
+    }
+
+    private static void awaitProvider(Future<?> provider, String providerName,
+            long deadlineNanos) throws InterruptedException {
+        long remainingNanos = Math.max(0L, deadlineNanos - System.nanoTime());
+        try {
+            provider.get(remainingNanos, TimeUnit.NANOSECONDS);
+        } catch (java.util.concurrent.TimeoutException timeout) {
+            // Cancel only this provider. The other future may already have
+            // completed successfully and must retain its independently stored rows.
+            provider.cancel(true);
+            android.util.Log.w("MyTVReplay", providerName + " replay EPG refresh timed out", timeout);
+        } catch (java.util.concurrent.ExecutionException providerFailure) {
+            android.util.Log.w("MyTVReplay", providerName + " replay EPG refresh failed",
+                    providerFailure.getCause());
+        }
     }
 }

@@ -108,6 +108,23 @@ public class MiguReplayUrlResolverTest {
         assertFalse(MiguReplayUrlResolver.matchesProgramId("123456789", "987654321"));
     }
 
+    @Test public void redirectChainTimeoutIsBoundedAndNeverNegative() {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2L);
+        int remaining = MiguReplayUrlResolver.remainingTimeoutMillis(deadline);
+        assertTrue(remaining > 0 && remaining <= 2000);
+        assertEquals(0, MiguReplayUrlResolver.remainingTimeoutMillis(
+                System.nanoTime() - 1L));
+    }
+
+    @Test public void expiredResolutionDeadlineStopsFurtherResponseReads() throws Exception {
+        try {
+            MiguReplayUrlResolver.throwIfDeadlineExceeded(System.nanoTime() - 1L);
+            fail("expired replay deadline must stop response reads");
+        } catch (java.net.SocketTimeoutException expected) {
+            assertTrue(expected.getMessage().contains("deadline"));
+        }
+    }
+
     @Test public void invalidReplayBoundsAreRejected() {
         assertEquals("", MiguReplayUrlResolver.appendReplayWindow(
                 "https://cdn.miguvideo.com/live.m3u8?ProgramID=123456789", 10L, 10L));

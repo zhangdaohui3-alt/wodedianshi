@@ -38,10 +38,18 @@ public final class YangshipinReplayEpgProvider {
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     private static final int MAX_CONCURRENT_DAYS = 5;
     private static final long DAY_TIMEOUT_SECONDS = 9L;
+    private static final long LOOKUP_TIMEOUT_MS = 40000L;
     private static final long DATA_CACHE_MILLIS = 4L * 60L * 60L * 1000L;
     private static final long EMPTY_CACHE_MILLIS = 15L * 60L * 1000L;
 
     private YangshipinReplayEpgProvider() {}
+
+    /** One absolute deadline caps all date waits in this provider refresh. */
+    static long remainingDayWaitNanos(long deadlineNanos, long nowNanos) {
+        long remaining = deadlineNanos - nowNanos;
+        return Math.max(0L, Math.min(remaining,
+                TimeUnit.SECONDS.toNanos(DAY_TIMEOUT_SECONDS)));
+    }
 
     /** Fetches missing CNTV programme dates without depending on Migu source routes. */
     public static int refreshWindow(Context context, String canonicalChannelId,
@@ -81,6 +89,8 @@ public final class YangshipinReplayEpgProvider {
                 Math.min(MAX_CONCURRENT_DAYS, missing.size()));
         int published = 0;
         try {
+            final long lookupDeadlineNanos = System.nanoTime()
+                    + TimeUnit.MILLISECONDS.toNanos(LOOKUP_TIMEOUT_MS);
             ArrayList<Future<DayResult>> pending = new ArrayList<>();
             for (String day : missing) {
                 pending.add(pool.submit(() -> fetchDay(code, day, feedId,
@@ -92,8 +102,13 @@ public final class YangshipinReplayEpgProvider {
             for (int i = 0; i < pending.size(); i++) {
                 String day = missing.get(i);
                 try {
-                    DayResult result = pending.get(i).get(
-                            DAY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                    long waitNanos = remainingDayWaitNanos(
+                            lookupDeadlineNanos, System.nanoTime());
+                    if (waitNanos <= 0L) {
+                        for (Future<DayResult> outstanding : pending) outstanding.cancel(true);
+                        break;
+                    }
+                    DayResult result = pending.get(i).get(waitNanos, TimeUnit.NANOSECONDS);
                     if (!result.success) continue;
                     if (result.rows.isEmpty()) {
                         cache.putLong(prefix + day + "_empty", nowMillis);
@@ -110,15 +125,18 @@ public final class YangshipinReplayEpgProvider {
                     android.util.Log.w(TAG, "day=" + day + " code=" + code
                             + " result=" + failure.getClass().getSimpleName());
                     if (failure instanceof InterruptedException) {
+                        for (Future<DayResult> outstanding : pending) outstanding.cancel(true);
                         Thread.currentThread().interrupt();
                         break;
                     }
                 }
             }
-            cache.apply();
+            // Publish Room rows before marking successful dates fresh. If the
+            // database write fails, leave the cache untouched so the next lookup retries.
             if (!rows.isEmpty()) {
                 published = EpgProgrammeStore.upsertProviderProgrammes(app, rows);
             }
+            cache.apply();
         } finally {
             pool.shutdownNow();
         }

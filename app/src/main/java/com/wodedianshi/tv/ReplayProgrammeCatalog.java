@@ -64,7 +64,7 @@ public final class ReplayProgrammeCatalog {
     public static List<Programme> readPlayableWindow(Context context, String canonicalChannelId,
             long windowStart, long windowEnd, List<SourceRoute> exactRoutes, long nowMillis) {
         if(context==null||empty(canonicalChannelId)||windowEnd<=windowStart
-                ||exactRoutes==null||exactRoutes.isEmpty()||nowMillis<=0L)
+                ||exactRoutes==null||nowMillis<=0L)
             return Collections.emptyList();
         List<EpgProgrammeEntity> rows=EpgProgrammeStore.readWindow(
                 context.getApplicationContext(),canonicalChannelId,windowStart,windowEnd);
@@ -77,14 +77,12 @@ public final class ReplayProgrammeCatalog {
      */
     public static List<Programme> resolveRows(String canonicalChannelId,
             List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,long nowMillis) {
-        if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||exactRoutes==null
-                ||exactRoutes.isEmpty()||nowMillis<=0L)return Collections.emptyList();
+        if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||nowMillis<=0L)
+            return Collections.emptyList();
         // Super ITV keeps a ranked candidate pool rather than exposing every
         // discovered route. MyTV reuses its own source-ranker order and bounds
         // the pool to avoid slow, noisy source lists on TV hardware.
-        ArrayList<SourceRoute> rankedRoutes=new ArrayList<>(exactRoutes);
-        rankedRoutes.sort((left,right)->Integer.compare(left.priority,right.priority));
-        if(rankedRoutes.size()>40)rankedRoutes.subList(40,rankedRoutes.size()).clear();
+        ArrayList<SourceRoute> rankedRoutes=rankedRoutes(exactRoutes);
         LinkedHashMap<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> ready=
                 new LinkedHashMap<>();
         LinkedHashMap<String,EpgProgrammeEntity> representatives=new LinkedHashMap<>();
@@ -129,12 +127,61 @@ public final class ReplayProgrammeCatalog {
             }
         }
         ArrayList<Programme> result=new ArrayList<>();
-        for(Map.Entry<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> entry:ready.entrySet())
-            if(!entry.getValue().isEmpty()&&!conflictingCatchupIds.contains(entry.getKey())) {
-                String key=entry.getKey();
-                result.add(new Programme(representatives.get(key),providerCatchupIds.get(key),entry.getValue()));
-            }
+        for(Map.Entry<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> entry:ready.entrySet()) {
+            String key=entry.getKey();
+            ArrayList<ReplayProgrammeCandidatePolicy.Candidate> programmeRoutes=entry.getValue();
+            // Conflicting provider catch-up IDs make route ownership ambiguous,
+            // but must never erase the underlying EPG programme from the guide.
+            if(conflictingCatchupIds.contains(key))programmeRoutes=new ArrayList<>();
+            result.add(new Programme(representatives.get(key),providerCatchupIds.get(key),programmeRoutes));
+        }
         return Collections.unmodifiableList(result);
+    }
+
+    /** True only when at least one programme has a concrete route candidate. */
+    public static boolean hasAnyPlayableRoute(List<Programme> programmes) {
+        if (programmes == null || programmes.isEmpty()) return false;
+        for (Programme programme : programmes) {
+            if (programme != null && programme.routes != null && !programme.routes.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Bounds ordinary source fan-out without dropping the independent replay
+     * providers. Their high synthetic priorities must not make them disappear
+     * when a channel already has forty or more live backups.
+     */
+    static ArrayList<SourceRoute> rankedRoutes(List<SourceRoute> exactRoutes) {
+        ArrayList<SourceRoute> ranked = new ArrayList<>();
+        if (exactRoutes != null) ranked.addAll(exactRoutes);
+        ranked.sort((left, right) -> Integer.compare(left.priority, right.priority));
+        if (ranked.size() <= 40) return ranked;
+
+        SourceRoute bestYangshipin = null;
+        SourceRoute bestMigu = null;
+        for (SourceRoute route : ranked) {
+            if (route == null || route.replay == null) continue;
+            if (bestYangshipin == null
+                    && "yangshipin".equalsIgnoreCase(clean(route.replay.catchup))) {
+                bestYangshipin = route;
+            }
+            if (bestMigu == null
+                    && MiguReplayPolicy.isMiguReplayRoute(route.url, route.replay)) {
+                bestMigu = route;
+            }
+            if (bestYangshipin != null && bestMigu != null) break;
+        }
+
+        ArrayList<SourceRoute> bounded = new ArrayList<>(ranked.subList(0, 40));
+        if (bestYangshipin != null && !bounded.contains(bestYangshipin))
+            bounded.add(bestYangshipin);
+        if (bestMigu != null && !bounded.contains(bestMigu))
+            bounded.add(bestMigu);
+        bounded.sort((left, right) -> Integer.compare(left.priority, right.priority));
+        return bounded;
     }
 
     private static String clean(String value){return value==null?"":value.trim();}
