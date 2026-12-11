@@ -104,7 +104,7 @@ public final class YangshipinReplayUrlResolver {
                 int initialBudget = remainingTimeoutMillis(deadlineNanos);
                 if (initialBudget <= 0) throw new java.net.SocketTimeoutException("Yangshipin replay deadline exceeded");
                 connection.setConnectTimeout(Math.min(CONNECT_TIMEOUT_MS, initialBudget));
-                connection.setReadTimeout(Math.min(2000, initialBudget));
+                connection.setReadTimeout(Math.min(READ_TIMEOUT_MS, initialBudget));
                 connection.setDoOutput(true);
                 connection.setRequestProperty("Content-Type", "application/octet-stream");
                 connection.setRequestProperty("Accept", "application/octet-stream");
