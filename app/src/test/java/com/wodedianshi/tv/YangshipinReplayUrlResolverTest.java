@@ -32,6 +32,14 @@ public class YangshipinReplayUrlResolverTest {
                 "https://cdn.example/replay/index.m3u8#fragment"));
     }
 
+    @Test public void manifestProbeRejectsUnsafeOrRetiredReplayUrlsWithoutNetwork() {
+        assertFalse(YangshipinReplayUrlResolver.verifyHlsPlaylist(
+                "http://cdn.example/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.verifyHlsPlaylist(
+                "https://liverecord.video.cloud.cctv.com/replay/index.m3u8"));
+        assertFalse(YangshipinReplayUrlResolver.verifyHlsPlaylist(""));
+    }
+
     @Test public void parsesProviderIssuedUrlFromPlainAndGzipJceResponses() throws Exception {
         String expected = "https://cdn.example/replay/segment.m3u8?token=abc";
         assertEquals(expected, YangshipinReplayUrlResolver.parseResponseUrl(
