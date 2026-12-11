@@ -13,7 +13,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -404,44 +403,19 @@ public final class ReplayRuntimeResolver {
         // identity check and no-ops for unsupported channels. This avoids losing
         // programme data merely because China scope/route metadata is incomplete.
         ExecutorService providers = Executors.newFixedThreadPool(2);
-        CountDownLatch providerCompletion = new CountDownLatch(2);
-        Future<?> yangshipin = providers.submit(() -> {
-            try {
+        Future<?> yangshipin = providers.submit(() ->
                 YangshipinReplayEpgProvider.refreshWindow(context, canonicalChannelId,
-                        queryStart, queryEnd, nowMillis);
-            } finally {
-                providerCompletion.countDown();
-            }
-        });
-        Future<?> migu = providers.submit(() -> {
-            try {
+                        queryStart, queryEnd, nowMillis));
+        Future<?> migu = providers.submit(() ->
                 MiguReplayEpgProvider.refreshWindow(context, canonicalChannelId,
-                        routes, queryStart, queryEnd, nowMillis);
-            } finally {
-                providerCompletion.countDown();
-            }
-        });
+                        routes, queryStart, queryEnd, nowMillis));
         try {
-            // Both providers receive the same full wall-clock budget. Waiting on
-            // Yangshipin first and then Migu with one shared deadline would starve
-            // Migu whenever CNTV consumed most of that budget.
-            boolean bothCompleted = providerCompletion.await(
-                    MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS + 2000L,
-                    TimeUnit.MILLISECONDS);
-            if (!bothCompleted) {
-                // Cancel only work that is still running; completed provider rows
-                // remain committed even when its sibling reaches the deadline.
-                if (!yangshipin.isDone()) {
-                    yangshipin.cancel(true);
-                    android.util.Log.w("MyTVReplay", "Yangshipin replay EPG refresh timed out");
-                }
-                if (!migu.isDone()) {
-                    migu.cancel(true);
-                    android.util.Log.w("MyTVReplay", "Migu replay EPG refresh timed out");
-                }
-            }
-            logProviderFailure(yangshipin, "Yangshipin");
-            logProviderFailure(migu, "Migu");
+            // Keep one wall-clock budget for the whole refresh while still
+            // cancelling only the provider that misses that shared deadline.
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(
+                    MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS + 2000L);
+            awaitProvider(yangshipin, "Yangshipin", deadline);
+            awaitProvider(migu, "Migu", deadline);
         } catch (InterruptedException interrupted) {
             yangshipin.cancel(true);
             migu.cancel(true);
@@ -614,12 +588,16 @@ public final class ReplayRuntimeResolver {
         return clean(value).isEmpty();
     }
 
-    private static void logProviderFailure(Future<?> provider, String providerName) {
-        if (provider == null || provider.isCancelled() || !provider.isDone()) return;
+    private static void awaitProvider(Future<?> provider, String providerName,
+            long deadlineNanos) throws InterruptedException {
+        long remainingNanos = Math.max(0L, deadlineNanos - System.nanoTime());
         try {
-            provider.get();
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
+            provider.get(remainingNanos, TimeUnit.NANOSECONDS);
+        } catch (java.util.concurrent.TimeoutException timeout) {
+            // Cancel only this provider. The other future may already have
+            // completed successfully and must retain its independently stored rows.
+            provider.cancel(true);
+            android.util.Log.w("MyTVReplay", providerName + " replay EPG refresh timed out", timeout);
         } catch (java.util.concurrent.ExecutionException providerFailure) {
             android.util.Log.w("MyTVReplay", providerName + " replay EPG refresh failed",
                     providerFailure.getCause());
