@@ -65,7 +65,13 @@ public final class ReplayRuntimeResolver {
         }
 
         public boolean hasPlayableProgrammes() {
-            return availability == Availability.AVAILABLE && !programmes.isEmpty();
+            if (availability != Availability.AVAILABLE) return false;
+            for (ReplayProgrammeCatalog.Programme programme : programmes) {
+                if (programme != null && programme.routes != null && !programme.routes.isEmpty()) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
