@@ -70,6 +70,12 @@ public class YangshipinReplayUrlResolverTest {
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
         assertEquals("video/1080p.m3u8",
                 YangshipinReplayUrlResolver.firstPlaylistResource(masterWithAudioFirst));
+        byte[] mediaWithAudioRendition = ("#EXTM3U\n"
+                + "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",URI=\"audio/index.m3u8\"\n"
+                + "#EXTINF:6.0,\nvideo/segment-0001.ts\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("video/segment-0001.ts",
+                YangshipinReplayUrlResolver.firstPlaylistResource(mediaWithAudioRendition));
         assertEquals("", YangshipinReplayUrlResolver.firstPlaylistResource(
                 "#EXTM3U\n#EXT-X-ENDLIST\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
