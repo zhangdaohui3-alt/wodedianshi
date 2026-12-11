@@ -61,6 +61,9 @@ public class YangshipinReplayUrlResolverTest {
         byte[] master = ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nvariant/index.m3u8\n")
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
         assertEquals("variant/index.m3u8", YangshipinReplayUrlResolver.firstPlaylistResource(master));
+        byte[] rendition = ("#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",URI=\"audio/index.m3u8\"\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("audio/index.m3u8", YangshipinReplayUrlResolver.firstPlaylistResource(rendition));
         assertEquals("", YangshipinReplayUrlResolver.firstPlaylistResource(
                 "#EXTM3U\n#EXT-X-ENDLIST\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
