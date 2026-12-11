@@ -106,7 +106,7 @@ public class ReplayProgrammeCandidatePolicyTest {
                     "room-channel","https://xc.example/live/user/pass/12.ts",china(),
                     metadata("xc","","7","xtream-cctv","cctv1.cn"),PROGRAMME,NOW);
             assertTrue(result.isReady());
-            assertEquals("https://xc.example/timeshift/user/pass/60/2023-11-14:22-13/12.ts",
+            assertEquals("https://xc.example/timeshift/user/pass/60/2023-11-15:06-13/12.ts",
                     result.endpoint);
         } finally {
             TimeZone.setDefault(previous);
