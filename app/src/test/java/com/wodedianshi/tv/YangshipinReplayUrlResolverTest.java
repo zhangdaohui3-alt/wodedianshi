@@ -42,13 +42,13 @@ public class YangshipinReplayUrlResolverTest {
 
     @Test public void manifestMustAdvertiseAtLeastOneMediaOrVariantResource() {
         assertTrue(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
-                "#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:6.0,\\nsegment-0001.ts\\n"
+                "#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:6.0,\nsegment-0001.ts\n"
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         assertTrue(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
-                "#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=800000\\nvariant/index.m3u8\\n"
+                "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nvariant/index.m3u8\n"
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         assertFalse(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
-                "#EXTM3U\\n#EXT-X-VERSION:3\\n#EXT-X-ENDLIST\\n"
+                "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-ENDLIST\n"
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         assertFalse(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
                 "<html>challenge</html>".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
