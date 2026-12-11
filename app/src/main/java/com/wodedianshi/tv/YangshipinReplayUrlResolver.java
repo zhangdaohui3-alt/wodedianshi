@@ -43,9 +43,12 @@ public final class YangshipinReplayUrlResolver {
     /** Call from a worker thread. Times are Unix milliseconds. */
     public static String resolveReplayUrl(String pid, String sid,
             long startMillis, long endMillis, String stream) {
-        return resolveReplayUrl(pid, sid, startMillis, endMillis, stream,
+        String mediaUrl = resolveReplayUrl(pid, sid, startMillis, endMillis, stream,
                 new HttpReplayTransport(), (int) (System.currentTimeMillis() & 0x7fffffffL),
                 UUID.randomUUID().toString().replace("-", ""));
+        // A syntactically valid provider URL is not enough: reject expired CDN
+        // endpoints and HTML challenge pages before advertising a replay route.
+        return verifyHlsPlaylist(mediaUrl) ? mediaUrl : "";
     }
 
     /** Production entry point for a known CCTV channel key; call from a worker thread. */
@@ -118,6 +121,49 @@ public final class YangshipinReplayUrlResolver {
             } finally {
                 if (connection != null) connection.disconnect();
             }
+        }
+    }
+
+    /**
+     * Performs a small, bounded GET of the provider-issued playlist. This is a
+     * capability check only (not proof that every media segment is playable).
+     * Redirects are deliberately not followed here so a signed HTTPS URL cannot
+     * silently downgrade to cleartext or an unrelated host.
+     */
+    static boolean verifyHlsPlaylist(String mediaUrl) {
+        if (!isSafeHlsUrl(mediaUrl)) return false;
+        HttpURLConnection connection = null;
+        final long deadlineNanos = System.nanoTime()
+                + java.util.concurrent.TimeUnit.SECONDS.toNanos(8L);
+        try {
+            connection = (HttpURLConnection) new URL(mediaUrl).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setInstanceFollowRedirects(false);
+            int budget = remainingTimeoutMillis(deadlineNanos);
+            if (budget <= 0) return false;
+            connection.setConnectTimeout(Math.min(4000, budget));
+            connection.setReadTimeout(Math.min(2500, budget));
+            connection.setRequestProperty("Accept", "application/vnd.apple.mpegurl,application/x-mpegURL,*/*");
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0");
+            int status = connection.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK) return false;
+            try (InputStream input = connection.getInputStream()) {
+                ByteArrayOutputStream prefix = new ByteArrayOutputStream();
+                byte[] buffer = new byte[1024];
+                while (prefix.size() < 8192) {
+                    throwIfDeadlineExceeded(deadlineNanos);
+                    int count = input.read(buffer, 0,
+                            Math.min(buffer.length, 8192 - prefix.size()));
+                    if (count < 0) break;
+                    if (count == 0) break;
+                    prefix.write(buffer, 0, count);
+                }
+                return MiguReplayUrlResolver.isHlsPlaylistPrefix(prefix.toByteArray());
+            }
+        } catch (Exception unavailable) {
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
         }
     }
 
