@@ -54,6 +54,29 @@ public class YangshipinReplayUrlResolverTest {
                 "<html>challenge</html>".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
+    @Test public void firstPlaylistResourceResolvesMediaAndMasterUrisSafely() throws Exception {
+        byte[] media = ("#EXTM3U\\n#EXTINF:6.0,\\nsegments/first.ts\\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("segments/first.ts", YangshipinReplayUrlResolver.firstPlaylistResource(media));
+        byte[] master = ("#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=800000\\nvariant/index.m3u8\\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("variant/index.m3u8", YangshipinReplayUrlResolver.firstPlaylistResource(master));
+        assertEquals("", YangshipinReplayUrlResolver.firstPlaylistResource(
+                "#EXTM3U\\n#EXT-X-ENDLIST\\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    @Test public void firstSegmentMustStayOnTheSameHttpsOrigin() throws Exception {
+        java.net.URL base = new java.net.URL("https://cdn.example/replay/index.m3u8?token=abc");
+        assertTrue(YangshipinReplayUrlResolver.isSameSecureOrigin(
+                base, new java.net.URL(base, "segments/first.ts?token=abc")));
+        assertFalse(YangshipinReplayUrlResolver.isSameSecureOrigin(
+                base, new java.net.URL("http://cdn.example/segments/first.ts")));
+        assertFalse(YangshipinReplayUrlResolver.isSameSecureOrigin(
+                base, new java.net.URL("https://other.example/segments/first.ts")));
+        assertFalse(YangshipinReplayUrlResolver.isSameSecureOrigin(
+                base, new java.net.URL("https://cdn.example:8443/segments/first.ts")));
+    }
+
     @Test public void parsesProviderIssuedUrlFromPlainAndGzipJceResponses() throws Exception {
         String expected = "https://cdn.example/replay/segment.m3u8?token=abc";
         assertEquals(expected, YangshipinReplayUrlResolver.parseResponseUrl(
