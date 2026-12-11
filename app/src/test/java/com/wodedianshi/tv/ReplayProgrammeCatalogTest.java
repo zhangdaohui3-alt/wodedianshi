@@ -169,6 +169,38 @@ public class ReplayProgrammeCatalogTest {
         assertEquals(result.get(0).routes.get(0).endpoint,result.get(0).routes.get(1).endpoint);
     }
 
+    @Test public void preservesIndependentYangshipinRouteBeyondFortyLiveBackups(){
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        java.util.ArrayList<ReplayProgrammeCatalog.SourceRoute> routes=
+                new java.util.ArrayList<>();
+        for(int i=0;i<45;i++){
+            routes.add(rankedRoute("https://live.example/backup-"+i+".m3u8",
+                    "source-"+i,i));
+        }
+        RoomCatalogueWriter.SourceReplayMetadata yangshipin=
+                new RoomCatalogueWriter.SourceReplayMetadata("yangshipin","","7","",
+                        "yangshipin:cctv1","cctv1.cn","CCTV-1");
+        routes.add(new ReplayProgrammeCatalog.SourceRoute(
+                "https://www.yangshipin.cn/",Collections.singleton("china"),
+                yangshipin,90000));
+
+        List<ReplayProgrammeCatalog.Programme> result=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),routes,NOW);
+
+        assertEquals(1,result.size());
+        boolean hasYangshipin=false;
+        for(ReplayProgrammeCandidatePolicy.Candidate candidate:result.get(0).routes){
+            if(candidate!=null&&candidate.request!=null
+                    &&"yangshipin".equals(candidate.request.resolverId)){
+                hasYangshipin=true;
+                break;
+            }
+        }
+        assertTrue("independent Yangshipin route must survive the forty-route cap",
+                hasYangshipin);
+    }
+
     private static ReplayProgrammeCatalog.SourceRoute rankedRoute(
             String url,String owner,int priority){
         RoomCatalogueWriter.SourceReplayMetadata metadata=
