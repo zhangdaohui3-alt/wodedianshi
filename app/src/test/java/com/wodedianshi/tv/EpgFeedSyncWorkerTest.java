@@ -20,6 +20,20 @@ public class EpgFeedSyncWorkerTest {
     }
 
 
+
+    @Test public void cntvSevenDayWindowUsesBeijingDateNotDeviceTimezone() {
+        java.util.TimeZone original = java.util.TimeZone.getDefault();
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Los_Angeles"));
+            long instant = java.time.Instant.parse("2026-12-10T01:00:00Z").toEpochMilli();
+            assertEquals(java.util.Arrays.asList("20261210", "20261209", "20261208",
+                    "20261207", "20261206", "20261205", "20261204"),
+                    EpgFeedSyncWorker.cntvSevenDayDates(instant));
+        } finally {
+            java.util.TimeZone.setDefault(original);
+        }
+    }
+
     @Test public void cntvRequestUsesExplicitProviderIdAndBeijingCalendarDate() {
         assertEquals("https://api.cntv.cn/epg/getEpgInfoByChannelNew?c=cctv1&serviceId=tvcctv&d=20261209",
                 EpgFeedSyncWorker.buildCntvUrl("cctv1", "20261209"));
