@@ -320,6 +320,8 @@ public final class EpgFeedSyncWorker extends Worker {
                     .putInt("mapped_programmes", written)
                     .putInt("unmapped_programmes", mapped.unmappedCount)
                     .putInt("ambiguous_programmes", mapped.ambiguousCount).build());
+        } catch (ResponseTooLargeException oversized) {
+            return Result.failure();
         } catch (IOException networkFailure) {
             return Result.retry();
         } catch (JSONException malformedJson) {
@@ -331,6 +333,8 @@ public final class EpgFeedSyncWorker extends Worker {
         }
     }
 
+    private static final class ResponseTooLargeException extends IOException { }
+
     private static String readBoundedUtf8(InputStream input, int maxBytes) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
@@ -338,14 +342,14 @@ public final class EpgFeedSyncWorker extends Worker {
         int count;
         while ((count = input.read(buffer)) != -1) {
             total += count;
-            if (total > maxBytes) throw new IOException("CNTV response byte limit exceeded");
+            if (total > maxBytes) throw new ResponseTooLargeException();
             output.write(buffer, 0, count);
         }
         return new String(output.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private static boolean validProviderChannelId(String value) {
-        return value != null && value.trim().matches("[A-Za-z0-9._-]{1,128}");
+        return value != null && value.trim().matches("[A-Za-z0-9._-]{1,96}");
     }
 
     private static boolean validBeijingDate(String value) {
