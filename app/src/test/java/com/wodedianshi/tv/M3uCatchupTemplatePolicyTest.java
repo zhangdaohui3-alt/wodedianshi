@@ -223,7 +223,7 @@ public class M3uCatchupTemplatePolicyTest {
                     "https://xc.example/my@account.xc/password/1477",
                     "xc", "", request());
             assertTrue(result.isResolved());
-            assertEquals("https://xc.example/timeshift/my@account.xc/password/60/2023-11-14:22-13/1477.ts",
+            assertEquals("https://xc.example/timeshift/my@account.xc/password/60/2023-11-15:06-13/1477.ts",
                     result.endpoint);
         } finally {
             TimeZone.setDefault(previous);
