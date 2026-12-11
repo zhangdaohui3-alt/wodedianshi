@@ -252,9 +252,8 @@ public final class YangshipinReplayUrlResolver {
         String text = new String(playlist, StandardCharsets.UTF_8).replace("\r", "");
         String[] lines = text.split("\n");
 
-        // A master playlist can list AUDIO renditions before its video variants.
-        // Probe the actual stream variant first; otherwise an audio-only playlist
-        // could pass preflight while the video route is broken.
+        // Prefer a declared video variant in master playlists. Audio renditions
+        // may appear before video variants and must not win the preflight probe.
         boolean expectVariantUri = false;
         for (String raw : lines) {
             String line = raw == null ? "" : raw.trim();
@@ -267,19 +266,24 @@ public final class YangshipinReplayUrlResolver {
             if (expectVariantUri && line.startsWith("#")) expectVariantUri = false;
         }
 
-        // Fallback for rendition-only manifests, then ordinary media playlists.
+        // For media playlists, probe the first actual segment before any optional
+        // audio rendition URI. This avoids mistaking a healthy audio playlist for
+        // a healthy video route when the video segment list is broken.
         for (String raw : lines) {
             String line = raw == null ? "" : raw.trim();
-            if (line.isEmpty()) continue;
-            if (line.startsWith("#EXT-X-MEDIA:")) {
-                int uri = line.indexOf("URI=\"");
-                if (uri >= 0) {
-                    int start = uri + 5;
-                    int end = line.indexOf('"', start);
-                    if (end > start) return line.substring(start, end);
-                }
-            }
-            if (!line.startsWith("#")) return line;
+            if (!line.isEmpty() && !line.startsWith("#")) return line;
+        }
+
+        // A rendition-only master has no variant or media URI; use its audio
+        // rendition as a last-resort availability signal rather than returning empty.
+        for (String raw : lines) {
+            String line = raw == null ? "" : raw.trim();
+            if (!line.startsWith("#EXT-X-MEDIA:")) continue;
+            int uri = line.indexOf("URI=\"");
+            if (uri < 0) continue;
+            int start = uri + 5;
+            int end = line.indexOf('"', start);
+            if (end > start) return line.substring(start, end);
         }
         return "";
     }
