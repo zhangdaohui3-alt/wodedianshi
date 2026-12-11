@@ -68,7 +68,13 @@ public final class ReplayProgrammeCatalog {
             return Collections.emptyList();
         List<EpgProgrammeEntity> rows=EpgProgrammeStore.readWindow(
                 context.getApplicationContext(),canonicalChannelId,windowStart,windowEnd);
-        return resolveRows(canonicalChannelId,rows,exactRoutes,nowMillis);
+        android.content.SharedPreferences prefs=context.getApplicationContext()
+                .getSharedPreferences("mytv",0);
+        String configuredZone=prefs.getString("replay_time_zone_id","Asia/Shanghai");
+        java.util.TimeZone providerZone="DEVICE".equals(configuredZone)
+                ?java.util.TimeZone.getDefault()
+                :java.util.TimeZone.getTimeZone(configuredZone);
+        return resolveRows(canonicalChannelId,rows,exactRoutes,nowMillis,providerZone);
     }
 
     /**
@@ -77,6 +83,13 @@ public final class ReplayProgrammeCatalog {
      */
     public static List<Programme> resolveRows(String canonicalChannelId,
             List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,long nowMillis) {
+        return resolveRows(canonicalChannelId,rows,exactRoutes,nowMillis,
+                java.util.TimeZone.getTimeZone("Asia/Shanghai"));
+    }
+
+    public static List<Programme> resolveRows(String canonicalChannelId,
+            List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,long nowMillis,
+            java.util.TimeZone providerTimeZone) {
         if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||exactRoutes==null
                 ||exactRoutes.isEmpty()||nowMillis<=0L)return Collections.emptyList();
         // Super ITV keeps a ranked candidate pool rather than exposing every
@@ -111,7 +124,7 @@ public final class ReplayProgrammeCatalog {
                 if(route==null||empty(route.url)||route.replay==null)continue;
                 ReplayProgrammeCandidatePolicy.Candidate candidate=
                         ReplayProgrammeCandidatePolicy.resolve(canonicalChannelId,route.url,
-                                route.scopes,route.replay,row,nowMillis);
+                                route.scopes,route.replay,row,nowMillis,providerTimeZone);
                 if(!candidate.isReady())continue;
                 boolean duplicate=false;
                 for(ReplayProgrammeCandidatePolicy.Candidate existing:resolved)
