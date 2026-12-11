@@ -9658,11 +9658,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           ||channels.get(latestTarget)!=targetChannel||currentVodPanel!=null){
         return;
       }
-      if(programmes==null||programmes.programmes.isEmpty()){
+      // A non-empty EPG result may contain guide-only rows. Never open the
+      // replay picker unless the resolver confirms at least one real route,
+      // and never render guide-only rows as selectable replay programmes.
+      if(programmes==null||!programmes.hasPlayableProgrammes()){
         toast(replayUnavailableMessage(programmes));
         return;
       }
-      final List<ReplayProgrammeCatalog.Programme> playableProgrammes=programmes.programmes;
+      final ArrayList<ReplayProgrammeCatalog.Programme> playableProgrammes=new ArrayList<>();
+      for(ReplayProgrammeCatalog.Programme programme:programmes.programmes){
+        if(programme!=null&&programme.routes!=null&&!programme.routes.isEmpty())
+          playableProgrammes.add(programme);
+      }
+      if(playableProgrammes.isEmpty()){
+        toast(replayUnavailableMessage(programmes));
+        return;
+      }
 
       // Dedicated EPG-style surface, separate from the generic fullscreen actions menu.
       // Only verified replay-capable programmes are listed; EPG-only rows never imply playback.
