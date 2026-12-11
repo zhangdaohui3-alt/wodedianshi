@@ -9535,7 +9535,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * exact China-scoped replay source. The route resolver still validates each
    * programme against that individual source's retention before it is shown.
    */
-  private static String formatReplayChinaTime(long millis,String pattern){
+  private String formatReplayChinaTime(long millis,String pattern){
     java.text.SimpleDateFormat format=new java.text.SimpleDateFormat(pattern,Locale.CHINA);
     format.setTimeZone(replayTimeZone());
     return format.format(new Date(millis));
