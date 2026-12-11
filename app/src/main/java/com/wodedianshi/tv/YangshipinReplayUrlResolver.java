@@ -125,10 +125,10 @@ public final class YangshipinReplayUrlResolver {
     }
 
     /**
-     * Performs a small, bounded GET of the provider-issued playlist. This is a
-     * capability check only (not proof that every media segment is playable).
-     * Redirects are deliberately not followed here so a signed HTTPS URL cannot
-     * silently downgrade to cleartext or an unrelated host.
+     * Performs bounded playlist and first-segment checks before handing the URL
+     * to the player. This confirms one media response, not sustained playback.
+     * Redirects are deliberately not followed so signed HTTPS URLs cannot silently
+     * downgrade to cleartext or an unrelated host.
      */
     static boolean verifyHlsPlaylist(String mediaUrl) {
         if (!isSafeHlsUrl(mediaUrl)) return false;
@@ -220,11 +220,13 @@ public final class YangshipinReplayUrlResolver {
         HttpURLConnection connection = null;
         try {
             throwIfDeadlineExceeded(deadlineNanos);
+            int budget = remainingTimeoutMillis(deadlineNanos);
+            if (budget <= 0) return false;
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
             connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(Math.min(2500, remainingTimeoutMillis(deadlineNanos)));
-            connection.setReadTimeout(Math.min(2000, remainingTimeoutMillis(deadlineNanos)));
+            connection.setConnectTimeout(Math.min(2500, budget));
+            connection.setReadTimeout(Math.min(2000, budget));
             connection.setRequestProperty("Range", "bytes=0-1023");
             connection.setRequestProperty("User-Agent", "Mozilla/5.0");
             int status = connection.getResponseCode();
