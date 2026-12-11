@@ -9678,7 +9678,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
 
       TextView channelHeading=new TextView(this);
-      channelHeading.setText(displayChannelName(targetChannel)+"  ·  仅显示可回看节目");
+      channelHeading.setText(displayChannelName(targetChannel)+"  ·  节目回看");
       channelHeading.setTextColor(Color.rgb(255,205,95));
       channelHeading.setTextSize(14);
       channelHeading.setPadding(dp(8),0,dp(8),dp(10));
@@ -9689,7 +9689,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final TreeMap<Long,ArrayList<ReplayProgrammeCatalog.Programme>> byDay=
           new TreeMap<>(Collections.reverseOrder());
       for(ReplayProgrammeCatalog.Programme programme:playableProgrammes){
-        if(programme==null||programme.routes==null||programme.routes.isEmpty())continue;
+        if(programme==null)continue;
         Calendar day=Calendar.getInstance(replayTimeZone(),Locale.CHINA);
         day.setTimeInMillis(programme.startMillis);
         day.set(Calendar.HOUR_OF_DAY,0);day.set(Calendar.MINUTE,0);
@@ -9719,7 +9719,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       emptyDay.setTextColor(Color.LTGRAY);
       emptyDay.setTextSize(14);
       emptyDay.setGravity(Gravity.CENTER);
-      emptyDay.setText("当天没有可用回看节目");
+      emptyDay.setText("当天暂无节目单数据");
       emptyDay.setVisibility(View.GONE);
       shell.addView(emptyDay,new LinearLayout.LayoutParams(-1,dp(48)));
 
@@ -9764,7 +9764,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           titleLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
           row.addView(titleLabel,new LinearLayout.LayoutParams(0,-2,1.0f));
           TextView routeLabel=new TextView(this);
-          routeLabel.setText(programme.routes.size()+"路");
+          int routeCount=programme.routes==null?0:programme.routes.size();
+          routeLabel.setText(routeCount>0?routeCount+"路":"不可播");
           routeLabel.setTextColor(Color.LTGRAY);
           routeLabel.setTextSize(13);
           routeLabel.setGravity(Gravity.CENTER);
@@ -9776,6 +9777,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           });
           row.setOnClickListener(v->{
             if(!dialog.isShowing())return;
+            if(programme.routes==null||programme.routes.isEmpty()){
+              toast("该节目暂无确认可播放的回看线路");
+              return;
+            }
             dialog.dismiss();
             chooseReplayProgrammeSource(programme,targetChannel,targetIndex,
                 originChannel,originChannelIndex);
