@@ -123,6 +123,25 @@ public class ReplayProgrammeCatalogTest {
         assertTrue(result.get(0).routes.isEmpty());
     }
 
+    @Test public void guideRowsWithoutRoutesAreNotReportedAsPlayable() {
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        List<ReplayProgrammeCatalog.Programme> guideOnly=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),Collections.emptyList(),NOW);
+        assertEquals(1,guideOnly.size());
+        assertFalse(ReplayProgrammeCatalog.hasAnyPlayableRoute(guideOnly));
+    }
+
+    @Test public void oneConcreteRouteMakesProgrammeWindowReplayCapable() {
+        EpgProgrammeEntity programme=row("feed",CHANNEL,"cctv1.cn",1700000000000L,
+                1700003600000L,"新闻联播");
+        List<ReplayProgrammeCatalog.Programme> withRoute=ReplayProgrammeCatalog.resolveRows(
+                CHANNEL,Collections.singletonList(programme),
+                Collections.singletonList(route("https://live.example/a.m3u8",
+                        "china","source","cctv1.cn")),NOW);
+        assertTrue(ReplayProgrammeCatalog.hasAnyPlayableRoute(withRoute));
+    }
+
     @Test public void rejectsMalformedProgrammeWindow(){
         EpgProgrammeEntity malformed=row("feed",CHANNEL,"cctv1.cn",1700003600000L,
                 1700000000000L,"新闻联播");
