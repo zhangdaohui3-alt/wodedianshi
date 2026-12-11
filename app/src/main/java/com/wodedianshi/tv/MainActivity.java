@@ -9642,8 +9642,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(520)),
           -2);
     }
-    // One bounded Migu history lookup may fetch up to nine China calendar days in three waves.
-    uiHandler.postDelayed(replayLookupTimeout,MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS);
+    // Provider refresh has a shared 42s ceiling; leave a small margin for Room readback
+    // and the UI callback so the loading surface cannot expire before results are delivered.
+    uiHandler.postDelayed(replayLookupTimeout,
+        MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS + 5000L);
     readCurrentReplayWindow(targetChannel,targetIndex,windowStart,now,
         expectedGeneration,expectedMediaId,programmes->{
       uiHandler.removeCallbacks(replayLookupTimeout);
