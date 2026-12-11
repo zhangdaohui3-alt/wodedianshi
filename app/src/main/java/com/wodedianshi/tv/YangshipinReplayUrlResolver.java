@@ -158,13 +158,41 @@ public final class YangshipinReplayUrlResolver {
                     if (count == 0) break;
                     prefix.write(buffer, 0, count);
                 }
-                return MiguReplayUrlResolver.isHlsPlaylistPrefix(prefix.toByteArray());
+                return hasHlsPlaylistResource(prefix.toByteArray());
             }
         } catch (Exception unavailable) {
             return false;
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    /** Reject truncated/empty manifests that advertise no playlist or media resource. */
+    static boolean hasHlsPlaylistResource(byte[] prefix) {
+        if (prefix == null || prefix.length == 0
+                || !MiguReplayUrlResolver.isHlsPlaylistPrefix(prefix)) return false;
+        String text = new String(prefix, StandardCharsets.UTF_8);
+        String[] lines = text.replace("\\r", "").split("\\n");
+        boolean expectVariantUri = false;
+        for (String raw : lines) {
+            String line = raw == null ? "" : raw.trim();
+            if (line.isEmpty()) continue;
+            if (line.startsWith("#EXT-X-STREAM-INF:")) {
+                expectVariantUri = true;
+                continue;
+            }
+            if (line.startsWith("#")) {
+                // URI attributes on rendition and I-frame declarations are valid
+                // resources in a master playlist; no arbitrary tag text is accepted.
+                if ((line.startsWith("#EXT-X-MEDIA:") || line.startsWith("#EXT-X-I-FRAME-STREAM-INF:"))
+                        && line.matches(".*(?:^|[,])\\\\s*URI=\\"[^\\"]+\\".*")) return true;
+                continue;
+            }
+            // A non-comment line is a media segment URI or the variant URI
+            // immediately following EXT-X-STREAM-INF.
+            if (expectVariantUri || !line.startsWith("#")) return true;
+        }
+        return false;
     }
 
     static boolean validIdentity(String pid, String sid) {
