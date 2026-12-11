@@ -40,12 +40,6 @@ public final class ReplayProgrammeCandidatePolicy {
         if(metadata==null||empty(metadata.catchup)
                 ||empty(metadata.playlistSourceId))
             return failed(Status.MISSING_SOURCE_METADATA);
-        if(exactSourceScopes==null||!exactSourceScopes.contains("china"))
-            return failed(Status.NOT_CHINA_SOURCE);
-        if(empty(canonicalChannelId)||empty(liveUrl))return failed(Status.MISSING_LIVE_ROUTE);
-        if(metadata==null||empty(metadata.catchup)
-                ||empty(metadata.playlistSourceId))
-            return failed(Status.MISSING_SOURCE_METADATA);
         boolean automaticMode=M3uCatchupTemplatePolicy.supportsAutomaticMode(metadata.catchup);
         if(!automaticMode&&empty(metadata.catchupSource))return failed(Status.MISSING_SOURCE_METADATA);
         if(ReplaySourceOwnershipPolicy.AMBIGUOUS_SOURCE_ID.equals(metadata.playlistSourceId))
