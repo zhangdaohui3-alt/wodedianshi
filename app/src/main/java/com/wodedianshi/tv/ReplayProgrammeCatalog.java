@@ -77,8 +77,8 @@ public final class ReplayProgrammeCatalog {
      */
     public static List<Programme> resolveRows(String canonicalChannelId,
             List<EpgProgrammeEntity> rows,List<SourceRoute> exactRoutes,long nowMillis) {
-        if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||exactRoutes==null
-                ||exactRoutes.isEmpty()||nowMillis<=0L)return Collections.emptyList();
+        if(empty(canonicalChannelId)||rows==null||rows.isEmpty()||nowMillis<=0L)
+            return Collections.emptyList();
         // Super ITV keeps a ranked candidate pool rather than exposing every
         // discovered route. MyTV reuses its own source-ranker order and bounds
         // the pool to avoid slow, noisy source lists on TV hardware.
@@ -129,11 +129,14 @@ public final class ReplayProgrammeCatalog {
             }
         }
         ArrayList<Programme> result=new ArrayList<>();
-        for(Map.Entry<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> entry:ready.entrySet())
-            if(!entry.getValue().isEmpty()&&!conflictingCatchupIds.contains(entry.getKey())) {
-                String key=entry.getKey();
-                result.add(new Programme(representatives.get(key),providerCatchupIds.get(key),entry.getValue()));
-            }
+        for(Map.Entry<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> entry:ready.entrySet()) {
+            String key=entry.getKey();
+            ArrayList<ReplayProgrammeCandidatePolicy.Candidate> programmeRoutes=entry.getValue();
+            // Conflicting provider catch-up IDs make route ownership ambiguous,
+            // but must never erase the underlying EPG programme from the guide.
+            if(conflictingCatchupIds.contains(key))programmeRoutes=new ArrayList<>();
+            result.add(new Programme(representatives.get(key),providerCatchupIds.get(key),programmeRoutes));
+        }
         return Collections.unmodifiableList(result);
     }
 
