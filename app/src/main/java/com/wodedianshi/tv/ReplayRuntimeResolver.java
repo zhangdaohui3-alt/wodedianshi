@@ -188,8 +188,11 @@ public final class ReplayRuntimeResolver {
             int rowCount = rows == null ? 0 : rows.size();
             List<ReplayProgrammeCatalog.Programme> playable =
                     ReplayProgrammeCatalog.resolveRows(canonicalChannelId, rows, routes, nowMillis);
+            // resolveRows deliberately retains guide-only rows so the UI can explain
+            // why a programme cannot be replayed. Do not mistake a non-empty EPG
+            // list for actual replay capability.
             Availability status = Availability.AVAILABLE;
-            if (playable.isEmpty()) {
+            if (!ReplayProgrammeCatalog.hasAnyPlayableRoute(playable)) {
                 if (chinaRoutes == 0) status = Availability.NO_CHINA_SCOPED_SOURCE;
                 else if (catchupRoutes == 0) status = Availability.NO_CATCHUP_METADATA;
                 else if (ownedRoutes == 0) status = Availability.NO_UNAMBIGUOUS_SOURCE_OWNER;
