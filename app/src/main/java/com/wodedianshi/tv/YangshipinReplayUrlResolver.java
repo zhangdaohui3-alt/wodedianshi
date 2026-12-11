@@ -172,7 +172,7 @@ public final class YangshipinReplayUrlResolver {
         if (prefix == null || prefix.length == 0
                 || !MiguReplayUrlResolver.isHlsPlaylistPrefix(prefix)) return false;
         String text = new String(prefix, StandardCharsets.UTF_8);
-        String[] lines = text.replace("\\r", "").split("\\n");
+        String[] lines = text.replace("\r", "").split("\n");
         boolean expectVariantUri = false;
         for (String raw : lines) {
             String line = raw == null ? "" : raw.trim();
@@ -184,8 +184,10 @@ public final class YangshipinReplayUrlResolver {
             if (line.startsWith("#")) {
                 // URI attributes on rendition and I-frame declarations are valid
                 // resources in a master playlist; no arbitrary tag text is accepted.
-                if ((line.startsWith("#EXT-X-MEDIA:") || line.startsWith("#EXT-X-I-FRAME-STREAM-INF:"))
-                        && line.matches(".*(?:^|[,])\\\\s*URI=\\"[^\\"]+\\".*")) return true;
+                if (line.startsWith("#EXT-X-MEDIA:") || line.startsWith("#EXT-X-I-FRAME-STREAM-INF:")) {
+                    int uri = line.indexOf("URI=\"");
+                    if (uri >= 0 && line.indexOf('"', uri + 5) > uri + 5) return true;
+                }
                 continue;
             }
             // A non-comment line is a media segment URI or the variant URI
