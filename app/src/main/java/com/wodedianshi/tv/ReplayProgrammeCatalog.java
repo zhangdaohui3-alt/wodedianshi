@@ -82,9 +82,7 @@ public final class ReplayProgrammeCatalog {
         // Super ITV keeps a ranked candidate pool rather than exposing every
         // discovered route. MyTV reuses its own source-ranker order and bounds
         // the pool to avoid slow, noisy source lists on TV hardware.
-        ArrayList<SourceRoute> rankedRoutes=new ArrayList<>(exactRoutes);
-        rankedRoutes.sort((left,right)->Integer.compare(left.priority,right.priority));
-        if(rankedRoutes.size()>40)rankedRoutes.subList(40,rankedRoutes.size()).clear();
+        ArrayList<SourceRoute> rankedRoutes=rankedRoutes(exactRoutes);
         LinkedHashMap<String,ArrayList<ReplayProgrammeCandidatePolicy.Candidate>> ready=
                 new LinkedHashMap<>();
         LinkedHashMap<String,EpgProgrammeEntity> representatives=new LinkedHashMap<>();
@@ -138,6 +136,41 @@ public final class ReplayProgrammeCatalog {
             result.add(new Programme(representatives.get(key),providerCatchupIds.get(key),programmeRoutes));
         }
         return Collections.unmodifiableList(result);
+    }
+
+    /**
+     * Bounds ordinary source fan-out without dropping the independent replay
+     * providers. Their high synthetic priorities must not make them disappear
+     * when a channel already has forty or more live backups.
+     */
+    static ArrayList<SourceRoute> rankedRoutes(List<SourceRoute> exactRoutes) {
+        ArrayList<SourceRoute> ranked = new ArrayList<>();
+        if (exactRoutes != null) ranked.addAll(exactRoutes);
+        ranked.sort((left, right) -> Integer.compare(left.priority, right.priority));
+        if (ranked.size() <= 40) return ranked;
+
+        SourceRoute bestYangshipin = null;
+        SourceRoute bestMigu = null;
+        for (SourceRoute route : ranked) {
+            if (route == null || route.replay == null) continue;
+            if (bestYangshipin == null
+                    && "yangshipin".equalsIgnoreCase(clean(route.replay.catchup))) {
+                bestYangshipin = route;
+            }
+            if (bestMigu == null
+                    && MiguReplayPolicy.isMiguReplayRoute(route.url, route.replay)) {
+                bestMigu = route;
+            }
+            if (bestYangshipin != null && bestMigu != null) break;
+        }
+
+        ArrayList<SourceRoute> bounded = new ArrayList<>(ranked.subList(0, 40));
+        if (bestYangshipin != null && !bounded.contains(bestYangshipin))
+            bounded.add(bestYangshipin);
+        if (bestMigu != null && !bounded.contains(bestMigu))
+            bounded.add(bestMigu);
+        bounded.sort((left, right) -> Integer.compare(left.priority, right.priority));
+        return bounded;
     }
 
     private static String clean(String value){return value==null?"":value.trim();}
