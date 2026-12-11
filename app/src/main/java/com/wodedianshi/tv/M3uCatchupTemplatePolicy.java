@@ -37,6 +37,14 @@ public final class M3uCatchupTemplatePolicy {
 
     public static Result resolve(String liveUrl, String mode, String template,
             ReplayRequestPolicy.Request request) {
+        return resolve(liveUrl, mode, template, request, CHINA_PROVIDER_TIME_ZONE);
+    }
+
+    /** Provider-local wall time is configurable; UTC placeholders remain UTC by definition. */
+    public static Result resolve(String liveUrl, String mode, String template,
+            ReplayRequestPolicy.Request request, TimeZone providerTimeZone) {
+        TimeZone effectiveTimeZone = providerTimeZone == null
+                ? CHINA_PROVIDER_TIME_ZONE : (TimeZone) providerTimeZone.clone();
         String live = clean(liveUrl), catchupMode = clean(mode).toLowerCase(Locale.ROOT);
         String source = clean(template);
         if (request == null || !request.isReady() || live.isEmpty()) return result(Status.INVALID_INPUT, "");
@@ -53,7 +61,7 @@ public final class M3uCatchupTemplatePolicy {
                     ? result(Status.INVALID_ENDPOINT, "") : result(Status.RESOLVED, endpoint);
         }
         if (isXtreamMode(catchupMode)) {
-            String endpoint = buildXtreamEndpoint(live, request);
+            String endpoint = buildXtreamEndpoint(live, request, effectiveTimeZone);
             return endpoint.isEmpty() || !isSafePlaybackEndpoint(endpoint)
                     ? result(Status.INVALID_ENDPOINT, "") : result(Status.RESOLVED, endpoint);
         }
@@ -146,7 +154,8 @@ public final class M3uCatchupTemplatePolicy {
      * route shape. Current replay candidates are China-scoped, so the provider-local
      * wall time is fixed to Asia/Shanghai, independent of the viewer device timezone.
      */
-    private static String buildXtreamEndpoint(String live, ReplayRequestPolicy.Request request) {
+    private static String buildXtreamEndpoint(String live, ReplayRequestPolicy.Request request,
+            TimeZone providerTimeZone) {
         try {
             URI uri = new URI(live);
             String path = uri.getRawPath();
@@ -181,7 +190,7 @@ public final class M3uCatchupTemplatePolicy {
             long durationMillis = request.requestEndMillis - request.requestStartMillis;
             long durationMinutes = Math.max(1L, durationMillis / 60000L);
             SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.ROOT);
-            format.setTimeZone((TimeZone) CHINA_PROVIDER_TIME_ZONE.clone());
+            format.setTimeZone((TimeZone) providerTimeZone.clone());
             String localStart = format.format(new Date(request.requestStartMillis));
             String archivePath = prefix + "/timeshift/" + parts[0] + "/" + parts[1]
                     + "/" + durationMinutes + "/" + localStart + "/" + streamId + extension;
