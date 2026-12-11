@@ -8356,12 +8356,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     long beforeGeneration=playbackGeneration;
     if(isCurrentReplaySession()
         &&action!=com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE){
-      // Live-only source/channel/STOP decisions cannot take ownership away
-      // from an active catch-up session. End replay through its release barrier
-      // and restore the captured live route instead of hopping channels or
-      // stopping the user's original live session.
-      finishReplaySession("回看恢复条件耗尽，正在恢复原直播");
-      status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
+      // Live recovery actions must never hop channels or mutate live backups
+      // while replay owns playback. Give this programme's remaining ranked,
+      // freshly Room-validated routes priority; restore live only after the
+      // replay route pool is exhausted.
+      if(retryReplayOnNextRoute(replaySession,"智能总控判定回看线路异常："+reason)){
+        // The retry is queued for Room revalidation on the worker. Completing
+        // this coordinator action releases its pending event; the retry path
+        // owns its own generation fence and restores live if every route fails.
+        status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
+      }else{
+        finishReplaySession("回看备用线路已耗尽，正在恢复原直播");
+        status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;
+      }
     }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE){
       // LibVLC startup is asynchronous. Wait for multiple healthy native
       // output samples in finishLibVlcHealthCheck() before reporting success.
