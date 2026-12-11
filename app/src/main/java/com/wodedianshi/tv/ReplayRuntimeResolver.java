@@ -467,14 +467,20 @@ public final class ReplayRuntimeResolver {
 
         // Yangshipin is an independent provider resolver, not a live backup URL.
         // Add it only for explicitly mapped CCTV channels with an exact EPG TVG ID.
-        RoomCatalogueWriter.SourceReplayMetadata yangshipin =
-                replayMetadataForYangshipinChannel(channel);
-        if (yangshipin != null) {
-            routes.add(new ReplayProgrammeCatalog.SourceRoute(
-                    "https://www.yangshipin.cn/", Collections.singleton("china"),
-                    yangshipin, 90000));
-        }
+        ReplayProgrammeCatalog.SourceRoute yangshipinRoute =
+                yangshipinRouteForChannel(channel);
+        if (yangshipinRoute != null) routes.add(yangshipinRoute);
         return Collections.unmodifiableList(routes);
+    }
+
+    /** Independent CCTV replay admission depends on verified channel identity, not live-source scope tags. */
+    static ReplayProgrammeCatalog.SourceRoute yangshipinRouteForChannel(ChannelEntity channel) {
+        RoomCatalogueWriter.SourceReplayMetadata metadata =
+                replayMetadataForYangshipinChannel(channel);
+        if (metadata == null) return null;
+        return new ReplayProgrammeCatalog.SourceRoute(
+                "https://www.yangshipin.cn/", Collections.singleton("china"),
+                metadata, 90000);
     }
 
     static RoomCatalogueWriter.SourceReplayMetadata replayMetadataForYangshipinChannel(
