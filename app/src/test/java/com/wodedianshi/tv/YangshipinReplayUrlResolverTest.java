@@ -40,6 +40,20 @@ public class YangshipinReplayUrlResolverTest {
         assertFalse(YangshipinReplayUrlResolver.verifyHlsPlaylist(""));
     }
 
+    @Test public void manifestMustAdvertiseAtLeastOneMediaOrVariantResource() {
+        assertTrue(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
+                "#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:6.0,\\nsegment-0001.ts\\n"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertTrue(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
+                "#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=800000\\nvariant/index.m3u8\\n"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertFalse(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
+                "#EXTM3U\\n#EXT-X-VERSION:3\\n#EXT-X-ENDLIST\\n"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertFalse(YangshipinReplayUrlResolver.hasHlsPlaylistResource(
+                "<html>challenge</html>".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
     @Test public void parsesProviderIssuedUrlFromPlainAndGzipJceResponses() throws Exception {
         String expected = "https://cdn.example/replay/segment.m3u8?token=abc";
         assertEquals(expected, YangshipinReplayUrlResolver.parseResponseUrl(
