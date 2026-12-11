@@ -111,6 +111,10 @@ jobs:
           cp "$UNIVERSAL" "$VERSIONED/MyTV-$VERSION_NAME-universal-debug.apk"
           cp "$ARM64" "$VERSIONED/MyTV-$VERSION_NAME-arm64-v8a-debug.apk"
           cp "$ARMV7" "$VERSIONED/MyTV-$VERSION_NAME-armeabi-v7a-debug.apk"
+          # Stable artifact paths keep uploads correct whenever versionName changes.
+          cp "$UNIVERSAL" "$VERSIONED/MyTV-universal-debug.apk"
+          cp "$ARM64" "$VERSIONED/MyTV-arm64-v8a-debug.apk"
+          cp "$ARMV7" "$VERSIONED/MyTV-armeabi-v7a-debug.apk"
           for APK in "$UNIVERSAL" "$ARM64" "$ARMV7"; do
             test -s "$APK"
             test "$(stat -c%s "$APK")" -gt 1000000
@@ -148,19 +152,19 @@ jobs:
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyTV-4.32-universal-debug
-          path: app/build/outputs/versioned/MyTV-4.32-universal-debug.apk
+          name: MyTV-universal-debug
+          path: app/build/outputs/versioned/MyTV-universal-debug.apk
 
       - name: Upload arm64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyTV-4.32-arm64-v8a-debug
-          path: app/build/outputs/versioned/MyTV-4.32-arm64-v8a-debug.apk
+          name: MyTV-arm64-v8a-debug
+          path: app/build/outputs/versioned/MyTV-arm64-v8a-debug.apk
 
       - name: Upload armv7 APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyTV-4.32-armeabi-v7a-debug
-          path: app/build/outputs/versioned/MyTV-4.32-armeabi-v7a-debug.apk
+          name: MyTV-armeabi-v7a-debug
+          path: app/build/outputs/versioned/MyTV-armeabi-v7a-debug.apk
 
 # Build the latest committed source for the current release.
