@@ -34,13 +34,12 @@ public final class ReplayProgrammeCandidatePolicy {
     public static Candidate resolve(String canonicalChannelId, String liveUrl,
             Set<String> exactSourceScopes, RoomCatalogueWriter.SourceReplayMetadata metadata,
             EpgProgrammeEntity programme, long nowMillis) {
-        return resolve(canonicalChannelId, liveUrl, exactSourceScopes, metadata,
-                programme, nowMillis, java.util.TimeZone.getTimeZone("Asia/Shanghai"));
-    }
-
-    public static Candidate resolve(String canonicalChannelId, String liveUrl,
-            Set<String> exactSourceScopes, RoomCatalogueWriter.SourceReplayMetadata metadata,
-            EpgProgrammeEntity programme, long nowMillis, java.util.TimeZone providerTimeZone) {
+        if(exactSourceScopes==null||!exactSourceScopes.contains("china"))
+            return failed(Status.NOT_CHINA_SOURCE);
+        if(empty(canonicalChannelId)||empty(liveUrl))return failed(Status.MISSING_LIVE_ROUTE);
+        if(metadata==null||empty(metadata.catchup)
+                ||empty(metadata.playlistSourceId))
+            return failed(Status.MISSING_SOURCE_METADATA);
         if(exactSourceScopes==null||!exactSourceScopes.contains("china"))
             return failed(Status.NOT_CHINA_SOURCE);
         if(empty(canonicalChannelId)||empty(liveUrl))return failed(Status.MISSING_LIVE_ROUTE);
@@ -97,7 +96,7 @@ public final class ReplayProgrammeCandidatePolicy {
                 request.status==ReplayRequestPolicy.Status.OUTSIDE_RETENTION
                         ?Status.PROGRAMME_OUTSIDE_RETENTION:Status.INVALID_PROGRAMME_WINDOW,"",request);
         M3uCatchupTemplatePolicy.Result resolved=M3uCatchupTemplatePolicy.resolve(
-                liveUrl,metadata.catchup,metadata.catchupSource,request,providerTimeZone);
+                liveUrl,metadata.catchup,metadata.catchupSource,request);
         if(!resolved.isResolved())return new Candidate(Status.INVALID_CATCHUP_ENDPOINT,"",request);
         return new Candidate(Status.READY,resolved.endpoint,request);
     }
