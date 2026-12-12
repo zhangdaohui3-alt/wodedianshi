@@ -151,13 +151,14 @@ public final class MiguReplayEpgProvider {
                             break;
                         }
                     }
-                    if (hasCachedRows) break;
+                    // Cached rows for this ProgramID do not satisfy other
+                    // exact Migu backup identities; keep walking the ranked pool.
                     continue;
                 }
 
-                // Only the highest-ranked Migu route is needed to obtain the
-                // programme catalogue for this channel. Keep the request bounded
-                // and avoid burst-querying every duplicate backup URL.
+                // Fetch each distinct exact Migu ProgramID identity so replay
+                // candidate resolution can retain independent backups. All dates
+                // and routes share one absolute deadline to bound the total lookup.
                 ArrayList<Future<DayResult>> pending = new ArrayList<>();
                 for (String day : missingDays) {
                     final String requestedDay = day;
@@ -236,7 +237,8 @@ public final class MiguReplayEpgProvider {
                 // contains no programme rows in the requested window, try the next
                 // ranked exact Migu backup route. Once real rows are present, keep
                 // this provider identity and retry only missing dates later.
-                if (!completedDays.isEmpty() && !rows.isEmpty()) break;
+                // Do not stop after the first successful ProgramID: another
+                // exact backup identity may be the only route matching a programme.
             }
         } finally {
             pool.shutdownNow();
