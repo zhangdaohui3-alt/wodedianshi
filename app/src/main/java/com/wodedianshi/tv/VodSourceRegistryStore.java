@@ -11,6 +11,7 @@ import java.util.List;
 /** Small configuration store; catalogue records remain in the existing VOD cache. */
 public final class VodSourceRegistryStore {
     private static final String KEY = "vod_source_registry_v1";
+    private static final Object REGISTRY_LOCK = new Object();
     private static final String HEALTH_KEY = "vod_source_health_v1";
     private static final Object HEALTH_LOCK = new Object();
 
@@ -84,6 +85,54 @@ public final class VodSourceRegistryStore {
         } catch (Exception ignored) {
             // Health bookkeeping must never break catalogue search.
         }
+        }
+    }
+
+    public static boolean setEnabled(Context context, String sourceId, boolean enabled) {
+        synchronized (REGISTRY_LOCK) {
+            List<VodSourceDefinition> sources = load(context);
+            ArrayList<VodSourceDefinition> updated = new ArrayList<>();
+            boolean found = false;
+            for (VodSourceDefinition source : sources) {
+                if (source.id.equals(sourceId)) {
+                    updated.add(source.withEnabled(enabled));
+                    found = true;
+                } else updated.add(source);
+            }
+            return found && saveRegistry(context, updated);
+        }
+    }
+
+    public static boolean remove(Context context, String sourceId) {
+        synchronized (REGISTRY_LOCK) {
+            List<VodSourceDefinition> sources = load(context);
+            ArrayList<VodSourceDefinition> updated = new ArrayList<>();
+            boolean removed = false;
+            for (VodSourceDefinition source : sources) {
+                if (source.id.equals(sourceId)) removed = true;
+                else updated.add(source);
+            }
+            return removed && saveRegistry(context, updated);
+        }
+    }
+
+    private static boolean saveRegistry(Context context, List<VodSourceDefinition> sources) {
+        JSONArray array = new JSONArray();
+        try {
+            for (VodSourceDefinition source : sources) {
+                JSONObject item = new JSONObject();
+                item.put("id", source.id);
+                item.put("name", source.name);
+                item.put("url", source.url);
+                item.put("kind", source.kind.name());
+                item.put("enabled", source.enabled);
+                array.put(item);
+            }
+            new com.wodedianshi.tv.db.AppStateEditor(context.getApplicationContext())
+                    .putString(KEY, array.toString()).apply();
+            return true;
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
