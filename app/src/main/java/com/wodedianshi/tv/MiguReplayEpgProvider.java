@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import com.wodedianshi.tv.db.EpgProgrammeEntity;
 import com.wodedianshi.tv.db.EpgProgrammeStore;
+import com.wodedianshi.tv.db.EpgProgrammeStore;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -242,6 +243,31 @@ public final class MiguReplayEpgProvider {
             pool.shutdownNow();
         }
         return published;
+    }
+
+    /**
+     * Drops cached Migu guide rows for ProgramIDs removed by a successfully
+     * refreshed catalogue. Keep every still-current backup ProgramID so a
+     * secondary Migu route remains eligible if the preferred one is unavailable.
+     */
+    static int pruneObsoleteCachedFeeds(Context context, String canonicalChannelId,
+            List<ReplayProgrammeCatalog.SourceRoute> routes) {
+        if (context == null || empty(canonicalChannelId) || routes == null
+                || routes.isEmpty()) return 0;
+        HashSet<String> activeFeedIds = new HashSet<>();
+        for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+            if (route == null || route.scopes == null || !route.scopes.contains("china")
+                    || route.replay == null
+                    || !MiguReplayPolicy.isMiguReplayRoute(route.url, route.replay)) continue;
+            String programId = MiguReplayPolicy.programIdFromUrl(route.url);
+            String providerChannelId = clean(route.replay.tvgId);
+            if (empty(programId) || empty(providerChannelId)) continue;
+            activeFeedIds.add("migu-" + feedId(canonicalChannelId,
+                    programId, providerChannelId));
+        }
+        if (activeFeedIds.isEmpty()) return 0;
+        return EpgProgrammeStore.pruneObsoleteMiguFeeds(context, canonicalChannelId,
+                new ArrayList<>(activeFeedIds));
     }
 
     static List<EpgProgrammeEntity> parseResponse(String json, String feedId,
