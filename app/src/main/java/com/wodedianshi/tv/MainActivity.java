@@ -2634,7 +2634,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     wrap.setOrientation(1);
     wrap.setPadding(dp(18),dp(6),dp(18),dp(4));
     TextView note=new TextView(this);
-    note.setText("支持常见 CMS JSON API 和 TVBox sites 配置。远程 JAR/Spider/JS 不会执行；M3U 目前仅保存，尚未接入影视搜索。");
+    note.setText("支持 CMS JSON API、TVBox sites 配置和 M3U/M3U8 目录搜索。远程 JAR/Spider/JS 不会执行；仅导入可访问的 HTTP(S) 播放列表地址。");
     note.setTextColor(Color.LTGRAY);
     note.setTextSize(12);
     wrap.addView(note,new LinearLayout.LayoutParams(-1,-2));
