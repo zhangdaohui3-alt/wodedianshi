@@ -30,8 +30,9 @@ public final class VodSourceHealthPolicy {
             this.nextAttemptAtMs = nextAttemptAtMs;
         }
 
+        /** Applies the backoff window in both degraded and circuit-open states. */
         public boolean canAttempt(long nowMs) {
-            return state != State.CIRCUIT_OPEN || nowMs >= nextAttemptAtMs;
+            return Math.max(0L, nowMs) >= nextAttemptAtMs;
         }
     }
 
