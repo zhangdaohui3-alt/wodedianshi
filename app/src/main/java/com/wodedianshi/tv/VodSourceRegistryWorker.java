@@ -45,6 +45,11 @@ public final class VodSourceRegistryWorker extends Worker {
                 .build();
         WorkManager.getInstance(context.getApplicationContext()).enqueueUniquePeriodicWork(
                 WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request);
+        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences("mytv", 0);
+        long lastSuccess = prefs.getLong("vod_source_registry_last_success", 0L);
+        if (lastSuccess <= 0L || System.currentTimeMillis() - lastSuccess >= 24L * 60L * 60L * 1000L) {
+            refreshNow(context);
+        }
     }
 
     public static void refreshNow(Context context, String... registryUrls) {
