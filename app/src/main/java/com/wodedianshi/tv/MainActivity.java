@@ -4308,8 +4308,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(configuredSource==null||!configuredSource.enabled
                 ||configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON)continue;
             if(cmsSourceCount++>=8)break;
+            if(!VodSourceRegistryStore.canAttempt(this,configuredSource.id,
+                System.currentTimeMillis()))continue;
             final VodSourceDefinition cmsSource=configuredSource;
-            sourceFutures.add(sourceCompletion.submit(()->fetchCmsVodSource(cmsSource,searchTerm)));
+            sourceFutures.add(sourceCompletion.submit(()->{
+              try{
+                ArrayList<VodItem> result=fetchCmsVodSource(cmsSource,searchTerm);
+                VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
+                return result;
+              }catch(Exception error){
+                if(!(error instanceof java.io.InterruptedIOException)
+                    &&!Thread.currentThread().isInterrupted())
+                  VodSourceRegistryStore.recordHealth(this,cmsSource.id,false,System.currentTimeMillis());
+                throw error;
+              }
+            }));
           }
         }
         long sourceDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
