@@ -9421,11 +9421,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
       // Super ITV's EPG interaction is day-oriented: keep day selection separate
       // from the programme list instead of dumping several days into one flat list.
+      // XMLTV timestamps are absolute instants, but the guide belongs to China.
+      // Keep programme-day grouping and labels on Beijing time even when the
+      // viewer's Android device is in another timezone (for example, the US).
+      final java.util.TimeZone replayTimeZone=java.util.TimeZone.getTimeZone("Asia/Shanghai");
+      final java.text.SimpleDateFormat replayClockFormat=
+          new java.text.SimpleDateFormat("HH:mm",java.util.Locale.CHINA);
+      replayClockFormat.setTimeZone(replayTimeZone);
+      final java.text.SimpleDateFormat replayDateFormat=
+          new java.text.SimpleDateFormat("MM-dd",java.util.Locale.CHINA);
+      replayDateFormat.setTimeZone(replayTimeZone);
       final TreeMap<Long,ArrayList<ReplayProgrammeCatalog.Programme>> byDay=
           new TreeMap<>(Collections.reverseOrder());
       for(ReplayProgrammeCatalog.Programme programme:programmes){
         if(programme==null||programme.routes==null||programme.routes.isEmpty())continue;
-        Calendar day=Calendar.getInstance();
+        Calendar day=Calendar.getInstance(replayTimeZone);
         day.setTimeInMillis(programme.startMillis);
         day.set(Calendar.HOUR_OF_DAY,0);day.set(Calendar.MINUTE,0);
         day.set(Calendar.SECOND,0);day.set(Calendar.MILLISECOND,0);
@@ -9485,8 +9495,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           focusBg.setCornerRadius(dp(5));
           row.setBackground(normalBg);
           TextView timeLabel=new TextView(this);
-          timeLabel.setText(android.text.format.DateFormat.format("HH:mm",programme.startMillis)
-              +" - "+android.text.format.DateFormat.format("HH:mm",programme.endMillis));
+          timeLabel.setText(replayClockFormat.format(new java.util.Date(programme.startMillis))
+              +" - "+replayClockFormat.format(new java.util.Date(programme.endMillis)));
           timeLabel.setTextColor(Color.rgb(255,205,95));
           timeLabel.setTextSize(14);
           timeLabel.setSingleLine(true);
@@ -9519,7 +9529,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           rows.addView(row,rowParams);
         }
       };
-      Calendar today=Calendar.getInstance();
+      Calendar today=Calendar.getInstance(replayTimeZone);
       today.set(Calendar.HOUR_OF_DAY,0);today.set(Calendar.MINUTE,0);
       today.set(Calendar.SECOND,0);today.set(Calendar.MILLISECOND,0);
       final long todayKey=today.getTimeInMillis();
@@ -9529,7 +9539,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final long dayKey=entry.getKey();
         Button tab=new Button(this);
         String label=dayKey==todayKey?"今天":dayKey==yesterdayKey?"昨天":
-            android.text.format.DateFormat.format("MM-dd",dayKey).toString();
+            replayDateFormat.format(new java.util.Date(dayKey));
         tab.setText(label+"  "+entry.getValue().size());
         tab.setAllCaps(false);
         tab.setTextSize(13);
@@ -9643,10 +9653,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // interrupting live playback. No player is released until one is valid.
         for(ReplayProgrammeCandidatePolicy.Candidate candidate:routes){
           if(candidate==null||!candidate.isReady()||candidate.request==null)continue;
+          // The EPG provider's TVG ID may belong to a backup route and differ
+          // from the original live channel's TVG ID. Validate both identities
+          // separately, matching the already-correct retry path below.
           request=ReplayRuntimeResolver.prepareRequest(
-              getApplicationContext(),channel.roomChannelId,liveTvgId,liveMediaId,
-              liveUrl,liveGeneration,programme,candidate.request.providerId,
-              candidate.endpoint,validationTime);
+              getApplicationContext(),channel.roomChannelId,programme.providerChannelId,
+              liveTvgId,liveMediaId,liveUrl,liveGeneration,programme,
+              candidate.request.providerId,candidate.endpoint,validationTime);
           if(request!=null){chosenRoute=candidate;chosenRouteIndex=routes.indexOf(candidate);break;}
         }
         final ReplayPlaybackRequest validatedRequest=request;
