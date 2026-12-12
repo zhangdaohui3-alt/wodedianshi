@@ -116,17 +116,12 @@ public final class ReplayRuntimeResolver {
             }
             List<ReplayProgrammeCatalog.SourceRoute> routes =
                     readExactRoutes(context, canonicalChannelId);
-            boolean hasMiguReplayRoute = false;
-            for (ReplayProgrammeCatalog.SourceRoute route : routes) {
-                if (route != null && route.replay != null
-                        && MiguReplayPolicy.isMiguReplayRoute(route.url, route.replay)) {
-                    hasMiguReplayRoute = true;
-                    break;
-                }
-            }
-            // Existing Migu live routes already supply ProgramID. Only fetch the
-            // catalogue when this China channel has no Migu replay route yet.
-            if (chinaScopedForReplay && !hasMiguReplayRoute) {
+            // A persisted Migu route proves only that a ProgramID was known
+            // previously; it does not prove the provider catalogue is current.
+            // Refresh on the provider's own 12h success / 15m failure cache for
+            // every China channel. Otherwise an expired or remapped ProgramID can
+            // remain pinned forever simply because its stale route still exists.
+            if (chinaScopedForReplay) {
                 try {
                     MiguReplayCatalogProvider.RefreshResult catalog =
                             MiguReplayCatalogProvider.refreshIfNeeded(
