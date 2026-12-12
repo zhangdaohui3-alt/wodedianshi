@@ -12,6 +12,7 @@ import java.util.List;
 public final class VodSourceRegistryStore {
     private static final String KEY = "vod_source_registry_v1";
     private static final String HEALTH_KEY = "vod_source_health_v1";
+    private static final Object HEALTH_LOCK = new Object();
 
     private VodSourceRegistryStore() {}
 
@@ -62,6 +63,7 @@ public final class VodSourceRegistryStore {
     /** Persist one source's independent health state; other sources are untouched. */
     public static void recordHealth(Context context, String sourceId, boolean success, long nowMs) {
         if (sourceId == null || sourceId.trim().isEmpty()) return;
+        synchronized (HEALTH_LOCK) {
         try {
             Context app = context.getApplicationContext();
             String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
@@ -81,6 +83,7 @@ public final class VodSourceRegistryStore {
             new com.wodedianshi.tv.db.AppStateEditor(app).putString(HEALTH_KEY, root.toString()).apply();
         } catch (Exception ignored) {
             // Health bookkeeping must never break catalogue search.
+        }
         }
     }
 
