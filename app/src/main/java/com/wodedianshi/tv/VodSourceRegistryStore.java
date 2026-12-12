@@ -11,6 +11,7 @@ import java.util.List;
 /** Small configuration store; catalogue records remain in the existing VOD cache. */
 public final class VodSourceRegistryStore {
     private static final String KEY = "vod_source_registry_v1";
+    private static final String HEALTH_KEY = "vod_source_health_v1";
 
     private VodSourceRegistryStore() {}
 
@@ -34,6 +35,53 @@ public final class VodSourceRegistryStore {
             // A malformed newer snapshot must not crash the app or erase the last value.
         }
         return new ArrayList<>(result.values());
+    }
+
+    public static VodSourceHealthPolicy.Snapshot loadHealth(Context context, String sourceId) {
+        try {
+            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
+                    context.getApplicationContext()).appStateDao().getValue(HEALTH_KEY);
+            JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+            JSONObject row = root.optJSONObject(sourceId);
+            if (row == null) return VodSourceHealthPolicy.initial();
+            VodSourceHealthPolicy.State state;
+            try { state = VodSourceHealthPolicy.State.valueOf(row.optString("state", "HEALTHY")); }
+            catch (Exception ignored) { state = VodSourceHealthPolicy.State.HEALTHY; }
+            return VodSourceHealthPolicy.restore(state, row.optInt("failures", 0),
+                    row.optLong("lastSuccess", 0L), row.optLong("lastFailure", 0L),
+                    row.optLong("nextAttempt", 0L));
+        } catch (Exception ignored) {
+            return VodSourceHealthPolicy.initial();
+        }
+    }
+
+    public static boolean canAttempt(Context context, String sourceId, long nowMs) {
+        return loadHealth(context, sourceId).canAttempt(nowMs);
+    }
+
+    /** Persist one source's independent health state; other sources are untouched. */
+    public static void recordHealth(Context context, String sourceId, boolean success, long nowMs) {
+        if (sourceId == null || sourceId.trim().isEmpty()) return;
+        try {
+            Context app = context.getApplicationContext();
+            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
+                    .appStateDao().getValue(HEALTH_KEY);
+            JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+            VodSourceHealthPolicy.Snapshot previous = loadHealth(app, sourceId);
+            VodSourceHealthPolicy.Snapshot next = success
+                    ? VodSourceHealthPolicy.recordSuccess(previous, nowMs)
+                    : VodSourceHealthPolicy.recordFailure(previous, nowMs);
+            JSONObject row = new JSONObject();
+            row.put("state", next.state.name());
+            row.put("failures", next.consecutiveFailures);
+            row.put("lastSuccess", next.lastSuccessAtMs);
+            row.put("lastFailure", next.lastFailureAtMs);
+            row.put("nextAttempt", next.nextAttemptAtMs);
+            root.put(sourceId, row);
+            new com.wodedianshi.tv.db.AppStateEditor(app).putString(HEALTH_KEY, root.toString()).apply();
+        } catch (Exception ignored) {
+            // Health bookkeeping must never break catalogue search.
+        }
     }
 
     /** Merge new upstream entries while preserving a user's local enabled/disabled choice. */
