@@ -4316,11 +4316,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 ArrayList<VodItem> result=fetchCmsVodSource(cmsSource,searchTerm);
                 VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
                 return result;
-              }catch(Exception error){
-                if(!(error instanceof java.io.InterruptedIOException)
+              }catch(Exception sourceError){
+                if(!(sourceError instanceof java.io.InterruptedIOException)
                     &&!Thread.currentThread().isInterrupted())
                   VodSourceRegistryStore.recordHealth(this,cmsSource.id,false,System.currentTimeMillis());
-                throw error;
+                throw sourceError;
               }
             }));
           }
