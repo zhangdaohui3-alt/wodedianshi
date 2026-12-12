@@ -2561,16 +2561,30 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
+    String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
     VodItem(String t,String id,String u,String l){this(t,id,u,l,"");}
     VodItem(String t,String id,String u,String l,String poster){title=t;identifier=id;url=u;license=l;posterUrl=poster==null?"":poster;}
+    VodItem(String t,String id,String u,String l,String poster,String playFrom,String playUrl,
+            String synopsis,String year,String remarks,String sourceName){
+      this(t,id,u,l,poster);cmsPlayFrom=safeVodText(playFrom);cmsPlayUrl=safeVodText(playUrl);
+      cmsSynopsis=safeVodText(synopsis);cmsYear=safeVodText(year);cmsRemarks=safeVodText(remarks);
+      cmsSourceName=safeVodText(sourceName);
+    }
   }
+  private static String safeVodText(String value){return value==null?"":value;}
   private static org.json.JSONObject vodItemJson(VodItem item)throws org.json.JSONException{
     return new org.json.JSONObject().put("title",item.title).put("id",item.identifier)
-        .put("url",item.url).put("license",item.license).put("poster",item.posterUrl);
+        .put("url",item.url).put("license",item.license).put("poster",item.posterUrl)
+        .put("cmsPlayFrom",item.cmsPlayFrom).put("cmsPlayUrl",item.cmsPlayUrl)
+        .put("cmsSynopsis",item.cmsSynopsis).put("cmsYear",item.cmsYear)
+        .put("cmsRemarks",item.cmsRemarks).put("cmsSourceName",item.cmsSourceName);
   }
   private static VodItem vodItemFromJson(org.json.JSONObject row){
     return new VodItem(row.optString("title",""),row.optString("id",""),
-        row.optString("url",""),row.optString("license",""),row.optString("poster",""));
+        row.optString("url",""),row.optString("license",""),row.optString("poster",""),
+        row.optString("cmsPlayFrom",""),row.optString("cmsPlayUrl",""),
+        row.optString("cmsSynopsis",""),row.optString("cmsYear",""),
+        row.optString("cmsRemarks",""),row.optString("cmsSourceName",""));
   }
   private Dialog vodPlayerDialog;
   private Dialog vodCatalogueDialog;
@@ -3291,6 +3305,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new AlertDialog.Builder(MainActivity.this).setTitle(item.title)
               .setMessage("已找到影片资料"+(item.posterUrl.isEmpty()?"，暂时没有取得海报":"和影片缩略图")+"。\n\n目前没有查到可直接播放的公开授权视频源，因此不会把资料页或平台网页冒充成影片播放。你可以查看影片信息，或在已安装的正版电视客户端中搜索片名。")
               .setPositiveButton("知道了",null).show();
+        }else if(item.identifier.startsWith("cms:")&&!item.cmsPlayUrl.isEmpty()){
+          showCmsVodDetails(item);
         }else playVodInside(item);
       });
       // Deterministic D-pad navigation: up/down preserve the current column.
@@ -4375,17 +4391,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String lineName="";
       for(VodPlaybackSourceParser.PlaySource line:playback.sources){
         if(line.episodes.isEmpty())continue;
-        playableUrl=line.episodes.get(0).url;
-        episodeName=line.episodes.get(0).name;
-        lineName=line.name;
-        break;
+        for(VodPlaybackSourceParser.Episode episode:line.episodes){
+          if(episode.url.startsWith("https://")){
+            playableUrl=episode.url;episodeName=episode.name;lineName=line.name;break;
+          }
+        }
+        if(!playableUrl.isEmpty())break;
       }
-      // The existing card/player contract accepts direct media only. Keep CMS
-      // metadata-only rows out until the detail/episode UI can represent them safely.
-      if(!playableUrl.startsWith("https://"))continue;
+      // Retain the complete parsed playback metadata for the detail/episode
+      // chooser. The card's URL is only a safe fallback, not the selected episode.
+      if(playableUrl.isEmpty())continue;
       String identity="cms:"+source.id+":"+record.id;
       String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
-      items.add(new VodItem(record.title,identity,playableUrl,license,record.posterUrl));
+      items.add(new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
+          record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name));
       if(items.size()>=40)break;
     }
     return items;
@@ -4547,6 +4566,41 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private String encodeArchivePath(String path){
     try{String[] parts=path.split("/");StringBuilder out=new StringBuilder();for(String p:parts){if(out.length()>0)out.append("/");out.append(URLEncoder.encode(p,"UTF-8").replace("+","%20"));}return out.toString();}catch(Exception e){return path;}
+  }
+  private void showCmsVodDetails(VodItem item){
+    if(item==null)return;
+    VodPlaybackSourceParser.Result parsed=VodPlaybackSourceParser.parse(item.cmsPlayFrom,item.cmsPlayUrl);
+    ArrayList<String> labels=new ArrayList<>();
+    ArrayList<VodItem> episodes=new ArrayList<>();
+    for(int lineIndex=0;lineIndex<parsed.sources.size();lineIndex++){
+      VodPlaybackSourceParser.PlaySource line=parsed.sources.get(lineIndex);
+      for(int episodeIndex=0;episodeIndex<line.episodes.size();episodeIndex++){
+        VodPlaybackSourceParser.Episode episode=line.episodes.get(episodeIndex);
+        if(!episode.url.startsWith("https://"))continue;
+        labels.add(line.name+"  ·  "+episode.name);
+        String episodeId=item.identifier+"|"+lineIndex+"|"+episodeIndex;
+        episodes.add(new VodItem(item.title+" · "+episode.name,episodeId,episode.url,
+            "CMS · "+item.cmsSourceName+" · "+line.name+" · "+episode.name,item.posterUrl));
+        if(episodes.size()>=200)break;
+      }
+      if(episodes.size()>=200)break;
+    }
+    if(episodes.isEmpty()){
+      new AlertDialog.Builder(this).setTitle(item.title)
+          .setMessage("已取得影片资料，但没有解析到可用的 HTTPS 播放集数。\n\n"+
+              item.cmsSynopsis).setPositiveButton("知道了",null).show();
+      return;
+    }
+    StringBuilder detail=new StringBuilder();
+    if(!item.cmsYear.isEmpty())detail.append("年份：").append(item.cmsYear).append("\n");
+    if(!item.cmsRemarks.isEmpty())detail.append("备注：").append(item.cmsRemarks).append("\n");
+    if(!item.cmsSourceName.isEmpty())detail.append("来源：").append(item.cmsSourceName).append("\n");
+    if(!item.cmsSynopsis.isEmpty())detail.append("\n").append(item.cmsSynopsis);
+    new AlertDialog.Builder(this).setTitle(item.title)
+        .setMessage(detail.length()==0?"选择播放线路与集数":detail.toString())
+        .setItems(labels.toArray(new String[0]),(dialog,which)->{
+          if(which>=0&&which<episodes.size())playVodInside(episodes.get(which));
+        }).setNegativeButton("返回",null).show();
   }
   private void playVodInside(VodItem item){
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
