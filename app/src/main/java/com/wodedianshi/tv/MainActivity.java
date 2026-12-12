@@ -4351,14 +4351,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           int cmsSourceCount=0;
           for(VodSourceDefinition configuredSource:VodSourceRegistryStore.load(this)){
             if(configuredSource==null||!configuredSource.enabled
-                ||configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON)continue;
+                ||(configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON
+                    &&configuredSource.kind!=VodSourceDefinition.Kind.M3U))continue;
             if(cmsSourceCount++>=8)break;
             if(!VodSourceRegistryStore.canAttempt(this,configuredSource.id,
                 System.currentTimeMillis()))continue;
             final VodSourceDefinition cmsSource=configuredSource;
             sourceFutures.add(sourceCompletion.submit(()->{
               try{
-                ArrayList<VodItem> result=fetchCmsVodSource(cmsSource,searchTerm);
+                ArrayList<VodItem> result=cmsSource.kind==VodSourceDefinition.Kind.M3U
+                    ?fetchM3uVodSource(cmsSource,searchTerm)
+                    :fetchCmsVodSource(cmsSource,searchTerm);
                 VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
                 return result;
               }catch(Exception sourceError){
@@ -4464,6 +4467,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       items.add(new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
           record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name));
       if(items.size()>=40)break;
+    }
+    return items;
+  }
+  private ArrayList<VodItem> fetchM3uVodSource(VodSourceDefinition source,String keyword)throws Exception{
+    ArrayList<VodItem> items=new ArrayList<>();
+    if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.M3U
+        ||keyword==null||keyword.trim().isEmpty())return items;
+    String playlist=httpGetFast(source.url);
+    if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
+    List<VodM3uParser.Item> parsed=VodM3uParser.parse(playlist,keyword,40);
+    for(VodM3uParser.Item record:parsed){
+      if(Thread.currentThread().isInterrupted())break;
+      String identity="m3u:"+source.id+":"+record.url;
+      String license="M3U · "+source.name+(record.category.isEmpty()?"":" · "+record.category);
+      items.add(new VodItem(record.title,identity,record.url,license,""));
     }
     return items;
   }
