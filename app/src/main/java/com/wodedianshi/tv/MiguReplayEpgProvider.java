@@ -255,24 +255,27 @@ public final class MiguReplayEpgProvider {
             JSONObject body = root.optJSONObject("body");
             JSONArray programs = body == null ? null : body.optJSONArray("program");
             if (programs == null || programs.length() == 0) return Collections.emptyList();
-            JSONObject first = programs.optJSONObject(0);
-            JSONArray items = first == null ? null : first.optJSONArray("content");
-            if (items == null || items.length() == 0) return Collections.emptyList();
-
             ArrayList<EpgProgrammeEntity> result = new ArrayList<>();
             HashSet<String> seen = new HashSet<>();
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.optJSONObject(i);
-                if (item == null) continue;
-                String title = clean(item.optString("contName", ""));
-                long start = readTimestamp(item.opt("startTime"));
-                long end = readTimestamp(item.opt("endTime"));
-                if (empty(title) || start <= 0L || end <= start
-                        || start >= windowEndMillis || end <= windowStartMillis) continue;
-                String key = start + "|" + end + "|" + title;
-                if (!seen.add(key)) continue;
-                result.add(new EpgProgrammeEntity(feedId, channelId, providerChannelId,
-                        start, end, title, "", fetchedAt));
+            // Do not assume the provider returns exactly one group in "program".
+            // An empty first group must not hide valid content in later groups.
+            for (int groupIndex = 0; groupIndex < programs.length(); groupIndex++) {
+                JSONObject group = programs.optJSONObject(groupIndex);
+                JSONArray items = group == null ? null : group.optJSONArray("content");
+                if (items == null) continue;
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject item = items.optJSONObject(i);
+                    if (item == null) continue;
+                    String title = clean(item.optString("contName", ""));
+                    long start = readTimestamp(item.opt("startTime"));
+                    long end = readTimestamp(item.opt("endTime"));
+                    if (empty(title) || start <= 0L || end <= start
+                            || start >= windowEndMillis || end <= windowStartMillis) continue;
+                    String key = start + "|" + end + "|" + title;
+                    if (!seen.add(key)) continue;
+                    result.add(new EpgProgrammeEntity(feedId, channelId, providerChannelId,
+                            start, end, title, "", fetchedAt));
+                }
             }
             return Collections.unmodifiableList(result);
         } catch (org.json.JSONException malformed) {
@@ -345,8 +348,11 @@ public final class MiguReplayEpgProvider {
             JSONArray programs = body == null ? null : body.optJSONArray("program");
             if (programs == null) return false;
             if (programs.length() == 0) return true;
-            JSONObject first = programs.optJSONObject(0);
-            return first != null && first.optJSONArray("content") != null;
+            for (int i = 0; i < programs.length(); i++) {
+                JSONObject group = programs.optJSONObject(i);
+                if (group != null && group.optJSONArray("content") != null) return true;
+            }
+            return programs.length() == 0;
         } catch (org.json.JSONException malformed) {
             return false;
         }
