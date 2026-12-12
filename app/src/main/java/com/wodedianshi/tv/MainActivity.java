@@ -9668,16 +9668,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // A non-empty EPG result may contain guide-only rows. Never open the
       // replay picker unless the resolver confirms at least one real route,
       // and never render guide-only rows as selectable replay programmes.
-      if(programmes==null||!programmes.hasPlayableProgrammes()){
+      // Keep the provider's complete programme schedule visible. A programme
+      // without a verified catch-up route is shown as unavailable, never hidden
+      // and never allowed to launch playback.
+      if(programmes==null||programmes.programmes==null||programmes.programmes.isEmpty()){
         toast(replayUnavailableMessage(programmes));
         return;
       }
-      final ArrayList<ReplayProgrammeCatalog.Programme> playableProgrammes=new ArrayList<>();
+      final ArrayList<ReplayProgrammeCatalog.Programme> visibleProgrammes=new ArrayList<>();
       for(ReplayProgrammeCatalog.Programme programme:programmes.programmes){
-        if(programme!=null&&programme.routes!=null&&!programme.routes.isEmpty())
-          playableProgrammes.add(programme);
+        if(programme!=null)visibleProgrammes.add(programme);
       }
-      if(playableProgrammes.isEmpty()){
+      if(visibleProgrammes.isEmpty()){
         toast(replayUnavailableMessage(programmes));
         return;
       }
@@ -9708,7 +9710,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // from the programme list instead of dumping several days into one flat list.
       final TreeMap<Long,ArrayList<ReplayProgrammeCatalog.Programme>> byDay=
           new TreeMap<>(Collections.reverseOrder());
-      for(ReplayProgrammeCatalog.Programme programme:playableProgrammes){
+      for(ReplayProgrammeCatalog.Programme programme:visibleProgrammes){
         if(programme==null)continue;
         Calendar day=Calendar.getInstance(replayTimeZone(),Locale.CHINA);
         day.setTimeInMillis(programme.startMillis);
