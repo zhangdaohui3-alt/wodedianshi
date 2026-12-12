@@ -32,7 +32,7 @@ public final class VodM3uParser {
             String title = entry.name == null ? "" : entry.name.trim();
             String url = entry.url.trim();
             String group = entry.group == null ? "" : entry.group.trim();
-            if (title.isEmpty() || !SourceSelectionPolicy.isHttpUrl(url)) return;
+            if (title.isEmpty() || !SourceSelectionPolicy.isHttpUrl(url) || isLiveGroup(group)) return;
             String searchable = normalize(title + " " + group);
             if (!searchable.contains(needle)) return;
             if (!isVODGroup(group) && !normalize(title).contains(needle)) return;
@@ -41,6 +41,12 @@ public final class VodM3uParser {
             result.add(new Item(title, url, group));
         });
         return result;
+    }
+
+    private static boolean isLiveGroup(String group) {
+        String value = normalize(group);
+        return value.contains("直播") || value.contains("live") || value.contains("新闻")
+                || value.contains("卫视") || value.contains("体育频道") || value.contains("地方台");
     }
 
     private static boolean isVODGroup(String group) {
