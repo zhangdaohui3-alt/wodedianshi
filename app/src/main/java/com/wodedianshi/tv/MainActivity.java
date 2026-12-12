@@ -5287,16 +5287,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * usable; these accelerators may arrive later and are guarded by both version
    * and membership generation so stale work can never attach to a newer snapshot.
    */
+  private boolean catalogueDerivedWarmupPending;
   private void scheduleCatalogueDerivedWarmup(){
+    if(hasPlaybackCatalogueOwner()){
+      catalogueDerivedWarmupPending=true;
+      catalogueReloadDeferredForPlayback=true;
+      android.util.Log.i("MyTVStartup","catalogue_derived_warmup_deferred_for_playback");
+      return;
+    }
     final long version=loadedRoomCatalogueVersion;
     final long membership=catalogueMembershipGeneration;
     final ArrayList<Channel> entries;
     synchronized(channels){entries=new ArrayList<>(channels);}
     if(entries.isEmpty()||version<=0L)return;
+    catalogueDerivedWarmupPending=false;
     try{
       worker.execute(()->{
         java.util.function.BooleanSupplier cancelled=()->isFinishing()||isDestroyed()
-            ||version!=loadedRoomCatalogueVersion||membership!=catalogueMembershipGeneration;
+            ||hasPlaybackCatalogueOwner()||version!=loadedRoomCatalogueVersion
+            ||membership!=catalogueMembershipGeneration;
         try{
           long localStarted=android.os.SystemClock.elapsedRealtime();
           SnapshotCategoryIndex.LocalMembership local=buildLocalMembership(entries,cancelled,true);
@@ -5307,8 +5316,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           org.json.JSONObject scores=readIndexedPlaybackScores(entries,version,cancelled);
           boolean qualityCurrent=qualityRevision.equals(readQualityOnlyRevision());
           uiHandler.post(()->{
-            if(isFinishing()||isDestroyed()||version!=loadedRoomCatalogueVersion
-                ||membership!=catalogueMembershipGeneration)return;
+            if(isFinishing()||isDestroyed()||hasPlaybackCatalogueOwner()
+                ||version!=loadedRoomCatalogueVersion||membership!=catalogueMembershipGeneration)return;
             if(local!=null)preparedLocalSnapshot=
                 new SnapshotCategoryIndex.PreparedLocal(membership,local);
             if(scores!=null&&qualityCurrent){
@@ -5318,12 +5327,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             android.util.Log.i("MyTVStartup","catalogue_derived_warmup_published version="+version);
           });
         }catch(SourceProbeTimePolicy.PublicationPausedException superseded){
-          android.util.Log.d("MyTVStartup","catalogue_derived_warmup_superseded");
+          uiHandler.post(()->{
+            if(activityStarted&&!isFinishing()&&!isDestroyed()){
+              catalogueDerivedWarmupPending=true;
+              catalogueReloadDeferredForPlayback=true;
+            }
+          });
+          android.util.Log.d("MyTVStartup","catalogue_derived_warmup_paused_for_viewing");
         }catch(Throwable failure){
           android.util.Log.w("MyTVStartup","catalogue_derived_warmup_deferred",failure);
         }
       });
     }catch(RuntimeException rejected){
+      catalogueDerivedWarmupPending=true;
       android.util.Log.w("MyTVStartup","catalogue_derived_warmup_rejected",rejected);
     }
   }
@@ -11100,6 +11116,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(catalogueSourceHydrationPending){
       catalogueSourceHydrationPending=false;
       scheduleCatalogueSourceHydration();
+    }else if(catalogueDerivedWarmupPending){
+      scheduleCatalogueDerivedWarmup();
     }else{
       reloadChannelsAfterBackgroundUpdateIfNeeded();
     }
