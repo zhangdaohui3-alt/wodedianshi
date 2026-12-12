@@ -9902,6 +9902,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           row.setGravity(Gravity.CENTER_VERTICAL);
           row.setPadding(dp(10),dp(4),dp(8),dp(4));
           row.setBackgroundColor(Color.rgb(20,34,54));
+          row.setFocusable(true);
+          row.setFocusableInTouchMode(true);
+          row.setOnFocusChangeListener((view,focused)->view.setBackgroundColor(
+              focused?Color.rgb(38,92,145):Color.rgb(20,34,54)));
           TextView timeLabel=new TextView(this);
           timeLabel.setText(formatReplayChinaTime(programme.startMillis,"HH:mm")
               +" - "+formatReplayChinaTime(programme.endMillis,"HH:mm"));
@@ -9957,7 +9961,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           renderDay.run();
           scroll.post(()->{
             scroll.scrollTo(0,0);
+            previewScroll.scrollTo(0,0);
             if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
+            else if(previewRows.getChildCount()>0)previewRows.getChildAt(0).requestFocus();
           });
         });
         tabButtons.add(tab);
