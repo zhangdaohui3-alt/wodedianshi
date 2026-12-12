@@ -9612,6 +9612,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final String expectedMediaId=currentMediaId;
     final long now=System.currentTimeMillis();
     final long windowStart=replayWindowStartMillis(targetChannel,now);
+    // Request one week of future EPG as a guide only; future rows are never replay candidates.
+    final long windowEnd=now+7L*24L*60L*60L*1000L;
     // Show the replay surface immediately while Room resolves verified programme
     // routes. Back cancels this query so a late callback cannot reopen the menu.
     final Dialog loadingDialog=new Dialog(this);
@@ -9646,14 +9648,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       loadingDialog.getWindow().setDimAmount(0.12f);
       loadingDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
       loadingDialog.getWindow().setLayout(
-          Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(520)),
+          Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(880)),
           -2);
     }
     // Provider refresh has a shared 42s ceiling; leave a small margin for Room readback
     // and the UI callback so the loading surface cannot expire before results are delivered.
     uiHandler.postDelayed(replayLookupTimeout,
         MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS + 5000L);
-    readCurrentReplayWindow(targetChannel,targetIndex,windowStart,now,
+    readCurrentReplayWindow(targetChannel,targetIndex,windowStart,windowEnd,
         expectedGeneration,expectedMediaId,programmes->{
       uiHandler.removeCallbacks(replayLookupTimeout);
       if(loadingDialog.isShowing())loadingDialog.dismiss();
@@ -9782,14 +9784,52 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       emptyDay.setVisibility(View.GONE);
       programmeColumn.addView(emptyDay,new LinearLayout.LayoutParams(-1,dp(48)));
 
+      LinearLayout previewColumn=new LinearLayout(this);
+      previewColumn.setOrientation(LinearLayout.VERTICAL);
+      previewColumn.setPadding(dp(6),0,0,0);
+      lists.addView(previewColumn,new LinearLayout.LayoutParams(0,-1,1.0f));
+
+      TextView previewHeading=new TextView(this);
+      previewHeading.setText("预告单");
+      previewHeading.setTextColor(Color.rgb(255,205,95));
+      previewHeading.setTextSize(14);
+      previewHeading.setGravity(Gravity.CENTER_VERTICAL);
+      previewHeading.setPadding(dp(10),0,dp(6),dp(6));
+      previewColumn.addView(previewHeading,new LinearLayout.LayoutParams(-1,dp(34)));
+
+      ScrollView previewScroll=new ScrollView(this);
+      previewScroll.setFillViewport(false);
+      previewScroll.setVerticalScrollBarEnabled(true);
+      previewScroll.setSmoothScrollingEnabled(true);
+      previewColumn.addView(previewScroll,new LinearLayout.LayoutParams(-1,0,1.0f));
+      LinearLayout previewRows=new LinearLayout(this);
+      previewRows.setOrientation(LinearLayout.VERTICAL);
+      previewRows.setPadding(dp(2),0,dp(2),dp(4));
+      previewScroll.addView(previewRows,new ScrollView.LayoutParams(-1,-2));
+
+      TextView emptyPreview=new TextView(this);
+      emptyPreview.setTextColor(Color.LTGRAY);
+      emptyPreview.setTextSize(13);
+      emptyPreview.setGravity(Gravity.CENTER);
+      emptyPreview.setText("暂无未来节目资料");
+      emptyPreview.setVisibility(View.GONE);
+      previewColumn.addView(emptyPreview,new LinearLayout.LayoutParams(-1,dp(48)));
+
       final long[] selectedDay={byDay.isEmpty()?0L:byDay.firstKey()};
       final ArrayList<Button> tabButtons=new ArrayList<>();
       Runnable renderDay=()->{
         rows.removeAllViews();
+        previewRows.removeAllViews();
         ArrayList<ReplayProgrammeCatalog.Programme> dayItems=byDay.get(selectedDay[0]);
-        emptyDay.setVisibility(dayItems==null||dayItems.isEmpty()?View.VISIBLE:View.GONE);
-        if(dayItems==null)return;
-        for(ReplayProgrammeCatalog.Programme programme:dayItems){
+        ArrayList<ReplayProgrammeCatalog.Programme> previewItems=new ArrayList<>();
+        ArrayList<ReplayProgrammeCatalog.Programme> replayItems=new ArrayList<>();
+        if(dayItems!=null)for(ReplayProgrammeCatalog.Programme item:dayItems){
+          if(item.startMillis>System.currentTimeMillis())previewItems.add(item);
+          else replayItems.add(item);
+        }
+        emptyDay.setVisibility(replayItems.isEmpty()?View.VISIBLE:View.GONE);
+        emptyPreview.setVisibility(previewItems.isEmpty()?View.VISIBLE:View.GONE);
+        for(ReplayProgrammeCatalog.Programme programme:replayItems){
           // EPG rows use fixed time/title/route columns so long Chinese titles
           // never push the time off-screen on TV resolutions.
           LinearLayout row=new LinearLayout(this);
@@ -9855,6 +9895,35 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,dp(52));
           rowParams.bottomMargin=dp(4);
           rows.addView(row,rowParams);
+        }
+        for(ReplayProgrammeCatalog.Programme programme:previewItems){
+          LinearLayout row=new LinearLayout(this);
+          row.setOrientation(LinearLayout.VERTICAL);
+          row.setGravity(Gravity.CENTER_VERTICAL);
+          row.setPadding(dp(10),dp(4),dp(8),dp(4));
+          row.setBackgroundColor(Color.rgb(20,34,54));
+          TextView timeLabel=new TextView(this);
+          timeLabel.setText(formatReplayChinaTime(programme.startMillis,"HH:mm")
+              +" - "+formatReplayChinaTime(programme.endMillis,"HH:mm"));
+          timeLabel.setTextColor(Color.rgb(255,205,95));
+          timeLabel.setTextSize(12);
+          timeLabel.setSingleLine(true);
+          row.addView(timeLabel,new LinearLayout.LayoutParams(-1,-2));
+          TextView titleLabel=new TextView(this);
+          titleLabel.setText(programme.title);
+          titleLabel.setTextColor(Color.WHITE);
+          titleLabel.setTextSize(14);
+          titleLabel.setSingleLine(true);
+          titleLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+          row.addView(titleLabel,new LinearLayout.LayoutParams(-1,-2));
+          TextView statusLabel=new TextView(this);
+          statusLabel.setText("节目预告 · 不可回看");
+          statusLabel.setTextColor(Color.LTGRAY);
+          statusLabel.setTextSize(11);
+          row.addView(statusLabel,new LinearLayout.LayoutParams(-1,-2));
+          LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,dp(64));
+          rowParams.bottomMargin=dp(4);
+          previewRows.addView(row,rowParams);
         }
       };
       Calendar today=Calendar.getInstance(replayTimeZone(),Locale.CHINA);
