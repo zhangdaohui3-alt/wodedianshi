@@ -2625,20 +2625,31 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     note.setTextSize(12);
     wrap.addView(note,new LinearLayout.LayoutParams(-1,-2));
     wrap.addView(input,new LinearLayout.LayoutParams(-1,dp(150)));
-    new AlertDialog.Builder(this).setTitle("导入影视源").setView(wrap)
-        .setNegativeButton("取消",null)
-        .setPositiveButton("导入",(dialog,which)->{
-          VodSourceImportParser.Result parsed=VodSourceImportParser.parse(input.getText().toString());
-          if(parsed.sources.isEmpty()){
-            String reason=parsed.rejected.isEmpty()?"没有识别到来源":parsed.rejected.get(0);
-            toast("未导入："+reason);
-            return;
-          }
-          int added=VodSourceRegistryStore.merge(this,parsed.sources);
-          String message="识别 "+parsed.sources.size()+" 条，新增 "+added+" 条";
-          if(!parsed.rejected.isEmpty())message+="，跳过 "+parsed.rejected.size()+" 条无效项";
+    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("导入影视源")
+        .setView(wrap).setNegativeButton("取消",null).setPositiveButton("导入",null).create();
+    dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+      VodSourceImportParser.Result parsed=VodSourceImportParser.parse(input.getText().toString());
+      if(parsed.sources.isEmpty()){
+        String reason=parsed.rejected.isEmpty()?"没有识别到来源":parsed.rejected.get(0);
+        toast("未导入："+reason);
+        return;
+      }
+      final int recognized=parsed.sources.size();
+      final int rejected=parsed.rejected.size();
+      dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+      // Room access must stay off the UI thread; AppStateEditor commits the registry transaction.
+      worker.execute(()->{
+        int added=VodSourceRegistryStore.merge(this,parsed.sources);
+        uiHandler.post(()->{
+          if(isFinishing()||isDestroyed())return;
+          dialog.dismiss();
+          String message="识别 "+recognized+" 条，新增 "+added+" 条";
+          if(rejected>0)message+="，跳过 "+rejected+" 条无效项";
           toast(message);
-        }).show();
+        });
+      });
+    }));
+    dialog.show();
   }
   private void vodDialog(){
     if(!startupDataReady||!activityStarted||isFinishing()||isDestroyed())return;
