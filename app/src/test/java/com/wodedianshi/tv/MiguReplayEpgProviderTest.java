@@ -30,6 +30,22 @@ public class MiguReplayEpgProviderTest {
         assertEquals(1700003600000L, rows.get(0).endMillis);
     }
 
+    @Test public void parsesLaterMiguProgrammeGroupsWhenFirstGroupIsEmpty() {
+        String json = "{\"body\":{\"program\":["
+                + "{\"content\":[]},"
+                + "{\"content\":[{\"contName\":\"焦点访谈\","
+                + "\"startTime\":1700000000000,\"endTime\":1700001800000}]},"
+                + "{\"content\":[{\"contName\":\"晚间新闻\","
+                + "\"startTime\":1700001800000,\"endTime\":1700003600000}]}"
+                + "]}}";
+        List<EpgProgrammeEntity> rows = MiguReplayEpgProvider.parseResponse(
+                json, "migu-feed-multi", "room-cctv1", "CCTV1", 1700004000000L,
+                1699999000000L, 1700005000000L);
+        assertEquals(2, rows.size());
+        assertEquals("焦点访谈", rows.get(0).title);
+        assertEquals("晚间新闻", rows.get(1).title);
+    }
+
     @Test public void supportsSecondBasedAndMillisecondBasedMiguTimes() {
         String json = "{\"body\":{\"program\":[{\"content\":["
                 + "{\"contName\":\"秒级时间\",\"startTime\":1700000000,\"endTime\":1700000600},"
