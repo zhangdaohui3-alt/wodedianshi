@@ -10128,6 +10128,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           replayWindow.setAttributes(params);
         }
       }
+      // Put initial D-pad focus on the date rail; the first focus event also
+      // selects that day, so the programme list is populated before navigation.
+      dayScroll.post(()->{
+        if(!tabButtons.isEmpty())tabButtons.get(0).requestFocus();
+        else if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
+        else if(previewRows.getChildCount()>0)previewRows.getChildAt(0).requestFocus();
+        else close.requestFocus();
+      });
       if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
       else if(!tabButtons.isEmpty())tabButtons.get(0).requestFocus();
       else close.requestFocus();
