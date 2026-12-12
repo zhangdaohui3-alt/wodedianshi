@@ -1057,13 +1057,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   /**
-   * Hydrate source ownership and replay metadata after first paint. The preview
-   * remains playable through each channel's primary route while this Room read
-   * runs; publication merges into the same channel objects on the UI thread.
+   * Hydrate source ownership and replay metadata after first paint.
+   *
+   * Build the complete channel array and all indexes on the worker. The old
+   * implementation merged every route into thousands of live Channel objects
+   * on the main thread, then called rebuildChannelIndexes() over the entire
+   * catalogue. That second full pass competed with playback and D-pad input.
+   * Publish only a prepared snapshot with short collection swaps.
    */
+  private boolean catalogueSourceHydrationPending;
   private void scheduleCatalogueSourceHydration(){
     final long expectedVersion=loadedRoomCatalogueVersion;
+    final long expectedMutation=catalogueMutationGeneration;
     if(expectedVersion<=0L)return;
+    final Set<String> savedFavorites=FavoriteMembershipPolicy.snapshot(favorites);
     try{
       worker.execute(()->{
         long hydrationStarted=android.os.SystemClock.elapsedRealtime();
@@ -1087,59 +1094,61 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           });
           if(snapshot==null||snapshot.catalogueVersion!=expectedVersion)
             throw new com.wodedianshi.tv.db.RoomCatalogueReader.StaleSnapshotException();
+          final PreparedRoomCatalogue prepared=prepareRoomCatalogue(hydrated,savedFavorites,
+              ()->isFinishing()||isDestroyed()||expectedVersion!=loadedRoomCatalogueVersion
+                  ||expectedMutation!=catalogueMutationGeneration);
           uiHandler.post(()->{
             if(isFinishing()||isDestroyed()||expectedVersion!=loadedRoomCatalogueVersion)return;
-            int merged=0;
+            if(expectedMutation!=catalogueMutationGeneration){
+              android.util.Log.i("MyTVStartup",
+                  "room_source_hydration_skipped_after_catalogue_mutation");
+              return;
+            }
+            // Never replace channel objects while a decoder owns the live session.
+            // Retry this prepared hydration after playback releases its catalogue lease.
+            if(hasPlaybackCatalogueOwner()){
+              catalogueSourceHydrationPending=true;
+              catalogueReloadDeferredForPlayback=true;
+              android.util.Log.i("MyTVStartup","room_source_hydration_deferred_for_playback");
+              return;
+            }
+            String selectedIdentity="";
+            String selectedUrl="";
             synchronized(channels){
-              HashMap<String,Channel> byId=new HashMap<>(Math.max(16,channels.size()*2));
-              HashMap<String,Channel> byIdentity=new HashMap<>(Math.max(16,channels.size()*2));
-              for(Channel current:channels)if(current!=null){
-                if(current.roomChannelId!=null)byId.put(current.roomChannelId,current);
-                byIdentity.put(identity(current),current);
+              if(selected>=0&&selected<channels.size()){
+                Channel current=channels.get(selected);
+                selectedIdentity=identity(current);
+                selectedUrl=current.activeSource>=0&&current.activeSource<current.backups.size()
+                    ?current.backups.get(current.activeSource):current.url;
               }
-              HashSet<Channel> initialized=new HashSet<>();
-              for(Channel source:hydrated){
-                Channel current=byId.get(source.roomChannelId);
-                if(current==null)current=byIdentity.get(identity(source));
-                if(current==null)continue;
-                boolean first=initialized.add(current);
-                String playingRoute=first&&selected>=0&&selected<channels.size()
-                    &&channels.get(selected)==current&&current.backups!=null
-                    &&current.activeSource>=0&&current.activeSource<current.backups.size()
-                    ?current.backups.get(current.activeSource):"";
-                current.mergeMetadata(source.tvgId,source.tvgName);
-                current.localDirectoryFacts=null;
-                if(first)current.backups.clear();
-                for(String route:source.backups)if(route!=null&&!route.isEmpty()
-                    &&!current.backups.contains(route))current.backups.add(route);
-                current.sourceScopes.addAll(source.sourceScopes);
-                for(Map.Entry<String,HashSet<String>> entry:source.backupSourceScopes.entrySet()){
-                  HashSet<String> scopes=current.backupSourceScopes.get(entry.getKey());
-                  if(scopes==null){scopes=new HashSet<>();current.backupSourceScopes.put(entry.getKey(),scopes);}
-                  scopes.addAll(entry.getValue());
-                }
-                for(Map.Entry<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> entry:source.backupSourceReplay.entrySet())
-                  current.backupSourceReplay.put(entry.getKey(),ReplaySourceOwnershipPolicy.merge(
-                      current.backupSourceReplay.get(entry.getKey()),entry.getValue()));
-                if(first){
-                  int restored=source.activeSource;
-                  if(!playingRoute.isEmpty()){
-                    int playingIndex=current.backups.indexOf(playingRoute);
-                    if(playingIndex>=0)restored=playingIndex;
-                  }
-                  current.activeSource=Math.max(0,Math.min(restored,Math.max(0,current.backups.size()-1)));
-                }
-                merged++;
+              channels.clear();channels.addAll(prepared.entries);
+              channelsByUrl.clear();channelsByUrl.putAll(prepared.byUrl);
+              channelsByIdentity.clear();channelsByIdentity.putAll(prepared.byIdentity);
+              synchronized(cataloguePersistLock){
+                catalogueMutationGeneration++;catalogueMembershipGeneration++;
+                preparedLocalSnapshot=null;
+              }
+              Integer restored=prepared.positionByIdentity.get(selectedIdentity);
+              selected=restored==null?-1:restored;
+              if(selected>=0&&!selectedUrl.isEmpty()){
+                Channel current=channels.get(selected);
+                int route=current.backups.indexOf(selectedUrl);
+                if(route>=0)current.activeSource=route;
               }
             }
-            rebuildChannelIndexes();
+            cachedRemoteChannelOrder=null;
+            catalogueSourceHydrationPending=false;
+            catalogueReloadDeferredForPlayback=false;
             refresh();
             scheduleCatalogueDerivedWarmup();
-            android.util.Log.i("MyTVStartup","room_source_hydration_published channels="+merged
-                +" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-hydrationStarted));
+            android.util.Log.i("MyTVStartup","room_source_hydration_published channels="
+                +prepared.entries.size()+" sources="+prepared.byUrl.size()
+                +" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-hydrationStarted)
+                +" publication=prepared_snapshot_swap");
           });
         }catch(Throwable failure){
-          android.util.Log.w("MyTVStartup","room_source_hydration_deferred; primary routes remain available",failure);
+          android.util.Log.w("MyTVStartup",
+              "room_source_hydration_deferred; primary routes remain available",failure);
         }
       });
     }catch(RuntimeException rejected){
