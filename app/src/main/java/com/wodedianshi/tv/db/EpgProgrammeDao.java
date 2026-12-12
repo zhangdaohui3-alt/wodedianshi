@@ -30,6 +30,10 @@ public interface EpgProgrammeDao {
     @Query("DELETE FROM epg_programmes WHERE endMillis<:cutoffMillis")
     int deleteExpired(long cutoffMillis);
 
+    @Query("DELETE FROM epg_programmes WHERE channelId=:channelId "
+            + "AND feedId LIKE 'migu-%' AND feedId NOT IN (:activeFeedIds)")
+    int deleteObsoleteMiguFeeds(String channelId, List<String> activeFeedIds);
+
     @Query("SELECT COUNT(*) FROM epg_programmes WHERE feedId=:feedId")
     int countForFeed(String feedId);
 }
