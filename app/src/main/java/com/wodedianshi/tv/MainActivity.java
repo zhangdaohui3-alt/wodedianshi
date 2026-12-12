@@ -11095,8 +11095,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         &&(player!=null||libVlcEngine!=null);
   }
   private void reloadDeferredCatalogueIfIdle(){
-    if(catalogueReloadDeferredForPlayback&&activityStarted&&!isFinishing()&&!isDestroyed()
-        &&!hasPlaybackCatalogueOwner())reloadChannelsAfterBackgroundUpdateIfNeeded();
+    if(!catalogueReloadDeferredForPlayback||!activityStarted||isFinishing()||isDestroyed()
+        ||hasPlaybackCatalogueOwner())return;
+    if(catalogueSourceHydrationPending){
+      catalogueSourceHydrationPending=false;
+      scheduleCatalogueSourceHydration();
+    }else{
+      reloadChannelsAfterBackgroundUpdateIfNeeded();
+    }
   }
   // Incremented for every persistence request; a reload may publish only if no
   // catalogue edit/save was requested while its background parse was running.
