@@ -138,21 +138,8 @@ public final class MiguReplayEpgProvider {
                 }
                 if (pruned) prune.apply();
                 if (missingDays.isEmpty()) {
-                    // A successful empty response for one ProgramID must not hide
-                    // another ranked Migu backup route for the same canonical channel.
-                    // Reuse this route only when its provider identity has cached rows
-                    // in the requested window; otherwise continue to the next route.
-                    boolean hasCachedRows = false;
-                    for (EpgProgrammeEntity row : EpgProgrammeStore.readWindow(
-                            context.getApplicationContext(), canonicalChannelId,
-                            windowStartMillis, windowEndMillis)) {
-                        if (row != null && providerChannelId.equals(row.providerChannelId)) {
-                            hasCachedRows = true;
-                            break;
-                        }
-                    }
-                    // Cached rows for this ProgramID do not satisfy other
-                    // exact Migu backup identities; keep walking the ranked pool.
+                    // This ProgramID is already fresh; still inspect other exact
+                    // Migu identities because their provider IDs may differ.
                     continue;
                 }
 
