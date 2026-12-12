@@ -16,6 +16,12 @@ public class VodCmsSourceAdapterTest {
                         "https://cms.example/api.php?token=abc&ac=list&pg=9", "hello world", 0));
     }
 
+    @Test public void encodesReservedCharactersAndClampsPageNumber() {
+        assertEquals("https://cms.example/api.php?ac=videolist&wd=a%26b%3Dc+%2F+100%25&pg=1",
+                VodCmsSourceAdapter.buildSearchUrl(
+                        "https://cms.example/api.php", "a&b=c / 100%", -4));
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void rejectsEmptyEndpoint() {
         VodCmsSourceAdapter.buildSearchUrl("", "movie", 1);
