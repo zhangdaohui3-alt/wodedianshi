@@ -48,6 +48,28 @@ public class VodSourceHealthPolicyTest {
                         VodSourceHealthPolicy.RETRY_BACKOFF_MS.length - 1]);
     }
 
+    @Test public void restoredSnapshotPreservesCircuitAndRetryDeadline() {
+        VodSourceHealthPolicy.Snapshot restored = VodSourceHealthPolicy.restore(
+                VodSourceHealthPolicy.State.CIRCUIT_OPEN, 3, 100L, 200L, 300L);
+        assertEquals(VodSourceHealthPolicy.State.CIRCUIT_OPEN, restored.state);
+        assertEquals(3, restored.consecutiveFailures);
+        assertEquals(100L, restored.lastSuccessAtMs);
+        assertEquals(200L, restored.lastFailureAtMs);
+        assertEquals(300L, restored.nextAttemptAtMs);
+        assertFalse(restored.canAttempt(299L));
+        assertTrue(restored.canAttempt(300L));
+    }
+
+    @Test public void restoreNormalizesInconsistentAndNegativeValues() {
+        VodSourceHealthPolicy.Snapshot restored = VodSourceHealthPolicy.restore(
+                VodSourceHealthPolicy.State.HEALTHY, 2, -1L, -2L, -3L);
+        assertEquals(VodSourceHealthPolicy.State.DEGRADED, restored.state);
+        assertEquals(2, restored.consecutiveFailures);
+        assertEquals(0L, restored.lastSuccessAtMs);
+        assertEquals(0L, restored.lastFailureAtMs);
+        assertEquals(0L, restored.nextAttemptAtMs);
+    }
+
     @Test public void resetRestoresFreshState() {
         VodSourceHealthPolicy.Snapshot state =
                 VodSourceHealthPolicy.recordFailure(VodSourceHealthPolicy.initial(), 5L);
