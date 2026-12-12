@@ -8,6 +8,7 @@ public class VodSourceHealthPolicyTest {
         VodSourceHealthPolicy.Snapshot state = VodSourceHealthPolicy.initial();
         state = VodSourceHealthPolicy.recordFailure(state, 10_000L);
         assertEquals(VodSourceHealthPolicy.State.DEGRADED, state.state);
+        assertFalse(state.canAttempt(69_999L));
         assertTrue(state.canAttempt(70_000L));
         state = VodSourceHealthPolicy.recordFailure(state, 80_000L);
         assertEquals(VodSourceHealthPolicy.State.DEGRADED, state.state);
