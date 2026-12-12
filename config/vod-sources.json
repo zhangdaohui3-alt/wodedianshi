@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "description": "MyTV VOD source registry. Only authorized, public CMS JSON API endpoints belong here.",
+  "sources": []
+}
