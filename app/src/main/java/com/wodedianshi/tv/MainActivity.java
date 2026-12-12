@@ -317,6 +317,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final HashMap<String,Channel> channelsByUrl = new HashMap<>();
   private final HashMap<String,Channel> channelsByIdentity = new HashMap<>();
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  // Keep the small startup progress/status read independent from long catalogue
+  // hydration and persistence tasks queued on the general worker.
+  private final ExecutorService startupStatusWorker = Executors.newSingleThreadExecutor(r->{
+    Thread t=new Thread(r,"mytv-startup-status");
+    t.setPriority(Thread.MIN_PRIORITY);
+    return t;
+  });
   // Catalogue snapshots and JSON encoding must never run on the UI thread. One
   // serial writer coalesces bursts of remote-control actions into the newest state.
   private final ExecutorService cataloguePersistWorker = Executors.newSingleThreadExecutor();
@@ -1057,13 +1064,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   /**
-   * Hydrate source ownership and replay metadata after first paint. The preview
-   * remains playable through each channel's primary route while this Room read
-   * runs; publication merges into the same channel objects on the UI thread.
+   * Hydrate source ownership and replay metadata after first paint.
+   *
+   * Build the complete channel array and all indexes on the worker. The old
+   * implementation merged every route into thousands of live Channel objects
+   * on the main thread, then called rebuildChannelIndexes() over the entire
+   * catalogue. That second full pass competed with playback and D-pad input.
+   * Publish only a prepared snapshot with short collection swaps.
    */
+  private boolean catalogueSourceHydrationPending;
   private void scheduleCatalogueSourceHydration(){
     final long expectedVersion=loadedRoomCatalogueVersion;
+    final long expectedMutation=catalogueMutationGeneration;
     if(expectedVersion<=0L)return;
+    final Set<String> savedFavorites=FavoriteMembershipPolicy.snapshot(favorites);
     try{
       worker.execute(()->{
         long hydrationStarted=android.os.SystemClock.elapsedRealtime();
@@ -1087,59 +1101,79 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           });
           if(snapshot==null||snapshot.catalogueVersion!=expectedVersion)
             throw new com.wodedianshi.tv.db.RoomCatalogueReader.StaleSnapshotException();
+          final PreparedRoomCatalogue prepared=prepareRoomCatalogue(hydrated,savedFavorites,
+              ()->isFinishing()||isDestroyed()||expectedVersion!=loadedRoomCatalogueVersion
+                  ||expectedMutation!=catalogueMutationGeneration);
           uiHandler.post(()->{
             if(isFinishing()||isDestroyed()||expectedVersion!=loadedRoomCatalogueVersion)return;
-            int merged=0;
+            if(expectedMutation!=catalogueMutationGeneration){
+              android.util.Log.i("MyTVStartup",
+                  "room_source_hydration_skipped_after_catalogue_mutation");
+              return;
+            }
+            // Never replace channel objects while a decoder owns the live session.
+            // Retry this prepared hydration after playback releases its catalogue lease.
+            if(hasPlaybackCatalogueOwner()){
+              catalogueSourceHydrationPending=true;
+              catalogueReloadDeferredForPlayback=true;
+              android.util.Log.i("MyTVStartup","room_source_hydration_deferred_for_playback");
+              return;
+            }
+            String selectedIdentity="";
+            String selectedRoomChannelId="";
+            String selectedName="";
+            String selectedGroup="";
+            String selectedUrl="";
             synchronized(channels){
-              HashMap<String,Channel> byId=new HashMap<>(Math.max(16,channels.size()*2));
-              HashMap<String,Channel> byIdentity=new HashMap<>(Math.max(16,channels.size()*2));
-              for(Channel current:channels)if(current!=null){
-                if(current.roomChannelId!=null)byId.put(current.roomChannelId,current);
-                byIdentity.put(identity(current),current);
+              if(selected>=0&&selected<channels.size()){
+                Channel current=channels.get(selected);
+                selectedIdentity=identity(current);
+                selectedRoomChannelId=current.roomChannelId==null?"":current.roomChannelId;
+                selectedName=current.name;
+                selectedGroup=current.group;
+                selectedUrl=current.activeSource>=0&&current.activeSource<current.backups.size()
+                    ?current.backups.get(current.activeSource):current.url;
               }
-              HashSet<Channel> initialized=new HashSet<>();
-              for(Channel source:hydrated){
-                Channel current=byId.get(source.roomChannelId);
-                if(current==null)current=byIdentity.get(identity(source));
-                if(current==null)continue;
-                boolean first=initialized.add(current);
-                String playingRoute=first&&selected>=0&&selected<channels.size()
-                    &&channels.get(selected)==current&&current.backups!=null
-                    &&current.activeSource>=0&&current.activeSource<current.backups.size()
-                    ?current.backups.get(current.activeSource):"";
-                current.mergeMetadata(source.tvgId,source.tvgName);
-                current.localDirectoryFacts=null;
-                if(first)current.backups.clear();
-                for(String route:source.backups)if(route!=null&&!route.isEmpty()
-                    &&!current.backups.contains(route))current.backups.add(route);
-                current.sourceScopes.addAll(source.sourceScopes);
-                for(Map.Entry<String,HashSet<String>> entry:source.backupSourceScopes.entrySet()){
-                  HashSet<String> scopes=current.backupSourceScopes.get(entry.getKey());
-                  if(scopes==null){scopes=new HashSet<>();current.backupSourceScopes.put(entry.getKey(),scopes);}
-                  scopes.addAll(entry.getValue());
-                }
-                for(Map.Entry<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> entry:source.backupSourceReplay.entrySet())
-                  current.backupSourceReplay.put(entry.getKey(),ReplaySourceOwnershipPolicy.merge(
-                      current.backupSourceReplay.get(entry.getKey()),entry.getValue()));
-                if(first){
-                  int restored=source.activeSource;
-                  if(!playingRoute.isEmpty()){
-                    int playingIndex=current.backups.indexOf(playingRoute);
-                    if(playingIndex>=0)restored=playingIndex;
+              channels.clear();channels.addAll(prepared.entries);
+              channelsByUrl.clear();channelsByUrl.putAll(prepared.byUrl);
+              channelsByIdentity.clear();channelsByIdentity.putAll(prepared.byIdentity);
+              synchronized(cataloguePersistLock){
+                catalogueMutationGeneration++;catalogueMembershipGeneration++;
+                preparedLocalSnapshot=null;
+              }
+              Integer restored=prepared.positionByIdentity.get(selectedIdentity);
+              if(restored==null&&!selectedRoomChannelId.isEmpty()){
+                for(int i=0;i<prepared.entries.size();i++){
+                  if(selectedRoomChannelId.equals(prepared.entries.get(i).roomChannelId)){
+                    restored=i;break;
                   }
-                  current.activeSource=Math.max(0,Math.min(restored,Math.max(0,current.backups.size()-1)));
                 }
-                merged++;
+              }
+              if(restored==null){
+                Integer byNameGroup=prepared.positionByNameGroup.get(
+                    roomChannelNameGroupKey(selectedName,selectedGroup));
+                if(byNameGroup!=null&&byNameGroup>=0)restored=byNameGroup;
+              }
+              selected=restored==null?-1:restored;
+              if(selected>=0&&!selectedUrl.isEmpty()){
+                Channel current=channels.get(selected);
+                int route=current.backups.indexOf(selectedUrl);
+                if(route>=0)current.activeSource=route;
               }
             }
-            rebuildChannelIndexes();
+            cachedRemoteChannelOrder=null;
+            catalogueSourceHydrationPending=false;
+            catalogueReloadDeferredForPlayback=false;
             refresh();
             scheduleCatalogueDerivedWarmup();
-            android.util.Log.i("MyTVStartup","room_source_hydration_published channels="+merged
-                +" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-hydrationStarted));
+            android.util.Log.i("MyTVStartup","room_source_hydration_published channels="
+                +prepared.entries.size()+" sources="+prepared.byUrl.size()
+                +" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-hydrationStarted)
+                +" publication=prepared_snapshot_swap");
           });
         }catch(Throwable failure){
-          android.util.Log.w("MyTVStartup","room_source_hydration_deferred; primary routes remain available",failure);
+          android.util.Log.w("MyTVStartup",
+              "room_source_hydration_deferred; primary routes remain available",failure);
         }
       });
     }catch(RuntimeException rejected){
@@ -2016,7 +2050,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(initialDiscoveryProgressPanel==null||!activityStarted
         ||!initialDiscoveryProgressReadPending.compareAndSet(false,true))return;
     try{
-      worker.execute(()->{
+      startupStatusWorker.execute(()->{
         try{
           final android.content.Context context=getApplicationContext();
           final String prefix="source_initial_progress_";
@@ -5278,16 +5312,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * usable; these accelerators may arrive later and are guarded by both version
    * and membership generation so stale work can never attach to a newer snapshot.
    */
+  private boolean catalogueDerivedWarmupPending;
   private void scheduleCatalogueDerivedWarmup(){
+    if(hasPlaybackCatalogueOwner()){
+      catalogueDerivedWarmupPending=true;
+      catalogueReloadDeferredForPlayback=true;
+      android.util.Log.i("MyTVStartup","catalogue_derived_warmup_deferred_for_playback");
+      return;
+    }
     final long version=loadedRoomCatalogueVersion;
     final long membership=catalogueMembershipGeneration;
     final ArrayList<Channel> entries;
     synchronized(channels){entries=new ArrayList<>(channels);}
     if(entries.isEmpty()||version<=0L)return;
+    catalogueDerivedWarmupPending=false;
     try{
       worker.execute(()->{
         java.util.function.BooleanSupplier cancelled=()->isFinishing()||isDestroyed()
-            ||version!=loadedRoomCatalogueVersion||membership!=catalogueMembershipGeneration;
+            ||hasPlaybackCatalogueOwner()||version!=loadedRoomCatalogueVersion
+            ||membership!=catalogueMembershipGeneration;
         try{
           long localStarted=android.os.SystemClock.elapsedRealtime();
           SnapshotCategoryIndex.LocalMembership local=buildLocalMembership(entries,cancelled,true);
@@ -5300,6 +5343,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           uiHandler.post(()->{
             if(isFinishing()||isDestroyed()||version!=loadedRoomCatalogueVersion
                 ||membership!=catalogueMembershipGeneration)return;
+            if(hasPlaybackCatalogueOwner()){
+              catalogueDerivedWarmupPending=true;
+              catalogueReloadDeferredForPlayback=true;
+              return;
+            }
             if(local!=null)preparedLocalSnapshot=
                 new SnapshotCategoryIndex.PreparedLocal(membership,local);
             if(scores!=null&&qualityCurrent){
@@ -5309,12 +5357,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             android.util.Log.i("MyTVStartup","catalogue_derived_warmup_published version="+version);
           });
         }catch(SourceProbeTimePolicy.PublicationPausedException superseded){
-          android.util.Log.d("MyTVStartup","catalogue_derived_warmup_superseded");
+          uiHandler.post(()->{
+            if(activityStarted&&!isFinishing()&&!isDestroyed()){
+              catalogueDerivedWarmupPending=true;
+              catalogueReloadDeferredForPlayback=true;
+            }
+          });
+          android.util.Log.d("MyTVStartup","catalogue_derived_warmup_paused_for_viewing");
         }catch(Throwable failure){
           android.util.Log.w("MyTVStartup","catalogue_derived_warmup_deferred",failure);
         }
       });
     }catch(RuntimeException rejected){
+      catalogueDerivedWarmupPending=true;
       android.util.Log.w("MyTVStartup","catalogue_derived_warmup_rejected",rejected);
     }
   }
@@ -9612,6 +9667,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final String expectedMediaId=currentMediaId;
     final long now=System.currentTimeMillis();
     final long windowStart=replayWindowStartMillis(targetChannel,now);
+    // Request one week of future EPG as a guide only; future rows are never replay candidates.
+    final long windowEnd=now+2L*24L*60L*60L*1000L;
     // Show the replay surface immediately while Room resolves verified programme
     // routes. Back cancels this query so a late callback cannot reopen the menu.
     final Dialog loadingDialog=new Dialog(this);
@@ -9646,14 +9703,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       loadingDialog.getWindow().setDimAmount(0.12f);
       loadingDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
       loadingDialog.getWindow().setLayout(
-          Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(520)),
+          Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(880)),
           -2);
     }
     // Provider refresh has a shared 42s ceiling; leave a small margin for Room readback
     // and the UI callback so the loading surface cannot expire before results are delivered.
     uiHandler.postDelayed(replayLookupTimeout,
         MiguReplayEpgProvider.LOOKUP_TIMEOUT_MS + 5000L);
-    readCurrentReplayWindow(targetChannel,targetIndex,windowStart,now,
+    readCurrentReplayWindow(targetChannel,targetIndex,windowStart,windowEnd,
         expectedGeneration,expectedMediaId,programmes->{
       uiHandler.removeCallbacks(replayLookupTimeout);
       if(loadingDialog.isShowing())loadingDialog.dismiss();
@@ -9668,16 +9725,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // A non-empty EPG result may contain guide-only rows. Never open the
       // replay picker unless the resolver confirms at least one real route,
       // and never render guide-only rows as selectable replay programmes.
-      if(programmes==null||!programmes.hasPlayableProgrammes()){
+      // Keep the provider's complete programme schedule visible. A programme
+      // without a verified catch-up route is shown as unavailable, never hidden
+      // and never allowed to launch playback.
+      if(programmes==null||programmes.programmes==null||programmes.programmes.isEmpty()){
         toast(replayUnavailableMessage(programmes));
         return;
       }
-      final ArrayList<ReplayProgrammeCatalog.Programme> playableProgrammes=new ArrayList<>();
+      final ArrayList<ReplayProgrammeCatalog.Programme> visibleProgrammes=new ArrayList<>();
       for(ReplayProgrammeCatalog.Programme programme:programmes.programmes){
-        if(programme!=null&&programme.routes!=null&&!programme.routes.isEmpty())
-          playableProgrammes.add(programme);
+        if(programme!=null)visibleProgrammes.add(programme);
       }
-      if(playableProgrammes.isEmpty()){
+      if(visibleProgrammes.isEmpty()){
         toast(replayUnavailableMessage(programmes));
         return;
       }
@@ -9688,7 +9747,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       LinearLayout shell=new LinearLayout(this);
       shell.setOrientation(LinearLayout.VERTICAL);
       shell.setPadding(dp(16),dp(12),dp(16),dp(12));
-      shell.setBackgroundColor(Color.argb(238,8,13,24));
+      shell.setBackgroundColor(Color.argb(198,8,13,24));
 
       TextView heading=new TextView(this);
       heading.setText("回看节目单");
@@ -9708,7 +9767,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // from the programme list instead of dumping several days into one flat list.
       final TreeMap<Long,ArrayList<ReplayProgrammeCatalog.Programme>> byDay=
           new TreeMap<>(Collections.reverseOrder());
-      for(ReplayProgrammeCatalog.Programme programme:playableProgrammes){
+      for(ReplayProgrammeCatalog.Programme programme:visibleProgrammes){
         if(programme==null)continue;
         Calendar day=Calendar.getInstance(replayTimeZone(),Locale.CHINA);
         day.setTimeInMillis(programme.startMillis);
@@ -9722,35 +9781,137 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(ArrayList<ReplayProgrammeCatalog.Programme> bucket:byDay.values())
         Collections.sort(bucket,(left,right)->Long.compare(left.startMillis,right.startMillis));
 
-      HorizontalScrollView dayScroll=new HorizontalScrollView(this);
-      dayScroll.setHorizontalScrollBarEnabled(false);
+      // Two independently scrollable columns: dates left, programmes right.
+      LinearLayout lists=new LinearLayout(this);
+      lists.setOrientation(LinearLayout.HORIZONTAL);
+      lists.setGravity(Gravity.TOP);
+      shell.addView(lists,new LinearLayout.LayoutParams(-1,0,1.0f));
+
+      LinearLayout dayColumn=new LinearLayout(this);
+      dayColumn.setOrientation(LinearLayout.VERTICAL);
+      dayColumn.setPadding(0,0,dp(8),0);
+      lists.addView(dayColumn,new LinearLayout.LayoutParams(dp(132),-1));
+
+      TextView dayHeading=new TextView(this);
+      dayHeading.setText("日期");
+      dayHeading.setTextColor(Color.rgb(255,205,95));
+      dayHeading.setTextSize(14);
+      dayHeading.setGravity(Gravity.CENTER_VERTICAL);
+      dayHeading.setPadding(dp(10),0,dp(6),dp(6));
+      dayColumn.addView(dayHeading,new LinearLayout.LayoutParams(-1,dp(34)));
+
+      ScrollView dayScroll=new ScrollView(this);
+      dayScroll.setFillViewport(false);
+      dayScroll.setVerticalScrollBarEnabled(true);
+      dayScroll.setSmoothScrollingEnabled(true);
+      dayColumn.addView(dayScroll,new LinearLayout.LayoutParams(-1,0,1.0f));
       LinearLayout dayTabs=new LinearLayout(this);
-      dayTabs.setOrientation(LinearLayout.HORIZONTAL);
-      dayScroll.addView(dayTabs,new HorizontalScrollView.LayoutParams(-2,-2));
-      shell.addView(dayScroll,new LinearLayout.LayoutParams(-1,dp(48)));
+      dayTabs.setOrientation(LinearLayout.VERTICAL);
+      dayScroll.addView(dayTabs,new ScrollView.LayoutParams(-1,-2));
+
+      LinearLayout programmeColumn=new LinearLayout(this);
+      programmeColumn.setOrientation(LinearLayout.VERTICAL);
+      lists.addView(programmeColumn,new LinearLayout.LayoutParams(0,-1,1.0f));
+
+      TextView programmeHeading=new TextView(this);
+      programmeHeading.setText("当天节目");
+      programmeHeading.setTextColor(Color.rgb(255,205,95));
+      programmeHeading.setTextSize(14);
+      programmeHeading.setGravity(Gravity.CENTER_VERTICAL);
+      programmeHeading.setPadding(dp(10),0,dp(6),dp(6));
+      programmeColumn.addView(programmeHeading,new LinearLayout.LayoutParams(-1,dp(34)));
 
       ScrollView scroll=new ScrollView(this);
+      scroll.setFillViewport(false);
+      scroll.setVerticalScrollBarEnabled(true);
+      scroll.setSmoothScrollingEnabled(true);
+      programmeColumn.addView(scroll,new LinearLayout.LayoutParams(-1,0,1.0f));
       LinearLayout rows=new LinearLayout(this);
       rows.setOrientation(LinearLayout.VERTICAL);
+      rows.setPadding(dp(2),0,dp(2),dp(4));
       scroll.addView(rows,new ScrollView.LayoutParams(-1,-2));
-      shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1.0f));
 
       TextView emptyDay=new TextView(this);
       emptyDay.setTextColor(Color.LTGRAY);
       emptyDay.setTextSize(14);
       emptyDay.setGravity(Gravity.CENTER);
-      emptyDay.setText("当天暂无节目单数据");
+      emptyDay.setText("当天暂无可回看节目");
       emptyDay.setVisibility(View.GONE);
-      shell.addView(emptyDay,new LinearLayout.LayoutParams(-1,dp(48)));
+      programmeColumn.addView(emptyDay,new LinearLayout.LayoutParams(-1,dp(48)));
+
+      LinearLayout previewColumn=new LinearLayout(this);
+      previewColumn.setOrientation(LinearLayout.VERTICAL);
+      previewColumn.setPadding(dp(6),0,0,0);
+      lists.addView(previewColumn,new LinearLayout.LayoutParams(0,-1,1.0f));
+
+      TextView previewHeading=new TextView(this);
+      previewHeading.setText("预告单");
+      previewHeading.setTextColor(Color.rgb(255,205,95));
+      previewHeading.setTextSize(14);
+      previewHeading.setGravity(Gravity.CENTER_VERTICAL);
+      previewHeading.setPadding(dp(10),0,dp(6),dp(6));
+      previewColumn.addView(previewHeading,new LinearLayout.LayoutParams(-1,dp(34)));
+
+      ScrollView previewScroll=new ScrollView(this);
+      previewScroll.setFillViewport(false);
+      previewScroll.setVerticalScrollBarEnabled(true);
+      previewScroll.setSmoothScrollingEnabled(true);
+      previewColumn.addView(previewScroll,new LinearLayout.LayoutParams(-1,0,1.0f));
+      LinearLayout previewRows=new LinearLayout(this);
+      previewRows.setOrientation(LinearLayout.VERTICAL);
+      previewRows.setPadding(dp(2),0,dp(2),dp(4));
+      previewScroll.addView(previewRows,new ScrollView.LayoutParams(-1,-2));
+
+      TextView emptyPreview=new TextView(this);
+      emptyPreview.setTextColor(Color.LTGRAY);
+      emptyPreview.setTextSize(13);
+      emptyPreview.setGravity(Gravity.CENTER);
+      emptyPreview.setText("暂无未来节目资料");
+      emptyPreview.setVisibility(View.GONE);
+      previewColumn.addView(emptyPreview,new LinearLayout.LayoutParams(-1,dp(48)));
 
       final long[] selectedDay={byDay.isEmpty()?0L:byDay.firstKey()};
+      final TextView detailHeading=new TextView(this);
+      detailHeading.setTextColor(Color.rgb(255,205,95));
+      detailHeading.setTextSize(15);
+      detailHeading.setSingleLine(true);
+      detailHeading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      detailHeading.setPadding(dp(10),dp(6),dp(10),dp(2));
+      shell.addView(detailHeading,new LinearLayout.LayoutParams(-1,-2));
+      final TextView detailBody=new TextView(this);
+      detailBody.setTextColor(Color.rgb(220,228,238));
+      detailBody.setTextSize(13);
+      detailBody.setMaxLines(4);
+      detailBody.setEllipsize(null);
+      detailBody.setPadding(dp(10),dp(2),dp(10),dp(8));
+      shell.addView(detailBody,new LinearLayout.LayoutParams(-1,-2));
+      final Runnable clearProgrammeDetail=()->{
+        detailHeading.setText("节目详情");
+        detailBody.setText("使用遥控器上下选择节目，节目简介会显示在这里。");
+      };
       final ArrayList<Button> tabButtons=new ArrayList<>();
       Runnable renderDay=()->{
         rows.removeAllViews();
+        previewRows.removeAllViews();
         ArrayList<ReplayProgrammeCatalog.Programme> dayItems=byDay.get(selectedDay[0]);
-        emptyDay.setVisibility(dayItems==null||dayItems.isEmpty()?View.VISIBLE:View.GONE);
-        if(dayItems==null)return;
-        for(ReplayProgrammeCatalog.Programme programme:dayItems){
+        ArrayList<ReplayProgrammeCatalog.Programme> previewItems=new ArrayList<>();
+        ArrayList<ReplayProgrammeCatalog.Programme> replayItems=new ArrayList<>();
+        if(dayItems!=null)for(ReplayProgrammeCatalog.Programme item:dayItems){
+          if(item.startMillis>System.currentTimeMillis())previewItems.add(item);
+          else replayItems.add(item);
+        }
+        emptyDay.setVisibility(replayItems.isEmpty()?View.VISIBLE:View.GONE);
+        emptyPreview.setVisibility(previewItems.isEmpty()?View.VISIBLE:View.GONE);
+        ReplayProgrammeCatalog.Programme initialDetail=!replayItems.isEmpty()
+            ?replayItems.get(0):!previewItems.isEmpty()?previewItems.get(0):null;
+        if(initialDetail==null)clearProgrammeDetail.run();
+        else{
+          detailHeading.setText(formatReplayChinaTime(initialDetail.startMillis,"HH:mm")
+              +"  "+initialDetail.title);
+          String initialDescription=initialDetail.description==null?"":initialDetail.description.trim();
+          detailBody.setText(initialDescription.isEmpty()?"节目简介：暂无资料":initialDescription);
+        }
+        for(ReplayProgrammeCatalog.Programme programme:replayItems){
           // EPG rows use fixed time/title/route columns so long Chinese titles
           // never push the time off-screen on TV resolutions.
           LinearLayout row=new LinearLayout(this);
@@ -9776,13 +9937,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           timeLabel.setTextSize(14);
           timeLabel.setSingleLine(true);
           row.addView(timeLabel,new LinearLayout.LayoutParams(dp(112),-2));
+          LinearLayout programmeText=new LinearLayout(this);
+          programmeText.setOrientation(LinearLayout.VERTICAL);
+          programmeText.setGravity(Gravity.CENTER_VERTICAL);
           TextView titleLabel=new TextView(this);
           titleLabel.setText(programme.title);
           titleLabel.setTextColor(Color.WHITE);
-          titleLabel.setTextSize(16);
+          titleLabel.setTextSize(15);
           titleLabel.setSingleLine(true);
           titleLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
-          row.addView(titleLabel,new LinearLayout.LayoutParams(0,-2,1.0f));
+          programmeText.addView(titleLabel,new LinearLayout.LayoutParams(-1,-2));
+          TextView descriptionLabel=new TextView(this);
+          String description=programme.description==null?"":programme.description.trim();
+          descriptionLabel.setText(description.isEmpty()
+              ?"节目简介：暂无资料"
+              :"节目简介："+description);
+          descriptionLabel.setTextColor(Color.rgb(185,198,214));
+          descriptionLabel.setTextSize(11);
+          descriptionLabel.setSingleLine(true);
+          descriptionLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+          programmeText.addView(descriptionLabel,new LinearLayout.LayoutParams(-1,-2));
+          row.addView(programmeText,new LinearLayout.LayoutParams(0,-2,1.0f));
           int routeCount=programme.routes==null?0:programme.routes.size();
           TextView routeCountLabel=new TextView(this);
           routeCountLabel.setText(routeCount+"路");
@@ -9802,6 +9977,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             routeCountLabel.setTextColor(focused?Color.WHITE:
                 (routeCount>0?Color.rgb(110,205,160):Color.LTGRAY));
             routeStatusLabel.setTextColor(focused?Color.WHITE:Color.LTGRAY);
+            if(focused){
+              detailHeading.setText(formatReplayChinaTime(programme.startMillis,"HH:mm")
+                  +"  "+programme.title);
+              String description=programme.description==null?"":programme.description.trim();
+              detailBody.setText(description.isEmpty()?"节目简介：暂无资料":description);
+            }
           });
           row.setOnClickListener(v->{
             if(!dialog.isShowing())return;
@@ -9813,9 +9994,49 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             chooseReplayProgrammeSource(programme,targetChannel,targetIndex,
                 originChannel,originChannelIndex);
           });
-          LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,dp(52));
+          LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,dp(60));
           rowParams.bottomMargin=dp(4);
           rows.addView(row,rowParams);
+        }
+        for(ReplayProgrammeCatalog.Programme programme:previewItems){
+          LinearLayout row=new LinearLayout(this);
+          row.setOrientation(LinearLayout.VERTICAL);
+          row.setGravity(Gravity.CENTER_VERTICAL);
+          row.setPadding(dp(10),dp(4),dp(8),dp(4));
+          row.setBackgroundColor(Color.rgb(20,34,54));
+          row.setFocusable(true);
+          row.setFocusableInTouchMode(true);
+          row.setOnFocusChangeListener((view,focused)->{
+            view.setBackgroundColor(focused?Color.rgb(38,92,145):Color.rgb(20,34,54));
+            if(focused){
+              detailHeading.setText(formatReplayChinaTime(programme.startMillis,"HH:mm")
+                  +"  "+programme.title+" · 预告");
+              String description=programme.description==null?"":programme.description.trim();
+              detailBody.setText(description.isEmpty()?"节目简介：暂无资料":description);
+            }
+          });
+          TextView timeLabel=new TextView(this);
+          timeLabel.setText(formatReplayChinaTime(programme.startMillis,"HH:mm")
+              +" - "+formatReplayChinaTime(programme.endMillis,"HH:mm"));
+          timeLabel.setTextColor(Color.rgb(255,205,95));
+          timeLabel.setTextSize(12);
+          timeLabel.setSingleLine(true);
+          row.addView(timeLabel,new LinearLayout.LayoutParams(-1,-2));
+          TextView titleLabel=new TextView(this);
+          titleLabel.setText(programme.title);
+          titleLabel.setTextColor(Color.WHITE);
+          titleLabel.setTextSize(14);
+          titleLabel.setSingleLine(true);
+          titleLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+          row.addView(titleLabel,new LinearLayout.LayoutParams(-1,-2));
+          TextView statusLabel=new TextView(this);
+          statusLabel.setText("节目预告 · 不可回看");
+          statusLabel.setTextColor(Color.LTGRAY);
+          statusLabel.setTextSize(11);
+          row.addView(statusLabel,new LinearLayout.LayoutParams(-1,-2));
+          LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,dp(64));
+          rowParams.bottomMargin=dp(4);
+          previewRows.addView(row,rowParams);
         }
       };
       Calendar today=Calendar.getInstance(replayTimeZone(),Locale.CHINA);
@@ -9834,15 +10055,39 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         tab.setTextSize(13);
         tab.setTextColor(Color.WHITE);
         styleTvButton(tab,dayKey==selectedDay[0]?Color.rgb(38,92,145):Color.rgb(20,34,54));
-        tab.setOnClickListener(v->{
+        tab.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
+        tab.setPadding(dp(10),0,dp(6),0);
+        tab.setFocusable(true);
+        // D-pad focus is the primary TV interaction: moving onto a date
+        // immediately selects it and refreshes both programme columns.
+        final Runnable selectFocusedDay=()->{
+          if(selectedDay[0]==dayKey)return;
           selectedDay[0]=dayKey;
+          Long[] orderedDays=byDay.keySet().toArray(new Long[0]);
           for(int i=0;i<tabButtons.size();i++)
-            styleTvButton(tabButtons.get(i),byDay.keySet().toArray(new Long[0])[i]==dayKey
+            styleTvButton(tabButtons.get(i),orderedDays[i]==dayKey
                 ?Color.rgb(38,92,145):Color.rgb(20,34,54));
           renderDay.run();
+          scroll.post(()->{
+            scroll.scrollTo(0,0);
+            previewScroll.scrollTo(0,0);
+          });
+        };
+        tab.setOnFocusChangeListener((view,focused)->{
+          if(focused){
+            dayScroll.smoothScrollTo(0,Math.max(0,tab.getTop()-dp(48)));
+            selectFocusedDay.run();
+          }
+        });
+        tab.setOnClickListener(v->{
+          selectFocusedDay.run();
+          scroll.post(()->{
+            if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
+            else if(previewRows.getChildCount()>0)previewRows.getChildAt(0).requestFocus();
+          });
         });
         tabButtons.add(tab);
-        dayTabs.addView(tab,new LinearLayout.LayoutParams(-2,dp(42)));
+        dayTabs.addView(tab,new LinearLayout.LayoutParams(-1,dp(44)));
       }
       renderDay.run();
 
@@ -9883,7 +10128,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           replayWindow.setAttributes(params);
         }
       }
+      // Put initial D-pad focus on the date rail; the first focus event also
+      // selects that day, so the programme list is populated before navigation.
+      dayScroll.post(()->{
+        if(!tabButtons.isEmpty())tabButtons.get(0).requestFocus();
+        else if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
+        else if(previewRows.getChildCount()>0)previewRows.getChildAt(0).requestFocus();
+        else close.requestFocus();
+      });
       if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
+      else if(!tabButtons.isEmpty())tabButtons.get(0).requestFocus();
       else close.requestFocus();
     });
   }
@@ -10935,8 +11189,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         &&(player!=null||libVlcEngine!=null);
   }
   private void reloadDeferredCatalogueIfIdle(){
-    if(catalogueReloadDeferredForPlayback&&activityStarted&&!isFinishing()&&!isDestroyed()
-        &&!hasPlaybackCatalogueOwner())reloadChannelsAfterBackgroundUpdateIfNeeded();
+    if(!catalogueReloadDeferredForPlayback||!activityStarted||isFinishing()||isDestroyed()
+        ||hasPlaybackCatalogueOwner())return;
+    if(catalogueSourceHydrationPending){
+      catalogueSourceHydrationPending=false;
+      scheduleCatalogueSourceHydration();
+    }else if(catalogueDerivedWarmupPending){
+      scheduleCatalogueDerivedWarmup();
+    }else{
+      reloadChannelsAfterBackgroundUpdateIfNeeded();
+    }
   }
   // Incremented for every persistence request; a reload may publish only if no
   // catalogue edit/save was requested while its background parse was running.
@@ -11346,5 +11608,5 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     SourceUpdateActivityPolicy.setPlaybackActive(active||!sourceUpdatePlaybackMayClear());
   }
   protected void onStop(){boolean replayWasActive=replaySession!=null;boolean replayLiveRestored=abandonReplaySessionForLifecycle();cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;stopPlaybackNetworkMonitor();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);setLivePlaybackScreenAwake(false);cancelActiveVodCatalogue();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=(replayWasActive?replayLiveRestored:FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null)));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
-  protected void onDestroy(){abandonReplaySessionForLifecycle();replayProgrammeQuerySerial++;cancelSingleChannelRefresh();activityStarted=false;stopPlaybackNetworkMonitor();++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();setLivePlaybackScreenAwake(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onDestroy(){abandonReplaySessionForLifecycle();replayProgrammeQuerySerial++;cancelSingleChannelRefresh();activityStarted=false;stopPlaybackNetworkMonitor();++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();setLivePlaybackScreenAwake(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();startupStatusWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
 }
