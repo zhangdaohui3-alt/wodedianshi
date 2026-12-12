@@ -42,6 +42,17 @@ public final class VodSourceHealthPolicy {
         return new Snapshot(State.HEALTHY, 0, 0L, 0L, 0L);
     }
 
+    /** Restores a previously persisted snapshot without trusting invalid counters or timestamps. */
+    public static Snapshot restore(State state, int failures, long lastSuccessAtMs,
+                                   long lastFailureAtMs, long nextAttemptAtMs) {
+        int safeFailures = Math.max(0, failures);
+        State safeState = state == null ? State.HEALTHY
+                : safeFailures >= CIRCUIT_FAILURE_THRESHOLD && state != State.HEALTHY
+                ? State.CIRCUIT_OPEN : safeFailures == 0 ? State.HEALTHY : State.DEGRADED;
+        return new Snapshot(safeState, safeFailures, Math.max(0L, lastSuccessAtMs),
+                Math.max(0L, lastFailureAtMs), Math.max(0L, nextAttemptAtMs));
+    }
+
     /** A successful request closes the circuit and clears the failure streak. */
     public static Snapshot recordSuccess(Snapshot previous, long nowMs) {
         if (previous == null) previous = initial();

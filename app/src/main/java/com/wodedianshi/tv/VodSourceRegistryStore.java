@@ -11,6 +11,9 @@ import java.util.List;
 /** Small configuration store; catalogue records remain in the existing VOD cache. */
 public final class VodSourceRegistryStore {
     private static final String KEY = "vod_source_registry_v1";
+    private static final Object REGISTRY_LOCK = new Object();
+    private static final String HEALTH_KEY = "vod_source_health_v1";
+    private static final Object HEALTH_LOCK = new Object();
 
     private VodSourceRegistryStore() {}
 
@@ -36,25 +39,87 @@ public final class VodSourceRegistryStore {
         return new ArrayList<>(result.values());
     }
 
-    /** Merge new upstream entries while preserving a user's local enabled/disabled choice. */
-    public static int merge(Context context, List<VodSourceDefinition> incoming) {
-        if (incoming == null || incoming.isEmpty()) return 0;
-        LinkedHashMap<String, VodSourceDefinition> merged = new LinkedHashMap<>();
-        for (VodSourceDefinition source : load(context)) merged.put(source.id, source);
-        int added = 0;
-        for (VodSourceDefinition candidate : incoming) {
-            if (candidate == null) continue;
-            VodSourceDefinition existing = merged.get(candidate.id);
-            if (existing == null) {
-                merged.put(candidate.id, candidate);
-                added++;
-            } else {
-                merged.put(candidate.id, candidate.withEnabled(existing.enabled));
-            }
+    public static VodSourceHealthPolicy.Snapshot loadHealth(Context context, String sourceId) {
+        try {
+            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
+                    context.getApplicationContext()).appStateDao().getValue(HEALTH_KEY);
+            JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+            JSONObject row = root.optJSONObject(sourceId);
+            if (row == null) return VodSourceHealthPolicy.initial();
+            VodSourceHealthPolicy.State state;
+            try { state = VodSourceHealthPolicy.State.valueOf(row.optString("state", "HEALTHY")); }
+            catch (Exception ignored) { state = VodSourceHealthPolicy.State.HEALTHY; }
+            return VodSourceHealthPolicy.restore(state, row.optInt("failures", 0),
+                    row.optLong("lastSuccess", 0L), row.optLong("lastFailure", 0L),
+                    row.optLong("nextAttempt", 0L));
+        } catch (Exception ignored) {
+            return VodSourceHealthPolicy.initial();
         }
+    }
+
+    public static boolean canAttempt(Context context, String sourceId, long nowMs) {
+        return loadHealth(context, sourceId).canAttempt(nowMs);
+    }
+
+    /** Persist one source's independent health state; other sources are untouched. */
+    public static void recordHealth(Context context, String sourceId, boolean success, long nowMs) {
+        if (sourceId == null || sourceId.trim().isEmpty()) return;
+        synchronized (HEALTH_LOCK) {
+        try {
+            Context app = context.getApplicationContext();
+            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
+                    .appStateDao().getValue(HEALTH_KEY);
+            JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+            VodSourceHealthPolicy.Snapshot previous = loadHealth(app, sourceId);
+            VodSourceHealthPolicy.Snapshot next = success
+                    ? VodSourceHealthPolicy.recordSuccess(previous, nowMs)
+                    : VodSourceHealthPolicy.recordFailure(previous, nowMs);
+            JSONObject row = new JSONObject();
+            row.put("state", next.state.name());
+            row.put("failures", next.consecutiveFailures);
+            row.put("lastSuccess", next.lastSuccessAtMs);
+            row.put("lastFailure", next.lastFailureAtMs);
+            row.put("nextAttempt", next.nextAttemptAtMs);
+            root.put(sourceId, row);
+            new com.wodedianshi.tv.db.AppStateEditor(app).putString(HEALTH_KEY, root.toString()).apply();
+        } catch (Exception ignored) {
+            // Health bookkeeping must never break catalogue search.
+        }
+        }
+    }
+
+    public static boolean setEnabled(Context context, String sourceId, boolean enabled) {
+        synchronized (REGISTRY_LOCK) {
+            List<VodSourceDefinition> sources = load(context);
+            ArrayList<VodSourceDefinition> updated = new ArrayList<>();
+            boolean found = false;
+            for (VodSourceDefinition source : sources) {
+                if (source.id.equals(sourceId)) {
+                    updated.add(source.withEnabled(enabled));
+                    found = true;
+                } else updated.add(source);
+            }
+            return found && saveRegistry(context, updated);
+        }
+    }
+
+    public static boolean remove(Context context, String sourceId) {
+        synchronized (REGISTRY_LOCK) {
+            List<VodSourceDefinition> sources = load(context);
+            ArrayList<VodSourceDefinition> updated = new ArrayList<>();
+            boolean removed = false;
+            for (VodSourceDefinition source : sources) {
+                if (source.id.equals(sourceId)) removed = true;
+                else updated.add(source);
+            }
+            return removed && saveRegistry(context, updated);
+        }
+    }
+
+    private static boolean saveRegistry(Context context, List<VodSourceDefinition> sources) {
         JSONArray array = new JSONArray();
         try {
-            for (VodSourceDefinition source : merged.values()) {
+            for (VodSourceDefinition source : sources) {
                 JSONObject item = new JSONObject();
                 item.put("id", source.id);
                 item.put("name", source.name);
@@ -65,9 +130,30 @@ public final class VodSourceRegistryStore {
             }
             new com.wodedianshi.tv.db.AppStateEditor(context.getApplicationContext())
                     .putString(KEY, array.toString()).apply();
+            return true;
         } catch (Exception ignored) {
-            return 0;
+            return false;
         }
-        return added;
+    }
+
+    /** Merge new upstream entries while preserving a user's local enabled/disabled choice. */
+    public static int merge(Context context, List<VodSourceDefinition> incoming) {
+        if (incoming == null || incoming.isEmpty()) return 0;
+        synchronized (REGISTRY_LOCK) {
+            LinkedHashMap<String, VodSourceDefinition> merged = new LinkedHashMap<>();
+            for (VodSourceDefinition source : load(context)) merged.put(source.id, source);
+            int added = 0;
+            for (VodSourceDefinition candidate : incoming) {
+                if (candidate == null) continue;
+                VodSourceDefinition existing = merged.get(candidate.id);
+                if (existing == null) {
+                    merged.put(candidate.id, candidate);
+                    added++;
+                } else {
+                    merged.put(candidate.id, candidate.withEnabled(existing.enabled));
+                }
+            }
+            return saveRegistry(context, new ArrayList<>(merged.values())) ? added : 0;
+        }
     }
 }
