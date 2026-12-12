@@ -1,0 +1,110 @@
+package com.wodedianshi.tv;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** Read-only parser for common MacCMS/TVBox-compatible JSON VOD responses. */
+public final class CmsVodApiParser {
+    private CmsVodApiParser() {}
+
+    public static final class Item {
+        public final String id;
+        public final String title;
+        public final String posterUrl;
+        public final String year;
+        public final String remarks;
+        public final String synopsis;
+        public final String playFrom;
+        public final String playUrl;
+
+        Item(String id, String title, String posterUrl, String year, String remarks,
+             String synopsis, String playFrom, String playUrl) {
+            this.id = safe(id);
+            this.title = safe(title);
+            this.posterUrl = safe(posterUrl);
+            this.year = safe(year);
+            this.remarks = safe(remarks);
+            this.synopsis = safe(synopsis);
+            this.playFrom = safe(playFrom);
+            this.playUrl = safe(playUrl);
+        }
+
+        /** Presence of play metadata is not proof that the stream is currently playable. */
+        public boolean hasPlayMetadata() {
+            return !playUrl.isEmpty();
+        }
+    }
+
+    public static final class Page {
+        public final int page;
+        public final int pageCount;
+        public final int limit;
+        public final int total;
+        public final List<Item> items;
+
+        Page(int page, int pageCount, int limit, int total, List<Item> items) {
+            this.page = Math.max(1, page);
+            this.pageCount = Math.max(1, pageCount);
+            this.limit = Math.max(0, limit);
+            this.total = Math.max(0, total);
+            this.items = Collections.unmodifiableList(items);
+        }
+    }
+
+    public static Page parse(String json) throws org.json.JSONException {
+        JSONObject root = new JSONObject(json == null ? "{}" : json);
+        JSONObject data = root.optJSONObject("data");
+        JSONObject result = root.optJSONObject("result");
+        JSONArray rows = root.optJSONArray("list");
+        if (rows == null && data != null) rows = data.optJSONArray("list");
+        if (rows == null && result != null) rows = result.optJSONArray("list");
+        if (rows == null && data != null) rows = data.optJSONArray("data");
+        if (rows == null && data != null) rows = data.optJSONArray("vod");
+        if (rows == null && root.opt("data") instanceof JSONArray) rows = root.optJSONArray("data");
+        if (rows == null) rows = new JSONArray();
+
+        int page = firstInt(root, data, "page", 1);
+        int pageCount = firstInt(root, data, "pagecount", firstInt(root, data, "page_count", 1));
+        int limit = firstInt(root, data, "limit", rows.length());
+        int total = firstInt(root, data, "total", rows.length());
+
+        ArrayList<Item> items = new ArrayList<>();
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            String id = first(row, "vod_id", "id", "video_id");
+            String title = first(row, "vod_name", "name", "title");
+            if (id.isEmpty() || title.isEmpty()) continue;
+            items.add(new Item(id, title,
+                    first(row, "vod_pic", "pic", "cover", "poster"),
+                    first(row, "vod_year", "year", "release_year"),
+                    first(row, "vod_remarks", "remarks", "note"),
+                    first(row, "vod_content", "content", "description", "synopsis"),
+                    first(row, "vod_play_from", "play_from", "source_names"),
+                    first(row, "vod_play_url", "play_url", "play_urls")));
+        }
+        return new Page(page, pageCount, limit, total, items);
+    }
+
+    private static int firstInt(JSONObject root, JSONObject nested, String key, int fallback) {
+        if (root != null && root.has(key)) return root.optInt(key, fallback);
+        if (nested != null && nested.has(key)) return nested.optInt(key, fallback);
+        return fallback;
+    }
+
+    private static String first(JSONObject object, String... keys) {
+        for (String key : keys) {
+            String value = object.optString(key, "").trim();
+            if (!value.isEmpty() && !"null".equalsIgnoreCase(value)) return value;
+        }
+        return "";
+    }
+
+    private static String safe(String value) {
+        return value == null ? "" : value.trim();
+    }
+}
