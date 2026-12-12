@@ -4233,6 +4233,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))locQuery=category;
         if(titleSearch)locQuery=searchTerm;
          if(locQuery!=null&&found.size()<80){final String term=locQuery;sourceFutures.add(sourceCompletion.submit(()->fetchLocPublicDomainVod(term)));}
+        // Query the user's enabled script-free CMS sources alongside the public catalogues.
+        // Each provider gets an independent bounded task; a slow source cannot block the others.
+        if(titleSearch&&!searchTerm.isEmpty()){
+          int cmsSourceCount=0;
+          for(VodSourceDefinition configuredSource:VodSourceRegistryStore.load(this)){
+            if(configuredSource==null||!configuredSource.enabled
+                ||configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON)continue;
+            if(cmsSourceCount++>=8)break;
+            final VodSourceDefinition cmsSource=configuredSource;
+            sourceFutures.add(sourceCompletion.submit(()->fetchCmsVodSource(cmsSource,searchTerm)));
+          }
+        }
         long sourceDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
         for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
           long remaining=sourceDeadline-android.os.SystemClock.elapsedRealtime();
@@ -4296,6 +4308,36 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     purgeCancelledTasks(vodWorker);
     purgeCancelledTasks(vodMetadataWorker);
     purgeCancelledTasks(vodSourceWorker);
+  }
+  private ArrayList<VodItem> fetchCmsVodSource(VodSourceDefinition source,String keyword)throws Exception{
+    ArrayList<VodItem> items=new ArrayList<>();
+    if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.CMS_JSON
+        ||keyword==null||keyword.trim().isEmpty())return items;
+    String requestUrl=VodCmsSourceAdapter.buildSearchUrl(source.url,keyword,1);
+    org.json.JSONObject payload=new org.json.JSONObject(httpGetFast(requestUrl));
+    CmsVodApiParser.Page page=CmsVodApiParser.parse(payload.toString());
+    for(CmsVodApiParser.Item record:page.items){
+      if(Thread.currentThread().isInterrupted())break;
+      VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
+      String playableUrl="";
+      String episodeName="";
+      String lineName="";
+      for(VodPlaybackSourceParser.PlaySource line:playback.sources){
+        if(line.episodes.isEmpty())continue;
+        playableUrl=line.episodes.get(0).url;
+        episodeName=line.episodes.get(0).name;
+        lineName=line.name;
+        break;
+      }
+      // The existing card/player contract accepts direct media only. Keep CMS
+      // metadata-only rows out until the detail/episode UI can represent them safely.
+      if(!playableUrl.startsWith("https://"))continue;
+      String identity="cms:"+source.id+":"+record.id;
+      String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
+      items.add(new VodItem(record.title,identity,playableUrl,license,record.posterUrl));
+      if(items.size()>=40)break;
+    }
+    return items;
   }
   private String httpGetFast(String address)throws Exception{
     // Future.cancel(true) interrupts catalogue workers. Check that signal before
