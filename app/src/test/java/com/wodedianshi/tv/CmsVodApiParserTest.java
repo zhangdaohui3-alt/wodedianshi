@@ -1,0 +1,37 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class CmsVodApiParserTest {
+    @Test public void parsesMacCmsListAndKeepsMetadataSeparateFromPlayback() throws Exception {
+        String json = "{\"code\":1,\"page\":2,\"pagecount\":9,\"limit\":20,\"total\":173,"
+                + "\"list\":[{\"vod_id\":\"501\",\"vod_name\":\"流浪地球2\","
+                + "\"vod_pic\":\"https://img.example/poster.jpg\",\"vod_year\":\"2023\","
+                + "\"vod_remarks\":\"HD\",\"vod_content\":\"科幻电影\","
+                + "\"vod_play_from\":\"线路一$$$线路二\",\"vod_play_url\":\"正片$https://media.example/a.m3u8\"}]}";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(json);
+        assertEquals(2, page.page);
+        assertEquals(9, page.pageCount);
+        assertEquals(173, page.total);
+        assertEquals(1, page.items.size());
+        CmsVodApiParser.Item item = page.items.get(0);
+        assertEquals("流浪地球2", item.title);
+        assertEquals("2023", item.year);
+        assertTrue(item.hasPlayMetadata());
+    }
+
+    @Test public void acceptsNestedDataListAndSkipsMalformedRows() throws Exception {
+        String json = "{\"data\":{\"page\":1,\"pagecount\":3,\"total\":2,\"list\":["
+                + "{\"id\":\"1\",\"name\":\"影片甲\"},{\"id\":\"2\"}]}}";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(json);
+        assertEquals(1, page.items.size());
+        assertEquals("影片甲", page.items.get(0).title);
+        assertFalse(page.items.get(0).hasPlayMetadata());
+    }
+
+    @Test public void emptyOrUnknownPayloadProducesEmptyPage() throws Exception {
+        CmsVodApiParser.Page page = CmsVodApiParser.parse("{\"code\":0,\"msg\":\"暂不可用\"}");
+        assertTrue(page.items.isEmpty());
+    }
+}
