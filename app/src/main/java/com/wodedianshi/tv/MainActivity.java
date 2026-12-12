@@ -1113,11 +1113,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               return;
             }
             String selectedIdentity="";
+            String selectedRoomChannelId="";
+            String selectedName="";
+            String selectedGroup="";
             String selectedUrl="";
             synchronized(channels){
               if(selected>=0&&selected<channels.size()){
                 Channel current=channels.get(selected);
                 selectedIdentity=identity(current);
+                selectedRoomChannelId=current.roomChannelId==null?"":current.roomChannelId;
+                selectedName=current.name;
+                selectedGroup=current.group;
                 selectedUrl=current.activeSource>=0&&current.activeSource<current.backups.size()
                     ?current.backups.get(current.activeSource):current.url;
               }
@@ -1129,6 +1135,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 preparedLocalSnapshot=null;
               }
               Integer restored=prepared.positionByIdentity.get(selectedIdentity);
+              if(restored==null&&!selectedRoomChannelId.isEmpty()){
+                for(int i=0;i<prepared.entries.size();i++){
+                  if(selectedRoomChannelId.equals(prepared.entries.get(i).roomChannelId)){
+                    restored=i;break;
+                  }
+                }
+              }
+              if(restored==null){
+                Integer byNameGroup=prepared.positionByNameGroup.get(
+                    roomChannelNameGroupKey(selectedName,selectedGroup));
+                if(byNameGroup!=null&&byNameGroup>=0)restored=byNameGroup;
+              }
               selected=restored==null?-1:restored;
               if(selected>=0&&!selectedUrl.isEmpty()){
                 Channel current=channels.get(selected);
