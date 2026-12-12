@@ -1,0 +1,107 @@
+package com.wodedianshi.tv;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Locale;
+
+/** Immutable, script-free description of one VOD catalogue source. */
+public final class VodSourceDefinition {
+    public enum Kind { CMS_JSON, M3U, GITHUB_RAW, GITHUB_REPOSITORY }
+
+    public final String id;
+    public final String name;
+    public final String url;
+    public final Kind kind;
+    public final boolean enabled;
+
+    private VodSourceDefinition(String id, String name, String url, Kind kind, boolean enabled) {
+        this.id = id;
+        this.name = name;
+        this.url = url;
+        this.kind = kind;
+        this.enabled = enabled;
+    }
+
+    public static VodSourceDefinition fromUrl(String rawUrl, String displayName) {
+        String normalized = normalizeUrl(rawUrl);
+        URI uri = URI.create(normalized);
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        String path = uri.getPath() == null ? "" : uri.getPath();
+        Kind kind;
+        if ("raw.githubusercontent.com".equals(host)) {
+            kind = Kind.GITHUB_RAW;
+        } else if ("github.com".equals(host)) {
+            String[] parts = path.split("/");
+            if (parts.length >= 5 && "blob".equals(parts[3])) {
+                normalized = githubBlobToRaw(uri, parts);
+                kind = Kind.GITHUB_RAW;
+            } else {
+                kind = Kind.GITHUB_REPOSITORY;
+            }
+        } else if (path.toLowerCase(Locale.ROOT).endsWith(".m3u")
+                || path.toLowerCase(Locale.ROOT).endsWith(".m3u8")) {
+            kind = Kind.M3U;
+        } else {
+            kind = Kind.CMS_JSON;
+        }
+        String name = displayName == null ? "" : displayName.trim();
+        if (name.isEmpty()) {
+            String leaf = path.substring(path.lastIndexOf('/') + 1);
+            name = leaf.isEmpty() ? host : leaf;
+        }
+        return new VodSourceDefinition(stableId(normalized), name, normalized, kind, true);
+    }
+
+    public VodSourceDefinition withEnabled(boolean value) {
+        return new VodSourceDefinition(id, name, url, kind, value);
+    }
+
+    public static String normalizeUrl(String raw) {
+        if (raw == null || raw.trim().isEmpty()) throw new IllegalArgumentException("empty source URL");
+        try {
+            URI input = new URI(raw.trim()).normalize();
+            String scheme = input.getScheme();
+            String host = input.getHost();
+            if (scheme == null || host == null
+                    || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+                    || input.getUserInfo() != null) {
+                throw new IllegalArgumentException("only public HTTP(S) source URLs are accepted");
+            }
+            String path = input.getRawPath() == null ? "" : input.getRawPath();
+            while (path.length() > 1 && path.endsWith("/")) path = path.substring(0, path.length() - 1);
+            URI normalized = new URI(scheme.toLowerCase(Locale.ROOT), null,
+                    host.toLowerCase(Locale.ROOT), input.getPort(), path,
+                    input.getRawQuery(), null);
+            return normalized.toASCIIString();
+        } catch (URISyntaxException e) {
+            throw new IllegalArgumentException("invalid source URL", e);
+        }
+    }
+
+    private static String githubBlobToRaw(URI uri, String[] parts) {
+        // /owner/repo/blob/branch/path -> raw.githubusercontent.com/owner/repo/branch/path
+        StringBuilder path = new StringBuilder();
+        for (int i = 1; i < parts.length; i++) {
+            if (i == 3) continue;
+            path.append('/').append(parts[i]);
+        }
+        try {
+            return new URI("https", null, "raw.githubusercontent.com", -1,
+                    path.toString(), uri.getRawQuery(), null).toASCIIString();
+        } catch (URISyntaxException e) {
+            throw new IllegalArgumentException("invalid GitHub file URL", e);
+        }
+    }
+
+    private static String stableId(String value) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder out = new StringBuilder("vodsrc:");
+            for (int i = 0; i < 12; i++) out.append(String.format(Locale.ROOT, "%02x", digest[i]));
+            return out.toString();
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+}
