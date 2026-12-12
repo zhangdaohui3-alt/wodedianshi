@@ -9783,17 +9783,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           titleLabel.setSingleLine(true);
           titleLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
           row.addView(titleLabel,new LinearLayout.LayoutParams(0,-2,1.0f));
-          TextView routeLabel=new TextView(this);
           int routeCount=programme.routes==null?0:programme.routes.size();
-          routeLabel.setText(routeCount>0?"待验证":"不可播");
-          routeLabel.setTextColor(Color.LTGRAY);
-          routeLabel.setTextSize(13);
-          routeLabel.setGravity(Gravity.CENTER);
-          row.addView(routeLabel,new LinearLayout.LayoutParams(dp(48),-2));
+          TextView routeCountLabel=new TextView(this);
+          routeCountLabel.setText(routeCount+"路");
+          routeCountLabel.setTextColor(routeCount>0?Color.rgb(110,205,160):Color.LTGRAY);
+          routeCountLabel.setTextSize(13);
+          routeCountLabel.setGravity(Gravity.CENTER);
+          row.addView(routeCountLabel,new LinearLayout.LayoutParams(dp(42),-2));
+          TextView routeStatusLabel=new TextView(this);
+          routeStatusLabel.setText(routeCount>0?"待验证":"不可播");
+          routeStatusLabel.setTextColor(Color.LTGRAY);
+          routeStatusLabel.setTextSize(12);
+          routeStatusLabel.setGravity(Gravity.CENTER);
+          row.addView(routeStatusLabel,new LinearLayout.LayoutParams(dp(58),-2));
           row.setOnFocusChangeListener((view,focused)->{
             view.setBackground(focused?focusBg:normalBg);
             titleLabel.setTextColor(focused?Color.WHITE:Color.rgb(232,236,242));
-            routeLabel.setTextColor(focused?Color.WHITE:Color.LTGRAY);
+            routeCountLabel.setTextColor(focused?Color.WHITE:
+                (routeCount>0?Color.rgb(110,205,160):Color.LTGRAY));
+            routeStatusLabel.setTextColor(focused?Color.WHITE:Color.LTGRAY);
           });
           row.setOnClickListener(v->{
             if(!dialog.isShowing())return;
