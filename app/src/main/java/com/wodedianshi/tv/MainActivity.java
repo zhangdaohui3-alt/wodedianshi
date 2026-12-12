@@ -9722,26 +9722,63 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(ArrayList<ReplayProgrammeCatalog.Programme> bucket:byDay.values())
         Collections.sort(bucket,(left,right)->Long.compare(left.startMillis,right.startMillis));
 
-      HorizontalScrollView dayScroll=new HorizontalScrollView(this);
-      dayScroll.setHorizontalScrollBarEnabled(false);
+      // Two independently scrollable columns: dates left, programmes right.
+      LinearLayout lists=new LinearLayout(this);
+      lists.setOrientation(LinearLayout.HORIZONTAL);
+      lists.setGravity(Gravity.TOP);
+      shell.addView(lists,new LinearLayout.LayoutParams(-1,0,1.0f));
+
+      LinearLayout dayColumn=new LinearLayout(this);
+      dayColumn.setOrientation(LinearLayout.VERTICAL);
+      dayColumn.setPadding(0,0,dp(8),0);
+      lists.addView(dayColumn,new LinearLayout.LayoutParams(dp(132),-1));
+
+      TextView dayHeading=new TextView(this);
+      dayHeading.setText("日期");
+      dayHeading.setTextColor(Color.rgb(255,205,95));
+      dayHeading.setTextSize(14);
+      dayHeading.setGravity(Gravity.CENTER_VERTICAL);
+      dayHeading.setPadding(dp(10),0,dp(6),dp(6));
+      dayColumn.addView(dayHeading,new LinearLayout.LayoutParams(-1,dp(34)));
+
+      ScrollView dayScroll=new ScrollView(this);
+      dayScroll.setFillViewport(false);
+      dayScroll.setVerticalScrollBarEnabled(true);
+      dayScroll.setSmoothScrollingEnabled(true);
+      dayColumn.addView(dayScroll,new LinearLayout.LayoutParams(-1,0,1.0f));
       LinearLayout dayTabs=new LinearLayout(this);
-      dayTabs.setOrientation(LinearLayout.HORIZONTAL);
-      dayScroll.addView(dayTabs,new HorizontalScrollView.LayoutParams(-2,-2));
-      shell.addView(dayScroll,new LinearLayout.LayoutParams(-1,dp(48)));
+      dayTabs.setOrientation(LinearLayout.VERTICAL);
+      dayScroll.addView(dayTabs,new ScrollView.LayoutParams(-1,-2));
+
+      LinearLayout programmeColumn=new LinearLayout(this);
+      programmeColumn.setOrientation(LinearLayout.VERTICAL);
+      lists.addView(programmeColumn,new LinearLayout.LayoutParams(0,-1,1.0f));
+
+      TextView programmeHeading=new TextView(this);
+      programmeHeading.setText("当天节目");
+      programmeHeading.setTextColor(Color.rgb(255,205,95));
+      programmeHeading.setTextSize(14);
+      programmeHeading.setGravity(Gravity.CENTER_VERTICAL);
+      programmeHeading.setPadding(dp(10),0,dp(6),dp(6));
+      programmeColumn.addView(programmeHeading,new LinearLayout.LayoutParams(-1,dp(34)));
 
       ScrollView scroll=new ScrollView(this);
+      scroll.setFillViewport(false);
+      scroll.setVerticalScrollBarEnabled(true);
+      scroll.setSmoothScrollingEnabled(true);
+      programmeColumn.addView(scroll,new LinearLayout.LayoutParams(-1,0,1.0f));
       LinearLayout rows=new LinearLayout(this);
       rows.setOrientation(LinearLayout.VERTICAL);
+      rows.setPadding(dp(2),0,dp(2),dp(4));
       scroll.addView(rows,new ScrollView.LayoutParams(-1,-2));
-      shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1.0f));
 
       TextView emptyDay=new TextView(this);
       emptyDay.setTextColor(Color.LTGRAY);
       emptyDay.setTextSize(14);
       emptyDay.setGravity(Gravity.CENTER);
-      emptyDay.setText("当天暂无节目单数据");
+      emptyDay.setText("当天暂无可回看节目");
       emptyDay.setVisibility(View.GONE);
-      shell.addView(emptyDay,new LinearLayout.LayoutParams(-1,dp(48)));
+      programmeColumn.addView(emptyDay,new LinearLayout.LayoutParams(-1,dp(48)));
 
       final long[] selectedDay={byDay.isEmpty()?0L:byDay.firstKey()};
       final ArrayList<Button> tabButtons=new ArrayList<>();
@@ -9834,15 +9871,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         tab.setTextSize(13);
         tab.setTextColor(Color.WHITE);
         styleTvButton(tab,dayKey==selectedDay[0]?Color.rgb(38,92,145):Color.rgb(20,34,54));
+        tab.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
+        tab.setPadding(dp(10),0,dp(6),0);
+        tab.setFocusable(true);
+        tab.setOnFocusChangeListener((view,focused)->{
+          if(focused)dayScroll.smoothScrollTo(0,Math.max(0,tab.getTop()-dp(48)));
+        });
         tab.setOnClickListener(v->{
           selectedDay[0]=dayKey;
+          Long[] orderedDays=byDay.keySet().toArray(new Long[0]);
           for(int i=0;i<tabButtons.size();i++)
-            styleTvButton(tabButtons.get(i),byDay.keySet().toArray(new Long[0])[i]==dayKey
+            styleTvButton(tabButtons.get(i),orderedDays[i]==dayKey
                 ?Color.rgb(38,92,145):Color.rgb(20,34,54));
           renderDay.run();
+          scroll.post(()->{
+            scroll.scrollTo(0,0);
+            if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
+          });
         });
         tabButtons.add(tab);
-        dayTabs.addView(tab,new LinearLayout.LayoutParams(-2,dp(42)));
+        dayTabs.addView(tab,new LinearLayout.LayoutParams(-1,dp(44)));
       }
       renderDay.run();
 
@@ -9884,6 +9932,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       }
       if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
+      else if(!tabButtons.isEmpty())tabButtons.get(0).requestFocus();
       else close.requestFocus();
     });
   }
