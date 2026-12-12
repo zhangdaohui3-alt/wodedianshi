@@ -130,6 +130,12 @@ public final class ReplayRuntimeResolver {
                             + catalog.refreshed + " imported=" + catalog.imported
                             + " unmatched=" + catalog.unmatched + " reason=" + catalog.reason);
                     routes = readExactRoutes(context, canonicalChannelId);
+                    if (catalog.refreshed) {
+                        int removed = MiguReplayEpgProvider.pruneObsoleteCachedFeeds(
+                                context.getApplicationContext(), canonicalChannelId, routes);
+                        android.util.Log.i("MyTVReplay", "Migu obsolete EPG feeds pruned="
+                                + removed + " channel=" + canonicalChannelId);
+                    }
                 } catch (RuntimeException catalogFailure) {
                     android.util.Log.w("MyTVReplay", "Migu replay catalogue refresh failed", catalogFailure);
                 }
