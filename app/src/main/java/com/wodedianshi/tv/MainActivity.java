@@ -9692,7 +9692,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       LinearLayout shell=new LinearLayout(this);
       shell.setOrientation(LinearLayout.VERTICAL);
       shell.setPadding(dp(16),dp(12),dp(16),dp(12));
-      shell.setBackgroundColor(Color.argb(238,8,13,24));
+      shell.setBackgroundColor(Color.argb(198,8,13,24));
 
       TextView heading=new TextView(this);
       heading.setText("回看节目单");
@@ -9952,7 +9952,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         tab.setOnFocusChangeListener((view,focused)->{
           if(focused)dayScroll.smoothScrollTo(0,Math.max(0,tab.getTop()-dp(48)));
         });
-        tab.setOnClickListener(v->{
+        // Mouse hover selects the date immediately; it must not steal focus
+        // from the pointer or force the user to click before seeing its EPG.
+        final Runnable selectDayFromPointer=()->{
+          if(selectedDay[0]==dayKey)return;
           selectedDay[0]=dayKey;
           Long[] orderedDays=byDay.keySet().toArray(new Long[0]);
           for(int i=0;i<tabButtons.size();i++)
@@ -9962,6 +9965,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           scroll.post(()->{
             scroll.scrollTo(0,0);
             previewScroll.scrollTo(0,0);
+          });
+        };
+        tab.setOnHoverListener((view,event)->{
+          int action=event.getAction();
+          if(action==android.view.MotionEvent.ACTION_HOVER_ENTER
+              ||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
+            selectDayFromPointer.run();
+            return true;
+          }
+          return false;
+        });
+        tab.setOnClickListener(v->{
+          boolean changed=selectedDay[0]!=dayKey;
+          selectDayFromPointer.run();
+          if(!changed){
+            scroll.post(()->{
+              scroll.scrollTo(0,0);
+              previewScroll.scrollTo(0,0);
+            });
+          }
+          scroll.post(()->{
             if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
             else if(previewRows.getChildCount()>0)previewRows.getChildAt(0).requestFocus();
           });
