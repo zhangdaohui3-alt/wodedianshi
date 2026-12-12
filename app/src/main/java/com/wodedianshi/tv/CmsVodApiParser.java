@@ -37,6 +37,11 @@ public final class CmsVodApiParser {
         public boolean hasPlayMetadata() {
             return !playUrl.isEmpty();
         }
+
+        /** Parsed multi-line playback choices; metadata remains distinct from playable verification. */
+        public VodPlaybackSourceParser.Result parsePlaybackSources() {
+            return VodPlaybackSourceParser.parse(playFrom, playUrl);
+        }
     }
 
     public static final class Page {
