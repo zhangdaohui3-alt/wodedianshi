@@ -7,6 +7,7 @@ import androidx.annotation.NonNull;
 import androidx.work.Constraints;
 import androidx.work.Data;
 import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.PeriodicWorkRequest;
@@ -68,7 +69,8 @@ public final class VodSourceRegistryWorker extends Worker {
                 .setConstraints(new Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build();
-        WorkManager.getInstance(context.getApplicationContext()).enqueue(request);
+        WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
+                WORK_NAME + "-one-time", ExistingWorkPolicy.KEEP, request);
     }
 
     @NonNull @Override public Result doWork() {
@@ -95,7 +97,7 @@ public final class VodSourceRegistryWorker extends Worker {
             try {
                 String manifest = fetchManifestCandidates(registry);
                 VodSourceImportParser.Result parsed = VodSourceImportParser.parse(manifest);
-                if (parsed.sources.isEmpty()) {
+                if (parsed.sources.isEmpty() && !parsed.rejected.isEmpty()) {
                     failures.add(registry + "：清单没有可识别来源");
                     continue;
                 }
