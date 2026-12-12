@@ -16,6 +16,14 @@ public class VodM3uParserTest {
         assertEquals("霸王别姬", items.get(0).title);
     }
 
+    @Test public void excludesExplicitLiveGroupsEvenWhenTitleMatches() {
+        String m3u = "#EXTINF:-1 group-title=\\\"直播\\\",霸王别姬频道\\nhttps://cdn.example/live.m3u8\\n"
+                + "#EXTINF:-1 group-title=\\\"电影\\\",霸王别姬\\nhttps://cdn.example/movie.m3u8";
+        List<VodM3uParser.Item> items = VodM3uParser.parse(m3u, "霸王别姬", 10);
+        assertEquals(1, items.size());
+        assertEquals("电影", items.get(0).category);
+    }
+
     @Test public void titleMatchCanFindAnEntryWithoutVodGroup() {
         String m3u = "#EXTINF:-1,The Great Movie\\nhttps://cdn.example/movie.mp4";
         List<VodM3uParser.Item> items = VodM3uParser.parse(m3u, "great movie", 10);
