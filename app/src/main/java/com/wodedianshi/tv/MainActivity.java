@@ -9871,6 +9871,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       previewColumn.addView(emptyPreview,new LinearLayout.LayoutParams(-1,dp(48)));
 
       final long[] selectedDay={byDay.isEmpty()?0L:byDay.firstKey()};
+      final TextView detailHeading=new TextView(this);
+      detailHeading.setTextColor(Color.rgb(255,205,95));
+      detailHeading.setTextSize(15);
+      detailHeading.setSingleLine(true);
+      detailHeading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      detailHeading.setPadding(dp(10),dp(6),dp(10),dp(2));
+      shell.addView(detailHeading,new LinearLayout.LayoutParams(-1,-2));
+      final TextView detailBody=new TextView(this);
+      detailBody.setTextColor(Color.rgb(220,228,238));
+      detailBody.setTextSize(13);
+      detailBody.setMaxLines(4);
+      detailBody.setEllipsize(null);
+      detailBody.setPadding(dp(10),dp(2),dp(10),dp(8));
+      shell.addView(detailBody,new LinearLayout.LayoutParams(-1,-2));
+      final Runnable clearProgrammeDetail=()->{
+        detailHeading.setText("节目详情");
+        detailBody.setText("使用遥控器上下选择节目，节目简介会显示在这里。");
+      };
       final ArrayList<Button> tabButtons=new ArrayList<>();
       Runnable renderDay=()->{
         rows.removeAllViews();
@@ -9884,6 +9902,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         emptyDay.setVisibility(replayItems.isEmpty()?View.VISIBLE:View.GONE);
         emptyPreview.setVisibility(previewItems.isEmpty()?View.VISIBLE:View.GONE);
+        ReplayProgrammeCatalog.Programme initialDetail=!replayItems.isEmpty()
+            ?replayItems.get(0):!previewItems.isEmpty()?previewItems.get(0):null;
+        if(initialDetail==null)clearProgrammeDetail.run();
+        else{
+          detailHeading.setText(formatReplayChinaTime(initialDetail.startMillis,"HH:mm")
+              +"  "+initialDetail.title);
+          String initialDescription=initialDetail.description==null?"":initialDetail.description.trim();
+          detailBody.setText(initialDescription.isEmpty()?"节目简介：暂无资料":initialDescription);
+        }
         for(ReplayProgrammeCatalog.Programme programme:replayItems){
           // EPG rows use fixed time/title/route columns so long Chinese titles
           // never push the time off-screen on TV resolutions.
@@ -9950,6 +9977,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             routeCountLabel.setTextColor(focused?Color.WHITE:
                 (routeCount>0?Color.rgb(110,205,160):Color.LTGRAY));
             routeStatusLabel.setTextColor(focused?Color.WHITE:Color.LTGRAY);
+            if(focused){
+              detailHeading.setText(formatReplayChinaTime(programme.startMillis,"HH:mm")
+                  +"  "+programme.title);
+              String description=programme.description==null?"":programme.description.trim();
+              detailBody.setText(description.isEmpty()?"节目简介：暂无资料":description);
+            }
           });
           row.setOnClickListener(v->{
             if(!dialog.isShowing())return;
@@ -9973,8 +10006,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           row.setBackgroundColor(Color.rgb(20,34,54));
           row.setFocusable(true);
           row.setFocusableInTouchMode(true);
-          row.setOnFocusChangeListener((view,focused)->view.setBackgroundColor(
-              focused?Color.rgb(38,92,145):Color.rgb(20,34,54)));
+          row.setOnFocusChangeListener((view,focused)->{
+            view.setBackgroundColor(focused?Color.rgb(38,92,145):Color.rgb(20,34,54));
+            if(focused){
+              detailHeading.setText(formatReplayChinaTime(programme.startMillis,"HH:mm")
+                  +"  "+programme.title+" · 预告");
+              String description=programme.description==null?"":programme.description.trim();
+              detailBody.setText(description.isEmpty()?"节目简介：暂无资料":description);
+            }
+          });
           TextView timeLabel=new TextView(this);
           timeLabel.setText(formatReplayChinaTime(programme.startMillis,"HH:mm")
               +" - "+formatReplayChinaTime(programme.endMillis,"HH:mm"));
