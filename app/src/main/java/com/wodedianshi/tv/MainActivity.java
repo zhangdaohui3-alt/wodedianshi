@@ -5316,8 +5316,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           org.json.JSONObject scores=readIndexedPlaybackScores(entries,version,cancelled);
           boolean qualityCurrent=qualityRevision.equals(readQualityOnlyRevision());
           uiHandler.post(()->{
-            if(isFinishing()||isDestroyed()||hasPlaybackCatalogueOwner()
-                ||version!=loadedRoomCatalogueVersion||membership!=catalogueMembershipGeneration)return;
+            if(isFinishing()||isDestroyed()||version!=loadedRoomCatalogueVersion
+                ||membership!=catalogueMembershipGeneration)return;
+            if(hasPlaybackCatalogueOwner()){
+              catalogueDerivedWarmupPending=true;
+              catalogueReloadDeferredForPlayback=true;
+              return;
+            }
             if(local!=null)preparedLocalSnapshot=
                 new SnapshotCategoryIndex.PreparedLocal(membership,local);
             if(scores!=null&&qualityCurrent){
