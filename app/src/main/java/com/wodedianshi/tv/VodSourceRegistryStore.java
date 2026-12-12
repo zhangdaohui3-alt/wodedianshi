@@ -1,8 +1,6 @@
 package com.wodedianshi.tv;
 
 import android.content.Context;
-import android.content.SharedPreferences;
-
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -12,16 +10,16 @@ import java.util.List;
 
 /** Small configuration store; catalogue records remain in the existing VOD cache. */
 public final class VodSourceRegistryStore {
-    private static final String PREFS = "mytv";
     private static final String KEY = "vod_source_registry_v1";
 
     private VodSourceRegistryStore() {}
 
     public static List<VodSourceDefinition> load(Context context) {
-        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS, 0);
         LinkedHashMap<String, VodSourceDefinition> result = new LinkedHashMap<>();
         try {
-            JSONArray array = new JSONArray(prefs.getString(KEY, "[]"));
+            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
+                    context.getApplicationContext()).appStateDao().getValue(KEY);
+            JSONArray array = new JSONArray(stored == null ? "[]" : stored);
             for (int i = 0; i < array.length(); i++) {
                 JSONObject item = array.optJSONObject(i);
                 if (item == null) continue;
@@ -41,7 +39,6 @@ public final class VodSourceRegistryStore {
     /** Merge new upstream entries while preserving a user's local enabled/disabled choice. */
     public static int merge(Context context, List<VodSourceDefinition> incoming) {
         if (incoming == null || incoming.isEmpty()) return 0;
-        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS, 0);
         LinkedHashMap<String, VodSourceDefinition> merged = new LinkedHashMap<>();
         for (VodSourceDefinition source : load(context)) merged.put(source.id, source);
         int added = 0;
@@ -66,7 +63,8 @@ public final class VodSourceRegistryStore {
                 item.put("enabled", source.enabled);
                 array.put(item);
             }
-            prefs.edit().putString(KEY, array.toString()).apply();
+            new com.wodedianshi.tv.db.AppStateEditor(context.getApplicationContext())
+                    .putString(KEY, array.toString()).apply();
         } catch (Exception ignored) {
             return 0;
         }
