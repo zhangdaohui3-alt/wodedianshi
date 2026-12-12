@@ -138,26 +138,14 @@ public final class MiguReplayEpgProvider {
                 }
                 if (pruned) prune.apply();
                 if (missingDays.isEmpty()) {
-                    // A successful empty response for one ProgramID must not hide
-                    // another ranked Migu backup route for the same canonical channel.
-                    // Reuse this route only when its provider identity has cached rows
-                    // in the requested window; otherwise continue to the next route.
-                    boolean hasCachedRows = false;
-                    for (EpgProgrammeEntity row : EpgProgrammeStore.readWindow(
-                            context.getApplicationContext(), canonicalChannelId,
-                            windowStartMillis, windowEndMillis)) {
-                        if (row != null && providerChannelId.equals(row.providerChannelId)) {
-                            hasCachedRows = true;
-                            break;
-                        }
-                    }
-                    if (hasCachedRows) break;
+                    // This ProgramID is already fresh; still inspect other exact
+                    // Migu identities because their provider IDs may differ.
                     continue;
                 }
 
-                // Only the highest-ranked Migu route is needed to obtain the
-                // programme catalogue for this channel. Keep the request bounded
-                // and avoid burst-querying every duplicate backup URL.
+                // Fetch each distinct exact Migu ProgramID identity so replay
+                // candidate resolution can retain independent backups. All dates
+                // and routes share one absolute deadline to bound the total lookup.
                 ArrayList<Future<DayResult>> pending = new ArrayList<>();
                 for (String day : missingDays) {
                     final String requestedDay = day;
@@ -236,12 +224,38 @@ public final class MiguReplayEpgProvider {
                 // contains no programme rows in the requested window, try the next
                 // ranked exact Migu backup route. Once real rows are present, keep
                 // this provider identity and retry only missing dates later.
-                if (!completedDays.isEmpty() && !rows.isEmpty()) break;
+                // Do not stop after the first successful ProgramID: another
+                // exact backup identity may be the only route matching a programme.
             }
         } finally {
             pool.shutdownNow();
         }
         return published;
+    }
+
+    /**
+     * Drops cached Migu guide rows for ProgramIDs removed by a successfully
+     * refreshed catalogue. Keep every still-current backup ProgramID so a
+     * secondary Migu route remains eligible if the preferred one is unavailable.
+     */
+    static int pruneObsoleteCachedFeeds(Context context, String canonicalChannelId,
+            List<ReplayProgrammeCatalog.SourceRoute> routes) {
+        if (context == null || empty(canonicalChannelId) || routes == null
+                || routes.isEmpty()) return 0;
+        HashSet<String> activeFeedIds = new HashSet<>();
+        for (ReplayProgrammeCatalog.SourceRoute route : routes) {
+            if (route == null || route.scopes == null || !route.scopes.contains("china")
+                    || route.replay == null
+                    || !MiguReplayPolicy.isMiguReplayRoute(route.url, route.replay)) continue;
+            String programId = MiguReplayPolicy.programIdFromUrl(route.url);
+            String providerChannelId = clean(route.replay.tvgId);
+            if (empty(programId) || empty(providerChannelId)) continue;
+            activeFeedIds.add("migu-" + feedId(canonicalChannelId,
+                    programId, providerChannelId));
+        }
+        if (activeFeedIds.isEmpty()) return 0;
+        return EpgProgrammeStore.pruneObsoleteMiguFeeds(context, canonicalChannelId,
+                new ArrayList<>(activeFeedIds));
     }
 
     static List<EpgProgrammeEntity> parseResponse(String json, String feedId,

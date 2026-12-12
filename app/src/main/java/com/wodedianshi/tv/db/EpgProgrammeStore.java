@@ -66,6 +66,26 @@ public final class EpgProgrammeStore {
         return rows.size();
     }
 
+    /**
+     * Remove historical rows belonging to superseded Migu ProgramIDs after a
+     * successful catalogue refresh. Keep every currently advertised Migu feed
+     * and all non-Migu EPG providers (including CNTV) untouched.
+     */
+    public static int pruneObsoleteMiguFeeds(Context context, String channelId,
+            List<String> activeFeedIds) {
+        if (context == null || empty(channelId) || activeFeedIds == null
+                || activeFeedIds.isEmpty()) return 0;
+        ArrayList<String> active = new ArrayList<>();
+        for (String feedId : activeFeedIds) {
+            if (feedId != null && feedId.startsWith("migu-") && !active.contains(feedId))
+                active.add(feedId);
+        }
+        if (active.isEmpty()) return 0;
+        return RoomDatabaseProvider.get(context.getApplicationContext())
+                .epgProgrammeDao().deleteObsoleteMiguFeeds(channelId.trim(),
+                        Collections.unmodifiableList(active));
+    }
+
     public static int pruneExpired(Context context,long nowMillis,long retentionMillis) {
         if(context==null||nowMillis<=0L||retentionMillis<=0L)
             throw new IllegalArgumentException("Invalid EPG retention");
