@@ -2602,6 +2602,44 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private Runnable vodProgressSaver;
   private boolean resumeLiveAfterVod=false;
   private View vodCategoryFocusTarget;
+  private void openVodSourceImportDialog(){
+    EditText input=new EditText(this);
+    input.setTextColor(Color.WHITE);
+    input.setHintTextColor(Color.LTGRAY);
+    input.setHint("粘贴 CMS API 地址（每行一个），或 TVBox sites JSON");
+    input.setSingleLine(false);
+    input.setMinLines(5);
+    input.setMaxLines(10);
+    input.setGravity(Gravity.TOP|Gravity.START);
+    input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+        |android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        |android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    int padding=dp(12);
+    input.setPadding(padding,padding,padding,padding);
+    LinearLayout wrap=new LinearLayout(this);
+    wrap.setOrientation(1);
+    wrap.setPadding(dp(18),dp(6),dp(18),dp(4));
+    TextView note=new TextView(this);
+    note.setText("支持常见 CMS JSON API 和 TVBox sites 配置。远程 JAR/Spider/JS 不会执行；M3U 目前仅保存，尚未接入影视搜索。");
+    note.setTextColor(Color.LTGRAY);
+    note.setTextSize(12);
+    wrap.addView(note,new LinearLayout.LayoutParams(-1,-2));
+    wrap.addView(input,new LinearLayout.LayoutParams(-1,dp(150)));
+    new AlertDialog.Builder(this).setTitle("导入影视源").setView(wrap)
+        .setNegativeButton("取消",null)
+        .setPositiveButton("导入",(dialog,which)->{
+          VodSourceImportParser.Result parsed=VodSourceImportParser.parse(input.getText().toString());
+          if(parsed.sources.isEmpty()){
+            String reason=parsed.rejected.isEmpty()?"没有识别到来源":parsed.rejected.get(0);
+            toast("未导入："+reason);
+            return;
+          }
+          int added=VodSourceRegistryStore.merge(this,parsed.sources);
+          String message="识别 "+parsed.sources.size()+" 条，新增 "+added+" 条";
+          if(!parsed.rejected.isEmpty())message+="，跳过 "+parsed.rejected.size()+" 条无效项";
+          toast(message);
+        }).show();
+  }
   private void vodDialog(){
     if(!startupDataReady||!activityStarted||isFinishing()||isDestroyed())return;
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
@@ -2671,6 +2709,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     LinearLayout titleBar=new LinearLayout(this);titleBar.setOrientation(0);titleBar.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
     Button backToVodCategories=new Button(this);backToVodCategories.setText("返回分类");backToVodCategories.setAllCaps(false);backToVodCategories.setTextSize(12);backToVodCategories.setMinWidth(0);backToVodCategories.setMinHeight(0);backToVodCategories.setPadding(dp(6),0,dp(6),0);styleTvButton(backToVodCategories,Color.rgb(35,78,112));titleBar.addView(backToVodCategories,new LinearLayout.LayoutParams(dp(88),dp(38)));
     Button refreshVodButton=new Button(this);refreshVodButton.setText("重新抓取");refreshVodButton.setAllCaps(false);refreshVodButton.setTextSize(12);refreshVodButton.setMinWidth(0);refreshVodButton.setMinHeight(0);refreshVodButton.setPadding(dp(6),0,dp(6),0);styleTvButton(refreshVodButton,Color.rgb(26,100,160));titleBar.addView(refreshVodButton,new LinearLayout.LayoutParams(dp(88),dp(38)));
+    Button sourcesButton=new Button(this);sourcesButton.setText("影视源");sourcesButton.setAllCaps(false);sourcesButton.setTextSize(12);sourcesButton.setMinWidth(0);sourcesButton.setMinHeight(0);sourcesButton.setPadding(dp(6),0,dp(6),0);styleTvButton(sourcesButton,Color.rgb(45,92,112));titleBar.addView(sourcesButton,new LinearLayout.LayoutParams(dp(82),dp(38)));
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
@@ -2745,6 +2784,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Dialog dialog=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);
     vodCatalogueDialog=dialog;
     dialog.setContentView(panel);
+    sourcesButton.setOnClickListener(v->openVodSourceImportDialog());
     closeButton.setOnClickListener(v->dialog.dismiss());
     backToVodCategories.setOnClickListener(v->{
       View target=vodCategoryFocusTarget;
