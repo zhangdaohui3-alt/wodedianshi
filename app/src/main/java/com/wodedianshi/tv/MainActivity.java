@@ -9855,13 +9855,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           timeLabel.setTextSize(14);
           timeLabel.setSingleLine(true);
           row.addView(timeLabel,new LinearLayout.LayoutParams(dp(112),-2));
+          LinearLayout programmeText=new LinearLayout(this);
+          programmeText.setOrientation(LinearLayout.VERTICAL);
+          programmeText.setGravity(Gravity.CENTER_VERTICAL);
           TextView titleLabel=new TextView(this);
           titleLabel.setText(programme.title);
           titleLabel.setTextColor(Color.WHITE);
-          titleLabel.setTextSize(16);
+          titleLabel.setTextSize(15);
           titleLabel.setSingleLine(true);
           titleLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
-          row.addView(titleLabel,new LinearLayout.LayoutParams(0,-2,1.0f));
+          programmeText.addView(titleLabel,new LinearLayout.LayoutParams(-1,-2));
+          TextView descriptionLabel=new TextView(this);
+          String description=programme.description==null?"":programme.description.trim();
+          descriptionLabel.setText(description.isEmpty()
+              ?"节目简介：暂无资料"
+              :"节目简介："+description);
+          descriptionLabel.setTextColor(Color.rgb(185,198,214));
+          descriptionLabel.setTextSize(11);
+          descriptionLabel.setSingleLine(true);
+          descriptionLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+          programmeText.addView(descriptionLabel,new LinearLayout.LayoutParams(-1,-2));
+          row.addView(programmeText,new LinearLayout.LayoutParams(0,-2,1.0f));
           int routeCount=programme.routes==null?0:programme.routes.size();
           TextView routeCountLabel=new TextView(this);
           routeCountLabel.setText(routeCount+"路");
@@ -9892,7 +9906,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             chooseReplayProgrammeSource(programme,targetChannel,targetIndex,
                 originChannel,originChannelIndex);
           });
-          LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,dp(52));
+          LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,dp(60));
           rowParams.bottomMargin=dp(4);
           rows.addView(row,rowParams);
         }
@@ -9949,12 +9963,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         tab.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
         tab.setPadding(dp(10),0,dp(6),0);
         tab.setFocusable(true);
-        tab.setOnFocusChangeListener((view,focused)->{
-          if(focused)dayScroll.smoothScrollTo(0,Math.max(0,tab.getTop()-dp(48)));
-        });
-        // Mouse hover selects the date immediately; it must not steal focus
-        // from the pointer or force the user to click before seeing its EPG.
-        final Runnable selectDayFromPointer=()->{
+        // D-pad focus is the primary TV interaction: moving onto a date
+        // immediately selects it and refreshes both programme columns.
+        final Runnable selectFocusedDay=()->{
           if(selectedDay[0]==dayKey)return;
           selectedDay[0]=dayKey;
           Long[] orderedDays=byDay.keySet().toArray(new Long[0]);
@@ -9967,24 +9978,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             previewScroll.scrollTo(0,0);
           });
         };
-        tab.setOnHoverListener((view,event)->{
-          int action=event.getAction();
-          if(action==android.view.MotionEvent.ACTION_HOVER_ENTER
-              ||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
-            selectDayFromPointer.run();
-            return true;
+        tab.setOnFocusChangeListener((view,focused)->{
+          if(focused){
+            dayScroll.smoothScrollTo(0,Math.max(0,tab.getTop()-dp(48)));
+            selectFocusedDay.run();
           }
-          return false;
         });
         tab.setOnClickListener(v->{
-          boolean changed=selectedDay[0]!=dayKey;
-          selectDayFromPointer.run();
-          if(!changed){
-            scroll.post(()->{
-              scroll.scrollTo(0,0);
-              previewScroll.scrollTo(0,0);
-            });
-          }
+          selectFocusedDay.run();
           scroll.post(()->{
             if(rows.getChildCount()>0)rows.getChildAt(0).requestFocus();
             else if(previewRows.getChildCount()>0)previewRows.getChildAt(0).requestFocus();
