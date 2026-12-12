@@ -317,6 +317,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final HashMap<String,Channel> channelsByUrl = new HashMap<>();
   private final HashMap<String,Channel> channelsByIdentity = new HashMap<>();
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  // Keep the small startup progress/status read independent from long catalogue
+  // hydration and persistence tasks queued on the general worker.
+  private final ExecutorService startupStatusWorker = Executors.newSingleThreadExecutor(r->{
+    Thread t=new Thread(r,"mytv-startup-status");
+    t.setPriority(Thread.MIN_PRIORITY);
+    return t;
+  });
   // Catalogue snapshots and JSON encoding must never run on the UI thread. One
   // serial writer coalesces bursts of remote-control actions into the newest state.
   private final ExecutorService cataloguePersistWorker = Executors.newSingleThreadExecutor();
@@ -2043,7 +2050,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(initialDiscoveryProgressPanel==null||!activityStarted
         ||!initialDiscoveryProgressReadPending.compareAndSet(false,true))return;
     try{
-      worker.execute(()->{
+      startupStatusWorker.execute(()->{
         try{
           final android.content.Context context=getApplicationContext();
           final String prefix="source_initial_progress_";
