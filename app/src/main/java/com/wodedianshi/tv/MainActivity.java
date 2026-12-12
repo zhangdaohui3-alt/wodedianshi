@@ -2640,7 +2640,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     wrap.addView(note,new LinearLayout.LayoutParams(-1,-2));
     wrap.addView(input,new LinearLayout.LayoutParams(-1,dp(150)));
     AlertDialog dialog=new AlertDialog.Builder(this).setTitle("导入影视源")
-        .setView(wrap).setNegativeButton("取消",null).setPositiveButton("导入",null).create();
+        .setView(wrap).setNeutralButton("管理已有源",(d,w)->manageVodSources())
+        .setNegativeButton("取消",null).setPositiveButton("导入",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(input.getText().toString());
       if(parsed.sources.isEmpty()){
@@ -2665,6 +2666,50 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }));
     dialog.show();
   }
+  private void manageVodSources(){
+    worker.execute(()->{
+      ArrayList<VodSourceDefinition> sources=new ArrayList<>(
+          VodSourceRegistryStore.load(getApplicationContext()));
+      uiHandler.post(()->{
+        if(isFinishing()||isDestroyed())return;
+        if(sources.isEmpty()){
+          new AlertDialog.Builder(this).setTitle("影视源管理")
+              .setMessage("还没有导入影视源。")
+              .setPositiveButton("知道了",null).show();
+          return;
+        }
+        String[] labels=new String[sources.size()];
+        for(int i=0;i<sources.size();i++){
+          VodSourceDefinition source=sources.get(i);
+          labels[i]=(source.enabled?"[启用] ":"[停用] ")+source.name+" · "+source.kind.name();
+        }
+        new AlertDialog.Builder(this).setTitle("影视源管理（选择来源进行操作）")
+            .setItems(labels,(dialog,which)->{
+              if(which>=0&&which<sources.size())showVodSourceActions(sources.get(which));
+            }).setNegativeButton("关闭",null).show();
+      });
+    });
+  }
+
+  private void showVodSourceActions(VodSourceDefinition source){
+    if(source==null)return;
+    String[] actions={source.enabled?"停用此来源":"启用此来源","删除此来源","取消"};
+    new AlertDialog.Builder(this).setTitle(source.name)
+        .setItems(actions,(dialog,which)->{
+          if(which==2)return;
+          worker.execute(()->{
+            boolean changed=which==0
+                ?VodSourceRegistryStore.setEnabled(this,source.id,!source.enabled)
+                :VodSourceRegistryStore.remove(this,source.id);
+            uiHandler.post(()->{
+              if(isFinishing()||isDestroyed())return;
+              toast(changed?(which==0?"来源状态已更新":"来源已删除"):"来源操作未成功");
+              manageVodSources();
+            });
+          });
+        }).show();
+  }
+
   private void vodDialog(){
     if(!startupDataReady||!activityStarted||isFinishing()||isDestroyed())return;
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
