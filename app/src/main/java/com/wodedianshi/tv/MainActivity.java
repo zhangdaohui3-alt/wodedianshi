@@ -9980,8 +9980,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(focused){
               detailHeading.setText(formatReplayChinaTime(programme.startMillis,"HH:mm")
                   +"  "+programme.title);
-              String description=programme.description==null?"":programme.description.trim();
-              detailBody.setText(description.isEmpty()?"节目简介：暂无资料":description);
+              String focusedDescription=programme.description==null?"":programme.description.trim();
+              detailBody.setText(focusedDescription.isEmpty()?"节目简介：暂无资料":focusedDescription);
             }
           });
           row.setOnClickListener(v->{
