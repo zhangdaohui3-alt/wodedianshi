@@ -588,6 +588,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // screen with a recovery page or make users wait on a modal/loading surface.
     setSourceUpdateActivityActive(true);
     makeUi();
+    // Source discovery is background-only and yields whenever playback is active.
+    VodSourceRegistryWorker.schedule(this);
     remoteParentLockManager = new ParentRemoteLockManager(this, new ParentRemoteLockManager.Listener() {
       @Override public void onLockStateChanged(boolean locked, String reason) {
         if (locked) { if(remoteLockUiActive)enforceRemoteParentLock(reason); }
