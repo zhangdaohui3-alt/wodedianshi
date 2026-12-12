@@ -9613,7 +9613,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final long now=System.currentTimeMillis();
     final long windowStart=replayWindowStartMillis(targetChannel,now);
     // Request one week of future EPG as a guide only; future rows are never replay candidates.
-    final long windowEnd=now+7L*24L*60L*60L*1000L;
+    final long windowEnd=now+2L*24L*60L*60L*1000L;
     // Show the replay surface immediately while Room resolves verified programme
     // routes. Back cancels this query so a late callback cannot reopen the menu.
     final Dialog loadingDialog=new Dialog(this);
