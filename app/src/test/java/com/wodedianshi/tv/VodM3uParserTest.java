@@ -1,0 +1,40 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+import java.util.List;
+import static org.junit.Assert.*;
+
+public class VodM3uParserTest {
+    @Test public void findsOnlyMatchingVODEntriesAndPreservesGroup() {
+        String m3u = "#EXTM3U\\n"
+                + "#EXTINF:-1 group-title=\\"电影\\",霸王别姬\\nhttps://cdn.example/a.m3u8\\n"
+                + "#EXTINF:-1 group-title=\\"直播\\",CCTV-1\\nhttps://cdn.example/live.m3u8\\n"
+                + "#EXTINF:-1 group-title=\\"电视剧\\",霸王别姬 花絮\\nhttps://cdn.example/b.m3u8";
+        List<VodM3uParser.Item> items = VodM3uParser.parse(m3u, "霸王别姬", 20);
+        assertEquals(2, items.size());
+        assertEquals("电影", items.get(0).category);
+        assertEquals("霸王别姬", items.get(0).title);
+    }
+
+    @Test public void titleMatchCanFindAnEntryWithoutVodGroup() {
+        String m3u = "#EXTINF:-1,The Great Movie\\nhttps://cdn.example/movie.mp4";
+        List<VodM3uParser.Item> items = VodM3uParser.parse(m3u, "great movie", 10);
+        assertEquals(1, items.size());
+    }
+
+    @Test public void rejectsInvalidUrlsAndDeduplicatesRepeatedPlaybackAddresses() {
+        String m3u = "#EXTINF:-1 group-title=电影,影片A\\nhttps://cdn.example/a.mp4\\n"
+                + "#EXTINF:-1 group-title=电影,影片A 副本\\nhttps://cdn.example/a.mp4\\n"
+                + "#EXTINF:-1 group-title=电影,坏地址\\nfile:///movie.mp4";
+        List<VodM3uParser.Item> items = VodM3uParser.parse(m3u, "影片A", 10);
+        assertEquals(1, items.size());
+    }
+
+    @Test public void enforcesResultLimitAndRejectsEmptyQuery() {
+        String m3u = "#EXTINF:-1 group-title=电影,影片A\\nhttps://cdn.example/a.mp4\\n"
+                + "#EXTINF:-1 group-title=电影,影片B\\nhttps://cdn.example/b.mp4";
+        assertEquals(1, VodM3uParser.parse(m3u, "影片", 1).size());
+        assertTrue(VodM3uParser.parse(m3u, "", 10).isEmpty());
+        assertTrue(VodM3uParser.parse(m3u, "影片", 0).isEmpty());
+    }
+}
