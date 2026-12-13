@@ -98,6 +98,14 @@ public final class VodSourceImportParser {
             rejected.add(name.isEmpty() ? "跳过没有 api/url 的配置项" : name + "：没有 api/url");
             return;
         }
+        int siteType = -1;
+        try {
+            if (rawType != null && rawType != JSONObject.NULL)
+                siteType = Integer.parseInt(String.valueOf(rawType).trim());
+        } catch (RuntimeException ignored) { return; }
+        VodSourceDefinition.Kind requestedKind = siteType == 0
+                ? VodSourceDefinition.Kind.CMS_XML
+                : siteType == 1 ? VodSourceDefinition.Kind.CMS_JSON : null;
         String lower = api.toLowerCase(java.util.Locale.ROOT);
         String pathOnly = lower.split("[?#]", 2)[0];
         if (pathOnly.endsWith(".jar") || pathOnly.endsWith(".js")
@@ -107,7 +115,7 @@ public final class VodSourceImportParser {
             rejected.add(name + "：远程脚本或 JAR 不受支持");
             return;
         }
-        add(api, name, unique, rejected);
+        add(api, name, unique, rejected, requestedKind);
     }
 
     private static String first(JSONObject object, String... keys) {
@@ -121,8 +129,14 @@ public final class VodSourceImportParser {
     private static void add(String url, String name,
                             LinkedHashMap<String, VodSourceDefinition> unique,
                             List<String> rejected) {
+        add(url, name, unique, rejected, null);
+    }
+
+    private static void add(String url, String name,
+                            LinkedHashMap<String, VodSourceDefinition> unique,
+                            List<String> rejected, VodSourceDefinition.Kind requestedKind) {
         try {
-            VodSourceDefinition source = VodSourceDefinition.fromUrl(url, name);
+            VodSourceDefinition source = VodSourceDefinition.fromUrl(url, name, requestedKind);
             if (source.kind == VodSourceDefinition.Kind.GITHUB_REPOSITORY) {
                 rejected.add(name.isEmpty()
                         ? "GitHub 仓库主页不是可导入的影视源；请提供 raw JSON 或 M3U 文件地址"
