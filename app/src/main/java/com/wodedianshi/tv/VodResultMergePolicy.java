@@ -22,6 +22,37 @@ public final class VodResultMergePolicy {
         }
     }
 
+    /**
+     * A VOD item is displayable when it has a direct HTTP(S) URL or a safe
+     * T4 HTTP playback tuple that can be resolved only after the user selects it.
+     * Opaque T4 IDs are not media URLs and must never be passed to a player.
+     */
+    public static boolean isDisplayableCandidate(String identifier, String url,
+                                                  String t4Api, String t4PlayFlag,
+                                                  String t4PlayId) {
+        if (isDisplayableDirectCandidate(identifier, url)) return true;
+        if (identifier == null || !identifier.startsWith("t4:")
+                || t4Api == null || t4PlayFlag == null || t4PlayId == null
+                || t4PlayFlag.trim().isEmpty() || t4PlayId.trim().isEmpty()
+                || t4PlayFlag.length() > 256 || t4PlayId.length() > 4096
+                || containsControls(t4PlayFlag) || containsControls(t4PlayId)) return false;
+        try {
+            URI api = URI.create(t4Api.trim());
+            String scheme = api.getScheme();
+            return api.getHost() != null && api.getUserInfo() == null
+                    && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+        } catch (RuntimeException invalid) {
+            return false;
+        }
+    }
+
+    private static boolean containsControls(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (Character.isISOControl(value.charAt(i))) return true;
+        }
+        return false;
+    }
+
     /** A playable direct result may replace metadata-only data, never the reverse. */
     public static boolean shouldReplace(boolean existingPlayable, boolean incomingPlayable) {
         return !existingPlayable && incomingPlayable;
