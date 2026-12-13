@@ -70,6 +70,22 @@ public class VodSourceHealthPolicyTest {
         assertEquals(0L, restored.nextAttemptAtMs);
     }
 
+    @Test public void restoreCannotDowngradeThreeFailuresWhenStateLabelIsStale() {
+        VodSourceHealthPolicy.Snapshot restored = VodSourceHealthPolicy.restore(
+                VodSourceHealthPolicy.State.HEALTHY, 3, 100L, 200L, 300L);
+        assertEquals(VodSourceHealthPolicy.State.CIRCUIT_OPEN, restored.state);
+        assertEquals(3, restored.consecutiveFailures);
+        assertFalse(restored.canAttempt(299L));
+        assertTrue(restored.canAttempt(300L));
+    }
+
+    @Test public void restoreWithZeroFailuresClosesStaleCircuitLabel() {
+        VodSourceHealthPolicy.Snapshot restored = VodSourceHealthPolicy.restore(
+                VodSourceHealthPolicy.State.CIRCUIT_OPEN, 0, 100L, 200L, 300L);
+        assertEquals(VodSourceHealthPolicy.State.HEALTHY, restored.state);
+        assertEquals(0, restored.consecutiveFailures);
+    }
+
     @Test public void resetRestoresFreshState() {
         VodSourceHealthPolicy.Snapshot state =
                 VodSourceHealthPolicy.recordFailure(VodSourceHealthPolicy.initial(), 5L);
