@@ -3,7 +3,6 @@ package com.wodedianshi.tv;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
 
 /**
  * Builds the script-free HTTP request variants used by TVBox type=4 providers.
@@ -27,8 +26,7 @@ public final class VodT4HttpAdapter {
         String url = append(endpoint, "ac", "videolist");
         url = append(url, "t", categoryId == null ? "" : categoryId);
         if (extension != null && !extension.trim().isEmpty()) {
-            String encoded = Base64.getEncoder().encodeToString(
-                    extension.getBytes(StandardCharsets.UTF_8));
+            String encoded = base64(extension.getBytes(StandardCharsets.UTF_8));
             url = append(url, "ext", encoded);
         }
         return append(url, "pg", String.valueOf(Math.max(1, page)));
@@ -46,7 +44,7 @@ public final class VodT4HttpAdapter {
         return url;
     }
 
-    private static String append(String endpoint, String key, String value) {
+    // Avoid java.util.Base64: it is unavailable on some Android 6/7 runtimes (minSdk 23).\n    private static String base64(byte[] input) {\n        final char[] alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toCharArray();\n        StringBuilder out = new StringBuilder((input.length + 2) / 3 * 4);\n        for (int i = 0; i < input.length; i += 3) {\n            int a = input[i] & 0xff;\n            int b = i + 1 < input.length ? input[i + 1] & 0xff : 0;\n            int d = i + 2 < input.length ? input[i + 2] & 0xff : 0;\n            out.append(alphabet[a >>> 2]);\n            out.append(alphabet[((a & 3) << 4) | (b >>> 4)]);\n            out.append(i + 1 < input.length ? alphabet[((b & 15) << 2) | (d >>> 6)] : '=');\n            out.append(i + 2 < input.length ? alphabet[d & 63] : '=');\n        }\n        return out.toString();\n    }\n\n    private static String append(String endpoint, String key, String value) {
         String normalized = VodSourceDefinition.normalizeUrl(endpoint);
         int queryAt = normalized.indexOf('?');
         String base = queryAt < 0 ? normalized : normalized.substring(0, queryAt);
