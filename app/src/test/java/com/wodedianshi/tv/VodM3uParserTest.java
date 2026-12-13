@@ -45,6 +45,25 @@ public class VodM3uParserTest {
         assertTrue(VodM3uParser.parse(m3u, "", 10).isEmpty());
         assertTrue(VodM3uParser.parse(m3u, "影片", 0).isEmpty());
     }
+    @Test public void browseReturnsOnlyKnownVodGroupsAndExcludesLiveEntries() {
+        String m3u = "#EXTINF:-1 group-title=电影,影片A\\nhttps://cdn.example/a.mp4\\n"
+                + "#EXTINF:-1 group-title=电视剧,剧集B\\nhttps://cdn.example/b.m3u8\\n"
+                + "#EXTINF:-1 group-title=直播,新闻频道\\nhttps://cdn.example/live.m3u8\\n"
+                + "#EXTINF:-1,没有分组\\nhttps://cdn.example/unknown.mp4";
+        List<VodM3uParser.Item> items = VodM3uParser.browse(m3u, 10);
+        assertEquals(2, items.size());
+        assertEquals("电影", items.get(0).category);
+        assertEquals("电视剧", items.get(1).category);
+    }
+
+    @Test public void browseDeduplicatesUrlsAndHonoursResultLimit() {
+        String m3u = "#EXTINF:-1 group-title=电影,影片A\\nhttps://cdn.example/a.mp4\\n"
+                + "#EXTINF:-1 group-title=电影,影片A 副本\\nhttps://cdn.example/a.mp4\\n"
+                + "#EXTINF:-1 group-title=电影,影片B\\nhttps://cdn.example/b.mp4";
+        assertEquals(1, VodM3uParser.browse(m3u, 1).size());
+        assertEquals(2, VodM3uParser.browse(m3u, 10).size());
+    }
+
     @Test public void searchesBeyondTheOldThreeThousandEntryCutoff() {
         StringBuilder m3u = new StringBuilder("#EXTM3U\n");
         for (int i = 0; i < 3005; i++) {
