@@ -3,6 +3,9 @@ package com.wodedianshi.tv;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 
 /** Immutable, script-free description of one VOD catalogue source. */
 public final class VodSourceDefinition {
@@ -15,14 +18,19 @@ public final class VodSourceDefinition {
     public final boolean enabled;
     /** TVBox type=4 HTTP extension payload; never executable code. */
     public final String extension;
+    /** Non-executable HTTP request headers from the imported site configuration. */
+    public final Map<String, String> requestHeaders;
 
-    private VodSourceDefinition(String id, String name, String url, Kind kind, boolean enabled, String extension) {
+    private VodSourceDefinition(String id, String name, String url, Kind kind, boolean enabled,
+                                String extension, Map<String, String> requestHeaders) {
         this.id = id;
         this.name = name;
         this.url = url;
         this.kind = kind;
         this.enabled = enabled;
         this.extension = extension == null ? "" : extension;
+        this.requestHeaders = requestHeaders == null ? Collections.emptyMap()
+                : Collections.unmodifiableMap(new LinkedHashMap<>(requestHeaders));
     }
 
     public static VodSourceDefinition fromUrl(String rawUrl, String displayName) {
@@ -35,6 +43,11 @@ public final class VodSourceDefinition {
     }
 
     public static VodSourceDefinition fromUrl(String rawUrl, String displayName, Kind requestedKind, String extension) {
+        return fromUrl(rawUrl, displayName, requestedKind, extension, Collections.emptyMap());
+    }
+
+    public static VodSourceDefinition fromUrl(String rawUrl, String displayName, Kind requestedKind,
+                                              String extension, Map<String, String> requestHeaders) {
         String normalized = normalizeUrl(rawUrl);
         URI uri = URI.create(normalized);
         String host = uri.getHost().toLowerCase(Locale.ROOT);
@@ -74,11 +87,12 @@ public final class VodSourceDefinition {
             String leaf = path.substring(path.lastIndexOf('/') + 1);
             name = leaf.isEmpty() ? host : leaf;
         }
-        return new VodSourceDefinition(stableId(normalized), name, normalized, kind, true, extension);
+        return new VodSourceDefinition(stableId(normalized), name, normalized, kind, true,
+                extension, requestHeaders);
     }
 
     public VodSourceDefinition withEnabled(boolean value) {
-        return new VodSourceDefinition(id, name, url, kind, value, extension);
+        return new VodSourceDefinition(id, name, url, kind, value, extension, requestHeaders);
     }
 
     public static String normalizeUrl(String raw) {
