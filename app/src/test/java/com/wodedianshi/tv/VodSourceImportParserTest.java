@@ -1,18 +1,20 @@
 package com.wodedianshi.tv;
 
 import org.junit.Test;
+import org.json.JSONObject;
 import static org.junit.Assert.*;
 
 public class VodSourceImportParserTest {
-    @Test public void importsT4HttpAndPreservesStructuredExtension() {
+    @Test public void importsT4HttpAndPreservesStructuredExtension() throws Exception {
         String json = "{\"sites\":[{\"type\":4,\"name\":\"T4影视\","
                 + "\"api\":\"https://t4.example/api?token=abc\","
                 + "\"ext\":{\"class\":\"动作\",\"year\":\"2026\"}}]}";
         VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
         assertEquals(1, result.sources.size());
         assertEquals(VodSourceDefinition.Kind.T4_HTTP, result.sources.get(0).kind);
-        assertEquals("{\"class\":\"动作\",\"year\":\"2026\"}",
-                result.sources.get(0).extension);
+        JSONObject extension = new JSONObject(result.sources.get(0).extension);
+        assertEquals("动作", extension.getString("class"));
+        assertEquals("2026", extension.getString("year"));
         assertTrue(result.rejected.isEmpty());
     }
 
