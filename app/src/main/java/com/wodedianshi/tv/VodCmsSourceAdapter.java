@@ -50,7 +50,8 @@ public final class VodCmsSourceAdapter {
                 try { key = java.net.URLDecoder.decode(key, "UTF-8"); }
                 catch (Exception ignored) {}
                 if (!"ac".equalsIgnoreCase(key) && !"wd".equalsIgnoreCase(key)
-                        && !"pg".equalsIgnoreCase(key)) retained.add(part);
+                        && !"pg".equalsIgnoreCase(key) && !"t".equalsIgnoreCase(key))
+                    retained.add(part);
             }
         }
         StringBuilder url = new StringBuilder(base);
