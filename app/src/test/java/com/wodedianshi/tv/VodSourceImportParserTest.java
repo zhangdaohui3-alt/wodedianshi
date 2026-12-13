@@ -15,17 +15,53 @@ public class VodSourceImportParserTest {
         assertEquals(VodSourceDefinition.Kind.CMS_JSON, result.sources.get(0).kind);
     }
 
+    @Test public void importsExplicitJsonCmsTypeAndAcceptsMissingTypeForLegacyConfigs() {
+        String json = "{\"sites\":["
+                + "{\"type\":1,\"name\":\"JSON CMS\",\"api\":\"https://cms.example/api.php/provide/vod/\"},"
+                + "{\"name\":\"旧配置\",\"api\":\"https://legacy.example/api.php/provide/vod/\"}"
+                + "]}";
+        VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
+        assertEquals(2, result.sources.size());
+        assertTrue(result.rejected.isEmpty());
+    }
+
+    @Test public void rejectsXmlSpiderAndT4InsteadOfMisclassifyingThemAsJsonCms() {
+        String json = "{\"sites\":["
+                + "{\"type\":0,\"name\":\"XML\",\"api\":\"https://xml.example/api.php\"},"
+                + "{\"type\":3,\"name\":\"Spider\",\"api\":\"csp_Demo\"},"
+                + "{\"type\":4,\"name\":\"T4\",\"api\":\"https://t4.example/api/\"}"
+                + "]}";
+        VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
+        assertTrue(result.sources.isEmpty());
+        assertEquals(3, result.rejected.size());
+        assertTrue(result.rejected.get(0).contains("type=0"));
+        assertTrue(result.rejected.get(1).contains("type=3"));
+        assertTrue(result.rejected.get(2).contains("type=4"));
+    }
+
+    @Test public void skipsSitesThatDisableSearch() {
+        String json = "{\"sites\":["
+                + "{\"type\":1,\"searchable\":0,\"name\":\"不可搜索\",\"api\":\"https://cms.example/api\"},"
+                + "{\"type\":1,\"searchable\":1,\"name\":\"可搜索\",\"api\":\"https://search.example/api\"}"
+                + "]}";
+        VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
+        assertEquals(1, result.sources.size());
+        assertEquals("可搜索", result.sources.get(0).name);
+        assertEquals(1, result.rejected.size());
+    }
+
     @Test public void convertsGithubBlobAndRejectsRemoteScripts() {
         String json = "{\"sites\":["
                 + "{\"name\":\"公开配置\",\"api\":\"https://github.com/example/catalog/blob/main/sources.json\"},"
-                + "{\"name\":\"脚本源\",\"api\":\"https://example.org/spider.jar\"}"
+                + "{\"name\":\"脚本源\",\"api\":\"https://example.org/spider.jar\"},"
+                + "{\"name\":\"JS脚本\",\"api\":\"https://example.org/source.js\"}"
                 + "]}";
         VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
         assertEquals(1, result.sources.size());
         assertEquals(VodSourceDefinition.Kind.GITHUB_RAW, result.sources.get(0).kind);
         assertEquals("https://raw.githubusercontent.com/example/catalog/main/sources.json",
                 result.sources.get(0).url);
-        assertEquals(1, result.rejected.size());
+        assertEquals(2, result.rejected.size());
     }
 
     @Test public void importsNewlineSeparatedM3uAndCmsUrls() {
