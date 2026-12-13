@@ -5519,6 +5519,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final ExoPlayer vodListenerOwner=vodPlayer;
       final boolean[] vodHasVideoTrack={false},vodRenderedFirstFrame={false};
       final long[] vodReadySince={0L},vodLastAdvanceAt={0L},vodLastPosition={0L};
+      final long[] vodOutputProgressSince={0L},vodOutputLastProgressAt={0L};
+      final boolean[] vodOutputHealthConfirmed={false};
       vodPlayer.addAnalyticsListener(new AnalyticsListener(){
         private boolean isCurrentVod(){return vodSession==vodSessionGeneration&&activityStarted&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
         @Override public void onVideoDecoderInitialized(AnalyticsListener.EventTime eventTime,String decoderName,long initializedTimestampMs,long initializationDurationMs){
@@ -5537,9 +5539,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(isCurrentVod()){
             vodRenderedFirstFrame[0]=true;vodLastAdvanceAt[0]=android.os.SystemClock.elapsedRealtime();
             vodLastPosition[0]=Math.max(0L,vodListenerOwner.getCurrentPosition());
-            String sourceId=vodSourceIdFromIdentifier(item.identifier);
-            if(!sourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,sourceId,
-                VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,true,System.currentTimeMillis());
+            // A first frame proves startup only; sustained position progress is required
+            // before this provider is marked healthy for the playback-output dimension.
             saveLiveDiagnostic("VOD_FIRST_FRAME","renderTimeMs="+renderTimeMs);
           }
         }
@@ -5595,8 +5596,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               return;
             }
             if(vodRenderedFirstFrame[0]){
-              if(position!=vodLastPosition[0]){vodLastPosition[0]=position;vodLastAdvanceAt[0]=now;}
-              else if(now-vodLastAdvanceAt[0]>=20000L){
+              if(position!=vodLastPosition[0]){
+                vodLastPosition[0]=position;vodLastAdvanceAt[0]=now;
+                if(vodOutputLastProgressAt[0]==0L||now-vodOutputLastProgressAt[0]>6000L)
+                  vodOutputProgressSince[0]=now;
+                vodOutputLastProgressAt[0]=now;
+                if(!vodOutputHealthConfirmed[0]&&vodOutputProgressSince[0]>0L
+                    &&now-vodOutputProgressSince[0]>=5000L){
+                  String confirmedSourceId=vodSourceIdFromIdentifier(item.identifier);
+                  if(!confirmedSourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,
+                      confirmedSourceId,VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,
+                      true,System.currentTimeMillis());
+                  vodOutputHealthConfirmed[0]=true;
+                  saveLiveDiagnostic("VOD_MEDIA3_HEALTH_CONFIRMED",
+                      "sustainedPositionProgressMs="+(now-vodOutputProgressSince[0])
+                          +"; first frame alone is not health confirmation");
+                }
+              }else if(vodOutputLastProgressAt[0]!=0L&&now-vodOutputLastProgressAt[0]>6000L){
+                vodOutputProgressSince[0]=0L;
+              }
+              if(position==vodLastPosition[0]&&now-vodLastAdvanceAt[0]>=20000L){
                 saveLiveDiagnostic("VOD_WATCHDOG_STALLED","positionMs="+position+" stalledMs="+(now-vodLastAdvanceAt[0]));
                 dispatchVodRecoveryDecision(vodSession,"LIVE_PLAYER_START_FAILED",0,"VOD playback position stalled",
                     ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
