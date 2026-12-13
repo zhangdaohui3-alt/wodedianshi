@@ -77,7 +77,8 @@ public final class VodSourceRegistryWorker extends Worker {
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext();
         SharedPreferences prefs = context.getSharedPreferences("mytv", 0);
-        if (prefs.getBoolean("source_update_playback_active", false)) return Result.retry();
+        if (SourceUpdateActivityPolicy.isPlaybackActive()
+                || prefs.getBoolean("source_update_playback_active", false)) return Result.retry();
 
         String configured = getInputData().getString("registry_urls");
         if (configured == null || configured.trim().isEmpty()) {
@@ -94,7 +95,8 @@ public final class VodSourceRegistryWorker extends Worker {
         int successful = 0;
         ArrayList<String> failures = new ArrayList<>();
         for (String registry : registries) {
-            if (isStopped()) return Result.retry();
+            if (isStopped() || SourceUpdateActivityPolicy.isPlaybackActive()
+                    || prefs.getBoolean("source_update_playback_active", false)) return Result.retry();
             try {
                 String manifest = fetchManifestCandidates(registry);
                 VodSourceImportParser.Result parsed = VodSourceImportParser.parse(manifest);
