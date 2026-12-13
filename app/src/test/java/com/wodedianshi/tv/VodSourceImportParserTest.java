@@ -5,6 +5,19 @@ import org.json.JSONObject;
 import static org.junit.Assert.*;
 
 public class VodSourceImportParserTest {
+
+    @Test public void importsAndValidatesSiteRequestHeaders() {
+        String json = "{\\"sites\\":[{\\"type\\":4,\\"name\\":\\"带请求头的T4\\","
+                + "\\"api\\":\\"https://t4.example/api\\","
+                + "\\"header\\":{\\"Referer\\":\\"https://site.example/\\","
+                + "\\"User-Agent\\":\\"MyTV\\",\\"Bad\\\\r\\\\nName\\":\\"ignored\\"}}]}";
+        VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
+        assertEquals(1, result.sources.size());
+        assertEquals("https://site.example/", result.sources.get(0).requestHeaders.get("Referer"));
+        assertEquals("MyTV", result.sources.get(0).requestHeaders.get("User-Agent"));
+        assertFalse(result.sources.get(0).requestHeaders.containsKey("Bad\\r\\nName"));
+    }
+
     @Test public void importsT4HttpAndPreservesStructuredExtension() throws Exception {
         String json = "{\"sites\":[{\"type\":4,\"name\":\"T4影视\","
                 + "\"api\":\"https://t4.example/api?token=abc\","
