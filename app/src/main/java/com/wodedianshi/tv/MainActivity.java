@@ -4685,6 +4685,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vodSourceCatalogueSourceOffset=moreInitialSources?configuredSourceBatchEnd[0]:0;
             vodSourceCataloguePage=moreInitialSources?0:1;
             vodSourceCatalogueHasMore=moreInitialSources;
+            if(moreInitialSources)
+              renderVodItems(category,new ArrayList<>(),status,results,false);
             status.setText(err==null
                 ?"已检查当前批次影视源，本批次暂无可用影片；可继续检查其他来源。"
                 :err);
