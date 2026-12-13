@@ -2668,6 +2668,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             VodSourceImportParser.Result remote=VodSourceImportParser.parse(remoteConfig);
             for(VodSourceDefinition entry:remote.sources){
               if(entry.kind==VodSourceDefinition.Kind.CMS_JSON
+                  ||entry.kind==VodSourceDefinition.Kind.CMS_XML
                   ||entry.kind==VodSourceDefinition.Kind.M3U)expanded.add(entry);
             }
             configFailures+=remote.rejected.size();
@@ -4448,6 +4449,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             for(VodSourceDefinition configuredSource:configuredSources){
               if(configuredSource==null||!configuredSource.enabled
                   ||(configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON
+                      &&configuredSource.kind!=VodSourceDefinition.Kind.CMS_XML
                       &&configuredSource.kind!=VodSourceDefinition.Kind.M3U))continue;
               enabledSupportedSources++;
               // Circuit-open providers must not consume one of the eight active
@@ -4559,7 +4561,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private ArrayList<VodItem> fetchCmsVodSource(VodSourceDefinition source,String keyword)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
-    if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.CMS_JSON
+    if(source==null||!source.enabled
+        ||(source.kind!=VodSourceDefinition.Kind.CMS_JSON
+            &&source.kind!=VodSourceDefinition.Kind.CMS_XML)
         ||keyword==null||keyword.trim().isEmpty())return items;
     // Keep the search bounded, but don't silently ignore the next pages when a
     // provider reports a larger catalogue. A single slow source still shares
@@ -4569,8 +4573,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     for(int pageNumber=1;pageNumber<=pageLimit&&pageNumber<=3;pageNumber++){
       if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
       String requestUrl=VodCmsSourceAdapter.buildSearchUrl(source.url,keyword,pageNumber);
-      org.json.JSONObject payload=new org.json.JSONObject(httpGetFast(requestUrl));
-      CmsVodApiParser.Page page=CmsVodApiParser.parse(payload.toString());
+      String payload=httpGetFast(requestUrl);
+      CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
       if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
       if(page.items.isEmpty())break;
       for(CmsVodApiParser.Item record:page.items){
@@ -4604,15 +4608,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private ArrayList<VodItem> fetchCmsVodCatalogue(VodSourceDefinition source)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
-    if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.CMS_JSON)return items;
+    if(source==null||!source.enabled
+        ||(source.kind!=VodSourceDefinition.Kind.CMS_JSON
+            &&source.kind!=VodSourceDefinition.Kind.CMS_XML))return items;
     java.util.HashSet<String> seenRecords=new java.util.HashSet<>();
     int pageLimit=1;
     for(int pageNumber=1;pageNumber<=pageLimit&&pageNumber<=3;pageNumber++){
       if(Thread.currentThread().isInterrupted())
         throw new java.io.InterruptedIOException("影视目录加载已取消");
       String requestUrl=VodCmsSourceAdapter.buildCatalogueUrl(source.url,pageNumber);
-      org.json.JSONObject payload=new org.json.JSONObject(httpGetFast(requestUrl));
-      CmsVodApiParser.Page page=CmsVodApiParser.parse(payload.toString());
+      String payload=httpGetFast(requestUrl);
+      CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
       if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
       if(page.items.isEmpty())break;
       for(CmsVodApiParser.Item record:page.items){
