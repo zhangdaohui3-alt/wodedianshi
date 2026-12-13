@@ -26,6 +26,14 @@ public class VodResultMergePolicyTest {
         assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("film-1", ""));
     }
 
+    @Test public void rejectsMalformedAndCredentialBearingHttpUrls() {
+        assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("cms:1", "http://"));
+        assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("cms:2",
+                "http:///missing-host/movie.m3u8"));
+        assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("cms:3",
+                "http://user:pass@media.example/movie.m3u8"));
+    }
+
     @Test public void playableResultReplacesMetadataOnlyResult() {
         assertTrue(VodResultMergePolicy.shouldReplace(false, true));
     }
