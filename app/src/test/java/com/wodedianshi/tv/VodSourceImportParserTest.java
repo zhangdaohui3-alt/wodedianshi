@@ -34,6 +34,7 @@ public class VodSourceImportParserTest {
         VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
         assertEquals(1, result.sources.size());
         assertEquals("XML", result.sources.get(0).name);
+        assertEquals(VodSourceDefinition.Kind.CMS_XML, result.sources.get(0).kind);
         assertEquals(2, result.rejected.size());
         assertTrue(result.rejected.get(0).contains("type=3"));
         assertTrue(result.rejected.get(1).contains("type=4"));
