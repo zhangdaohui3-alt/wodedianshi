@@ -4315,7 +4315,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(isFinishing()||request!=vodRequestId||panel!=currentVodPanel)return;
         if("我的影视源".equals(category)&&!cached.isEmpty()){
           currentVodSourceCatalogueItems=new ArrayList<>(cached);
-          vodSourceCataloguePage=1;vodSourceCatalogueHasMore=false;
+          // Cache contains the first fetched batch only; it does not prove that
+          // every enabled provider has reached its final page.
+          vodSourceCataloguePage=1;vodSourceCatalogueHasMore=true;
         }
         if(!cached.isEmpty())renderVodItems(category,cached,status,results,true);
         else{
