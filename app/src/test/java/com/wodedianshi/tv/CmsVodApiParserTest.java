@@ -49,4 +49,25 @@ public class CmsVodApiParserTest {
         CmsVodApiParser.Page page = CmsVodApiParser.parse("{\"code\":0,\"msg\":\"暂不可用\"}");
         assertTrue(page.items.isEmpty());
     }
+    @Test public void infersPageCountWhenCmsOnlyReportsTotalAndLimit() throws Exception {
+        String json = "{\"total\":173,\"limit\":20,\"list\":["
+                + "{\"id\":\"1\",\"title\":\"第一页影片\"}]}";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(json);
+        assertEquals(9, page.pageCount);
+        assertEquals(173, page.total);
+        assertEquals(20, page.limit);
+    }
+
+    @Test public void explicitPageCountTakesPrecedenceOverInferredCount() throws Exception {
+        String json = "{\"pagecount\":4,\"total\":173,\"limit\":20,\"list\":[]}";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(json);
+        assertEquals(4, page.pageCount);
+    }
+
+    @Test public void pageCountInferenceHandlesInvalidAndVeryLargeValues() {
+        assertEquals(1, CmsVodApiParser.inferPageCount(0, 20));
+        assertEquals(1, CmsVodApiParser.inferPageCount(100, 0));
+        assertEquals(2147483647, CmsVodApiParser.inferPageCount(Integer.MAX_VALUE, 1));
+    }
+
 }
