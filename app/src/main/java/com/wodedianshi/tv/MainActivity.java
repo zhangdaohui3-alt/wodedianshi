@@ -4684,6 +4684,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(VodItem item:accumulated)addUniqueVodItem(added,ids,titles,item);
       ArrayList<Future<ArrayList<VodItem>>> tasks=new ArrayList<>();
       CompletionService<ArrayList<VodItem>> completion=new PurgeableCompletionService<>(vodSourceWorker);
+      boolean allRequestsSucceeded=true;
       try{
         VodSourceRegistryStore.RegistrySnapshot registry=VodSourceRegistryStore.readRegistry(this);
         if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
@@ -4721,32 +4722,42 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           long remaining=deadline-android.os.SystemClock.elapsedRealtime();
           if(remaining<=0L)break;
           Future<ArrayList<VodItem>> done=completion.poll(remaining,TimeUnit.MILLISECONDS);
-          if(done==null)break;
+          if(done==null){allRequestsSucceeded=false;break;}
           try{
             ArrayList<VodItem> batch=done.get();
             if(batch!=null)for(VodItem item:batch)addUniqueVodItem(added,ids,titles,item);
-          }catch(Exception ignored){}
+          }catch(Exception failedSource){allRequestsSucceeded=false;}
         }
-      }catch(Exception ignored){
+        if(tasks.isEmpty()||tasks.stream().anyMatch(task->!task.isDone()))
+          allRequestsSucceeded=false;
+      }catch(Exception registryFailure){
+        allRequestsSucceeded=false;
       }finally{
         for(Future<ArrayList<VodItem>> task:tasks)if(!task.isDone())task.cancel(true);
         purgeCancelledTasks(vodSourceWorker);
       }
       final ArrayList<VodItem> merged=added;
+      final boolean pageComplete=allRequestsSucceeded;
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId||currentVodPanel==null)return;
         vodSourceCatalogueLoadingMore=false;
         if(merged.size()>accumulated.size()){
-          vodSourceCataloguePage=page;
+          if(pageComplete)vodSourceCataloguePage=page;
           currentVodSourceCatalogueItems=new ArrayList<>(merged);
           vodSourceCatalogueHasMore=true;
           writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),merged,false);
           renderVodItems(category,merged,status,results,false);
-          status.setText("我的影视源 · 已加载 "+merged.size()+" 部 · 第 "+page+" 页");
-        }else{
+          status.setText(pageComplete
+              ?"我的影视源 · 已加载 "+merged.size()+" 部 · 第 "+page+" 页"
+              :"部分影视源暂时无响应，已保留新结果；可再次加载补齐本页。");
+        }else if(pageComplete){
           vodSourceCatalogueHasMore=false;
           renderVodItems(category,accumulated,status,results,false);
           status.setText("已检查下一页，当前来源没有更多可用影片。");
+        }else{
+          vodSourceCatalogueHasMore=true;
+          renderVodItems(category,accumulated,status,results,false);
+          status.setText("部分影视源请求失败或超时，未判定目录结束；请重试加载。");
         }
       });
     });
