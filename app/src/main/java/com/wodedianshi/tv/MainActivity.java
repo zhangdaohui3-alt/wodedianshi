@@ -4572,7 +4572,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                         :fetchT4VodCatalogue(cmsSource);
                   }else{
                     result=titleSearch?fetchCmsVodSource(cmsSource,searchTerm)
-                        :fetchCmsVodCatalogue(cmsSource);
+                        :fetchCmsVodCatalogue(cmsSource,category);
                   }
                   VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
                   return result;
@@ -4711,18 +4711,35 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     return items;
   }
-  private ArrayList<VodItem> fetchCmsVodCatalogue(VodSourceDefinition source)throws Exception{
+  private ArrayList<VodItem> fetchCmsVodCatalogue(VodSourceDefinition source,String category)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled
         ||(source.kind!=VodSourceDefinition.Kind.CMS_JSON
             &&source.kind!=VodSourceDefinition.Kind.CMS_XML))return items;
     java.util.HashSet<String> seenRecords=new java.util.HashSet<>();
     int pageLimit=1;
+    String categoryId="";
+    String firstPayload="";
     for(int pageNumber=1;pageNumber<=pageLimit&&pageNumber<=3;pageNumber++){
       if(Thread.currentThread().isInterrupted())
         throw new java.io.InterruptedIOException("影视目录加载已取消");
-      String requestUrl=VodCmsSourceAdapter.buildCatalogueUrl(source.url,pageNumber);
-      String payload=httpGetFast(requestUrl,source.requestHeaders);
+      String payload;
+      if(pageNumber==1){
+        firstPayload=httpGetFast(VodCmsSourceAdapter.buildCatalogueUrl(source.url,1),source.requestHeaders);
+        List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
+        if(!"我的影视源".equals(category))
+          categoryId=CmsVodApiParser.findCategoryId(providerCategories,category);
+        if(!categoryId.isEmpty()){
+          payload=httpGetFast(VodCmsSourceAdapter.buildCategoryUrl(source.url,categoryId,1),source.requestHeaders);
+        }else{
+          payload=firstPayload;
+        }
+      }else{
+        String requestUrl=categoryId.isEmpty()
+            ?VodCmsSourceAdapter.buildCatalogueUrl(source.url,pageNumber)
+            :VodCmsSourceAdapter.buildCategoryUrl(source.url,categoryId,pageNumber);
+        payload=httpGetFast(requestUrl,source.requestHeaders);
+      }
       CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
       if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
       if(page.items.isEmpty())break;
