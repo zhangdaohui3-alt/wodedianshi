@@ -59,6 +59,7 @@ public final class VodSourceImportParser {
             Object item = array.opt(i);
             if (item instanceof JSONObject) addObject((JSONObject) item, unique, rejected);
             else if (item instanceof String) add((String) item, "", unique, rejected);
+            else rejected.add("跳过格式不正确的站点配置项");
         }
     }
 
@@ -66,14 +67,43 @@ public final class VodSourceImportParser {
                                   LinkedHashMap<String, VodSourceDefinition> unique,
                                   List<String> rejected) {
         String name = first(object, "name", "key", "title");
-        // TVBox spider/JAR/ext entries are intentionally not executed or imported.
+
+        // The VOD search adapter below implements TVBox type=1 JSON CMS only.
+        // Do not mislabel XML (0), Spider (3), or T4/extension (4) sites as CMS JSON.
+        Object rawType = object.opt("type");
+        if (rawType != null && rawType != JSONObject.NULL) {
+            int type;
+            try {
+                String encoded = String.valueOf(rawType).trim();
+                type = Integer.parseInt(encoded);
+            } catch (RuntimeException invalidType) {
+                rejected.add((name.isEmpty() ? "站点" : name) + "：站点类型无效");
+                return;
+            }
+            if (type != 1) {
+                rejected.add((name.isEmpty() ? "站点" : name)
+                        + "：暂不支持 TVBox type=" + type + "，只接入 JSON CMS type=1");
+                return;
+            }
+        }
+
+        String searchable = object.optString("searchable", "1").trim();
+        if ("0".equals(searchable) || "false".equalsIgnoreCase(searchable)) {
+            rejected.add((name.isEmpty() ? "站点" : name) + "：该站点未开放搜索");
+            return;
+        }
+
         String api = first(object, "api", "url", "source");
         if (api.isEmpty()) {
             rejected.add(name.isEmpty() ? "跳过没有 api/url 的配置项" : name + "：没有 api/url");
             return;
         }
         String lower = api.toLowerCase(java.util.Locale.ROOT);
-        if (lower.endsWith(".jar") || lower.contains("spider=") || lower.contains("javascript:")) {
+        String pathOnly = lower.split("[?#]", 2)[0];
+        if (pathOnly.endsWith(".jar") || pathOnly.endsWith(".js")
+                || pathOnly.endsWith(".py") || pathOnly.endsWith(".dex")
+                || pathOnly.endsWith(".zip") || lower.contains("spider=")
+                || lower.startsWith("javascript:")) {
             rejected.add(name + "：远程脚本或 JAR 不受支持");
             return;
         }
