@@ -4323,7 +4323,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           GridView grid=resetVodGrid(results,4);
           grid.setAdapter(new VodGridAdapter(new ArrayList<>()));
         }
-        if(!forceRefresh&&!cached.isEmpty()&&VodCachePolicy.isFresh(cache.savedAt,System.currentTimeMillis(),6L*60L*60L*1000L)){
+        if(!forceRefresh&&!cached.isEmpty()&&!"我的影视源".equals(category)
+            &&VodCachePolicy.isFresh(cache.savedAt,System.currentTimeMillis(),6L*60L*60L*1000L)){
           status.setText("「"+category+"」 · 已缓存 "+cached.size()+" 部，6小时内自动复用");
           return;
         }
@@ -4341,6 +4342,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       CompletionService<ArrayList<VodItem>> sourceCompletion=new PurgeableCompletionService<>(vodSourceWorker);
       boolean titleSearch=category.startsWith("搜索：");
       boolean configuredSourceCatalogue="我的影视源".equals(category);
+      final int[] configuredSourceBatchEnd={0},configuredSourceEligibleCount={0};
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
@@ -4619,6 +4621,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 }
               }));
             }
+            if(configuredSourceCatalogue){
+              configuredSourceBatchEnd[0]=cmsSourceCount;
+              configuredSourceEligibleCount[0]=eligibleSources;
+            }
             if(configuredSourceCatalogue&&enabledSupportedSources==0){
               error="还没有启用的 CMS JSON/XML、T4 HTTP 或 M3U/M3U8 影视源，请先打开“影视源”导入或启用来源。";
             }else if(configuredSourceCatalogue&&eligibleSources==0){
@@ -4660,7 +4666,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(isFinishing()||request!=vodRequestId)return;
         if(!result.isEmpty()){
           if(configuredSourceCatalogue){
-            vodSourceCataloguePage=1;vodSourceCatalogueHasMore=true;
+            boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
+            vodSourceCatalogueSourceOffset=moreInitialSources?configuredSourceBatchEnd[0]:0;
+            // The first load fetches page one from at most eight providers. Continue
+            // page one for the remaining providers before advancing to page two.
+            vodSourceCataloguePage=moreInitialSources?0:1;
+            vodSourceCatalogueHasMore=true;
             currentVodSourceCatalogueItems=new ArrayList<>(result);
           }
           writeVodCache(cacheKey,result,true);
