@@ -3,11 +3,21 @@ package com.wodedianshi.tv;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 
-/** Builds bounded, script-free MacCMS-compatible catalogue search requests. */
+/** Builds bounded, script-free MacCMS-compatible catalogue requests. */
 public final class VodCmsSourceAdapter {
     private VodCmsSourceAdapter() {}
 
     public static String buildSearchUrl(String endpoint, String keyword, int page) {
+        return buildUrl(endpoint, keyword, page, true);
+    }
+
+    /** Requests the provider's first catalogue pages without adding an empty wd search term. */
+    public static String buildCatalogueUrl(String endpoint, int page) {
+        return buildUrl(endpoint, "", page, false);
+    }
+
+    private static String buildUrl(String endpoint, String keyword, int page,
+                                   boolean includeKeyword) {
         if (endpoint == null || endpoint.trim().isEmpty()) {
             throw new IllegalArgumentException("empty CMS endpoint");
         }
@@ -37,10 +47,11 @@ public final class VodCmsSourceAdapter {
                 url.append(retained.get(i));
             }
         }
-        url.append(retained.isEmpty() ? '?' : '&')
-                .append("ac=videolist&wd=")
-                .append(encode(keyword == null ? "" : keyword.trim()))
-                .append("&pg=").append(Math.max(1, page));
+        url.append(retained.isEmpty() ? '?' : '&').append("ac=videolist");
+        if (includeKeyword) {
+            url.append("&wd=").append(encode(keyword == null ? "" : keyword.trim()));
+        }
+        url.append("&pg=").append(Math.max(1, page));
         return url.toString();
     }
 
