@@ -2559,6 +2559,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       toast(which==0?"已切换为自动解码":"已切换为兼容解码；如果仍无声音，可能是音频格式或音轨不兼容");
     }).setNegativeButton("关闭",null).show();
   }
+  private static String vodSourceIdFromIdentifier(String identifier) {
+    if (identifier == null) return "";
+    int first = identifier.indexOf(':');
+    if (first < 0 || first + 1 >= identifier.length()) return "";
+    int second = identifier.indexOf(':', first + 1);
+    return second <= first + 1 ? "" : identifier.substring(first + 1, second);
+  }
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
@@ -5111,10 +5118,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vodT4ResolutionPending=false;
             if(!activityStarted||isFinishing()||isDestroyed()||currentVodPanel==null)return;
             if(finalResult==null||!SourceSelectionPolicy.isHttpUrl(finalResult.url)){
+              VodSourceRegistryStore.recordHealth(this,
+                  vodSourceIdFromIdentifier(requested.identifier),
+                  VodSourceRegistryStore.HealthDimension.PLAYBACK_RESOLUTION,
+                  false,System.currentTimeMillis());
               if(retryNextCmsVodRoute(requested,startPosition))return;
               toast("T4播放地址解析失败："+(finalFailure==null?"未返回有效HTTP(S)地址":finalFailure));
               return;
             }
+            VodSourceRegistryStore.recordHealth(this,
+                vodSourceIdFromIdentifier(requested.identifier),
+                VodSourceRegistryStore.HealthDimension.PLAYBACK_RESOLUTION,
+                true,System.currentTimeMillis());
             VodItem resolvedItem=new VodItem(requested.title,requested.identifier,finalResult.url,
                 requested.license,requested.posterUrl);
             java.util.LinkedHashMap<String,String> mergedHeaders=new java.util.LinkedHashMap<>(requested.playbackHeaders);
@@ -5433,7 +5448,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(isCurrentVod()&&format!=null)saveLiveDiagnostic("VOD_AUDIO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" sampleRate="+format.sampleRate+" channels="+format.channelCount);
         }
         @Override public void onRenderedFirstFrame(AnalyticsListener.EventTime eventTime,Object output,long renderTimeMs){
-          if(isCurrentVod()){vodRenderedFirstFrame[0]=true;vodLastAdvanceAt[0]=android.os.SystemClock.elapsedRealtime();vodLastPosition[0]=Math.max(0L,vodListenerOwner.getCurrentPosition());saveLiveDiagnostic("VOD_FIRST_FRAME","renderTimeMs="+renderTimeMs);}
+          if(isCurrentVod()){
+            vodRenderedFirstFrame[0]=true;vodLastAdvanceAt[0]=android.os.SystemClock.elapsedRealtime();
+            vodLastPosition[0]=Math.max(0L,vodListenerOwner.getCurrentPosition());
+            String sourceId=vodSourceIdFromIdentifier(item.identifier);
+            if(!sourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,sourceId,
+                VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,true,System.currentTimeMillis());
+            saveLiveDiagnostic("VOD_FIRST_FRAME","renderTimeMs="+renderTimeMs);
+          }
         }
         private long lastDropLogAt;
         private long pendingDroppedFrames;
