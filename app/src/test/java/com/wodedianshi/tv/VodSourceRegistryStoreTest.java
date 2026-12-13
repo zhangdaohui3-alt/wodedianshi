@@ -55,6 +55,19 @@ public class VodSourceRegistryStoreTest {
         assertEquals("filter=动作", snapshot.sources.get(0).extension);
     }
 
+
+    @Test public void persistedRequestHeadersSurviveRegistryReload() {
+        String stored = "[{\\"url\\":\\"https://t4.example/api\\","
+                + "\\"name\\":\\"T4\\",\\"kind\\":\\"T4_HTTP\\","
+                + "\\"headers\\":{\\"Referer\\":\\"https://site.example/\\","
+                + "\\"User-Agent\\":\\"MyTV\\"},\\"enabled\\":true}]";
+        VodSourceRegistryStore.RegistrySnapshot snapshot =
+                VodSourceRegistryStore.decodeStored(stored);
+        assertTrue(snapshot.readable);
+        assertEquals("https://site.example/", snapshot.sources.get(0).requestHeaders.get("Referer"));
+        assertEquals("MyTV", snapshot.sources.get(0).requestHeaders.get("User-Agent"));
+    }
+
     @Test public void validRowsKeepTheirDisabledStateAndStableIdentity() {
         VodSourceDefinition expected = VodSourceDefinition.fromUrl(
                 "https://cms.example/api.php/provide/vod/", "影视源");
