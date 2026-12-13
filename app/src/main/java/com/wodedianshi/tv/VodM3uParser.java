@@ -45,6 +45,26 @@ public final class VodM3uParser {
         return result;
     }
 
+    /** Lists only explicitly grouped VOD entries; ambiguous/live M3U entries stay out. */
+    public static List<Item> browse(String playlist, int maxItems) {
+        if (playlist == null || playlist.trim().isEmpty() || maxItems <= 0)
+            return java.util.Collections.emptyList();
+        final ArrayList<Item> result = new ArrayList<>();
+        final HashSet<String> urls = new HashSet<>();
+        PlaylistParser.parseEach(playlist, 20000, entry -> {
+            if (result.size() >= maxItems || entry == null || entry.url == null) return;
+            String title = entry.name == null ? "" : entry.name.trim();
+            String url = entry.url.trim();
+            String group = entry.group == null ? "" : entry.group.trim();
+            if (title.isEmpty() || !SourceSelectionPolicy.isHttpUrl(url)
+                    || isLiveGroup(group) || !isVODGroup(group)) return;
+            String key = url.toLowerCase(Locale.ROOT);
+            if (!urls.add(key)) return;
+            result.add(new Item(title, url, group));
+        });
+        return result;
+    }
+
     private static boolean isLiveGroup(String group) {
         String value = normalize(group);
         return value.contains("直播") || value.contains("live") || value.contains("新闻")
