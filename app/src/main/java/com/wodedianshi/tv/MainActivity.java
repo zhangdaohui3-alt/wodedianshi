@@ -3944,6 +3944,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           fallbackLastOutputCounters[1]=audioBuffers;
           if(now-fallbackStartedAt>=30000L){
             saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]+" audio_track_ready="+fallbackAudioTrackReady[0]);
+            String timeoutSourceId=vodSourceIdFromIdentifier(item.identifier);
+            if(!timeoutSourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,
+                timeoutSourceId,VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,
+                false,System.currentTimeMillis());
             long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()));
             releaseVodFallback();
             if(retryNextCmsVodRoute(item,retryPosition))return;
@@ -3975,6 +3979,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,resumePosition));
       releaseVodFallback();
       saveLiveDiagnostic("VOD_LIBVLC_START_FAILURE","type="+error.getClass().getSimpleName());
+      String failedSourceId=vodSourceIdFromIdentifier(item.identifier);
+      if(!failedSourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,failedSourceId,
+          VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,false,System.currentTimeMillis());
       if(retryNextCmsVodRoute(item,retryPosition))return;
       if(pendingVodRecoveryDecision!=null)
         completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
