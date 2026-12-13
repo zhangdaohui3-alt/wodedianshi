@@ -29,12 +29,7 @@ public final class VodSourceDefinition {
         String path = uri.getPath() == null ? "" : uri.getPath();
         Kind kind;
         String lowerPath = path.toLowerCase(Locale.ROOT);
-        if (lowerPath.endsWith(".m3u") || lowerPath.endsWith(".m3u8")) {
-            // Raw GitHub playlist files are playlists, not JSON config indexes.
-            kind = Kind.M3U;
-        } else if ("raw.githubusercontent.com".equals(host)) {
-            kind = Kind.GITHUB_RAW;
-        } else if ("github.com".equals(host)) {
+        if ("github.com".equals(host)) {
             String[] parts = path.split("/");
             if (parts.length >= 5 && "blob".equals(parts[3])) {
                 normalized = githubBlobToRaw(uri, parts);
@@ -43,6 +38,11 @@ public final class VodSourceDefinition {
             } else {
                 kind = Kind.GITHUB_REPOSITORY;
             }
+        } else if (lowerPath.endsWith(".m3u") || lowerPath.endsWith(".m3u8")) {
+            // Raw GitHub playlist files are playlists, not JSON config indexes.
+            kind = Kind.M3U;
+        } else if ("raw.githubusercontent.com".equals(host)) {
+            kind = Kind.GITHUB_RAW;
         } else {
             kind = Kind.CMS_JSON;
         }
