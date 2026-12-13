@@ -2669,6 +2669,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             for(VodSourceDefinition entry:remote.sources){
               if(entry.kind==VodSourceDefinition.Kind.CMS_JSON
                   ||entry.kind==VodSourceDefinition.Kind.CMS_XML
+                  ||entry.kind==VodSourceDefinition.Kind.T4_HTTP
                   ||entry.kind==VodSourceDefinition.Kind.M3U)expanded.add(entry);
             }
             configFailures+=remote.rejected.size();
