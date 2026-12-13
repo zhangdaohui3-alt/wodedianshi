@@ -123,6 +123,12 @@ public final class VodSourceImportParser {
                             List<String> rejected) {
         try {
             VodSourceDefinition source = VodSourceDefinition.fromUrl(url, name);
+            if (source.kind == VodSourceDefinition.Kind.GITHUB_REPOSITORY) {
+                rejected.add(name.isEmpty()
+                        ? "GitHub 仓库主页不是可导入的影视源；请提供 raw JSON 或 M3U 文件地址"
+                        : name + "：请提供 raw JSON 或 M3U 文件地址，不支持仓库主页");
+                return;
+            }
             unique.putIfAbsent(source.id, source);
         } catch (RuntimeException e) {
             rejected.add(url + "：地址无效或协议不受支持");
