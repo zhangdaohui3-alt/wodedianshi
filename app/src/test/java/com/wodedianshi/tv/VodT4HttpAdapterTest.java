@@ -14,10 +14,10 @@ public class VodT4HttpAdapterTest {
 
     @Test public void categoryUsesDetailAndBase64FilterExtension() throws Exception {
         String url = VodT4HttpAdapter.buildCategoryUrl(
-                "https://t4.example/api?token=abc", "电影", "{\"class\":\"动作\"}", 2);
+                "https://t4.example/api?token=abc", "电影", "{\"class\":\"动作\"}", 2, "source-ext");
         assertTrue(url.contains("ac=detail"));
         assertTrue(url.contains("filter=true"));
-        assertTrue(url.contains("&pg=2"));
+        assertTrue(url.contains("&pg=2"));\n        assertTrue(url.contains("extend=source-ext"));
         String encoded = url.substring(url.indexOf("&ext=") + 5);
         assertEquals("{\"class\":\"动作\"}", new String(
                 java.util.Base64.getDecoder().decode(URLDecoder.decode(encoded, "UTF-8")),
