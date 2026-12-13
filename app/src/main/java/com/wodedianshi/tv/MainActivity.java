@@ -3798,7 +3798,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         private boolean current(){return activityStarted&&!vodHistoryEnded&&session==vodSessionGeneration&&vodPlayerDialog==dialog&&activeVodItem==item&&vodFallbackBackend==backend&&!isFinishing()&&!isDestroyed();}
         private void restorePosition(){if(current())restoreResume.run();}
         @Override public void onReady(){if(current()){fallbackPlaying[0]=true;saveLiveDiagnostic("VOD_LIBVLC_PLAYING","session="+session+" playing_event=true");restorePosition();}}
-        @Override public void onVideoOutput(boolean available){if(current()){fallbackVideoOutput[0]=available;if(!available)fallbackHealthySince[0]=0L;saveLiveDiagnostic("VOD_LIBVLC_VIDEO_OUTPUT","session="+session+" available="+available);if(available)restorePosition();}}
+        @Override public void onVideoOutput(boolean available){if(current()){
+          fallbackVideoOutput[0]=available;if(!available)fallbackHealthySince[0]=0L;
+          String sourceId=vodSourceIdFromIdentifier(item.identifier);
+          if(available&&!sourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,sourceId,
+              VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,true,System.currentTimeMillis());
+          saveLiveDiagnostic("VOD_LIBVLC_VIDEO_OUTPUT","session="+session+" available="+available);
+          if(available)restorePosition();
+        }}
         @Override public void onAudioTrackState(int count,int selected){
           if(current()){
             fallbackAudioTrackReady[0]=count>0&&selected>=0;
@@ -3809,6 +3816,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         @Override public void onFailure(String reason){
           if(!current())return;
+          String sourceId=vodSourceIdFromIdentifier(item.identifier);
+          if(!sourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,sourceId,
+              VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,false,System.currentTimeMillis());
           saveLiveDiagnostic("VOD_LIBVLC_FAILURE","session="+session+" reason="+safeDiagnosticDetail(reason));
           checkpointVodHistory();
           long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()));
