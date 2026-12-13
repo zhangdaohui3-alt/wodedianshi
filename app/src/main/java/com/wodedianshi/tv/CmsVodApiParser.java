@@ -42,6 +42,16 @@ public final class CmsVodApiParser {
         }
     }
 
+    /** Provider-owned category identity; IDs are never inferred from display names. */
+    public static final class Category {
+        public final String id;
+        public final String name;
+        Category(String id, String name) {
+            this.id = safe(id);
+            this.name = safe(name);
+        }
+    }
+
     public static final class Page {
         public final int page;
         public final int pageCount;
@@ -56,6 +66,36 @@ public final class CmsVodApiParser {
             this.total = Math.max(0, total);
             this.items = Collections.unmodifiableList(items);
         }
+    }
+
+    /** Extracts real provider category IDs from common MacCMS/T4 class arrays. */
+    public static List<Category> parseCategories(String payload) throws org.json.JSONException {
+        String value = payload == null ? "" : payload.trim();
+        if (value.startsWith("<")) {
+            try { return CmsVodXmlParser.parseCategories(value); }
+            catch (Exception invalidXml) {
+                throw new org.json.JSONException("Invalid or unsafe CMS XML categories: "
+                        + invalidXml.getMessage());
+            }
+        }
+        JSONObject root = new JSONObject(value.isEmpty() ? "{}" : value);
+        JSONObject data = root.optJSONObject("data");
+        JSONObject result = root.optJSONObject("result");
+        JSONArray rows = root.optJSONArray("class");
+        if (rows == null && data != null) rows = data.optJSONArray("class");
+        if (rows == null && result != null) rows = result.optJSONArray("class");
+        if (rows == null) return Collections.emptyList();
+        ArrayList<Category> categories = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            String id = first(row, "type_id", "typeId", "id");
+            String name = first(row, "type_name", "typeName", "name");
+            if (id.isEmpty() || name.isEmpty() || !seen.add(id)) continue;
+            categories.add(new Category(id, name));
+        }
+        return Collections.unmodifiableList(categories);
     }
 
     public static Page parse(String json) throws org.json.JSONException {
