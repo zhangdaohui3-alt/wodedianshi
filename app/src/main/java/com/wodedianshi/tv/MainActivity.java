@@ -5126,10 +5126,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               toast("T4播放地址解析失败："+(finalFailure==null?"未返回有效HTTP(S)地址":finalFailure));
               return;
             }
-            VodSourceRegistryStore.recordHealth(this,
-                vodSourceIdFromIdentifier(requested.identifier),
-                VodSourceRegistryStore.HealthDimension.PLAYBACK_RESOLUTION,
-                true,System.currentTimeMillis());
             VodItem resolvedItem=new VodItem(requested.title,requested.identifier,finalResult.url,
                 requested.license,requested.posterUrl);
             java.util.LinkedHashMap<String,String> mergedHeaders=new java.util.LinkedHashMap<>(requested.playbackHeaders);
@@ -5147,6 +5143,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         toast("T4播放请求繁忙，请稍后重试");
       }
       return;
+    }
+    if(SourceSelectionPolicy.isHttpUrl(item.url)){
+      String sourceId=vodSourceIdFromIdentifier(item.identifier);
+      if(!sourceId.isEmpty())VodSourceRegistryStore.recordHealth(this,sourceId,
+          VodSourceRegistryStore.HealthDimension.PLAYBACK_RESOLUTION,true,System.currentTimeMillis());
     }
     if(currentVodPanel==null||vodCatalogueDialog==null||!vodCatalogueDialog.isShowing()
         ||!activityStarted||isFinishing()||isDestroyed())return;
