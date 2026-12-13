@@ -5,46 +5,58 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
 /**
- * Builds the script-free HTTP request variants used by TVBox type=4 providers.
- * This class deliberately performs no remote code loading or execution.
+ * Builds script-free TVBox type=4 HTTP requests. Source ext is configuration
+ * passed as "extend"; category filter selections are separately Base64 encoded
+ * into "ext", matching the established type=4 request contract.
  */
 public final class VodT4HttpAdapter {
     private VodT4HttpAdapter() {}
 
-    public static String buildHomeUrl(String endpoint) {
-        return append(endpoint, "filter", "true");
+    public static String buildHomeUrl(String endpoint, String sourceExtension) {
+        String url = append(endpoint, "filter", "true");
+        return appendIfNotEmpty(url, "extend", sourceExtension);
     }
 
-    public static String buildSearchUrl(String endpoint, String keyword, int page) {
-        String url = append(endpoint, "ac", "videolist");
+    public static String buildSearchUrl(String endpoint, String keyword, boolean quick,
+                                         String sourceExtension) {
+        String url = append(endpoint, "ac", "detail");
         url = append(url, "wd", keyword == null ? "" : keyword.trim());
-        return append(url, "pg", String.valueOf(Math.max(1, page)));
+        url = append(url, "quick", quick ? "true" : "false");
+        return appendIfNotEmpty(url, "extend", sourceExtension);
     }
 
     public static String buildCategoryUrl(String endpoint, String categoryId,
-                                           String extension, int page) {
-        String url = append(endpoint, "ac", "videolist");
+                                           String filterJson, int page) {
+        String url = append(endpoint, "ac", "detail");
+        url = append(url, "filter", "true");
         url = append(url, "t", categoryId == null ? "" : categoryId);
-        if (extension != null && !extension.trim().isEmpty()) {
-            String encoded = base64(extension.getBytes(StandardCharsets.UTF_8));
+        url = append(url, "pg", String.valueOf(Math.max(1, page)));
+        if (filterJson != null && !filterJson.trim().isEmpty()) {
+            String encoded = base64(filterJson.getBytes(StandardCharsets.UTF_8));
             url = append(url, "ext", encoded);
         }
-        return append(url, "pg", String.valueOf(Math.max(1, page)));
-    }
-
-    public static String buildDetailUrl(String endpoint, String vodId) {
-        String url = append(endpoint, "ac", "detail");
-        return append(url, "ids", vodId == null ? "" : vodId);
-    }
-
-    public static String buildPlayUrl(String endpoint, String playFlag, String playId) {
-        String url = append(endpoint, "play", playId == null ? "" : playId);
-        if (playFlag != null && !playFlag.trim().isEmpty())
-            url = append(url, "flag", playFlag);
         return url;
     }
 
-    // Avoid java.util.Base64: it is unavailable on some Android 6/7 runtimes (minSdk 23).
+    public static String buildDetailUrl(String endpoint, String vodId,
+                                        String sourceExtension) {
+        String url = append(endpoint, "ac", "detail");
+        url = append(url, "ids", vodId == null ? "" : vodId);
+        return appendIfNotEmpty(url, "extend", sourceExtension);
+    }
+
+    public static String buildPlayUrl(String endpoint, String playFlag, String playId,
+                                      String sourceExtension) {
+        String url = append(endpoint, "play", playId == null ? "" : playId);
+        url = append(url, "flag", playFlag == null ? "" : playFlag);
+        return appendIfNotEmpty(url, "extend", sourceExtension);
+    }
+
+    private static String appendIfNotEmpty(String url, String key, String value) {
+        return value == null || value.trim().isEmpty() ? url : append(url, key, value);
+    }
+
+    // Android 6/7 compatible Base64 encoder; no java.util.Base64 dependency.
     private static String base64(byte[] input) {
         final char[] alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toCharArray();
         StringBuilder out = new StringBuilder((input.length + 2) / 3 * 4);
