@@ -57,10 +57,10 @@ public class VodSourceRegistryStoreTest {
 
 
     @Test public void persistedRequestHeadersSurviveRegistryReload() {
-        String stored = "[{\\"url\\":\\"https://t4.example/api\\","
-                + "\\"name\\":\\"T4\\",\\"kind\\":\\"T4_HTTP\\","
-                + "\\"headers\\":{\\"Referer\\":\\"https://site.example/\\","
-                + "\\"User-Agent\\":\\"MyTV\\"},\\"enabled\\":true}]";
+        String stored = "[{\"url\":\"https://t4.example/api\","
+                + "\"name\":\"T4\",\"kind\":\"T4_HTTP\","
+                + "\"headers\":{\"Referer\":\"https://site.example/\","
+                + "\"User-Agent\":\"MyTV\"},\"enabled\":true}]";
         VodSourceRegistryStore.RegistrySnapshot snapshot =
                 VodSourceRegistryStore.decodeStored(stored);
         assertTrue(snapshot.readable);
