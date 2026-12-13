@@ -4798,7 +4798,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
       String requestUrl=VodCmsSourceAdapter.buildSearchUrl(source.url,keyword,pageNumber);
       String payload=httpGetFast(requestUrl,source.requestHeaders);
-      CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
+      source.kind==VodSourceDefinition.Kind.CMS_XML
+          ?CmsVodXmlParser.parse(payload):CmsVodApiParser.parse(payload)
       if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
       if(page.items.isEmpty())break;
       for(CmsVodApiParser.Item record:page.items){
@@ -4844,7 +4845,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(Thread.currentThread().isInterrupted())
       throw new java.io.InterruptedIOException("影视目录加载已取消");
     String firstPayload=httpGetFast(VodCmsSourceAdapter.buildCatalogueUrl(source.url,1),source.requestHeaders);
-    List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
+    List<CmsVodApiParser.Category> providerCategories=source.kind==VodSourceDefinition.Kind.CMS_XML
+        ?CmsVodXmlParser.parseCategories(firstPayload):CmsVodApiParser.parseCategories(firstPayload);
     String categoryId="我的影视源".equals(category)?"":
         CmsVodApiParser.findCategoryId(providerCategories,category);
     String requestUrl=requestedPage<=1
