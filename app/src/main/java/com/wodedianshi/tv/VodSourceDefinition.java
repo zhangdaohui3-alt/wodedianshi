@@ -6,20 +6,23 @@ import java.util.Locale;
 
 /** Immutable, script-free description of one VOD catalogue source. */
 public final class VodSourceDefinition {
-    public enum Kind { CMS_JSON, CMS_XML, M3U, GITHUB_RAW, GITHUB_REPOSITORY }
+    public enum Kind { CMS_JSON, CMS_XML, T4_HTTP, M3U, GITHUB_RAW, GITHUB_REPOSITORY }
 
     public final String id;
     public final String name;
     public final String url;
     public final Kind kind;
     public final boolean enabled;
+    /** TVBox type=4 HTTP extension payload; never executable code. */
+    public final String extension;
 
-    private VodSourceDefinition(String id, String name, String url, Kind kind, boolean enabled) {
+    private VodSourceDefinition(String id, String name, String url, Kind kind, boolean enabled, String extension) {
         this.id = id;
         this.name = name;
         this.url = url;
         this.kind = kind;
         this.enabled = enabled;
+        this.extension = extension == null ? "" : extension;
     }
 
     public static VodSourceDefinition fromUrl(String rawUrl, String displayName) {
@@ -28,6 +31,10 @@ public final class VodSourceDefinition {
 
     /** Explicit protocol kind is used for TVBox type=0 XML entries. */
     public static VodSourceDefinition fromUrl(String rawUrl, String displayName, Kind requestedKind) {
+        return fromUrl(rawUrl, displayName, requestedKind, "");
+    }
+
+    public static VodSourceDefinition fromUrl(String rawUrl, String displayName, Kind requestedKind, String extension) {
         String normalized = normalizeUrl(rawUrl);
         URI uri = URI.create(normalized);
         String host = uri.getHost().toLowerCase(Locale.ROOT);
@@ -52,7 +59,10 @@ public final class VodSourceDefinition {
             kind = Kind.CMS_JSON;
         }
         if (requestedKind != null) {
-            if (requestedKind == Kind.CMS_XML || requestedKind == Kind.CMS_JSON) {
+            if (requestedKind == Kind.T4_HTTP) {
+                if (kind != Kind.CMS_JSON) throw new IllegalArgumentException("T4 requires an HTTP API endpoint");
+                kind = Kind.T4_HTTP;
+            } else if (requestedKind == Kind.CMS_XML || requestedKind == Kind.CMS_JSON) {
                 if (kind != Kind.CMS_JSON) throw new IllegalArgumentException("CMS kind requires an HTTP CMS endpoint");
                 kind = requestedKind;
             } else if (requestedKind != kind) {
@@ -64,11 +74,11 @@ public final class VodSourceDefinition {
             String leaf = path.substring(path.lastIndexOf('/') + 1);
             name = leaf.isEmpty() ? host : leaf;
         }
-        return new VodSourceDefinition(stableId(normalized), name, normalized, kind, true);
+        return new VodSourceDefinition(stableId(normalized), name, normalized, kind, true, extension);
     }
 
     public VodSourceDefinition withEnabled(boolean value) {
-        return new VodSourceDefinition(id, name, url, kind, value);
+        return new VodSourceDefinition(id, name, url, kind, value, extension);
     }
 
     public static String normalizeUrl(String raw) {
