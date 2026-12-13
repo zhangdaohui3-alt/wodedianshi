@@ -4427,36 +4427,53 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Each provider gets an independent bounded task; a slow source cannot block the others.
         if((titleSearch&&!searchTerm.isEmpty())||configuredSourceCatalogue){
           int cmsSourceCount=0;
-          for(VodSourceDefinition configuredSource:VodSourceRegistryStore.load(this)){
-            if(configuredSource==null||!configuredSource.enabled
-                ||(configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON
-                    &&configuredSource.kind!=VodSourceDefinition.Kind.M3U))continue;
-            // Circuit-open providers must not consume one of the eight active
-            // probe slots; otherwise later healthy sources can be starved.
-            if(!VodSourceRegistryStore.canAttempt(this,configuredSource.id,
-                System.currentTimeMillis()))continue;
-            if(cmsSourceCount>=8)break;
-            cmsSourceCount++;
-            final VodSourceDefinition cmsSource=configuredSource;
-            sourceFutures.add(sourceCompletion.submit(()->{
-              try{
-                ArrayList<VodItem> result;
-                if(cmsSource.kind==VodSourceDefinition.Kind.M3U){
-                  result=titleSearch?fetchM3uVodSource(cmsSource,searchTerm)
-                      :fetchM3uVodCatalogue(cmsSource);
-                }else{
-                  result=titleSearch?fetchCmsVodSource(cmsSource,searchTerm)
-                      :fetchCmsVodCatalogue(cmsSource);
+          int enabledSupportedSources=0;
+          int eligibleSources=0;
+          VodSourceRegistryStore.RegistrySnapshot registry=
+              configuredSourceCatalogue?VodSourceRegistryStore.readRegistry(this):null;
+          if(configuredSourceCatalogue&&!registry.readable){
+            error="影视源配置暂时无法读取。为保护已有来源，未执行目录加载或覆盖操作。";
+          }else{
+            List<VodSourceDefinition> configuredSources=configuredSourceCatalogue
+                ?registry.sources:VodSourceRegistryStore.load(this);
+            for(VodSourceDefinition configuredSource:configuredSources){
+              if(configuredSource==null||!configuredSource.enabled
+                  ||(configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON
+                      &&configuredSource.kind!=VodSourceDefinition.Kind.M3U))continue;
+              enabledSupportedSources++;
+              // Circuit-open providers must not consume one of the eight active
+              // probe slots; otherwise later healthy sources can be starved.
+              if(!VodSourceRegistryStore.canAttempt(this,configuredSource.id,
+                  System.currentTimeMillis()))continue;
+              eligibleSources++;
+              if(cmsSourceCount>=8)break;
+              cmsSourceCount++;
+              final VodSourceDefinition cmsSource=configuredSource;
+              sourceFutures.add(sourceCompletion.submit(()->{
+                try{
+                  ArrayList<VodItem> result;
+                  if(cmsSource.kind==VodSourceDefinition.Kind.M3U){
+                    result=titleSearch?fetchM3uVodSource(cmsSource,searchTerm)
+                        :fetchM3uVodCatalogue(cmsSource);
+                  }else{
+                    result=titleSearch?fetchCmsVodSource(cmsSource,searchTerm)
+                        :fetchCmsVodCatalogue(cmsSource);
+                  }
+                  VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
+                  return result;
+                }catch(Exception sourceError){
+                  if(!(sourceError instanceof java.io.InterruptedIOException)
+                      &&!Thread.currentThread().isInterrupted())
+                    VodSourceRegistryStore.recordHealth(this,cmsSource.id,false,System.currentTimeMillis());
+                  throw sourceError;
                 }
-                VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
-                return result;
-              }catch(Exception sourceError){
-                if(!(sourceError instanceof java.io.InterruptedIOException)
-                    &&!Thread.currentThread().isInterrupted())
-                  VodSourceRegistryStore.recordHealth(this,cmsSource.id,false,System.currentTimeMillis());
-                throw sourceError;
-              }
-            }));
+              }));
+            }
+            if(configuredSourceCatalogue&&enabledSupportedSources==0){
+              error="还没有启用的 CMS JSON 或 M3U/M3U8 影视源，请先打开“影视源”导入或启用来源。";
+            }else if(configuredSourceCatalogue&&eligibleSources==0){
+              error="所有已启用影视源都处于故障冷却期，系统会按恢复策略自动重试。";
+            }
           }
         }
         long sourceDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
@@ -4498,7 +4515,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               ?"我的影视源 · 已加载 "+result.size()+" 部（最多8路来源、每路最多40部；不是全站总数）"
               :"「"+category+"」 · 多目录聚合 "+result.size()+" 部（含公开馆藏；首次播放会验证链接）");
         }else if(cached.isEmpty()){
-          status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
+          if(configuredSourceCatalogue){
+            status.setText(err==null
+                ?"已检查启用的影视源，本批次暂无可用影片；请尝试刷新或检查来源状态。"
+                :err);
+          }else{
+            status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
+          }
         }else{
           status.setText("显示上次缓存的 "+cached.size()+" 部影片；本次多源检索暂不可用。");
         }
