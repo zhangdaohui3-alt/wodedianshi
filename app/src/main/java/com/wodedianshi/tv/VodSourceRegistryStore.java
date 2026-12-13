@@ -172,6 +172,8 @@ public final class VodSourceRegistryStore {
                         .appStateDao().getValue(HEALTH_KEY);
                 JSONObject root = new JSONObject(stored == null ? "{}" : stored);
                 root.put(sourceId, toHealthJson(VodSourceHealthPolicy.reset()));
+                root.remove(sourceId + "::PLAYBACK_RESOLUTION");
+                root.remove(sourceId + "::PLAYBACK_OUTPUT");
                 new com.wodedianshi.tv.db.AppStateEditor(app)
                         .putString(HEALTH_KEY, root.toString()).apply();
             } catch (Exception ignored) {
@@ -190,6 +192,8 @@ public final class VodSourceRegistryStore {
                         .appStateDao().getValue(HEALTH_KEY);
                 JSONObject root = new JSONObject(stored == null ? "{}" : stored);
                 root.remove(sourceId);
+                root.remove(sourceId + "::PLAYBACK_RESOLUTION");
+                root.remove(sourceId + "::PLAYBACK_OUTPUT");
                 new com.wodedianshi.tv.db.AppStateEditor(app)
                         .putString(HEALTH_KEY, root.toString()).apply();
             } catch (Exception ignored) {
