@@ -4664,7 +4664,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(Thread.currentThread().isInterrupted())
         throw new java.io.InterruptedIOException("影视目录加载已取消");
       String requestUrl=VodCmsSourceAdapter.buildCatalogueUrl(source.url,pageNumber);
-      String payload=httpGetFast(requestUrl);
+      String payload=httpGetFast(requestUrl,source.requestHeaders);
       CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
       if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
       if(page.items.isEmpty())break;
@@ -4747,7 +4747,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(Thread.currentThread().isInterrupted())break;
       String identity="m3u:"+source.id+":"+record.url;
       String license="M3U · "+source.name+(record.category.isEmpty()?"":" · "+record.category);
-      items.add(new VodItem(record.title,identity,record.url,license,""));
+      VodItem vodItem=new VodItem(record.title,identity,record.url,license,"");
+      vodItem.playbackHeaders=source.requestHeaders;items.add(vodItem);
     }
     return items;
   }
@@ -4756,7 +4757,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.M3U
         ||keyword==null||keyword.trim().isEmpty())return items;
-    String playlist=httpGetFast(source.url);
+    String playlist=httpGetFast(source.url,source.requestHeaders);
     if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
     List<VodM3uParser.Item> parsed=VodM3uParser.parse(playlist,keyword,40);
     for(VodM3uParser.Item record:parsed){
