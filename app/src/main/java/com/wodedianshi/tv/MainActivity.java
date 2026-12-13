@@ -4619,7 +4619,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     for(int pageNumber=1;pageNumber<=pageLimit&&pageNumber<=3;pageNumber++){
       if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
       String requestUrl=VodCmsSourceAdapter.buildSearchUrl(source.url,keyword,pageNumber);
-      String payload=httpGetFast(requestUrl);
+      String payload=httpGetFast(requestUrl,source.requestHeaders);
       CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
       if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
       if(page.items.isEmpty())break;
@@ -4644,8 +4644,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(playableUrl.isEmpty())continue;
         String identity="cms:"+source.id+":"+record.id;
         String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
-        items.add(new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
-            record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name));
+        VodItem vodItem=new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
+            record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name);
+        vodItem.playbackHeaders=source.requestHeaders;items.add(vodItem);
         if(items.size()>=40)break;
       }
       if(items.size()>=40)break;
@@ -4684,8 +4685,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(playableUrl.isEmpty())continue;
         String identity="cms:"+source.id+":"+record.id;
         String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
-        items.add(new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
-            record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name));
+        VodItem vodItem=new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
+            record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name);
+        vodItem.playbackHeaders=source.requestHeaders;items.add(vodItem);
         if(items.size()>=40)break;
       }
       if(items.size()>=40)break;
@@ -4726,7 +4728,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       VodItem vod=new VodItem(record.title,identity,first.isDirect()?first.playId:"",license,
           record.posterUrl,record.playFrom,record.playUrl,record.synopsis,record.year,
           record.remarks,source.name);
-      vod.t4Api=source.url;vod.t4Extension=source.extension;
+      vod.t4Api=source.url;vod.t4Extension=source.extension;vod.playbackHeaders=source.requestHeaders;
       vod.t4PlayFlag=first.lineName;vod.t4PlayId=first.isDirect()?"":first.playId;
       items.add(vod);
       if(items.size()>=40)break;
@@ -4737,7 +4739,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private ArrayList<VodItem> fetchM3uVodCatalogue(VodSourceDefinition source)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.M3U)return items;
-    String playlist=httpGetFast(source.url);
+    String playlist=httpGetFast(source.url,source.requestHeaders);
     if(Thread.currentThread().isInterrupted())
       throw new java.io.InterruptedIOException("影视目录加载已取消");
     List<VodM3uParser.Item> parsed=VodM3uParser.browse(playlist,40);
@@ -4766,6 +4768,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return items;
   }
   private String httpGetFast(String address)throws Exception{
+    return httpGetFast(address,java.util.Collections.emptyMap());
+  }
+  private String httpGetFast(String address,java.util.Map<String,String> requestHeaders)throws Exception{
     // Future.cancel(true) interrupts catalogue workers. Check that signal before
     // opening a socket and between reads so stale searches release resources
     // promptly instead of continuing to parse responses no longer requested.
@@ -4774,6 +4779,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     c.setConnectTimeout(2500);c.setReadTimeout(3500);c.setInstanceFollowRedirects(true);c.setUseCaches(false);
     c.setRequestProperty("User-Agent","MyTV/2.0 Android TV");
     c.setRequestProperty("Accept","application/json,*/*");
+    if(requestHeaders!=null)for(java.util.Map.Entry<String,String> header:requestHeaders.entrySet()){
+      if(header==null||header.getKey()==null||header.getValue()==null)continue;
+      String key=header.getKey().trim(),value=header.getValue().trim();
+      if(key.isEmpty()||value.isEmpty()||key.length()>128||value.length()>4096
+          ||key.matches(".*[\\r\\n].*")||value.matches(".*[\\r\\n].*"))continue;
+      try{c.setRequestProperty(key,value);}catch(IllegalArgumentException ignored){}
+    }
     try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
       byte[] buf=new byte[8192];int n,total=0;final int maxBytes=2*1024*1024;
       while(true){
@@ -5086,7 +5098,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           try{
             String requestUrl=VodT4HttpAdapter.buildPlayUrl(
                 requested.t4Api,requested.t4PlayFlag,requested.t4PlayId,requested.t4Extension);
-            resolved=VodT4PlaybackParser.parsePlayResult(httpGetFast(requestUrl));
+            resolved=VodT4PlaybackParser.parsePlayResult(httpGetFast(requestUrl,requested.playbackHeaders));
           }catch(Exception error){
             failure=error.getMessage()==null?"T4播放解析失败":error.getMessage();
           }
@@ -5103,7 +5115,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             }
             VodItem resolvedItem=new VodItem(requested.title,requested.identifier,finalResult.url,
                 requested.license,requested.posterUrl);
-            resolvedItem.playbackHeaders=finalResult.headers;
+            java.util.LinkedHashMap<String,String> mergedHeaders=new java.util.LinkedHashMap<>(requested.playbackHeaders);
+            mergedHeaders.putAll(finalResult.headers);
+            resolvedItem.playbackHeaders=java.util.Collections.unmodifiableMap(mergedHeaders);
             resolvedItem.t4Api=requested.t4Api;resolvedItem.t4Extension=requested.t4Extension;
             resolvedItem.t4PlayFlag=requested.t4PlayFlag;
             resolvedItem.t4RouteCandidates.addAll(requested.t4RouteCandidates);
