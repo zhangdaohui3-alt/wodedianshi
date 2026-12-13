@@ -2565,11 +2565,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }).setNegativeButton("关闭",null).show();
   }
   private static String vodSourceIdFromIdentifier(String identifier) {
-    if (identifier == null) return "";
-    int first = identifier.indexOf(':');
-    if (first < 0 || first + 1 >= identifier.length()) return "";
-    int second = identifier.indexOf(':', first + 1);
-    return second <= first + 1 ? "" : identifier.substring(first + 1, second);
+    return VodSourceIdentityPolicy.sourceIdFromIdentifier(identifier);
   }
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
