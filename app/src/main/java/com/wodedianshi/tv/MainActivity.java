@@ -4727,27 +4727,34 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private ArrayList<VodItem> fetchT4VodPage(VodSourceDefinition source,String requestUrl)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.T4_HTTP)return items;
-    if(Thread.currentThread().isInterrupted())
-      throw new java.io.InterruptedIOException("T4影视请求已取消");
-    String payload=httpGetFast(requestUrl,source.requestHeaders);
-    CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
     java.util.HashSet<String> seen=new java.util.HashSet<>();
-    for(CmsVodApiParser.Item record:page.items){
+    int pageLimit=1;
+    for(int pageNumber=1;pageNumber<=pageLimit&&pageNumber<=3;pageNumber++){
       if(Thread.currentThread().isInterrupted())
         throw new java.io.InterruptedIOException("T4影视请求已取消");
-      if(!seen.add(record.id))continue;
-      List<VodT4PlaybackParser.Episode> episodes=
-          VodT4PlaybackParser.parseEpisodes(record.playFrom,record.playUrl);
-      if(episodes.isEmpty())continue;
-      VodT4PlaybackParser.Episode first=episodes.get(0);
-      String identity="t4:"+source.id+":"+record.id;
-      String license="T4 HTTP · "+source.name+" · "+first.lineName+" · "+first.name;
-      VodItem vod=new VodItem(record.title,identity,first.isDirect()?first.playId:"",license,
-          record.posterUrl,record.playFrom,record.playUrl,record.synopsis,record.year,
-          record.remarks,source.name);
-      vod.t4Api=source.url;vod.t4Extension=source.extension;vod.playbackHeaders=source.requestHeaders;
-      vod.t4PlayFlag=first.lineName;vod.t4PlayId=first.isDirect()?"":first.playId;
-      items.add(vod);
+      String pagedUrl=VodT4HttpAdapter.withPage(requestUrl,pageNumber);
+      String payload=httpGetFast(pagedUrl,source.requestHeaders);
+      CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
+      if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
+      if(page.items.isEmpty())break;
+      for(CmsVodApiParser.Item record:page.items){
+        if(Thread.currentThread().isInterrupted())
+          throw new java.io.InterruptedIOException("T4影视请求已取消");
+        if(!seen.add(record.id))continue;
+        List<VodT4PlaybackParser.Episode> episodes=
+            VodT4PlaybackParser.parseEpisodes(record.playFrom,record.playUrl);
+        if(episodes.isEmpty())continue;
+        VodT4PlaybackParser.Episode first=episodes.get(0);
+        String identity="t4:"+source.id+":"+record.id;
+        String license="T4 HTTP · "+source.name+" · "+first.lineName+" · "+first.name;
+        VodItem vod=new VodItem(record.title,identity,first.isDirect()?first.playId:"",license,
+            record.posterUrl,record.playFrom,record.playUrl,record.synopsis,record.year,
+            record.remarks,source.name);
+        vod.t4Api=source.url;vod.t4Extension=source.extension;vod.playbackHeaders=source.requestHeaders;
+        vod.t4PlayFlag=first.lineName;vod.t4PlayId=first.isDirect()?"":first.playId;
+        items.add(vod);
+        if(items.size()>=40)break;
+      }
       if(items.size()>=40)break;
     }
     return items;
