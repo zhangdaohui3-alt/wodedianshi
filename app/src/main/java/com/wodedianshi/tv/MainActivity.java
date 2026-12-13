@@ -4948,19 +4948,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void showT4VodDetails(VodItem item){
     List<VodT4PlaybackParser.Episode> parsed=
         VodT4PlaybackParser.parseEpisodes(item.cmsPlayFrom,item.cmsPlayUrl);
+    java.util.LinkedHashMap<String,ArrayList<VodT4PlaybackParser.Episode>> grouped=
+        new java.util.LinkedHashMap<>();
+    java.util.LinkedHashMap<String,String> displayNames=new java.util.LinkedHashMap<>();
+    for(VodT4PlaybackParser.Episode episode:parsed){
+      String key=episode.name.trim().replaceAll("\\s+","").toLowerCase(java.util.Locale.ROOT);
+      ArrayList<VodT4PlaybackParser.Episode> routes=grouped.get(key);
+      if(routes==null){routes=new ArrayList<>();grouped.put(key,routes);displayNames.put(key,episode.name);}
+      boolean duplicate=false;
+      for(VodT4PlaybackParser.Episode existing:routes){
+        if(existing.lineName.equalsIgnoreCase(episode.lineName)
+            &&existing.playId.equals(episode.playId)){duplicate=true;break;}
+      }
+      if(!duplicate)routes.add(episode);
+    }
     ArrayList<String> labels=new ArrayList<>();
-    ArrayList<VodItem> choices=new ArrayList<>();
-    for(int i=0;i<parsed.size()&&i<200;i++){
-      VodT4PlaybackParser.Episode episode=parsed.get(i);
-      labels.add(episode.name+"  ·  "+episode.lineName);
-      String id=item.identifier+"|t4episode|"+i;
-      VodItem choice=new VodItem(item.title+" · "+episode.name,id,
-          episode.isDirect()?episode.playId:"","T4 HTTP · "+item.cmsSourceName+" · "+episode.lineName,
-          item.posterUrl);
-      choice.t4Api=item.t4Api;choice.t4Extension=item.t4Extension;
-      choice.t4PlayFlag=episode.lineName;
-      choice.t4PlayId=episode.isDirect()?"":episode.playId;
-      choices.add(choice);
+    ArrayList<ArrayList<VodT4PlaybackParser.Episode>> choices=new ArrayList<>();
+    for(String key:grouped.keySet()){
+      ArrayList<VodT4PlaybackParser.Episode> routes=grouped.get(key);
+      if(routes==null||routes.isEmpty()||choices.size()>=200)continue;
+      labels.add(displayNames.get(key)+(routes.size()>1?"  ·  "+routes.size()+"条线路":"  ·  "+routes.get(0).lineName));
+      choices.add(routes);
     }
     if(choices.isEmpty()){
       new AlertDialog.Builder(this).setTitle(item.title)
@@ -4969,17 +4977,40 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     StringBuilder detail=new StringBuilder();
-    if(!item.cmsYear.isEmpty())detail.append("年份：").append(item.cmsYear).append("\n");
-    if(!item.cmsRemarks.isEmpty())detail.append("备注：").append(item.cmsRemarks).append("\n");
-    if(!item.cmsSourceName.isEmpty())detail.append("来源：").append(item.cmsSourceName).append("\n");
-    if(!item.cmsSynopsis.isEmpty())detail.append("\n").append(item.cmsSynopsis);
+    if(!item.cmsYear.isEmpty())detail.append("年份：").append(item.cmsYear).append("\\n");
+    if(!item.cmsRemarks.isEmpty())detail.append("备注：").append(item.cmsRemarks).append("\\n");
+    if(!item.cmsSourceName.isEmpty())detail.append("来源：").append(item.cmsSourceName).append("\\n");
+    if(!item.cmsSynopsis.isEmpty())detail.append("\\n").append(item.cmsSynopsis);
     new AlertDialog.Builder(this).setTitle(item.title)
-        .setMessage(detail.length()==0?"选择剧集与线路":detail.toString())
+        .setMessage(detail.length()==0?"选择剧集（同一集的多条线路已合并）":detail.toString())
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
-          if(which>=0&&which<choices.size())playVodInside(choices.get(which));
+          if(which>=0&&which<choices.size())showT4EpisodeRoutes(item,choices.get(which));
         }).setNegativeButton("返回",null).show();
   }
 
+  private void showT4EpisodeRoutes(VodItem item,List<VodT4PlaybackParser.Episode> routes){
+    if(item==null||routes==null||routes.isEmpty())return;
+    if(routes.size()==1){playVodInside(createT4EpisodeItem(item,routes.get(0),0));return;}
+    ArrayList<String> labels=new ArrayList<>();
+    for(VodT4PlaybackParser.Episode route:routes)
+      labels.add(route.lineName+"  ·  "+route.playId);
+    new AlertDialog.Builder(this).setTitle(item.title+" · 选择线路")
+        .setItems(labels.toArray(new String[0]),(dialog,which)->{
+          if(which>=0&&which<routes.size())
+            playVodInside(createT4EpisodeItem(item,routes.get(which),which));
+        }).setNegativeButton("返回",null).show();
+  }
+
+  private VodItem createT4EpisodeItem(VodItem parent,VodT4PlaybackParser.Episode episode,int index){
+    String id=parent.identifier+"|t4episode|"+index+"|"+episode.lineName;
+    VodItem choice=new VodItem(parent.title+" · "+episode.name,id,
+        episode.isDirect()?episode.playId:"","T4 HTTP · "+parent.cmsSourceName+" · "+episode.lineName,
+        parent.posterUrl);
+    choice.t4Api=parent.t4Api;choice.t4Extension=parent.t4Extension;
+    choice.t4PlayFlag=episode.lineName;
+    choice.t4PlayId=episode.isDirect()?"":episode.playId;
+    return choice;
+  }
   private void playVodInside(VodItem item){
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
