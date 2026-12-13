@@ -46,7 +46,7 @@ public class VodSourceRegistryStoreTest {
     @Test public void persistedT4ExtensionSurvivesRegistryReload() {
         String stored = "[{\\"url\\":\\"https://t4.example/api?token=abc\\","
                 + "\\"name\\":\\"T4影视\\",\\"kind\\":\\"T4_HTTP\\","
-                + "\\"ext\\":\\"{\\\\"class\\\\":\\\\"动作\\\\"}\\",\\"enabled\\":true}]";
+                + "\\"ext\\":\\"{\\\\\\"class\\\\\\":\\\\\\"动作\\\\\\"}\\",\\"enabled\\":true}]";
         VodSourceRegistryStore.RegistrySnapshot snapshot =
                 VodSourceRegistryStore.decodeStored(stored);
         assertTrue(snapshot.readable);
