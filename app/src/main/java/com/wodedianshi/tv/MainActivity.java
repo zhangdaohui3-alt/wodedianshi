@@ -5101,13 +5101,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               toast("T4播放地址解析失败："+(finalFailure==null?"未返回有效HTTP(S)地址":finalFailure));
               return;
             }
-            VodItem resolved=new VodItem(requested.title,requested.identifier,finalResult.url,
+            VodItem resolvedItem=new VodItem(requested.title,requested.identifier,finalResult.url,
                 requested.license,requested.posterUrl);
-            resolved.playbackHeaders=finalResult.headers;
-            resolved.t4Api=requested.t4Api;resolved.t4Extension=requested.t4Extension;
-            resolved.t4PlayFlag=requested.t4PlayFlag;resolved.t4RouteCandidates.addAll(requested.t4RouteCandidates);
-            resolved.cmsRouteCandidates.addAll(requested.cmsRouteCandidates);
-            startVodPlayback(resolved,startPosition);
+            resolvedItem.playbackHeaders=finalResult.headers;
+            resolvedItem.t4Api=requested.t4Api;resolvedItem.t4Extension=requested.t4Extension;
+            resolvedItem.t4PlayFlag=requested.t4PlayFlag;
+            resolvedItem.t4RouteCandidates.addAll(requested.t4RouteCandidates);
+            resolvedItem.cmsRouteCandidates.addAll(requested.cmsRouteCandidates);
+            startVodPlayback(resolvedItem,startPosition);
           });
         });
       }catch(RejectedExecutionException rejected){
