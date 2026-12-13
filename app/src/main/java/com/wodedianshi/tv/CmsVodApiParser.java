@@ -98,6 +98,22 @@ public final class CmsVodApiParser {
         return Collections.unmodifiableList(categories);
     }
 
+    /** Exact, conservative display-name lookup; no guessed provider IDs or fuzzy matches. */
+    public static String findCategoryId(List<Category> categories, String displayName) {
+        String wanted = normalizeCategoryName(displayName);
+        if (wanted.isEmpty() || categories == null) return "";
+        for (Category category : categories) {
+            if (category != null && wanted.equals(normalizeCategoryName(category.name)))
+                return category.id;
+        }
+        return "";
+    }
+
+    private static String normalizeCategoryName(String value) {
+        if (value == null) return "";
+        return value.trim().replaceAll("[\\\\s·・_\\-]+", "").toLowerCase(java.util.Locale.ROOT);
+    }
+
     public static Page parse(String json) throws org.json.JSONException {
         String payload = json == null ? "{}" : json.trim();
         if (payload.startsWith("<")) {
