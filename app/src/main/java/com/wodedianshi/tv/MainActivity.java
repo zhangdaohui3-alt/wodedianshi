@@ -2573,6 +2573,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     java.util.Map<String,String> playbackHeaders=java.util.Collections.emptyMap();
     ArrayList<VodT4PlaybackParser.Episode> t4RouteCandidates=new ArrayList<>();
     ArrayList<VodEpisodeRoutePolicy.Candidate> cmsRouteCandidates=new ArrayList<>();
+    // Preserve provider-specific IDs, headers and episode metadata for same-title sources.
+    ArrayList<VodItem> sourceAlternatives=new ArrayList<>();
     VodItem(String t,String id,String u,String l){this(t,id,u,l,"");}
     VodItem(String t,String id,String u,String l,String poster){title=t;identifier=id;url=u;license=l;posterUrl=poster==null?"":poster;}
     VodItem(String t,String id,String u,String l,String poster,String playFrom,String playUrl,
@@ -2584,7 +2586,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private static String safeVodText(String value){return value==null?"":value;}
   private static org.json.JSONObject vodItemJson(VodItem item)throws org.json.JSONException{
-    return new org.json.JSONObject().put("title",item.title).put("id",item.identifier)
+    return vodItemJson(item,true);
+  }
+  private static org.json.JSONObject vodItemJson(VodItem item,boolean includeAlternatives)throws org.json.JSONException{
+    org.json.JSONObject row=new org.json.JSONObject().put("title",item.title).put("id",item.identifier)
         .put("url",item.url).put("license",item.license).put("poster",item.posterUrl)
         .put("cmsPlayFrom",item.cmsPlayFrom).put("cmsPlayUrl",item.cmsPlayUrl)
         .put("cmsSynopsis",item.cmsSynopsis).put("cmsYear",item.cmsYear)
@@ -2592,6 +2597,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .put("t4Api",item.t4Api).put("t4Extension",item.t4Extension)
         .put("t4PlayFlag",item.t4PlayFlag).put("t4PlayId",item.t4PlayId)
         .put("playbackHeaders",new org.json.JSONObject(item.playbackHeaders));
+    if(includeAlternatives){
+      org.json.JSONArray alternatives=new org.json.JSONArray();
+      for(VodItem alternative:item.sourceAlternatives)
+        if(alternative!=null)alternatives.put(vodItemJson(alternative,false));
+      row.put("sourceAlternatives",alternatives);
+    }
+    return row;
   }
   private static VodItem vodItemFromJson(org.json.JSONObject row){
     VodItem item=new VodItem(row.optString("title",""),row.optString("id",""),
@@ -2613,6 +2625,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             &&!key.matches(".*[\\r\\n].*")&&!value.matches(".*[\\r\\n].*"))restored.put(key,value);
       }
       item.playbackHeaders=java.util.Collections.unmodifiableMap(restored);
+    }
+    org.json.JSONArray alternatives=row.optJSONArray("sourceAlternatives");
+    if(alternatives!=null){
+      for(int i=0;i<alternatives.length()&&item.sourceAlternatives.size()<12;i++){
+        org.json.JSONObject alternative=alternatives.optJSONObject(i);
+        if(alternative==null)continue;
+        VodItem restoredAlternative=vodItemFromJson(alternative);
+        if(!restoredAlternative.identifier.isEmpty()
+            &&VodResultMergePolicy.isDisplayableDirectCandidate(restoredAlternative.identifier,restoredAlternative.url))
+          item.sourceAlternatives.add(restoredAlternative);
+      }
     }
     return item;
   }
@@ -3103,11 +3126,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         VodItem existing=items.get(i);
         if(!titleKey.equals(vodTitleIdentity(existing.title)))continue;
         boolean existingPlayable=VodResultMergePolicy.isDisplayableDirectCandidate(existing.identifier,existing.url);
-        if(VodResultMergePolicy.shouldReplace(existingPlayable,incomingPlayable)){
-          ids.remove(existing.identifier);
-          items.set(i,item);
+        // Do not replace and lose provider metadata: retain a bounded selectable source record.
+        if(existing.identifier.equals(item.identifier))return false;
+        boolean duplicate=false;
+        for(VodItem alternative:existing.sourceAlternatives){
+          if(alternative!=null&&item.identifier.equals(alternative.identifier)){duplicate=true;break;}
+        }
+        if(!duplicate&&existing.sourceAlternatives.size()<12){
+          existing.sourceAlternatives.add(item);
           ids.add(item.identifier);
-          return true;
         }
         return false;
       }
@@ -3420,6 +3447,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       holder.title.setOnClickListener(openItem);
       holder.meta.setOnClickListener(openItem);
       card.setOnClickListener(v->{
+        if(item!=null&&!item.sourceAlternatives.isEmpty()){
+          showVodSourceAlternatives(item);
+          return;
+        }
         if(item.identifier.startsWith("meta:")){
           new AlertDialog.Builder(MainActivity.this).setTitle(item.title)
               .setMessage("已找到影片资料"+(item.posterUrl.isEmpty()?"，暂时没有取得海报":"和影片缩略图")+"。\n\n目前没有查到可直接播放的公开授权视频源，因此不会把资料页或平台网页冒充成影片播放。你可以查看影片信息，或在已安装的正版电视客户端中搜索片名。")
@@ -4960,6 +4991,38 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private String encodeArchivePath(String path){
     try{String[] parts=path.split("/");StringBuilder out=new StringBuilder();for(String p:parts){if(out.length()>0)out.append("/");out.append(URLEncoder.encode(p,"UTF-8").replace("+","%20"));}return out.toString();}catch(Exception e){return path;}
+  }
+  private String vodSourceDisplayName(VodItem item,int index){
+    if(item==null)return "来源 "+(index+1);
+    if(!item.cmsSourceName.isEmpty())return item.cmsSourceName;
+    if(item.license!=null&&!item.license.trim().isEmpty())return item.license.trim();
+    if(item.identifier.startsWith("t4:"))return "T4 HTTP 来源";
+    if(item.identifier.startsWith("cms:"))return "CMS 来源";
+    return "来源 "+(index+1);
+  }
+  private void showVodSourceAlternatives(VodItem item){
+    if(item==null)return;
+    ArrayList<VodItem> choices=new ArrayList<>();
+    choices.add(item);
+    for(VodItem alternative:item.sourceAlternatives)
+      if(alternative!=null&&choices.size()<13)choices.add(alternative);
+    if(choices.size()==1){openVodItemFromSource(item);return;}
+    ArrayList<String> labels=new ArrayList<>();
+    for(int i=0;i<choices.size();i++){
+      VodItem choice=choices.get(i);
+      labels.add(vodSourceDisplayName(choice,i)+(i==0?" · 当前首选":"")
+          +(choice.identifier.startsWith("t4:")?" · T4":choice.identifier.startsWith("cms:")?" · CMS":""));
+    }
+    new AlertDialog.Builder(this).setTitle(item.title+" · 选择影视源")
+        .setItems(labels.toArray(new String[0]),(dialog,which)->{
+          if(which>=0&&which<choices.size())openVodItemFromSource(choices.get(which));
+        }).setNegativeButton("返回",null).show();
+  }
+  private void openVodItemFromSource(VodItem item){
+    if(item==null)return;
+    if((item.identifier.startsWith("cms:")||item.identifier.startsWith("t4:"))
+        &&!item.cmsPlayUrl.isEmpty())showCmsVodDetails(item);
+    else playVodInside(item);
   }
   private void showCmsVodDetails(VodItem item){
     if(item==null)return;
