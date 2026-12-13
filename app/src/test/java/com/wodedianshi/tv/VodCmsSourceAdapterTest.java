@@ -26,4 +26,9 @@ public class VodCmsSourceAdapterTest {
     public void rejectsEmptyEndpoint() {
         VodCmsSourceAdapter.buildSearchUrl("", "movie", 1);
     }
+    @Test public void buildsExplicitLaterPageRequestsForBoundedCatalogueSearch() {
+        assertEquals("https://cms.example/api.php?ac=videolist&wd=movie&pg=3",
+                VodCmsSourceAdapter.buildSearchUrl("https://cms.example/api.php", "movie", 3));
+    }
+
 }
