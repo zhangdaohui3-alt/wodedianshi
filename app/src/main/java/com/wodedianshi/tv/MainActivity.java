@@ -4300,6 +4300,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       ArrayList<VodItem> cached=cache.items;
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId||panel!=currentVodPanel)return;
+        if("我的影视源".equals(category)&&!cached.isEmpty()){
+          currentVodSourceCatalogueItems=new ArrayList<>(cached);
+          vodSourceCataloguePage=1;vodSourceCatalogueHasMore=false;
+        }
         if(!cached.isEmpty())renderVodItems(category,cached,status,results,true);
         else{
           status.setText("正在启动多页点播检索「"+category+"」…");
@@ -4884,8 +4888,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         CmsVodApiParser.findCategoryId(providerCategories,category);
     String requestUrl=categoryId.isEmpty()?homeUrl:VodT4HttpAdapter.buildCategoryUrl(
         source.url,categoryId,"",1,source.extension);
-    return fetchT4VodPage(source,requestUrl,requestedPage<=1?firstPayload:null,
-        requestedPage,1);
+    return fetchT4VodPage(source,requestUrl,
+        requestedPage<=1&&categoryId.isEmpty()?firstPayload:null,requestedPage,1);
   }
 
   /** T4 title search uses the provider's HTTP detail/search endpoint. */
