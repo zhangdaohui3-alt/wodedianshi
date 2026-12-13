@@ -5246,6 +5246,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           VodEpisodeRoutePolicy.Candidate candidate=episode.cmsRouteCandidates.get(which);
           VodItem selected=new VodItem(episode.title,episode.identifier,candidate.url,
               "CMS · "+candidate.sourceName,episode.posterUrl);
+          selected.playbackHeaders=episode.playbackHeaders;
           for(int i=which+1;i<episode.cmsRouteCandidates.size();i++)
             selected.cmsRouteCandidates.add(episode.cmsRouteCandidates.get(i));
           playVodInside(selected);
@@ -5316,6 +5317,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         episode.isDirect()?episode.playId:"","T4 HTTP · "+parent.cmsSourceName+" · "+episode.lineName,
         parent.posterUrl);
     choice.t4Api=parent.t4Api;choice.t4Extension=parent.t4Extension;
+    choice.playbackHeaders=parent.playbackHeaders;
     choice.t4PlayFlag=episode.lineName;
     choice.t4PlayId=episode.isDirect()?"":episode.playId;
     return choice;
