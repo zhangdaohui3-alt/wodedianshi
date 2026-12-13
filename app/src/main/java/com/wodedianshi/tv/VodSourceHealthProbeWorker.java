@@ -18,7 +18,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -104,13 +103,19 @@ public final class VodSourceHealthProbeWorker extends Worker {
         int checked = 0;
         int failed = 0;
         long now = System.currentTimeMillis();
-        for (VodSourceDefinition source : snapshot.sources) {
+        int sourceCount = snapshot.sources.size();
+        int startIndex = sourceCount == 0 ? 0
+                : Math.floorMod(prefs.getInt("vod_source_health_probe_cursor", 0), sourceCount);
+        for (int offset = 0; offset < sourceCount && checked < MAX_SOURCES_PER_RUN; offset++) {
             if (isStopped()) return Result.retry();
+            int sourceIndex = (startIndex + offset) % sourceCount;
+            VodSourceDefinition source = snapshot.sources.get(sourceIndex);
             if (source == null || !source.enabled || !isProbeable(source.kind)) continue;
             if (!VodSourceRegistryStore.canAttempt(context, source.id,
                     VodSourceRegistryStore.HealthDimension.API, System.currentTimeMillis())) continue;
-            if (checked >= MAX_SOURCES_PER_RUN) break;
             checked++;
+            prefs.edit().putInt("vod_source_health_probe_cursor",
+                    (sourceIndex + 1) % sourceCount).apply();
             HttpURLConnection connection = null;
             try {
                 String address = probeUrl(source);
