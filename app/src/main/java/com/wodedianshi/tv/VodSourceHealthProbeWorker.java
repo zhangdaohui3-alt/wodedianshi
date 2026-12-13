@@ -36,7 +36,7 @@ public final class VodSourceHealthProbeWorker extends Worker {
 
     public static void schedule(Context context) {
         PeriodicWorkRequest request = new PeriodicWorkRequest.Builder(
-                VodSourceHealthProbeWorker.class, 6, TimeUnit.HOURS)
+                VodSourceHealthProbeWorker.class, 1, TimeUnit.HOURS)
                 .setConstraints(new Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build();
