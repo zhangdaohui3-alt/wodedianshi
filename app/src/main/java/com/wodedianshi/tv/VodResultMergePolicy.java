@@ -4,7 +4,7 @@ package com.wodedianshi.tv;
 public final class VodResultMergePolicy {
     private VodResultMergePolicy() {}
 
-    /** Only a direct HTTPS media candidate belongs in the playable catalogue.
+    /** Only a direct HTTP(S) media candidate belongs in the playable catalogue.
      * This is a URL-shape gate, not proof that the remote server is currently healthy. */
     public static boolean isDisplayableDirectCandidate(String identifier, String url) {
         if (identifier == null || identifier.trim().isEmpty()
