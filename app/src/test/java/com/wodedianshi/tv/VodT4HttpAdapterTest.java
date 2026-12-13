@@ -19,7 +19,9 @@ public class VodT4HttpAdapterTest {
         assertTrue(url.contains("filter=true"));
         assertTrue(url.contains("&pg=2"));
         assertTrue(url.contains("extend=source-ext"));
-        String encoded = url.substring(url.indexOf("&ext=") + 5);
+        int extStart = url.indexOf("&ext=") + 5;
+        int extEnd = url.indexOf("&", extStart);
+        String encoded = url.substring(extStart, extEnd < 0 ? url.length() : extEnd);
         assertEquals("{\"class\":\"动作\"}", new String(
                 java.util.Base64.getDecoder().decode(URLDecoder.decode(encoded, "UTF-8")),
                 StandardCharsets.UTF_8));
