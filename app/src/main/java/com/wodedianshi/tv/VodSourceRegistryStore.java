@@ -115,8 +115,33 @@ public final class VodSourceRegistryStore {
         return loadHealth(context, sourceId).canAttempt(nowMs);
     }
 
-    /** Persist one source's independent health state; other sources are untouched. */
+    public enum HealthDimension { API, PLAYBACK_RESOLUTION, PLAYBACK_OUTPUT }
+
+    /** Read a health dimension independently; legacy source rows remain the API dimension. */
+    public static VodSourceHealthPolicy.Snapshot loadHealth(
+            Context context, String sourceId, HealthDimension dimension) {
+        if (dimension == null || dimension == HealthDimension.API) return loadHealth(context, sourceId);
+        return loadHealth(context, sourceId + "::" + dimension.name());
+    }
+
+    /** Persist API health without allowing a catalogue success to erase playback failures. */
     public static void recordHealth(Context context, String sourceId, boolean success, long nowMs) {
+        recordHealthKey(context, sourceId, success, nowMs);
+    }
+
+    /** Record resolution/output health in independent persisted circuits. */
+    public static void recordHealth(Context context, String sourceId, HealthDimension dimension,
+                                    boolean success, long nowMs) {
+        if (dimension == null || dimension == HealthDimension.API) {
+            recordHealth(context, sourceId, success, nowMs);
+            return;
+        }
+        recordHealthKey(context, sourceId + "::" + dimension.name(), success, nowMs);
+    }
+
+    private static void recordHealthKey(Context context, String storageKey, boolean success, long nowMs) {
+        String sourceId = storageKey;
+
         if (sourceId == null || sourceId.trim().isEmpty()) return;
         synchronized (HEALTH_LOCK) {
             try {
