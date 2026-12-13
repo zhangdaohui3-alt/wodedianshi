@@ -3683,8 +3683,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,long resumePosition,Runnable onEnded,Runnable onFailure){
     if(isAnyPlaybackLockActive()||!activityStarted||vodHistoryEnded||vodFallbackAttempted||vodPlayerDialog!=dialog||activeVodItem!=item||dialog==null||!dialog.isShowing())return;
-    // Try the next CMS URL for this same episode before switching playback engines.
-    if(retryNextCmsVodRoute(item,resumePosition))return;
+    // Preserve engine-first recovery: try LibVLC on the active URL before advancing
+    // to another CMS route. A failed LibVLC attempt advances the same episode's route list.
     final long session=vodSessionGeneration;final long fallbackStartedAt=android.os.SystemClock.elapsedRealtime();vodFallbackAttempted=true;
     // Stop the Media3 watchdog before releasing its player; no stale tick may race the LibVLC session.
     if(vodPlaybackWatchdog!=null){uiHandler.removeCallbacks(vodPlaybackWatchdog);vodPlaybackWatchdog=null;}
@@ -4744,7 +4744,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(episodes.isEmpty()){
       new AlertDialog.Builder(this).setTitle(item.title)
-          .setMessage("已取得影片资料，但没有解析到可用的 HTTPS 播放集数。\n\n"+
+          .setMessage("已取得影片资料，但没有解析到可用的 HTTP(S) 播放集数。\n\n"+
               item.cmsSynopsis).setPositiveButton("知道了",null).show();
       return;
     }
