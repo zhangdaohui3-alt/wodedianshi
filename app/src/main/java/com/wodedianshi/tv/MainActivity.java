@@ -383,6 +383,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private volatile Future<?> activeVodCatalogueTask;
   // UI-thread owned cursor and accumulated results for the imported-source catalogue.
   private int vodSourceCataloguePage=1;
+  // Rotate bounded batches so registries larger than eight sources are not starved.
+  private int vodSourceCatalogueSourceOffset=0;
   private boolean vodSourceCatalogueLoadingMore=false;
   private boolean vodSourceCatalogueHasMore=true;
   private ArrayList<VodItem> currentVodSourceCatalogueItems=new ArrayList<>();
@@ -4294,7 +4296,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results,boolean forceRefresh){
     if(!"我的影视源".equals(category)||forceRefresh){
-      vodSourceCataloguePage=1;vodSourceCatalogueLoadingMore=false;
+      vodSourceCataloguePage=1;vodSourceCatalogueSourceOffset=0;vodSourceCatalogueLoadingMore=false;
       vodSourceCatalogueHasMore=false;currentVodSourceCatalogueItems=new ArrayList<>();
     }
     Future<?> previous=activeVodCatalogueTask;if(previous!=null)previous.cancel(true);
@@ -4700,7 +4702,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       try{
         VodSourceRegistryStore.RegistrySnapshot registry=VodSourceRegistryStore.readRegistry(this);
         if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
-        int submitted=0;
+        ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
         for(VodSourceDefinition source:registry.sources){
           if(source==null||!source.enabled
               ||(source.kind!=VodSourceDefinition.Kind.CMS_JSON
@@ -4708,9 +4710,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   &&source.kind!=VodSourceDefinition.Kind.T4_HTTP
                   &&source.kind!=VodSourceDefinition.Kind.M3U))continue;
           if(!VodSourceRegistryStore.canAttempt(this,source.id,System.currentTimeMillis()))continue;
-          if(submitted>=8)break;
-          submitted++;
-          final VodSourceDefinition selectedSource=source;
+          eligibleSources.add(source);
+        }
+        int sourceStart=Math.max(0,Math.min(vodSourceCatalogueSourceOffset,eligibleSources.size()));
+        int sourceEnd=Math.min(eligibleSources.size(),sourceStart+8);
+        final boolean lastSourceBatch=sourceEnd>=eligibleSources.size();
+        for(int sourceIndex=sourceStart;sourceIndex<sourceEnd;sourceIndex++){
+          final VodSourceDefinition selectedSource=eligibleSources.get(sourceIndex);
           tasks.add(completion.submit(()->{
             try{
               ArrayList<VodItem> pageItems;
@@ -4753,23 +4759,34 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId||currentVodPanel==null)return;
         vodSourceCatalogueLoadingMore=false;
+        if(pageComplete){
+          if(lastSourceBatch){
+            vodSourceCatalogueSourceOffset=0;
+            vodSourceCataloguePage=page;
+          }else{
+            vodSourceCatalogueSourceOffset=sourceEnd;
+          }
+        }
         if(merged.size()>accumulated.size()){
-          if(pageComplete)vodSourceCataloguePage=page;
           currentVodSourceCatalogueItems=new ArrayList<>(merged);
-          vodSourceCatalogueHasMore=true;
+          vodSourceCatalogueHasMore=pageComplete?(!lastSourceBatch||true):true;
           writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),merged,false);
           renderVodItems(category,merged,status,results,false);
-          status.setText(pageComplete
-              ?"我的影视源 · 已加载 "+merged.size()+" 部 · 第 "+page+" 页"
-              :"部分影视源暂时无响应，已保留新结果；可再次加载补齐本页。");
-        }else if(pageComplete){
+          status.setText(!pageComplete
+              ?"部分影视源暂时无响应，已保留新结果；可再次加载补齐本批来源。"
+              :(!lastSourceBatch
+                  ?"已加载 "+merged.size()+" 部 · 正在继续检查其余影视源"
+                  :"我的影视源 · 已加载 "+merged.size()+" 部 · 第 "+page+" 页"));
+        }else if(pageComplete&&lastSourceBatch){
           vodSourceCatalogueHasMore=false;
           renderVodItems(category,accumulated,status,results,false);
-          status.setText("已检查下一页，当前来源没有更多可用影片。");
+          status.setText("已检查全部影视源的下一页，当前没有更多可用影片。");
         }else{
           vodSourceCatalogueHasMore=true;
           renderVodItems(category,accumulated,status,results,false);
-          status.setText("部分影视源请求失败或超时，未判定目录结束；请重试加载。");
+          status.setText(!pageComplete
+              ?"部分影视源请求失败或超时，未推进来源游标；请重试本批。"
+              :"本批来源没有新增影片，继续检查其余影视源。");
         }
       });
     });
