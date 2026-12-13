@@ -4,6 +4,16 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CmsVodXmlParserTest {
+    @Test public void parsesXmlProviderCategoryIds() throws Exception {
+        String xml = "<rss><class><ty id=\"3\">电影</ty><ty id=\"8\">电视剧</ty>"
+                + "<ty id=\"3\">重复</ty></class><list/></rss>";
+        java.util.List<CmsVodApiParser.Category> categories = CmsVodApiParser.parseCategories(xml);
+        assertEquals(2, categories.size());
+        assertEquals("3", categories.get(0).id);
+        assertEquals("电影", categories.get(0).name);
+        assertEquals("8", categories.get(1).id);
+    }
+
     @Test public void parsesMacCmsXmlListMetadataAndPlaybackLines() throws Exception {
         String xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
                 + "<rss><list page=\"2\" pagecount=\"8\" pagesize=\"20\" recordcount=\"151\">"
