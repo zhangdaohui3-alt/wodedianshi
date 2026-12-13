@@ -110,6 +110,7 @@ public final class VodSourceImportParser {
         String extension = rawExt == null || rawExt == JSONObject.NULL ? ""
                 : rawExt instanceof JSONObject || rawExt instanceof JSONArray
                     ? rawExt.toString() : String.valueOf(rawExt);
+        java.util.Map<String,String> requestHeaders=parseRequestHeaders(object.opt("header"));
         String lower = api.toLowerCase(java.util.Locale.ROOT);
         String pathOnly = lower.split("[?#]", 2)[0];
         if (pathOnly.endsWith(".jar") || pathOnly.endsWith(".js")
@@ -119,7 +120,28 @@ public final class VodSourceImportParser {
             rejected.add(name + "：远程脚本或 JAR 不受支持");
             return;
         }
-        add(api, name, unique, rejected, requestedKind, extension);
+        add(api, name, unique, rejected, requestedKind, extension, requestHeaders);
+    }
+
+
+    private static java.util.Map<String,String> parseRequestHeaders(Object raw) {
+        JSONObject headers = raw instanceof JSONObject ? (JSONObject) raw : null;
+        if (headers == null && raw instanceof String) {
+            try { headers = new JSONObject((String) raw); } catch (JSONException ignored) { }
+        }
+        if (headers == null) return java.util.Collections.emptyMap();
+        java.util.LinkedHashMap<String,String> safe = new java.util.LinkedHashMap<>();
+        JSONArray names = headers.names();
+        if (names == null) return safe;
+        for (int i=0; i<names.length() && safe.size()<32; i++) {
+            String key=names.optString(i,"").trim();
+            String value=headers.optString(key,"").trim();
+            if (key.isEmpty() || key.length()>128 || value.isEmpty() || value.length()>4096
+                    || !key.matches("[-A-Za-z0-9!#$%&'*+.^_|~]+")
+                    || key.matches(".*[\\r\\n].*") || value.matches(".*[\\r\\n].*")) continue;
+            safe.put(key,value);
+        }
+        return safe;
     }
 
     private static String first(JSONObject object, String... keys) {
@@ -146,8 +168,16 @@ public final class VodSourceImportParser {
                             LinkedHashMap<String, VodSourceDefinition> unique,
                             List<String> rejected, VodSourceDefinition.Kind requestedKind,
                             String extension) {
+        add(url, name, unique, rejected, requestedKind, extension, java.util.Collections.emptyMap());
+    }
+
+    private static void add(String url, String name,
+                            LinkedHashMap<String, VodSourceDefinition> unique,
+                            List<String> rejected, VodSourceDefinition.Kind requestedKind,
+                            String extension, java.util.Map<String,String> requestHeaders) {
         try {
-            VodSourceDefinition source = VodSourceDefinition.fromUrl(url, name, requestedKind, extension);
+            VodSourceDefinition source = VodSourceDefinition.fromUrl(
+                    url, name, requestedKind, extension, requestHeaders);
             if (source.kind == VodSourceDefinition.Kind.GITHUB_REPOSITORY) {
                 rejected.add(name.isEmpty()
                         ? "GitHub 仓库主页不是可导入的影视源；请提供 raw JSON 或 M3U 文件地址"
