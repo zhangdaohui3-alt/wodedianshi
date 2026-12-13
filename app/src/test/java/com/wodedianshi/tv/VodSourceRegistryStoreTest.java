@@ -44,15 +44,15 @@ public class VodSourceRegistryStoreTest {
     }
 
     @Test public void persistedT4ExtensionSurvivesRegistryReload() {
-        String stored = "[{\\"url\\":\\"https://t4.example/api?token=abc\\","
-                + "\\"name\\":\\"T4影视\\",\\"kind\\":\\"T4_HTTP\\","
-                + "\\"ext\\":\\"{\\\\\\"class\\\\\\":\\\\\\"动作\\\\\\"}\\",\\"enabled\\":true}]";
+        String stored = "[{\"url\":\"https://t4.example/api?token=abc\","
+                + "\"name\":\"T4影视\",\"kind\":\"T4_HTTP\","
+                + "\"ext\":\"filter=动作\",\"enabled\":true}]";
         VodSourceRegistryStore.RegistrySnapshot snapshot =
                 VodSourceRegistryStore.decodeStored(stored);
         assertTrue(snapshot.readable);
         assertEquals(1, snapshot.sources.size());
         assertEquals(VodSourceDefinition.Kind.T4_HTTP, snapshot.sources.get(0).kind);
-        assertEquals("{\\"class\\":\\"动作\\"}", snapshot.sources.get(0).extension);
+        assertEquals("filter=动作", snapshot.sources.get(0).extension);
     }
 
     @Test public void validRowsKeepTheirDisabledStateAndStableIdentity() {
