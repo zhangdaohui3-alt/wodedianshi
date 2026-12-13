@@ -3109,22 +3109,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return snapshot;
   }
   private String vodTitleIdentity(String title){
-    if(title==null)return "";
-    String key=title.toLowerCase(Locale.ROOT);
-    // Keep release years while dropping non-identity edition annotations.
-    java.util.regex.Matcher annotations=java.util.regex.Pattern
-        .compile("[（(\\[【]([^）)\\]】]*)[）)\\]】]").matcher(key);
-    StringBuffer normalized=new StringBuffer();
-    while(annotations.find()){
-      java.util.regex.Matcher year=java.util.regex.Pattern.compile("(?:19|20)\\d{2}")
-          .matcher(annotations.group(1));
-      String replacement=year.find()?year.group():"";
-      annotations.appendReplacement(normalized,java.util.regex.Matcher.quoteReplacement(replacement));
-    }
-    annotations.appendTail(normalized);
-    key=normalized.toString().replaceAll("(?:1080p|720p|4k|高清|超清|国语|粤语|中字)","");
-    return key.replaceAll("[^\\p{L}\\p{N}]","");
+    return VodTitleIdentityPolicy.normalize(title);
   }
+
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
     if(item==null||!VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url)||ids.contains(item.identifier))return false;
     String titleKey=vodTitleIdentity(item.title);
