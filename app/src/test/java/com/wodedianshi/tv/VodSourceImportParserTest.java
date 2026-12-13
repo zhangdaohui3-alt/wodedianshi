@@ -4,6 +4,18 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class VodSourceImportParserTest {
+    @Test public void importsT4HttpAndPreservesStructuredExtension() {
+        String json = "{\"sites\":[{\"type\":4,\"name\":\"T4影视\","
+                + "\"api\":\"https://t4.example/api?token=abc\","
+                + "\"ext\":{\"class\":\"动作\",\"year\":\"2026\"}}]}";
+        VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
+        assertEquals(1, result.sources.size());
+        assertEquals(VodSourceDefinition.Kind.T4_HTTP, result.sources.get(0).kind);
+        assertEquals("{\"class\":\"动作\",\"year\":\"2026\"}",
+                result.sources.get(0).extension);
+        assertTrue(result.rejected.isEmpty());
+    }
+
     @Test public void importsMultipleCmsSitesAndDeduplicates() {
         String json = "{\"sites\":["
                 + "{\"key\":\"one\",\"name\":\"来源一\",\"api\":\"https://one.example/api.php/provide/vod/\"},"
@@ -25,19 +37,19 @@ public class VodSourceImportParserTest {
         assertTrue(result.rejected.isEmpty());
     }
 
-    @Test public void acceptsXmlTypeZeroAndRejectsSpiderAndT4() {
+    @Test public void acceptsXmlTypeZeroAndRejectsSpiderButImportsT4() {
         String json = "{\"sites\":["
                 + "{\"type\":0,\"name\":\"XML\",\"api\":\"https://xml.example/api.php\"},"
                 + "{\"type\":3,\"name\":\"Spider\",\"api\":\"csp_Demo\"},"
                 + "{\"type\":4,\"name\":\"T4\",\"api\":\"https://t4.example/api/\"}"
                 + "]}";
         VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
-        assertEquals(1, result.sources.size());
+        assertEquals(2, result.sources.size());
         assertEquals("XML", result.sources.get(0).name);
         assertEquals(VodSourceDefinition.Kind.CMS_XML, result.sources.get(0).kind);
-        assertEquals(2, result.rejected.size());
+        assertEquals(VodSourceDefinition.Kind.T4_HTTP, result.sources.get(1).kind);
+        assertEquals(1, result.rejected.size());
         assertTrue(result.rejected.get(0).contains("type=3"));
-        assertTrue(result.rejected.get(1).contains("type=4"));
     }
 
     @Test public void skipsSitesThatDisableSearch() {
