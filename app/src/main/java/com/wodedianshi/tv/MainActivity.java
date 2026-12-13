@@ -2649,17 +2649,38 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         toast("未导入："+reason);
         return;
       }
-      final int recognized=parsed.sources.size();
+      final int directCount=parsed.sources.size();
       final int rejected=parsed.rejected.size();
       dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-      // Room access must stay off the UI thread; AppStateEditor commits the registry transaction.
+      // A raw GitHub JSON subscription is a config index, not a playable source.
+      // Expand its script-free CMS/M3U site entries before persisting the registry.
+      // No jar, Spider, JS, or other executable extension is downloaded or run.
       worker.execute(()->{
-        int added=VodSourceRegistryStore.merge(this,parsed.sources);
+        ArrayList<VodSourceDefinition> expanded=new ArrayList<>();
+        int configFailures=0;
+        for(VodSourceDefinition candidate:parsed.sources){
+          if(candidate.kind!=VodSourceDefinition.Kind.GITHUB_RAW) {
+            expanded.add(candidate);
+            continue;
+          }
+          try{
+            String remoteConfig=httpGetFast(candidate.url);
+            VodSourceImportParser.Result remote=VodSourceImportParser.parse(remoteConfig);
+            for(VodSourceDefinition entry:remote.sources){
+              if(entry.kind==VodSourceDefinition.Kind.CMS_JSON
+                  ||entry.kind==VodSourceDefinition.Kind.M3U)expanded.add(entry);
+            }
+            configFailures+=remote.rejected.size();
+          }catch(Exception configError){configFailures++;}
+        }
+        int added=VodSourceRegistryStore.merge(this,expanded);
+        final int recognized=expanded.size();
+        final int skipped=rejected+configFailures;
         uiHandler.post(()->{
           if(isFinishing()||isDestroyed())return;
           dialog.dismiss();
-          String message="识别 "+recognized+" 条，新增 "+added+" 条";
-          if(rejected>0)message+="，跳过 "+rejected+" 条无效项";
+          String message="识别 "+(directCount+recognized-directCount)+" 条可用站点，新增 "+added+" 条";
+          if(skipped>0)message+="，跳过 "+skipped+" 条不支持或无法读取的项目";
           toast(message);
         });
       });
