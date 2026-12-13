@@ -2638,7 +2638,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(alternative==null)continue;
         VodItem restoredAlternative=vodItemFromJson(alternative);
         if(!restoredAlternative.identifier.isEmpty()
-            &&VodResultMergePolicy.isDisplayableDirectCandidate(restoredAlternative.identifier,restoredAlternative.url))
+            &&isVodItemDisplayable(restoredAlternative))
           item.sourceAlternatives.add(restoredAlternative);
       }
     }
@@ -3108,7 +3108,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=0;i<a.length();i++){
         org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;
         VodItem item=vodItemFromJson(o);
-        if(!item.title.isEmpty()&&VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url))snapshot.items.add(item);
+        if(!item.title.isEmpty()&&isVodItemDisplayable(item))snapshot.items.add(item);
       }
     }catch(Exception ignored){snapshot.savedAt=0L;}
     return snapshot;
@@ -3118,9 +3118,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
-    if(item==null||!VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url)||ids.contains(item.identifier))return false;
+    if(item==null||!isVodItemDisplayable(item)||ids.contains(item.identifier))return false;
     String titleKey=vodTitleIdentity(item.title);
-    boolean incomingPlayable=VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url);
+    boolean incomingPlayable=isVodItemDisplayable(item);
     // Very short names are common labels rather than reliable film identities.
     if(titleKey.length()>=6&&titles.contains(titleKey)){
       // Provider completion order is nondeterministic. Never let a metadata-only
@@ -3128,7 +3128,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=0;i<items.size();i++){
         VodItem existing=items.get(i);
         if(!titleKey.equals(vodTitleIdentity(existing.title)))continue;
-        boolean existingPlayable=VodResultMergePolicy.isDisplayableDirectCandidate(existing.identifier,existing.url);
+        boolean existingPlayable=isVodItemDisplayable(existing);
         // Do not replace and lose provider metadata: retain a bounded selectable source record.
         if(existing.identifier.equals(item.identifier))return false;
         boolean duplicate=false;
@@ -3153,7 +3153,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       org.json.JSONArray a=new org.json.JSONArray();
       for(VodItem item:items){
-        if(VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url))
+        if(isVodItemDisplayable(item))
           a.put(vodItemJson(item));
       }
       // Cache rows and freshness metadata commit together in Room.
@@ -3580,7 +3580,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=0;i<a.length();i++){
         org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;
         VodItem item=vodItemFromJson(o);
-        if(VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url))items.add(item);
+        if(isVodItemDisplayable(item))items.add(item);
       }
     }catch(Exception ignored){}
     return items;
@@ -3599,7 +3599,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(item.identifier.equals(saved.identifier)){removed=true;continue;}
         out.put(vodItemJson(saved));
       }
-      if(!removed&&VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url))out.put(vodItemJson(item));
+      if(!removed&&isVodItemDisplayable(item))out.put(vodItemJson(item));
       saveRoomVodFavorites(out.toString());
     }catch(Exception ignored){}
   }
