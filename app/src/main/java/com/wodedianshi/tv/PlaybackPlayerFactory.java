@@ -59,11 +59,19 @@ public final class PlaybackPlayerFactory {
     }
 
     public static ExoPlayer createVodPlayer(Context context, boolean decoderFallback) {
+        return createVodPlayer(context, decoderFallback, java.util.Collections.emptyMap());
+    }
+
+    public static ExoPlayer createVodPlayer(Context context, boolean decoderFallback,
+                                             java.util.Map<String, String> requestHeaders) {
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
                 .setUserAgent("Mozilla/5.0 MyTV/1.17")
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(15000)
                 .setReadTimeoutMs(30000);
+        if (requestHeaders != null && !requestHeaders.isEmpty()) {
+            httpFactory.setDefaultRequestProperties(requestHeaders);
+        }
 
         return new ExoPlayer.Builder(context, renderers(context, decoderFallback))
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(context)
