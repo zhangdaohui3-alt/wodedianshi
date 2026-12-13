@@ -4566,7 +4566,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   ArrayList<VodItem> result;
                   if(cmsSource.kind==VodSourceDefinition.Kind.M3U){
                     result=titleSearch?fetchM3uVodSource(cmsSource,searchTerm)
-                        :fetchM3uVodCatalogue(cmsSource);
+                        :fetchM3uVodCatalogue(cmsSource,category);
                   }else if(cmsSource.kind==VodSourceDefinition.Kind.T4_HTTP){
                     result=titleSearch?fetchT4VodSource(cmsSource,searchTerm)
                         :fetchT4VodCatalogue(cmsSource);
@@ -4801,13 +4801,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return items;
   }
 
-  private ArrayList<VodItem> fetchM3uVodCatalogue(VodSourceDefinition source)throws Exception{
+  private ArrayList<VodItem> fetchM3uVodCatalogue(VodSourceDefinition source,String category)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.M3U)return items;
     String playlist=httpGetFast(source.url,source.requestHeaders);
     if(Thread.currentThread().isInterrupted())
       throw new java.io.InterruptedIOException("影视目录加载已取消");
-    List<VodM3uParser.Item> parsed=VodM3uParser.browse(playlist,40);
+    String groupCategory="我的影视源".equals(category)?"":category;
+    List<VodM3uParser.Item> parsed=VodM3uParser.browse(playlist,groupCategory,0,40);
     for(VodM3uParser.Item record:parsed){
       if(Thread.currentThread().isInterrupted())break;
       String identity="m3u:"+source.id+":"+record.url;
