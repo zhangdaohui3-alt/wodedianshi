@@ -94,8 +94,7 @@ public final class VodSourceHealthProbeWorker extends Worker {
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext();
         SharedPreferences prefs = context.getSharedPreferences("mytv", 0);
-        if (isStopped() || prefs.getBoolean("source_update_playback_active", false))
-            return Result.retry();
+        if (isStopped() || isPlaybackActive(prefs)) return Result.retry();
 
         VodSourceRegistryStore.RegistrySnapshot snapshot =
                 VodSourceRegistryStore.readRegistry(context);
@@ -107,7 +106,7 @@ public final class VodSourceHealthProbeWorker extends Worker {
         int startIndex = sourceCount == 0 ? 0
                 : Math.floorMod(prefs.getInt("vod_source_health_probe_cursor", 0), sourceCount);
         for (int offset = 0; offset < sourceCount && checked < MAX_SOURCES_PER_RUN; offset++) {
-            if (isStopped()) return Result.retry();
+            if (isStopped() || isPlaybackActive(prefs)) return Result.retry();
             int sourceIndex = (startIndex + offset) % sourceCount;
             VodSourceDefinition source = snapshot.sources.get(sourceIndex);
             if (source == null || !source.enabled || !isProbeable(source.kind)) continue;
@@ -173,6 +172,11 @@ public final class VodSourceHealthProbeWorker extends Worker {
                         "已检查 " + checked + " 个影视源，失败 " + failed + " 个")
                 .apply();
         return Result.success();
+    }
+
+    private static boolean isPlaybackActive(SharedPreferences prefs) {
+        return SourceUpdateActivityPolicy.isPlaybackActive()
+                || prefs.getBoolean("source_update_playback_active", false);
     }
 
     private static boolean isProbeable(VodSourceDefinition.Kind kind) {
