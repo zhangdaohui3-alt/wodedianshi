@@ -5097,6 +5097,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vodT4ResolutionPending=false;
             if(!activityStarted||isFinishing()||isDestroyed()||currentVodPanel==null)return;
             if(finalResult==null||!SourceSelectionPolicy.isHttpUrl(finalResult.url)){
+              if(retryNextCmsVodRoute(requested,startPosition))return;
               toast("T4播放地址解析失败："+(finalFailure==null?"未返回有效HTTP(S)地址":finalFailure));
               return;
             }
