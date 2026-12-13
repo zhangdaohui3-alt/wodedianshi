@@ -92,12 +92,17 @@ public final class VodSourceDefinition {
                     || input.getUserInfo() != null) {
                 throw new IllegalArgumentException("only public HTTP(S) source URLs are accepted");
             }
-            String path = input.getPath() == null ? "" : input.getPath();
+            // Keep the raw query intact. URI.getQuery() decodes reserved escapes
+            // such as %26; rebuilding from that decoded value would turn token data
+            // into new query parameters and silently corrupt authenticated endpoints.
+            String path = input.getRawPath() == null ? "" : input.getRawPath();
             while (path.length() > 1 && path.endsWith("/")) path = path.substring(0, path.length() - 1);
-            URI normalized = new URI(scheme.toLowerCase(Locale.ROOT), null,
-                    host.toLowerCase(Locale.ROOT), input.getPort(), path,
-                    input.getQuery(), null);
-            return normalized.toASCIIString();
+            String authority = input.getRawAuthority();
+            StringBuilder normalized = new StringBuilder()
+                    .append(scheme.toLowerCase(Locale.ROOT)).append("://")
+                    .append(authority.toLowerCase(Locale.ROOT)).append(path);
+            if (input.getRawQuery() != null) normalized.append('?').append(input.getRawQuery());
+            return new URI(normalized.toString()).toASCIIString();
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("invalid source URL", e);
         }
