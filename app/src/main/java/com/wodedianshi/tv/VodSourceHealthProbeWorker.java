@@ -126,7 +126,9 @@ public final class VodSourceHealthProbeWorker extends Worker {
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setConnectTimeout(4500);
                 connection.setReadTimeout(6500);
-                connection.setInstanceFollowRedirects(false);
+                // Match the catalogue/playback HTTP clients: providers commonly redirect
+                // API endpoints to a canonical host or path. A 3xx is not a source failure.
+                connection.setInstanceFollowRedirects(true);
                 connection.setUseCaches(false);
                 connection.setRequestProperty("User-Agent",
                         source.requestHeaders.containsKey("User-Agent")
