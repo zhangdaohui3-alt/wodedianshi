@@ -4380,6 +4380,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         else if("动作片".equals(category))commonsQuery="action film";
         else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))commonsQuery=category;
         if(titleSearch)commonsQuery=searchTerm+("中国".equals(requestRegion)?" Chinese film":" international film");
+        // The 4K category must only accept Archive records whose file metadata
+        // proves UHD dimensions; do not mix in providers without resolution evidence.
+        if("4K超清电影".equals(category))commonsQuery=null;
         boolean cctvSearch=titleSearch&&"中国".equals(requestRegion);
         if(cctvSearch)sourceFutures.add(sourceCompletion.submit(()->fetchCctvSearchVod(searchTerm)));
         else if(Arrays.asList("中国电影","中国老电影","华语经典","中国纪录片","中文纪录片","中国动画","中文动画","中国历史影像","中国经典影像").contains(category))
@@ -4405,6 +4408,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         else if("动作片".equals(category))locQuery="action film";
         else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))locQuery=category;
         if(titleSearch)locQuery=searchTerm;
+        if("4K超清电影".equals(category))locQuery=null;
          if(locQuery!=null&&found.size()<80){final String term=locQuery;sourceFutures.add(sourceCompletion.submit(()->fetchLocPublicDomainVod(term)));}
         // Query the user's enabled script-free CMS sources alongside the public catalogues.
         // Each provider gets an independent bounded task; a slow source cannot block the others.
