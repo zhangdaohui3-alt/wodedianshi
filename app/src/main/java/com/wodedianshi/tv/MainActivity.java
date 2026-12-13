@@ -2584,11 +2584,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .put("t4PlayFlag",item.t4PlayFlag).put("t4PlayId",item.t4PlayId);
   }
   private static VodItem vodItemFromJson(org.json.JSONObject row){
-    return new VodItem(row.optString("title",""),row.optString("id",""),
+    VodItem item=new VodItem(row.optString("title",""),row.optString("id",""),
         row.optString("url",""),row.optString("license",""),row.optString("poster",""),
         row.optString("cmsPlayFrom",""),row.optString("cmsPlayUrl",""),
         row.optString("cmsSynopsis",""),row.optString("cmsYear",""),
         row.optString("cmsRemarks",""),row.optString("cmsSourceName",""));
+    item.t4Api=row.optString("t4Api","");
+    item.t4Extension=row.optString("t4Extension","");
+    item.t4PlayFlag=row.optString("t4PlayFlag","");
+    item.t4PlayId=row.optString("t4PlayId","");
+    return item;
   }
   private Dialog vodPlayerDialog;
   private Dialog vodCatalogueDialog;
