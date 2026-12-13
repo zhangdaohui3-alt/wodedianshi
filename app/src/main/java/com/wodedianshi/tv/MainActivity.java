@@ -5305,7 +5305,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
           if(which>=0&&which<routes.size()){
             VodItem selected=createT4EpisodeItem(item,routes.get(which),which);
-            for(int i=0;i<routes.size();i++)if(i!=which)selected.t4RouteCandidates.add(routes.get(i));
+            // Only later routes are untried fallbacks; never cycle back to a
+            // route the user explicitly skipped when choosing this episode line.
+            for(int i=which+1;i<routes.size();i++)
+              selected.t4RouteCandidates.add(routes.get(i));
             playVodInside(selected);
           }
         }).setNegativeButton("返回",null).show();
