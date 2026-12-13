@@ -80,10 +80,11 @@ public final class CmsVodApiParser {
         if (rows == null) rows = new JSONArray();
 
         int page = firstInt(root, data, result, "page", 1);
-        int pageCount = firstInt(root, data, result, "pagecount",
-                firstInt(root, data, result, "page_count", 1));
         int limit = firstInt(root, data, result, "limit", rows.length());
         int total = firstInt(root, data, result, "total", rows.length());
+        int inferredPageCount = inferPageCount(total, limit);
+        int pageCount = firstInt(root, data, result, "pagecount",
+                firstInt(root, data, result, "page_count", inferredPageCount));
 
         ArrayList<Item> items = new ArrayList<>();
         for (int i = 0; i < rows.length(); i++) {
@@ -101,6 +102,13 @@ public final class CmsVodApiParser {
                     first(row, "vod_play_url", "play_url", "play_urls")));
         }
         return new Page(page, pageCount, limit, total, items);
+    }
+
+    /** Derives pagination when a CMS omits pagecount but reports total and limit. */
+    static int inferPageCount(int total, int limit) {
+        if (total <= 0 || limit <= 0) return 1;
+        long pages = ((long) total + (long) limit - 1L) / (long) limit;
+        return (int) Math.max(1L, Math.min((long) Integer.MAX_VALUE, pages));
     }
 
     private static int firstInt(JSONObject root, JSONObject data, JSONObject result,
