@@ -43,8 +43,14 @@ public final class VodSourceRegistryStore {
                 if (item == null) return unreadableSnapshot();
                 String url = item.optString("url", "").trim();
                 if (url.isEmpty()) return unreadableSnapshot();
+                VodSourceDefinition.Kind kind = null;
+                String storedKind = item.optString("kind", "");
+                if (!storedKind.isEmpty()) {
+                    try { kind = VodSourceDefinition.Kind.valueOf(storedKind); }
+                    catch (IllegalArgumentException invalidKind) { return unreadableSnapshot(); }
+                }
                 VodSourceDefinition source = VodSourceDefinition.fromUrl(
-                        url, item.optString("name", ""));
+                        url, item.optString("name", ""), kind);
                 source = source.withEnabled(item.optBoolean("enabled", true));
                 decoded.put(source.id, source);
             }
