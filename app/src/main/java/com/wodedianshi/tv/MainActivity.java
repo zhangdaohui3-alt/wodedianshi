@@ -2686,11 +2686,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           String message="识别 "+recognized+" 条可用站点，新增 "+added+" 条";
           if(skipped>0)message+="，跳过 "+skipped+" 条不支持或无法读取的项目";
           toast(message);
+          if(added>0)refreshConfiguredVodCatalogueIfVisible();
         });
       });
     }));
     dialog.show();
   }
+
+  private void refreshConfiguredVodCatalogueIfVisible(){
+    if("我的影视源".equals(activeVodCategory)&&currentVodPanel!=null
+        &&currentVodStatus!=null&&currentVodResults!=null)
+      loadVodCatalogue(activeVodCategory,currentVodPanel,currentVodStatus,currentVodResults,true);
+  }
+
   private void manageVodSources(){
     worker.execute(()->{
       VodSourceRegistryStore.RegistrySnapshot snapshot=
@@ -2737,6 +2745,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             uiHandler.post(()->{
               if(isFinishing()||isDestroyed())return;
               toast(changed?(which==0?"来源状态已更新":"来源已删除"):"来源操作未成功");
+              if(changed)refreshConfiguredVodCatalogueIfVisible();
               manageVodSources();
             });
           });
