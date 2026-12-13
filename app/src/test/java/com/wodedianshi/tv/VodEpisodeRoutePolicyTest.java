@@ -1,0 +1,49 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+import java.util.List;
+import static org.junit.Assert.*;
+
+public class VodEpisodeRoutePolicyTest {
+    @Test public void groupsSameEpisodeAcrossLinesInStableOrder() {
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "线路A$$$线路B$$$线路C",
+                "第01集$https://a.example/1.m3u8$$$第01集$https://b.example/1.m3u8"
+                        + "$$$第02集$https://c.example/2.m3u8");
+        List<VodEpisodeRoutePolicy.RouteGroup> groups = VodEpisodeRoutePolicy.group(parsed);
+        assertEquals(2, groups.size());
+        assertEquals("第01集", groups.get(0).episodeName);
+        assertEquals(2, groups.get(0).candidates.size());
+        assertEquals("线路A", groups.get(0).candidates.get(0).sourceName);
+        assertEquals("线路B", groups.get(0).candidates.get(1).sourceName);
+        assertEquals("第02集", groups.get(1).episodeName);
+        assertEquals(1, groups.get(1).candidates.size());
+    }
+
+    @Test public void normalizesWhitespaceAndFullWidthPunctuationForEpisodeMatching() {
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "线路A$$$线路B",
+                "第 01 集（上）$https://a.example/1.m3u8"
+                        + "$$$第01集(上)$https://b.example/1.m3u8");
+        List<VodEpisodeRoutePolicy.RouteGroup> groups = VodEpisodeRoutePolicy.group(parsed);
+        assertEquals(1, groups.size());
+        assertEquals(2, groups.get(0).candidates.size());
+    }
+
+    @Test public void removesDuplicateUrlsWithoutMergingDifferentEpisodes() {
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "线路A$$$线路B",
+                "第01集$https://a.example/1.m3u8#第02集$https://a.example/1.m3u8"
+                        + "$$$第01集$https://a.example/1.m3u8");
+        List<VodEpisodeRoutePolicy.RouteGroup> groups = VodEpisodeRoutePolicy.group(parsed);
+        assertEquals(2, groups.size());
+        assertEquals(1, groups.get(0).candidates.size());
+        assertEquals(1, groups.get(1).candidates.size());
+    }
+
+    @Test public void nullOrEmptyInputReturnsNoGroups() {
+        assertTrue(VodEpisodeRoutePolicy.group(null).isEmpty());
+        assertTrue(VodEpisodeRoutePolicy.group(
+                VodPlaybackSourceParser.parse("", "")).isEmpty());
+    }
+}
