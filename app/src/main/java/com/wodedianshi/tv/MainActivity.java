@@ -4569,7 +4569,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                         :fetchM3uVodCatalogue(cmsSource,category);
                   }else if(cmsSource.kind==VodSourceDefinition.Kind.T4_HTTP){
                     result=titleSearch?fetchT4VodSource(cmsSource,searchTerm)
-                        :fetchT4VodCatalogue(cmsSource);
+                        :fetchT4VodCatalogue(cmsSource,category);
                   }else{
                     result=titleSearch?fetchCmsVodSource(cmsSource,searchTerm)
                         :fetchCmsVodCatalogue(cmsSource,category);
@@ -4771,8 +4771,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   /** T4 home feed: HTTP JSON only; remote Spider/JAR/JS execution is never used. */
-  private ArrayList<VodItem> fetchT4VodCatalogue(VodSourceDefinition source)throws Exception{
-    return fetchT4VodPage(source,VodT4HttpAdapter.buildHomeUrl(source.url,source.extension));
+  private ArrayList<VodItem> fetchT4VodCatalogue(VodSourceDefinition source,String category)throws Exception{
+    String homeUrl=VodT4HttpAdapter.buildHomeUrl(source.url,source.extension);
+    String firstPayload=httpGetFast(VodT4HttpAdapter.withPage(homeUrl,1),source.requestHeaders);
+    List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
+    String categoryId="我的影视源".equals(category)?""
+        :CmsVodApiParser.findCategoryId(providerCategories,category);
+    if(categoryId.isEmpty())
+      return fetchT4VodPage(source,homeUrl,firstPayload);
+    String categoryUrl=VodT4HttpAdapter.buildCategoryUrl(
+        source.url,categoryId,"",1,source.extension);
+    return fetchT4VodPage(source,categoryUrl,null);
   }
 
   /** T4 title search uses the provider's HTTP detail/search endpoint. */
@@ -4783,6 +4792,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private ArrayList<VodItem> fetchT4VodPage(VodSourceDefinition source,String requestUrl)throws Exception{
+    return fetchT4VodPage(source,requestUrl,null);
+  }
+
+  private ArrayList<VodItem> fetchT4VodPage(VodSourceDefinition source,String requestUrl,
+                                             String firstPayload)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.T4_HTTP)return items;
     java.util.HashSet<String> seen=new java.util.HashSet<>();
@@ -4791,7 +4805,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(Thread.currentThread().isInterrupted())
         throw new java.io.InterruptedIOException("T4影视请求已取消");
       String pagedUrl=VodT4HttpAdapter.withPage(requestUrl,pageNumber);
-      String payload=httpGetFast(pagedUrl,source.requestHeaders);
+      String payload=pageNumber==1&&firstPayload!=null
+          ?firstPayload:httpGetFast(pagedUrl,source.requestHeaders);
       CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
       if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
       if(page.items.isEmpty())break;
