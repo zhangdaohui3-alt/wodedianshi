@@ -36,6 +36,14 @@ public class VodT4HttpAdapterTest {
         assertTrue(url.contains("extend=source-ext"));
     }
 
+    @Test public void pageParameterPreservesExistingRawQueryAndReplacesOldPage() {
+        assertEquals("https://t4.example/api?token=a%2Fb&filter=true&pg=3",
+                VodT4HttpAdapter.withPage(
+                        "https://t4.example/api?token=a%2Fb&filter=true&pg=1", 3));
+        assertTrue(VodT4HttpAdapter.withPage("https://t4.example/api?token=abc", 0)
+                .endsWith("pg=1"));
+    }
+
     @Test public void detailCarriesIdsAndSourceExtension() {
         assertEquals("https://t4.example/api?ac=detail&ids=123&extend=source-ext",
                 VodT4HttpAdapter.buildDetailUrl("https://t4.example/api", "123", "source-ext"));
