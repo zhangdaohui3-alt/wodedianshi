@@ -109,19 +109,58 @@ public final class VodSourceRegistryStore {
                 VodSourceHealthPolicy.Snapshot next = success
                         ? VodSourceHealthPolicy.recordSuccess(previous, nowMs)
                         : VodSourceHealthPolicy.recordFailure(previous, nowMs);
-                JSONObject row = new JSONObject();
-                row.put("state", next.state.name());
-                row.put("failures", next.consecutiveFailures);
-                row.put("lastSuccess", next.lastSuccessAtMs);
-                row.put("lastFailure", next.lastFailureAtMs);
-                row.put("nextAttempt", next.nextAttemptAtMs);
-                root.put(sourceId, row);
+                root.put(sourceId, toHealthJson(next));
                 new com.wodedianshi.tv.db.AppStateEditor(app)
                         .putString(HEALTH_KEY, root.toString()).apply();
             } catch (Exception ignored) {
                 // Health bookkeeping must never break catalogue search.
             }
         }
+    }
+
+    /** Manual source state changes revoke old cooldowns so the user can retry immediately. */
+    public static void resetHealth(Context context, String sourceId) {
+        if (sourceId == null || sourceId.trim().isEmpty()) return;
+        synchronized (HEALTH_LOCK) {
+            try {
+                Context app = context.getApplicationContext();
+                String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
+                        .appStateDao().getValue(HEALTH_KEY);
+                JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+                root.put(sourceId, toHealthJson(VodSourceHealthPolicy.reset()));
+                new com.wodedianshi.tv.db.AppStateEditor(app)
+                        .putString(HEALTH_KEY, root.toString()).apply();
+            } catch (Exception ignored) {
+                // A corrupt health snapshot is not overwritten by a manual reset.
+            }
+        }
+    }
+
+    /** Remove the health row when its source is deleted; preserve every other source. */
+    private static void removeHealth(Context context, String sourceId) {
+        if (sourceId == null || sourceId.trim().isEmpty()) return;
+        synchronized (HEALTH_LOCK) {
+            try {
+                Context app = context.getApplicationContext();
+                String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
+                        .appStateDao().getValue(HEALTH_KEY);
+                JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+                root.remove(sourceId);
+                new com.wodedianshi.tv.db.AppStateEditor(app)
+                        .putString(HEALTH_KEY, root.toString()).apply();
+            } catch (Exception ignored) {
+                // Health cleanup must never compromise the source registry.
+            }
+        }
+    }
+
+    private static JSONObject toHealthJson(VodSourceHealthPolicy.Snapshot snapshot)
+            throws org.json.JSONException {
+        return new JSONObject().put("state", snapshot.state.name())
+                .put("failures", snapshot.consecutiveFailures)
+                .put("lastSuccess", snapshot.lastSuccessAtMs)
+                .put("lastFailure", snapshot.lastFailureAtMs)
+                .put("nextAttempt", snapshot.nextAttemptAtMs);
     }
 
     public static boolean setEnabled(Context context, String sourceId, boolean enabled) {
@@ -136,7 +175,9 @@ public final class VodSourceRegistryStore {
                     found = true;
                 } else updated.add(source);
             }
-            return found && saveRegistry(context, updated);
+            boolean saved = found && saveRegistry(context, updated);
+            if (saved) resetHealth(context, sourceId);
+            return saved;
         }
     }
 
@@ -150,7 +191,9 @@ public final class VodSourceRegistryStore {
                 if (source.id.equals(sourceId)) removed = true;
                 else updated.add(source);
             }
-            return removed && saveRegistry(context, updated);
+            boolean saved = removed && saveRegistry(context, updated);
+            if (saved) removeHealth(context, sourceId);
+            return saved;
         }
     }
 
