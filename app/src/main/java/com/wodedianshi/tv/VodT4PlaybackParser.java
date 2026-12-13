@@ -1,134 +1,116 @@
 package com.wodedianshi.tv;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
-
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-/**
- * Safe parser for TVBox type=4 episode IDs and HTTP play responses.
- * Opaque play IDs are retained as data and are only sent back to the same
- * configured HTTP endpoint at click time; no Spider/JAR/JS code is executed.
- */
+/** Safe parser for TVBox type=4 episode IDs and direct HTTP play responses. */
 public final class VodT4PlaybackParser {
-    private static final int MAX_LINES = 32;
-    private static final int MAX_EPISODES_PER_LINE = 500;
-    private static final int MAX_ID_LENGTH = 4096;
-
+    private static final int MAX_LINES=32, MAX_EPISODES_PER_LINE=500, MAX_ID_LENGTH=4096, MAX_HEADERS=32;
     public static final class Episode {
-        public final String lineName;
-        public final String name;
-        public final String playId;
-
-        Episode(String lineName, String name, String playId) {
-            this.lineName = lineName;
-            this.name = name;
-            this.playId = playId;
-        }
-
-        public boolean isDirect() {
-            return isSafeHttpUrl(playId);
-        }
+        public final String lineName,name,playId;
+        Episode(String lineName,String name,String playId){this.lineName=lineName;this.name=name;this.playId=playId;}
+        public boolean isDirect(){return isSafeHttpUrl(playId);}
     }
-
-    private VodT4PlaybackParser() {}
-
-    /** Parse MacCMS line/episode separators without assuming every play ID is a URL. */
-    public static List<Episode> parseEpisodes(String playFrom, String playUrl) {
-        if (playUrl == null || playUrl.trim().isEmpty()) return Collections.emptyList();
-        String[] lines = playUrl.split("\\$\\$\\$", -1);
-        String[] names = playFrom == null ? new String[0] : playFrom.split("\\$\\$\\$", -1);
-        ArrayList<Episode> result = new ArrayList<>();
-        for (int line = 0; line < lines.length && line < MAX_LINES; line++) {
-            String lineName = line < names.length ? names[line].trim() : "";
-            if (lineName.isEmpty()) lineName = "线路 " + (line + 1);
-            String[] entries = lines[line].split("#", -1);
-            for (int i = 0; i < entries.length && i < MAX_EPISODES_PER_LINE; i++) {
-                String entry = entries[i].trim();
-                int separator = entry.indexOf('$');
-                if (separator <= 0 || separator >= entry.length() - 1) continue;
-                String name = entry.substring(0, separator).trim();
-                String id = entry.substring(separator + 1).trim();
-                if (name.isEmpty() || id.isEmpty() || id.length() > MAX_ID_LENGTH
-                        || containsControlCharacters(id)) continue;
-                // Reject dangerous schemes and credential-bearing URLs. Non-URL IDs
-                // remain opaque data and are never interpreted as executable content.
-                if (looksLikeScheme(id) && !isSafeHttpUrl(id)) continue;
-                result.add(new Episode(lineName, name, id));
-                if (result.size() >= MAX_LINES * MAX_EPISODES_PER_LINE) {
-                    return Collections.unmodifiableList(result);
-                }
+    public static final class PlayResult {
+        public final String url;
+        public final Map<String,String> headers;
+        PlayResult(String url,Map<String,String> headers){this.url=url;this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));}
+    }
+    private VodT4PlaybackParser(){}
+    public static List<Episode> parseEpisodes(String playFrom,String playUrl){
+        if(playUrl==null||playUrl.trim().isEmpty())return Collections.emptyList();
+        String[] lines=playUrl.split("\\$\\$\\$",-1);
+        String[] names=playFrom==null?new String[0]:playFrom.split("\\$\\$\\$",-1);
+        ArrayList<Episode> result=new ArrayList<>();
+        for(int line=0;line<lines.length&&line<MAX_LINES;line++){
+            String lineName=line<names.length?names[line].trim():"";if(lineName.isEmpty())lineName="线路 "+(line+1);
+            String[] entries=lines[line].split("#",-1);
+            for(int i=0;i<entries.length&&i<MAX_EPISODES_PER_LINE;i++){
+                String entry=entries[i].trim();int separator=entry.indexOf('$');
+                if(separator<=0||separator>=entry.length()-1)continue;
+                String name=entry.substring(0,separator).trim(),id=entry.substring(separator+1).trim();
+                if(name.isEmpty()||id.isEmpty()||id.length()>MAX_ID_LENGTH||containsControls(id))continue;
+                if(looksLikeScheme(id)&&!isSafeHttpUrl(id))continue;
+                result.add(new Episode(lineName,name,id));
+                if(result.size()>=MAX_LINES*MAX_EPISODES_PER_LINE)return Collections.unmodifiableList(result);
             }
         }
         return Collections.unmodifiableList(result);
     }
-
-    /** Accept only a direct HTTP(S) URL from the type=4 JSON play response. */
-    public static String parsePlayResponse(String payload) throws Exception {
-        if (payload == null || payload.trim().isEmpty()) {
-            throw new IllegalArgumentException("empty T4 play response");
-        }
-        String body = payload.trim();
-        if (isSafeHttpUrl(body)) return body;
-        JSONObject root = new JSONObject(body);
-        JSONObject data = root.optJSONObject("data");
-        JSONObject result = root.optJSONObject("result");
-        int parse = firstInt(root, data, result, "parse", 0);
-        int jx = firstInt(root, data, result, "jx", 0);
-        if (parse != 0 || jx != 0) {
+    public static String parsePlayResponse(String payload)throws Exception{return parsePlayResult(payload).url;}
+    /** Supports TVBox string, [label,url] array, {values:[{n,v}]} and nested data/result. */
+    public static PlayResult parsePlayResult(String payload)throws Exception{
+        if(payload==null||payload.trim().isEmpty())throw new IllegalArgumentException("empty T4 play response");
+        String body=payload.trim();if(isSafeHttpUrl(body))return new PlayResult(body,Collections.emptyMap());
+        JSONObject root=new JSONObject(body),data=root.optJSONObject("data"),result=root.optJSONObject("result");
+        if(requiresExternal(root)||requiresExternal(data)||requiresExternal(result))
             throw new IllegalArgumentException("T4 response requires an external parser; blocked for safety");
-        }
-        String url = firstString(root, data, result, "url");
-        if (!isSafeHttpUrl(url)) {
-            throw new IllegalArgumentException("T4 response did not contain a direct HTTP(S) media URL");
-        }
-        return url;
+        String url=firstUrl(root,data,result);
+        if(!isSafeHttpUrl(url))throw new IllegalArgumentException("T4 response did not contain a direct HTTP(S) media URL");
+        return new PlayResult(url,firstHeaders(root,data,result));
     }
-
-    private static int firstInt(JSONObject root, JSONObject data, JSONObject result,
-                                 String key, int fallback) {
-        if (root != null && root.has(key)) return root.optInt(key, fallback);
-        if (data != null && data.has(key)) return data.optInt(key, fallback);
-        if (result != null && result.has(key)) return result.optInt(key, fallback);
-        return fallback;
+    private static boolean requiresExternal(JSONObject o){
+        return o!=null&&(truthy(o,"parse")||truthy(o,"parses")||truthy(o,"jx"));
     }
-
-    private static String firstString(JSONObject root, JSONObject data, JSONObject result,
-                                      String key) {
-        if (root != null && root.has(key)) return root.optString(key, "");
-        if (data != null && data.has(key)) return data.optString(key, "");
-        if (result != null && result.has(key)) return result.optString(key, "");
-        return "";
-    }
-
-    private static boolean looksLikeScheme(String value) {
-        int colon = value.indexOf(':');
-        if (colon <= 0) return false;
-        for (int i = 0; i < colon; i++) {
-            char c = value.charAt(i);
-            if (!(Character.isLetterOrDigit(c) || c == '+' || c == '-' || c == '.')) return false;
-        }
-        return true;
-    }
-
-    private static boolean containsControlCharacters(String value) {
-        for (int i = 0; i < value.length(); i++) {
-            if (Character.isISOControl(value.charAt(i))) return true;
-        }
+    private static boolean truthy(JSONObject o,String key){
+        Object v=o.opt(key);if(v instanceof Boolean)return (Boolean)v;
+        if(v instanceof Number)return ((Number)v).intValue()!=0;
+        if(v instanceof String){String s=((String)v).trim();return "1".equals(s)||"true".equalsIgnoreCase(s);}
         return false;
     }
-
-    private static boolean isSafeHttpUrl(String value) {
-        if (value == null || value.trim().isEmpty()) return false;
-        try {
-            URI uri = URI.create(value.trim());
-            String scheme = uri.getScheme();
-            return uri.getHost() != null && uri.getUserInfo() == null
-                    && ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme));
-        } catch (RuntimeException invalid) {
-            return false;
+    private static String firstUrl(JSONObject... objects){
+        for(JSONObject o:objects){if(o==null||!o.has("url"))continue;String s=urlFromValue(o.opt("url"));if(isSafeHttpUrl(s))return s;}
+        return "";
+    }
+    private static String urlFromValue(Object value){
+        if(value instanceof String)return ((String)value).trim();
+        if(value instanceof JSONArray){
+            JSONArray a=(JSONArray)value;
+            for(int i=1;i<a.length();i+=2){String s=a.optString(i,"").trim();if(isSafeHttpUrl(s))return s;}
+            for(int i=0;i<a.length();i++){String s=a.optString(i,"").trim();if(isSafeHttpUrl(s))return s;}
         }
+        if(value instanceof JSONObject){
+            JSONObject o=(JSONObject)value;JSONArray a=o.optJSONArray("values");
+            if(a!=null)for(int i=0;i<a.length();i++){JSONObject e=a.optJSONObject(i);if(e!=null){String s=e.optString("v",e.optString("url","")).trim();if(isSafeHttpUrl(s))return s;}}
+            String s=o.optString("url","").trim();if(isSafeHttpUrl(s))return s;
+        }
+        return "";
+    }
+    private static Map<String,String> firstHeaders(JSONObject... objects){
+        for(JSONObject o:objects){
+            if(o==null)continue;Object raw=o.has("header")?o.opt("header"):o.opt("headers");
+            JSONObject json=raw instanceof JSONObject?(JSONObject)raw:null;
+            if(json==null&&raw instanceof String)try{json=new JSONObject((String)raw);}catch(Exception ignored){}
+            if(json==null)continue;
+            LinkedHashMap<String,String> out=new LinkedHashMap<>();JSONArray names=json.names();if(names==null)return out;
+            for(int i=0;i<names.length()&&out.size()<MAX_HEADERS;i++){
+                String name=names.optString(i,"").trim(),value=json.optString(name,"").trim();
+                if(validHeader(name,value))out.put(name,value);
+            }
+            return out;
+        }
+        return Collections.emptyMap();
+    }
+    private static boolean validHeader(String name,String value){
+        if(name.isEmpty()||name.length()>128||value.length()>4096||containsControls(name)||containsControls(value))return false;
+        for(int i=0;i<name.length();i++){char c=name.charAt(i);if(!(Character.isLetterOrDigit(c)||c=='-'))return false;}
+        return true;
+    }
+    private static boolean looksLikeScheme(String s){
+        int colon=s.indexOf(':');if(colon<=0)return false;
+        for(int i=0;i<colon;i++){char c=s.charAt(i);if(!(Character.isLetterOrDigit(c)||c=='+'||c=='-'||c=='.'))return false;}
+        return true;
+    }
+    private static boolean containsControls(String s){for(int i=0;i<s.length();i++)if(Character.isISOControl(s.charAt(i)))return true;return false;}
+    private static boolean isSafeHttpUrl(String s){
+        if(s==null||s.trim().isEmpty())return false;
+        try{URI u=URI.create(s.trim());String scheme=u.getScheme();return u.getHost()!=null&&u.getUserInfo()==null&&("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme));}
+        catch(RuntimeException e){return false;}
     }
 }
