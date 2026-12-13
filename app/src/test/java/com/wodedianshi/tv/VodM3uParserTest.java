@@ -45,4 +45,16 @@ public class VodM3uParserTest {
         assertTrue(VodM3uParser.parse(m3u, "", 10).isEmpty());
         assertTrue(VodM3uParser.parse(m3u, "影片", 0).isEmpty());
     }
+    @Test public void searchesBeyondTheOldThreeThousandEntryCutoff() {
+        StringBuilder m3u = new StringBuilder("#EXTM3U\\n");
+        for (int i = 0; i < 3005; i++) {
+            String title = i == 3004 ? "目标电影" : "普通条目" + i;
+            m3u.append("#EXTINF:-1 group-title=电影,").append(title).append('\\n')
+                    .append("https://cdn.example/").append(i).append(".mp4\\n");
+        }
+        List<VodM3uParser.Item> items = VodM3uParser.parse(m3u.toString(), "目标电影", 10);
+        assertEquals(1, items.size());
+        assertEquals("目标电影", items.get(0).title);
+    }
+
 }
