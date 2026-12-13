@@ -2563,6 +2563,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String title,identifier,url,license,posterUrl;
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
     String t4Api="",t4Extension="",t4PlayFlag="",t4PlayId="";
+    java.util.Map<String,String> playbackHeaders=java.util.Collections.emptyMap();
     ArrayList<VodEpisodeRoutePolicy.Candidate> cmsRouteCandidates=new ArrayList<>();
     VodItem(String t,String id,String u,String l){this(t,id,u,l,"");}
     VodItem(String t,String id,String u,String l,String poster){title=t;identifier=id;url=u;license=l;posterUrl=poster==null?"":poster;}
@@ -2581,7 +2582,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .put("cmsSynopsis",item.cmsSynopsis).put("cmsYear",item.cmsYear)
         .put("cmsRemarks",item.cmsRemarks).put("cmsSourceName",item.cmsSourceName)
         .put("t4Api",item.t4Api).put("t4Extension",item.t4Extension)
-        .put("t4PlayFlag",item.t4PlayFlag).put("t4PlayId",item.t4PlayId);
+        .put("t4PlayFlag",item.t4PlayFlag).put("t4PlayId",item.t4PlayId)
+        .put("playbackHeaders",new org.json.JSONObject(item.playbackHeaders));
   }
   private static VodItem vodItemFromJson(org.json.JSONObject row){
     VodItem item=new VodItem(row.optString("title",""),row.optString("id",""),
@@ -2593,6 +2595,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     item.t4Extension=row.optString("t4Extension","");
     item.t4PlayFlag=row.optString("t4PlayFlag","");
     item.t4PlayId=row.optString("t4PlayId","");
+    org.json.JSONObject headers=row.optJSONObject("playbackHeaders");
+    if(headers!=null){
+      java.util.LinkedHashMap<String,String> restored=new java.util.LinkedHashMap<>();
+      java.util.Iterator<String> keys=headers.keys();
+      while(keys.hasNext()){
+        String key=keys.next(),value=headers.optString(key,"");
+        if(!key.isEmpty()&&!value.isEmpty()&&key.length()<=128&&value.length()<=4096
+            &&!key.matches(".*[\\r\\n].*")&&!value.matches(".*[\\r\\n].*"))restored.put(key,value);
+      }
+      item.playbackHeaders=java.util.Collections.unmodifiableMap(restored);
+    }
     return item;
   }
   private Dialog vodPlayerDialog;
@@ -3701,6 +3714,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(candidate==null||!SourceSelectionPolicy.isHttpUrl(candidate.url))return false;
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
         "CMS · "+candidate.sourceName,item.posterUrl);
+    next.playbackHeaders=item.playbackHeaders;
     for(int i=nextIndex+1;i<item.cmsRouteCandidates.size();i++)
       next.cmsRouteCandidates.add(item.cmsRouteCandidates.get(i));
     vodRouteRetryPending=true;
@@ -3848,7 +3862,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       };
       uiHandler.postDelayed(vodFallbackStartupWatchdog,1000L);
-      backend.play(item.url);
+      backend.play(item.url,item.playbackHeaders);
       backend.setVideoScaleMode(getSharedPreferences("mytv",0).getInt("vod_aspect_mode",0));
       if(vodHistoryPendingResumeMs>0L){
         final int[] attempts={0};
@@ -5047,25 +5061,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final VodItem requested=item;
       try{
         vodSourceWorker.execute(()->{
-          String resolvedUrl=null;String failure=null;
+          VodT4PlaybackParser.PlayResult resolved=null;String failure=null;
           try{
             String requestUrl=VodT4HttpAdapter.buildPlayUrl(
                 requested.t4Api,requested.t4PlayFlag,requested.t4PlayId,requested.t4Extension);
-            resolvedUrl=VodT4PlaybackParser.parsePlayResponse(httpGetFast(requestUrl));
+            resolved=VodT4PlaybackParser.parsePlayResult(httpGetFast(requestUrl));
           }catch(Exception error){
             failure=error.getMessage()==null?"T4播放解析失败":error.getMessage();
           }
-          final String finalUrl=resolvedUrl;final String finalFailure=failure;
+          final VodT4PlaybackParser.PlayResult finalResult=resolved;
+          final String finalFailure=failure;
           uiHandler.post(()->{
             if(generation!=vodT4ResolutionGeneration)return;
             vodT4ResolutionPending=false;
             if(!activityStarted||isFinishing()||isDestroyed()||currentVodPanel==null)return;
-            if(finalUrl==null||!SourceSelectionPolicy.isHttpUrl(finalUrl)){
+            if(finalResult==null||!SourceSelectionPolicy.isHttpUrl(finalResult.url)){
               toast("T4播放地址解析失败："+(finalFailure==null?"未返回有效HTTP(S)地址":finalFailure));
               return;
             }
-            VodItem resolved=new VodItem(requested.title,requested.identifier,finalUrl,
+            VodItem resolved=new VodItem(requested.title,requested.identifier,finalResult.url,
                 requested.license,requested.posterUrl);
+            resolved.playbackHeaders=finalResult.headers;
             startVodPlayback(resolved,startPosition);
           });
         });
@@ -5356,7 +5372,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       recordDecoderInventoryOnce();
       if(!acquireDecoderOwnership())throw new IllegalStateException("旧播放器仍在使用资源");
-      vodPlayer=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled());
+      vodPlayer=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled(),item.playbackHeaders);
       final ExoPlayer vodListenerOwner=vodPlayer;
       final boolean[] vodHasVideoTrack={false},vodRenderedFirstFrame={false};
       final long[] vodReadySince={0L},vodLastAdvanceAt={0L},vodLastPosition={0L};
