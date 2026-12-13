@@ -43,6 +43,18 @@ public class VodSourceRegistryStoreTest {
         assertEquals(VodSourceDefinition.Kind.CMS_XML, snapshot.sources.get(0).kind);
     }
 
+    @Test public void persistedT4ExtensionSurvivesRegistryReload() {
+        String stored = "[{\\"url\\":\\"https://t4.example/api?token=abc\\","
+                + "\\"name\\":\\"T4影视\\",\\"kind\\":\\"T4_HTTP\\","
+                + "\\"ext\\":\\"{\\\\"class\\\\":\\\\"动作\\\\"}\\",\\"enabled\\":true}]";
+        VodSourceRegistryStore.RegistrySnapshot snapshot =
+                VodSourceRegistryStore.decodeStored(stored);
+        assertTrue(snapshot.readable);
+        assertEquals(1, snapshot.sources.size());
+        assertEquals(VodSourceDefinition.Kind.T4_HTTP, snapshot.sources.get(0).kind);
+        assertEquals("{\\"class\\":\\"动作\\"}", snapshot.sources.get(0).extension);
+    }
+
     @Test public void validRowsKeepTheirDisabledStateAndStableIdentity() {
         VodSourceDefinition expected = VodSourceDefinition.fromUrl(
                 "https://cms.example/api.php/provide/vod/", "影视源");
