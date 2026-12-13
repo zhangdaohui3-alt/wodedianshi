@@ -26,6 +26,15 @@ public class VodPlaybackSourceParserTest {
         assertEquals(3, result.rejectedEpisodes);
     }
 
+    @Test public void acceptsBothHttpAndHttpsPlaybackLines() {
+        VodPlaybackSourceParser.Result result = VodPlaybackSourceParser.parse(
+                "线路A$$线路B",
+                "正片$http://media.example/a.mp4$$正片$https://media.example/b.mp4");
+        assertEquals(2, result.sources.size());
+        assertEquals(2, result.episodeCount());
+        assertEquals("http://media.example/a.mp4", result.sources.get(0).episodes.get(0).url);
+    }
+
     @Test public void missingLineNamesReceiveStableFallbackNames() {
         VodPlaybackSourceParser.Result result = VodPlaybackSourceParser.parse(
                 "", "正片$https://media.example/a.mp4$$$备用$https://media.example/b.mp4");
