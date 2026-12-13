@@ -34,6 +34,17 @@ public class VodResultMergePolicyTest {
                 "http://user:pass@media.example/movie.m3u8"));
     }
 
+    @Test public void opaqueT4EpisodeIsDisplayableOnlyWithSafeResolverTuple() {
+        assertTrue(VodResultMergePolicy.isDisplayableCandidate("t4:source-1:vod-9", "",
+                "https://api.example.cn/api.php/provide/vod", "线路一", "opaque-id-123"));
+        assertFalse(VodResultMergePolicy.isDisplayableCandidate("t4:source-1:vod-9", "",
+                "file:///tmp/parser", "线路一", "opaque-id-123"));
+        assertFalse(VodResultMergePolicy.isDisplayableCandidate("cms:source-1:vod-9", "",
+                "https://api.example.cn/api.php/provide/vod", "线路一", "opaque-id-123"));
+        assertFalse(VodResultMergePolicy.isDisplayableCandidate("t4:source-1:vod-9", "",
+                "https://api.example.cn/api.php/provide/vod", "", "opaque-id-123"));
+    }
+
     @Test public void playableResultReplacesMetadataOnlyResult() {
         assertTrue(VodResultMergePolicy.shouldReplace(false, true));
     }
