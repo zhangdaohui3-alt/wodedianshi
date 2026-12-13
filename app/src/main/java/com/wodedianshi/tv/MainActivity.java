@@ -4453,7 +4453,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(VodPlaybackSourceParser.PlaySource line:playback.sources){
         if(line.episodes.isEmpty())continue;
         for(VodPlaybackSourceParser.Episode episode:line.episodes){
-          if(episode.url.startsWith("https://")){
+          if(SourceSelectionPolicy.isHttpUrl(episode.url)){
             playableUrl=episode.url;episodeName=episode.name;lineName=line.name;break;
           }
         }
@@ -4652,7 +4652,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       VodPlaybackSourceParser.PlaySource line=parsed.sources.get(lineIndex);
       for(int episodeIndex=0;episodeIndex<line.episodes.size();episodeIndex++){
         VodPlaybackSourceParser.Episode episode=line.episodes.get(episodeIndex);
-        if(!episode.url.startsWith("https://"))continue;
+        if(!SourceSelectionPolicy.isHttpUrl(episode.url))continue;
         labels.add(line.name+"  ·  "+episode.name);
         String episodeId=item.identifier+"|"+lineIndex+"|"+episodeIndex;
         episodes.add(new VodItem(item.title+" · "+episode.name,episodeId,episode.url,
