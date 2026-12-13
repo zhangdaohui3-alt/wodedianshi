@@ -1,0 +1,49 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+
+import static org.junit.Assert.*;
+
+public class VodSourceRegistryStoreTest {
+    @Test public void missingRegistryIsAValidEmptySnapshot() {
+        VodSourceRegistryStore.RegistrySnapshot snapshot =
+                VodSourceRegistryStore.decodeStored(null);
+        assertTrue(snapshot.readable);
+        assertTrue(snapshot.sources.isEmpty());
+    }
+
+    @Test public void validEmptyRegistryIsDistinctFromUnreadableData() {
+        VodSourceRegistryStore.RegistrySnapshot snapshot =
+                VodSourceRegistryStore.decodeStored("[]");
+        assertTrue(snapshot.readable);
+        assertTrue(snapshot.sources.isEmpty());
+    }
+
+    @Test public void malformedJsonIsRejectedInsteadOfBecomingAnEmptyRegistry() {
+        VodSourceRegistryStore.RegistrySnapshot snapshot =
+                VodSourceRegistryStore.decodeStored("[{not-json}]");
+        assertFalse(snapshot.readable);
+        assertTrue(snapshot.sources.isEmpty());
+    }
+
+    @Test public void malformedRowsAreRejectedSoMutationsCannotDropThem() {
+        assertFalse(VodSourceRegistryStore.decodeStored("[null]").readable);
+        assertFalse(VodSourceRegistryStore.decodeStored("[{}]").readable);
+        assertFalse(VodSourceRegistryStore.decodeStored(
+                "[{\"url\":\"file:///tmp/movies.m3u\"}]").readable);
+    }
+
+    @Test public void validRowsKeepTheirDisabledStateAndStableIdentity() {
+        VodSourceDefinition expected = VodSourceDefinition.fromUrl(
+                "https://cms.example/api.php/provide/vod/", "影视源");
+        String stored = "[{\"id\":\"" + expected.id + "\","
+                + "\"url\":\"https://cms.example/api.php/provide/vod/\","
+                + "\"name\":\"影视源\",\"kind\":\"CMS_JSON\",\"enabled\":false}]";
+        VodSourceRegistryStore.RegistrySnapshot snapshot =
+                VodSourceRegistryStore.decodeStored(stored);
+        assertTrue(snapshot.readable);
+        assertEquals(1, snapshot.sources.size());
+        assertEquals(expected.id, snapshot.sources.get(0).id);
+        assertFalse(snapshot.sources.get(0).enabled);
+    }
+}
