@@ -4712,7 +4712,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(!VodSourceRegistryStore.canAttempt(this,source.id,System.currentTimeMillis()))continue;
           eligibleSources.add(source);
         }
-        int sourceStart=Math.max(0,Math.min(vodSourceCatalogueSourceOffset,eligibleSources.size()));
+        int sourceStart=eligibleSources.isEmpty()?0:
+            (vodSourceCatalogueSourceOffset>=eligibleSources.size()?0:Math.max(0,vodSourceCatalogueSourceOffset));
         int sourceEnd=Math.min(eligibleSources.size(),sourceStart+8);
         final boolean lastSourceBatch=sourceEnd>=eligibleSources.size();
         for(int sourceIndex=sourceStart;sourceIndex<sourceEnd;sourceIndex++){
@@ -4769,7 +4770,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         if(merged.size()>accumulated.size()){
           currentVodSourceCatalogueItems=new ArrayList<>(merged);
-          vodSourceCatalogueHasMore=pageComplete?(!lastSourceBatch||true):true;
+          vodSourceCatalogueHasMore=true;
           writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),merged,false);
           renderVodItems(category,merged,status,results,false);
           status.setText(!pageComplete
