@@ -79,6 +79,15 @@ public class VodSourceHealthPolicyTest {
         assertTrue(restored.canAttempt(300L));
     }
 
+    @Test public void restoreRebuildsMissingRetryDeadlineFromFailureTimestamp() {
+        VodSourceHealthPolicy.Snapshot restored = VodSourceHealthPolicy.restore(
+                VodSourceHealthPolicy.State.CIRCUIT_OPEN, 3, 100L, 200L, 0L);
+        long expectedDeadline = 200L + 15 * 60_000L;
+        assertEquals(expectedDeadline, restored.nextAttemptAtMs);
+        assertFalse(restored.canAttempt(expectedDeadline - 1L));
+        assertTrue(restored.canAttempt(expectedDeadline));
+    }
+
     @Test public void restoreWithZeroFailuresClosesStaleCircuitLabel() {
         VodSourceHealthPolicy.Snapshot restored = VodSourceHealthPolicy.restore(
                 VodSourceHealthPolicy.State.CIRCUIT_OPEN, 0, 100L, 200L, 300L);
