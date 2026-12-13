@@ -386,6 +386,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Rotate bounded batches so registries larger than eight sources are not starved.
   private int vodSourceCatalogueSourceOffset=0;
   private int vodSourceCataloguePageStartCount=0;
+  private boolean vodSourceCataloguePageInProgress=false;
   private boolean vodSourceCatalogueLoadingMore=false;
   private boolean vodSourceCatalogueHasMore=true;
   private ArrayList<VodItem> currentVodSourceCatalogueItems=new ArrayList<>();
@@ -4297,8 +4298,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results,boolean forceRefresh){
     if(!"我的影视源".equals(category)||forceRefresh){
-      vodSourceCataloguePage=1;vodSourceCatalogueSourceOffset=0;vodSourceCatalogueLoadingMore=false;
-      vodSourceCatalogueHasMore=false;currentVodSourceCatalogueItems=new ArrayList<>();
+      vodSourceCataloguePage=1;vodSourceCatalogueSourceOffset=0;vodSourceCataloguePageInProgress=false;
+      vodSourceCatalogueLoadingMore=false;vodSourceCatalogueHasMore=false;
+      currentVodSourceCatalogueItems=new ArrayList<>();
     }
     Future<?> previous=activeVodCatalogueTask;if(previous!=null)previous.cancel(true);
     purgeCancelledTasks(vodWorker);
@@ -4673,6 +4675,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // page one for the remaining providers before advancing to page two.
             vodSourceCataloguePage=moreInitialSources?0:1;
             vodSourceCataloguePageStartCount=result.size();
+            vodSourceCataloguePageInProgress=false;
             vodSourceCatalogueHasMore=true;
             currentVodSourceCatalogueItems=new ArrayList<>(result);
           }
@@ -4687,6 +4690,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vodSourceCatalogueSourceOffset=moreInitialSources?configuredSourceBatchEnd[0]:0;
             vodSourceCataloguePage=moreInitialSources?0:1;
             vodSourceCataloguePageStartCount=0;
+            vodSourceCataloguePageInProgress=false;
             vodSourceCatalogueHasMore=moreInitialSources;
             if(moreInitialSources)
               renderVodItems(category,new ArrayList<>(),status,results,false);
@@ -4711,8 +4715,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int page=pageCursor+1;
     final int request=++vodRequestId;
     final ArrayList<VodItem> accumulated=new ArrayList<>(currentVodSourceCatalogueItems);
-    final int roundStartCount=vodSourceCatalogueSourceOffset==0
-        ?accumulated.size():vodSourceCataloguePageStartCount;
+    if(pageCursor>=1&&vodSourceCatalogueSourceOffset==0&&!vodSourceCataloguePageInProgress){
+      vodSourceCataloguePageStartCount=accumulated.size();
+      vodSourceCataloguePageInProgress=true;
+    }
+    final int roundStartCount=pageCursor==0?accumulated.size():vodSourceCataloguePageStartCount;
     status.setText("正在从已启用影视源读取第 "+page+" 页…");
     renderVodItems(category,accumulated,status,results,false);
     activeVodCatalogueTask=vodWorker.submit(()->{
@@ -4787,6 +4794,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(lastSourceBatch){
             vodSourceCatalogueSourceOffset=0;
             vodSourceCataloguePage=page;
+            vodSourceCataloguePageInProgress=false;
             if(pageCursor==0){
               // Page one is now covered across every eligible provider; page two
               // may still exist on providers queried in the first batch.
