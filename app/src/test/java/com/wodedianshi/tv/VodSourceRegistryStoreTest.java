@@ -33,6 +33,16 @@ public class VodSourceRegistryStoreTest {
                 "[{\"url\":\"file:///tmp/movies.m3u\"}]").readable);
     }
 
+    @Test public void persistedXmlProtocolKindSurvivesRegistryReload() {
+        String stored = "[{\"url\":\"https://xml.example/api.php\","
+                + "\"name\":\"XML影视源\",\"kind\":\"CMS_XML\",\"enabled\":true}]";
+        VodSourceRegistryStore.RegistrySnapshot snapshot =
+                VodSourceRegistryStore.decodeStored(stored);
+        assertTrue(snapshot.readable);
+        assertEquals(1, snapshot.sources.size());
+        assertEquals(VodSourceDefinition.Kind.CMS_XML, snapshot.sources.get(0).kind);
+    }
+
     @Test public void validRowsKeepTheirDisabledStateAndStableIdentity() {
         VodSourceDefinition expected = VodSourceDefinition.fromUrl(
                 "https://cms.example/api.php/provide/vod/", "影视源");
