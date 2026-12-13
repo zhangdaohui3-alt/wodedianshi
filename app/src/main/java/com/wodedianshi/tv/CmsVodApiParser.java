@@ -59,7 +59,16 @@ public final class CmsVodApiParser {
     }
 
     public static Page parse(String json) throws org.json.JSONException {
-        JSONObject root = new JSONObject(json == null ? "{}" : json);
+        String payload = json == null ? "{}" : json.trim();
+        if (payload.startsWith("<")) {
+            try {
+                return CmsVodXmlParser.parse(payload);
+            } catch (Exception invalidXml) {
+                throw new org.json.JSONException("Invalid or unsafe CMS XML response: "
+                        + invalidXml.getMessage());
+            }
+        }
+        JSONObject root = new JSONObject(payload);
         JSONObject data = root.optJSONObject("data");
         JSONObject result = root.optJSONObject("result");
         JSONArray rows = root.optJSONArray("list");
