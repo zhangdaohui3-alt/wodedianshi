@@ -59,8 +59,19 @@ public final class VodSourceHealthProbeWorker extends Worker {
                 });
                 return found[0];
             }
-            if (kind == VodSourceDefinition.Kind.CMS_JSON
-                    || kind == VodSourceDefinition.Kind.CMS_XML) {
+            if (kind == VodSourceDefinition.Kind.CMS_XML) {
+                if (!value.startsWith("<") || !value.contains("<list")) return false;
+                CmsVodApiParser.parse(value);
+                return true;
+            }
+            if (kind == VodSourceDefinition.Kind.CMS_JSON) {
+                JSONObject root = new JSONObject(value);
+                JSONObject data = root.optJSONObject("data");
+                JSONObject result = root.optJSONObject("result");
+                boolean hasList = root.optJSONArray("list") != null
+                        || (data != null && data.optJSONArray("list") != null)
+                        || (result != null && result.optJSONArray("list") != null);
+                if (!hasList) return false;
                 CmsVodApiParser.parse(value);
                 return true;
             }
@@ -68,9 +79,12 @@ public final class VodSourceHealthProbeWorker extends Worker {
                 JSONObject root = new JSONObject(value);
                 JSONObject data = root.optJSONObject("data");
                 JSONObject result = root.optJSONObject("result");
-                return root.has("list") || root.has("class")
-                        || (data != null && (data.has("list") || data.has("class")))
-                        || (result != null && (result.has("list") || result.has("class")));
+                return root.optJSONArray("list") != null
+                        || root.optJSONArray("class") != null
+                        || (data != null && (data.optJSONArray("list") != null
+                            || data.optJSONArray("class") != null))
+                        || (result != null && (result.optJSONArray("list") != null
+                            || result.optJSONArray("class") != null));
             }
         } catch (Exception ignored) {
             return false;
