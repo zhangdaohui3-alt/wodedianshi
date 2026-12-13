@@ -4512,7 +4512,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           writeVodCache(cacheKey,result,true);
           renderVodItems(category,result,status,results,false);
           status.setText(configuredSourceCatalogue
-              ?"我的影视源 · 已加载 "+result.size()+" 部（最多8路来源、每路最多40部；不是全站总数）"
+              ?"我的影视源 · 已加载 "+result.size()+" 部（最多8路候选来源、最多4路并发；每路最多40部，不是全站总数）"
               :"「"+category+"」 · 多目录聚合 "+result.size()+" 部（含公开馆藏；首次播放会验证链接）");
         }else if(cached.isEmpty()){
           if(configuredSourceCatalogue){
