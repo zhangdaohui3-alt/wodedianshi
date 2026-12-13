@@ -5,6 +5,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -15,28 +16,62 @@ public final class VodSourceRegistryStore {
     private static final String HEALTH_KEY = "vod_source_health_v1";
     private static final Object HEALTH_LOCK = new Object();
 
+    /** A failed/corrupt read is deliberately different from a valid empty registry. */
+    static final class RegistrySnapshot {
+        final boolean readable;
+        final ArrayList<VodSourceDefinition> sources;
+
+        RegistrySnapshot(boolean readable, ArrayList<VodSourceDefinition> sources) {
+            this.readable = readable;
+            this.sources = sources;
+        }
+    }
+
     private VodSourceRegistryStore() {}
 
-    public static List<VodSourceDefinition> load(Context context) {
-        LinkedHashMap<String, VodSourceDefinition> result = new LinkedHashMap<>();
+    /**
+     * Decode a previously persisted registry. A missing key is a valid empty
+     * registry; malformed JSON or malformed rows are not. Mutations must never
+     * replace the stored snapshot when this method reports unreadable.
+     */
+    static RegistrySnapshot decodeStored(String stored) {
+        LinkedHashMap<String, VodSourceDefinition> decoded = new LinkedHashMap<>();
         try {
-            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
-                    context.getApplicationContext()).appStateDao().getValue(KEY);
-            JSONArray array = new JSONArray(stored == null ? "[]" : stored);
+            JSONArray array = stored == null ? new JSONArray() : new JSONArray(stored);
             for (int i = 0; i < array.length(); i++) {
                 JSONObject item = array.optJSONObject(i);
-                if (item == null) continue;
-                String url = item.optString("url", "");
-                if (url.isEmpty()) continue;
+                if (item == null) return unreadableSnapshot();
+                String url = item.optString("url", "").trim();
+                if (url.isEmpty()) return unreadableSnapshot();
                 VodSourceDefinition source = VodSourceDefinition.fromUrl(
                         url, item.optString("name", ""));
                 source = source.withEnabled(item.optBoolean("enabled", true));
-                result.put(source.id, source);
+                decoded.put(source.id, source);
             }
+            return new RegistrySnapshot(true, new ArrayList<>(decoded.values()));
         } catch (Exception ignored) {
-            // A malformed newer snapshot must not crash the app or erase the last value.
+            return unreadableSnapshot();
         }
-        return new ArrayList<>(result.values());
+    }
+
+    private static RegistrySnapshot unreadableSnapshot() {
+        return new RegistrySnapshot(false, new ArrayList<>());
+    }
+
+    private static RegistrySnapshot readRegistry(Context context) {
+        try {
+            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
+                    context.getApplicationContext()).appStateDao().getValue(KEY);
+            return decodeStored(stored);
+        } catch (Exception ignored) {
+            return unreadableSnapshot();
+        }
+    }
+
+    public static List<VodSourceDefinition> load(Context context) {
+        RegistrySnapshot snapshot = readRegistry(context);
+        return snapshot.readable
+                ? snapshot.sources : Collections.<VodSourceDefinition>emptyList();
     }
 
     public static VodSourceHealthPolicy.Snapshot loadHealth(Context context, String sourceId) {
@@ -65,35 +100,37 @@ public final class VodSourceRegistryStore {
     public static void recordHealth(Context context, String sourceId, boolean success, long nowMs) {
         if (sourceId == null || sourceId.trim().isEmpty()) return;
         synchronized (HEALTH_LOCK) {
-        try {
-            Context app = context.getApplicationContext();
-            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
-                    .appStateDao().getValue(HEALTH_KEY);
-            JSONObject root = new JSONObject(stored == null ? "{}" : stored);
-            VodSourceHealthPolicy.Snapshot previous = loadHealth(app, sourceId);
-            VodSourceHealthPolicy.Snapshot next = success
-                    ? VodSourceHealthPolicy.recordSuccess(previous, nowMs)
-                    : VodSourceHealthPolicy.recordFailure(previous, nowMs);
-            JSONObject row = new JSONObject();
-            row.put("state", next.state.name());
-            row.put("failures", next.consecutiveFailures);
-            row.put("lastSuccess", next.lastSuccessAtMs);
-            row.put("lastFailure", next.lastFailureAtMs);
-            row.put("nextAttempt", next.nextAttemptAtMs);
-            root.put(sourceId, row);
-            new com.wodedianshi.tv.db.AppStateEditor(app).putString(HEALTH_KEY, root.toString()).apply();
-        } catch (Exception ignored) {
-            // Health bookkeeping must never break catalogue search.
-        }
+            try {
+                Context app = context.getApplicationContext();
+                String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
+                        .appStateDao().getValue(HEALTH_KEY);
+                JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+                VodSourceHealthPolicy.Snapshot previous = loadHealth(app, sourceId);
+                VodSourceHealthPolicy.Snapshot next = success
+                        ? VodSourceHealthPolicy.recordSuccess(previous, nowMs)
+                        : VodSourceHealthPolicy.recordFailure(previous, nowMs);
+                JSONObject row = new JSONObject();
+                row.put("state", next.state.name());
+                row.put("failures", next.consecutiveFailures);
+                row.put("lastSuccess", next.lastSuccessAtMs);
+                row.put("lastFailure", next.lastFailureAtMs);
+                row.put("nextAttempt", next.nextAttemptAtMs);
+                root.put(sourceId, row);
+                new com.wodedianshi.tv.db.AppStateEditor(app)
+                        .putString(HEALTH_KEY, root.toString()).apply();
+            } catch (Exception ignored) {
+                // Health bookkeeping must never break catalogue search.
+            }
         }
     }
 
     public static boolean setEnabled(Context context, String sourceId, boolean enabled) {
         synchronized (REGISTRY_LOCK) {
-            List<VodSourceDefinition> sources = load(context);
+            RegistrySnapshot snapshot = readRegistry(context);
+            if (!snapshot.readable) return false;
             ArrayList<VodSourceDefinition> updated = new ArrayList<>();
             boolean found = false;
-            for (VodSourceDefinition source : sources) {
+            for (VodSourceDefinition source : snapshot.sources) {
                 if (source.id.equals(sourceId)) {
                     updated.add(source.withEnabled(enabled));
                     found = true;
@@ -105,10 +142,11 @@ public final class VodSourceRegistryStore {
 
     public static boolean remove(Context context, String sourceId) {
         synchronized (REGISTRY_LOCK) {
-            List<VodSourceDefinition> sources = load(context);
+            RegistrySnapshot snapshot = readRegistry(context);
+            if (!snapshot.readable) return false;
             ArrayList<VodSourceDefinition> updated = new ArrayList<>();
             boolean removed = false;
-            for (VodSourceDefinition source : sources) {
+            for (VodSourceDefinition source : snapshot.sources) {
                 if (source.id.equals(sourceId)) removed = true;
                 else updated.add(source);
             }
@@ -140,8 +178,10 @@ public final class VodSourceRegistryStore {
     public static int merge(Context context, List<VodSourceDefinition> incoming) {
         if (incoming == null || incoming.isEmpty()) return 0;
         synchronized (REGISTRY_LOCK) {
+            RegistrySnapshot snapshot = readRegistry(context);
+            if (!snapshot.readable) return 0;
             LinkedHashMap<String, VodSourceDefinition> merged = new LinkedHashMap<>();
-            for (VodSourceDefinition source : load(context)) merged.put(source.id, source);
+            for (VodSourceDefinition source : snapshot.sources) merged.put(source.id, source);
             int added = 0;
             for (VodSourceDefinition candidate : incoming) {
                 if (candidate == null) continue;
