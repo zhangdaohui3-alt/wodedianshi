@@ -5236,8 +5236,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(episode==null||episode.cmsRouteCandidates.isEmpty()){playVodInside(episode);return;}
     if(episode.cmsRouteCandidates.size()==1){playVodInside(episode);return;}
     ArrayList<String> routeLabels=new ArrayList<>();
-    for(VodEpisodeRoutePolicy.Candidate candidate:episode.cmsRouteCandidates)
-      routeLabels.add(candidate.sourceName+"  ·  "+candidate.url);
+    for(int i=0;i<episode.cmsRouteCandidates.size();i++){
+      VodEpisodeRoutePolicy.Candidate candidate=episode.cmsRouteCandidates.get(i);
+      routeLabels.add(candidate.sourceName+"  ·  线路"+(i+1));
+    }
     new AlertDialog.Builder(this).setTitle(episode.title+" · 选择线路")
         .setItems(routeLabels.toArray(new String[0]),(dialog,which)->{
           if(which<0||which>=episode.cmsRouteCandidates.size())return;
@@ -5281,10 +5283,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     StringBuilder detail=new StringBuilder();
-    if(!item.cmsYear.isEmpty())detail.append("年份：").append(item.cmsYear).append("\\n");
-    if(!item.cmsRemarks.isEmpty())detail.append("备注：").append(item.cmsRemarks).append("\\n");
-    if(!item.cmsSourceName.isEmpty())detail.append("来源：").append(item.cmsSourceName).append("\\n");
-    if(!item.cmsSynopsis.isEmpty())detail.append("\\n").append(item.cmsSynopsis);
+    if(!item.cmsYear.isEmpty())detail.append("年份：").append(item.cmsYear).append("\n");
+    if(!item.cmsRemarks.isEmpty())detail.append("备注：").append(item.cmsRemarks).append("\n");
+    if(!item.cmsSourceName.isEmpty())detail.append("来源：").append(item.cmsSourceName).append("\n");
+    if(!item.cmsSynopsis.isEmpty())detail.append("\n").append(item.cmsSynopsis);
     new AlertDialog.Builder(this).setTitle(item.title)
         .setMessage(detail.length()==0?"选择剧集（同一集的多条线路已合并）":detail.toString())
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
@@ -5296,8 +5298,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(item==null||routes==null||routes.isEmpty())return;
     if(routes.size()==1){playVodInside(createT4EpisodeItem(item,routes.get(0),0));return;}
     ArrayList<String> labels=new ArrayList<>();
-    for(VodT4PlaybackParser.Episode route:routes)
-      labels.add(route.lineName+"  ·  "+route.playId);
+    for(int i=0;i<routes.size();i++)
+      labels.add(routes.get(i).lineName+"  ·  线路"+(i+1));
     new AlertDialog.Builder(this).setTitle(item.title+" · 选择线路")
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
           if(which>=0&&which<routes.size()){
