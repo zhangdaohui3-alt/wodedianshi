@@ -3763,6 +3763,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean retryNextCmsVodRoute(VodItem item,long resumePosition){
     if(item==null)return false;
     if(vodRouteRetryPending)return true;
+    String outputSourceId=vodSourceIdFromIdentifier(item.identifier);
+    if(!outputSourceId.isEmpty()&&!VodSourceRegistryStore.canAttempt(this,outputSourceId,
+        VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,System.currentTimeMillis())){
+      saveLiveDiagnostic("VOD_OUTPUT_CIRCUIT_OPEN","source="+safeDiagnosticDetail(outputSourceId)
+          +"; automatic same-source route retries suppressed until cooldown expires");
+      return false;
+    }
     // T4 route failover is episode-scoped: try remaining routes for this same
     // episode only after Media3 and LibVLC have both failed on the current route.
     if(item.t4RouteCandidates!=null&&!item.t4RouteCandidates.isEmpty()){
