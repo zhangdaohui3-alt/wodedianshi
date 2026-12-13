@@ -64,6 +64,21 @@ public class VodM3uParserTest {
         assertEquals(2, VodM3uParser.browse(m3u, 10).size());
     }
 
+    @Test public void browseFiltersGroupsAndPaginatesAfterDeduplication() {
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 group-title=电影,电影A\nhttps://cdn.example/a.mp4\n"
+                + "#EXTINF:-1 group-title=电影,电影A副本\nhttps://cdn.example/a.mp4\n"
+                + "#EXTINF:-1 group-title=电视剧,剧集A\nhttps://cdn.example/b.mp4\n"
+                + "#EXTINF:-1 group-title=电影,电影B\nhttps://cdn.example/c.mp4";
+        List<VodM3uParser.Item> first = VodM3uParser.browse(m3u, "电影", 0, 1);
+        List<VodM3uParser.Item> second = VodM3uParser.browse(m3u, "电影", 1, 1);
+        assertEquals(1, first.size());
+        assertEquals("电影A", first.get(0).title);
+        assertEquals(1, second.size());
+        assertEquals("电影B", second.get(0).title);
+        assertEquals(0, VodM3uParser.browse(m3u, "电视剧", 1, 1).size());
+    }
+
     @Test public void searchesBeyondTheOldThreeThousandEntryCutoff() {
         StringBuilder m3u = new StringBuilder("#EXTM3U\n");
         for (int i = 0; i < 3005; i++) {
