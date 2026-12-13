@@ -34,6 +34,17 @@ public class CmsVodApiParserTest {
         assertFalse(page.items.get(0).hasPlayMetadata());
     }
 
+    @Test public void readsPaginationMetadataFromNestedResultObject() throws Exception {
+        String json = "{\"result\":{\"page\":3,\"page_count\":12,\"limit\":24,\"total\":271,"
+                + "\"list\":[{\"id\":\"9\",\"title\":\"测试影片\"}]}}";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(json);
+        assertEquals(3, page.page);
+        assertEquals(12, page.pageCount);
+        assertEquals(24, page.limit);
+        assertEquals(271, page.total);
+        assertEquals(1, page.items.size());
+    }
+
     @Test public void emptyOrUnknownPayloadProducesEmptyPage() throws Exception {
         CmsVodApiParser.Page page = CmsVodApiParser.parse("{\"code\":0,\"msg\":\"暂不可用\"}");
         assertTrue(page.items.isEmpty());
