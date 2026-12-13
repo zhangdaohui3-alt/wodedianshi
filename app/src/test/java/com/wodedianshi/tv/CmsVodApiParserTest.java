@@ -4,6 +4,19 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CmsVodApiParserTest {
+    @Test public void parsesProviderCategoryIdsWithoutInventingThem() throws Exception {
+        String json = "{\"data\":{\"class\":["
+                + "{\"type_id\":\"17\",\"type_name\":\"国产电影\"},"
+                + "{\"type_id\":\"29\",\"type_name\":\"电视剧\"},"
+                + "{\"type_id\":\"17\",\"type_name\":\"重复分类\"},"
+                + "{\"type_id\":\"\",\"type_name\":\"无ID分类\"}]}}";
+        java.util.List<CmsVodApiParser.Category> categories = CmsVodApiParser.parseCategories(json);
+        assertEquals(2, categories.size());
+        assertEquals("17", categories.get(0).id);
+        assertEquals("国产电影", categories.get(0).name);
+        assertEquals("29", categories.get(1).id);
+    }
+
     @Test public void parsesMacCmsListAndKeepsMetadataSeparateFromPlayback() throws Exception {
         String json = "{\"code\":1,\"page\":2,\"pagecount\":9,\"limit\":20,\"total\":173,"
                 + "\"list\":[{\"vod_id\":\"501\",\"vod_name\":\"流浪地球2\","
