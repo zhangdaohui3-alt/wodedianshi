@@ -5487,7 +5487,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           lastDropLogAt=now;
         }
         @Override public void onPlayerError(AnalyticsListener.EventTime eventTime,PlaybackException error){
-          if(isCurrentVod())saveLiveDiagnostic("VOD_PLAYER_ERROR","code="+error.errorCode+" name="+error.getErrorCodeName()+" cause="+(error.getCause()==null?"":error.getCause().getClass().getSimpleName()));
+          if(isCurrentVod()){
+            String sourceId=vodSourceIdFromIdentifier(item.identifier);
+            if(!sourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,sourceId,
+                VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,false,System.currentTimeMillis());
+            saveLiveDiagnostic("VOD_PLAYER_ERROR","code="+error.errorCode+" name="+error.getErrorCodeName()+" cause="+(error.getCause()==null?"":error.getCause().getClass().getSimpleName()));
+          }
         }
       });
       pv.setPlayer(vodPlayer);pv.setKeepScreenOn(true);
