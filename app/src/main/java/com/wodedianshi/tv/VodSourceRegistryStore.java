@@ -50,7 +50,7 @@ public final class VodSourceRegistryStore {
                     catch (IllegalArgumentException invalidKind) { return unreadableSnapshot(); }
                 }
                 VodSourceDefinition source = VodSourceDefinition.fromUrl(
-                        url, item.optString("name", ""), kind);
+                        url, item.optString("name", ""), kind, item.optString("ext", ""));
                 source = source.withEnabled(item.optBoolean("enabled", true));
                 decoded.put(source.id, source);
             }
@@ -212,6 +212,7 @@ public final class VodSourceRegistryStore {
                 item.put("name", source.name);
                 item.put("url", source.url);
                 item.put("kind", source.kind.name());
+                item.put("ext", source.extension);
                 item.put("enabled", source.enabled);
                 array.put(item);
             }
