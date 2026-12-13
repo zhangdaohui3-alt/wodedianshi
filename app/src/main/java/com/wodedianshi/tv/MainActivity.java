@@ -4719,7 +4719,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.T4_HTTP)return items;
     if(Thread.currentThread().isInterrupted())
       throw new java.io.InterruptedIOException("T4影视请求已取消");
-    String payload=httpGetFast(requestUrl);
+    String payload=httpGetFast(requestUrl,source.requestHeaders);
     CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
     java.util.HashSet<String> seen=new java.util.HashSet<>();
     for(CmsVodApiParser.Item record:page.items){
