@@ -80,12 +80,28 @@ public final class VodT4HttpAdapter {
     }
 
     private static String append(String endpoint, String key, String value) {
-        String normalized = VodSourceDefinition.normalizeUrl(endpoint);
-        int queryAt = normalized.indexOf('?');
-        String base = queryAt < 0 ? normalized : normalized.substring(0, queryAt);
-        String query = queryAt < 0 ? "" : normalized.substring(queryAt + 1);
+        // Preserve already-encoded query values between successive additions.
+        // normalizeUrl() decodes and re-encodes query components; calling it on
+        // an assembled URL would turn '%' into '%25' and corrupt earlier params.
+        final java.net.URI uri;
+        try {
+            uri = new java.net.URI(endpoint.trim()).normalize();
+        } catch (java.net.URISyntaxException invalid) {
+            throw new IllegalArgumentException("invalid T4 endpoint", invalid);
+        }
+        String scheme = uri.getScheme();
+        if (uri.getHost() == null || uri.getUserInfo() != null
+                || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+            throw new IllegalArgumentException("only public HTTP(S) T4 endpoints are accepted");
+        }
+        StringBuilder baseBuilder = new StringBuilder()
+                .append(scheme.toLowerCase(java.util.Locale.ROOT)).append("://")
+                .append(uri.getRawAuthority());
+        if (uri.getRawPath() != null) baseBuilder.append(uri.getRawPath());
+        String base = baseBuilder.toString();
+        String query = uri.getRawQuery();
         ArrayList<String> kept = new ArrayList<>();
-        if (!query.isEmpty()) {
+        if (query != null && !query.isEmpty()) {
             for (String pair : query.split("&")) {
                 String rawKey = pair;
                 int equals = rawKey.indexOf('=');
