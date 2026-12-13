@@ -28,6 +28,12 @@ public class VodCmsSourceAdapterTest {
                         "https://cms.example/api.php?token=abc&ac=list&pg=9", "17", 2));
     }
 
+    @Test public void replacesAnExistingProviderCategoryParameter() {
+        assertEquals("https://cms.example/api.php?token=abc&ac=videolist&pg=2&t=17",
+                VodCmsSourceAdapter.buildCategoryUrl(
+                        "https://cms.example/api.php?token=abc&t=old&pg=9", "17", 2));
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void rejectsMissingProviderCategoryId() {
         VodCmsSourceAdapter.buildCategoryUrl("https://cms.example/api.php", " ", 1);
