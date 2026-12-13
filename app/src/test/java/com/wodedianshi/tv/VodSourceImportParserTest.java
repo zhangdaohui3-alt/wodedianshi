@@ -64,6 +64,14 @@ public class VodSourceImportParserTest {
         assertEquals(2, result.rejected.size());
     }
 
+    @Test public void rejectsGitHubRepositoryPagesWithoutAFetchableFile() {
+        VodSourceImportParser.Result result = VodSourceImportParser.parse(
+                "https://github.com/example/catalog");
+        assertTrue(result.sources.isEmpty());
+        assertEquals(1, result.rejected.size());
+        assertTrue(result.rejected.get(0).contains("raw JSON"));
+    }
+
     @Test public void importsNewlineSeparatedM3uAndCmsUrls() {
         VodSourceImportParser.Result result = VodSourceImportParser.parse(
                 "https://feeds.example/movies.m3u\nhttps://cms.example/api.php/provide/vod/");
