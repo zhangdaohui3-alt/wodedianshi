@@ -4764,7 +4764,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(Thread.currentThread().isInterrupted())break;
       String identity="m3u:"+source.id+":"+record.url;
       String license="M3U · "+source.name+(record.category.isEmpty()?"":" · "+record.category);
-      items.add(new VodItem(record.title,identity,record.url,license,""));
+      VodItem vodItem=new VodItem(record.title,identity,record.url,license,"");
+      vodItem.playbackHeaders=source.requestHeaders;items.add(vodItem);
     }
     return items;
   }
