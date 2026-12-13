@@ -2679,6 +2679,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         uiHandler.post(()->{
           if(isFinishing()||isDestroyed())return;
           dialog.dismiss();
+          if(added<0){
+            toast("影视源配置无法读取或保存，本次导入已取消；原有来源未被覆盖");
+            return;
+          }
           String message="识别 "+recognized+" 条可用站点，新增 "+added+" 条";
           if(skipped>0)message+="，跳过 "+skipped+" 条不支持或无法读取的项目";
           toast(message);
@@ -2689,10 +2693,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void manageVodSources(){
     worker.execute(()->{
-      ArrayList<VodSourceDefinition> sources=new ArrayList<>(
-          VodSourceRegistryStore.load(getApplicationContext()));
+      VodSourceRegistryStore.RegistrySnapshot snapshot=
+          VodSourceRegistryStore.readRegistry(getApplicationContext());
+      ArrayList<VodSourceDefinition> sources=new ArrayList<>(snapshot.sources);
+      final boolean registryReadable=snapshot.readable;
       uiHandler.post(()->{
         if(isFinishing()||isDestroyed())return;
+        if(!registryReadable){
+          new AlertDialog.Builder(this).setTitle("影视源管理")
+              .setMessage("影视源配置暂时无法读取。为保护已有来源，已停止管理操作；请稍后重试。")
+              .setPositiveButton("知道了",null).show();
+          return;
+        }
         if(sources.isEmpty()){
           new AlertDialog.Builder(this).setTitle("影视源管理")
               .setMessage("还没有导入影视源。")
