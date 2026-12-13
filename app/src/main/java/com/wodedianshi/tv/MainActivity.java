@@ -4681,8 +4681,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               :"「"+category+"」 · 多目录聚合 "+result.size()+" 部（含公开馆藏；首次播放会验证链接）");
         }else if(cached.isEmpty()){
           if(configuredSourceCatalogue){
+            boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
+            vodSourceCatalogueSourceOffset=moreInitialSources?configuredSourceBatchEnd[0]:0;
+            vodSourceCataloguePage=moreInitialSources?0:1;
+            vodSourceCatalogueHasMore=moreInitialSources;
             status.setText(err==null
-                ?"已检查启用的影视源，本批次暂无可用影片；请尝试刷新或检查来源状态。"
+                ?"已检查当前批次影视源，本批次暂无可用影片；可继续检查其他来源。"
                 :err);
           }else{
             status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
