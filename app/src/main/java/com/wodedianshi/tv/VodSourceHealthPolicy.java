@@ -50,8 +50,9 @@ public final class VodSourceHealthPolicy {
         // never downgrade a three-failure circuit back to an attemptable state.
         State safeState = safeFailures >= CIRCUIT_FAILURE_THRESHOLD
                 ? State.CIRCUIT_OPEN : safeFailures == 0 ? State.HEALTHY : State.DEGRADED;
+        long safeNextAttemptAtMs = safeFailures == 0 ? 0L : Math.max(0L, nextAttemptAtMs);
         return new Snapshot(safeState, safeFailures, Math.max(0L, lastSuccessAtMs),
-                Math.max(0L, lastFailureAtMs), Math.max(0L, nextAttemptAtMs));
+                Math.max(0L, lastFailureAtMs), safeNextAttemptAtMs);
     }
 
     /** A successful request closes the circuit and clears the failure streak. */
