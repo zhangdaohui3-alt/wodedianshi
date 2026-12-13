@@ -25,18 +25,18 @@ public class VodSourceImportParserTest {
         assertTrue(result.rejected.isEmpty());
     }
 
-    @Test public void rejectsXmlSpiderAndT4InsteadOfMisclassifyingThemAsJsonCms() {
+    @Test public void acceptsXmlTypeZeroAndRejectsSpiderAndT4() {
         String json = "{\"sites\":["
                 + "{\"type\":0,\"name\":\"XML\",\"api\":\"https://xml.example/api.php\"},"
                 + "{\"type\":3,\"name\":\"Spider\",\"api\":\"csp_Demo\"},"
                 + "{\"type\":4,\"name\":\"T4\",\"api\":\"https://t4.example/api/\"}"
                 + "]}";
         VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
-        assertTrue(result.sources.isEmpty());
-        assertEquals(3, result.rejected.size());
-        assertTrue(result.rejected.get(0).contains("type=0"));
-        assertTrue(result.rejected.get(1).contains("type=3"));
-        assertTrue(result.rejected.get(2).contains("type=4"));
+        assertEquals(1, result.sources.size());
+        assertEquals("XML", result.sources.get(0).name);
+        assertEquals(2, result.rejected.size());
+        assertTrue(result.rejected.get(0).contains("type=3"));
+        assertTrue(result.rejected.get(1).contains("type=4"));
     }
 
     @Test public void skipsSitesThatDisableSearch() {
