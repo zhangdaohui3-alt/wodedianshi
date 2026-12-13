@@ -1,5 +1,7 @@
 package com.wodedianshi.tv;
 
+import java.net.URI;
+
 /** Deterministic preference when multiple providers return the same title. */
 public final class VodResultMergePolicy {
     private VodResultMergePolicy() {}
@@ -10,8 +12,14 @@ public final class VodResultMergePolicy {
         if (identifier == null || identifier.trim().isEmpty()
                 || identifier.startsWith("meta:") || url == null) return false;
         String candidate = url.trim();
-        return candidate.regionMatches(true, 0, "https://", 0, 8)
-                || candidate.regionMatches(true, 0, "http://", 0, 7);
+        try {
+            URI parsed = URI.create(candidate);
+            String scheme = parsed.getScheme();
+            return parsed.getHost() != null && parsed.getUserInfo() == null
+                    && ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme));
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 
     /** A playable direct result may replace metadata-only data, never the reverse. */
