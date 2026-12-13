@@ -104,7 +104,8 @@ public final class VodSourceHealthProbeWorker extends Worker {
         long now = System.currentTimeMillis();
         int sourceCount = snapshot.sources.size();
         int startIndex = sourceCount == 0 ? 0
-                : Math.floorMod(prefs.getInt("vod_source_health_probe_cursor", 0), sourceCount);
+                : prefs.getInt("vod_source_health_probe_cursor", 0);
+        if (startIndex < 0 || startIndex >= sourceCount) startIndex = 0;
         for (int offset = 0; offset < sourceCount && checked < MAX_SOURCES_PER_RUN; offset++) {
             if (isStopped() || isPlaybackActive(prefs)) return Result.retry();
             int sourceIndex = (startIndex + offset) % sourceCount;
