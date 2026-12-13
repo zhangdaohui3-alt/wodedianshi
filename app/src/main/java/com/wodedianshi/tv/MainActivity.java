@@ -3111,21 +3111,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String vodTitleIdentity(String title){
     if(title==null)return "";
     String key=title.toLowerCase(Locale.ROOT);
-    // Remove edition/quality annotations, but retain a release year inside them.
-    // Otherwise remakes such as "电影 (1995)" and "电影 (2024)" collapse
-    // into one provider identity and the wrong source can be selected.
+    // Keep release years while dropping non-identity edition annotations.
     java.util.regex.Matcher annotations=java.util.regex.Pattern
-        .compile("[（(\\\\[【]([^）)\\\\]】]*)[）)\\\\]】]").matcher(key);
+        .compile("[（(\\[【]([^）)\\]】]*)[）)\\]】]").matcher(key);
     StringBuffer normalized=new StringBuffer();
     while(annotations.find()){
-      java.util.regex.Matcher year=java.util.regex.Pattern.compile("(?:19|20)\\\\d{2}")
+      java.util.regex.Matcher year=java.util.regex.Pattern.compile("(?:19|20)\\d{2}")
           .matcher(annotations.group(1));
       String replacement=year.find()?year.group():"";
       annotations.appendReplacement(normalized,java.util.regex.Matcher.quoteReplacement(replacement));
     }
     annotations.appendTail(normalized);
     key=normalized.toString().replaceAll("(?:1080p|720p|4k|高清|超清|国语|粤语|中字)","");
-    return key.replaceAll("[^\\\\p{L}\\\\p{N}]","");
+    return key.replaceAll("[^\\p{L}\\p{N}]","");
   }
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
     if(item==null||!VodResultMergePolicy.isDisplayableDirectCandidate(item.identifier,item.url)||ids.contains(item.identifier))return false;
