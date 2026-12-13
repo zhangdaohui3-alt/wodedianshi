@@ -2562,6 +2562,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
+    ArrayList<VodEpisodeRoutePolicy.Candidate> cmsRouteCandidates=new ArrayList<>();
     VodItem(String t,String id,String u,String l){this(t,id,u,l,"");}
     VodItem(String t,String id,String u,String l,String poster){title=t;identifier=id;url=u;license=l;posterUrl=poster==null?"":poster;}
     VodItem(String t,String id,String u,String l,String poster,String playFrom,String playUrl,
@@ -4683,18 +4684,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     VodPlaybackSourceParser.Result parsed=VodPlaybackSourceParser.parse(item.cmsPlayFrom,item.cmsPlayUrl);
     ArrayList<String> labels=new ArrayList<>();
     ArrayList<VodItem> episodes=new ArrayList<>();
-    for(int lineIndex=0;lineIndex<parsed.sources.size();lineIndex++){
-      VodPlaybackSourceParser.PlaySource line=parsed.sources.get(lineIndex);
-      for(int episodeIndex=0;episodeIndex<line.episodes.size();episodeIndex++){
-        VodPlaybackSourceParser.Episode episode=line.episodes.get(episodeIndex);
-        if(!SourceSelectionPolicy.isHttpUrl(episode.url))continue;
-        labels.add(line.name+"  ·  "+episode.name);
-        String episodeId=item.identifier+"|"+lineIndex+"|"+episodeIndex;
-        episodes.add(new VodItem(item.title+" · "+episode.name,episodeId,episode.url,
-            "CMS · "+item.cmsSourceName+" · "+line.name+" · "+episode.name,item.posterUrl));
-        if(episodes.size()>=200)break;
-      }
-      if(episodes.size()>=200)break;
+    ArrayList<VodEpisodeRoutePolicy.RouteGroup> groups=
+        new ArrayList<>(VodEpisodeRoutePolicy.group(parsed));
+    for(int groupIndex=0;groupIndex<groups.size()&&episodes.size()<200;groupIndex++){
+      VodEpisodeRoutePolicy.RouteGroup group=groups.get(groupIndex);
+      if(group.candidates.isEmpty())continue;
+      VodEpisodeRoutePolicy.Candidate first=group.candidates.get(0);
+      labels.add(group.episodeName+(group.candidates.size()>1
+          ?"  ·  "+group.candidates.size()+"条线路":"  ·  "+first.sourceName));
+      String episodeId=item.identifier+"|episode|"+groupIndex;
+      VodItem episodeItem=new VodItem(item.title+" · "+group.episodeName,episodeId,first.url,
+          "CMS · "+item.cmsSourceName+" · "+first.sourceName+" · "+group.episodeName,item.posterUrl);
+      episodeItem.cmsRouteCandidates.addAll(group.candidates);
+      episodes.add(episodeItem);
     }
     if(episodes.isEmpty()){
       new AlertDialog.Builder(this).setTitle(item.title)
@@ -4708,9 +4710,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(!item.cmsSourceName.isEmpty())detail.append("来源：").append(item.cmsSourceName).append("\n");
     if(!item.cmsSynopsis.isEmpty())detail.append("\n").append(item.cmsSynopsis);
     new AlertDialog.Builder(this).setTitle(item.title)
-        .setMessage(detail.length()==0?"选择播放线路与集数":detail.toString())
+        .setMessage(detail.length()==0?"选择剧集（同一集的多条线路已合并）":detail.toString())
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
-          if(which>=0&&which<episodes.size())playVodInside(episodes.get(which));
+          if(which>=0&&which<episodes.size())showCmsEpisodeRoutes(episodes.get(which));
+        }).setNegativeButton("返回",null).show();
+  }
+  private void showCmsEpisodeRoutes(VodItem episode){
+    if(episode==null||episode.cmsRouteCandidates.isEmpty()){playVodInside(episode);return;}
+    if(episode.cmsRouteCandidates.size()==1){playVodInside(episode);return;}
+    ArrayList<String> routeLabels=new ArrayList<>();
+    for(VodEpisodeRoutePolicy.Candidate candidate:episode.cmsRouteCandidates)
+      routeLabels.add(candidate.sourceName+"  ·  "+candidate.url);
+    new AlertDialog.Builder(this).setTitle(episode.title+" · 选择线路")
+        .setItems(routeLabels.toArray(new String[0]),(dialog,which)->{
+          if(which<0||which>=episode.cmsRouteCandidates.size())return;
+          VodEpisodeRoutePolicy.Candidate candidate=episode.cmsRouteCandidates.get(which);
+          VodItem selected=new VodItem(episode.title,episode.identifier,candidate.url,
+              "CMS · "+candidate.sourceName,episode.posterUrl);
+          selected.cmsRouteCandidates.addAll(episode.cmsRouteCandidates);
+          playVodInside(selected);
         }).setNegativeButton("返回",null).show();
   }
   private void playVodInside(VodItem item){
