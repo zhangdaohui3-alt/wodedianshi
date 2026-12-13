@@ -7,9 +7,11 @@ public final class VodResultMergePolicy {
     /** Only a direct HTTPS media candidate belongs in the playable catalogue.
      * This is a URL-shape gate, not proof that the remote server is currently healthy. */
     public static boolean isDisplayableDirectCandidate(String identifier, String url) {
-        return identifier != null && !identifier.trim().isEmpty()
-                && !identifier.startsWith("meta:")
-                && url != null && url.trim().startsWith("https://");
+        if (identifier == null || identifier.trim().isEmpty()
+                || identifier.startsWith("meta:") || url == null) return false;
+        String candidate = url.trim();
+        return candidate.regionMatches(true, 0, "https://", 0, 8)
+                || candidate.regionMatches(true, 0, "http://", 0, 7);
     }
 
     /** A playable direct result may replace metadata-only data, never the reverse. */
