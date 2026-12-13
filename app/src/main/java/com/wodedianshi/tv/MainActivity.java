@@ -5212,6 +5212,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String episodeId=item.identifier+"|episode|"+groupIndex;
       VodItem episodeItem=new VodItem(item.title+" · "+group.episodeName,episodeId,first.url,
           "CMS · "+item.cmsSourceName+" · "+first.sourceName+" · "+group.episodeName,item.posterUrl);
+      episodeItem.playbackHeaders=item.playbackHeaders;
       episodeItem.cmsRouteCandidates.addAll(group.candidates);
       episodes.add(episodeItem);
     }
