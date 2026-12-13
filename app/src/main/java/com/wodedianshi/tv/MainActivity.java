@@ -2804,7 +2804,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
-    String[] categories={"我的收藏","播放记录","电影","电视剧","综艺","纪录片","动漫","正版平台"};
+    String[] categories={"我的收藏","播放记录","电影","电视剧","综艺","纪录片","动漫","我的影视源","正版平台"};
     // Hover is tracked by the dialog root so leaving the strip is observable.
     HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
     categoryScroll.setHorizontalScrollBarEnabled(false);categoryScroll.addView(filters);
@@ -2905,7 +2905,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Search landing panel inspired by iQIYI: grouped content types, genres,
     // and regions/catalogues are visible directly under the search input.
     String[][] searchGroups={
-      {"内容类型","电影","电视剧","综艺","纪录片","动漫","我的影视源"},
+      {"内容类型","电影","电视剧","综艺","纪录片","动漫"},
       {"画质筛选","1080P高清电影","4K超清电影"},
       {"题材筛选","动作片","战争片","悬疑","犯罪","喜剧","科幻","恐怖片","爱情","家庭","历史"},
       {"地区筛选","中国电影","华语经典","香港","台湾","欧美经典","日本"}
