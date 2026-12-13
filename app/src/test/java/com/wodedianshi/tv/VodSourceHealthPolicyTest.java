@@ -84,6 +84,8 @@ public class VodSourceHealthPolicyTest {
                 VodSourceHealthPolicy.State.CIRCUIT_OPEN, 0, 100L, 200L, 300L);
         assertEquals(VodSourceHealthPolicy.State.HEALTHY, restored.state);
         assertEquals(0, restored.consecutiveFailures);
+        assertEquals(0L, restored.nextAttemptAtMs);
+        assertTrue(restored.canAttempt(0L));
     }
 
     @Test public void resetRestoresFreshState() {
