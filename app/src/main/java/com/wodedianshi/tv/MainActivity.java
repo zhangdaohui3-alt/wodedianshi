@@ -2564,6 +2564,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
     String t4Api="",t4Extension="",t4PlayFlag="",t4PlayId="";
     java.util.Map<String,String> playbackHeaders=java.util.Collections.emptyMap();
+    ArrayList<VodT4PlaybackParser.Episode> t4RouteCandidates=new ArrayList<>();
     ArrayList<VodEpisodeRoutePolicy.Candidate> cmsRouteCandidates=new ArrayList<>();
     VodItem(String t,String id,String u,String l){this(t,id,u,l,"");}
     VodItem(String t,String id,String u,String l,String poster){title=t;identifier=id;url=u;license=l;posterUrl=poster==null?"":poster;}
@@ -3706,8 +3707,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }else releaseDecoderOwnershipIfIdle();
   }
   private boolean retryNextCmsVodRoute(VodItem item,long resumePosition){
-    if(item==null||item.cmsRouteCandidates==null||item.cmsRouteCandidates.isEmpty())return false;
+    if(item==null)return false;
     if(vodRouteRetryPending)return true;
+    // T4 route failover is episode-scoped: try remaining routes for this same
+    // episode only after Media3 and LibVLC have both failed on the current route.
+    if(item.t4RouteCandidates!=null&&!item.t4RouteCandidates.isEmpty()){
+      VodT4PlaybackParser.Episode nextEpisode=item.t4RouteCandidates.get(0);
+      VodItem next=createT4EpisodeItem(item,nextEpisode,0);
+      for(int i=1;i<item.t4RouteCandidates.size();i++)
+        next.t4RouteCandidates.add(item.t4RouteCandidates.get(i));
+      next.cmsRouteCandidates.addAll(item.cmsRouteCandidates);
+      vodRouteRetryPending=true;
+      saveLiveDiagnostic("VOD_T4_ROUTE_RETRY","same episode; nextFlag="
+          +safeDiagnosticDetail(nextEpisode.lineName)+" resumeMs="+Math.max(0L,resumePosition));
+      completePendingVodEngineRecovery(
+          com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
+      startVodPlayback(next,Math.max(0L,resumePosition));
+      return true;
+    }
+    if(item.cmsRouteCandidates==null||item.cmsRouteCandidates.isEmpty())return false;
     int nextIndex=VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url);
     if(nextIndex<0||nextIndex>=item.cmsRouteCandidates.size())return false;
     VodEpisodeRoutePolicy.Candidate candidate=item.cmsRouteCandidates.get(nextIndex);
@@ -5010,8 +5028,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       labels.add(route.lineName+"  ·  "+route.playId);
     new AlertDialog.Builder(this).setTitle(item.title+" · 选择线路")
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
-          if(which>=0&&which<routes.size())
-            playVodInside(createT4EpisodeItem(item,routes.get(which),which));
+          if(which>=0&&which<routes.size()){
+            VodItem selected=createT4EpisodeItem(item,routes.get(which),which);
+            for(int i=0;i<routes.size();i++)if(i!=which)selected.t4RouteCandidates.add(routes.get(i));
+            playVodInside(selected);
+          }
         }).setNegativeButton("返回",null).show();
   }
 
@@ -5082,6 +5103,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             VodItem resolved=new VodItem(requested.title,requested.identifier,finalResult.url,
                 requested.license,requested.posterUrl);
             resolved.playbackHeaders=finalResult.headers;
+            resolved.t4Api=requested.t4Api;resolved.t4Extension=requested.t4Extension;
+            resolved.t4PlayFlag=requested.t4PlayFlag;resolved.t4RouteCandidates.addAll(requested.t4RouteCandidates);
+            resolved.cmsRouteCandidates.addAll(requested.cmsRouteCandidates);
             startVodPlayback(resolved,startPosition);
           });
         });
