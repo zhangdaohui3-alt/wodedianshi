@@ -381,6 +381,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Serialize LibVLC JNI startup/teardown away from the UI thread.
   private static final ExecutorService libVlcWorker = Executors.newSingleThreadExecutor();
   private volatile Future<?> activeVodCatalogueTask;
+  // UI-thread owned cursor and accumulated results for the imported-source catalogue.
+  private int vodSourceCataloguePage=1;
+  private boolean vodSourceCatalogueLoadingMore=false;
+  private boolean vodSourceCatalogueHasMore=true;
+  private ArrayList<VodItem> currentVodSourceCatalogueItems=new ArrayList<>();
   // Bound poster memory on low-RAM TV boxes. Cache is measured in KiB and
   // capped independently of large heaps so image browsing cannot crowd playback.
   private final LruCache<String,Bitmap> vodPosterCache = new LruCache<String,Bitmap>(
@@ -3565,6 +3570,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }else grid.post(()->{
       if(ownsVodGridRestore(grid,renderedAdapter,renderedRequest,results))grid.setSelection(0);
     });
+    if("我的影视源".equals(category)){
+      Button more=new Button(this);more.setText(vodSourceCatalogueLoadingMore?"正在加载下一页…":
+          (vodSourceCatalogueHasMore?"加载更多影视":"暂时没有更多结果"));
+      more.setAllCaps(false);more.setTextSize(13);more.setMinHeight(0);more.setMinimumHeight(0);
+      more.setEnabled(vodSourceCatalogueHasMore&&!vodSourceCatalogueLoadingMore);
+      styleTvButton(more,Color.rgb(35,78,112));
+      more.setOnClickListener(v->loadMoreVodSourceCatalogue(category,status,results));
+      results.addView(more,new LinearLayout.LayoutParams(-1,dp(44)));
+    }
     currentVodRenderedCategory=category;
   }
   private boolean ownsVodGridRestore(GridView grid,VodGridAdapter adapter,int request,LinearLayout results){
@@ -4270,6 +4284,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     loadVodCatalogue(category,panel,status,results,false);
   }
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results,boolean forceRefresh){
+    if(!"我的影视源".equals(category)||forceRefresh){
+      vodSourceCataloguePage=1;vodSourceCatalogueLoadingMore=false;
+      vodSourceCatalogueHasMore=true;currentVodSourceCatalogueItems=new ArrayList<>();
+    }
     Future<?> previous=activeVodCatalogueTask;if(previous!=null)previous.cancel(true);
     purgeCancelledTasks(vodWorker);
     final int request=++vodRequestId;
@@ -4624,6 +4642,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId)return;
         if(!result.isEmpty()){
+          if(configuredSourceCatalogue){
+            vodSourceCataloguePage=1;vodSourceCatalogueHasMore=true;
+            currentVodSourceCatalogueItems=new ArrayList<>(result);
+          }
           writeVodCache(cacheKey,result,true);
           renderVodItems(category,result,status,results,false);
           status.setText(configuredSourceCatalogue
@@ -4643,6 +4665,90 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
     });
   }
+  /** Loads the next source-owned page and appends it without replacing prior results. */
+  private void loadMoreVodSourceCatalogue(String category,TextView status,LinearLayout results){
+    if(vodSourceCatalogueLoadingMore||!vodSourceCatalogueHasMore
+        ||!"我的影视源".equals(category)||currentVodPanel==null)return;
+    vodSourceCatalogueLoadingMore=true;
+    final int page=vodSourceCataloguePage+1;
+    final int request=++vodRequestId;
+    final ArrayList<VodItem> accumulated=new ArrayList<>(currentVodSourceCatalogueItems);
+    status.setText("正在从已启用影视源读取第 "+page+" 页…");
+    renderVodItems(category,accumulated,status,results,false);
+    activeVodCatalogueTask=vodWorker.submit(()->{
+      ArrayList<VodItem> added=new ArrayList<>();
+      HashSet<String> ids=new HashSet<>(),titles=new HashSet<>();
+      for(VodItem item:accumulated)addUniqueVodItem(added,ids,titles,item);
+      ArrayList<Future<ArrayList<VodItem>>> tasks=new ArrayList<>();
+      CompletionService<ArrayList<VodItem>> completion=new PurgeableCompletionService<>(vodSourceWorker);
+      try{
+        VodSourceRegistryStore.RegistrySnapshot registry=VodSourceRegistryStore.readRegistry(this);
+        if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
+        int submitted=0;
+        for(VodSourceDefinition source:registry.sources){
+          if(source==null||!source.enabled
+              ||(source.kind!=VodSourceDefinition.Kind.CMS_JSON
+                  &&source.kind!=VodSourceDefinition.Kind.CMS_XML
+                  &&source.kind!=VodSourceDefinition.Kind.T4_HTTP
+                  &&source.kind!=VodSourceDefinition.Kind.M3U))continue;
+          if(!VodSourceRegistryStore.canAttempt(this,source.id,System.currentTimeMillis()))continue;
+          if(submitted>=8)break;
+          submitted++;
+          final VodSourceDefinition selectedSource=source;
+          tasks.add(completion.submit(()->{
+            try{
+              ArrayList<VodItem> pageItems;
+              if(selectedSource.kind==VodSourceDefinition.Kind.M3U)
+                pageItems=fetchM3uVodCataloguePage(selectedSource,category,page);
+              else if(selectedSource.kind==VodSourceDefinition.Kind.T4_HTTP)
+                pageItems=fetchT4VodCataloguePage(selectedSource,category,page);
+              else pageItems=fetchCmsVodCataloguePage(selectedSource,category,page);
+              VodSourceRegistryStore.recordHealth(this,selectedSource.id,true,System.currentTimeMillis());
+              return pageItems;
+            }catch(Exception failure){
+              if(!(failure instanceof java.io.InterruptedIOException)
+                  &&!Thread.currentThread().isInterrupted())
+                VodSourceRegistryStore.recordHealth(this,selectedSource.id,false,System.currentTimeMillis());
+              throw failure;
+            }
+          }));
+        }
+        long deadline=android.os.SystemClock.elapsedRealtime()+6500L;
+        for(int i=0;i<tasks.size()&&!Thread.currentThread().isInterrupted();i++){
+          long remaining=deadline-android.os.SystemClock.elapsedRealtime();
+          if(remaining<=0L)break;
+          Future<ArrayList<VodItem>> done=completion.poll(remaining,TimeUnit.MILLISECONDS);
+          if(done==null)break;
+          try{
+            ArrayList<VodItem> batch=done.get();
+            if(batch!=null)for(VodItem item:batch)addUniqueVodItem(added,ids,titles,item);
+          }catch(Exception ignored){}
+        }
+      }catch(Exception ignored){
+      }finally{
+        for(Future<ArrayList<VodItem>> task:tasks)if(!task.isDone())task.cancel(true);
+        purgeCancelledTasks(vodSourceWorker);
+      }
+      final ArrayList<VodItem> merged=added;
+      uiHandler.post(()->{
+        if(isFinishing()||request!=vodRequestId||currentVodPanel==null)return;
+        vodSourceCatalogueLoadingMore=false;
+        if(merged.size()>accumulated.size()){
+          vodSourceCataloguePage=page;
+          currentVodSourceCatalogueItems=new ArrayList<>(merged);
+          vodSourceCatalogueHasMore=true;
+          writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),merged,false);
+          renderVodItems(category,merged,status,results,false);
+          status.setText("我的影视源 · 已加载 "+merged.size()+" 部 · 第 "+page+" 页");
+        }else{
+          vodSourceCatalogueHasMore=false;
+          renderVodItems(category,accumulated,status,results,false);
+          status.setText("已检查下一页，当前来源没有更多可用影片。");
+        }
+      });
+    });
+  }
+
   // These three existing serial request workers are independently owned.
   // Unlike Executors.newSingleThreadExecutor's wrapper, the concrete executor
   // allows cancelled queued FutureTasks to be removed before submitting again.
@@ -4712,59 +4818,51 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return items;
   }
   private ArrayList<VodItem> fetchCmsVodCatalogue(VodSourceDefinition source,String category)throws Exception{
+    return fetchCmsVodCataloguePage(source,category,1);
+  }
+  /** Fetches exactly one provider-owned page; the page cursor belongs to the caller. */
+  private ArrayList<VodItem> fetchCmsVodCataloguePage(VodSourceDefinition source,String category,
+                                                        int requestedPage)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled
         ||(source.kind!=VodSourceDefinition.Kind.CMS_JSON
             &&source.kind!=VodSourceDefinition.Kind.CMS_XML))return items;
+    if(Thread.currentThread().isInterrupted())
+      throw new java.io.InterruptedIOException("影视目录加载已取消");
+    String firstPayload=httpGetFast(VodCmsSourceAdapter.buildCatalogueUrl(source.url,1),source.requestHeaders);
+    List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
+    String categoryId="我的影视源".equals(category)?"":
+        CmsVodApiParser.findCategoryId(providerCategories,category);
+    String requestUrl=requestedPage<=1
+        ?(!categoryId.isEmpty()?VodCmsSourceAdapter.buildCategoryUrl(source.url,categoryId,1)
+            :VodCmsSourceAdapter.buildCatalogueUrl(source.url,1))
+        :(!categoryId.isEmpty()?VodCmsSourceAdapter.buildCategoryUrl(source.url,categoryId,requestedPage)
+            :VodCmsSourceAdapter.buildCatalogueUrl(source.url,requestedPage));
+    String payload=requestedPage<=1&&!categoryId.isEmpty()
+        ?httpGetFast(requestUrl,source.requestHeaders)
+        :(requestedPage<=1?firstPayload:httpGetFast(requestUrl,source.requestHeaders));
+    CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
     java.util.HashSet<String> seenRecords=new java.util.HashSet<>();
-    int pageLimit=1;
-    String categoryId="";
-    String firstPayload="";
-    for(int pageNumber=1;pageNumber<=pageLimit&&pageNumber<=3;pageNumber++){
+    for(CmsVodApiParser.Item record:page.items){
       if(Thread.currentThread().isInterrupted())
         throw new java.io.InterruptedIOException("影视目录加载已取消");
-      String payload;
-      if(pageNumber==1){
-        firstPayload=httpGetFast(VodCmsSourceAdapter.buildCatalogueUrl(source.url,1),source.requestHeaders);
-        List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
-        if(!"我的影视源".equals(category))
-          categoryId=CmsVodApiParser.findCategoryId(providerCategories,category);
-        if(!categoryId.isEmpty()){
-          payload=httpGetFast(VodCmsSourceAdapter.buildCategoryUrl(source.url,categoryId,1),source.requestHeaders);
-        }else{
-          payload=firstPayload;
-        }
-      }else{
-        String requestUrl=categoryId.isEmpty()
-            ?VodCmsSourceAdapter.buildCatalogueUrl(source.url,pageNumber)
-            :VodCmsSourceAdapter.buildCategoryUrl(source.url,categoryId,pageNumber);
-        payload=httpGetFast(requestUrl,source.requestHeaders);
-      }
-      CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
-      if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
-      if(page.items.isEmpty())break;
-      for(CmsVodApiParser.Item record:page.items){
-        if(Thread.currentThread().isInterrupted())
-          throw new java.io.InterruptedIOException("影视目录加载已取消");
-        if(!seenRecords.add(record.id))continue;
-        VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
-        String playableUrl="",lineName="",episodeName="";
-        for(VodPlaybackSourceParser.PlaySource line:playback.sources){
-          for(VodPlaybackSourceParser.Episode episode:line.episodes){
-            if(SourceSelectionPolicy.isHttpUrl(episode.url)){
-              playableUrl=episode.url;lineName=line.name;episodeName=episode.name;break;
-            }
+      if(!seenRecords.add(record.id))continue;
+      VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
+      String playableUrl="",lineName="",episodeName="";
+      for(VodPlaybackSourceParser.PlaySource line:playback.sources){
+        for(VodPlaybackSourceParser.Episode episode:line.episodes){
+          if(SourceSelectionPolicy.isHttpUrl(episode.url)){
+            playableUrl=episode.url;lineName=line.name;episodeName=episode.name;break;
           }
-          if(!playableUrl.isEmpty())break;
         }
-        if(playableUrl.isEmpty())continue;
-        String identity="cms:"+source.id+":"+record.id;
-        String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
-        VodItem vodItem=new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
-            record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name);
-        vodItem.playbackHeaders=source.requestHeaders;items.add(vodItem);
-        if(items.size()>=40)break;
+        if(!playableUrl.isEmpty())break;
       }
+      if(playableUrl.isEmpty())continue;
+      String identity="cms:"+source.id+":"+record.id;
+      String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
+      VodItem vodItem=new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
+          record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name);
+      vodItem.playbackHeaders=source.requestHeaders;items.add(vodItem);
       if(items.size()>=40)break;
     }
     return items;
@@ -4772,16 +4870,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   /** T4 home feed: HTTP JSON only; remote Spider/JAR/JS execution is never used. */
   private ArrayList<VodItem> fetchT4VodCatalogue(VodSourceDefinition source,String category)throws Exception{
+    return fetchT4VodCataloguePage(source,category,1);
+  }
+  /** Fetches one T4 HTTP catalogue page without executing remote scripts. */
+  private ArrayList<VodItem> fetchT4VodCataloguePage(VodSourceDefinition source,String category,
+                                                       int requestedPage)throws Exception{
+    if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.T4_HTTP)
+      return new ArrayList<>();
     String homeUrl=VodT4HttpAdapter.buildHomeUrl(source.url,source.extension);
     String firstPayload=httpGetFast(VodT4HttpAdapter.withPage(homeUrl,1),source.requestHeaders);
     List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
-    String categoryId="我的影视源".equals(category)?""
-        :CmsVodApiParser.findCategoryId(providerCategories,category);
-    if(categoryId.isEmpty())
-      return fetchT4VodPage(source,homeUrl,firstPayload);
-    String categoryUrl=VodT4HttpAdapter.buildCategoryUrl(
+    String categoryId="我的影视源".equals(category)?"":
+        CmsVodApiParser.findCategoryId(providerCategories,category);
+    String requestUrl=categoryId.isEmpty()?homeUrl:VodT4HttpAdapter.buildCategoryUrl(
         source.url,categoryId,"",1,source.extension);
-    return fetchT4VodPage(source,categoryUrl,null);
+    return fetchT4VodPage(source,requestUrl,requestedPage<=1?firstPayload:null,
+        requestedPage,1);
   }
 
   /** T4 title search uses the provider's HTTP detail/search endpoint. */
@@ -4797,11 +4901,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private ArrayList<VodItem> fetchT4VodPage(VodSourceDefinition source,String requestUrl,
                                              String firstPayload)throws Exception{
+    return fetchT4VodPage(source,requestUrl,firstPayload,1,3);
+  }
+
+  private ArrayList<VodItem> fetchT4VodPage(VodSourceDefinition source,String requestUrl,
+                                             String firstPayload,int firstPage,int pageCount)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.T4_HTTP)return items;
     java.util.HashSet<String> seen=new java.util.HashSet<>();
-    int pageLimit=1;
-    for(int pageNumber=1;pageNumber<=pageLimit&&pageNumber<=3;pageNumber++){
+    int pageLimit=firstPage+Math.max(1,pageCount)-1;
+    for(int pageNumber=firstPage;pageNumber<=pageLimit;pageNumber++){
       if(Thread.currentThread().isInterrupted())
         throw new java.io.InterruptedIOException("T4影视请求已取消");
       String pagedUrl=VodT4HttpAdapter.withPage(requestUrl,pageNumber);
@@ -4834,13 +4943,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private ArrayList<VodItem> fetchM3uVodCatalogue(VodSourceDefinition source,String category)throws Exception{
+    return fetchM3uVodCataloguePage(source,category,1);
+  }
+  private ArrayList<VodItem> fetchM3uVodCataloguePage(VodSourceDefinition source,String category,
+                                                       int requestedPage)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.M3U)return items;
     String playlist=httpGetFast(source.url,source.requestHeaders);
     if(Thread.currentThread().isInterrupted())
       throw new java.io.InterruptedIOException("影视目录加载已取消");
     String groupCategory="我的影视源".equals(category)?"":category;
-    List<VodM3uParser.Item> parsed=VodM3uParser.browse(playlist,groupCategory,0,40);
+    int offset=Math.max(0,requestedPage-1)*40;
+    List<VodM3uParser.Item> parsed=VodM3uParser.browse(playlist,groupCategory,offset,40);
     for(VodM3uParser.Item record:parsed){
       if(Thread.currentThread().isInterrupted())break;
       String identity="m3u:"+source.id+":"+record.url;
