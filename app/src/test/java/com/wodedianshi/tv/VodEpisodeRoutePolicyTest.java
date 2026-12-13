@@ -43,10 +43,10 @@ public class VodEpisodeRoutePolicyTest {
 
     @Test public void deduplicatesHostCaseAndDefaultPortButPreservesPathCase() {
         VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
-                "线路A$$线路B$$线路C",
+                "线路A$$$线路B$$$线路C",
                 "第01集$https://MEDIA.example:443/Film.m3u8?token=AbC"
-                        + "$$第01集$https://media.example/Film.m3u8?token=AbC"
-                        + "$$第01集$https://media.example/film.m3u8?token=AbC");
+                        + "$$$第01集$https://media.example/Film.m3u8?token=AbC"
+                        + "$$$第01集$https://media.example/film.m3u8?token=AbC");
         List<VodEpisodeRoutePolicy.RouteGroup> groups = VodEpisodeRoutePolicy.group(parsed);
         assertEquals(1, groups.size());
         assertEquals(2, groups.get(0).candidates.size());
@@ -54,9 +54,9 @@ public class VodEpisodeRoutePolicyTest {
 
     @Test public void nextRouteMatchesEquivalentHostAndDefaultPort() {
         VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
-                "线路A$$线路B",
+                "线路A$$$线路B",
                 "第01集$https://MEDIA.example:443/Film.m3u8"
-                        + "$$第01集$https://media.example/Film.m3u8");
+                        + "$$$第01集$https://media.example/Film.m3u8");
         List<VodEpisodeRoutePolicy.Candidate> candidates =
                 VodEpisodeRoutePolicy.group(parsed).get(0).candidates;
         assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
