@@ -385,6 +385,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private int vodSourceCataloguePage=1;
   // Rotate bounded batches so registries larger than eight sources are not starved.
   private int vodSourceCatalogueSourceOffset=0;
+  private int vodSourceCataloguePageStartCount=0;
   private boolean vodSourceCatalogueLoadingMore=false;
   private boolean vodSourceCatalogueHasMore=true;
   private ArrayList<VodItem> currentVodSourceCatalogueItems=new ArrayList<>();
@@ -4671,6 +4672,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // The first load fetches page one from at most eight providers. Continue
             // page one for the remaining providers before advancing to page two.
             vodSourceCataloguePage=moreInitialSources?0:1;
+            vodSourceCataloguePageStartCount=result.size();
             vodSourceCatalogueHasMore=true;
             currentVodSourceCatalogueItems=new ArrayList<>(result);
           }
@@ -4684,6 +4686,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
             vodSourceCatalogueSourceOffset=moreInitialSources?configuredSourceBatchEnd[0]:0;
             vodSourceCataloguePage=moreInitialSources?0:1;
+            vodSourceCataloguePageStartCount=0;
             vodSourceCatalogueHasMore=moreInitialSources;
             if(moreInitialSources)
               renderVodItems(category,new ArrayList<>(),status,results,false);
@@ -4704,9 +4707,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(vodSourceCatalogueLoadingMore||!vodSourceCatalogueHasMore
         ||!"我的影视源".equals(category)||currentVodPanel==null)return;
     vodSourceCatalogueLoadingMore=true;
-    final int page=vodSourceCataloguePage+1;
+    final int pageCursor=vodSourceCataloguePage;
+    final int page=pageCursor+1;
     final int request=++vodRequestId;
     final ArrayList<VodItem> accumulated=new ArrayList<>(currentVodSourceCatalogueItems);
+    final int roundStartCount=vodSourceCatalogueSourceOffset==0
+        ?accumulated.size():vodSourceCataloguePageStartCount;
     status.setText("正在从已启用影视源读取第 "+page+" 页…");
     renderVodItems(category,accumulated,status,results,false);
     activeVodCatalogueTask=vodWorker.submit(()->{
@@ -4781,7 +4787,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(lastSourceBatch){
             vodSourceCatalogueSourceOffset=0;
             vodSourceCataloguePage=page;
+            if(pageCursor==0){
+              // Page one is now covered across every eligible provider; page two
+              // may still exist on providers queried in the first batch.
+              vodSourceCataloguePageStartCount=merged.size();
+              vodSourceCatalogueHasMore=true;
+            }else{
+              vodSourceCatalogueHasMore=merged.size()>roundStartCount;
+            }
           }else{
+            if(vodSourceCatalogueSourceOffset==0&&pageCursor>=1)
+              vodSourceCataloguePageStartCount=roundStartCount;
             vodSourceCatalogueSourceOffset=sourceEnd;
           }
         }
@@ -4795,7 +4811,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               :(!lastSourceBatch
                   ?"已加载 "+merged.size()+" 部 · 正在继续检查其余影视源"
                   :"我的影视源 · 已加载 "+merged.size()+" 部 · 第 "+page+" 页"));
-        }else if(pageComplete&&lastSourceBatch){
+        }else if(pageComplete&&lastSourceBatch&&pageCursor>=1
+            &&merged.size()<=roundStartCount){
           vodSourceCatalogueHasMore=false;
           renderVodItems(category,accumulated,status,results,false);
           status.setText("已检查全部影视源的下一页，当前没有更多可用影片。");
