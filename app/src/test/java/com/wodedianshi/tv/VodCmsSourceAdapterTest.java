@@ -31,4 +31,10 @@ public class VodCmsSourceAdapterTest {
                 VodCmsSourceAdapter.buildSearchUrl("https://cms.example/api.php", "movie", 3));
     }
 
+    @Test public void buildsBrowseRequestWithoutEmptySearchKeyword() {
+        assertEquals("https://cms.example/api.php?token=abc&ac=videolist&pg=2",
+                VodCmsSourceAdapter.buildCatalogueUrl(
+                        "https://cms.example/api.php?token=abc&wd=old&pg=9&ac=list", 2));
+    }
+
 }
