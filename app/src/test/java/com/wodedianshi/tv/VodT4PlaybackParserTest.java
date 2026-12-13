@@ -43,4 +43,24 @@ public class VodT4PlaybackParserTest {
     public void rejectsNonHttpPlaybackResponse() throws Exception {
         VodT4PlaybackParser.parsePlayResponse("{\"url\":\"file:///sdcard/movie.mp4\"}");
     }
+
+    @Test public void parsesTvboxArrayAndObjectUrlsWithHeaders() throws Exception {
+        VodT4PlaybackParser.PlayResult array = VodT4PlaybackParser.parsePlayResult(
+                "{\\"url\\":[\\"高清\\",\\"https://cdn.example/a.m3u8\\"],"
+                        + "\\"header\\":{\\"Referer\\":\\"https://site.example/\\",\\"User-Agent\\":\\"MyTV\\"}}");
+        assertEquals("https://cdn.example/a.m3u8", array.url);
+        assertEquals("https://site.example/", array.headers.get("Referer"));
+        assertEquals("MyTV", array.headers.get("User-Agent"));
+
+        VodT4PlaybackParser.PlayResult object = VodT4PlaybackParser.parsePlayResult(
+                "{\\"url\\":{\\"values\\":[{\\"n\\":\\"线路1\\",\\"v\\":\\"https://cdn.example/b.mp4\\"}]},"
+                        + "\\"headers\\":\\"{\\\\\\"Cookie\\\\\\":\\\\\\"sid=1\\\\\\"}\\"}");
+        assertEquals("https://cdn.example/b.mp4", object.url);
+        assertEquals("sid=1", object.headers.get("Cookie"));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void blocksExternalParserAlias() throws Exception {
+        VodT4PlaybackParser.parsePlayResult("{\\"parses\\":1,\\"url\\":\\"https://cdn.example/a.m3u8\\"}");
+    }
 }
