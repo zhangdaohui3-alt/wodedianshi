@@ -68,7 +68,7 @@ public final class VodSourceImportParser {
                                   List<String> rejected) {
         String name = first(object, "name", "key", "title");
 
-        // The VOD search adapter below implements TVBox type=1 JSON CMS only.
+        // Type 0 XML and type 1 JSON CMS share the bounded HTTP catalogue request shape.
         // Do not mislabel XML (0), Spider (3), or T4/extension (4) sites as CMS JSON.
         Object rawType = object.opt("type");
         if (rawType != null && rawType != JSONObject.NULL) {
@@ -80,9 +80,9 @@ public final class VodSourceImportParser {
                 rejected.add((name.isEmpty() ? "站点" : name) + "：站点类型无效");
                 return;
             }
-            if (type != 1) {
+            if (type != 0 && type != 1) {
                 rejected.add((name.isEmpty() ? "站点" : name)
-                        + "：暂不支持 TVBox type=" + type + "，只接入 JSON CMS type=1");
+                        + "：暂不支持 TVBox type=" + type + "，目前只接入 XML type=0 与 JSON CMS type=1");
                 return;
             }
         }
