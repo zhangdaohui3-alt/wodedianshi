@@ -2679,7 +2679,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         uiHandler.post(()->{
           if(isFinishing()||isDestroyed())return;
           dialog.dismiss();
-          String message="识别 "+(directCount+recognized-directCount)+" 条可用站点，新增 "+added+" 条";
+          String message="识别 "+recognized+" 条可用站点，新增 "+added+" 条";
           if(skipped>0)message+="，跳过 "+skipped+" 条不支持或无法读取的项目";
           toast(message);
         });
