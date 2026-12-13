@@ -16,6 +16,20 @@ public final class VodCmsSourceAdapter {
         return buildUrl(endpoint, "", page, false);
     }
 
+    /** Requests one provider category; category IDs are source-specific, never guessed. */
+    public static String buildCategoryUrl(String endpoint, String categoryId, int page) {
+        if (categoryId == null || categoryId.trim().isEmpty())
+            throw new IllegalArgumentException("empty CMS category id");
+        String value = buildUrl(endpoint, "", page, false);
+        return appendCategory(value, categoryId.trim());
+    }
+
+    private static String appendCategory(String url, String categoryId) {
+        int query = url.indexOf('?');
+        if (query < 0) return url + "?t=" + encode(categoryId);
+        return url + "&t=" + encode(categoryId);
+    }
+
     private static String buildUrl(String endpoint, String keyword, int page,
                                    boolean includeKeyword) {
         if (endpoint == null || endpoint.trim().isEmpty()) {
