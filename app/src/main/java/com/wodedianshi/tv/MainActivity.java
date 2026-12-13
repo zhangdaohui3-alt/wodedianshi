@@ -3570,9 +3570,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }else grid.post(()->{
       if(ownsVodGridRestore(grid,renderedAdapter,renderedRequest,results))grid.setSelection(0);
     });
-    if("我的影视源".equals(category)){
-      Button more=new Button(this);more.setText(vodSourceCatalogueLoadingMore?"正在加载下一页…":
-          (vodSourceCatalogueHasMore?"加载更多影视":"暂时没有更多结果"));
+    if("我的影视源".equals(category)&&vodSourceCatalogueHasMore){
+      Button more=new Button(this);more.setText(vodSourceCatalogueLoadingMore?"正在加载下一页…":"加载更多影视");
       more.setAllCaps(false);more.setTextSize(13);more.setMinHeight(0);more.setMinimumHeight(0);
       more.setEnabled(vodSourceCatalogueHasMore&&!vodSourceCatalogueLoadingMore);
       styleTvButton(more,Color.rgb(35,78,112));
@@ -4286,7 +4285,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results,boolean forceRefresh){
     if(!"我的影视源".equals(category)||forceRefresh){
       vodSourceCataloguePage=1;vodSourceCatalogueLoadingMore=false;
-      vodSourceCatalogueHasMore=true;currentVodSourceCatalogueItems=new ArrayList<>();
+      vodSourceCatalogueHasMore=false;currentVodSourceCatalogueItems=new ArrayList<>();
     }
     Future<?> previous=activeVodCatalogueTask;if(previous!=null)previous.cancel(true);
     purgeCancelledTasks(vodWorker);
