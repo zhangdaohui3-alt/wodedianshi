@@ -5356,6 +5356,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
     if(item!=null&&!item.t4PlayId.isEmpty()){
+      String resolutionSourceId=vodSourceIdFromIdentifier(item.identifier);
+      if(!resolutionSourceId.isEmpty()&&!VodSourceRegistryStore.canAttempt(this,resolutionSourceId,
+          VodSourceRegistryStore.HealthDimension.PLAYBACK_RESOLUTION,System.currentTimeMillis())){
+        toast("该影视源的播放地址解析正在冷却，请稍后重试或切换来源");
+        return;
+      }
       if(vodT4ResolutionPending)return;
       vodT4ResolutionPending=true;
       final long generation=++vodT4ResolutionGeneration;
