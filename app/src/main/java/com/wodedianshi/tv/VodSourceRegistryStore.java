@@ -58,7 +58,7 @@ public final class VodSourceRegistryStore {
         return new RegistrySnapshot(false, new ArrayList<>());
     }
 
-    private static RegistrySnapshot readRegistry(Context context) {
+    static RegistrySnapshot readRegistry(Context context) {
         try {
             String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
                     context.getApplicationContext()).appStateDao().getValue(KEY);
@@ -179,7 +179,7 @@ public final class VodSourceRegistryStore {
         if (incoming == null || incoming.isEmpty()) return 0;
         synchronized (REGISTRY_LOCK) {
             RegistrySnapshot snapshot = readRegistry(context);
-            if (!snapshot.readable) return 0;
+            if (!snapshot.readable) return -1;
             LinkedHashMap<String, VodSourceDefinition> merged = new LinkedHashMap<>();
             for (VodSourceDefinition source : snapshot.sources) merged.put(source.id, source);
             int added = 0;
@@ -193,7 +193,7 @@ public final class VodSourceRegistryStore {
                     merged.put(candidate.id, candidate.withEnabled(existing.enabled));
                 }
             }
-            return saveRegistry(context, new ArrayList<>(merged.values())) ? added : 0;
+            return saveRegistry(context, new ArrayList<>(merged.values())) ? added : -1;
         }
     }
 }
