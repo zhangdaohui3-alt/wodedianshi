@@ -49,8 +49,21 @@ public final class VodSourceRegistryStore {
                     try { kind = VodSourceDefinition.Kind.valueOf(storedKind); }
                     catch (IllegalArgumentException invalidKind) { return unreadableSnapshot(); }
                 }
+                JSONObject storedHeaders=item.optJSONObject("headers");
+                LinkedHashMap<String,String> requestHeaders=new LinkedHashMap<>();
+                if(storedHeaders!=null){
+                    JSONArray headerNames=storedHeaders.names();
+                    if(headerNames!=null)for(int h=0;h<headerNames.length()&&requestHeaders.size()<32;h++){
+                        String headerName=headerNames.optString(h,"").trim();
+                        String headerValue=storedHeaders.optString(headerName,"").trim();
+                        if(headerName.isEmpty()||headerName.length()>128||headerValue.isEmpty()
+                                ||headerValue.length()>4096||headerName.matches(".*[\\r\\n].*")
+                                ||headerValue.matches(".*[\\r\\n].*"))continue;
+                        requestHeaders.put(headerName,headerValue);
+                    }
+                }
                 VodSourceDefinition source = VodSourceDefinition.fromUrl(
-                        url, item.optString("name", ""), kind, item.optString("ext", ""));
+                        url, item.optString("name", ""), kind, item.optString("ext", ""),requestHeaders);
                 source = source.withEnabled(item.optBoolean("enabled", true));
                 decoded.put(source.id, source);
             }
@@ -213,6 +226,7 @@ public final class VodSourceRegistryStore {
                 item.put("url", source.url);
                 item.put("kind", source.kind.name());
                 item.put("ext", source.extension);
+                item.put("headers", new JSONObject(source.requestHeaders));
                 item.put("enabled", source.enabled);
                 array.put(item);
             }
