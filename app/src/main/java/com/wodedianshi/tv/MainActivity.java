@@ -2649,7 +2649,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         toast("未导入："+reason);
         return;
       }
-      final int directCount=parsed.sources.size();
       final int rejected=parsed.rejected.size();
       dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
       // A raw GitHub JSON subscription is a config index, not a playable source.
