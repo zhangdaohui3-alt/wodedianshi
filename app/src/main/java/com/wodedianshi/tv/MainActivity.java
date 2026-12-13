@@ -4450,6 +4450,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(configuredSource==null||!configuredSource.enabled
                   ||(configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON
                       &&configuredSource.kind!=VodSourceDefinition.Kind.CMS_XML
+                      &&configuredSource.kind!=VodSourceDefinition.Kind.T4_HTTP
                       &&configuredSource.kind!=VodSourceDefinition.Kind.M3U))continue;
               enabledSupportedSources++;
               // Circuit-open providers must not consume one of the eight active
@@ -4466,6 +4467,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   if(cmsSource.kind==VodSourceDefinition.Kind.M3U){
                     result=titleSearch?fetchM3uVodSource(cmsSource,searchTerm)
                         :fetchM3uVodCatalogue(cmsSource);
+                  }else if(cmsSource.kind==VodSourceDefinition.Kind.T4_HTTP){
+                    result=titleSearch?fetchT4VodSource(cmsSource,searchTerm)
+                        :fetchT4VodCatalogue(cmsSource);
                   }else{
                     result=titleSearch?fetchCmsVodSource(cmsSource,searchTerm)
                         :fetchCmsVodCatalogue(cmsSource);
@@ -4481,7 +4485,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               }));
             }
             if(configuredSourceCatalogue&&enabledSupportedSources==0){
-              error="还没有启用的 CMS JSON 或 M3U/M3U8 影视源，请先打开“影视源”导入或启用来源。";
+              error="还没有启用的 CMS JSON/XML、T4 HTTP 或 M3U/M3U8 影视源，请先打开“影视源”导入或启用来源。";
             }else if(configuredSourceCatalogue&&eligibleSources==0){
               error="所有已启用影视源都处于故障冷却期，系统会按恢复策略自动重试。";
             }
@@ -4642,6 +4646,52 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name));
         if(items.size()>=40)break;
       }
+      if(items.size()>=40)break;
+    }
+    return items;
+  }
+
+  /** T4 home feed: HTTP JSON only; remote Spider/JAR/JS execution is never used. */
+  private ArrayList<VodItem> fetchT4VodCatalogue(VodSourceDefinition source)throws Exception{
+    return fetchT4VodPage(source,VodT4HttpAdapter.buildHomeUrl(source.url,source.extension));
+  }
+
+  /** T4 title search uses the provider's HTTP detail/search endpoint. */
+  private ArrayList<VodItem> fetchT4VodSource(VodSourceDefinition source,String keyword)throws Exception{
+    if(keyword==null||keyword.trim().isEmpty())return new ArrayList<>();
+    return fetchT4VodPage(source,VodT4HttpAdapter.buildSearchUrl(
+        source.url,keyword,false,source.extension));
+  }
+
+  private ArrayList<VodItem> fetchT4VodPage(VodSourceDefinition source,String requestUrl)throws Exception{
+    ArrayList<VodItem> items=new ArrayList<>();
+    if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.T4_HTTP)return items;
+    if(Thread.currentThread().isInterrupted())
+      throw new java.io.InterruptedIOException("T4影视请求已取消");
+    String payload=httpGetFast(requestUrl);
+    CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
+    java.util.HashSet<String> seen=new java.util.HashSet<>();
+    for(CmsVodApiParser.Item record:page.items){
+      if(Thread.currentThread().isInterrupted())
+        throw new java.io.InterruptedIOException("T4影视请求已取消");
+      if(!seen.add(record.id))continue;
+      VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
+      String playableUrl="",lineName="",episodeName="";
+      for(VodPlaybackSourceParser.PlaySource line:playback.sources){
+        for(VodPlaybackSourceParser.Episode episode:line.episodes){
+          if(SourceSelectionPolicy.isHttpUrl(episode.url)){
+            playableUrl=episode.url;lineName=line.name;episodeName=episode.name;break;
+          }
+        }
+        if(!playableUrl.isEmpty())break;
+      }
+      // T4 items that require play/flag resolution stay hidden until the
+      // dedicated resolver is integrated; metadata is not a playable stream.
+      if(playableUrl.isEmpty())continue;
+      String identity="t4:"+source.id+":"+record.id;
+      String license="T4 HTTP · "+source.name+" · "+lineName+" · "+episodeName;
+      items.add(new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
+          record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name));
       if(items.size()>=40)break;
     }
     return items;
