@@ -32,8 +32,16 @@ public final class CmsVodXmlParser {
         factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
         factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
         factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        // Use property URI literals: older Android SDK stubs do not expose
+        // the newer XMLConstants fields even though the parser may support them.
+        // DOCTYPE and external-entity features above remain the mandatory guard.
+        try {
+            factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "");
+            factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "");
+        } catch (IllegalArgumentException unsupportedProperty) {
+            // Android XML parser implementations vary; mandatory entity features
+            // above still reject DOCTYPE and disable external entity resolution.
+        }
 
         org.w3c.dom.Document document = factory.newDocumentBuilder()
                 .parse(new ByteArrayInputStream(bytes));
