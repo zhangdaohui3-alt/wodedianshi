@@ -2600,7 +2600,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private ExoPlayer vodPlayer;
   private LibVlcVodBackend vodFallbackBackend;
   private VLCVideoLayout vodVlcVideoLayout;
-  private boolean vodUsingLibVlc=false, vodFallbackAttempted=false;
+  private boolean vodUsingLibVlc=false, vodFallbackAttempted=false, vodRouteRetryPending=false;
   private long vodSessionGeneration=0L;
   private boolean vodHistoryEnded;
   private long vodHistoryPendingResumeMs;
@@ -3659,8 +3659,31 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       queueVlcTeardown(old::releaseAndConfirm);
     }else releaseDecoderOwnershipIfIdle();
   }
+  private boolean retryNextCmsVodRoute(VodItem item,long resumePosition){
+    if(item==null||item.cmsRouteCandidates==null||item.cmsRouteCandidates.isEmpty())return false;
+    if(vodRouteRetryPending)return true;
+    int nextIndex=VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url);
+    if(nextIndex<0||nextIndex>=item.cmsRouteCandidates.size())return false;
+    VodEpisodeRoutePolicy.Candidate candidate=item.cmsRouteCandidates.get(nextIndex);
+    if(candidate==null||!SourceSelectionPolicy.isHttpUrl(candidate.url))return false;
+    VodItem next=new VodItem(item.title,item.identifier,candidate.url,
+        "CMS · "+candidate.sourceName,item.posterUrl);
+    for(int i=nextIndex+1;i<item.cmsRouteCandidates.size();i++)
+      next.cmsRouteCandidates.add(item.cmsRouteCandidates.get(i));
+    vodRouteRetryPending=true;
+    saveLiveDiagnostic("VOD_ROUTE_RETRY","same episode; nextSource="+safeDiagnosticDetail(candidate.sourceName)
+        +" sourceIndex="+candidate.sourceIndex+" resumeMs="+Math.max(0L,resumePosition));
+    // Complete the old engine-switch decision before the new playback session supersedes it.
+    completePendingVodEngineRecovery(
+        com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
+    startVodPlayback(next,Math.max(0L,resumePosition));
+    return true;
+  }
+
   private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,long resumePosition,Runnable onEnded,Runnable onFailure){
     if(isAnyPlaybackLockActive()||!activityStarted||vodHistoryEnded||vodFallbackAttempted||vodPlayerDialog!=dialog||activeVodItem!=item||dialog==null||!dialog.isShowing())return;
+    // Try the next CMS URL for this same episode before switching playback engines.
+    if(retryNextCmsVodRoute(item,resumePosition))return;
     final long session=vodSessionGeneration;final long fallbackStartedAt=android.os.SystemClock.elapsedRealtime();vodFallbackAttempted=true;
     // Stop the Media3 watchdog before releasing its player; no stale tick may race the LibVLC session.
     if(vodPlaybackWatchdog!=null){uiHandler.removeCallbacks(vodPlaybackWatchdog);vodPlaybackWatchdog=null;}
@@ -4727,7 +4750,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           VodEpisodeRoutePolicy.Candidate candidate=episode.cmsRouteCandidates.get(which);
           VodItem selected=new VodItem(episode.title,episode.identifier,candidate.url,
               "CMS · "+candidate.sourceName,episode.posterUrl);
-          selected.cmsRouteCandidates.addAll(episode.cmsRouteCandidates);
+          for(int i=which+1;i<episode.cmsRouteCandidates.size();i++)
+            selected.cmsRouteCandidates.add(episode.cmsRouteCandidates.get(i));
           playVodInside(selected);
         }).setNegativeButton("返回",null).show();
   }
@@ -4801,7 +4825,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // native pause commands from the UI during the ownership handoff.
     releaseVodFallback();
     if(libVlcReleaseInProgress||decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0)return;
-    vodSessionGeneration++;vodFallbackAttempted=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
+    vodSessionGeneration++;vodFallbackAttempted=false;vodRouteRetryPending=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
     final long vodSession=vodSessionGeneration;
     activeVodItem=item;saveVodHistory(item,startPosition,0);
     Dialog d=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);vodPlayerDialog=d;

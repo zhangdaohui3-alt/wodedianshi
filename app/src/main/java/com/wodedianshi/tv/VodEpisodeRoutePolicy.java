@@ -69,6 +69,28 @@ public final class VodEpisodeRoutePolicy {
         return Collections.unmodifiableList(result);
     }
 
+    /** Returns the next candidate after the active URL, or -1 when exhausted. */
+    public static int nextCandidateIndex(List<Candidate> candidates, String currentUrl) {
+        if (candidates == null || candidates.isEmpty()) return -1;
+        int current = -1;
+        if (currentUrl != null) {
+            for (int i = 0; i < candidates.size(); i++) {
+                Candidate candidate = candidates.get(i);
+                if (candidate != null && candidate.url.equalsIgnoreCase(currentUrl)) {
+                    current = i;
+                    break;
+                }
+            }
+        }
+        int next = current < 0 ? 0 : current + 1;
+        while (next < candidates.size()) {
+            Candidate candidate = candidates.get(next);
+            if (candidate != null && SourceSelectionPolicy.isHttpUrl(candidate.url)) return next;
+            next++;
+        }
+        return -1;
+    }
+
     private static String normalize(String value) {
         if (value == null) return "";
         String normalized = value.trim().replaceAll("\\s+", "").toLowerCase(Locale.ROOT);

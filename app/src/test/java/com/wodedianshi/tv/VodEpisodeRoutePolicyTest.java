@@ -46,4 +46,30 @@ public class VodEpisodeRoutePolicyTest {
         assertTrue(VodEpisodeRoutePolicy.group(
                 VodPlaybackSourceParser.parse("", "")).isEmpty());
     }
+
+    @Test public void advancesRoutesOnceAndReportsExhaustion() {
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "线路A$$$线路B$$$线路C",
+                "第01集$https://a.example/1.m3u8$$$第01集$https://b.example/1.m3u8"
+                        + "$$$第01集$https://c.example/1.m3u8");
+        List<VodEpisodeRoutePolicy.Candidate> candidates =
+                VodEpisodeRoutePolicy.group(parsed).get(0).candidates;
+        assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                "https://a.example/1.m3u8"));
+        assertEquals(2, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                "https://b.example/1.m3u8"));
+        assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                "https://c.example/1.m3u8"));
+    }
+
+    @Test public void unknownCurrentRouteStartsAtFirstCandidate() {
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "线路A$$$线路B",
+                "第01集$https://a.example/1.m3u8$$$第01集$https://b.example/1.m3u8");
+        List<VodEpisodeRoutePolicy.Candidate> candidates =
+                VodEpisodeRoutePolicy.group(parsed).get(0).candidates;
+        assertEquals(0, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                "https://unknown.example/1.m3u8"));
+    }
+
 }
