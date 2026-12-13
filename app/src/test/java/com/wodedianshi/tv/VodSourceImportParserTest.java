@@ -18,6 +18,12 @@ public class VodSourceImportParserTest {
         assertTrue(result.rejected.isEmpty());
     }
 
+    @Test public void preservesEncodedReservedCharactersInSourceEndpointQuery() {
+        String normalized = VodSourceDefinition.normalizeUrl(
+                "https://CMS.example/api/?token=a%26b%3Dc%2Fd");
+        assertEquals("https://cms.example/api?token=a%26b%3Dc%2Fd", normalized);
+    }
+
     @Test public void importsMultipleCmsSitesAndDeduplicates() {
         String json = "{\"sites\":["
                 + "{\"key\":\"one\",\"name\":\"来源一\",\"api\":\"https://one.example/api.php/provide/vod/\"},"
