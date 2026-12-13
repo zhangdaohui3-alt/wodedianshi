@@ -27,6 +27,13 @@ public final class VodT4HttpAdapter {
 
     public static String buildCategoryUrl(String endpoint, String categoryId,
                                            String filterJson, int page) {
+        return buildCategoryUrl(endpoint, categoryId, filterJson, page, "");
+    }
+
+    /** Category requests carry both source-level extend and filter-selection ext. */
+    public static String buildCategoryUrl(String endpoint, String categoryId,
+                                           String filterJson, int page,
+                                           String sourceExtension) {
         String url = append(endpoint, "ac", "detail");
         url = append(url, "filter", "true");
         url = append(url, "t", categoryId == null ? "" : categoryId);
@@ -35,7 +42,7 @@ public final class VodT4HttpAdapter {
             String encoded = base64(filterJson.getBytes(StandardCharsets.UTF_8));
             url = append(url, "ext", encoded);
         }
-        return url;
+        return appendIfNotEmpty(url, "extend", sourceExtension);
     }
 
     public static String buildDetailUrl(String endpoint, String vodId,
