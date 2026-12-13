@@ -2562,6 +2562,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
+    String t4Api="",t4Extension="",t4PlayFlag="",t4PlayId="";
     ArrayList<VodEpisodeRoutePolicy.Candidate> cmsRouteCandidates=new ArrayList<>();
     VodItem(String t,String id,String u,String l){this(t,id,u,l,"");}
     VodItem(String t,String id,String u,String l,String poster){title=t;identifier=id;url=u;license=l;posterUrl=poster==null?"":poster;}
@@ -2578,7 +2579,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .put("url",item.url).put("license",item.license).put("poster",item.posterUrl)
         .put("cmsPlayFrom",item.cmsPlayFrom).put("cmsPlayUrl",item.cmsPlayUrl)
         .put("cmsSynopsis",item.cmsSynopsis).put("cmsYear",item.cmsYear)
-        .put("cmsRemarks",item.cmsRemarks).put("cmsSourceName",item.cmsSourceName);
+        .put("cmsRemarks",item.cmsRemarks).put("cmsSourceName",item.cmsSourceName)
+        .put("t4Api",item.t4Api).put("t4Extension",item.t4Extension)
+        .put("t4PlayFlag",item.t4PlayFlag).put("t4PlayId",item.t4PlayId);
   }
   private static VodItem vodItemFromJson(org.json.JSONObject row){
     return new VodItem(row.optString("title",""),row.optString("id",""),
@@ -3395,7 +3398,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new AlertDialog.Builder(MainActivity.this).setTitle(item.title)
               .setMessage("已找到影片资料"+(item.posterUrl.isEmpty()?"，暂时没有取得海报":"和影片缩略图")+"。\n\n目前没有查到可直接播放的公开授权视频源，因此不会把资料页或平台网页冒充成影片播放。你可以查看影片信息，或在已安装的正版电视客户端中搜索片名。")
               .setPositiveButton("知道了",null).show();
-        }else if(item.identifier.startsWith("cms:")&&!item.cmsPlayUrl.isEmpty()){
+        }else if((item.identifier.startsWith("cms:")||item.identifier.startsWith("t4:"))
+            &&!item.cmsPlayUrl.isEmpty()){
           showCmsVodDetails(item);
         }else playVodInside(item);
       });
@@ -4676,23 +4680,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(Thread.currentThread().isInterrupted())
         throw new java.io.InterruptedIOException("T4影视请求已取消");
       if(!seen.add(record.id))continue;
-      VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
-      String playableUrl="",lineName="",episodeName="";
-      for(VodPlaybackSourceParser.PlaySource line:playback.sources){
-        for(VodPlaybackSourceParser.Episode episode:line.episodes){
-          if(SourceSelectionPolicy.isHttpUrl(episode.url)){
-            playableUrl=episode.url;lineName=line.name;episodeName=episode.name;break;
-          }
-        }
-        if(!playableUrl.isEmpty())break;
-      }
-      // T4 items that require play/flag resolution stay hidden until the
-      // dedicated resolver is integrated; metadata is not a playable stream.
-      if(playableUrl.isEmpty())continue;
+      List<VodT4PlaybackParser.Episode> episodes=
+          VodT4PlaybackParser.parseEpisodes(record.playFrom,record.playUrl);
+      if(episodes.isEmpty())continue;
+      VodT4PlaybackParser.Episode first=episodes.get(0);
       String identity="t4:"+source.id+":"+record.id;
-      String license="T4 HTTP · "+source.name+" · "+lineName+" · "+episodeName;
-      items.add(new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
-          record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name));
+      String license="T4 HTTP · "+source.name+" · "+first.lineName+" · "+first.name;
+      VodItem vod=new VodItem(record.title,identity,first.isDirect()?first.playId:"",license,
+          record.posterUrl,record.playFrom,record.playUrl,record.synopsis,record.year,
+          record.remarks,source.name);
+      vod.t4Api=source.url;vod.t4Extension=source.extension;
+      vod.t4PlayFlag=first.lineName;vod.t4PlayId=first.isDirect()?"":first.playId;
+      items.add(vod);
       if(items.size()>=40)break;
     }
     return items;
@@ -4889,6 +4888,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void showCmsVodDetails(VodItem item){
     if(item==null)return;
+    if(item.identifier.startsWith("t4:")){showT4VodDetails(item);return;}
     VodPlaybackSourceParser.Result parsed=VodPlaybackSourceParser.parse(item.cmsPlayFrom,item.cmsPlayUrl);
     ArrayList<String> labels=new ArrayList<>();
     ArrayList<VodItem> episodes=new ArrayList<>();
@@ -4940,6 +4940,41 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           playVodInside(selected);
         }).setNegativeButton("返回",null).show();
   }
+  private void showT4VodDetails(VodItem item){
+    List<VodT4PlaybackParser.Episode> parsed=
+        VodT4PlaybackParser.parseEpisodes(item.cmsPlayFrom,item.cmsPlayUrl);
+    ArrayList<String> labels=new ArrayList<>();
+    ArrayList<VodItem> choices=new ArrayList<>();
+    for(int i=0;i<parsed.size()&&i<200;i++){
+      VodT4PlaybackParser.Episode episode=parsed.get(i);
+      labels.add(episode.name+"  ·  "+episode.lineName);
+      String id=item.identifier+"|t4episode|"+i;
+      VodItem choice=new VodItem(item.title+" · "+episode.name,id,
+          episode.isDirect()?episode.playId:"","T4 HTTP · "+item.cmsSourceName+" · "+episode.lineName,
+          item.posterUrl);
+      choice.t4Api=item.t4Api;choice.t4Extension=item.t4Extension;
+      choice.t4PlayFlag=episode.lineName;
+      choice.t4PlayId=episode.isDirect()?"":episode.playId;
+      choices.add(choice);
+    }
+    if(choices.isEmpty()){
+      new AlertDialog.Builder(this).setTitle(item.title)
+          .setMessage("已取得影片资料，但没有可识别的 T4 播放集数。")
+          .setPositiveButton("知道了",null).show();
+      return;
+    }
+    StringBuilder detail=new StringBuilder();
+    if(!item.cmsYear.isEmpty())detail.append("年份：").append(item.cmsYear).append("\n");
+    if(!item.cmsRemarks.isEmpty())detail.append("备注：").append(item.cmsRemarks).append("\n");
+    if(!item.cmsSourceName.isEmpty())detail.append("来源：").append(item.cmsSourceName).append("\n");
+    if(!item.cmsSynopsis.isEmpty())detail.append("\n").append(item.cmsSynopsis);
+    new AlertDialog.Builder(this).setTitle(item.title)
+        .setMessage(detail.length()==0?"选择剧集与线路":detail.toString())
+        .setItems(labels.toArray(new String[0]),(dialog,which)->{
+          if(which>=0&&which<choices.size())playVodInside(choices.get(which));
+        }).setNegativeButton("返回",null).show();
+  }
+
   private void playVodInside(VodItem item){
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
@@ -4964,9 +4999,46 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     return null;
   }
+  private boolean vodT4ResolutionPending=false;
+  private long vodT4ResolutionGeneration=0L;
   private void startVodPlayback(VodItem item,long startPosition){
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
+    if(item!=null&&!item.t4PlayId.isEmpty()){
+      if(vodT4ResolutionPending)return;
+      vodT4ResolutionPending=true;
+      final long generation=++vodT4ResolutionGeneration;
+      final VodItem requested=item;
+      try{
+        vodSourceWorker.execute(()->{
+          String resolvedUrl=null;String failure=null;
+          try{
+            String requestUrl=VodT4HttpAdapter.buildPlayUrl(
+                requested.t4Api,requested.t4PlayFlag,requested.t4PlayId,requested.t4Extension);
+            resolvedUrl=VodT4PlaybackParser.parsePlayResponse(httpGetFast(requestUrl));
+          }catch(Exception error){
+            failure=error.getMessage()==null?"T4播放解析失败":error.getMessage();
+          }
+          final String finalUrl=resolvedUrl;final String finalFailure=failure;
+          uiHandler.post(()->{
+            if(generation!=vodT4ResolutionGeneration)return;
+            vodT4ResolutionPending=false;
+            if(!activityStarted||isFinishing()||isDestroyed()||currentVodPanel==null)return;
+            if(finalUrl==null||!SourceSelectionPolicy.isHttpUrl(finalUrl)){
+              toast("T4播放地址解析失败："+(finalFailure==null?"未返回有效HTTP(S)地址":finalFailure));
+              return;
+            }
+            VodItem resolved=new VodItem(requested.title,requested.identifier,finalUrl,
+                requested.license,requested.posterUrl);
+            startVodPlayback(resolved,startPosition);
+          });
+        });
+      }catch(RejectedExecutionException rejected){
+        vodT4ResolutionPending=false;
+        toast("T4播放请求繁忙，请稍后重试");
+      }
+      return;
+    }
     if(currentVodPanel==null||vodCatalogueDialog==null||!vodCatalogueDialog.isShowing()
         ||!activityStarted||isFinishing()||isDestroyed())return;
     revokePendingVodStart();
