@@ -4461,31 +4461,43 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.CMS_JSON
         ||keyword==null||keyword.trim().isEmpty())return items;
-    String requestUrl=VodCmsSourceAdapter.buildSearchUrl(source.url,keyword,1);
-    org.json.JSONObject payload=new org.json.JSONObject(httpGetFast(requestUrl));
-    CmsVodApiParser.Page page=CmsVodApiParser.parse(payload.toString());
-    for(CmsVodApiParser.Item record:page.items){
-      if(Thread.currentThread().isInterrupted())break;
-      VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
-      String playableUrl="";
-      String episodeName="";
-      String lineName="";
-      for(VodPlaybackSourceParser.PlaySource line:playback.sources){
-        if(line.episodes.isEmpty())continue;
-        for(VodPlaybackSourceParser.Episode episode:line.episodes){
-          if(SourceSelectionPolicy.isHttpUrl(episode.url)){
-            playableUrl=episode.url;episodeName=episode.name;lineName=line.name;break;
+    // Keep the search bounded, but don't silently ignore the next pages when a
+    // provider reports a larger catalogue. A single slow source still shares
+    // the caller's global search deadline and can be cancelled independently.
+    java.util.HashSet<String> seenRecords=new java.util.HashSet<>();
+    int pageLimit=1;
+    for(int pageNumber=1;pageNumber<=pageLimit&&pageNumber<=3;pageNumber++){
+      if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
+      String requestUrl=VodCmsSourceAdapter.buildSearchUrl(source.url,keyword,pageNumber);
+      org.json.JSONObject payload=new org.json.JSONObject(httpGetFast(requestUrl));
+      CmsVodApiParser.Page page=CmsVodApiParser.parse(payload.toString());
+      if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
+      if(page.items.isEmpty())break;
+      for(CmsVodApiParser.Item record:page.items){
+        if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
+        if(!seenRecords.add(record.id))continue;
+        VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
+        String playableUrl="";
+        String episodeName="";
+        String lineName="";
+        for(VodPlaybackSourceParser.PlaySource line:playback.sources){
+          if(line.episodes.isEmpty())continue;
+          for(VodPlaybackSourceParser.Episode episode:line.episodes){
+            if(SourceSelectionPolicy.isHttpUrl(episode.url)){
+              playableUrl=episode.url;episodeName=episode.name;lineName=line.name;break;
+            }
           }
+          if(!playableUrl.isEmpty())break;
         }
-        if(!playableUrl.isEmpty())break;
+        // Keep complete playback metadata for the detail/episode chooser.
+        // A parsed URL is metadata, not proof of a successful stream.
+        if(playableUrl.isEmpty())continue;
+        String identity="cms:"+source.id+":"+record.id;
+        String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
+        items.add(new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
+            record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name));
+        if(items.size()>=40)break;
       }
-      // Retain the complete parsed playback metadata for the detail/episode
-      // chooser. The card's URL is only a safe fallback, not the selected episode.
-      if(playableUrl.isEmpty())continue;
-      String identity="cms:"+source.id+":"+record.id;
-      String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
-      items.add(new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
-          record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name));
       if(items.size()>=40)break;
     }
     return items;
