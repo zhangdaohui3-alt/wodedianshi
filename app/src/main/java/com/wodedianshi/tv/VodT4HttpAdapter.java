@@ -44,7 +44,23 @@ public final class VodT4HttpAdapter {
         return url;
     }
 
-    // Avoid java.util.Base64: it is unavailable on some Android 6/7 runtimes (minSdk 23).\n    private static String base64(byte[] input) {\n        final char[] alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toCharArray();\n        StringBuilder out = new StringBuilder((input.length + 2) / 3 * 4);\n        for (int i = 0; i < input.length; i += 3) {\n            int a = input[i] & 0xff;\n            int b = i + 1 < input.length ? input[i + 1] & 0xff : 0;\n            int d = i + 2 < input.length ? input[i + 2] & 0xff : 0;\n            out.append(alphabet[a >>> 2]);\n            out.append(alphabet[((a & 3) << 4) | (b >>> 4)]);\n            out.append(i + 1 < input.length ? alphabet[((b & 15) << 2) | (d >>> 6)] : '=');\n            out.append(i + 2 < input.length ? alphabet[d & 63] : '=');\n        }\n        return out.toString();\n    }\n\n    private static String append(String endpoint, String key, String value) {
+    // Avoid java.util.Base64: it is unavailable on some Android 6/7 runtimes (minSdk 23).
+    private static String base64(byte[] input) {
+        final char[] alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toCharArray();
+        StringBuilder out = new StringBuilder((input.length + 2) / 3 * 4);
+        for (int i = 0; i < input.length; i += 3) {
+            int a = input[i] & 0xff;
+            int b = i + 1 < input.length ? input[i + 1] & 0xff : 0;
+            int d = i + 2 < input.length ? input[i + 2] & 0xff : 0;
+            out.append(alphabet[a >>> 2]);
+            out.append(alphabet[((a & 3) << 4) | (b >>> 4)]);
+            out.append(i + 1 < input.length ? alphabet[((b & 15) << 2) | (d >>> 6)] : '=');
+            out.append(i + 2 < input.length ? alphabet[d & 63] : '=');
+        }
+        return out.toString();
+    }
+
+    private static String append(String endpoint, String key, String value) {
         String normalized = VodSourceDefinition.normalizeUrl(endpoint);
         int queryAt = normalized.indexOf('?');
         String base = queryAt < 0 ? normalized : normalized.substring(0, queryAt);
