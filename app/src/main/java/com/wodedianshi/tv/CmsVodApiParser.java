@@ -111,7 +111,8 @@ public final class CmsVodApiParser {
 
     private static String normalizeCategoryName(String value) {
         if (value == null) return "";
-        return value.trim().replaceAll("[\\\\s·・_\\-]+", "").toLowerCase(java.util.Locale.ROOT);
+        return value.trim().replaceAll("\\s+", "").replace("·", "").replace("・", "")
+                .replace("_", "").replace("-", "").toLowerCase(java.util.Locale.ROOT);
     }
 
     public static Page parse(String json) throws org.json.JSONException {
