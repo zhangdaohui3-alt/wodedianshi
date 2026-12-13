@@ -13,9 +13,16 @@ public class VodResultMergePolicyTest {
                 "https://archive.org/download/film/video.mp4"));
     }
 
-    @Test public void httpAndMissingUrlsAreNotDisplayable() {
+    @Test public void httpAndHttpsChinaSourcesAreDisplayable() {
+        assertTrue(VodResultMergePolicy.isDisplayableDirectCandidate("cms:film-1",
+                "http://media.example.cn/movie.m3u8"));
+        assertTrue(VodResultMergePolicy.isDisplayableDirectCandidate("cms:film-2",
+                "HTTPS://media.example.cn/movie.mp4"));
+    }
+
+    @Test public void missingAndNonHttpUrlsAreNotDisplayable() {
         assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("film-1",
-                "http://example.com/movie.mp4"));
+                "ftp://example.com/movie.mp4"));
         assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("film-1", ""));
     }
 
