@@ -106,6 +106,13 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
     }
 
     @Override public void play(String url) {
+        play(url, java.util.Collections.emptyMap());
+    }
+
+    public void play(String url, java.util.Map<String, String> requestHeaders) {
+        final java.util.Map<String, String> headers = requestHeaders == null
+                ? java.util.Collections.emptyMap()
+                : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(requestHeaders));
         submit(() -> {
             if (released) {
                 engine.initialize();
@@ -113,7 +120,7 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                 released = false;
             }
             if (revoked) return;
-            engine.play(url);
+            engine.play(url, headers);
             schedulePoll(0L);
         });
     }
