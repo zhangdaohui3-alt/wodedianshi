@@ -2905,7 +2905,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Search landing panel inspired by iQIYI: grouped content types, genres,
     // and regions/catalogues are visible directly under the search input.
     String[][] searchGroups={
-      {"内容类型","电影","电视剧","综艺","纪录片","动漫"},
+      {"内容类型","电影","电视剧","综艺","纪录片","动漫","我的影视源"},
       {"画质筛选","1080P高清电影","4K超清电影"},
       {"题材筛选","动作片","战争片","悬疑","犯罪","喜剧","科幻","恐怖片","爱情","家庭","历史"},
       {"地区筛选","中国电影","华语经典","香港","台湾","欧美经典","日本"}
@@ -4183,6 +4183,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       ArrayList<Future<ArrayList<VodItem>>> sourceFutures=new ArrayList<>();
       CompletionService<ArrayList<VodItem>> sourceCompletion=new PurgeableCompletionService<>(vodSourceWorker);
       boolean titleSearch=category.startsWith("搜索：");
+      boolean configuredSourceCatalogue="我的影视源".equals(category);
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
@@ -4193,7 +4194,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           for(VodItem item:cctvItems)if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
         }
 
-        String q="mediatype:movies";
+        String q=configuredSourceCatalogue?"":"mediatype:movies";
         if(titleSearch){
           String term=searchTerm.replace("\\"," ").replace("\""," ").replaceAll("[\\r\\n]+"," ").trim();
           String phrase=term.replaceAll("\\s+"," ");
@@ -4234,11 +4235,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         else if("欧美经典".equals(category))q+=" AND (language:English OR language:eng) AND (collection:feature_films OR subject:classic)";
         else if("默片经典".equals(category))q+=" AND (subject:silent film OR title:silent)";
         else if("短片".equals(category))q+=" AND (subject:short film OR subject:shorts)";
-        else if(!titleSearch&&!Arrays.asList("世界公版电影","精选电影","多源精选","电影","公开电视剧","公开综艺","纪录片·历史","纪录片·自然","纪录片·科学","中国电影","中国老电影","华语经典","中国经典影像","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","戏曲","4K超清电影","1080P高清电影","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","战争片","恐怖片","动作片","动画","喜剧","科幻","剧情","欧美经典","默片经典","短片","国产短片").contains(category))q+=" AND title:("+category.replace(" "," AND ")+")";
+        else if(!titleSearch&&!configuredSourceCatalogue&&!Arrays.asList("世界公版电影","精选电影","多源精选","电影","公开电视剧","公开综艺","纪录片·历史","纪录片·自然","纪录片·科学","中国电影","中国老电影","华语经典","中国经典影像","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","戏曲","4K超清电影","1080P高清电影","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","战争片","恐怖片","动作片","动画","喜剧","科幻","剧情","欧美经典","默片经典","短片","国产短片").contains(category))q+=" AND title:("+category.replace(" "," AND ")+")";
 
         ArrayList<String> queries=new ArrayList<>();
         if(titleSearch)queries.addAll(VodSearchPlan.archiveQueries(searchTerm,requestRegion));
-        else queries.add(q);
+        else if(!configuredSourceCatalogue)queries.add(q);
         if("戏曲".equals(category)){
           queries.add("mediatype:movies AND (title:Chinese opera OR title:traditional Chinese opera OR subject:Chinese opera OR title:Peking opera)");
           queries.add("mediatype:movies AND (title:京剧 OR title:越剧 OR title:黄梅戏 OR title:豫剧 OR title:粤剧 OR title:戏曲)");
@@ -4382,7 +4383,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(titleSearch)commonsQuery=searchTerm+("中国".equals(requestRegion)?" Chinese film":" international film");
         // The 4K category must only accept Archive records whose file metadata
         // proves UHD dimensions; do not mix in providers without resolution evidence.
-        if("4K超清电影".equals(category))commonsQuery=null;
+        if("4K超清电影".equals(category)||configuredSourceCatalogue)commonsQuery=null;
         boolean cctvSearch=titleSearch&&"中国".equals(requestRegion);
         if(cctvSearch)sourceFutures.add(sourceCompletion.submit(()->fetchCctvSearchVod(searchTerm)));
         else if(Arrays.asList("中国电影","中国老电影","华语经典","中国纪录片","中文纪录片","中国动画","中文动画","中国历史影像","中国经典影像").contains(category))
@@ -4408,11 +4409,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         else if("动作片".equals(category))locQuery="action film";
         else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))locQuery=category;
         if(titleSearch)locQuery=searchTerm;
-        if("4K超清电影".equals(category))locQuery=null;
+        if("4K超清电影".equals(category)||configuredSourceCatalogue)locQuery=null;
          if(locQuery!=null&&found.size()<80){final String term=locQuery;sourceFutures.add(sourceCompletion.submit(()->fetchLocPublicDomainVod(term)));}
         // Query the user's enabled script-free CMS sources alongside the public catalogues.
         // Each provider gets an independent bounded task; a slow source cannot block the others.
-        if(titleSearch&&!searchTerm.isEmpty()){
+        if((titleSearch&&!searchTerm.isEmpty())||configuredSourceCatalogue){
           int cmsSourceCount=0;
           for(VodSourceDefinition configuredSource:VodSourceRegistryStore.load(this)){
             if(configuredSource==null||!configuredSource.enabled
@@ -4427,9 +4428,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             final VodSourceDefinition cmsSource=configuredSource;
             sourceFutures.add(sourceCompletion.submit(()->{
               try{
-                ArrayList<VodItem> result=cmsSource.kind==VodSourceDefinition.Kind.M3U
-                    ?fetchM3uVodSource(cmsSource,searchTerm)
-                    :fetchCmsVodSource(cmsSource,searchTerm);
+                ArrayList<VodItem> result;
+                if(cmsSource.kind==VodSourceDefinition.Kind.M3U){
+                  result=titleSearch?fetchM3uVodSource(cmsSource,searchTerm)
+                      :fetchM3uVodCatalogue(cmsSource);
+                }else{
+                  result=titleSearch?fetchCmsVodSource(cmsSource,searchTerm)
+                      :fetchCmsVodCatalogue(cmsSource);
+                }
                 VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
                 return result;
               }catch(Exception sourceError){
@@ -4476,7 +4482,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!result.isEmpty()){
           writeVodCache(cacheKey,result,true);
           renderVodItems(category,result,status,results,false);
-          status.setText("「"+category+"」 · 多目录聚合 "+result.size()+" 部（含公开馆藏；首次播放会验证链接）");
+          status.setText(configuredSourceCatalogue
+              ?"我的影视源 · 已加载 "+result.size()+" 部（最多8路来源、每路最多40部；不是全站总数）"
+              :"「"+category+"」 · 多目录聚合 "+result.size()+" 部（含公开馆藏；首次播放会验证链接）");
         }else if(cached.isEmpty()){
           status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
         }else{
@@ -4550,6 +4558,61 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     return items;
   }
+  private ArrayList<VodItem> fetchCmsVodCatalogue(VodSourceDefinition source)throws Exception{
+    ArrayList<VodItem> items=new ArrayList<>();
+    if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.CMS_JSON)return items;
+    java.util.HashSet<String> seenRecords=new java.util.HashSet<>();
+    int pageLimit=1;
+    for(int pageNumber=1;pageNumber<=pageLimit&&pageNumber<=3;pageNumber++){
+      if(Thread.currentThread().isInterrupted())
+        throw new java.io.InterruptedIOException("影视目录加载已取消");
+      String requestUrl=VodCmsSourceAdapter.buildCatalogueUrl(source.url,pageNumber);
+      org.json.JSONObject payload=new org.json.JSONObject(httpGetFast(requestUrl));
+      CmsVodApiParser.Page page=CmsVodApiParser.parse(payload.toString());
+      if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
+      if(page.items.isEmpty())break;
+      for(CmsVodApiParser.Item record:page.items){
+        if(Thread.currentThread().isInterrupted())
+          throw new java.io.InterruptedIOException("影视目录加载已取消");
+        if(!seenRecords.add(record.id))continue;
+        VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
+        String playableUrl="",lineName="",episodeName="";
+        for(VodPlaybackSourceParser.PlaySource line:playback.sources){
+          for(VodPlaybackSourceParser.Episode episode:line.episodes){
+            if(SourceSelectionPolicy.isHttpUrl(episode.url)){
+              playableUrl=episode.url;lineName=line.name;episodeName=episode.name;break;
+            }
+          }
+          if(!playableUrl.isEmpty())break;
+        }
+        if(playableUrl.isEmpty())continue;
+        String identity="cms:"+source.id+":"+record.id;
+        String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
+        items.add(new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
+            record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name));
+        if(items.size()>=40)break;
+      }
+      if(items.size()>=40)break;
+    }
+    return items;
+  }
+
+  private ArrayList<VodItem> fetchM3uVodCatalogue(VodSourceDefinition source)throws Exception{
+    ArrayList<VodItem> items=new ArrayList<>();
+    if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.M3U)return items;
+    String playlist=httpGetFast(source.url);
+    if(Thread.currentThread().isInterrupted())
+      throw new java.io.InterruptedIOException("影视目录加载已取消");
+    List<VodM3uParser.Item> parsed=VodM3uParser.browse(playlist,40);
+    for(VodM3uParser.Item record:parsed){
+      if(Thread.currentThread().isInterrupted())break;
+      String identity="m3u:"+source.id+":"+record.url;
+      String license="M3U · "+source.name+(record.category.isEmpty()?"":" · "+record.category);
+      items.add(new VodItem(record.title,identity,record.url,license,""));
+    }
+    return items;
+  }
+
   private ArrayList<VodItem> fetchM3uVodSource(VodSourceDefinition source,String keyword)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.M3U
