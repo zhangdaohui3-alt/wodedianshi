@@ -17,6 +17,17 @@ public class CmsVodApiParserTest {
         assertEquals("29", categories.get(1).id);
     }
 
+    @Test public void resolvesOnlyExactProviderCategoryNames() throws Exception {
+        java.util.List<CmsVodApiParser.Category> categories =
+                CmsVodApiParser.parseCategories("{\"class\":["
+                        + "{\"type_id\":\"17\",\"type_name\":\"国产电影\"},"
+                        + "{\"type_id\":\"29\",\"type_name\":\"电视剧\"}]}");
+        assertEquals("17", CmsVodApiParser.findCategoryId(categories, "国产电影"));
+        assertEquals("29", CmsVodApiParser.findCategoryId(categories, "电视剧"));
+        assertEquals("", CmsVodApiParser.findCategoryId(categories, "电影"));
+        assertEquals("", CmsVodApiParser.findCategoryId(categories, "综艺"));
+    }
+
     @Test public void parsesMacCmsListAndKeepsMetadataSeparateFromPlayback() throws Exception {
         String json = "{\"code\":1,\"page\":2,\"pagecount\":9,\"limit\":20,\"total\":173,"
                 + "\"list\":[{\"vod_id\":\"501\",\"vod_name\":\"流浪地球2\","
