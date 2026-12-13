@@ -6,7 +6,7 @@ import java.util.Locale;
 
 /** Immutable, script-free description of one VOD catalogue source. */
 public final class VodSourceDefinition {
-    public enum Kind { CMS_JSON, M3U, GITHUB_RAW, GITHUB_REPOSITORY }
+    public enum Kind { CMS_JSON, CMS_XML, M3U, GITHUB_RAW, GITHUB_REPOSITORY }
 
     public final String id;
     public final String name;
@@ -23,6 +23,11 @@ public final class VodSourceDefinition {
     }
 
     public static VodSourceDefinition fromUrl(String rawUrl, String displayName) {
+        return fromUrl(rawUrl, displayName, null);
+    }
+
+    /** Explicit protocol kind is used for TVBox type=0 XML entries. */
+    public static VodSourceDefinition fromUrl(String rawUrl, String displayName, Kind requestedKind) {
         String normalized = normalizeUrl(rawUrl);
         URI uri = URI.create(normalized);
         String host = uri.getHost().toLowerCase(Locale.ROOT);
@@ -45,6 +50,14 @@ public final class VodSourceDefinition {
             kind = Kind.GITHUB_RAW;
         } else {
             kind = Kind.CMS_JSON;
+        }
+        if (requestedKind != null) {
+            if (requestedKind == Kind.CMS_XML || requestedKind == Kind.CMS_JSON) {
+                if (kind != Kind.CMS_JSON) throw new IllegalArgumentException("CMS kind requires an HTTP CMS endpoint");
+                kind = requestedKind;
+            } else if (requestedKind != kind) {
+                throw new IllegalArgumentException("requested source kind does not match URL");
+            }
         }
         String name = displayName == null ? "" : displayName.trim();
         if (name.isEmpty()) {
