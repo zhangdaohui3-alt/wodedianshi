@@ -36,6 +36,17 @@ public class VodSourceImportParserTest {
         assertEquals(VodSourceDefinition.Kind.CMS_JSON, result.sources.get(1).kind);
     }
 
+    @Test public void classifiesRawAndBlobGithubPlaylistsAsM3u() {
+        VodSourceDefinition raw = VodSourceDefinition.fromUrl(
+                "https://raw.githubusercontent.com/example/catalog/main/movies.m3u", "");
+        VodSourceDefinition blob = VodSourceDefinition.fromUrl(
+                "https://github.com/example/catalog/blob/main/movies.m3u8", "");
+        assertEquals(VodSourceDefinition.Kind.M3U, raw.kind);
+        assertEquals(VodSourceDefinition.Kind.M3U, blob.kind);
+        assertEquals("https://raw.githubusercontent.com/example/catalog/main/movies.m3u8",
+                blob.url);
+    }
+
     @Test public void rejectsNonHttpAndCredentialBearingUrls() {
         VodSourceImportParser.Result result = VodSourceImportParser.parse(
                 "file:///sdcard/source.m3u\nhttps://user:pass@example.org/api");
