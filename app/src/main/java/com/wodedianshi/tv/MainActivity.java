@@ -3738,7 +3738,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void onFailure(String reason){
           if(!current())return;
           saveLiveDiagnostic("VOD_LIBVLC_FAILURE","session="+session+" reason="+safeDiagnosticDetail(reason));
-          checkpointVodHistory();releaseVodFallback();
+          checkpointVodHistory();
+          long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()));
+          releaseVodFallback();
+          // LibVLC is the second engine, not the final source: after its native
+          // teardown is queued, hand the same episode to the next untried CMS URL.
+          if(retryNextCmsVodRoute(item,retryPosition))return;
           if(pendingVodRecoveryDecision!=null){
             completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
           }else if(onFailure!=null)onFailure.run();
@@ -3796,7 +3801,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           fallbackLastOutputCounters[1]=audioBuffers;
           if(now-fallbackStartedAt>=30000L){
             saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]+" audio_track_ready="+fallbackAudioTrackReady[0]);
+            long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()));
             releaseVodFallback();
+            if(retryNextCmsVodRoute(item,retryPosition))return;
             if(pendingVodRecoveryDecision!=null){
               completePendingVodEngineRecovery(
                   com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
@@ -3822,8 +3829,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         uiHandler.postDelayed(vodPendingSeekTask,500L);
       }
     }catch(RuntimeException|LinkageError error){
+      long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,resumePosition));
       releaseVodFallback();
       saveLiveDiagnostic("VOD_LIBVLC_START_FAILURE","type="+error.getClass().getSimpleName());
+      if(retryNextCmsVodRoute(item,retryPosition))return;
       if(pendingVodRecoveryDecision!=null)
         completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
       else if(onFailure!=null)onFailure.run();
