@@ -3842,9 +3842,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void onReady(){if(current()){fallbackPlaying[0]=true;saveLiveDiagnostic("VOD_LIBVLC_PLAYING","session="+session+" playing_event=true");restorePosition();}}
         @Override public void onVideoOutput(boolean available){if(current()){
           fallbackVideoOutput[0]=available;if(!available)fallbackHealthySince[0]=0L;
-          String sourceId=vodSourceIdFromIdentifier(item.identifier);
-          if(available&&!sourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,sourceId,
-              VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,true,System.currentTimeMillis());
+          // Output availability is only a startup signal. Do not clear the
+          // source failure streak until the watchdog confirms sustained output.
           saveLiveDiagnostic("VOD_LIBVLC_VIDEO_OUTPUT","session="+session+" available="+available);
           if(available)restorePosition();
         }}
@@ -3881,6 +3880,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // Reaching EOF through the fallback engine is stronger evidence than
           // an early startup callback; do not strand the coordinator event if
           // a short clip ends before the five-second health window.
+          String endedSourceId=vodSourceIdFromIdentifier(item.identifier);
+          if(!endedSourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,
+              endedSourceId,VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,
+              true,System.currentTimeMillis());
           if(pendingVodRecoveryDecision!=null)
             completePendingVodEngineRecovery(
                 com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
@@ -3910,6 +3913,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(healthy){
             if(fallbackHealthySince[0]==0L)fallbackHealthySince[0]=now;
             if(countersAdvanced&&now-fallbackHealthySince[0]>=5000L){
+              String confirmedSourceId=vodSourceIdFromIdentifier(item.identifier);
+              if(!confirmedSourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,
+                  confirmedSourceId,VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,
+                  true,System.currentTimeMillis());
               saveLiveDiagnostic("VOD_LIBVLC_HEALTH_CONFIRMED",
                   "session="+session+" stableMs="+(now-fallbackHealthySince[0])
                       +" playing=true videoOutput=true audioTrackSelected=true"
