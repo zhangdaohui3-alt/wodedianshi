@@ -34,9 +34,7 @@ public final class CmsVodApiParser {
         }
 
         /** Presence of play metadata is not proof that the stream is currently playable. */
-        public boolean hasPlayMetadata() {
-            return !playUrl.isEmpty();
-        }
+        public boolean hasPlayMetadata() { return !playUrl.isEmpty(); }
 
         /** Parsed multi-line playback choices; metadata remains distinct from playable verification. */
         public VodPlaybackSourceParser.Result parsePlaybackSources() {
@@ -72,10 +70,11 @@ public final class CmsVodApiParser {
         if (rows == null && root.opt("data") instanceof JSONArray) rows = root.optJSONArray("data");
         if (rows == null) rows = new JSONArray();
 
-        int page = firstInt(root, data, "page", 1);
-        int pageCount = firstInt(root, data, "pagecount", firstInt(root, data, "page_count", 1));
-        int limit = firstInt(root, data, "limit", rows.length());
-        int total = firstInt(root, data, "total", rows.length());
+        int page = firstInt(root, data, result, "page", 1);
+        int pageCount = firstInt(root, data, result, "pagecount",
+                firstInt(root, data, result, "page_count", 1));
+        int limit = firstInt(root, data, result, "limit", rows.length());
+        int total = firstInt(root, data, result, "total", rows.length());
 
         ArrayList<Item> items = new ArrayList<>();
         for (int i = 0; i < rows.length(); i++) {
@@ -95,9 +94,11 @@ public final class CmsVodApiParser {
         return new Page(page, pageCount, limit, total, items);
     }
 
-    private static int firstInt(JSONObject root, JSONObject nested, String key, int fallback) {
+    private static int firstInt(JSONObject root, JSONObject data, JSONObject result,
+                                 String key, int fallback) {
         if (root != null && root.has(key)) return root.optInt(key, fallback);
-        if (nested != null && nested.has(key)) return nested.optInt(key, fallback);
+        if (data != null && data.has(key)) return data.optInt(key, fallback);
+        if (result != null && result.has(key)) return result.optInt(key, fallback);
         return fallback;
     }
 
@@ -109,7 +110,5 @@ public final class CmsVodApiParser {
         return "";
     }
 
-    private static String safe(String value) {
-        return value == null ? "" : value.trim();
-    }
+    private static String safe(String value) { return value == null ? "" : value.trim(); }
 }
