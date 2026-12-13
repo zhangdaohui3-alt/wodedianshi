@@ -4373,9 +4373,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(configuredSource==null||!configuredSource.enabled
                 ||(configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON
                     &&configuredSource.kind!=VodSourceDefinition.Kind.M3U))continue;
-            if(cmsSourceCount++>=8)break;
+            // Circuit-open providers must not consume one of the eight active
+            // probe slots; otherwise later healthy sources can be starved.
             if(!VodSourceRegistryStore.canAttempt(this,configuredSource.id,
                 System.currentTimeMillis()))continue;
+            if(cmsSourceCount>=8)break;
+            cmsSourceCount++;
             final VodSourceDefinition cmsSource=configuredSource;
             sourceFutures.add(sourceCompletion.submit(()->{
               try{
