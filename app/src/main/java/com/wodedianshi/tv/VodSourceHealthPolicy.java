@@ -46,8 +46,9 @@ public final class VodSourceHealthPolicy {
     public static Snapshot restore(State state, int failures, long lastSuccessAtMs,
                                    long lastFailureAtMs, long nextAttemptAtMs) {
         int safeFailures = Math.max(0, failures);
-        State safeState = state == null ? State.HEALTHY
-                : safeFailures >= CIRCUIT_FAILURE_THRESHOLD && state != State.HEALTHY
+        // The failure streak is authoritative. A stale/corrupt state label must
+        // never downgrade a three-failure circuit back to an attemptable state.
+        State safeState = safeFailures >= CIRCUIT_FAILURE_THRESHOLD
                 ? State.CIRCUIT_OPEN : safeFailures == 0 ? State.HEALTHY : State.DEGRADED;
         return new Snapshot(safeState, safeFailures, Math.max(0L, lastSuccessAtMs),
                 Math.max(0L, lastFailureAtMs), Math.max(0L, nextAttemptAtMs));
