@@ -52,6 +52,11 @@ public final class VodT4HttpAdapter {
         return appendIfNotEmpty(url, "extend", sourceExtension);
     }
 
+    /** Adds/replaces the page parameter while preserving existing raw query values. */
+    public static String withPage(String endpoint, int page) {
+        return append(endpoint, "pg", String.valueOf(Math.max(1, page)));
+    }
+
     public static String buildPlayUrl(String endpoint, String playFlag, String playId,
                                       String sourceExtension) {
         String url = append(endpoint, "play", playId == null ? "" : playId);
