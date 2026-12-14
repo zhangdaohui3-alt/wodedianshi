@@ -34,7 +34,7 @@ public final class VodM3uParser {
             String title = entry.name == null ? "" : entry.name.trim();
             String url = entry.url.trim();
             String group = entry.group == null ? "" : entry.group.trim();
-            if (title.isEmpty() || !SourceSelectionPolicy.isHttpUrl(url) || isLiveGroup(group)) return;
+            if (title.isEmpty() || !SourceSelectionPolicy.isHttpUrl(url) || isLiveGroup(group)\n                    || isBroadcastChannel(entry)) return;
             String searchable = normalize(title + " " + group);
             if (!searchable.contains(needle)) return;
             if (!isVODGroup(group) && !normalize(title).contains(needle)) return;
@@ -92,6 +92,14 @@ public final class VodM3uParser {
             return actual.contains("动漫") || actual.contains("动画") || actual.contains("anime");
         // Genre filters are provider-specific; do not guess and discard valid entries.
         return true;
+    }
+
+    /**
+     * IPTV channel playlists commonly label 24/7 movie channels as "Movies".
+     * A tvg-id is an EPG channel identity, so it must not become a film record.
+     */
+    private static boolean isBroadcastChannel(PlaylistParser.ChannelSource entry) {
+        return entry != null && entry.tvgId != null && !entry.tvgId.trim().isEmpty();
     }
 
     private static boolean isLiveGroup(String group) {
