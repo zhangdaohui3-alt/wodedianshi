@@ -8390,11 +8390,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       }
       int replaced=outcome.replacedRoutes.size();
-      toast("刷新完成：新增 "+(outcome.added-replaced)+" 条，替换 "+replaced+" 条失效备用线路，已保存；当前播放不变");
+      toast("频道恢复完成：旧线路复测 "+outcome.savedConclusive+"/"+outcome.savedChecked
+          +" 条通过；新候选验证通过 "+outcome.validated+" 条，新增 "+(outcome.added-replaced)
+          +" 条，替换 "+replaced+" 条失效备用线路");
     }else if(outcome.status==SourceUpdateWorker.SingleRefreshResult.Status.FULL){
-      toast("已搜索新线路，但没有符合安全淘汰条件的备用线路，原线路保留");
+      toast("旧线路复测 "+outcome.savedConclusive+"/"+outcome.savedChecked
+          +" 条通过；已搜索新线路，但暂未满足替换条件，原线路保留");
     }else{
-      toast("本轮未找到通过预检的新线路"+(outcome.bounded?"（搜索范围有限）":"")+"，原线路保留");
+      toast("旧线路复测 "+outcome.savedConclusive+"/"+outcome.savedChecked
+          +" 条通过；本轮未发现通过预检的新线路"+(outcome.bounded?"（搜索未全部完成，可再次刷新续查）":"")+"，原线路保留");
     }
     resumeAfterSingleChannelRefresh(request,outcome);
     reloadDeferredCatalogueIfIdle();
