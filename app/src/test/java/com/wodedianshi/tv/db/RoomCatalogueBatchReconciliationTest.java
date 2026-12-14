@@ -89,11 +89,11 @@ public class RoomCatalogueBatchReconciliationTest {
         assertEquals(Collections.singletonList(Arrays.asList("a","b")),r.queries);
         assertEquals(Arrays.asList("a","b"),r.updates);
         assertEquals(Collections.singletonList("c"),r.inserts);
-        assertEquals(Collections.singletonList("a|obsolete"),r.deletes);
+        assertTrue("underfilled snapshots must retain omitted prior routes",r.deletes.isEmpty());
         List<String> changes=new ArrayList<>();
         for(BackupSourceEntity row:r.sourceWrites)
             changes.add(row.channelId+"|"+row.url+"|"+row.priority+"|"+row.scopesJson);
-        assertEquals(Arrays.asList("a|new|1|[]","b|shared|1|[]","b|scope|0|[\"china\"]","c|shared|0|[]"),changes);
+        assertEquals(Arrays.asList("a|new|1|[]","a|obsolete|2|[]","b|shared|1|[]","b|scope|0|[\"china\"]","c|shared|0|[]"),changes);
     }
     @Test public void sixtyFourExistingChannelsUseOneQueryAndNoSourceRewrites() {
         RecordingDao r=new RecordingDao();
