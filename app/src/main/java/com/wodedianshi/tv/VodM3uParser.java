@@ -66,7 +66,7 @@ public final class VodM3uParser {
             String url = entry.url.trim();
             String group = entry.group == null ? "" : entry.group.trim();
             if (title.isEmpty() || !SourceSelectionPolicy.isHttpUrl(url)
-                    || isLiveGroup(group) || !isVODGroup(group)
+                    || isLiveGroup(group) || isBroadcastChannel(entry) || !isVODGroup(group)
                     || !matchesBrowseCategory(group, category)) return;
             String key = url.toLowerCase(Locale.ROOT);
             if (!urls.add(key)) return;
