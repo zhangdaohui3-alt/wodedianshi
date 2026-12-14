@@ -4653,7 +4653,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }catch(Exception ignored){}
         }
         // Enforce one shared provider budget, not 6.5 seconds per provider.
-        for(Future<ArrayList<VodItem>> pendingSource:sourceFutures)if(!pendingSource.isDone())pendingSource.cancel(true);
+        for(Future<ArrayList<VodItem>> pendingSource:sourceFutures)if(!pendingSource.isDone()){
+          if(configuredSourceCatalogue)configuredSourceBatchSucceeded[0]=false;
+          pendingSource.cancel(true);
+        }
       }catch(Exception e){error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
       finally{
         // A cancelled catalogue request must release every child request too.
