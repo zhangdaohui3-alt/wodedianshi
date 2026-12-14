@@ -4115,7 +4115,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p){return fetchAuthorizedVod(doc,require1080p,false);}
   private VodItem fetchAuthorizedVod(org.json.JSONObject doc,boolean require1080p,boolean require4k){
     String id=doc.optString("identifier",""),title=doc.optString("title",id);
-    if(id.isEmpty())return null;
+    if(!InternetArchiveVodAdapter.isSafeIdentifier(id))return null;
     try{
       org.json.JSONObject meta=new org.json.JSONObject(httpGetFast("https://archive.org/metadata/"+URLEncoder.encode(id,"UTF-8")));
       org.json.JSONObject md=meta.optJSONObject("metadata");if(md==null)return null;
