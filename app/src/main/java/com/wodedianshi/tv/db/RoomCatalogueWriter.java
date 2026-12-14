@@ -26,7 +26,7 @@ public final class RoomCatalogueWriter {
         final ChannelEntity channel;
         final List<BackupSourceEntity> sources;
         PreparedChannel(ChannelEntity channel,List<BackupSourceEntity> sources) {
-            this.channel=channel;this.sources=sources;
+            this.channel=channel;this.sources=sources==null?new ArrayList<>():new ArrayList<>(sources);
         }
     }
 
