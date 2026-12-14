@@ -28,14 +28,20 @@ public class CmsVodApiParserTest {
         assertEquals("", CmsVodApiParser.findCategoryId(categories, "综艺"));
     }
 
-    @Test public void refusesAmbiguousBroadMovieAliasInsteadOfMixingOrGuessing() throws Exception {
+    @Test public void resolvesBroadMovieCategoryToExplicitMovieSubcategoriesOnly() throws Exception {
         java.util.List<CmsVodApiParser.Category> categories =
                 CmsVodApiParser.parseCategories("{\"class\":["
                         + "{\"type_id\":\"17\",\"type_name\":\"国产电影\"},"
                         + "{\"type_id\":\"18\",\"type_name\":\"港台电影\"},"
-                        + "{\"type_id\":\"29\",\"type_name\":\"电视剧\"}]}");
+                        + "{\"type_id\":\"19\",\"type_name\":\"电影解说\"},"
+                        + "{\"type_id\":\"29\",\"type_name\":\"电视剧\"},"
+                        + "{\"type_id\":\"30\",\"type_name\":\"综艺\"}]}");
+        assertEquals(java.util.Arrays.asList("17", "18"),
+                CmsVodApiParser.findCategoryIds(categories, "电影"));
         assertEquals("", CmsVodApiParser.findCategoryId(categories, "电影"));
-        assertEquals("29", CmsVodApiParser.findCategoryId(categories, "电视剧"));
+        assertEquals(java.util.Collections.singletonList("29"),
+                CmsVodApiParser.findCategoryIds(categories, "电视剧"));
+        assertTrue(CmsVodApiParser.findCategoryIds(categories, "综艺").size() == 1);
     }
 
     @Test public void parsesMacCmsListAndKeepsMetadataSeparateFromPlayback() throws Exception {

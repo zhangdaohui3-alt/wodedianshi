@@ -4959,41 +4959,46 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       throw new java.io.InterruptedIOException("影视目录加载已取消");
     String firstPayload=httpGetFast(VodCmsSourceAdapter.buildCatalogueUrl(source.url,1),source.requestHeaders);
     List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
-    String categoryId="我的影视源".equals(category)?"":
-        CmsVodApiParser.findCategoryId(providerCategories,category);
-    // A category miss is not permission to show the provider's unfiltered catalogue.
-    // Keep source categories isolated rather than mixing films, series and variety.
-    if(!"我的影视源".equals(category)&&categoryId.isEmpty())return items;
-    String requestUrl=requestedPage<=1
-        ?(!categoryId.isEmpty()?VodCmsSourceAdapter.buildCategoryUrl(source.url,categoryId,1)
-            :VodCmsSourceAdapter.buildCatalogueUrl(source.url,1))
-        :(!categoryId.isEmpty()?VodCmsSourceAdapter.buildCategoryUrl(source.url,categoryId,requestedPage)
-            :VodCmsSourceAdapter.buildCatalogueUrl(source.url,requestedPage));
-    String payload=requestedPage<=1&&!categoryId.isEmpty()
-        ?httpGetFast(requestUrl,source.requestHeaders)
-        :(requestedPage<=1?firstPayload:httpGetFast(requestUrl,source.requestHeaders));
-    CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
+    List<String> categoryIds="我的影视源".equals(category)?java.util.Collections.<String>emptyList():
+        CmsVodApiParser.findCategoryIds(providerCategories,category);
+    // A category miss is not permission to show an unfiltered catalogue.
+    // "电影" may aggregate explicitly named movie subcategories, never series or variety.
+    if(!"我的影视源".equals(category)&&categoryIds.isEmpty())return items;
+    ArrayList<String> requestCategoryIds=new ArrayList<>();
+    if(categoryIds.isEmpty())requestCategoryIds.add("");
+    else requestCategoryIds.addAll(categoryIds);
     java.util.HashSet<String> seenRecords=new java.util.HashSet<>();
-    for(CmsVodApiParser.Item record:page.items){
+    for(String categoryId:requestCategoryIds){
       if(Thread.currentThread().isInterrupted())
         throw new java.io.InterruptedIOException("影视目录加载已取消");
-      if(!seenRecords.add(record.id))continue;
-      VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
-      String playableUrl="",lineName="",episodeName="";
-      for(VodPlaybackSourceParser.PlaySource line:playback.sources){
-        for(VodPlaybackSourceParser.Episode episode:line.episodes){
-          if(SourceSelectionPolicy.isHttpUrl(episode.url)){
-            playableUrl=episode.url;lineName=line.name;episodeName=episode.name;break;
+      String requestUrl=categoryId.isEmpty()
+          ?VodCmsSourceAdapter.buildCatalogueUrl(source.url,requestedPage)
+          :VodCmsSourceAdapter.buildCategoryUrl(source.url,categoryId,requestedPage);
+      String payload=requestedPage<=1&&categoryId.isEmpty()
+          ?firstPayload:httpGetFast(requestUrl,source.requestHeaders);
+      CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
+      for(CmsVodApiParser.Item record:page.items){
+        if(Thread.currentThread().isInterrupted())
+          throw new java.io.InterruptedIOException("影视目录加载已取消");
+        if(!seenRecords.add(record.id))continue;
+        VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
+        String playableUrl="",lineName="",episodeName="";
+        for(VodPlaybackSourceParser.PlaySource line:playback.sources){
+          for(VodPlaybackSourceParser.Episode episode:line.episodes){
+            if(SourceSelectionPolicy.isHttpUrl(episode.url)){
+              playableUrl=episode.url;lineName=line.name;episodeName=episode.name;break;
+            }
           }
+          if(!playableUrl.isEmpty())break;
         }
-        if(!playableUrl.isEmpty())break;
+        if(playableUrl.isEmpty())continue;
+        String identity="cms:"+source.id+":"+record.id;
+        String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
+        VodItem vodItem=new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
+            record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name);
+        vodItem.playbackHeaders=source.requestHeaders;items.add(vodItem);
+        if(items.size()>=40)break;
       }
-      if(playableUrl.isEmpty())continue;
-      String identity="cms:"+source.id+":"+record.id;
-      String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
-      VodItem vodItem=new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
-          record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name);
-      vodItem.playbackHeaders=source.requestHeaders;items.add(vodItem);
       if(items.size()>=40)break;
     }
     return items;
@@ -5011,14 +5016,30 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String homeUrl=VodT4HttpAdapter.buildHomeUrl(source.url,source.extension);
     String firstPayload=httpGetFast(VodT4HttpAdapter.withPage(homeUrl,1),source.requestHeaders);
     List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
-    String categoryId="我的影视源".equals(category)?"":
-        CmsVodApiParser.findCategoryId(providerCategories,category);
+    List<String> categoryIds="我的影视源".equals(category)?java.util.Collections.<String>emptyList():
+        CmsVodApiParser.findCategoryIds(providerCategories,category);
     // Never fall back to the unfiltered T4 home list for a specific category.
-    if(!"我的影视源".equals(category)&&categoryId.isEmpty())return new ArrayList<>();
-    String requestUrl=categoryId.isEmpty()?homeUrl:VodT4HttpAdapter.buildCategoryUrl(
-        source.url,categoryId,"",1,source.extension);
-    return fetchT4VodPage(source,requestUrl,
-        requestedPage<=1&&categoryId.isEmpty()?firstPayload:null,requestedPage,1);
+    if(!"我的影视源".equals(category)&&categoryIds.isEmpty())return new ArrayList<>();
+    ArrayList<String> requestCategoryIds=new ArrayList<>();
+    if(categoryIds.isEmpty())requestCategoryIds.add("");
+    else requestCategoryIds.addAll(categoryIds);
+    ArrayList<VodItem> combined=new ArrayList<>();
+    java.util.HashSet<String> seenItems=new java.util.HashSet<>();
+    for(String categoryId:requestCategoryIds){
+      if(Thread.currentThread().isInterrupted())
+        throw new java.io.InterruptedIOException("T4影视请求已取消");
+      String requestUrl=categoryId.isEmpty()?homeUrl:VodT4HttpAdapter.buildCategoryUrl(
+          source.url,categoryId,"",1,source.extension);
+      ArrayList<VodItem> categoryItems=fetchT4VodPage(source,requestUrl,
+          requestedPage<=1&&categoryId.isEmpty()?firstPayload:null,requestedPage,1);
+      for(VodItem item:categoryItems){
+        if(item==null||!seenItems.add(item.identifier))continue;
+        combined.add(item);
+        if(combined.size()>=40)break;
+      }
+      if(combined.size()>=40)break;
+    }
+    return combined;
   }
 
   /** T4 title search uses the provider's HTTP detail/search endpoint. */

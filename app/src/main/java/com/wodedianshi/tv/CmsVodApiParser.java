@@ -104,23 +104,31 @@ public final class CmsVodApiParser {
      * category (for example "国产电影") only when that mapping is unambiguous.
      * Multiple subcategories require explicit aggregation and are not guessed here.
      */
-    public static String findCategoryId(List<Category> categories, String displayName) {
+    /** Returns one exact provider category, or all clearly named movie subcategories. */
+    public static List<String> findCategoryIds(List<Category> categories, String displayName) {
         String wanted = normalizeCategoryName(displayName);
-        if (wanted.isEmpty() || categories == null) return "";
+        if (wanted.isEmpty() || categories == null) return Collections.emptyList();
         for (Category category : categories) {
             if (category != null && wanted.equals(normalizeCategoryName(category.name)))
-                return category.id;
+                return Collections.singletonList(category.id);
         }
-        if (!"电影".equals(wanted)) return "";
-        String candidate = "";
+        if (!"电影".equals(wanted)) return Collections.emptyList();
+        ArrayList<String> movieIds = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
         for (Category category : categories) {
             if (category == null) continue;
             String providerName = normalizeCategoryName(category.name);
-            if (!providerName.endsWith("电影")) continue;
-            if (!candidate.isEmpty() && !candidate.equals(category.id)) return "";
-            candidate = category.id;
+            if (providerName.endsWith("电影") && seen.add(category.id))
+                movieIds.add(category.id);
         }
-        return candidate;
+        return movieIds.isEmpty() ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(movieIds);
+    }
+
+    /** Legacy single-ID lookup remains conservative when a broad category has many matches. */
+    public static String findCategoryId(List<Category> categories, String displayName) {
+        List<String> ids = findCategoryIds(categories, displayName);
+        return ids.size() == 1 ? ids.get(0) : "";
     }
 
     private static String normalizeCategoryName(String value) {
