@@ -119,7 +119,7 @@ public final class InternetArchiveVodAdapter {
             for (int i = 0; i < Math.min(files.length(), MAX_FILES); i++) {
                 JSONObject file = files.optJSONObject(i);
                 if (file == null || file.optBoolean("private", false)
-                        || !"original".equalsIgnoreCase(file.optString("source", "original"))) {
+                        || !"original".equalsIgnoreCase(file.optString("source", ""))) {
                     continue;
                 }
                 String name = file.optString("name", "");
