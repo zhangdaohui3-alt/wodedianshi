@@ -4764,11 +4764,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Shared holders bridge the worker's registry scope to the posted UI completion.
       final int[] sourceEndHolder={0};
       final boolean[] lastSourceBatchHolder={true};
+      final ArrayList<String> eligibleSourceIds=new ArrayList<>();
       try{
         VodSourceRegistryStore.RegistrySnapshot registry=VodSourceRegistryStore.readRegistry(this);
         if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
         ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
-        ArrayList<String> eligibleSourceIds=new ArrayList<>();
         for(VodSourceDefinition source:registry.sources){
           if(source==null||!source.enabled
               ||(source.kind!=VodSourceDefinition.Kind.CMS_JSON
