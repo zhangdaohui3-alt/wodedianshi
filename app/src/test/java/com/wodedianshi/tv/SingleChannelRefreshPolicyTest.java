@@ -141,6 +141,12 @@ public class SingleChannelRefreshPolicyTest {
         assertEquals(Arrays.asList(primary,selected,playing,failed,good,fresh),
             SingleChannelRefreshPolicy.planRefresh(old,Collections.singletonList(fresh),6,
                 primary,selected,playing,eligible,bestFirst));
+        // Once explicit recovery has stopped playback and the selected backup
+        // has three independent failures, it is no longer pinned against repair.
+        assertEquals(Arrays.asList(primary,fresh,playing,failed,good),
+            SingleChannelRefreshPolicy.planRefresh(old,Collections.singletonList(fresh),5,
+                primary,"","",Collections.singleton(
+                    SourceSelectionPolicy.endpointKey(selected)),bestFirst));
         assertEquals(old,SingleChannelRefreshPolicy.planRefresh(old,Collections.singletonList("https://FAILED.example:443/live"),5,
             primary,selected,playing,eligible,bestFirst));
         assertEquals(Arrays.asList(primary,selected,playing,failed,good),old);
