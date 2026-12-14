@@ -189,8 +189,12 @@ public class SourceUpdateWorker extends Worker {
       // Full channels still search; retirement requires stored failure evidence.
       final boolean full=existing.size()>=MAX_SOURCES_PER_CHANNEL;
       SingleChannelCandidateSearch.Target target=new SingleChannelCandidateSearch.Target(row.name,row.groupName,row.tvgId,row.tvgName);
-      final int limit=viewing?2:4;
-      SingleChannelCandidateSearch.SearchResult found=SingleChannelCandidateSearch.searchCached(context,channelId,target,existing,limit,paused);
+      // Discover broadly from both the cached index and fresh online feeds.
+      // Probe up to the channel's eight-route capacity when idle; retain the
+      // smaller two-route budget while the current stream is actively playing.
+      final int limit=viewing?2:MAX_SOURCES_PER_CHANNEL;
+      SingleChannelCandidateSearch.SearchResult found=SingleChannelCandidateSearch.searchCached(
+          context,channelId,target,existing,SingleChannelCandidateSearch.MAX_CANDIDATES,paused);
       SingleChannelCandidateSearch.tryOnlineFallback(found,target,existing,viewing,paused);
       final long stageDeadline=android.os.SystemClock.elapsedRealtime()+(viewing?30000L:60000L);
       int checked=0;
