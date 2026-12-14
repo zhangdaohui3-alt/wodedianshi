@@ -87,7 +87,6 @@ public final class VodSourceRegistryWorker extends Worker {
             String value = line.trim();
             if (!value.isEmpty()) registries.add(value);
         }
-        if (registries.isEmpty()) return Result.success();
 
         ArrayList<VodSourceDefinition> discovered = new ArrayList<>();
         int successful = 0;
@@ -108,23 +107,57 @@ public final class VodSourceRegistryWorker extends Worker {
             }
         }
 
+        // Discover public repositories daily. Search results are candidates only;
+        // a candidate is merged only after its manifest passes the existing parser.
+        int searchedRepositories = 0;
+        int inspectedRepositories = 0;
+        for (String searchUrl : SourceDiscoveryGitHubSearchPolicy.searchUrls()) {
+            if (isStopped() || inspectedRepositories >= 6) break;
+            try {
+                List<SourceDiscoveryGitHubSearchPolicy.Candidate> candidates =
+                        SourceDiscoveryGitHubSearchPolicy.parseSearchResults(fetch(searchUrl));
+                searchedRepositories += candidates.size();
+                for (SourceDiscoveryGitHubSearchPolicy.Candidate candidate : candidates) {
+                    if (isStopped() || inspectedRepositories >= 6) break;
+                    inspectedRepositories++;
+                    try {
+                        String manifest = fetchManifestCandidates(
+                                candidate.repositoryUrl(), candidate.defaultBranch);
+                        VodSourceImportParser.Result parsed = VodSourceImportParser.parse(manifest);
+                        if (parsed.sources.isEmpty() && !parsed.rejected.isEmpty()) continue;
+                        discovered.addAll(parsed.sources);
+                        successful++;
+                    } catch (Exception ignored) {
+                        // A repository without a recognized manifest is not a usable source.
+                    }
+                }
+            } catch (Exception e) {
+                failures.add("GitHub 仓库搜索：" + e.getClass().getSimpleName());
+            }
+        }
+
         if (successful == 0) {
             prefs.edit().putString("vod_source_registry_status",
-                    "GitHub 清单暂不可用，保留上次成功的影视源").apply();
+                    "GitHub 清单及仓库搜索暂不可用，保留上次成功的影视源").apply();
             return Result.retry();
         }
         int added = VodSourceRegistryStore.merge(context, discovered);
         prefs.edit()
                 .putLong("vod_source_registry_last_success", System.currentTimeMillis())
                 .putString("vod_source_registry_status",
-                        "已检查 " + successful + " 份 GitHub 清单，发现 " + discovered.size()
-                                + " 条来源，新增 " + added + " 条"
+                        "已验证 " + successful + " 份 GitHub 清单；搜索候选仓库 "
+                                + searchedRepositories + " 个，本轮检查 " + inspectedRepositories
+                                + " 个；发现 " + discovered.size() + " 条来源，新增 " + added + " 条"
                                 + (failures.isEmpty() ? "" : "；部分清单失败，旧数据保留"))
                 .apply();
         return Result.success();
     }
 
     private String fetchManifestCandidates(String registry) throws Exception {
+        return fetchManifestCandidates(registry, null);
+    }
+
+    private String fetchManifestCandidates(String registry, String preferredBranch) throws Exception {
         VodSourceDefinition normalized = VodSourceDefinition.fromUrl(registry, "GitHub影视源清单");
         ArrayList<String> candidates = new ArrayList<>();
         if (normalized.kind == VodSourceDefinition.Kind.GITHUB_RAW) {
@@ -134,14 +167,9 @@ public final class VodSourceRegistryWorker extends Worker {
             String[] parts = uri.getPath().split("/");
             if (parts.length < 3) throw new IllegalArgumentException("GitHub repository URL invalid");
             String owner = parts[1], repository = parts[2];
-            candidates.add("https://raw.githubusercontent.com/" + owner + "/" + repository
-                    + "/main/vod-sources.json");
-            candidates.add("https://raw.githubusercontent.com/" + owner + "/" + repository
-                    + "/master/vod-sources.json");
-            candidates.add("https://raw.githubusercontent.com/" + owner + "/" + repository
-                    + "/main/config/vod-sources.json");
-            candidates.add("https://raw.githubusercontent.com/" + owner + "/" + repository
-                    + "/master/config/vod-sources.json");
+            addManifestCandidates(candidates, owner, repository, preferredBranch);
+            addManifestCandidates(candidates, owner, repository, "main");
+            addManifestCandidates(candidates, owner, repository, "master");
         } else {
             throw new IllegalArgumentException("registry must be a GitHub raw file or repository");
         }
@@ -161,14 +189,26 @@ public final class VodSourceRegistryWorker extends Worker {
         throw last == null ? new IllegalStateException("no manifest candidates") : last;
     }
 
+    private static void addManifestCandidates(List<String> candidates, String owner,
+                                               String repository, String branch) {
+        if (branch == null || branch.trim().isEmpty()) return;
+        String root = "https://raw.githubusercontent.com/" + owner + "/" + repository
+                + "/" + branch.trim() + "/";
+        String direct = root + "vod-sources.json";
+        String config = root + "config/vod-sources.json";
+        if (!candidates.contains(direct)) candidates.add(direct);
+        if (!candidates.contains(config)) candidates.add(config);
+    }
+
     private String fetch(String address) throws Exception {
         HttpURLConnection connection = null;
         try {
             URL url = new URL(address);
             if (!"https".equalsIgnoreCase(url.getProtocol())
                     || !("raw.githubusercontent.com".equalsIgnoreCase(url.getHost())
-                    || "github.com".equalsIgnoreCase(url.getHost()))) {
-                throw new IllegalArgumentException("only HTTPS GitHub manifests are accepted");
+                    || "github.com".equalsIgnoreCase(url.getHost())
+                    || "api.github.com".equalsIgnoreCase(url.getHost()))) {
+                throw new IllegalArgumentException("only HTTPS GitHub discovery and manifests are accepted");
             }
             connection = (HttpURLConnection) url.openConnection();
             connection.setConnectTimeout(6000);
