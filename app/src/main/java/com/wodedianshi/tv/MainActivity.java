@@ -4795,7 +4795,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(isFinishing()||request!=vodRequestId||currentVodPanel==null)return;
         vodSourceCatalogueLoadingMore=false;
         if(pageComplete){
-          if(lastSourceBatchHolder[0])
+          if(lastSourceBatchHolder[0]){
             vodSourceCatalogueSourceOffset=0;
             vodSourceCataloguePage=page;
             vodSourceCataloguePageInProgress=false;
