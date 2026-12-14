@@ -92,10 +92,10 @@ public class VodM3uParserTest {
     }
 
     @Test public void excludesTvgIdentifiedBroadcastChannelsFromMovieVOD() {
-        String m3u = "#EXTM3U\\n"
-                + "#EXTINF:-1 tvg-id=\\\"CineClassic.us\\\" group-title=\\\"Movies\\\",Classic Cinema 24/7\\n"
-                + "https://cdn.example/live-classic.m3u8\\n"
-                + "#EXTINF:-1 group-title=\\\"Movies\\\",Public Domain Feature Film\\n"
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 tvg-id=\"CineClassic.us\" group-title=\"Movies\",Classic Cinema 24/7\n"
+                + "https://cdn.example/live-classic.m3u8\n"
+                + "#EXTINF:-1 group-title=\"Movies\",Public Domain Feature Film\n"
                 + "https://cdn.example/feature-film.mp4";
         assertTrue(VodM3uParser.parse(m3u, "classic", 10).isEmpty());
         List<VodM3uParser.Item> items = VodM3uParser.browse(m3u, 10);
