@@ -49,8 +49,10 @@ public class VodT4HttpAdapterTest {
         assertEquals(3, VodT4HttpAdapter.boundedPageEnd(1, 3, 20));
         assertEquals(2, VodT4HttpAdapter.boundedPageEnd(1, 3, 2));
         assertEquals(4, VodT4HttpAdapter.boundedPageEnd(4, 1, 20));
+        assertEquals(3, VodT4HttpAdapter.boundedPageEnd(4, 3, 3));
+        assertEquals(4, VodT4HttpAdapter.boundedPageEnd(4, 3, 4));
         assertEquals(Integer.MAX_VALUE,
-                VodT4HttpAdapter.boundedPageEnd(Integer.MAX_VALUE, 3, 3));
+                VodT4HttpAdapter.boundedPageEnd(Integer.MAX_VALUE, 3, Integer.MAX_VALUE));
     }
 
     @Test public void detailCarriesIdsAndSourceExtension() {
