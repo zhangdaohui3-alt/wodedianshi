@@ -110,7 +110,7 @@ public class SourceUpdateWorker extends Worker {
   static final class SingleRefreshResult {
     enum Status { BUSY, DEFERRED, FULL, NO_NEW_SOURCE, SAVED }
     final Status status;
-    final int candidates,checked,validated,added,savedChecked,savedConclusive;
+    final int candidates,checked,validated,added,savedChecked,savedConclusive,savedHealthy;
     final long catalogueVersion;
     final boolean bounded;
     final Map<String,Set<String>> addedRoutes;
@@ -123,15 +123,15 @@ public class SourceUpdateWorker extends Worker {
     SingleRefreshResult(Status status,int candidates,int checked,int validated,int added,
         long catalogueVersion,boolean bounded,Map<String,Set<String>> addedRoutes,Map<String,String> replacedRoutes){
       this(status,candidates,checked,validated,added,catalogueVersion,bounded,
-          addedRoutes,replacedRoutes,0,0);
+          addedRoutes,replacedRoutes,0,0,0);
     }
     SingleRefreshResult(Status status,int candidates,int checked,int validated,int added,
         long catalogueVersion,boolean bounded,Map<String,Set<String>> addedRoutes,
-        Map<String,String> replacedRoutes,int savedChecked,int savedConclusive){
+        Map<String,String> replacedRoutes,int savedChecked,int savedConclusive,int savedHealthy){
       this.status=status;this.candidates=candidates;this.checked=checked;
       this.validated=validated;this.added=added;this.catalogueVersion=catalogueVersion;
       this.bounded=bounded;this.addedRoutes=addedRoutes;this.replacedRoutes=replacedRoutes;
-      this.savedChecked=savedChecked;this.savedConclusive=savedConclusive;
+      this.savedChecked=savedChecked;this.savedConclusive=savedConclusive;this.savedHealthy=savedHealthy;
     }
   }
   /** Resolve the visible channel against the newest committed Room row, not
@@ -206,24 +206,33 @@ public class SourceUpdateWorker extends Worker {
       HashSet<String> qualityDirty=new HashSet<>();
       HashSet<String> eligible=new HashSet<>();
       final long stageDeadline=android.os.SystemClock.elapsedRealtime()+420000L;
-      int savedChecked=0,savedConclusive=0;
+      int savedChecked=0,savedConclusive=0,savedHealthy=0;
       for(String old:existing){
         SourceProbeTimePolicy.checkPaused(paused);
-        long addressDeadline=SourceProbeTimePolicy.initialAddressDeadline(
-            stageDeadline,android.os.SystemClock.elapsedRealtime());
-        if(addressDeadline==0L)break;
+        if(android.os.SystemClock.elapsedRealtime()>=stageDeadline)break;
         savedChecked++;
-        ProbeResult observation=probe(old,addressDeadline,false,paused,false,false);
-        SourceProbeTimePolicy.checkPaused(paused);
-        if(observation.inconclusive()
-            ||android.os.SystemClock.elapsedRealtime()>=addressDeadline)continue;
-        savedConclusive++;
         String key=StableKey.url(old);
-        storePreflightScore(priorScores,key,observation);
-        int streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(
-            streaks.optInt(key,0),observation.valid);
-        if(streak==0)streaks.remove(key);else streaks.put(key,streak);
-        qualityDirty.add(key);
+        boolean routeConclusive=false;
+        for(int attempt=0;attempt<SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT;attempt++){
+          SourceProbeTimePolicy.checkPaused(paused);
+          long now=android.os.SystemClock.elapsedRealtime();
+          if(stageDeadline-now<1000L)break;
+          // Three independent short requests let one recovery click identify
+          // clearly dead routes, while slow/time-limited responses stay neutral.
+          long addressDeadline=Math.min(stageDeadline,now+7500L);
+          ProbeResult observation=probe(old,addressDeadline,false,paused,false,false);
+          SourceProbeTimePolicy.checkPaused(paused);
+          if(observation.inconclusive()
+              ||android.os.SystemClock.elapsedRealtime()>=addressDeadline)continue;
+          if(!routeConclusive){savedConclusive++;routeConclusive=true;}
+          storePreflightScore(priorScores,key,observation);
+          int streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(
+              streaks.optInt(key,0),observation.valid);
+          if(streak==0)streaks.remove(key);else streaks.put(key,streak);
+          qualityDirty.add(key);
+          if(observation.valid){savedHealthy++;break;}
+        }
+        int streak=streaks.optInt(key,0);
         if(streak>=SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT
             &&SourceQualityScorer.isFailedProbeScore(priorScores.optDouble(key,0.0)))
           eligible.add(SourceSelectionPolicy.endpointKey(old));
@@ -280,7 +289,7 @@ public class SourceUpdateWorker extends Worker {
         SingleChannelCandidateSearch.persistCompletedSearch(context,found,checked,cachedConclusive,paused);
         return new SingleRefreshResult(SingleRefreshResult.Status.NO_NEW_SOURCE,found.candidates.size(),
             checked,0,0,expectedVersion,bounded,Collections.emptyMap(),Collections.emptyMap(),
-            savedChecked,savedConclusive);
+            savedChecked,savedConclusive,savedHealthy);
       }
       HashMap<String,Double> quality=new HashMap<>();
       for(String candidate:verified.keySet())quality.put(candidate,(double)scores.get(candidate));
@@ -297,7 +306,7 @@ public class SourceUpdateWorker extends Worker {
       return new SingleRefreshResult(commit.addedSources>0?SingleRefreshResult.Status.SAVED:
           (full?SingleRefreshResult.Status.FULL:SingleRefreshResult.Status.NO_NEW_SOURCE),
           found.candidates.size(),checked,passed.size(),commit.addedSources,commit.catalogueVersion,
-          bounded,commit.addedRoutes,commit.replacedRoutes,savedChecked,savedConclusive);
+          bounded,commit.addedRoutes,commit.replacedRoutes,savedChecked,savedConclusive,savedHealthy);
     }finally{
       SOURCE_WORK_ACTIVE.set(false);
     }
