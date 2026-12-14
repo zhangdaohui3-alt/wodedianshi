@@ -8264,7 +8264,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(active.isEmpty()){toast("当前没有播放线路");return;}
     hideFullscreenControlsNow();
     PendingSingleChannelRefresh request=new PendingSingleChannelRefresh(target,active,
-        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+420000L);
+        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+540000L);
     pendingSingleChannelRefresh=request;
     // Explicit recovery is allowed to interrupt a failed live stream. Release
     // both engines through the shared decoder barrier before starting network work.
