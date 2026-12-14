@@ -4119,14 +4119,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       org.json.JSONObject meta=new org.json.JSONObject(httpGetFast("https://archive.org/metadata/"+URLEncoder.encode(id,"UTF-8")));
       org.json.JSONObject md=meta.optJSONObject("metadata");if(md==null)return null;
-      String license=md.optString("licenseurl",md.optString("rights",""));
-      String low=license.toLowerCase(Locale.US);
-      boolean allowed=low.contains("creativecommons.org/licenses/by/")||low.contains("creativecommons.org/licenses/by-sa/")||low.contains("creativecommons.org/publicdomain/")||low.contains("creativecommons.org/zero/")||low.contains("public domain");
-      if(!allowed)return null;
+      if(!"movies".equalsIgnoreCase(md.optString("mediatype","")))return null;
+      String license=md.optString("licenseurl","");
+      if(!InternetArchiveVodAdapter.isAllowlistedLicense(license))return null;
+      // Apply the adapter's strict metadata gate, then retain the existing
+      // ranked rendition selection and media preflight as the single play path.
+      InternetArchiveVodAdapter.Candidate searchHit=new InternetArchiveVodAdapter.Candidate(
+          id,title,"","https://archive.org/details/"+id,"","","","");
+      if(InternetArchiveVodAdapter.parseItemMetadata(meta.toString(),searchHit)==null)return null;
       org.json.JSONArray files=meta.optJSONArray("files");if(files==null)return null;
       ArrayList<android.util.Pair<Long,String>> rankedFiles=new ArrayList<>();
       for(int j=0;j<files.length();j++){
-        org.json.JSONObject file=files.optJSONObject(j);if(file==null||file.optBoolean("private",false))continue;
+        org.json.JSONObject file=files.optJSONObject(j);if(file==null||file.optBoolean("private",false)||!"original".equalsIgnoreCase(file.optString("source","")))continue;
         String name=file.optString("name",""),lowerName=name.toLowerCase(Locale.ROOT),format=file.optString("format","").toLowerCase(Locale.US);
         boolean mp4=lowerName.endsWith(".mp4")&&(format.contains("mpeg4")||format.contains("h.264")||format.contains("mpeg"));
         boolean hls=lowerName.endsWith(".m3u8")&&(format.contains("m3u8")||format.contains("hls")||format.contains("playlist"));
