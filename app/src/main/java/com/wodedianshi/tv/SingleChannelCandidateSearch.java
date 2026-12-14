@@ -106,9 +106,10 @@ final class SingleChannelCandidateSearch {
         ArrayList<String> excluded=new ArrayList<>(existing);
         for(Candidate cached:result.candidates)excluded.add(cached.url);
         ArrayList<Candidate> onlineCandidates=new ArrayList<>();
+        int onlineRowsScanned=0;
         for(int feedIndex:order){
             SourceProbeTimePolicy.checkPaused(paused);
-            if(bounded.getAsBoolean()||result.rowsScanned>=MAX_ROWS
+            if(bounded.getAsBoolean()||onlineRowsScanned>=MAX_ROWS
                     ||onlineCandidates.size()>=MAX_CANDIDATES){
                 result.bounded=true;break;
             }
@@ -158,11 +159,11 @@ final class SingleChannelCandidateSearch {
                     String header=reader.readLine();
                     if(header==null||!header.replace("\uFEFF","").trim().startsWith("#EXTM3U"))continue;
                     ArrayList<Candidate> local=new ArrayList<>();
-                    int rowLimit=Math.min(MAX_ROWS_PER_FEED,MAX_ROWS-result.rowsScanned);
+                    int rowLimit=Math.min(MAX_ROWS_PER_FEED,MAX_ROWS-onlineRowsScanned);
                     int candidateLimit=Math.min(MAX_PER_FEED,MAX_CANDIDATES-onlineCandidates.size());
                     int scanned=scan(reader,target,SourceFeedScopePolicy.scopeForFeed(feed),
                             excluded,rowLimit,candidateLimit,local,bounded);
-                    result.rowsScanned+=scanned;result.feedsExamined++;
+                    onlineRowsScanned+=scanned;result.rowsScanned+=scanned;result.feedsExamined++;
                     for(Candidate candidate:local){
                         onlineCandidates.add(candidate);excluded.add(candidate.url);
                     }
