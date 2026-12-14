@@ -17,11 +17,13 @@ public class SingleChannelCandidateSearchTest {
         assertTrue(SingleChannelCandidateSearch.onlineResponseAllowed(200,null,"identity",-1));
         assertFalse(SingleChannelCandidateSearch.onlineResponseAllowed(206,"bytes 0-9/20","identity",10));
         assertFalse(SingleChannelCandidateSearch.onlineResponseAllowed(200,null,"gzip",10));
-        assertFalse(SingleChannelCandidateSearch.onlineResponseAllowed(200,null,null,262145));
+        assertTrue(SingleChannelCandidateSearch.onlineResponseAllowed(200,null,null,262145));
+        assertFalse(SingleChannelCandidateSearch.onlineResponseAllowed(200,null,null,8L*1024L*1024L+1L));
         assertTrue(SingleChannelCandidateSearch.completeOnlineBody(10,10));
         assertTrue(SingleChannelCandidateSearch.completeOnlineBody(-1,10));
         assertFalse(SingleChannelCandidateSearch.completeOnlineBody(10,9));
-        assertFalse(SingleChannelCandidateSearch.completeOnlineBody(-1,262145));
+        assertTrue(SingleChannelCandidateSearch.completeOnlineBody(262145,262145));
+        assertFalse(SingleChannelCandidateSearch.completeOnlineBody(-1,8L*1024L*1024L+1L));
     }
     @Test public void onlineRefreshRotatesAcrossEveryConfiguredDirectory(){
         SingleChannelCandidateSearch.Target target=
