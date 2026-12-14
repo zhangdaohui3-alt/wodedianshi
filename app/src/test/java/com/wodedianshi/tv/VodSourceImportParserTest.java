@@ -106,6 +106,21 @@ public class VodSourceImportParserTest {
         assertTrue(result.rejected.get(0).contains("raw JSON"));
     }
 
+    @Test public void importsNestedCmsRecordsAndRejectsAdultInactiveAndExecutableRecords() {
+        String json = "{\"schema\":1,\"records\":["
+                + "{\"id\":\"cms-json\",\"name\":\"CMS JSON\",\"form\":\"cms_json\",\"adult\":false,\"lifecycle\":\"active\",\"site\":{\"type\":1,\"name\":\"CMS JSON\",\"api\":\"https://json.example/api.php/provide/vod/\"}},"
+                + "{\"id\":\"cms-xml\",\"name\":\"CMS XML\",\"form\":\"cms_xml\",\"adult\":false,\"lifecycle\":\"active\",\"site\":{\"type\":0,\"name\":\"CMS XML\",\"api\":\"https://xml.example/api.php\"}},"
+                + "{\"name\":\"adult\",\"form\":\"cms_json\",\"adult\":true,\"lifecycle\":\"active\",\"site\":{\"type\":1,\"name\":\"adult\",\"api\":\"https://adult.example/api\"}},"
+                + "{\"name\":\"retired\",\"form\":\"cms_json\",\"adult\":false,\"lifecycle\":\"retired\",\"site\":{\"type\":1,\"name\":\"retired\",\"api\":\"https://retired.example/api\"}},"
+                + "{\"name\":\"spider\",\"form\":\"spider\",\"adult\":false,\"lifecycle\":\"active\",\"site\":{\"type\":3,\"name\":\"spider\",\"api\":\"https://example.org/spider.jar\"}}"
+                + "]}";
+        VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
+        assertEquals(2, result.sources.size());
+        assertEquals(VodSourceDefinition.Kind.CMS_JSON, result.sources.get(0).kind);
+        assertEquals(VodSourceDefinition.Kind.CMS_XML, result.sources.get(1).kind);
+        assertEquals(3, result.rejected.size());
+    }
+
     @Test public void importsNewlineSeparatedM3uAndCmsUrls() {
         VodSourceImportParser.Result result = VodSourceImportParser.parse(
                 "https://feeds.example/movies.m3u\nhttps://cms.example/api.php/provide/vod/");

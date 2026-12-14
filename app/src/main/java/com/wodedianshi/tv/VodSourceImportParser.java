@@ -35,6 +35,7 @@ public final class VodSourceImportParser {
                     JSONObject root = new JSONObject(value);
                     JSONArray sources = root.optJSONArray("sources");
                     if (sources == null) sources = root.optJSONArray("sites");
+                    if (sources == null) sources = root.optJSONArray("records");
                     if (sources != null) readArray(sources, unique, rejected);
                     else addObject(root, unique, rejected);
                 }
@@ -57,10 +58,37 @@ public final class VodSourceImportParser {
                                   List<String> rejected) {
         for (int i = 0; i < array.length(); i++) {
             Object item = array.opt(i);
-            if (item instanceof JSONObject) addObject((JSONObject) item, unique, rejected);
-            else if (item instanceof String) add((String) item, "", unique, rejected);
+            if (item instanceof JSONObject) {
+                JSONObject record = (JSONObject) item;
+                JSONObject site = record.optJSONObject("site");
+                if (site != null) addCatalogRecord(record, site, unique, rejected);
+                else addObject(record, unique, rejected);
+            } else if (item instanceof String) add((String) item, "", unique, rejected);
             else rejected.add("跳过格式不正确的站点配置项");
         }
+    }
+
+    /** Imports metadata-wrapped CMS catalog records without accepting executable providers. */
+    private static void addCatalogRecord(JSONObject record, JSONObject site,
+                                         LinkedHashMap<String, VodSourceDefinition> unique,
+                                         List<String> rejected) {
+        String name = first(record, "name", "id");
+        if (record.optBoolean("adult", false)) {
+            rejected.add((name.isEmpty() ? "站点" : name) + "：成人目录项不导入");
+            return;
+        }
+        String lifecycle = first(record, "lifecycle");
+        if (!lifecycle.isEmpty() && !"active".equalsIgnoreCase(lifecycle)) {
+            rejected.add((name.isEmpty() ? "站点" : name) + "：非 active 来源不自动导入");
+            return;
+        }
+        String form = first(record, "form");
+        if (!form.isEmpty() && !"cms_json".equalsIgnoreCase(form)
+                && !"cms_xml".equalsIgnoreCase(form)) {
+            rejected.add((name.isEmpty() ? "站点" : name) + "：目录格式不是受支持的 CMS JSON/XML");
+            return;
+        }
+        addObject(site, unique, rejected);
     }
 
     private static void addObject(JSONObject object,
