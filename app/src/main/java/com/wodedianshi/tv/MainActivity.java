@@ -8413,7 +8413,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||channels.get(selected)!=request.channel||isAnyPlaybackLockActive())return;
     Channel channel=request.channel;
     String preferred="";
-    if(outcome!=null&&!outcome.addedRoutes.isEmpty())
+    if(outcome!=null)preferred=outcome.replacedRoutes.getOrDefault(request.activeUrl,"");
+    if(preferred.isEmpty()&&outcome!=null&&!outcome.addedRoutes.isEmpty())
       preferred=outcome.addedRoutes.keySet().iterator().next();
     if(preferred.isEmpty()&&channel.backups!=null&&!channel.backups.isEmpty()){
       int prior=channel.backups.indexOf(request.activeUrl);
