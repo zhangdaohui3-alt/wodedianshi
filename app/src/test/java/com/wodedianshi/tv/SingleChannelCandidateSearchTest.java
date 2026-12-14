@@ -17,12 +17,29 @@ public class SingleChannelCandidateSearchTest {
         assertTrue(SingleChannelCandidateSearch.onlineResponseAllowed(200,null,"identity",-1));
         assertFalse(SingleChannelCandidateSearch.onlineResponseAllowed(206,"bytes 0-9/20","identity",10));
         assertFalse(SingleChannelCandidateSearch.onlineResponseAllowed(200,null,"gzip",10));
-        assertFalse(SingleChannelCandidateSearch.onlineResponseAllowed(200,null,null,262145));
+        assertTrue(SingleChannelCandidateSearch.onlineResponseAllowed(200,null,null,262145));
+        assertFalse(SingleChannelCandidateSearch.onlineResponseAllowed(200,null,null,8L*1024L*1024L+1L));
         assertTrue(SingleChannelCandidateSearch.completeOnlineBody(10,10));
         assertTrue(SingleChannelCandidateSearch.completeOnlineBody(-1,10));
         assertFalse(SingleChannelCandidateSearch.completeOnlineBody(10,9));
-        assertFalse(SingleChannelCandidateSearch.completeOnlineBody(-1,262145));
+        assertTrue(SingleChannelCandidateSearch.completeOnlineBody(262145,262145));
+        assertFalse(SingleChannelCandidateSearch.completeOnlineBody(-1,8L*1024L*1024L+1L));
     }
+    @Test public void onlineRefreshRotatesAcrossEveryConfiguredDirectory(){
+        SingleChannelCandidateSearch.Target target=
+            new SingleChannelCandidateSearch.Target("CCTV-2","央视","","");
+        int[] first=SingleChannelCandidateSearch.onlineFeedOrder(target,-1);
+        String[] feeds=SourceDiscoveryFeedCatalog.feeds();
+        assertEquals(feeds.length,first.length);
+        assertEquals(0,first[0]);
+        java.util.HashSet<Integer> unique=new java.util.HashSet<>();
+        for(int index:first)unique.add(index);
+        assertEquals(feeds.length,unique.size());
+        int[] resumed=SingleChannelCandidateSearch.onlineFeedOrder(target,7);
+        assertEquals(7,resumed[0]);
+        assertEquals(feeds.length,resumed.length);
+    }
+
     private String entry(String name,String url){
         return "#EXTINF:-1 group-title=\"央视\","+name+"\n"+url+"\n";
     }
