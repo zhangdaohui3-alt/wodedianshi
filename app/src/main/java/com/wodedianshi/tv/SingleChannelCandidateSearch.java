@@ -42,6 +42,7 @@ final class SingleChannelCandidateSearch {
         org.json.JSONObject priorCursors;
         int nextRetryFeed;
         int cachedCandidates;
+        int onlineCandidates;
         int nextOnlineFeed=-1;
     }
     private static final class CandidateLimit extends RuntimeException {}
@@ -175,6 +176,7 @@ final class SingleChannelCandidateSearch {
             }
         }
         if(bounded.getAsBoolean())result.bounded=true;
+        result.onlineCandidates=onlineCandidates.size();
         if(!onlineCandidates.isEmpty())result.candidates.addAll(0,onlineCandidates);
     }
 
@@ -255,7 +257,8 @@ final class SingleChannelCandidateSearch {
         if(result.nextCursors==null)return;
         SourceProbeTimePolicy.checkPaused(paused);
         org.json.JSONObject state=result.nextCursors;
-        if(!conclusive||checked<result.cachedCandidates){
+        int cachedChecked=Math.max(0,checked-result.onlineCandidates);
+        if(!conclusive||cachedChecked<result.cachedCandidates){
             // Retain every previous row offset, but let another directory take
             // the next turn. An inconclusive route must not monopolize all feeds.
             state=result.priorCursors;
