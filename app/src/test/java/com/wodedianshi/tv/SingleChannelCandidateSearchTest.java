@@ -23,6 +23,21 @@ public class SingleChannelCandidateSearchTest {
         assertFalse(SingleChannelCandidateSearch.completeOnlineBody(10,9));
         assertFalse(SingleChannelCandidateSearch.completeOnlineBody(-1,262145));
     }
+    @Test public void onlineRefreshRotatesAcrossEveryConfiguredDirectory(){
+        SingleChannelCandidateSearch.Target target=
+            new SingleChannelCandidateSearch.Target("CCTV-2","央视","","");
+        int[] first=SingleChannelCandidateSearch.onlineFeedOrder(target,-1);
+        String[] feeds=SourceDiscoveryFeedCatalog.feeds();
+        assertEquals(feeds.length,first.length);
+        assertEquals(0,first[0]);
+        java.util.HashSet<Integer> unique=new java.util.HashSet<>();
+        for(int index:first)unique.add(index);
+        assertEquals(feeds.length,unique.size());
+        int[] resumed=SingleChannelCandidateSearch.onlineFeedOrder(target,7);
+        assertEquals(7,resumed[0]);
+        assertEquals(feeds.length,resumed.length);
+    }
+
     private String entry(String name,String url){
         return "#EXTINF:-1 group-title=\"央视\","+name+"\n"+url+"\n";
     }
