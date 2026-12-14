@@ -5068,10 +5068,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(Thread.currentThread().isInterrupted())
         throw new java.io.InterruptedIOException("T4影视请求已取消");
       String pagedUrl=VodT4HttpAdapter.withPage(requestUrl,pageNumber);
-      String payload=pageNumber==1&&firstPayload!=null
+      String payload=pageNumber==firstPage&&firstPayload!=null
           ?firstPayload:httpGetFast(pagedUrl,source.requestHeaders);
       CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
-      if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
+      if(pageNumber==firstPage)pageLimit=VodT4HttpAdapter.boundedPageEnd(
+          firstPage,pageCount,page.pageCount);
       if(page.items.isEmpty())break;
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())

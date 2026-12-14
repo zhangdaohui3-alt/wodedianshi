@@ -98,12 +98,6 @@ public final class CmsVodApiParser {
         return Collections.unmodifiableList(categories);
     }
 
-    /**
-     * Resolves a provider category without guessing IDs. Exact names always win.
-     * The broad UI "电影" bucket may map to one provider-specific "...电影"
-     * category (for example "国产电影") only when that mapping is unambiguous.
-     * Multiple subcategories require explicit aggregation and are not guessed here.
-     */
     /** Returns one exact provider category, or all clearly named movie subcategories. */
     public static List<String> findCategoryIds(List<Category> categories, String displayName) {
         String wanted = normalizeCategoryName(displayName);

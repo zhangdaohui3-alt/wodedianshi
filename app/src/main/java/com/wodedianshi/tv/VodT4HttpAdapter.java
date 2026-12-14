@@ -57,6 +57,15 @@ public final class VodT4HttpAdapter {
         return append(endpoint, "pg", String.valueOf(Math.max(1, page)));
     }
 
+    /** Caps one request window by both caller budget and provider-reported pages. */
+    static int boundedPageEnd(int firstPage, int requestedPageCount, int providerPageCount) {
+        int start = Math.max(1, firstPage);
+        int requested = Math.max(1, Math.min(3, requestedPageCount));
+        int available = Math.max(1, Math.min(3, providerPageCount));
+        long end = (long) start + Math.min(requested, available) - 1L;
+        return (int) Math.min((long) Integer.MAX_VALUE, end);
+    }
+
     public static String buildPlayUrl(String endpoint, String playFlag, String playId,
                                       String sourceExtension) {
         String url = append(endpoint, "play", playId == null ? "" : playId);
