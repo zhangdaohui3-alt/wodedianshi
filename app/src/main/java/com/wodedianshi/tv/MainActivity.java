@@ -8271,10 +8271,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     SourceUpdateWorker.requestSingleChannelRefreshPriority();
     toast("正在停止播放并安全释放解码器，随后进行在线搜源");
     releasePlaybackEnginesForHandoff(released->{
-      if(!singleChannelRequestCurrent(request))return;
-      if(!released){
+      boolean targetCurrent=pendingSingleChannelRefresh==request&&!request.cancelled
+          &&activityStarted&&!isFinishing()&&!isDestroyed()&&fullScreenPlayback
+          &&currentVodPanel==null&&selected>=0&&selected<channels.size()
+          &&channels.get(selected)==request.channel
+          &&liveTuneRequestSerial==request.tuneSerial
+          &&request.activeUrl.equals(currentSourceUrl());
+      if(!targetCurrent){
+        if(pendingSingleChannelRefresh==request)cancelSingleChannelRefresh();
+        return;
+      }
+      if(!released||isAnyPlaybackLockActive()){
         cancelSingleChannelRefresh();
-        toast("播放器未能确认释放，已取消刷新并保留原线路");
+        toast("播放器未能确认完全释放，已取消刷新并保留原线路");
         return;
       }
       setSourceUpdatePlaybackActive(false);
