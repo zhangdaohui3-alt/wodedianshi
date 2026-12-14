@@ -118,6 +118,20 @@ public class SingleChannelRefreshPolicyTest {
             existing.get(0),existing.get(0),existing.get(0),java.util.Collections.emptySet(),null));
     }
 
+    @Test public void recoveryRequiresThreeConclusiveFailuresAndSuccessResetsStreak(){
+        int streak=0;
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,false);
+        assertEquals(1,streak);
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,false);
+        assertEquals(2,streak);
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,true);
+        assertEquals(0,streak);
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,false);
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,false);
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,false);
+        assertEquals(SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT,streak);
+    }
+
     @Test public void fullOrEmptyRefreshDoesNotRemoveAnyExistingRoute(){
         assertTrue(SingleChannelRefreshPolicy.appendCandidates(
             Arrays.asList("https://a.example/live","https://b.example/live"),
