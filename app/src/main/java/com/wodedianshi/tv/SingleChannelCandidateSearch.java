@@ -78,8 +78,13 @@ final class SingleChannelCandidateSearch {
     static int[] onlineFeedOrder(Target target,int requestedStart){
         String[] feeds=SourceDiscoveryFeedCatalog.feeds();
         int preferred=preferredOnlineFeedIndex(target);
-        if(feeds.length==0||preferred<0)return new int[0];
-        int start=requestedStart>=0&&requestedStart<feeds.length?requestedStart:preferred;
+        if(feeds.length==0)return new int[0];
+        // Unknown or weakly classified channels must not silently fall back to
+        // cache-only refresh. Search every configured public directory from a
+        // stable origin; the strict StationMatcher still decides whether any
+        // row is actually this channel.
+        int defaultStart=preferred>=0?preferred:0;
+        int start=requestedStart>=0&&requestedStart<feeds.length?requestedStart:defaultStart;
         int[] order=new int[feeds.length];
         for(int i=0;i<feeds.length;i++)order[i]=(start+i)%feeds.length;
         return order;
