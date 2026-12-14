@@ -34,10 +34,10 @@ public class InternetArchiveVodAdapterTest {
         InternetArchiveVodAdapter.Candidate invalid =
                 new InternetArchiveVodAdapter.Candidate("bad/id", "Invalid",
                         "", "https://archive.org/details/bad/id", "", "", "", "");
-        String metadata = "{\\"metadata\\":{\\"mediatype\\":\\"movies\\","
-                + "\\"licenseurl\\":\\"https://creativecommons.org/licenses/by/4.0/\\"},"
-                + "\\"files\\":[{\\"name\\":\\"film.mp4\\","
-                + "\\"source\\":\\"original\\",\\"format\\":\\"MPEG4\\"}]}";
+        String metadata = "{\"metadata\":{\"mediatype\":\"movies\","
+                + "\"licenseurl\":\"https://creativecommons.org/licenses/by/4.0/\"},"
+                + "\"files\":[{\"name\":\"film.mp4\","
+                + "\"source\":\"original\",\"format\":\"MPEG4\"}]}";
         assertNull(InternetArchiveVodAdapter.parseItemMetadata(metadata, invalid));
         assertFalse(InternetArchiveVodAdapter.isSafeIdentifier("bad/id"));
         assertFalse(InternetArchiveVodAdapter.isSafeIdentifier("tiny"));
