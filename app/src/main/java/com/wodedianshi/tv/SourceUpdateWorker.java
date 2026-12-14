@@ -118,7 +118,7 @@ public class SourceUpdateWorker extends Worker {
     SingleRefreshResult(Status status,int candidates,int checked,int validated,int added,
         long catalogueVersion,boolean bounded){
       this(status,candidates,checked,validated,added,catalogueVersion,bounded,
-          Collections.emptyMap(),Collections.emptyMap(),0,0);
+          Collections.emptyMap(),Collections.emptyMap(),0,0,0);
     }
     SingleRefreshResult(Status status,int candidates,int checked,int validated,int added,
         long catalogueVersion,boolean bounded,Map<String,Set<String>> addedRoutes,Map<String,String> replacedRoutes){
