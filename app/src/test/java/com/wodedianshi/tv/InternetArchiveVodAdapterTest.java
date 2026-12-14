@@ -22,7 +22,7 @@ public class InternetArchiveVodAdapterTest {
         String search = "{\"response\":{\"docs\":["
                 + "{\"identifier\":\"movie_12345\",\"title\":\"Example Film\",\"year\":\"1930\"},"
                 + "{\"identifier\":\"bad/id\",\"title\":\"Invalid ID\"},"
-                + "{\"identifier\":\"short\",\"title\":\"Too Short\"}]}}";
+                + "{\"identifier\":\"tiny\",\"title\":\"Too Short\"}]}}";
         ArrayList<InternetArchiveVodAdapter.Candidate> hits =
                 InternetArchiveVodAdapter.parseSearchResponse(search);
         assertEquals(1, hits.size());
