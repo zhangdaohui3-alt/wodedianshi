@@ -147,20 +147,29 @@ public final class VodSourceHealthProbeWorker extends Worker {
                     byte[] buffer = new byte[8192];
                     int count;
                     while ((count = input.read(buffer)) != -1) {
-                        if (isStopped()) throw new java.io.InterruptedIOException("worker stopped");
+                        // Playback has priority over background discovery. Yield even
+                        // in the middle of a slow response, not only between sources.
+                        if (isStopped() || isPlaybackActive(prefs))
+                            throw new java.io.InterruptedIOException("playback active or worker stopped");
                         output.write(buffer, 0, count);
                         if (output.size() > MAX_BYTES)
                             throw new java.io.IOException("probe response too large");
                     }
                     body = output.toString("UTF-8");
                 }
+                if (isStopped() || isPlaybackActive(prefs))
+                    return Result.retry();
                 if (!isValidPayload(source.kind, body))
                     throw new java.io.IOException("response is not a valid source catalogue");
+                // Do not publish a background probe result after playback takes ownership.
+                if (isStopped() || isPlaybackActive(prefs))
+                    return Result.retry();
                 VodSourceRegistryStore.recordHealth(context, source.id,
                         VodSourceRegistryStore.HealthDimension.API, true,
                         System.currentTimeMillis());
             } catch (Exception failure) {
-                if (failure instanceof java.io.InterruptedIOException || isStopped())
+                if (failure instanceof java.io.InterruptedIOException || isStopped()
+                        || isPlaybackActive(prefs))
                     return Result.retry();
                 failed++;
                 VodSourceRegistryStore.recordHealth(context, source.id,
