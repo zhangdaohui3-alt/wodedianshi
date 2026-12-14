@@ -106,7 +106,7 @@ public class VodSourceImportParserTest {
         assertTrue(result.rejected.get(0).contains("raw JSON"));
     }
 
-    @Test public void importsNestedCmsRecordsAndRejectsAdultInactiveAndExecutableRecords() {
+    @Test public void importsNestedCmsRecordsIncludingAdultAndRejectsInactiveAndExecutableRecords() {
         String json = "{\"schema\":1,\"records\":["
                 + "{\"id\":\"cms-json\",\"name\":\"CMS JSON\",\"form\":\"cms_json\",\"adult\":false,\"lifecycle\":\"active\",\"site\":{\"type\":1,\"name\":\"CMS JSON\",\"api\":\"https://json.example/api.php/provide/vod/\"}},"
                 + "{\"id\":\"cms-xml\",\"name\":\"CMS XML\",\"form\":\"cms_xml\",\"adult\":false,\"lifecycle\":\"active\",\"site\":{\"type\":0,\"name\":\"CMS XML\",\"api\":\"https://xml.example/api.php\"}},"
@@ -115,10 +115,12 @@ public class VodSourceImportParserTest {
                 + "{\"name\":\"spider\",\"form\":\"spider\",\"adult\":false,\"lifecycle\":\"active\",\"site\":{\"type\":3,\"name\":\"spider\",\"api\":\"https://example.org/spider.jar\"}}"
                 + "]}";
         VodSourceImportParser.Result result = VodSourceImportParser.parse(json);
-        assertEquals(2, result.sources.size());
+        assertEquals(3, result.sources.size());
         assertEquals(VodSourceDefinition.Kind.CMS_JSON, result.sources.get(0).kind);
         assertEquals(VodSourceDefinition.Kind.CMS_XML, result.sources.get(1).kind);
-        assertEquals(3, result.rejected.size());
+        assertEquals("adult", result.sources.get(2).name);
+        assertEquals("https://adult.example/api", result.sources.get(2).url);
+        assertEquals(2, result.rejected.size());
     }
 
     @Test public void importsNewlineSeparatedM3uAndCmsUrls() {
