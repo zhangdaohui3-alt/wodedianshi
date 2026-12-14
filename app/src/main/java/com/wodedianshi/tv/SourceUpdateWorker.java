@@ -205,7 +205,7 @@ public class SourceUpdateWorker extends Worker {
           new HashSet<>(),priorScores,streaks,paused);
       HashSet<String> qualityDirty=new HashSet<>();
       HashSet<String> eligible=new HashSet<>();
-      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+300000L;
+      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+420000L;
       int savedChecked=0,savedConclusive=0;
       for(String old:existing){
         SourceProbeTimePolicy.checkPaused(paused);
@@ -235,19 +235,24 @@ public class SourceUpdateWorker extends Worker {
                 qualityDirty,priorScores,streaks),paused)
             .applyAtCatalogueVersion(expectedVersion,paused);
       }
-      // Discover from the complete configured public-feed rotation, then
-      // preflight enough candidates to fill/repair the channel's eight slots.
-      final int limit=MAX_SOURCES_PER_CHANNEL;
+      // The stable primary is deliberately retained. Every other repeatedly
+      // failed route may be replaced after playback has stopped.
+      eligible.remove(SourceSelectionPolicy.endpointKey(row.primaryUrl));
+      // Discover from the complete configured public-feed rotation, then keep
+      // checking candidates until every free/repairable slot is filled or the
+      // bounded recovery deadline is reached (not merely the first eight rows).
       SingleChannelCandidateSearch.SearchResult found=SingleChannelCandidateSearch.searchCached(
           context,channelId,target,existing,SingleChannelCandidateSearch.MAX_CANDIDATES,paused);
       SingleChannelCandidateSearch.tryOnlineFallback(found,target,existing,false,paused);
+      int slotsNeeded=Math.max(0,MAX_SOURCES_PER_CHANNEL-existing.size()+eligible.size());
+      final int limit=SingleChannelCandidateSearch.MAX_CANDIDATES;
       int checked=0;
       boolean cachedConclusive=true;
       ArrayList<SingleChannelCandidateSearch.Candidate> passed=new ArrayList<>();
       HashMap<String,Integer> scores=new HashMap<>();
       for(SingleChannelCandidateSearch.Candidate candidate:found.candidates){
         SourceProbeTimePolicy.checkPaused(paused);
-        if(checked>=limit)break;
+        if(checked>=limit||passed.size()>=slotsNeeded)break;
         long addressDeadline=SourceProbeTimePolicy.initialAddressDeadline(
             stageDeadline,android.os.SystemClock.elapsedRealtime());
         if(addressDeadline==0L)break;
@@ -263,7 +268,8 @@ public class SourceUpdateWorker extends Worker {
         if(!observation.valid)continue;
         passed.add(candidate);scores.put(candidate.url,observation.score);
       }
-      boolean bounded=found.bounded||found.missingFeeds>0||checked<found.candidates.size()
+      boolean bounded=found.bounded||found.missingFeeds>0
+          ||(passed.size()<slotsNeeded&&checked<found.candidates.size())
           ||savedChecked<existing.size();
       passed.sort((x,y)->Integer.compare(scores.get(y.url),scores.get(x.url)));
       LinkedHashMap<String,Set<String>> verified=new LinkedHashMap<>();
