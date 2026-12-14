@@ -100,8 +100,11 @@ public final class VodSourceRegistryWorker extends Worker {
             try {
                 String manifest = fetchManifestCandidates(registry);
                 VodSourceImportParser.Result parsed = VodSourceImportParser.parse(manifest);
-                if (parsed.sources.isEmpty() && !parsed.rejected.isEmpty()) {
-                    failures.add(registry + "：清单没有可识别来源");
+                if (parsed.sources.isEmpty()) {
+                    // An empty or wholly unsupported manifest is not a successful
+                    // refresh: do not advance the success timestamp or hide the
+                    // fact that the configured source pool still has no entries.
+                    failures.add(registry + "：清单没有可导入的影视源");
                     continue;
                 }
                 discovered.addAll(parsed.sources);
