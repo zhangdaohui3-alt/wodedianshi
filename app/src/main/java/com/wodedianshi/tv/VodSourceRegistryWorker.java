@@ -120,6 +120,13 @@ public final class VodSourceRegistryWorker extends Worker {
             return Result.retry();
         }
         int added = VodSourceRegistryStore.merge(context, discovered);
+        if (!isRegistryMergeSuccessful(added)) {
+            // A valid upstream manifest is not a successful refresh when the
+            // persisted registry could not be read or safely updated.
+            prefs.edit().putString("vod_source_registry_status",
+                    "影视源注册表读取或保存失败，本次保留旧数据并等待重试").apply();
+            return Result.retry();
+        }
         prefs.edit()
                 .putLong("vod_source_registry_last_success", System.currentTimeMillis())
                 .putString("vod_source_registry_status",
@@ -133,6 +140,11 @@ public final class VodSourceRegistryWorker extends Worker {
     /** Empty or unsupported manifests must never advance the successful-refresh timestamp. */
     static boolean hasImportableSources(VodSourceImportParser.Result parsed) {
         return parsed != null && parsed.sources != null && !parsed.sources.isEmpty();
+    }
+
+    /** Registry merge returns -1 when the persisted snapshot cannot be safely updated. */
+    static boolean isRegistryMergeSuccessful(int addedCount) {
+        return addedCount >= 0;
     }
 
     private String fetchManifestCandidates(String registry) throws Exception {
