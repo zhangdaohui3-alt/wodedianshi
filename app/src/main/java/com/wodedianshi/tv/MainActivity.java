@@ -384,7 +384,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // UI-thread owned cursor and accumulated results for the imported-source catalogue.
   private int vodSourceCataloguePage=1;
   // Rotate bounded batches so registries larger than eight sources are not starved.
-  private int vodSourceCatalogueSourceOffset=0;
+  // Cursor is a stable source ID, not a mutable list index. Reordering the registry
+  // cannot silently skip or repeat providers between pagination batches.
+  private String vodSourceCatalogueNextSourceId="";
   private int vodSourceCataloguePageStartCount=0;
   private boolean vodSourceCataloguePageInProgress=false;
   private boolean vodSourceCatalogueLoadingMore=false;
@@ -4309,7 +4311,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results,boolean forceRefresh){
     if(!"我的影视源".equals(category)||forceRefresh){
-      vodSourceCataloguePage=1;vodSourceCatalogueSourceOffset=0;vodSourceCataloguePageInProgress=false;
+      vodSourceCataloguePage=1;vodSourceCatalogueNextSourceId="";vodSourceCataloguePageInProgress=false;
       vodSourceCatalogueLoadingMore=false;vodSourceCatalogueHasMore=false;
       currentVodSourceCatalogueItems=new ArrayList<>();
     }
@@ -4357,6 +4359,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean titleSearch=category.startsWith("搜索：");
       boolean configuredSourceCatalogue="我的影视源".equals(category);
       final int[] configuredSourceBatchEnd={0},configuredSourceEligibleCount={0};
+      final String[] configuredSourceFirstId={""},configuredSourceNextId={""};
       final boolean[] configuredSourceBatchSucceeded={true};
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
@@ -4605,6 +4608,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                       &&configuredSource.kind!=VodSourceDefinition.Kind.T4_HTTP
                       &&configuredSource.kind!=VodSourceDefinition.Kind.M3U))continue;
               enabledSupportedSources++;
+              if(configuredSourceCatalogue&&enabledSupportedSources==1)
+                configuredSourceFirstId[0]=configuredSource.id;
+              if(configuredSourceCatalogue&&enabledSupportedSources==9)
+                configuredSourceNextId[0]=configuredSource.id;
               // Keep pagination offsets based on the configured source order,
               // not on transient health/cooldown state.
               if(configuredSourceCatalogue&&enabledSupportedSources>8)continue;
@@ -4691,8 +4698,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(configuredSourceCatalogue){
             boolean initialBatchComplete=configuredSourceBatchSucceeded[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
-            vodSourceCatalogueSourceOffset=initialBatchComplete
-                ?(moreInitialSources?configuredSourceBatchEnd[0]:0):0;
+            vodSourceCatalogueNextSourceId=initialBatchComplete
+                ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
+                :configuredSourceFirstId[0];
             // Retry an incomplete first batch before advancing the stable source cursor.
             vodSourceCataloguePage=initialBatchComplete?(moreInitialSources?0:1):0;
             vodSourceCataloguePageStartCount=result.size();
@@ -4709,8 +4717,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(configuredSourceCatalogue){
             boolean initialBatchComplete=configuredSourceBatchSucceeded[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
-            vodSourceCatalogueSourceOffset=initialBatchComplete
-                ?(moreInitialSources?configuredSourceBatchEnd[0]:0):0;
+            vodSourceCatalogueNextSourceId=initialBatchComplete
+                ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
+                :configuredSourceFirstId[0];
             vodSourceCataloguePage=initialBatchComplete?(moreInitialSources?0:1):0;
             vodSourceCataloguePageStartCount=0;
             vodSourceCataloguePageInProgress=false;
@@ -4738,7 +4747,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int page=pageCursor+1;
     final int request=++vodRequestId;
     final ArrayList<VodItem> accumulated=new ArrayList<>(currentVodSourceCatalogueItems);
-    if(pageCursor>=1&&vodSourceCatalogueSourceOffset==0&&!vodSourceCataloguePageInProgress){
+    if(pageCursor>=1&&!vodSourceCataloguePageInProgress){
       vodSourceCataloguePageStartCount=accumulated.size();
       vodSourceCataloguePageInProgress=true;
     }
@@ -4759,17 +4768,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         VodSourceRegistryStore.RegistrySnapshot registry=VodSourceRegistryStore.readRegistry(this);
         if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
         ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
+        ArrayList<String> eligibleSourceIds=new ArrayList<>();
         for(VodSourceDefinition source:registry.sources){
           if(source==null||!source.enabled
               ||(source.kind!=VodSourceDefinition.Kind.CMS_JSON
                   &&source.kind!=VodSourceDefinition.Kind.CMS_XML
                   &&source.kind!=VodSourceDefinition.Kind.T4_HTTP
                   &&source.kind!=VodSourceDefinition.Kind.M3U))continue;
-          // Preserve source offsets even while a provider is in cooldown.
+          // Preserve the stable source identity even while a provider is in cooldown.
           eligibleSources.add(source);
+          eligibleSourceIds.add(source.id);
         }
-        int sourceStart=eligibleSources.isEmpty()?0:
-            (vodSourceCatalogueSourceOffset>=eligibleSources.size()?0:Math.max(0,vodSourceCatalogueSourceOffset));
+        int sourceStart=VodSourceCursorPolicy.startIndex(
+            eligibleSourceIds,vodSourceCatalogueNextSourceId);
         int sourceEnd=Math.min(eligibleSources.size(),sourceStart+8);
         sourceEndHolder[0]=sourceEnd;
         lastSourceBatchHolder[0]=sourceEnd>=eligibleSources.size();
@@ -4822,8 +4833,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(isFinishing()||request!=vodRequestId||currentVodPanel==null)return;
         vodSourceCatalogueLoadingMore=false;
         if(pageComplete){
+          vodSourceCatalogueNextSourceId=VodSourceCursorPolicy.nextCursor(
+              eligibleSourceIds,sourceEndHolder[0]);
           if(lastSourceBatchHolder[0]){
-            vodSourceCatalogueSourceOffset=0;
             vodSourceCataloguePage=page;
             vodSourceCataloguePageInProgress=false;
             if(pageCursor==0){
@@ -4835,9 +4847,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               vodSourceCatalogueHasMore=merged.size()>roundStartCount;
             }
           }else{
-            if(vodSourceCatalogueSourceOffset==0&&pageCursor>=1)
+            if(pageCursor>=1&&!vodSourceCataloguePageInProgress)
               vodSourceCataloguePageStartCount=roundStartCount;
-            vodSourceCatalogueSourceOffset=sourceEndHolder[0];
           }
         }
         if(merged.size()>accumulated.size()){

@@ -1,0 +1,31 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+import java.util.Arrays;
+import java.util.List;
+import static org.junit.Assert.*;
+
+public class VodSourceCursorPolicyTest {
+    @Test public void followsStableIdentityAfterRegistryReordering() {
+        List<String> reordered = Arrays.asList("source-c", "source-a", "source-b");
+        assertEquals(2, VodSourceCursorPolicy.startIndex(reordered, "source-b"));
+    }
+
+    @Test public void removedCursorRestartsSafelyInsteadOfUsingStaleIndex() {
+        List<String> changed = Arrays.asList("source-c", "source-a");
+        assertEquals(0, VodSourceCursorPolicy.startIndex(changed, "source-b"));
+    }
+
+    @Test public void advancesToNextIdentityAndWrapsAfterLastBatch() {
+        List<String> ids = Arrays.asList("source-a", "source-b", "source-c");
+        assertEquals("source-c", VodSourceCursorPolicy.nextCursor(ids, 2));
+        assertEquals("source-a", VodSourceCursorPolicy.nextCursor(ids, 3));
+    }
+
+    @Test public void handlesEmptyAndInvalidInputs() {
+        assertEquals(0, VodSourceCursorPolicy.startIndex(null, "source-a"));
+        assertEquals(0, VodSourceCursorPolicy.startIndex(Arrays.asList("a"), ""));
+        assertEquals("", VodSourceCursorPolicy.nextCursor(null, 1));
+        assertEquals("", VodSourceCursorPolicy.nextCursor(Arrays.asList("a"), 2));
+    }
+}
