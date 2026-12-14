@@ -4961,6 +4961,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
     String categoryId="我的影视源".equals(category)?"":
         CmsVodApiParser.findCategoryId(providerCategories,category);
+    // A category miss is not permission to show the provider's unfiltered catalogue.
+    // Keep source categories isolated rather than mixing films, series and variety.
+    if(!"我的影视源".equals(category)&&categoryId.isEmpty())return items;
     String requestUrl=requestedPage<=1
         ?(!categoryId.isEmpty()?VodCmsSourceAdapter.buildCategoryUrl(source.url,categoryId,1)
             :VodCmsSourceAdapter.buildCatalogueUrl(source.url,1))
@@ -5010,6 +5013,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
     String categoryId="我的影视源".equals(category)?"":
         CmsVodApiParser.findCategoryId(providerCategories,category);
+    // Never fall back to the unfiltered T4 home list for a specific category.
+    if(!"我的影视源".equals(category)&&categoryId.isEmpty())return new ArrayList<>();
     String requestUrl=categoryId.isEmpty()?homeUrl:VodT4HttpAdapter.buildCategoryUrl(
         source.url,categoryId,"",1,source.extension);
     return fetchT4VodPage(source,requestUrl,
