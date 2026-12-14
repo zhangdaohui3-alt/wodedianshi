@@ -30,6 +30,20 @@ public class InternetArchiveVodAdapterTest {
         assertFalse(hits.get(0).isPlayableCandidate());
     }
 
+    @Test public void rejectsMalformedIdentifiersBeforeMetadataPromotion() {
+        InternetArchiveVodAdapter.Candidate invalid =
+                new InternetArchiveVodAdapter.Candidate("bad/id", "Invalid",
+                        "", "https://archive.org/details/bad/id", "", "", "", "");
+        String metadata = "{\\"metadata\\":{\\"mediatype\\":\\"movies\\","
+                + "\\"licenseurl\\":\\"https://creativecommons.org/licenses/by/4.0/\\"},"
+                + "\\"files\\":[{\\"name\\":\\"film.mp4\\","
+                + "\\"source\\":\\"original\\",\\"format\\":\\"MPEG4\\"}]}";
+        assertNull(InternetArchiveVodAdapter.parseItemMetadata(metadata, invalid));
+        assertFalse(InternetArchiveVodAdapter.isSafeIdentifier("bad/id"));
+        assertFalse(InternetArchiveVodAdapter.isSafeIdentifier("tiny"));
+        assertTrue(InternetArchiveVodAdapter.isSafeIdentifier("movie_12345"));
+    }
+
     @Test public void acceptsOnlyAllowlistedLicenseAndOriginalVideoFile() {
         InternetArchiveVodAdapter.Candidate hit =
                 new InternetArchiveVodAdapter.Candidate("movie_12345", "Example Film",
