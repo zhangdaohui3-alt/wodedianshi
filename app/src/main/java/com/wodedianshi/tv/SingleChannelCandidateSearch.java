@@ -63,13 +63,19 @@ final class SingleChannelCandidateSearch {
     }
 
     static boolean onlineResponseAllowed(int status,String range,String encoding,long declared){
+        return onlineResponseAllowed(status,range,encoding,declared,
+            SourceProbeTimePolicy.LIVE_DIRECTORY_MAX_BYTES);
+    }
+    static boolean onlineResponseAllowed(int status,String range,String encoding,long declared,long maxBytes){
         return status==200&&(range==null||range.isEmpty())
             &&(encoding==null||encoding.isEmpty()||"identity".equalsIgnoreCase(encoding))
-            &&declared>=-1L&&declared!=0L&&SourceProbeTimePolicy.fitsLiveDirectory(declared);
+            &&declared>=-1L&&declared!=0L&&(declared==-1L||declared<=maxBytes);
     }
     static boolean completeOnlineBody(long declared,long copied){
-        return copied>0L&&SourceProbeTimePolicy.fitsLiveDirectory(copied)
-            &&(declared==-1L||declared==copied);
+        return completeOnlineBody(declared,copied,SourceProbeTimePolicy.LIVE_DIRECTORY_MAX_BYTES);
+    }
+    static boolean completeOnlineBody(long declared,long copied,long maxBytes){
+        return copied>0L&&copied<=maxBytes&&(declared==-1L||declared==copied);
     }
 
     /** Online discovery order starts with the channel's strongest matching feed,
@@ -106,6 +112,8 @@ final class SingleChannelCandidateSearch {
         long started=SystemClock.elapsedRealtime();
         long budget=viewing?SourceProbeTimePolicy.LIVE_DIRECTORY_BUDGET_MS:
                 ONLINE_DISCOVERY_IDLE_BUDGET_MS;
+        long maxBodyBytes=viewing?SourceProbeTimePolicy.LIVE_DIRECTORY_MAX_BYTES:
+                SourceProbeTimePolicy.LIVE_RESUMABLE_MAX_BYTES;
         BooleanSupplier bounded=()->(paused!=null&&paused.getAsBoolean())
                 ||SystemClock.elapsedRealtime()-started>=budget;
         ArrayList<String> excluded=new ArrayList<>(existing);
@@ -131,7 +139,7 @@ final class SingleChannelCandidateSearch {
                 SourceProbeTimePolicy.checkPaused(bounded);
                 long declared=connection.getContentLength();
                 if(!onlineResponseAllowed(status,connection.getHeaderField("Content-Range"),
-                        connection.getHeaderField("Content-Encoding"),declared))continue;
+                        connection.getHeaderField("Content-Encoding"),declared,maxBodyBytes))continue;
                 java.io.ByteArrayOutputStream body=new java.io.ByteArrayOutputStream();
                 long copied=0L;
                 long readStarted=SystemClock.elapsedRealtime();
@@ -140,12 +148,11 @@ final class SingleChannelCandidateSearch {
                     while(true){
                         SourceProbeTimePolicy.checkPaused(bounded);
                         int count=input.read(buffer,(int)0,(int)Math.min(buffer.length,
-                                SourceProbeTimePolicy.LIVE_DIRECTORY_MAX_BYTES+1L-copied));
+                                maxBodyBytes+1L-copied));
                         SourceProbeTimePolicy.checkPaused(bounded);
                         if(count<0)break;
                         copied+=count;
-                        if(!SourceProbeTimePolicy.fitsLiveDirectory(copied)
-                                ||(declared>=0&&copied>declared))break;
+                        if(copied>maxBodyBytes||(declared>=0&&copied>declared))break;
                         body.write(buffer,0,count);
                         if(viewing){
                             long delay=SourceProbeTimePolicy.liveDirectoryPacingMillis(
@@ -158,7 +165,7 @@ final class SingleChannelCandidateSearch {
                         }
                     }
                 }
-                if(!completeOnlineBody(declared,copied))continue;
+                if(!completeOnlineBody(declared,copied,maxBodyBytes))continue;
                 try(BufferedReader reader=new BufferedReader(new java.io.StringReader(
                         new String(body.toByteArray(),StandardCharsets.UTF_8)))){
                     String header=reader.readLine();
