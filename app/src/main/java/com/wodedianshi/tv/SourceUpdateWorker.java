@@ -212,7 +212,8 @@ public class SourceUpdateWorker extends Worker {
         SourceProbeTimePolicy.checkPaused(paused);
         if(observation.inconclusive()
             ||android.os.SystemClock.elapsedRealtime()>=addressDeadline){
-          if(checked<=found.cachedCandidates)cachedConclusive=false;
+          int cachedChecked=Math.max(0,checked-found.onlineCandidates);
+          if(cachedChecked>0&&cachedChecked<=found.cachedCandidates)cachedConclusive=false;
           continue;
         }
         if(!observation.valid)continue;
