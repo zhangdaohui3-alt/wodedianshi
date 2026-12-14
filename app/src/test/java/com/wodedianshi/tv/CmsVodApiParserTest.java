@@ -17,7 +17,7 @@ public class CmsVodApiParserTest {
         assertEquals("29", categories.get(1).id);
     }
 
-    @Test public void resolvesOnlyExactProviderCategoryNames() throws Exception {
+    @Test public void resolvesExactAndUnambiguousMovieAlias() throws Exception {
         java.util.List<CmsVodApiParser.Category> categories =
                 CmsVodApiParser.parseCategories("{\"class\":["
                         + "{\"type_id\":\"17\",\"type_name\":\"国产电影\"},"
