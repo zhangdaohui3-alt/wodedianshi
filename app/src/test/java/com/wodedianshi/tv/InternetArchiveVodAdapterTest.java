@@ -47,6 +47,9 @@ public class InternetArchiveVodAdapterTest {
         assertTrue(candidate.isPlayableCandidate());
         assertTrue(candidate.mediaUrl.endsWith("/film.mp4"));
         assertTrue(candidate.requiresHumanRightsReview);
+
+        String missingSource = metadata.replace("\\\"source\\\":\\\"original\\\",", "");
+        assertNull(InternetArchiveVodAdapter.parseItemMetadata(missingSource, hit));
     }
 
     @Test public void rejectsUnlicensedNonMoviePrivateAndUnsupportedItems() {
