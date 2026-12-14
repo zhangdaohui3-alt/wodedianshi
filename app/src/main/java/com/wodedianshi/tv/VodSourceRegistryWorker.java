@@ -99,7 +99,7 @@ public final class VodSourceRegistryWorker extends Worker {
                     || prefs.getBoolean("source_update_playback_active", false)) return Result.retry();
             try {
                 String manifest = fetchManifestCandidates(registry);
-                VodSourceImportParser.Result parsed = VodSourceImportParser.parse(manifest);
+                VodSourceImportParser.Result parsed = VodSourceRegistryManifestPolicy.parse(manifest);
                 if (!hasImportableSources(parsed)) {
                     // An empty or wholly unsupported manifest is not a successful
                     // refresh: do not advance the success timestamp or hide the
