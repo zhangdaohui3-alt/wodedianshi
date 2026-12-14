@@ -192,11 +192,11 @@ public class SourceUpdateWorker extends Worker {
       // Discover broadly from both the cached index and fresh online feeds.
       // Probe up to the channel's eight-route capacity when idle; retain the
       // smaller two-route budget while the current stream is actively playing.
-      final int limit=viewing?2:MAX_SOURCES_PER_CHANNEL;
+      final int limit=MAX_SOURCES_PER_CHANNEL;
       SingleChannelCandidateSearch.SearchResult found=SingleChannelCandidateSearch.searchCached(
           context,channelId,target,existing,SingleChannelCandidateSearch.MAX_CANDIDATES,paused);
       SingleChannelCandidateSearch.tryOnlineFallback(found,target,existing,viewing,paused);
-      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+(viewing?30000L:120000L);
+      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+120000L;
       int checked=0;
       boolean cachedConclusive=true;
       ArrayList<SingleChannelCandidateSearch.Candidate> passed=new ArrayList<>();
