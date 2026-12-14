@@ -98,7 +98,12 @@ public final class CmsVodApiParser {
         return Collections.unmodifiableList(categories);
     }
 
-    /** Exact, conservative display-name lookup; no guessed provider IDs or fuzzy matches. */
+    /**
+     * Resolves a provider category without guessing IDs. Exact names always win.
+     * The broad UI "电影" bucket may map to one provider-specific "...电影"
+     * category (for example "国产电影") only when that mapping is unambiguous.
+     * Multiple subcategories require explicit aggregation and are not guessed here.
+     */
     public static String findCategoryId(List<Category> categories, String displayName) {
         String wanted = normalizeCategoryName(displayName);
         if (wanted.isEmpty() || categories == null) return "";
@@ -106,7 +111,16 @@ public final class CmsVodApiParser {
             if (category != null && wanted.equals(normalizeCategoryName(category.name)))
                 return category.id;
         }
-        return "";
+        if (!"电影".equals(wanted)) return "";
+        String candidate = "";
+        for (Category category : categories) {
+            if (category == null) continue;
+            String providerName = normalizeCategoryName(category.name);
+            if (!providerName.endsWith("电影")) continue;
+            if (!candidate.isEmpty() && !candidate.equals(category.id)) return "";
+            candidate = category.id;
+        }
+        return candidate;
     }
 
     private static String normalizeCategoryName(String value) {

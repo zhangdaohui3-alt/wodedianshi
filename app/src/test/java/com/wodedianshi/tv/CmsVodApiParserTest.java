@@ -24,8 +24,18 @@ public class CmsVodApiParserTest {
                         + "{\"type_id\":\"29\",\"type_name\":\"电视剧\"}]}");
         assertEquals("17", CmsVodApiParser.findCategoryId(categories, "国产电影"));
         assertEquals("29", CmsVodApiParser.findCategoryId(categories, "电视剧"));
-        assertEquals("", CmsVodApiParser.findCategoryId(categories, "电影"));
+        assertEquals("17", CmsVodApiParser.findCategoryId(categories, "电影"));
         assertEquals("", CmsVodApiParser.findCategoryId(categories, "综艺"));
+    }
+
+    @Test public void refusesAmbiguousBroadMovieAliasInsteadOfMixingOrGuessing() throws Exception {
+        java.util.List<CmsVodApiParser.Category> categories =
+                CmsVodApiParser.parseCategories("{\"class\":["
+                        + "{\"type_id\":\"17\",\"type_name\":\"国产电影\"},"
+                        + "{\"type_id\":\"18\",\"type_name\":\"港台电影\"},"
+                        + "{\"type_id\":\"29\",\"type_name\":\"电视剧\"}]}");
+        assertEquals("", CmsVodApiParser.findCategoryId(categories, "电影"));
+        assertEquals("29", CmsVodApiParser.findCategoryId(categories, "电视剧"));
     }
 
     @Test public void parsesMacCmsListAndKeepsMetadataSeparateFromPlayback() throws Exception {
