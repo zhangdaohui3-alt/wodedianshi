@@ -270,7 +270,7 @@ public class SourceUpdateWorker extends Worker {
       }
       boolean bounded=found.bounded||found.missingFeeds>0
           ||(passed.size()<slotsNeeded&&checked<found.candidates.size())
-          ||savedChecked<existing.size();
+          ||savedConclusive<existing.size();
       passed.sort((x,y)->Integer.compare(scores.get(y.url),scores.get(x.url)));
       LinkedHashMap<String,Set<String>> verified=new LinkedHashMap<>();
       for(SingleChannelCandidateSearch.Candidate candidate:passed)
