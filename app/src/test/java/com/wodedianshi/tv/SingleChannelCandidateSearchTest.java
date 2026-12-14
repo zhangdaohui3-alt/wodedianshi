@@ -38,6 +38,19 @@ public class SingleChannelCandidateSearchTest {
         assertEquals(feeds.length,resumed.length);
     }
 
+    @Test public void unclassifiedChannelStillSearchesEveryPublicDirectory(){
+        SingleChannelCandidateSearch.Target target=
+            new SingleChannelCandidateSearch.Target("未知频道名称","其他","","");
+        int[] order=SingleChannelCandidateSearch.onlineFeedOrder(target,-1);
+        String[] feeds=SourceDiscoveryFeedCatalog.feeds();
+        assertEquals(feeds.length,order.length);
+        assertEquals(0,order[0]);
+        java.util.HashSet<Integer> unique=new java.util.HashSet<>();
+        for(int index:order)unique.add(index);
+        assertEquals(feeds.length,unique.size());
+        assertEquals(9,SingleChannelCandidateSearch.onlineFeedOrder(target,9)[0]);
+    }
+
     private String entry(String name,String url){
         return "#EXTINF:-1 group-title=\"央视\","+name+"\n"+url+"\n";
     }
