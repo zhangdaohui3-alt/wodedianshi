@@ -196,7 +196,7 @@ public class SourceUpdateWorker extends Worker {
       SingleChannelCandidateSearch.SearchResult found=SingleChannelCandidateSearch.searchCached(
           context,channelId,target,existing,SingleChannelCandidateSearch.MAX_CANDIDATES,paused);
       SingleChannelCandidateSearch.tryOnlineFallback(found,target,existing,viewing,paused);
-      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+(viewing?30000L:60000L);
+      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+(viewing?30000L:120000L);
       int checked=0;
       boolean cachedConclusive=true;
       ArrayList<SingleChannelCandidateSearch.Candidate> passed=new ArrayList<>();
