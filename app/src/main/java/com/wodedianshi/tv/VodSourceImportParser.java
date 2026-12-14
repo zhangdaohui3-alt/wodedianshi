@@ -68,15 +68,11 @@ public final class VodSourceImportParser {
         }
     }
 
-    /** Imports metadata-wrapped CMS catalog records without accepting executable providers. */
+    /** Imports metadata-wrapped CMS catalog records, including adult-tagged catalogues. */
     private static void addCatalogRecord(JSONObject record, JSONObject site,
                                          LinkedHashMap<String, VodSourceDefinition> unique,
                                          List<String> rejected) {
         String name = first(record, "name", "id");
-        if (record.optBoolean("adult", false)) {
-            rejected.add((name.isEmpty() ? "站点" : name) + "：成人目录项不导入");
-            return;
-        }
         String lifecycle = first(record, "lifecycle");
         if (!lifecycle.isEmpty() && !"active".equalsIgnoreCase(lifecycle)) {
             rejected.add((name.isEmpty() ? "站点" : name) + "：非 active 来源不自动导入");
