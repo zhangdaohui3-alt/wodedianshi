@@ -34,7 +34,8 @@ public final class VodM3uParser {
             String title = entry.name == null ? "" : entry.name.trim();
             String url = entry.url.trim();
             String group = entry.group == null ? "" : entry.group.trim();
-            if (title.isEmpty() || !SourceSelectionPolicy.isHttpUrl(url) || isLiveGroup(group)\n                    || isBroadcastChannel(entry)) return;
+            if (title.isEmpty() || !SourceSelectionPolicy.isHttpUrl(url) || isLiveGroup(group)
+                    || isBroadcastChannel(entry)) return;
             String searchable = normalize(title + " " + group);
             if (!searchable.contains(needle)) return;
             if (!isVODGroup(group) && !normalize(title).contains(needle)) return;
