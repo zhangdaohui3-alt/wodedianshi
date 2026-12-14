@@ -99,4 +99,10 @@ public class VodSourceRegistryStoreTest {
                 "https://cms.example/api.php/provide/vod/");
         assertTrue(VodSourceRegistryWorker.hasImportableSources(valid));
     }
+
+    @Test public void failedRegistryMergeMustNotBeRecordedAsSuccessfulRefresh() {
+        assertFalse(VodSourceRegistryWorker.isRegistryMergeSuccessful(-1));
+        assertTrue(VodSourceRegistryWorker.isRegistryMergeSuccessful(0));
+        assertTrue(VodSourceRegistryWorker.isRegistryMergeSuccessful(3));
+    }
 }
