@@ -110,20 +110,28 @@ public class SourceUpdateWorker extends Worker {
   static final class SingleRefreshResult {
     enum Status { BUSY, DEFERRED, FULL, NO_NEW_SOURCE, SAVED }
     final Status status;
-    final int candidates,checked,validated,added;
+    final int candidates,checked,validated,added,savedChecked,savedConclusive;
     final long catalogueVersion;
     final boolean bounded;
     final Map<String,Set<String>> addedRoutes;
     final Map<String,String> replacedRoutes;
     SingleRefreshResult(Status status,int candidates,int checked,int validated,int added,
         long catalogueVersion,boolean bounded){
-      this(status,candidates,checked,validated,added,catalogueVersion,bounded,Collections.emptyMap(),Collections.emptyMap());
+      this(status,candidates,checked,validated,added,catalogueVersion,bounded,
+          Collections.emptyMap(),Collections.emptyMap(),0,0);
     }
     SingleRefreshResult(Status status,int candidates,int checked,int validated,int added,
         long catalogueVersion,boolean bounded,Map<String,Set<String>> addedRoutes,Map<String,String> replacedRoutes){
+      this(status,candidates,checked,validated,added,catalogueVersion,bounded,
+          addedRoutes,replacedRoutes,0,0);
+    }
+    SingleRefreshResult(Status status,int candidates,int checked,int validated,int added,
+        long catalogueVersion,boolean bounded,Map<String,Set<String>> addedRoutes,
+        Map<String,String> replacedRoutes,int savedChecked,int savedConclusive){
       this.status=status;this.candidates=candidates;this.checked=checked;
       this.validated=validated;this.added=added;this.catalogueVersion=catalogueVersion;
       this.bounded=bounded;this.addedRoutes=addedRoutes;this.replacedRoutes=replacedRoutes;
+      this.savedChecked=savedChecked;this.savedConclusive=savedConclusive;
     }
   }
   /** Resolve the visible channel against the newest committed Room row, not
@@ -194,7 +202,7 @@ public class SourceUpdateWorker extends Worker {
       JSONObject priorScores=new JSONObject(),streaks=new JSONObject();
       com.wodedianshi.tv.db.ManualProbeQualityStore.loadUrls(context,
           com.wodedianshi.tv.db.ManualProbeQualityStore.PUBLISHED_OWNER,existing,
-          new HashSet<>(),priorScores,streaks,cancelled);
+          new HashSet<>(),priorScores,streaks,paused);
       HashSet<String> qualityDirty=new HashSet<>();
       HashSet<String> eligible=new HashSet<>();
       final long stageDeadline=android.os.SystemClock.elapsedRealtime()+300000L;
@@ -204,11 +212,12 @@ public class SourceUpdateWorker extends Worker {
         long addressDeadline=SourceProbeTimePolicy.initialAddressDeadline(
             stageDeadline,android.os.SystemClock.elapsedRealtime());
         if(addressDeadline==0L)break;
+        savedChecked++;
         ProbeResult observation=probe(old,addressDeadline,false,paused,false,false);
         SourceProbeTimePolicy.checkPaused(paused);
         if(observation.inconclusive()
             ||android.os.SystemClock.elapsedRealtime()>=addressDeadline)continue;
-        savedChecked++;savedConclusive++;
+        savedConclusive++;
         String key=StableKey.url(old);
         storePreflightScore(priorScores,key,observation);
         int streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(
@@ -264,7 +273,8 @@ public class SourceUpdateWorker extends Worker {
       if(verified.isEmpty()){
         SingleChannelCandidateSearch.persistCompletedSearch(context,found,checked,cachedConclusive,paused);
         return new SingleRefreshResult(SingleRefreshResult.Status.NO_NEW_SOURCE,found.candidates.size(),
-            checked,0,0,expectedVersion,bounded);
+            checked,0,0,expectedVersion,bounded,Collections.emptyMap(),Collections.emptyMap(),
+            savedChecked,savedConclusive);
       }
       HashMap<String,Double> quality=new HashMap<>();
       for(String candidate:verified.keySet())quality.put(candidate,(double)scores.get(candidate));
@@ -281,7 +291,7 @@ public class SourceUpdateWorker extends Worker {
       return new SingleRefreshResult(commit.addedSources>0?SingleRefreshResult.Status.SAVED:
           (full?SingleRefreshResult.Status.FULL:SingleRefreshResult.Status.NO_NEW_SOURCE),
           found.candidates.size(),checked,passed.size(),commit.addedSources,commit.catalogueVersion,
-          bounded,commit.addedRoutes,commit.replacedRoutes);
+          bounded,commit.addedRoutes,commit.replacedRoutes,savedChecked,savedConclusive);
     }finally{
       SOURCE_WORK_ACTIVE.set(false);
     }
