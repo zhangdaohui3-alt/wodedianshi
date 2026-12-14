@@ -4346,6 +4346,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean titleSearch=category.startsWith("搜索：");
       boolean configuredSourceCatalogue="我的影视源".equals(category);
       final int[] configuredSourceBatchEnd={0},configuredSourceEligibleCount={0};
+      final boolean[] configuredSourceBatchSucceeded={true};
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
@@ -4593,10 +4594,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                       &&configuredSource.kind!=VodSourceDefinition.Kind.T4_HTTP
                       &&configuredSource.kind!=VodSourceDefinition.Kind.M3U))continue;
               enabledSupportedSources++;
-              // Circuit-open providers must not consume one of the eight active
-              // probe slots; otherwise later healthy sources can be starved.
+              // Keep pagination offsets based on the configured source order,
+              // not on transient health/cooldown state.
+              if(configuredSourceCatalogue&&enabledSupportedSources>8)continue;
               if(!VodSourceRegistryStore.canAttempt(this,configuredSource.id,
-                  System.currentTimeMillis()))continue;
+                  System.currentTimeMillis())){
+                if(configuredSourceCatalogue)configuredSourceBatchSucceeded[0]=false;
+                continue;
+              }
               eligibleSources++;
               if(cmsSourceCount>=8)break;
               cmsSourceCount++;
@@ -4617,6 +4622,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
                   return result;
                 }catch(Exception sourceError){
+                  if(configuredSourceCatalogue)configuredSourceBatchSucceeded[0]=false;
                   if(!(sourceError instanceof java.io.InterruptedIOException)
                       &&!Thread.currentThread().isInterrupted())
                     VodSourceRegistryStore.recordHealth(this,cmsSource.id,false,System.currentTimeMillis());
@@ -4625,13 +4631,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               }));
             }
             if(configuredSourceCatalogue){
-              configuredSourceBatchEnd[0]=cmsSourceCount;
-              configuredSourceEligibleCount[0]=eligibleSources;
+              configuredSourceBatchEnd[0]=Math.min(enabledSupportedSources,8);
+              configuredSourceEligibleCount[0]=enabledSupportedSources;
             }
             if(configuredSourceCatalogue&&enabledSupportedSources==0){
               error="还没有启用的 CMS JSON/XML、T4 HTTP 或 M3U/M3U8 影视源，请先打开“影视源”导入或启用来源。";
-            }else if(configuredSourceCatalogue&&eligibleSources==0){
-              error="所有已启用影视源都处于故障冷却期，系统会按恢复策略自动重试。";
+            }else if(configuredSourceCatalogue&&cmsSourceCount==0){
+              error="首批已启用影视源暂处于故障冷却期或不可用，系统会保留来源位置并允许重试。";
             }
           }
         }
@@ -4669,11 +4675,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(isFinishing()||request!=vodRequestId)return;
         if(!result.isEmpty()){
           if(configuredSourceCatalogue){
+            boolean initialBatchComplete=configuredSourceBatchSucceeded[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
-            vodSourceCatalogueSourceOffset=moreInitialSources?configuredSourceBatchEnd[0]:0;
-            // The first load fetches page one from at most eight providers. Continue
-            // page one for the remaining providers before advancing to page two.
-            vodSourceCataloguePage=moreInitialSources?0:1;
+            vodSourceCatalogueSourceOffset=initialBatchComplete
+                ?(moreInitialSources?configuredSourceBatchEnd[0]:0):0;
+            // Retry an incomplete first batch before advancing the stable source cursor.
+            vodSourceCataloguePage=initialBatchComplete?(moreInitialSources?0:1):0;
             vodSourceCataloguePageStartCount=result.size();
             vodSourceCataloguePageInProgress=false;
             vodSourceCatalogueHasMore=true;
@@ -4686,12 +4693,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               :"「"+category+"」 · 多目录聚合 "+result.size()+" 部（含公开馆藏；首次播放会验证链接）");
         }else if(cached.isEmpty()){
           if(configuredSourceCatalogue){
+            boolean initialBatchComplete=configuredSourceBatchSucceeded[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
-            vodSourceCatalogueSourceOffset=moreInitialSources?configuredSourceBatchEnd[0]:0;
-            vodSourceCataloguePage=moreInitialSources?0:1;
+            vodSourceCatalogueSourceOffset=initialBatchComplete
+                ?(moreInitialSources?configuredSourceBatchEnd[0]:0):0;
+            vodSourceCataloguePage=initialBatchComplete?(moreInitialSources?0:1):0;
             vodSourceCataloguePageStartCount=0;
             vodSourceCataloguePageInProgress=false;
-            vodSourceCatalogueHasMore=moreInitialSources;
+            vodSourceCatalogueHasMore=moreInitialSources||!initialBatchComplete;
             if(moreInitialSources)
               renderVodItems(category,new ArrayList<>(),status,results,false);
             status.setText(err==null
@@ -4742,7 +4751,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   &&source.kind!=VodSourceDefinition.Kind.CMS_XML
                   &&source.kind!=VodSourceDefinition.Kind.T4_HTTP
                   &&source.kind!=VodSourceDefinition.Kind.M3U))continue;
-          if(!VodSourceRegistryStore.canAttempt(this,source.id,System.currentTimeMillis()))continue;
+          // Preserve source offsets even while a provider is in cooldown.
           eligibleSources.add(source);
         }
         int sourceStart=eligibleSources.isEmpty()?0:
@@ -4752,6 +4761,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         lastSourceBatchHolder[0]=sourceEnd>=eligibleSources.size();
         for(int sourceIndex=sourceStart;sourceIndex<sourceEnd;sourceIndex++){
           final VodSourceDefinition selectedSource=eligibleSources.get(sourceIndex);
+          if(!VodSourceRegistryStore.canAttempt(this,selectedSource.id,System.currentTimeMillis())){
+            allRequestsSucceeded=false;
+            continue;
+          }
           tasks.add(completion.submit(()->{
             try{
               ArrayList<VodItem> pageItems;
