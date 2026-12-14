@@ -479,6 +479,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Replay capability belongs to an exact backup URL, never to the whole channel.
     HashMap<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> backupSourceReplay;
     int activeSource = 0;
+    // Resolution evidence belongs to one exact backup URL, never the whole channel.
+    String measuredUrl="";
+    int measuredWidth,measuredHeight;
     Channel(String n,String u,String g){this(n,u,g,false);}
     Channel(String n,String u,String g,boolean filterSnapshot){
       name=n==null?"":n;url=u==null?"":u;group=g==null?"":g;
@@ -1023,6 +1026,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // The consumer above is private staging. A failed or stale read discards
     // it without exposing any partial page to the shared catalogue.
     if(snapshot!=null){
+      applyMeasuredResolutionEvidence(prepared,snapshot.catalogueVersion);
       synchronized(channels){channels.clear();channels.addAll(prepared);}
     }
     return snapshot;
@@ -4575,7 +4579,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
       pv.setPlayer(vodPlayer);pv.setKeepScreenOn(true);
        MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier);vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
-         private boolean isCurrent(){return activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
+        private boolean isCurrent(){return activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
          private void showEnded(){if(!isCurrent())return;markVodHistoryEnded(item,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}
          @Override public void onPlaybackStateChanged(int state){if(isCurrent()&&state==Player.STATE_ENDED)showEnded();}
          @Override public void onPlayerError(PlaybackException error){if(!isCurrent()||vodFallbackAttempted)return;
@@ -4890,10 +4894,39 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return province.equals(explicit)&&(hasRegionalToken(metadata,city)
         ||(province.equals(city)&&ChannelNamePolicy.isKnownLocality(province,city)));
   }
+  private String activeChannelUrl(Channel c){
+    if(c==null)return "";
+    if(c.backups!=null&&c.activeSource>=0&&c.activeSource<c.backups.size())
+      return c.backups.get(c.activeSource);
+    return c.url==null?"":c.url;
+  }
+  private void applyMeasuredResolutionEvidence(List<Channel> items,long catalogueVersion){
+    if(items==null||items.isEmpty())return;
+    ArrayList<String> urls=new ArrayList<>();
+    for(Channel channel:items){String url=activeChannelUrl(channel);if(!url.isEmpty())urls.add(url);}
+    if(urls.isEmpty())return;
+    try{
+      org.json.JSONObject evidence=com.wodedianshi.tv.db.ManualProbeQualityStore.readResolutionEvidence(
+          getApplicationContext(),urls,catalogueVersion,()->Thread.currentThread().isInterrupted());
+      if(evidence==null)return;
+      for(Channel channel:items){
+        String url=activeChannelUrl(channel);
+        org.json.JSONObject size=evidence.optJSONObject(StableKey.url(url));
+        if(size==null)continue;
+        channel.measuredUrl=url;
+        channel.measuredWidth=size.optInt("width",0);
+        channel.measuredHeight=size.optInt("height",0);
+      }
+    }catch(Exception error){
+      android.util.Log.w("MyTVHD","resolution evidence hydration skipped",error);
+    }
+  }
   private boolean isHdChannel(Channel c){
     if(c==null)return false;
-    return com.wodedianshi.domain.channel.HdChannelPolicy.isHd(
-        c.name,c.group,c.tvgName,c.tvgId,c.url,c.backups);
+    String activeUrl=activeChannelUrl(c);
+    return !activeUrl.isEmpty()&&activeUrl.equals(c.measuredUrl)
+        &&com.wodedianshi.domain.channel.HdChannelPolicy.isMeasuredHd(
+            c.measuredWidth,c.measuredHeight);
   }
   private boolean categoryMatch(Channel c,String cat){
     if(c==null||cat==null)return false;
@@ -8536,6 +8569,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           long firstFrameAt=android.os.SystemClock.elapsedRealtime();
           lastVideoPipelineActivityAt=firstFrameAt;
           String renderedUrl=currentSourceUrl();
+          VideoSize renderedSize=listenerOwner.getVideoSize();
+          if(renderedSize!=null)recordCurrentPlaybackResolution(renderedUrl,renderedSize.width,renderedSize.height);
           long tuneMs=Math.max(0L,firstFrameAt-sourceAttemptStartedAt);
           recordSourceMetric(renderedUrl,"firstFrame",tuneMs);
           // First completed load is not necessarily the first byte. Keep the
@@ -8617,6 +8652,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }else if(!videoSelected)videoTrackSelectedAt=0L;
           // Start first-frame monitoring as soon as a video track is selected,
           // not only after the first frame arrives; this catches black/no-frame streams.
+        }
+        @Override public void onVideoSizeChanged(VideoSize videoSize){
+          if(!isCurrent()||!sourceFirstFrameRecorded||videoSize==null
+              ||videoSize.width<=0||videoSize.height<=0)return;
+          recordCurrentPlaybackResolution(currentSourceUrl(),videoSize.width,videoSize.height);
         }
         private boolean isCurrent(){
           if(listenerOwner!=MainActivity.this.player||currentMediaId.isEmpty()
@@ -10065,6 +10105,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(index>=0&&!isSourceBlocked(c,c.backups.get(index))
         &&!SourceMemoryStore.isCoolingDown(this,c.backups.get(index)))c.activeSource=index;
   }
+  private void recordCurrentPlaybackResolution(String url,int width,int height){
+    if(url==null||url.isEmpty()||width<=0||height<=0)return;
+    if(selected>=0&&selected<channels.size()){
+      Channel channel=channels.get(selected);
+      if(url.equals(currentSourceUrl())){
+        channel.measuredUrl=url;
+        channel.measuredWidth=width;
+        channel.measuredHeight=height;
+      }
+    }
+    try{
+      worker.execute(()->com.wodedianshi.tv.db.ManualProbeQualityStore.recordPlaybackResolution(
+          getApplicationContext(),url,width,height));
+    }catch(RejectedExecutionException rejected){
+      saveLiveDiagnostic("HD_RESOLUTION_STORE_SKIPPED","playback worker unavailable");
+    }
+    if("高清".equals(activeCategory)||"HD".equals(activeCategory))
+      uiHandler.post(()->refresh());
+  }
   private void recordSourceMetric(String url,String event,long readyMs){
     // Catch-up URLs are transient playback requests, not live source-quality evidence.
     if(replaySession!=null&&url!=null&&url.equals(replaySession.request.endpoint))return;
@@ -10811,6 +10870,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             return;
           }
           if(generation!=backgroundCatalogueReloadGeneration)return;
+          applyMeasuredResolutionEvidence(refreshed,roomSnapshot.catalogueVersion);
           long preparationStarted=android.os.SystemClock.elapsedRealtime();
           final PreparedRoomCatalogue prepared=prepareRoomCatalogue(refreshed,roomSnapshot.favorites,cancelled);
           android.util.Log.i("MyTVStartup","room_reload_prepare_ms="
