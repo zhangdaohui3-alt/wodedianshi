@@ -8264,7 +8264,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(active.isEmpty()){toast("当前没有播放线路");return;}
     hideFullscreenControlsNow();
     PendingSingleChannelRefresh request=new PendingSingleChannelRefresh(target,active,
-        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+180000L);
+        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+420000L);
     pendingSingleChannelRefresh=request;
     // Explicit recovery is allowed to interrupt a failed live stream. Release
     // both engines through the shared decoder barrier before starting network work.
@@ -8367,13 +8367,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           boolean coherent=channel.backups!=null&&channel.backups.contains(playing);
           for(Map.Entry<String,String> replacement:outcome.replacedRoutes.entrySet()){
             if(!coherent||!channel.backups.contains(replacement.getKey())
-                ||replacement.getKey().equals(playing)
                 ||channel.backups.contains(replacement.getValue())){coherent=false;break;}
           }
           if(coherent){
+            String resumedUrl=playing;
             for(Map.Entry<String,String> replacement:outcome.replacedRoutes.entrySet()){
               String retired=replacement.getKey(),incoming=replacement.getValue();
               channel.backups.set(channel.backups.indexOf(retired),incoming);
+              if(retired.equals(playing))resumedUrl=incoming;
               channel.backupSourceScopes.remove(retired);
               if(channel.backupSourceReplay!=null)channel.backupSourceReplay.remove(retired);
               if(channelsByUrl.get(retired)==channel)channelsByUrl.remove(retired);
@@ -8383,7 +8384,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               for(String scope:entry.getValue())channel.addBackupSource(entry.getKey(),scope);
               channelsByUrl.putIfAbsent(entry.getKey(),channel);
             }
-            channel.activeSource=channel.backups.indexOf(playing);
+            channel.activeSource=channel.backups.indexOf(resumedUrl);
             catalogueMutationGeneration++;catalogueMembershipGeneration++;
           }
         }
