@@ -122,7 +122,8 @@ final class SingleChannelCandidateSearch {
                 connection.setRequestProperty("User-Agent","MyTV/1.19 Android TV");
                 connection.setRequestProperty("Accept-Encoding","identity");
                 int status=connection.getResponseCode();
-                SourceProbeTimePolicy.checkPaused(bounded);
+                SourceProbeTimePolicy.checkPaused(paused);
+                    if(bounded.getAsBoolean()){result.bounded=true;break;}
                 long declared=connection.getContentLength();
                 if(!onlineResponseAllowed(status,connection.getHeaderField("Content-Range"),
                         connection.getHeaderField("Content-Encoding"),declared))continue;
@@ -132,10 +133,12 @@ final class SingleChannelCandidateSearch {
                 try(java.io.InputStream input=connection.getInputStream()){
                     byte[] buffer=new byte[4096];
                     while(true){
-                        SourceProbeTimePolicy.checkPaused(bounded);
+                        SourceProbeTimePolicy.checkPaused(paused);
+                    if(bounded.getAsBoolean()){result.bounded=true;break;}
                         int count=input.read(buffer,(int)0,(int)Math.min(buffer.length,
                                 SourceProbeTimePolicy.LIVE_RESUMABLE_MAX_BYTES+1L-copied));
-                        SourceProbeTimePolicy.checkPaused(bounded);
+                        SourceProbeTimePolicy.checkPaused(paused);
+                    if(bounded.getAsBoolean()){result.bounded=true;break;}
                         if(count<0)break;
                         copied+=count;
                         if(!SourceProbeTimePolicy.fitsLiveFullDirectory(copied)
@@ -155,7 +158,7 @@ final class SingleChannelCandidateSearch {
                     int rowLimit=Math.min(MAX_ROWS_PER_FEED,MAX_ROWS-onlineRowsScanned);
                     int candidateLimit=Math.min(MAX_PER_FEED,MAX_CANDIDATES-onlineCandidates.size());
                     int scanned=scan(reader,target,SourceFeedScopePolicy.scopeForFeed(feed),
-                            excluded,rowLimit,candidateLimit,local,bounded);
+                            excluded,rowLimit,candidateLimit,local,paused);
                     onlineRowsScanned+=scanned;result.rowsScanned+=scanned;result.feedsExamined++;
                     for(Candidate candidate:local){
                         onlineCandidates.add(candidate);excluded.add(candidate.url);
