@@ -100,7 +100,8 @@ public final class InternetArchiveVodAdapter {
      * and an original, supported video file.
      */
     public static Candidate parseItemMetadata(String json, Candidate searchHit) {
-        if (searchHit == null || json == null || json.trim().isEmpty()) return null;
+        if (searchHit == null || json == null || json.trim().isEmpty()
+                || !isSafeIdentifier(searchHit.identifier)) return null;
         try {
             JSONObject root = new JSONObject(json);
             if (root.has("error") || root.optBoolean("is_dark", false)
@@ -173,6 +174,10 @@ public final class InternetArchiveVodAdapter {
                 || f.contains("h.264") || f.contains("matroska")
                 || f.contains("webm") || f.contains("mpeg2") || f.contains("mpeg1");
         return extension && videoFormat;
+    }
+
+    static boolean isSafeIdentifier(String value) {
+        return value != null && safeIdentifier(value).equals(value.trim());
     }
 
     private static String safeIdentifier(String value) {
