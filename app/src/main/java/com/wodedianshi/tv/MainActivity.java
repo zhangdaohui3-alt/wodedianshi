@@ -5350,7 +5350,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       VodEpisodeRoutePolicy.Candidate first=group.candidates.get(0);
       labels.add(group.episodeName+(group.candidates.size()>1
           ?"  ·  "+group.candidates.size()+"条线路":"  ·  "+first.sourceName));
-      String episodeId=item.identifier+"|episode|"+groupIndex;
+      String episodeId=VodCmsEpisodeIdentityPolicy.buildIdentifier(item.identifier,group.episodeName);
       VodItem episodeItem=new VodItem(item.title+" · "+group.episodeName,episodeId,first.url,
           "CMS · "+item.cmsSourceName+" · "+first.sourceName+" · "+group.episodeName,item.posterUrl);
       episodeItem.playbackHeaders=item.playbackHeaders;
