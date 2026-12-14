@@ -3108,7 +3108,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           try{snapshot.savedAt=Long.parseLong(row.stateValue);}catch(NumberFormatException ignored){}
         }
       }
-      if(raw.isEmpty())return snapshot;
+      if(raw.isEmpty()||raw.length()>VodCachePolicy.MAX_CACHE_BYTES)return snapshot;
       org.json.JSONArray a=new org.json.JSONArray(raw);
       for(int i=0;i<a.length();i++){
         org.json.JSONObject o=a.optJSONObject(i);if(o==null)continue;
@@ -3157,9 +3157,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void writeVodCache(String cacheKey,ArrayList<VodItem> items,boolean complete){
     try{
       org.json.JSONArray a=new org.json.JSONArray();
+      int cacheBytes=2;
+      int cachedItems=0;
       for(VodItem item:items){
-        if(isVodItemDisplayable(item))
-          a.put(vodItemJson(item));
+        if(!isVodItemDisplayable(item))continue;
+        org.json.JSONObject encoded=vodItemJson(item);
+        int itemBytes=encoded.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length+1;
+        if(!VodCachePolicy.canAppendCacheItem(cachedItems,cacheBytes,itemBytes))break;
+        a.put(encoded);
+        cacheBytes+=itemBytes;
+        cachedItems++;
       }
       // Cache rows and freshness metadata commit together in Room.
       long savedAt=complete?System.currentTimeMillis():0L;
