@@ -4764,6 +4764,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Shared holders bridge the worker's registry scope to the posted UI completion.
       final int[] sourceEndHolder={0};
       final boolean[] lastSourceBatchHolder={true};
+      final int[] cooldownSkippedHolder={0};
       final ArrayList<String> eligibleSourceIds=new ArrayList<>();
       try{
         VodSourceRegistryStore.RegistrySnapshot registry=VodSourceRegistryStore.readRegistry(this);
@@ -4787,7 +4788,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(int sourceIndex=sourceStart;sourceIndex<sourceEnd;sourceIndex++){
           final VodSourceDefinition selectedSource=eligibleSources.get(sourceIndex);
           if(!VodSourceRegistryStore.canAttempt(this,selectedSource.id,System.currentTimeMillis())){
-            allRequestsSucceeded=false;
+            // A source in circuit-breaker cooldown is deferred, not a failed request.
+            // Let the cursor reach later providers instead of pinning this whole batch.
+            cooldownSkippedHolder[0]++;
             continue;
           }
           tasks.add(completion.submit(()->{
@@ -4819,8 +4822,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(batch!=null)for(VodItem item:batch)addUniqueVodItem(added,ids,titles,item);
           }catch(Exception failedSource){allRequestsSucceeded=false;}
         }
-        if(tasks.isEmpty()||tasks.stream().anyMatch(task->!task.isDone()))
-          allRequestsSucceeded=false;
+        boolean hasUnfinishedRequests=tasks.stream().anyMatch(task->!task.isDone());
+        allRequestsSucceeded=VodSourceCursorPolicy.shouldAdvanceAfterBatch(
+            !allRequestsSucceeded,hasUnfinishedRequests);
       }catch(Exception registryFailure){
         allRequestsSucceeded=false;
       }finally{
@@ -4832,6 +4836,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId||currentVodPanel==null)return;
         vodSourceCatalogueLoadingMore=false;
+        if(eligibleSourceIds.isEmpty()){
+          vodSourceCatalogueHasMore=false;
+          renderVodItems(category,accumulated,status,results,false);
+          status.setText("没有已启用的可检索影视源；请先导入或启用 CMS、T4 或 M3U 来源。");
+          return;
+        }
         if(pageComplete){
           vodSourceCatalogueNextSourceId=VodSourceCursorPolicy.nextCursor(
               eligibleSourceIds,sourceEndHolder[0]);
@@ -4858,20 +4868,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           renderVodItems(category,merged,status,results,false);
           status.setText(!pageComplete
               ?"部分影视源暂时无响应，已保留新结果；可再次加载补齐本批来源。"
-              :(!lastSourceBatchHolder[0]
-                  ?"已加载 "+merged.size()+" 部 · 正在继续检查其余影视源"
-                  :"我的影视源 · 已加载 "+merged.size()+" 部 · 第 "+page+" 页"));
+              :(cooldownSkippedHolder[0]>0
+                  ?"已加载 "+merged.size()+" 部；另有 "+cooldownSkippedHolder[0]
+                      +" 个来源处于冷却期，已先跳过，稍后刷新可重查。"
+                  :(!lastSourceBatchHolder[0]
+                      ?"已加载 "+merged.size()+" 部 · 正在继续检查其余影视源"
+                      :"我的影视源 · 已加载 "+merged.size()+" 部 · 第 "+page+" 页")));
         }else if(pageComplete&&lastSourceBatchHolder[0]&&pageCursor>=1
             &&merged.size()<=roundStartCount){
           vodSourceCatalogueHasMore=false;
           renderVodItems(category,accumulated,status,results,false);
-          status.setText("已检查全部影视源的下一页，当前没有更多可用影片。");
+          status.setText(cooldownSkippedHolder[0]>0
+              ?"当前可用来源的下一页没有新增影片；另有 "+cooldownSkippedHolder[0]
+                  +" 个来源处于冷却期，稍后刷新可重查。"
+              :"已检查全部影视源的下一页，当前没有更多可用影片。");
         }else{
           vodSourceCatalogueHasMore=true;
           renderVodItems(category,accumulated,status,results,false);
           status.setText(!pageComplete
               ?"部分影视源请求失败或超时，未推进来源游标；请重试本批。"
-              :"本批来源没有新增影片，继续检查其余影视源。");
+              :(cooldownSkippedHolder[0]>0
+                  ?"已跳过 "+cooldownSkippedHolder[0]+" 个处于冷却期的来源，继续检查其余来源；稍后刷新可重查。"
+                  :"本批来源没有新增影片，继续检查其余影视源。"));
         }
       });
     });

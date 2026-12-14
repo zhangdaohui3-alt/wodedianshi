@@ -26,6 +26,12 @@ public final class VodSourceCursorPolicy {
                 : safe(orderedSourceIds.get(0));
     }
 
+    /** A cooldown-only skip is not a failed batch; actual failures and unfinished requests block advancement. */
+    public static boolean shouldAdvanceAfterBatch(boolean hasRequestFailure,
+                                                  boolean hasUnfinishedRequest) {
+        return !hasRequestFailure && !hasUnfinishedRequest;
+    }
+
     private static String safe(String value) {
         return value == null ? "" : value;
     }

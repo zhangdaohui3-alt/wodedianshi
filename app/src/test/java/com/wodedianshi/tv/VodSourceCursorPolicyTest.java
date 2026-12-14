@@ -22,6 +22,15 @@ public class VodSourceCursorPolicyTest {
         assertEquals("source-a", VodSourceCursorPolicy.nextCursor(ids, 3));
     }
 
+    @Test public void cooldownOnlyBatchCanAdvanceToLaterProviders() {
+        assertTrue(VodSourceCursorPolicy.shouldAdvanceAfterBatch(false, false));
+    }
+
+    @Test public void realFailuresAndUnfinishedRequestsStillBlockAdvancement() {
+        assertFalse(VodSourceCursorPolicy.shouldAdvanceAfterBatch(true, false));
+        assertFalse(VodSourceCursorPolicy.shouldAdvanceAfterBatch(false, true));
+    }
+
     @Test public void handlesEmptyAndInvalidInputs() {
         assertEquals(0, VodSourceCursorPolicy.startIndex(null, "source-a"));
         assertEquals(0, VodSourceCursorPolicy.startIndex(Arrays.asList("a"), ""));
