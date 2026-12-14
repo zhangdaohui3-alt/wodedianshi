@@ -65,10 +65,10 @@ final class SingleChannelCandidateSearch {
     static boolean onlineResponseAllowed(int status,String range,String encoding,long declared){
         return status==200&&(range==null||range.isEmpty())
             &&(encoding==null||encoding.isEmpty()||"identity".equalsIgnoreCase(encoding))
-            &&declared>=-1L&&declared!=0L&&SourceProbeTimePolicy.fitsLiveDirectory(declared);
+            &&declared>=-1L&&declared!=0L&&SourceProbeTimePolicy.fitsLiveFullDirectory(declared);
     }
     static boolean completeOnlineBody(long declared,long copied){
-        return copied>0L&&SourceProbeTimePolicy.fitsLiveDirectory(copied)
+        return copied>0L&&SourceProbeTimePolicy.fitsLiveFullDirectory(copied)
             &&(declared==-1L||declared==copied);
     }
 
@@ -99,8 +99,7 @@ final class SingleChannelCandidateSearch {
         int[] order=onlineFeedOrder(target,requestedStart);
         if(order.length==0)return;
         long started=SystemClock.elapsedRealtime();
-        long budget=viewing?SourceProbeTimePolicy.LIVE_DIRECTORY_BUDGET_MS:
-                ONLINE_DISCOVERY_IDLE_BUDGET_MS;
+        long budget=ONLINE_DISCOVERY_IDLE_BUDGET_MS;
         BooleanSupplier bounded=()->(paused!=null&&paused.getAsBoolean())
                 ||SystemClock.elapsedRealtime()-started>=budget;
         ArrayList<String> excluded=new ArrayList<>(existing);
@@ -135,22 +134,16 @@ final class SingleChannelCandidateSearch {
                     while(true){
                         SourceProbeTimePolicy.checkPaused(bounded);
                         int count=input.read(buffer,(int)0,(int)Math.min(buffer.length,
-                                SourceProbeTimePolicy.LIVE_DIRECTORY_MAX_BYTES+1L-copied));
+                                SourceProbeTimePolicy.LIVE_RESUMABLE_MAX_BYTES+1L-copied));
                         SourceProbeTimePolicy.checkPaused(bounded);
                         if(count<0)break;
                         copied+=count;
-                        if(!SourceProbeTimePolicy.fitsLiveDirectory(copied)
+                        if(!SourceProbeTimePolicy.fitsLiveFullDirectory(copied)
                                 ||(declared>=0&&copied>declared))break;
                         body.write(buffer,0,count);
-                        if(viewing){
-                            long delay=SourceProbeTimePolicy.liveDirectoryPacingMillis(
-                                    copied,SystemClock.elapsedRealtime()-readStarted);
-                            while(delay>0L){
-                                SourceProbeTimePolicy.checkPaused(bounded);
-                                long step=Math.min(50L,delay);
-                                SystemClock.sleep(step);delay-=step;
-                            }
-                        }
+                        // This is an explicit user-requested channel refresh. Do not
+                        // throttle the directory body to the live-stream maintenance
+                        // rate; the total request is bounded and capped at 8 MiB.
                     }
                 }
                 if(!completeOnlineBody(declared,copied))continue;
