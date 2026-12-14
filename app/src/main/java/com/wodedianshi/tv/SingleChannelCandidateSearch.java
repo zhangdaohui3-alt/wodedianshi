@@ -156,7 +156,7 @@ final class SingleChannelCandidateSearch {
                 try(BufferedReader reader=new BufferedReader(new java.io.StringReader(
                         new String(body.toByteArray(),StandardCharsets.UTF_8)))){
                     String header=reader.readLine();
-                    if(header==null||!header.replace("\\uFEFF","").trim().startsWith("#EXTM3U"))continue;
+                    if(header==null||!header.replace("\uFEFF","").trim().startsWith("#EXTM3U"))continue;
                     ArrayList<Candidate> local=new ArrayList<>();
                     int rowLimit=Math.min(MAX_ROWS_PER_FEED,MAX_ROWS-result.rowsScanned);
                     int candidateLimit=Math.min(MAX_PER_FEED,MAX_CANDIDATES-onlineCandidates.size());
