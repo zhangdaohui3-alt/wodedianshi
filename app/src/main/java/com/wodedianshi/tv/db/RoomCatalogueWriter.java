@@ -155,8 +155,15 @@ public final class RoomCatalogueWriter {
                     throw new IllegalStateException("Invalid source scope",malformed);
                 }
             }
+            String selectedToProtect=existing.get(row.activeSource);
+            // Explicit recovery has already stopped playback. If the selected
+            // backup has accumulated independent failures, allow a verified
+            // replacement instead of pinning the very route being repaired.
+            if(!selectedToProtect.equals(row.primaryUrl)
+                    &&eligible.contains(com.wodedianshi.tv.SourceSelectionPolicy.endpointKey(selectedToProtect)))
+                selectedToProtect="";
             List<String> planned=com.wodedianshi.tv.SingleChannelRefreshPolicy.planRefresh(
-                existing,verifiedBestFirst.keySet(),8,row.primaryUrl,existing.get(row.activeSource),
+                existing,verifiedBestFirst.keySet(),8,row.primaryUrl,selectedToProtect,
                 playing,eligible,bestFirst);
             if(planned.equals(existing)){
                 result[0]=new ChannelRefreshResult(0,checkpoint.completedAt,java.util.Collections.emptyMap(),

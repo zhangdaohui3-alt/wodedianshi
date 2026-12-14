@@ -8264,13 +8264,32 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(active.isEmpty()){toast("当前没有播放线路");return;}
     hideFullscreenControlsNow();
     PendingSingleChannelRefresh request=new PendingSingleChannelRefresh(target,active,
-        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+180000L);
+        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+540000L);
     pendingSingleChannelRefresh=request;
-    // Ask the sole background source owner to stop at its existing safe
-    // checkpoints, drain its probe pool, and then release the owner gate.
+    // Explicit recovery is allowed to interrupt a failed live stream. Release
+    // both engines through the shared decoder barrier before starting network work.
     SourceUpdateWorker.requestSingleChannelRefreshPriority();
-    toast("正在优先刷新本频道备用源，当前播放不会中断");
-    uiHandler.postDelayed(()->pollSingleChannelRefresh(request),250L);
+    toast("正在停止播放并安全释放解码器，随后进行在线搜源");
+    releasePlaybackEnginesForHandoff(released->{
+      boolean targetCurrent=pendingSingleChannelRefresh==request&&!request.cancelled
+          &&activityStarted&&!isFinishing()&&!isDestroyed()&&fullScreenPlayback
+          &&currentVodPanel==null&&selected>=0&&selected<channels.size()
+          &&channels.get(selected)==request.channel
+          &&liveTuneRequestSerial==request.tuneSerial
+          &&request.activeUrl.equals(currentSourceUrl());
+      if(!targetCurrent){
+        if(pendingSingleChannelRefresh==request)cancelSingleChannelRefresh();
+        return;
+      }
+      if(!released||isAnyPlaybackLockActive()){
+        cancelSingleChannelRefresh();
+        toast("播放器未能确认完全释放，已取消刷新并保留原线路");
+        return;
+      }
+      setSourceUpdatePlaybackActive(false);
+      toast("播放已停止，正在完整搜索公开线路");
+      uiHandler.postDelayed(()->pollSingleChannelRefresh(request),250L);
+    });
   }
   private void pollSingleChannelRefresh(PendingSingleChannelRefresh request){
     if(!singleChannelRequestCurrent(request)){
@@ -8334,6 +8353,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         toast(SingleChannelRefreshPolicy.requestExpired(android.os.SystemClock.elapsedRealtime(),request.waitUntil)
             ?"频道刷新超时，原线路未改变":"刷新已取消，原线路未改变");
       else{android.util.Log.w("MyTVSourceDiscovery","single-channel refresh failed",error);toast("刷新未完成，保留原有线路");}
+      resumeAfterSingleChannelRefresh(request,null);
       return;
     }
     if(outcome==null){toast("刷新未完成");return;}
@@ -8347,13 +8367,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           boolean coherent=channel.backups!=null&&channel.backups.contains(playing);
           for(Map.Entry<String,String> replacement:outcome.replacedRoutes.entrySet()){
             if(!coherent||!channel.backups.contains(replacement.getKey())
-                ||replacement.getKey().equals(playing)
                 ||channel.backups.contains(replacement.getValue())){coherent=false;break;}
           }
           if(coherent){
+            String resumedUrl=playing;
             for(Map.Entry<String,String> replacement:outcome.replacedRoutes.entrySet()){
               String retired=replacement.getKey(),incoming=replacement.getValue();
               channel.backups.set(channel.backups.indexOf(retired),incoming);
+              if(retired.equals(playing))resumedUrl=incoming;
               channel.backupSourceScopes.remove(retired);
               if(channel.backupSourceReplay!=null)channel.backupSourceReplay.remove(retired);
               if(channelsByUrl.get(retired)==channel)channelsByUrl.remove(retired);
@@ -8363,19 +8384,49 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               for(String scope:entry.getValue())channel.addBackupSource(entry.getKey(),scope);
               channelsByUrl.putIfAbsent(entry.getKey(),channel);
             }
-            channel.activeSource=channel.backups.indexOf(playing);
+            channel.activeSource=channel.backups.indexOf(resumedUrl);
             catalogueMutationGeneration++;catalogueMembershipGeneration++;
           }
         }
       }
       int replaced=outcome.replacedRoutes.size();
-      toast("刷新完成：新增 "+(outcome.added-replaced)+" 条，替换 "+replaced+" 条失效备用线路，已保存；当前播放不变");
+      toast("频道恢复完成：旧线路通过 "+outcome.savedHealthy+"/"+outcome.savedChecked
+          +" 条（有结论 "+outcome.savedConclusive+" 条）；新候选验证通过 "+outcome.validated+" 条，新增 "+(outcome.added-replaced)
+          +" 条，替换 "+replaced+" 条失效备用线路");
     }else if(outcome.status==SourceUpdateWorker.SingleRefreshResult.Status.FULL){
-      toast("已搜索新线路，但没有符合安全淘汰条件的备用线路，原线路保留");
+      toast("旧线路通过 "+outcome.savedHealthy+"/"+outcome.savedChecked
+          +" 条（有结论 "+outcome.savedConclusive+" 条）；已搜索新线路，但暂未满足替换条件，原线路保留");
     }else{
-      toast("本轮未找到通过预检的新线路"+(outcome.bounded?"（搜索范围有限）":"")+"，原线路保留");
+      toast("旧线路通过 "+outcome.savedHealthy+"/"+outcome.savedChecked
+          +" 条（有结论 "+outcome.savedConclusive+" 条）；本轮未发现通过预检的新线路"+(outcome.bounded?"（搜索未全部完成，可再次刷新续查）":"")+"，原线路保留");
     }
+    resumeAfterSingleChannelRefresh(request,outcome);
     reloadDeferredCatalogueIfIdle();
+  }
+  /** Restart only after the refresh has committed or safely finished. Prefer a
+   * freshly validated route; otherwise try another retained route before the
+   * route that triggered the recovery request. */
+  private void resumeAfterSingleChannelRefresh(PendingSingleChannelRefresh request,
+      SourceUpdateWorker.SingleRefreshResult outcome){
+    if(!activityStarted||isFinishing()||isDestroyed()||!fullScreenPlayback
+        ||currentVodPanel!=null||selected<0||selected>=channels.size()
+        ||channels.get(selected)!=request.channel||isAnyPlaybackLockActive())return;
+    Channel channel=request.channel;
+    String preferred="";
+    if(outcome!=null)preferred=outcome.replacedRoutes.getOrDefault(request.activeUrl,"");
+    if(preferred.isEmpty()&&outcome!=null&&!outcome.addedRoutes.isEmpty())
+      preferred=outcome.addedRoutes.keySet().iterator().next();
+    if(preferred.isEmpty()&&channel.backups!=null&&!channel.backups.isEmpty()){
+      int prior=channel.backups.indexOf(request.activeUrl);
+      if(prior>=0&&channel.backups.size()>1)
+        preferred=channel.backups.get((prior+1)%channel.backups.size());
+      else preferred=channel.backups.get(Math.max(0,Math.min(channel.activeSource,channel.backups.size()-1)));
+    }
+    if(!preferred.isEmpty()&&channel.backups!=null){
+      int index=channel.backups.indexOf(preferred);
+      if(index>=0)channel.activeSource=index;
+    }
+    startCurrentSource();
   }
   private void blockCurrentLiveSource(String expectedUrl,long expectedTuneSerial){
     if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()

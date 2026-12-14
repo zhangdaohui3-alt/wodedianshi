@@ -22,6 +22,13 @@ public class SingleChannelCandidateSearchTest {
         assertTrue(SingleChannelCandidateSearch.completeOnlineBody(-1,10));
         assertFalse(SingleChannelCandidateSearch.completeOnlineBody(10,9));
         assertFalse(SingleChannelCandidateSearch.completeOnlineBody(-1,262145));
+        assertTrue(SingleChannelCandidateSearch.onlineResponseAllowed(200,null,"identity",
+            1024L*1024L,SourceProbeTimePolicy.LIVE_RESUMABLE_MAX_BYTES));
+        assertTrue(SingleChannelCandidateSearch.completeOnlineBody(1024L*1024L,
+            1024L*1024L,SourceProbeTimePolicy.LIVE_RESUMABLE_MAX_BYTES));
+        assertFalse(SingleChannelCandidateSearch.completeOnlineBody(-1,
+            SourceProbeTimePolicy.LIVE_RESUMABLE_MAX_BYTES+1L,
+            SourceProbeTimePolicy.LIVE_RESUMABLE_MAX_BYTES));
     }
     @Test public void onlineRefreshRotatesAcrossEveryConfiguredDirectory(){
         SingleChannelCandidateSearch.Target target=
@@ -36,6 +43,19 @@ public class SingleChannelCandidateSearchTest {
         int[] resumed=SingleChannelCandidateSearch.onlineFeedOrder(target,7);
         assertEquals(7,resumed[0]);
         assertEquals(feeds.length,resumed.length);
+    }
+
+    @Test public void unclassifiedChannelStillSearchesEveryPublicDirectory(){
+        SingleChannelCandidateSearch.Target target=
+            new SingleChannelCandidateSearch.Target("未知频道名称","其他","","");
+        int[] order=SingleChannelCandidateSearch.onlineFeedOrder(target,-1);
+        String[] feeds=SourceDiscoveryFeedCatalog.feeds();
+        assertEquals(feeds.length,order.length);
+        assertEquals(0,order[0]);
+        java.util.HashSet<Integer> unique=new java.util.HashSet<>();
+        for(int index:order)unique.add(index);
+        assertEquals(feeds.length,unique.size());
+        assertEquals(9,SingleChannelCandidateSearch.onlineFeedOrder(target,9)[0]);
     }
 
     private String entry(String name,String url){
