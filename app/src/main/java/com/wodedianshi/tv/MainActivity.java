@@ -8264,7 +8264,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(active.isEmpty()){toast("当前没有播放线路");return;}
     hideFullscreenControlsNow();
     PendingSingleChannelRefresh request=new PendingSingleChannelRefresh(target,active,
-        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+90000L);
+        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+180000L);
     pendingSingleChannelRefresh=request;
     // Ask the sole background source owner to stop at its existing safe
     // checkpoints, drain its probe pool, and then release the owner gate.
