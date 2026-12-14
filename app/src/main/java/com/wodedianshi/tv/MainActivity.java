@@ -4729,6 +4729,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       ArrayList<Future<ArrayList<VodItem>>> tasks=new ArrayList<>();
       CompletionService<ArrayList<VodItem>> completion=new PurgeableCompletionService<>(vodSourceWorker);
       boolean allRequestsSucceeded=true;
+      // Shared holders bridge the worker's registry scope to the posted UI completion.
+      final int[] sourceEndHolder={0};
+      final boolean[] lastSourceBatchHolder={true};
       try{
         VodSourceRegistryStore.RegistrySnapshot registry=VodSourceRegistryStore.readRegistry(this);
         if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
@@ -4745,7 +4748,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         int sourceStart=eligibleSources.isEmpty()?0:
             (vodSourceCatalogueSourceOffset>=eligibleSources.size()?0:Math.max(0,vodSourceCatalogueSourceOffset));
         int sourceEnd=Math.min(eligibleSources.size(),sourceStart+8);
-        final boolean lastSourceBatch=sourceEnd>=eligibleSources.size();
+        sourceEndHolder[0]=sourceEnd;
+        lastSourceBatchHolder[0]=sourceEnd>=eligibleSources.size();
         for(int sourceIndex=sourceStart;sourceIndex<sourceEnd;sourceIndex++){
           final VodSourceDefinition selectedSource=eligibleSources.get(sourceIndex);
           tasks.add(completion.submit(()->{
@@ -4791,7 +4795,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(isFinishing()||request!=vodRequestId||currentVodPanel==null)return;
         vodSourceCatalogueLoadingMore=false;
         if(pageComplete){
-          if(lastSourceBatch){
+          if(lastSourceBatchHolder[0])
             vodSourceCatalogueSourceOffset=0;
             vodSourceCataloguePage=page;
             vodSourceCataloguePageInProgress=false;
@@ -4806,7 +4810,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }else{
             if(vodSourceCatalogueSourceOffset==0&&pageCursor>=1)
               vodSourceCataloguePageStartCount=roundStartCount;
-            vodSourceCatalogueSourceOffset=sourceEnd;
+            vodSourceCatalogueSourceOffset=sourceEndHolder[0];
           }
         }
         if(merged.size()>accumulated.size()){
@@ -4816,10 +4820,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           renderVodItems(category,merged,status,results,false);
           status.setText(!pageComplete
               ?"部分影视源暂时无响应，已保留新结果；可再次加载补齐本批来源。"
-              :(!lastSourceBatch
+              :(!lastSourceBatchHolder[0]
                   ?"已加载 "+merged.size()+" 部 · 正在继续检查其余影视源"
                   :"我的影视源 · 已加载 "+merged.size()+" 部 · 第 "+page+" 页"));
-        }else if(pageComplete&&lastSourceBatch&&pageCursor>=1
+        }else if(pageComplete&&lastSourceBatchHolder[0]&&pageCursor>=1
             &&merged.size()<=roundStartCount){
           vodSourceCatalogueHasMore=false;
           renderVodItems(category,accumulated,status,results,false);
