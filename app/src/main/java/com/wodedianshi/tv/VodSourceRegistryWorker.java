@@ -100,7 +100,7 @@ public final class VodSourceRegistryWorker extends Worker {
             try {
                 String manifest = fetchManifestCandidates(registry);
                 VodSourceImportParser.Result parsed = VodSourceImportParser.parse(manifest);
-                if (parsed.sources.isEmpty()) {
+                if (!hasImportableSources(parsed)) {
                     // An empty or wholly unsupported manifest is not a successful
                     // refresh: do not advance the success timestamp or hide the
                     // fact that the configured source pool still has no entries.
@@ -128,6 +128,11 @@ public final class VodSourceRegistryWorker extends Worker {
                                 + (failures.isEmpty() ? "" : "；部分清单失败，旧数据保留"))
                 .apply();
         return Result.success();
+    }
+
+    /** Empty or unsupported manifests must never advance the successful-refresh timestamp. */
+    static boolean hasImportableSources(VodSourceImportParser.Result parsed) {
+        return parsed != null && parsed.sources != null && !parsed.sources.isEmpty();
     }
 
     private String fetchManifestCandidates(String registry) throws Exception {
