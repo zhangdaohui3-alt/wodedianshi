@@ -3159,17 +3159,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       org.json.JSONArray a=new org.json.JSONArray();
       int cacheBytes=2;
       int cachedItems=0;
+      boolean cacheTruncated=false;
       for(VodItem item:items){
         if(!isVodItemDisplayable(item))continue;
         org.json.JSONObject encoded=vodItemJson(item);
         int itemBytes=encoded.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length+1;
-        if(!VodCachePolicy.canAppendCacheItem(cachedItems,cacheBytes,itemBytes))break;
+        if(!VodCachePolicy.canAppendCacheItem(cachedItems,cacheBytes,itemBytes)){
+          cacheTruncated=true;
+          break;
+        }
         a.put(encoded);
         cacheBytes+=itemBytes;
         cachedItems++;
       }
       // Cache rows and freshness metadata commit together in Room.
-      long savedAt=complete?System.currentTimeMillis():0L;
+      long savedAt=complete&&!cacheTruncated?System.currentTimeMillis():0L;
       try{
         cataloguePersistWorker.execute(()->{
           try{
