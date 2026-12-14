@@ -3787,7 +3787,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // episode only after Media3 and LibVLC have both failed on the current route.
     if(item.t4RouteCandidates!=null&&!item.t4RouteCandidates.isEmpty()){
       VodT4PlaybackParser.Episode nextEpisode=item.t4RouteCandidates.get(0);
-      VodItem next=createT4EpisodeItem(item,nextEpisode,0);
+      VodItem next=createT4EpisodeItem(item,nextEpisode);
       for(int i=1;i<item.t4RouteCandidates.size();i++)
         next.t4RouteCandidates.add(item.t4RouteCandidates.get(i));
       next.cmsRouteCandidates.addAll(item.cmsRouteCandidates);
@@ -5439,14 +5439,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void showT4EpisodeRoutes(VodItem item,List<VodT4PlaybackParser.Episode> routes){
     if(item==null||routes==null||routes.isEmpty())return;
-    if(routes.size()==1){playVodInside(createT4EpisodeItem(item,routes.get(0),0));return;}
+    if(routes.size()==1){playVodInside(createT4EpisodeItem(item,routes.get(0)));return;}
     ArrayList<String> labels=new ArrayList<>();
     for(int i=0;i<routes.size();i++)
       labels.add(routes.get(i).lineName+"  ·  线路"+(i+1));
     new AlertDialog.Builder(this).setTitle(item.title+" · 选择线路")
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
           if(which>=0&&which<routes.size()){
-            VodItem selected=createT4EpisodeItem(item,routes.get(which),which);
+            VodItem selected=createT4EpisodeItem(item,routes.get(which));
             // Only later routes are untried fallbacks; never cycle back to a
             // route the user explicitly skipped when choosing this episode line.
             for(int i=which+1;i<routes.size();i++)
@@ -5456,8 +5456,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }).setNegativeButton("返回",null).show();
   }
 
-  private VodItem createT4EpisodeItem(VodItem parent,VodT4PlaybackParser.Episode episode,int index){
-    String id=parent.identifier+"|t4episode|"+index+"|"+episode.lineName;
+  private VodItem createT4EpisodeItem(VodItem parent,VodT4PlaybackParser.Episode episode){
+    String id=VodT4EpisodeIdentityPolicy.buildIdentifier(parent.identifier,episode.name);
     VodItem choice=new VodItem(parent.title+" · "+episode.name,id,
         episode.isDirect()?episode.playId:"","T4 HTTP · "+parent.cmsSourceName+" · "+episode.lineName,
         parent.posterUrl);
