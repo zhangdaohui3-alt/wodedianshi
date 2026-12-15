@@ -1,5 +1,7 @@
 package com.wodedianshi.tv;
 
+import com.wodedianshi.domain.core.recovery.ModuleRecoveryPolicy;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
