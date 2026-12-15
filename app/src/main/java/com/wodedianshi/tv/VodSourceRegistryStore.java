@@ -20,10 +20,16 @@ public final class VodSourceRegistryStore {
     static final class RegistrySnapshot {
         final boolean readable;
         final ArrayList<VodSourceDefinition> sources;
+        final int addedCount;
 
         RegistrySnapshot(boolean readable, ArrayList<VodSourceDefinition> sources) {
+            this(readable, sources, 0);
+        }
+
+        RegistrySnapshot(boolean readable, ArrayList<VodSourceDefinition> sources, int addedCount) {
             this.readable = readable;
             this.sources = sources;
+            this.addedCount = addedCount;
         }
     }
 
@@ -274,15 +280,14 @@ public final class VodSourceRegistryStore {
         }
     }
 
-    /** Merge new upstream entries while preserving a user's local enabled/disabled choice. */
-    public static int merge(Context context, List<VodSourceDefinition> incoming) {
-        if (incoming == null || incoming.isEmpty()) return 0;
-        synchronized (REGISTRY_LOCK) {
-            RegistrySnapshot snapshot = readRegistry(context);
-            if (!snapshot.readable) return -1;
-            LinkedHashMap<String, VodSourceDefinition> merged = new LinkedHashMap<>();
-            for (VodSourceDefinition source : snapshot.sources) merged.put(source.id, source);
-            int added = 0;
+    /** Pure merge decision shared by persistence and JVM tests. */
+    static RegistrySnapshot mergeSnapshot(RegistrySnapshot snapshot,
+                                          List<VodSourceDefinition> incoming) {
+        if (snapshot == null || !snapshot.readable) return unreadableSnapshot();
+        LinkedHashMap<String, VodSourceDefinition> merged = new LinkedHashMap<>();
+        for (VodSourceDefinition source : snapshot.sources) merged.put(source.id, source);
+        int added = 0;
+        if (incoming != null) {
             for (VodSourceDefinition candidate : incoming) {
                 if (candidate == null) continue;
                 VodSourceDefinition existing = merged.get(candidate.id);
@@ -293,7 +298,17 @@ public final class VodSourceRegistryStore {
                     merged.put(candidate.id, candidate.withEnabled(existing.enabled));
                 }
             }
-            return saveRegistry(context, new ArrayList<>(merged.values())) ? added : -1;
+        }
+        return new RegistrySnapshot(true, new ArrayList<>(merged.values()), added);
+    }
+
+    /** Merge new upstream entries while preserving a user's local enabled/disabled choice. */
+    public static int merge(Context context, List<VodSourceDefinition> incoming) {
+        if (incoming == null || incoming.isEmpty()) return 0;
+        synchronized (REGISTRY_LOCK) {
+            RegistrySnapshot merged = mergeSnapshot(readRegistry(context), incoming);
+            if (!merged.readable) return -1;
+            return saveRegistry(context, merged.sources) ? merged.addedCount : -1;
         }
     }
 }
