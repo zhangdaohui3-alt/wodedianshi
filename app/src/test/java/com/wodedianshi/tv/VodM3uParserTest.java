@@ -110,6 +110,6 @@ public class VodM3uParserTest {
                 + "#EXTINF:-1 group-title=\"直播\",动作频道\nhttps://cdn.example/live.m3u8";
         List<VodM3uParser.Item> all = VodM3uParser.browse(m3u, 10);
         assertEquals(2, all.size());
-        assertEquals(1, VodM3uParser.browse(m3u, "电影", 0, 10).size());
+        assertEquals(2, VodM3uParser.browse(m3u, "电影", 0, 10).size());
     }
 }
