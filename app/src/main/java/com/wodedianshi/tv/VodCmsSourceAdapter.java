@@ -16,6 +16,34 @@ public final class VodCmsSourceAdapter {
         return buildUrl(endpoint, "", page, false);
     }
 
+    /** Fetches a single MacCMS detail record by its provider-owned ID. */
+    public static String buildDetailUrl(String endpoint, String vodId) {
+        if (vodId == null || vodId.trim().isEmpty())
+            throw new IllegalArgumentException("empty CMS detail id");
+        String value = buildCatalogueUrl(endpoint, 1);
+        int query = value.indexOf('?');
+        String base = query < 0 ? value : value.substring(0, query);
+        String existing = query < 0 ? "" : value.substring(query + 1);
+        ArrayList<String> retained = new ArrayList<>();
+        for (String part : existing.split("&")) {
+            String key = part;
+            int equals = key.indexOf('=');
+            if (equals >= 0) key = key.substring(0, equals);
+            try { key = java.net.URLDecoder.decode(key, "UTF-8"); }
+            catch (Exception ignored) {}
+            if (!"ac".equalsIgnoreCase(key) && !"pg".equalsIgnoreCase(key)
+                    && !"wd".equalsIgnoreCase(key) && !"t".equalsIgnoreCase(key))
+                retained.add(part);
+        }
+        StringBuilder url = new StringBuilder(base).append('?');
+        for (String part : retained) {
+            if (url.charAt(url.length() - 1) != '?') url.append('&');
+            url.append(part);
+        }
+        if (url.charAt(url.length() - 1) != '?') url.append('&');
+        return url.append("ac=detail&ids=").append(encode(vodId.trim())).toString();
+    }
+
     /** Requests one provider category; category IDs are source-specific, never guessed. */
     public static String buildCategoryUrl(String endpoint, String categoryId, int page) {
         if (categoryId == null || categoryId.trim().isEmpty())
