@@ -35,6 +35,7 @@ public final class VodSourceImportParser {
                     JSONObject root = new JSONObject(value);
                     JSONArray sources = root.optJSONArray("sources");
                     if (sources == null) sources = root.optJSONArray("sites");
+                    if (sources == null) sources = root.optJSONArray("records");
                     if (sources != null) readArray(sources, unique, rejected);
                     else addObject(root, unique, rejected);
                 }
@@ -57,27 +58,114 @@ public final class VodSourceImportParser {
                                   List<String> rejected) {
         for (int i = 0; i < array.length(); i++) {
             Object item = array.opt(i);
-            if (item instanceof JSONObject) addObject((JSONObject) item, unique, rejected);
-            else if (item instanceof String) add((String) item, "", unique, rejected);
+            if (item instanceof JSONObject) {
+                JSONObject record = (JSONObject) item;
+                JSONObject site = record.optJSONObject("site");
+                if (site != null) addCatalogRecord(record, site, unique, rejected);
+                else addObject(record, unique, rejected);
+            } else if (item instanceof String) add((String) item, "", unique, rejected);
+            else rejected.add("跳过格式不正确的站点配置项");
         }
+    }
+
+    /** Imports metadata-wrapped CMS catalog records, including adult-tagged catalogues. */
+    private static void addCatalogRecord(JSONObject record, JSONObject site,
+                                         LinkedHashMap<String, VodSourceDefinition> unique,
+                                         List<String> rejected) {
+        String name = first(record, "name", "id");
+        String lifecycle = first(record, "lifecycle");
+        if (!lifecycle.isEmpty() && !"active".equalsIgnoreCase(lifecycle)) {
+            rejected.add((name.isEmpty() ? "站点" : name) + "：非 active 来源不自动导入");
+            return;
+        }
+        String form = first(record, "form");
+        if (!form.isEmpty() && !"cms_json".equalsIgnoreCase(form)
+                && !"cms_xml".equalsIgnoreCase(form)) {
+            rejected.add((name.isEmpty() ? "站点" : name) + "：目录格式不是受支持的 CMS JSON/XML");
+            return;
+        }
+        addObject(site, unique, rejected);
     }
 
     private static void addObject(JSONObject object,
                                   LinkedHashMap<String, VodSourceDefinition> unique,
                                   List<String> rejected) {
         String name = first(object, "name", "key", "title");
-        // TVBox spider/JAR/ext entries are intentionally not executed or imported.
+
+        // Type 0/1 CMS and type 4 HTTP are distinct protocols. Type 3 requires remote code and stays rejected.
+        Object rawType = object.opt("type");
+        if (rawType != null && rawType != JSONObject.NULL) {
+            int type;
+            try {
+                String encoded = String.valueOf(rawType).trim();
+                type = Integer.parseInt(encoded);
+            } catch (RuntimeException invalidType) {
+                rejected.add((name.isEmpty() ? "站点" : name) + "：站点类型无效");
+                return;
+            }
+            if (type != 0 && type != 1 && type != 4) {
+                rejected.add((name.isEmpty() ? "站点" : name)
+                        + "：暂不支持 TVBox type=" + type + "，目前只接入 XML type=0、JSON CMS type=1 与 HTTP type=4");
+                return;
+            }
+        }
+
+        String searchable = object.optString("searchable", "1").trim();
+        if ("0".equals(searchable) || "false".equalsIgnoreCase(searchable)) {
+            rejected.add((name.isEmpty() ? "站点" : name) + "：该站点未开放搜索");
+            return;
+        }
+
         String api = first(object, "api", "url", "source");
         if (api.isEmpty()) {
             rejected.add(name.isEmpty() ? "跳过没有 api/url 的配置项" : name + "：没有 api/url");
             return;
         }
+        int siteType = -1;
+        try {
+            if (rawType != null && rawType != JSONObject.NULL)
+                siteType = Integer.parseInt(String.valueOf(rawType).trim());
+        } catch (RuntimeException ignored) { return; }
+        VodSourceDefinition.Kind requestedKind = siteType == 0
+                ? VodSourceDefinition.Kind.CMS_XML
+                : siteType == 1 ? VodSourceDefinition.Kind.CMS_JSON
+                : siteType == 4 ? VodSourceDefinition.Kind.T4_HTTP : null;
+        Object rawExt = object.opt("ext");
+        String extension = rawExt == null || rawExt == JSONObject.NULL ? ""
+                : rawExt instanceof JSONObject || rawExt instanceof JSONArray
+                    ? rawExt.toString() : String.valueOf(rawExt);
+        java.util.Map<String,String> requestHeaders=parseRequestHeaders(object.opt("header"));
         String lower = api.toLowerCase(java.util.Locale.ROOT);
-        if (lower.endsWith(".jar") || lower.contains("spider=") || lower.contains("javascript:")) {
+        String pathOnly = lower.split("[?#]", 2)[0];
+        if (pathOnly.endsWith(".jar") || pathOnly.endsWith(".js")
+                || pathOnly.endsWith(".py") || pathOnly.endsWith(".dex")
+                || pathOnly.endsWith(".zip") || lower.contains("spider=")
+                || lower.startsWith("javascript:")) {
             rejected.add(name + "：远程脚本或 JAR 不受支持");
             return;
         }
-        add(api, name, unique, rejected);
+        add(api, name, unique, rejected, requestedKind, extension, requestHeaders);
+    }
+
+
+    private static java.util.Map<String,String> parseRequestHeaders(Object raw) {
+        JSONObject headers = raw instanceof JSONObject ? (JSONObject) raw : null;
+        if (headers == null && raw instanceof String) {
+            try { headers = new JSONObject((String) raw); } catch (JSONException ignored) { }
+        }
+        if (headers == null) return java.util.Collections.emptyMap();
+        java.util.LinkedHashMap<String,String> safe = new java.util.LinkedHashMap<>();
+        JSONArray names = headers.names();
+        if (names == null) return safe;
+        for (int i=0; i<names.length() && safe.size()<32; i++) {
+            String key=names.optString(i,"").trim();
+            String value=headers.optString(key,"").trim();
+            if (key.isEmpty() || key.length()>128 || value.isEmpty() || value.length()>4096
+                    || !key.matches("[-A-Za-z0-9!#$%&'*+.^_|~]+")
+                    || key.matches(".*[\\r\\n].*") || value.matches(".*[\\r\\n].*")) continue;
+            safe.put(key,value);
+        }
+        return safe;
     }
 
     private static String first(JSONObject object, String... keys) {
@@ -91,8 +179,35 @@ public final class VodSourceImportParser {
     private static void add(String url, String name,
                             LinkedHashMap<String, VodSourceDefinition> unique,
                             List<String> rejected) {
+        add(url, name, unique, rejected, null, "");
+    }
+
+    private static void add(String url, String name,
+                            LinkedHashMap<String, VodSourceDefinition> unique,
+                            List<String> rejected, VodSourceDefinition.Kind requestedKind) {
+        add(url, name, unique, rejected, requestedKind, "");
+    }
+
+    private static void add(String url, String name,
+                            LinkedHashMap<String, VodSourceDefinition> unique,
+                            List<String> rejected, VodSourceDefinition.Kind requestedKind,
+                            String extension) {
+        add(url, name, unique, rejected, requestedKind, extension, java.util.Collections.emptyMap());
+    }
+
+    private static void add(String url, String name,
+                            LinkedHashMap<String, VodSourceDefinition> unique,
+                            List<String> rejected, VodSourceDefinition.Kind requestedKind,
+                            String extension, java.util.Map<String,String> requestHeaders) {
         try {
-            VodSourceDefinition source = VodSourceDefinition.fromUrl(url, name);
+            VodSourceDefinition source = VodSourceDefinition.fromUrl(
+                    url, name, requestedKind, extension, requestHeaders);
+            if (source.kind == VodSourceDefinition.Kind.GITHUB_REPOSITORY) {
+                rejected.add(name.isEmpty()
+                        ? "GitHub 仓库主页不是可导入的影视源；请提供 raw JSON 或 M3U 文件地址"
+                        : name + "：请提供 raw JSON 或 M3U 文件地址，不支持仓库主页");
+                return;
+            }
             unique.putIfAbsent(source.id, source);
         } catch (RuntimeException e) {
             rejected.add(url + "：地址无效或协议不受支持");

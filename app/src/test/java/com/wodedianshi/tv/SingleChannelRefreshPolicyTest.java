@@ -118,6 +118,20 @@ public class SingleChannelRefreshPolicyTest {
             existing.get(0),existing.get(0),existing.get(0),java.util.Collections.emptySet(),null));
     }
 
+    @Test public void recoveryRequiresThreeConclusiveFailuresAndSuccessResetsStreak(){
+        int streak=0;
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,false);
+        assertEquals(1,streak);
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,false);
+        assertEquals(2,streak);
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,true);
+        assertEquals(0,streak);
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,false);
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,false);
+        streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(streak,false);
+        assertEquals(SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT,streak);
+    }
+
     @Test public void fullOrEmptyRefreshDoesNotRemoveAnyExistingRoute(){
         assertTrue(SingleChannelRefreshPolicy.appendCandidates(
             Arrays.asList("https://a.example/live","https://b.example/live"),
@@ -141,6 +155,12 @@ public class SingleChannelRefreshPolicyTest {
         assertEquals(Arrays.asList(primary,selected,playing,failed,good,fresh),
             SingleChannelRefreshPolicy.planRefresh(old,Collections.singletonList(fresh),6,
                 primary,selected,playing,eligible,bestFirst));
+        // Once explicit recovery has stopped playback and the selected backup
+        // has three independent failures, it is no longer pinned against repair.
+        assertEquals(Arrays.asList(primary,fresh,playing,failed,good),
+            SingleChannelRefreshPolicy.planRefresh(old,Collections.singletonList(fresh),5,
+                primary,"","",Collections.singleton(
+                    SourceSelectionPolicy.endpointKey(selected)),bestFirst));
         assertEquals(old,SingleChannelRefreshPolicy.planRefresh(old,Collections.singletonList("https://FAILED.example:443/live"),5,
             primary,selected,playing,eligible,bestFirst));
         assertEquals(Arrays.asList(primary,selected,playing,failed,good),old);

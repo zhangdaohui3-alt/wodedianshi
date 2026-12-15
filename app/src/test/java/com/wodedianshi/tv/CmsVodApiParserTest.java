@@ -4,6 +4,46 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CmsVodApiParserTest {
+    @Test public void parsesProviderCategoryIdsWithoutInventingThem() throws Exception {
+        String json = "{\"data\":{\"class\":["
+                + "{\"type_id\":\"17\",\"type_name\":\"国产电影\"},"
+                + "{\"type_id\":\"29\",\"type_name\":\"电视剧\"},"
+                + "{\"type_id\":\"17\",\"type_name\":\"重复分类\"},"
+                + "{\"type_id\":\"\",\"type_name\":\"无ID分类\"}]}}";
+        java.util.List<CmsVodApiParser.Category> categories = CmsVodApiParser.parseCategories(json);
+        assertEquals(2, categories.size());
+        assertEquals("17", categories.get(0).id);
+        assertEquals("国产电影", categories.get(0).name);
+        assertEquals("29", categories.get(1).id);
+    }
+
+    @Test public void resolvesExactAndUnambiguousMovieAlias() throws Exception {
+        java.util.List<CmsVodApiParser.Category> categories =
+                CmsVodApiParser.parseCategories("{\"class\":["
+                        + "{\"type_id\":\"17\",\"type_name\":\"国产电影\"},"
+                        + "{\"type_id\":\"29\",\"type_name\":\"电视剧\"}]}");
+        assertEquals("17", CmsVodApiParser.findCategoryId(categories, "国产电影"));
+        assertEquals("29", CmsVodApiParser.findCategoryId(categories, "电视剧"));
+        assertEquals("17", CmsVodApiParser.findCategoryId(categories, "电影"));
+        assertEquals("", CmsVodApiParser.findCategoryId(categories, "综艺"));
+    }
+
+    @Test public void resolvesBroadMovieCategoryToExplicitMovieSubcategoriesOnly() throws Exception {
+        java.util.List<CmsVodApiParser.Category> categories =
+                CmsVodApiParser.parseCategories("{\"class\":["
+                        + "{\"type_id\":\"17\",\"type_name\":\"国产电影\"},"
+                        + "{\"type_id\":\"18\",\"type_name\":\"港台电影\"},"
+                        + "{\"type_id\":\"19\",\"type_name\":\"电影解说\"},"
+                        + "{\"type_id\":\"29\",\"type_name\":\"电视剧\"},"
+                        + "{\"type_id\":\"30\",\"type_name\":\"综艺\"}]}");
+        assertEquals(java.util.Arrays.asList("17", "18"),
+                CmsVodApiParser.findCategoryIds(categories, "电影"));
+        assertEquals("", CmsVodApiParser.findCategoryId(categories, "电影"));
+        assertEquals(java.util.Collections.singletonList("29"),
+                CmsVodApiParser.findCategoryIds(categories, "电视剧"));
+        assertTrue(CmsVodApiParser.findCategoryIds(categories, "综艺").size() == 1);
+    }
+
     @Test public void parsesMacCmsListAndKeepsMetadataSeparateFromPlayback() throws Exception {
         String json = "{\"code\":1,\"page\":2,\"pagecount\":9,\"limit\":20,\"total\":173,"
                 + "\"list\":[{\"vod_id\":\"501\",\"vod_name\":\"流浪地球2\","
@@ -34,8 +74,40 @@ public class CmsVodApiParserTest {
         assertFalse(page.items.get(0).hasPlayMetadata());
     }
 
+    @Test public void readsPaginationMetadataFromNestedResultObject() throws Exception {
+        String json = "{\"result\":{\"page\":3,\"page_count\":12,\"limit\":24,\"total\":271,"
+                + "\"list\":[{\"id\":\"9\",\"title\":\"测试影片\"}]}}";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(json);
+        assertEquals(3, page.page);
+        assertEquals(12, page.pageCount);
+        assertEquals(24, page.limit);
+        assertEquals(271, page.total);
+        assertEquals(1, page.items.size());
+    }
+
     @Test public void emptyOrUnknownPayloadProducesEmptyPage() throws Exception {
         CmsVodApiParser.Page page = CmsVodApiParser.parse("{\"code\":0,\"msg\":\"暂不可用\"}");
         assertTrue(page.items.isEmpty());
     }
+    @Test public void infersPageCountWhenCmsOnlyReportsTotalAndLimit() throws Exception {
+        String json = "{\"total\":173,\"limit\":20,\"list\":["
+                + "{\"id\":\"1\",\"title\":\"第一页影片\"}]}";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(json);
+        assertEquals(9, page.pageCount);
+        assertEquals(173, page.total);
+        assertEquals(20, page.limit);
+    }
+
+    @Test public void explicitPageCountTakesPrecedenceOverInferredCount() throws Exception {
+        String json = "{\"pagecount\":4,\"total\":173,\"limit\":20,\"list\":[]}";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(json);
+        assertEquals(4, page.pageCount);
+    }
+
+    @Test public void pageCountInferenceHandlesInvalidAndVeryLargeValues() {
+        assertEquals(1, CmsVodApiParser.inferPageCount(0, 20));
+        assertEquals(1, CmsVodApiParser.inferPageCount(100, 0));
+        assertEquals(2147483647, CmsVodApiParser.inferPageCount(Integer.MAX_VALUE, 1));
+    }
+
 }

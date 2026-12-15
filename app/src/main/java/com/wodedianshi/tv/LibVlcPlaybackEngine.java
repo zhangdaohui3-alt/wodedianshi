@@ -179,6 +179,11 @@ public final class LibVlcPlaybackEngine {
     }
 
     public void play(String url) {
+        play(url, java.util.Collections.emptyMap());
+    }
+
+    /** Starts VOD media with the small set of HTTP headers supported by LibVLC. */
+    public void play(String url, java.util.Map<String, String> requestHeaders) {
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://")
                 || url.startsWith("rtsp://"))) {
             if (listener != null) listener.onFailure("不支持的播放地址");
@@ -193,6 +198,23 @@ public final class LibVlcPlaybackEngine {
             media.setHWDecoderEnabled(true, false);
             media.addOption(":network-caching=1500");
             media.addOption(":live-caching=1500");
+            if (requestHeaders != null) {
+                for (java.util.Map.Entry<String, String> entry : requestHeaders.entrySet()) {
+                    if (entry == null || entry.getKey() == null || entry.getValue() == null) continue;
+                    String name = entry.getKey().trim();
+                    String value = entry.getValue().trim();
+                    if (name.isEmpty() || value.isEmpty()
+                            || name.length() > 128 || value.length() > 4096
+                            || containsHeaderControls(name) || containsHeaderControls(value)) continue;
+                    if ("User-Agent".equalsIgnoreCase(name)) {
+                        media.addOption(":http-user-agent=" + value);
+                    } else if ("Referer".equalsIgnoreCase(name) || "Referrer".equalsIgnoreCase(name)) {
+                        media.addOption(":http-referrer=" + value);
+                    } else if ("Cookie".equalsIgnoreCase(name)) {
+                        media.addOption(":http-cookie=" + value);
+                    }
+                }
+            }
             recordNativeStage("VLC_SET_MEDIA_BEGIN");
             mediaPlayer.setMedia(media);
             recordNativeStage("VLC_SET_MEDIA_RETURNED");
@@ -200,8 +222,6 @@ public final class LibVlcPlaybackEngine {
             recordNativeStage("VLC_MEDIA_SETUP_FAILED_" + error.getClass().getSimpleName());
             throw error;
         } finally {
-            // Media is a native-backed object. Always release our local reference,
-            // even when configuration or setMedia fails before play() is reached.
             recordNativeStage("VLC_MEDIA_RELEASE_BEGIN");
             try {
                 media.release();
@@ -219,6 +239,13 @@ public final class LibVlcPlaybackEngine {
             recordNativeStage("VLC_NATIVE_PLAY_FAILED_" + error.getClass().getSimpleName());
             throw error;
         }
+    }
+
+    private static boolean containsHeaderControls(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (Character.isISOControl(value.charAt(i))) return true;
+        }
+        return false;
     }
 
     public void pause() {

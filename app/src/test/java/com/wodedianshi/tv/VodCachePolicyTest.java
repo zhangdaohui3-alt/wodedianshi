@@ -29,6 +29,18 @@ public class VodCachePolicyTest {
                 VodCachePolicy.cacheKey("电影","国外"));
     }
 
+    @Test public void persistedCacheIsBoundedByItemCountAndUtf8Bytes() {
+        assertTrue(VodCachePolicy.canAppendCacheItem(0, 2, 100));
+        assertTrue(VodCachePolicy.canAppendCacheItem(
+                VodCachePolicy.MAX_CACHE_ITEMS - 1, 2, 100));
+        assertFalse(VodCachePolicy.canAppendCacheItem(
+                VodCachePolicy.MAX_CACHE_ITEMS, 2, 1));
+        assertFalse(VodCachePolicy.canAppendCacheItem(
+                1, VodCachePolicy.MAX_CACHE_BYTES - 10, 11));
+        assertFalse(VodCachePolicy.canAppendCacheItem(1, -1, 1));
+        assertFalse(VodCachePolicy.canAppendCacheItem(1, 1, -1));
+    }
+
     @Test public void completeRecentCacheIsFresh() {
         assertTrue(VodCachePolicy.isFresh(1000L, 1000L + SIX_HOURS - 1L, SIX_HOURS));
     }

@@ -22,6 +22,7 @@ final class SingleChannelCandidateSearch {
     static final int MAX_CANDIDATES=32, MAX_PER_FEED=8, MAX_ROWS_PER_FEED=4096,
             MAX_ROWS=24000;
     static final long SEARCH_BUDGET_MS=8000L;
+    static final long ONLINE_DISCOVERY_IDLE_BUDGET_MS=120000L;
     static final class Target {
         final String name,group,tvgId,tvgName;
         Target(String name,String group,String tvgId,String tvgName){
@@ -41,6 +42,8 @@ final class SingleChannelCandidateSearch {
         org.json.JSONObject priorCursors;
         int nextRetryFeed;
         int cachedCandidates;
+        int onlineCandidates;
+        int nextOnlineFeed=-1;
     }
     private static final class CandidateLimit extends RuntimeException {}
 
@@ -60,83 +63,134 @@ final class SingleChannelCandidateSearch {
     }
 
     static boolean onlineResponseAllowed(int status,String range,String encoding,long declared){
+        return onlineResponseAllowed(status,range,encoding,declared,
+            SourceProbeTimePolicy.LIVE_DIRECTORY_MAX_BYTES);
+    }
+    static boolean onlineResponseAllowed(int status,String range,String encoding,long declared,long maxBytes){
         return status==200&&(range==null||range.isEmpty())
             &&(encoding==null||encoding.isEmpty()||"identity".equalsIgnoreCase(encoding))
-            &&declared>=-1L&&declared!=0L&&SourceProbeTimePolicy.fitsLiveDirectory(declared);
+            &&declared>=-1L&&declared!=0L&&(declared==-1L||declared<=maxBytes);
     }
     static boolean completeOnlineBody(long declared,long copied){
-        return copied>0L&&SourceProbeTimePolicy.fitsLiveDirectory(copied)
-            &&(declared==-1L||declared==copied);
+        return completeOnlineBody(declared,copied,SourceProbeTimePolicy.LIVE_DIRECTORY_MAX_BYTES);
+    }
+    static boolean completeOnlineBody(long declared,long copied,long maxBytes){
+        return copied>0L&&copied<=maxBytes&&(declared==-1L||declared==copied);
     }
 
-    /** On a cache miss, read one small complete directory into private memory.
-     * No shared cache, feed cursor, snapshot or index is replaced. The existing
-     * station matcher and media preflight still decide whether a route is saved. */
+    /** Online discovery order starts with the channel's strongest matching feed,
+     * then rotates through every configured public directory. The station matcher
+     * remains authoritative, so unrelated rows cannot become channel routes. */
+    static int[] onlineFeedOrder(Target target,int requestedStart){
+        String[] feeds=SourceDiscoveryFeedCatalog.feeds();
+        int preferred=preferredOnlineFeedIndex(target);
+        if(feeds.length==0)return new int[0];
+        // Unknown or weakly classified channels must not silently fall back to
+        // cache-only refresh. Search every configured public directory from a
+        // stable origin; the strict StationMatcher still decides whether any
+        // row is actually this channel.
+        int defaultStart=preferred>=0?preferred:0;
+        int start=requestedStart>=0&&requestedStart<feeds.length?requestedStart:defaultStart;
+        int[] order=new int[feeds.length];
+        for(int i=0;i<feeds.length;i++)order[i]=(start+i)%feeds.length;
+        return order;
+    }
+
+    /** Always supplement cached candidates with fresh online discovery. Search
+     * every configured directory in a bounded round-robin pass; online results
+     * are considered before cached results, but every route still passes the
+     * existing strict station matcher and media preflight in the worker. */
     static void tryOnlineFallback(SearchResult result,Target target,Collection<String> existing,
             boolean viewing,BooleanSupplier paused)throws IOException{
         SourceProbeTimePolicy.checkPaused(paused);
-        if(!result.candidates.isEmpty())return;
-        int index=preferredOnlineFeedIndex(target);
         String[] feeds=SourceDiscoveryFeedCatalog.feeds();
-        if(index<0||index>=feeds.length)return;
-        result.bounded=true;
-        String feed=feeds[index];
+        int requestedStart=target==null?-1:preferredOnlineFeedIndex(target);
+        if(result.nextCursors!=null)
+            requestedStart=result.nextCursors.optInt("nextOnlineFeed",requestedStart);
+        int[] order=onlineFeedOrder(target,requestedStart);
+        if(order.length==0)return;
         long started=SystemClock.elapsedRealtime();
+        long budget=viewing?SourceProbeTimePolicy.LIVE_DIRECTORY_BUDGET_MS:
+                ONLINE_DISCOVERY_IDLE_BUDGET_MS;
+        long maxBodyBytes=viewing?SourceProbeTimePolicy.LIVE_DIRECTORY_MAX_BYTES:
+                SourceProbeTimePolicy.LIVE_RESUMABLE_MAX_BYTES;
         BooleanSupplier bounded=()->(paused!=null&&paused.getAsBoolean())
-            ||SystemClock.elapsedRealtime()-started>=SourceProbeTimePolicy.LIVE_DIRECTORY_BUDGET_MS;
-        java.net.HttpURLConnection connection=null;
-        try{
-            SourceProbeTimePolicy.checkPaused(bounded);
-            connection=(java.net.HttpURLConnection)new java.net.URL(feed).openConnection();
-            connection.setConnectTimeout(2000);connection.setReadTimeout(2000);
-            connection.setInstanceFollowRedirects(true);connection.setUseCaches(false);
-            connection.setRequestProperty("User-Agent","MyTV/1.19 Android TV");
-            connection.setRequestProperty("Accept-Encoding","identity");
-            int status=connection.getResponseCode();
-            SourceProbeTimePolicy.checkPaused(bounded);
-            long declared=connection.getContentLength();
-            if(!onlineResponseAllowed(status,connection.getHeaderField("Content-Range"),
-                    connection.getHeaderField("Content-Encoding"),declared))return;
-            java.io.ByteArrayOutputStream body=new java.io.ByteArrayOutputStream();
-            long copied=0L;
-            long readStarted=SystemClock.elapsedRealtime();
-            try(java.io.InputStream input=connection.getInputStream()){
-                byte[] buffer=new byte[4096];
-                while(true){
-                    SourceProbeTimePolicy.checkPaused(bounded);
-                    int count=input.read(buffer,0,(int)Math.min(buffer.length,
-                        SourceProbeTimePolicy.LIVE_DIRECTORY_MAX_BYTES+1L-copied));
-                    SourceProbeTimePolicy.checkPaused(bounded);
-                    if(count<0)break;
-                    copied+=count;
-                    if(!SourceProbeTimePolicy.fitsLiveDirectory(copied)||(declared>=0&&copied>declared))return;
-                    body.write(buffer,0,count);
-                    if(viewing){
-                        long delay=SourceProbeTimePolicy.liveDirectoryPacingMillis(copied,SystemClock.elapsedRealtime()-readStarted);
-                        while(delay>0L){
-                            SourceProbeTimePolicy.checkPaused(bounded);
-                            long step=Math.min(50L,delay);SystemClock.sleep(step);delay-=step;
+                ||SystemClock.elapsedRealtime()-started>=budget;
+        ArrayList<String> excluded=new ArrayList<>(existing);
+        for(Candidate cached:result.candidates)excluded.add(cached.url);
+        ArrayList<Candidate> onlineCandidates=new ArrayList<>();
+        int onlineRowsScanned=0;
+        for(int feedIndex:order){
+            SourceProbeTimePolicy.checkPaused(paused);
+            if(bounded.getAsBoolean()||onlineRowsScanned>=MAX_ROWS
+                    ||onlineCandidates.size()>=MAX_CANDIDATES){
+                result.bounded=true;break;
+            }
+            String feed=feeds[feedIndex];
+            java.net.HttpURLConnection connection=null;
+            result.nextOnlineFeed=(feedIndex+1)%feeds.length;
+            try{
+                connection=(java.net.HttpURLConnection)new java.net.URL(feed).openConnection();
+                connection.setConnectTimeout(2000);connection.setReadTimeout(2000);
+                connection.setInstanceFollowRedirects(true);connection.setUseCaches(false);
+                connection.setRequestProperty("User-Agent","MyTV/1.19 Android TV");
+                connection.setRequestProperty("Accept-Encoding","identity");
+                int status=connection.getResponseCode();
+                SourceProbeTimePolicy.checkPaused(bounded);
+                long declared=connection.getContentLength();
+                if(!onlineResponseAllowed(status,connection.getHeaderField("Content-Range"),
+                        connection.getHeaderField("Content-Encoding"),declared,maxBodyBytes))continue;
+                java.io.ByteArrayOutputStream body=new java.io.ByteArrayOutputStream();
+                long copied=0L;
+                long readStarted=SystemClock.elapsedRealtime();
+                try(java.io.InputStream input=connection.getInputStream()){
+                    byte[] buffer=new byte[4096];
+                    while(true){
+                        SourceProbeTimePolicy.checkPaused(bounded);
+                        int count=input.read(buffer,(int)0,(int)Math.min(buffer.length,
+                                maxBodyBytes+1L-copied));
+                        SourceProbeTimePolicy.checkPaused(bounded);
+                        if(count<0)break;
+                        copied+=count;
+                        if(copied>maxBodyBytes||(declared>=0&&copied>declared))break;
+                        body.write(buffer,0,count);
+                        if(viewing){
+                            long delay=SourceProbeTimePolicy.liveDirectoryPacingMillis(
+                                    copied,SystemClock.elapsedRealtime()-readStarted);
+                            while(delay>0L){
+                                SourceProbeTimePolicy.checkPaused(bounded);
+                                long step=Math.min(50L,delay);
+                                SystemClock.sleep(step);delay-=step;
+                            }
                         }
                     }
                 }
+                if(!completeOnlineBody(declared,copied,maxBodyBytes))continue;
+                try(BufferedReader reader=new BufferedReader(new java.io.StringReader(
+                        new String(body.toByteArray(),StandardCharsets.UTF_8)))){
+                    String header=reader.readLine();
+                    if(header==null||!header.replace("\uFEFF","").trim().startsWith("#EXTM3U"))continue;
+                    ArrayList<Candidate> local=new ArrayList<>();
+                    int rowLimit=Math.min(MAX_ROWS_PER_FEED,MAX_ROWS-onlineRowsScanned);
+                    int candidateLimit=Math.min(MAX_PER_FEED,MAX_CANDIDATES-onlineCandidates.size());
+                    int scanned=scan(reader,target,SourceFeedScopePolicy.scopeForFeed(feed),
+                            excluded,rowLimit,candidateLimit,local,bounded);
+                    onlineRowsScanned+=scanned;result.rowsScanned+=scanned;result.feedsExamined++;
+                    for(Candidate candidate:local){
+                        onlineCandidates.add(candidate);excluded.add(candidate.url);
+                    }
+                }
+            }catch(IOException unavailable){
+                SourceProbeTimePolicy.checkPaused(paused);
+                if(bounded.getAsBoolean()){result.bounded=true;break;}
+                result.missingFeeds++;
+            }finally{
+                if(connection!=null)connection.disconnect();
             }
-            if(!completeOnlineBody(declared,copied))return;
-            ArrayList<Candidate> local=new ArrayList<>();
-            try(BufferedReader reader=new BufferedReader(new java.io.StringReader(
-                    new String(body.toByteArray(),StandardCharsets.UTF_8)))){
-                String header=reader.readLine();
-                if(header==null||!header.replace("\uFEFF","").trim().startsWith("#EXTM3U"))return;
-                int scanned=scan(reader,target,SourceFeedScopePolicy.scopeForFeed(feed),existing,
-                    MAX_ROWS_PER_FEED,MAX_PER_FEED,local,bounded);
-                SourceProbeTimePolicy.checkPaused(bounded);
-                result.rowsScanned+=scanned;result.feedsExamined++;
-                result.candidates.addAll(local);
-            }
-        }catch(IOException unavailable){
-            // The local online budget or network failure leaves the old cache
-            // and routes untouched; lifecycle cancellation still propagates.
-            SourceProbeTimePolicy.checkPaused(paused);
-        }finally{if(connection!=null)connection.disconnect();}
+        }
+        if(bounded.getAsBoolean())result.bounded=true;
+        result.onlineCandidates=onlineCandidates.size();
+        if(!onlineCandidates.isEmpty())result.candidates.addAll(0,onlineCandidates);
     }
 
     /** Count only rows actually visited. A candidate limit must not skip the
@@ -216,12 +270,17 @@ final class SingleChannelCandidateSearch {
         if(result.nextCursors==null)return;
         SourceProbeTimePolicy.checkPaused(paused);
         org.json.JSONObject state=result.nextCursors;
-        if(!conclusive||checked<result.cachedCandidates){
+        int cachedChecked=Math.max(0,checked-result.onlineCandidates);
+        if(!conclusive||cachedChecked<result.cachedCandidates){
             // Retain every previous row offset, but let another directory take
             // the next turn. An inconclusive route must not monopolize all feeds.
             state=result.priorCursors;
             try{state.put("nextFeed",result.nextRetryFeed);}
             catch(org.json.JSONException impossible){throw new IOException("Invalid retry cursor",impossible);}
+        }
+        if(result.nextOnlineFeed>=0){
+            try{state.put("nextOnlineFeed",result.nextOnlineFeed);}
+            catch(org.json.JSONException impossible){throw new IOException("Invalid online retry cursor",impossible);}
         }
         com.wodedianshi.tv.db.AppStateStore.put(context,result.cursorKey,state.toString());
     }

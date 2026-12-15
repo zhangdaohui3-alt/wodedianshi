@@ -3,57 +3,96 @@ package com.wodedianshi.tv;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 
 /** Immutable, script-free description of one VOD catalogue source. */
 public final class VodSourceDefinition {
-    public enum Kind { CMS_JSON, M3U, GITHUB_RAW, GITHUB_REPOSITORY }
+    public enum Kind { CMS_JSON, CMS_XML, T4_HTTP, M3U, GITHUB_RAW, GITHUB_REPOSITORY }
 
     public final String id;
     public final String name;
     public final String url;
     public final Kind kind;
     public final boolean enabled;
+    /** TVBox type=4 HTTP extension payload; never executable code. */
+    public final String extension;
+    /** Non-executable HTTP request headers from the imported site configuration. */
+    public final Map<String, String> requestHeaders;
 
-    private VodSourceDefinition(String id, String name, String url, Kind kind, boolean enabled) {
+    private VodSourceDefinition(String id, String name, String url, Kind kind, boolean enabled,
+                                String extension, Map<String, String> requestHeaders) {
         this.id = id;
         this.name = name;
         this.url = url;
         this.kind = kind;
         this.enabled = enabled;
+        this.extension = extension == null ? "" : extension;
+        this.requestHeaders = requestHeaders == null ? Collections.emptyMap()
+                : Collections.unmodifiableMap(new LinkedHashMap<>(requestHeaders));
     }
 
     public static VodSourceDefinition fromUrl(String rawUrl, String displayName) {
+        return fromUrl(rawUrl, displayName, null);
+    }
+
+    /** Explicit protocol kind is used for TVBox type=0 XML entries. */
+    public static VodSourceDefinition fromUrl(String rawUrl, String displayName, Kind requestedKind) {
+        return fromUrl(rawUrl, displayName, requestedKind, "");
+    }
+
+    public static VodSourceDefinition fromUrl(String rawUrl, String displayName, Kind requestedKind, String extension) {
+        return fromUrl(rawUrl, displayName, requestedKind, extension, Collections.emptyMap());
+    }
+
+    public static VodSourceDefinition fromUrl(String rawUrl, String displayName, Kind requestedKind,
+                                              String extension, Map<String, String> requestHeaders) {
         String normalized = normalizeUrl(rawUrl);
         URI uri = URI.create(normalized);
         String host = uri.getHost().toLowerCase(Locale.ROOT);
         String path = uri.getPath() == null ? "" : uri.getPath();
         Kind kind;
-        if ("raw.githubusercontent.com".equals(host)) {
-            kind = Kind.GITHUB_RAW;
-        } else if ("github.com".equals(host)) {
+        String lowerPath = path.toLowerCase(Locale.ROOT);
+        if ("github.com".equals(host)) {
             String[] parts = path.split("/");
             if (parts.length >= 5 && "blob".equals(parts[3])) {
                 normalized = githubBlobToRaw(uri, parts);
-                kind = Kind.GITHUB_RAW;
+                kind = lowerPath.endsWith(".m3u") || lowerPath.endsWith(".m3u8")
+                        ? Kind.M3U : Kind.GITHUB_RAW;
             } else {
                 kind = Kind.GITHUB_REPOSITORY;
             }
-        } else if (path.toLowerCase(Locale.ROOT).endsWith(".m3u")
-                || path.toLowerCase(Locale.ROOT).endsWith(".m3u8")) {
+        } else if (lowerPath.endsWith(".m3u") || lowerPath.endsWith(".m3u8")) {
+            // Raw GitHub playlist files are playlists, not JSON config indexes.
             kind = Kind.M3U;
+        } else if ("raw.githubusercontent.com".equals(host)) {
+            kind = Kind.GITHUB_RAW;
         } else {
             kind = Kind.CMS_JSON;
+        }
+        if (requestedKind != null) {
+            if (requestedKind == Kind.T4_HTTP) {
+                if (kind != Kind.CMS_JSON) throw new IllegalArgumentException("T4 requires an HTTP API endpoint");
+                kind = Kind.T4_HTTP;
+            } else if (requestedKind == Kind.CMS_XML || requestedKind == Kind.CMS_JSON) {
+                if (kind != Kind.CMS_JSON) throw new IllegalArgumentException("CMS kind requires an HTTP CMS endpoint");
+                kind = requestedKind;
+            } else if (requestedKind != kind) {
+                throw new IllegalArgumentException("requested source kind does not match URL");
+            }
         }
         String name = displayName == null ? "" : displayName.trim();
         if (name.isEmpty()) {
             String leaf = path.substring(path.lastIndexOf('/') + 1);
             name = leaf.isEmpty() ? host : leaf;
         }
-        return new VodSourceDefinition(stableId(normalized), name, normalized, kind, true);
+        return new VodSourceDefinition(stableId(normalized), name, normalized, kind, true,
+                extension, requestHeaders);
     }
 
     public VodSourceDefinition withEnabled(boolean value) {
-        return new VodSourceDefinition(id, name, url, kind, value);
+        return new VodSourceDefinition(id, name, url, kind, value, extension, requestHeaders);
     }
 
     public static String normalizeUrl(String raw) {
@@ -67,12 +106,17 @@ public final class VodSourceDefinition {
                     || input.getUserInfo() != null) {
                 throw new IllegalArgumentException("only public HTTP(S) source URLs are accepted");
             }
+            // Keep the raw query intact. URI.getQuery() decodes reserved escapes
+            // such as %26; rebuilding from that decoded value would turn token data
+            // into new query parameters and silently corrupt authenticated endpoints.
             String path = input.getRawPath() == null ? "" : input.getRawPath();
             while (path.length() > 1 && path.endsWith("/")) path = path.substring(0, path.length() - 1);
-            URI normalized = new URI(scheme.toLowerCase(Locale.ROOT), null,
-                    host.toLowerCase(Locale.ROOT), input.getPort(), path,
-                    input.getRawQuery(), null);
-            return normalized.toASCIIString();
+            String authority = input.getRawAuthority();
+            StringBuilder normalized = new StringBuilder()
+                    .append(scheme.toLowerCase(Locale.ROOT)).append("://")
+                    .append(authority.toLowerCase(Locale.ROOT)).append(path);
+            if (input.getRawQuery() != null) normalized.append('?').append(input.getRawQuery());
+            return new URI(normalized.toString()).toASCIIString();
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("invalid source URL", e);
         }

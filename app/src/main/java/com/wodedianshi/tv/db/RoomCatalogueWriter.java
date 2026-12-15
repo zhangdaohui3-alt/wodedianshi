@@ -26,7 +26,7 @@ public final class RoomCatalogueWriter {
         final ChannelEntity channel;
         final List<BackupSourceEntity> sources;
         PreparedChannel(ChannelEntity channel,List<BackupSourceEntity> sources) {
-            this.channel=channel;this.sources=sources;
+            this.channel=channel;this.sources=sources==null?new ArrayList<>():new ArrayList<>(sources);
         }
     }
 
@@ -155,8 +155,15 @@ public final class RoomCatalogueWriter {
                     throw new IllegalStateException("Invalid source scope",malformed);
                 }
             }
+            String selectedToProtect=existing.get(row.activeSource);
+            // Explicit recovery has already stopped playback. If the selected
+            // backup has accumulated independent failures, allow a verified
+            // replacement instead of pinning the very route being repaired.
+            if(!selectedToProtect.equals(row.primaryUrl)
+                    &&eligible.contains(com.wodedianshi.tv.SourceSelectionPolicy.endpointKey(selectedToProtect)))
+                selectedToProtect="";
             List<String> planned=com.wodedianshi.tv.SingleChannelRefreshPolicy.planRefresh(
-                existing,verifiedBestFirst.keySet(),8,row.primaryUrl,existing.get(row.activeSource),
+                existing,verifiedBestFirst.keySet(),8,row.primaryUrl,selectedToProtect,
                 playing,eligible,bestFirst);
             if(planned.equals(existing)){
                 result[0]=new ChannelRefreshResult(0,checkpoint.completedAt,java.util.Collections.emptyMap(),
@@ -617,6 +624,10 @@ public final class RoomCatalogueWriter {
             if(previousChannelIds.contains(id)) {
                 HashMap<String,BackupSourceEntity> oldSources=oldByChannel.remove(id);
                 if(oldSources==null)oldSources=new HashMap<>();
+                // An underfilled directory result is not evidence that the missing
+                // routes have expired. Keep prior routes as fallback capacity; only a
+                // full eight-route result may replace the old route set wholesale.
+                retainPriorRoutesForUnderfilledSnapshot(item,oldSources);
                 if(preserveLiveSelection&&!ambiguousSelections.contains(id)){
                     ChannelDao.ActiveSelection live=liveSelections.get(id);
                     if(live!=null&&channel.legacyKey.equals(live.legacyKey)){
@@ -664,6 +675,30 @@ public final class RoomCatalogueWriter {
             return url->{String key=com.wodedianshi.tv.StableKey.url(url);
                 return scores.optInt(key,0)>0&&streaks.optInt(key,0)<com.wodedianshi.tv.SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT;};
         }catch(org.json.JSONException malformed){return url->false;}
+    }
+
+    /**
+     * A catalogue feed can be temporarily partial even when the enclosing
+     * snapshot is structurally valid. Do not interpret a short per-channel
+     * result as proof that all omitted URLs are dead. Keep old routes behind
+     * newly discovered routes, bounded by the app's eight-route capacity.
+     * Full-capacity results remain authoritative and can replace the set.
+     */
+    static void retainPriorRoutesForUnderfilledSnapshot(PreparedChannel item,
+            Map<String,BackupSourceEntity> oldSources) {
+        if(item==null||item.sources==null||oldSources==null||item.sources.size()>=8)return;
+        HashSet<String> present=new HashSet<>();
+        for(BackupSourceEntity source:item.sources)present.add(source.url);
+        ArrayList<BackupSourceEntity> prior=new ArrayList<>(oldSources.values());
+        prior.sort(java.util.Comparator.comparingInt(source->source.priority));
+        for(BackupSourceEntity old:prior) {
+            if(item.sources.size()>=8)break;
+            if(old==null||old.url==null||old.url.isEmpty()||!present.add(old.url))continue;
+            int priority=item.sources.size();
+            item.sources.add(new BackupSourceEntity(item.channel.id,old.url,priority,old.scopesJson,
+                old.catchup,old.catchupSource,old.catchupDays,old.catchupCorrection,
+                old.playlistSourceId,old.tvgId,old.tvgName));
+        }
     }
 
     /** Keep a positively scored current old URL if the staged ranking evicted

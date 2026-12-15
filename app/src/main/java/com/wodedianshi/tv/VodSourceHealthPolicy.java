@@ -42,6 +42,27 @@ public final class VodSourceHealthPolicy {
         return new Snapshot(State.HEALTHY, 0, 0L, 0L, 0L);
     }
 
+    /** Restores a previously persisted snapshot without trusting invalid counters or timestamps. */
+    public static Snapshot restore(State state, int failures, long lastSuccessAtMs,
+                                   long lastFailureAtMs, long nextAttemptAtMs) {
+        int safeFailures = Math.max(0, failures);
+        // The failure streak is authoritative. A stale/corrupt state label must
+        // never downgrade a three-failure circuit back to an attemptable state.
+        State safeState = safeFailures >= CIRCUIT_FAILURE_THRESHOLD
+                ? State.CIRCUIT_OPEN : safeFailures == 0 ? State.HEALTHY : State.DEGRADED;
+        long safeLastFailureAtMs = Math.max(0L, lastFailureAtMs);
+        long safeNextAttemptAtMs = safeFailures == 0 ? 0L : Math.max(0L, nextAttemptAtMs);
+        // Older/corrupt snapshots may have a failure streak but no deadline.
+        // Rebuild the missing deadline from the last failure instead of silently
+        // allowing an open circuit to be probed immediately.
+        if (safeFailures > 0 && safeNextAttemptAtMs == 0L && safeLastFailureAtMs > 0L) {
+            safeNextAttemptAtMs = addDelaySaturated(safeLastFailureAtMs,
+                    retryDelayForFailures(safeFailures));
+        }
+        return new Snapshot(safeState, safeFailures, Math.max(0L, lastSuccessAtMs),
+                safeLastFailureAtMs, safeNextAttemptAtMs);
+    }
+
     /** A successful request closes the circuit and clears the failure streak. */
     public static Snapshot recordSuccess(Snapshot previous, long nowMs) {
         if (previous == null) previous = initial();
@@ -57,15 +78,21 @@ public final class VodSourceHealthPolicy {
         if (previous == null) previous = initial();
         int failures = previous.consecutiveFailures == Integer.MAX_VALUE
                 ? Integer.MAX_VALUE : previous.consecutiveFailures + 1;
-        int backoffIndex = Math.min(failures - 1, RETRY_BACKOFF_MS.length - 1);
-        long delay = RETRY_BACKOFF_MS[backoffIndex];
         long safeNow = Math.max(0L, nowMs);
-        long nextAttempt = safeNow > Long.MAX_VALUE - delay
-                ? Long.MAX_VALUE : safeNow + delay;
+        long nextAttempt = addDelaySaturated(safeNow, retryDelayForFailures(failures));
         State state = failures >= CIRCUIT_FAILURE_THRESHOLD
                 ? State.CIRCUIT_OPEN : State.DEGRADED;
         return new Snapshot(state, failures, previous.lastSuccessAtMs,
                 safeNow, nextAttempt);
+    }
+
+    private static long retryDelayForFailures(int failures) {
+        int backoffIndex = Math.min(Math.max(0, failures - 1), RETRY_BACKOFF_MS.length - 1);
+        return RETRY_BACKOFF_MS[backoffIndex];
+    }
+
+    private static long addDelaySaturated(long timestamp, long delay) {
+        return timestamp > Long.MAX_VALUE - delay ? Long.MAX_VALUE : timestamp + delay;
     }
 
     /** User/configuration changes may explicitly reset an isolated source. */

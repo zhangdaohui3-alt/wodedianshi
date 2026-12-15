@@ -1,5 +1,5 @@
 {
   "schemaVersion": 1,
-  "description": "MyTV VOD source registry. Only authorized, public CMS JSON API endpoints belong here.",
+  "description": "MyTV VOD source registry. Every source must include reviewStatus=approved, authorizationScope=catalog_and_playback, and an HTTPS authorizationEvidence URL. This is a maintainer review gate; evidence must be checked before approval. Only authorized, public CMS JSON/XML endpoints belong here.",
   "sources": []
 }

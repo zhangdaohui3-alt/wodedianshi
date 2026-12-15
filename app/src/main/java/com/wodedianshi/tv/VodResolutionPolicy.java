@@ -87,6 +87,16 @@ public final class VodResolutionPolicy {
         return Collections.unmodifiableList(ranked);
     }
 
+    /** Metadata dimensions must prove at least 1920x1080 (orientation independent). */
+    public static boolean is1080p(int width, int height) {
+        return classify(width, height).rank >= Tier.FULL_HD.rank;
+    }
+
+    /** Metadata dimensions must prove at least 3840x2160 (orientation independent). */
+    public static boolean is4k(int width, int height) {
+        return classify(width, height).rank >= Tier.UHD_4K.rank;
+    }
+
     private static void sortByBandwidth(List<HlsVariantPolicy.Variant> variants) {
         Collections.sort(variants, new Comparator<HlsVariantPolicy.Variant>() {
             @Override public int compare(HlsVariantPolicy.Variant left,

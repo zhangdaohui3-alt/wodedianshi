@@ -1,0 +1,67 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+import java.util.List;
+import static org.junit.Assert.*;
+
+public class VodT4PlaybackParserTest {
+    @Test public void preservesOpaqueIdsAndSeparatesPlaybackLines() {
+        List<VodT4PlaybackParser.Episode> episodes =
+                VodT4PlaybackParser.parseEpisodes("migu$$$backup",
+                        "第1集$guid-123#第2集$https://cdn.example/2.m3u8"
+                                + "$$$第1集$opaque-456");
+        assertEquals(3, episodes.size());
+        assertEquals("guid-123", episodes.get(0).playId);
+        assertFalse(episodes.get(0).isDirect());
+        assertTrue(episodes.get(1).isDirect());
+        assertEquals("backup", episodes.get(2).lineName);
+    }
+
+    @Test public void rejectsUnsafeSchemesAndMalformedEpisodes() {
+        List<VodT4PlaybackParser.Episode> episodes =
+                VodT4PlaybackParser.parseEpisodes("line",
+                        "bad$javascript:alert(1)#empty$#good$opaque-id");
+        assertEquals(1, episodes.size());
+        assertEquals("opaque-id", episodes.get(0).playId);
+    }
+
+    @Test public void parsesDirectPlayResponseAndNestedDataUrl() throws Exception {
+        assertEquals("https://cdn.example/a.m3u8",
+                VodT4PlaybackParser.parsePlayResponse("https://cdn.example/a.m3u8"));
+        assertEquals("https://cdn.example/b.mp4",
+                VodT4PlaybackParser.parsePlayResponse(
+                        "{\"code\":0,\"data\":{\"url\":\"https://cdn.example/b.mp4\"}}"));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void blocksResponsesThatRequireExternalParsing() throws Exception {
+        VodT4PlaybackParser.parsePlayResponse(
+                "{\"parse\":1,\"url\":\"https://cdn.example/a.m3u8\"}");
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsNonHttpPlaybackResponse() throws Exception {
+        VodT4PlaybackParser.parsePlayResponse("{\"url\":\"file:///sdcard/movie.mp4\"}");
+    }
+
+    @Test public void parsesTvboxArrayAndObjectUrlsWithHeaders() throws Exception {
+        VodT4PlaybackParser.PlayResult array = VodT4PlaybackParser.parsePlayResult(
+                "{\"url\":[\"高清\",\"https://cdn.example/a.m3u8\"],"
+                        + "\"header\":{\"Referer\":\"https://site.example/\",\"User-Agent\":\"MyTV\"}}");
+        assertEquals("https://cdn.example/a.m3u8", array.url);
+        assertEquals("https://site.example/", array.headers.get("Referer"));
+        assertEquals("MyTV", array.headers.get("User-Agent"));
+
+        VodT4PlaybackParser.PlayResult object = VodT4PlaybackParser.parsePlayResult(
+                "{\"url\":{\"values\":[{\"n\":\"线路1\",\"v\":\"https://cdn.example/b.mp4\"}]},"
+                        + "\"headers\":\"{\\\"Cookie\\\":\\\"sid=1\\\"}\"}");
+        assertEquals("https://cdn.example/b.mp4", object.url);
+        assertEquals("sid=1", object.headers.get("Cookie"));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void blocksExternalParserAlias() throws Exception {
+        VodT4PlaybackParser.parsePlayResult(
+                "{\"parses\":1,\"url\":\"https://cdn.example/a.m3u8\"}");
+    }
+}

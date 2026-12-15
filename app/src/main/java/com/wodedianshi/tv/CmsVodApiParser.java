@@ -34,13 +34,21 @@ public final class CmsVodApiParser {
         }
 
         /** Presence of play metadata is not proof that the stream is currently playable. */
-        public boolean hasPlayMetadata() {
-            return !playUrl.isEmpty();
-        }
+        public boolean hasPlayMetadata() { return !playUrl.isEmpty(); }
 
         /** Parsed multi-line playback choices; metadata remains distinct from playable verification. */
         public VodPlaybackSourceParser.Result parsePlaybackSources() {
             return VodPlaybackSourceParser.parse(playFrom, playUrl);
+        }
+    }
+
+    /** Provider-owned category identity; IDs are never inferred from display names. */
+    public static final class Category {
+        public final String id;
+        public final String name;
+        Category(String id, String name) {
+            this.id = safe(id);
+            this.name = safe(name);
         }
     }
 
@@ -60,8 +68,80 @@ public final class CmsVodApiParser {
         }
     }
 
+    /** Extracts real provider category IDs from common MacCMS/T4 class arrays. */
+    public static List<Category> parseCategories(String payload) throws org.json.JSONException {
+        String value = payload == null ? "" : payload.trim();
+        if (value.startsWith("<")) {
+            try { return CmsVodXmlParser.parseCategories(value); }
+            catch (Exception invalidXml) {
+                throw new org.json.JSONException("Invalid or unsafe CMS XML categories: "
+                        + invalidXml.getMessage());
+            }
+        }
+        JSONObject root = new JSONObject(value.isEmpty() ? "{}" : value);
+        JSONObject data = root.optJSONObject("data");
+        JSONObject result = root.optJSONObject("result");
+        JSONArray rows = root.optJSONArray("class");
+        if (rows == null && data != null) rows = data.optJSONArray("class");
+        if (rows == null && result != null) rows = result.optJSONArray("class");
+        if (rows == null) return Collections.emptyList();
+        ArrayList<Category> categories = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            String id = first(row, "type_id", "typeId", "id");
+            String name = first(row, "type_name", "typeName", "name");
+            if (id.isEmpty() || name.isEmpty() || !seen.add(id)) continue;
+            categories.add(new Category(id, name));
+        }
+        return Collections.unmodifiableList(categories);
+    }
+
+    /** Returns one exact provider category, or all clearly named movie subcategories. */
+    public static List<String> findCategoryIds(List<Category> categories, String displayName) {
+        String wanted = normalizeCategoryName(displayName);
+        if (wanted.isEmpty() || categories == null) return Collections.emptyList();
+        for (Category category : categories) {
+            if (category != null && wanted.equals(normalizeCategoryName(category.name)))
+                return Collections.singletonList(category.id);
+        }
+        if (!"电影".equals(wanted)) return Collections.emptyList();
+        ArrayList<String> movieIds = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (Category category : categories) {
+            if (category == null) continue;
+            String providerName = normalizeCategoryName(category.name);
+            if (providerName.endsWith("电影") && seen.add(category.id))
+                movieIds.add(category.id);
+        }
+        return movieIds.isEmpty() ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(movieIds);
+    }
+
+    /** Legacy single-ID lookup remains conservative when a broad category has many matches. */
+    public static String findCategoryId(List<Category> categories, String displayName) {
+        List<String> ids = findCategoryIds(categories, displayName);
+        return ids.size() == 1 ? ids.get(0) : "";
+    }
+
+    private static String normalizeCategoryName(String value) {
+        if (value == null) return "";
+        return value.trim().replaceAll("\\s+", "").replace("·", "").replace("・", "")
+                .replace("_", "").replace("-", "").toLowerCase(java.util.Locale.ROOT);
+    }
+
     public static Page parse(String json) throws org.json.JSONException {
-        JSONObject root = new JSONObject(json == null ? "{}" : json);
+        String payload = json == null ? "{}" : json.trim();
+        if (payload.startsWith("<")) {
+            try {
+                return CmsVodXmlParser.parse(payload);
+            } catch (Exception invalidXml) {
+                throw new org.json.JSONException("Invalid or unsafe CMS XML response: "
+                        + invalidXml.getMessage());
+            }
+        }
+        JSONObject root = new JSONObject(payload);
         JSONObject data = root.optJSONObject("data");
         JSONObject result = root.optJSONObject("result");
         JSONArray rows = root.optJSONArray("list");
@@ -72,10 +152,12 @@ public final class CmsVodApiParser {
         if (rows == null && root.opt("data") instanceof JSONArray) rows = root.optJSONArray("data");
         if (rows == null) rows = new JSONArray();
 
-        int page = firstInt(root, data, "page", 1);
-        int pageCount = firstInt(root, data, "pagecount", firstInt(root, data, "page_count", 1));
-        int limit = firstInt(root, data, "limit", rows.length());
-        int total = firstInt(root, data, "total", rows.length());
+        int page = firstInt(root, data, result, "page", 1);
+        int limit = firstInt(root, data, result, "limit", rows.length());
+        int total = firstInt(root, data, result, "total", rows.length());
+        int inferredPageCount = inferPageCount(total, limit);
+        int pageCount = firstInt(root, data, result, "pagecount",
+                firstInt(root, data, result, "page_count", inferredPageCount));
 
         ArrayList<Item> items = new ArrayList<>();
         for (int i = 0; i < rows.length(); i++) {
@@ -95,9 +177,18 @@ public final class CmsVodApiParser {
         return new Page(page, pageCount, limit, total, items);
     }
 
-    private static int firstInt(JSONObject root, JSONObject nested, String key, int fallback) {
+    /** Derives pagination when a CMS omits pagecount but reports total and limit. */
+    static int inferPageCount(int total, int limit) {
+        if (total <= 0 || limit <= 0) return 1;
+        long pages = ((long) total + (long) limit - 1L) / (long) limit;
+        return (int) Math.max(1L, Math.min((long) Integer.MAX_VALUE, pages));
+    }
+
+    private static int firstInt(JSONObject root, JSONObject data, JSONObject result,
+                                 String key, int fallback) {
         if (root != null && root.has(key)) return root.optInt(key, fallback);
-        if (nested != null && nested.has(key)) return nested.optInt(key, fallback);
+        if (data != null && data.has(key)) return data.optInt(key, fallback);
+        if (result != null && result.has(key)) return result.optInt(key, fallback);
         return fallback;
     }
 
@@ -109,7 +200,5 @@ public final class CmsVodApiParser {
         return "";
     }
 
-    private static String safe(String value) {
-        return value == null ? "" : value.trim();
-    }
+    private static String safe(String value) { return value == null ? "" : value.trim(); }
 }

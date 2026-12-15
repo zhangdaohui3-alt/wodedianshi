@@ -5,69 +5,294 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 
 /** Small configuration store; catalogue records remain in the existing VOD cache. */
 public final class VodSourceRegistryStore {
     private static final String KEY = "vod_source_registry_v1";
+    private static final Object REGISTRY_LOCK = new Object();
+    private static final String HEALTH_KEY = "vod_source_health_v1";
+    private static final Object HEALTH_LOCK = new Object();
+
+    /** A failed/corrupt read is deliberately different from a valid empty registry. */
+    static final class RegistrySnapshot {
+        final boolean readable;
+        final ArrayList<VodSourceDefinition> sources;
+
+        RegistrySnapshot(boolean readable, ArrayList<VodSourceDefinition> sources) {
+            this.readable = readable;
+            this.sources = sources;
+        }
+    }
 
     private VodSourceRegistryStore() {}
 
-    public static List<VodSourceDefinition> load(Context context) {
-        LinkedHashMap<String, VodSourceDefinition> result = new LinkedHashMap<>();
+    /**
+     * Decode a previously persisted registry. A missing key is a valid empty
+     * registry; malformed JSON or malformed rows are not. Mutations must never
+     * replace the stored snapshot when this method reports unreadable.
+     */
+    static RegistrySnapshot decodeStored(String stored) {
+        LinkedHashMap<String, VodSourceDefinition> decoded = new LinkedHashMap<>();
+        try {
+            JSONArray array = stored == null ? new JSONArray() : new JSONArray(stored);
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) return unreadableSnapshot();
+                String url = item.optString("url", "").trim();
+                if (url.isEmpty()) return unreadableSnapshot();
+                VodSourceDefinition.Kind kind = null;
+                String storedKind = item.optString("kind", "");
+                if (!storedKind.isEmpty()) {
+                    try { kind = VodSourceDefinition.Kind.valueOf(storedKind); }
+                    catch (IllegalArgumentException invalidKind) { return unreadableSnapshot(); }
+                }
+                JSONObject storedHeaders=item.optJSONObject("headers");
+                LinkedHashMap<String,String> requestHeaders=new LinkedHashMap<>();
+                if(storedHeaders!=null){
+                    JSONArray headerNames=storedHeaders.names();
+                    if(headerNames!=null)for(int h=0;h<headerNames.length()&&requestHeaders.size()<32;h++){
+                        String headerName=headerNames.optString(h,"").trim();
+                        String headerValue=storedHeaders.optString(headerName,"").trim();
+                        if(headerName.isEmpty()||headerName.length()>128||headerValue.isEmpty()
+                                ||headerValue.length()>4096||headerName.matches(".*[\\r\\n].*")
+                                ||headerValue.matches(".*[\\r\\n].*"))continue;
+                        requestHeaders.put(headerName,headerValue);
+                    }
+                }
+                VodSourceDefinition source = VodSourceDefinition.fromUrl(
+                        url, item.optString("name", ""), kind, item.optString("ext", ""),requestHeaders);
+                source = source.withEnabled(item.optBoolean("enabled", true));
+                decoded.put(source.id, source);
+            }
+            return new RegistrySnapshot(true, new ArrayList<>(decoded.values()));
+        } catch (Exception ignored) {
+            return unreadableSnapshot();
+        }
+    }
+
+    private static RegistrySnapshot unreadableSnapshot() {
+        return new RegistrySnapshot(false, new ArrayList<>());
+    }
+
+    static RegistrySnapshot readRegistry(Context context) {
         try {
             String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
                     context.getApplicationContext()).appStateDao().getValue(KEY);
-            JSONArray array = new JSONArray(stored == null ? "[]" : stored);
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject item = array.optJSONObject(i);
-                if (item == null) continue;
-                String url = item.optString("url", "");
-                if (url.isEmpty()) continue;
-                VodSourceDefinition source = VodSourceDefinition.fromUrl(
-                        url, item.optString("name", ""));
-                source = source.withEnabled(item.optBoolean("enabled", true));
-                result.put(source.id, source);
-            }
+            return decodeStored(stored);
         } catch (Exception ignored) {
-            // A malformed newer snapshot must not crash the app or erase the last value.
+            return unreadableSnapshot();
         }
-        return new ArrayList<>(result.values());
     }
 
-    /** Merge new upstream entries while preserving a user's local enabled/disabled choice. */
-    public static int merge(Context context, List<VodSourceDefinition> incoming) {
-        if (incoming == null || incoming.isEmpty()) return 0;
-        LinkedHashMap<String, VodSourceDefinition> merged = new LinkedHashMap<>();
-        for (VodSourceDefinition source : load(context)) merged.put(source.id, source);
-        int added = 0;
-        for (VodSourceDefinition candidate : incoming) {
-            if (candidate == null) continue;
-            VodSourceDefinition existing = merged.get(candidate.id);
-            if (existing == null) {
-                merged.put(candidate.id, candidate);
-                added++;
-            } else {
-                merged.put(candidate.id, candidate.withEnabled(existing.enabled));
+    public static List<VodSourceDefinition> load(Context context) {
+        RegistrySnapshot snapshot = readRegistry(context);
+        return snapshot.readable
+                ? snapshot.sources : Collections.<VodSourceDefinition>emptyList();
+    }
+
+    public static VodSourceHealthPolicy.Snapshot loadHealth(Context context, String sourceId) {
+        try {
+            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
+                    context.getApplicationContext()).appStateDao().getValue(HEALTH_KEY);
+            JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+            JSONObject row = root.optJSONObject(sourceId);
+            if (row == null) return VodSourceHealthPolicy.initial();
+            VodSourceHealthPolicy.State state;
+            try { state = VodSourceHealthPolicy.State.valueOf(row.optString("state", "HEALTHY")); }
+            catch (Exception ignored) { state = VodSourceHealthPolicy.State.HEALTHY; }
+            return VodSourceHealthPolicy.restore(state, row.optInt("failures", 0),
+                    row.optLong("lastSuccess", 0L), row.optLong("lastFailure", 0L),
+                    row.optLong("nextAttempt", 0L));
+        } catch (Exception ignored) {
+            return VodSourceHealthPolicy.initial();
+        }
+    }
+
+    public static boolean canAttempt(Context context, String sourceId, long nowMs) {
+        return loadHealth(context, sourceId).canAttempt(nowMs);
+    }
+
+    /** Dimension-aware gate; API, resolution and output cooldowns never overwrite one another. */
+    public static boolean canAttempt(Context context, String sourceId,
+                                     HealthDimension dimension, long nowMs) {
+        return loadHealth(context, sourceId, dimension).canAttempt(nowMs);
+    }
+
+    public enum HealthDimension { API, PLAYBACK_RESOLUTION, PLAYBACK_OUTPUT }
+
+    /** Read a health dimension independently; legacy source rows remain the API dimension. */
+    public static VodSourceHealthPolicy.Snapshot loadHealth(
+            Context context, String sourceId, HealthDimension dimension) {
+        if (dimension == null || dimension == HealthDimension.API) return loadHealth(context, sourceId);
+        return loadHealth(context, sourceId + "::" + dimension.name());
+    }
+
+    /** Persist API health without allowing a catalogue success to erase playback failures. */
+    public static void recordHealth(Context context, String sourceId, boolean success, long nowMs) {
+        recordHealthKey(context, sourceId, success, nowMs);
+    }
+
+    /** Record resolution/output health in independent persisted circuits. */
+    public static void recordHealth(Context context, String sourceId, HealthDimension dimension,
+                                    boolean success, long nowMs) {
+        if (dimension == null || dimension == HealthDimension.API) {
+            recordHealth(context, sourceId, success, nowMs);
+            return;
+        }
+        recordHealthKey(context, sourceId + "::" + dimension.name(), success, nowMs);
+    }
+
+    private static void recordHealthKey(Context context, String storageKey, boolean success, long nowMs) {
+        String sourceId = storageKey;
+
+        if (sourceId == null || sourceId.trim().isEmpty()) return;
+        synchronized (HEALTH_LOCK) {
+            try {
+                Context app = context.getApplicationContext();
+                String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
+                        .appStateDao().getValue(HEALTH_KEY);
+                JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+                VodSourceHealthPolicy.Snapshot previous = loadHealth(app, sourceId);
+                VodSourceHealthPolicy.Snapshot next = success
+                        ? VodSourceHealthPolicy.recordSuccess(previous, nowMs)
+                        : VodSourceHealthPolicy.recordFailure(previous, nowMs);
+                root.put(sourceId, toHealthJson(next));
+                new com.wodedianshi.tv.db.AppStateEditor(app)
+                        .putString(HEALTH_KEY, root.toString()).apply();
+            } catch (Exception ignored) {
+                // Health bookkeeping must never break catalogue search.
             }
         }
+    }
+
+    /** Manual source state changes revoke old cooldowns so the user can retry immediately. */
+    public static void resetHealth(Context context, String sourceId) {
+        if (sourceId == null || sourceId.trim().isEmpty()) return;
+        synchronized (HEALTH_LOCK) {
+            try {
+                Context app = context.getApplicationContext();
+                String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
+                        .appStateDao().getValue(HEALTH_KEY);
+                JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+                root.put(sourceId, toHealthJson(VodSourceHealthPolicy.reset()));
+                root.remove(sourceId + "::PLAYBACK_RESOLUTION");
+                root.remove(sourceId + "::PLAYBACK_OUTPUT");
+                new com.wodedianshi.tv.db.AppStateEditor(app)
+                        .putString(HEALTH_KEY, root.toString()).apply();
+            } catch (Exception ignored) {
+                // A corrupt health snapshot is not overwritten by a manual reset.
+            }
+        }
+    }
+
+    /** Remove the health row when its source is deleted; preserve every other source. */
+    private static void removeHealth(Context context, String sourceId) {
+        if (sourceId == null || sourceId.trim().isEmpty()) return;
+        synchronized (HEALTH_LOCK) {
+            try {
+                Context app = context.getApplicationContext();
+                String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
+                        .appStateDao().getValue(HEALTH_KEY);
+                JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+                root.remove(sourceId);
+                root.remove(sourceId + "::PLAYBACK_RESOLUTION");
+                root.remove(sourceId + "::PLAYBACK_OUTPUT");
+                new com.wodedianshi.tv.db.AppStateEditor(app)
+                        .putString(HEALTH_KEY, root.toString()).apply();
+            } catch (Exception ignored) {
+                // Health cleanup must never compromise the source registry.
+            }
+        }
+    }
+
+    private static JSONObject toHealthJson(VodSourceHealthPolicy.Snapshot snapshot)
+            throws org.json.JSONException {
+        return new JSONObject().put("state", snapshot.state.name())
+                .put("failures", snapshot.consecutiveFailures)
+                .put("lastSuccess", snapshot.lastSuccessAtMs)
+                .put("lastFailure", snapshot.lastFailureAtMs)
+                .put("nextAttempt", snapshot.nextAttemptAtMs);
+    }
+
+    public static boolean setEnabled(Context context, String sourceId, boolean enabled) {
+        synchronized (REGISTRY_LOCK) {
+            RegistrySnapshot snapshot = readRegistry(context);
+            if (!snapshot.readable) return false;
+            ArrayList<VodSourceDefinition> updated = new ArrayList<>();
+            boolean found = false;
+            for (VodSourceDefinition source : snapshot.sources) {
+                if (source.id.equals(sourceId)) {
+                    updated.add(source.withEnabled(enabled));
+                    found = true;
+                } else updated.add(source);
+            }
+            boolean saved = found && saveRegistry(context, updated);
+            if (saved) resetHealth(context, sourceId);
+            return saved;
+        }
+    }
+
+    public static boolean remove(Context context, String sourceId) {
+        synchronized (REGISTRY_LOCK) {
+            RegistrySnapshot snapshot = readRegistry(context);
+            if (!snapshot.readable) return false;
+            ArrayList<VodSourceDefinition> updated = new ArrayList<>();
+            boolean removed = false;
+            for (VodSourceDefinition source : snapshot.sources) {
+                if (source.id.equals(sourceId)) removed = true;
+                else updated.add(source);
+            }
+            boolean saved = removed && saveRegistry(context, updated);
+            if (saved) removeHealth(context, sourceId);
+            return saved;
+        }
+    }
+
+    private static boolean saveRegistry(Context context, List<VodSourceDefinition> sources) {
         JSONArray array = new JSONArray();
         try {
-            for (VodSourceDefinition source : merged.values()) {
+            for (VodSourceDefinition source : sources) {
                 JSONObject item = new JSONObject();
                 item.put("id", source.id);
                 item.put("name", source.name);
                 item.put("url", source.url);
                 item.put("kind", source.kind.name());
+                item.put("ext", source.extension);
+                item.put("headers", new JSONObject(source.requestHeaders));
                 item.put("enabled", source.enabled);
                 array.put(item);
             }
             new com.wodedianshi.tv.db.AppStateEditor(context.getApplicationContext())
                     .putString(KEY, array.toString()).apply();
+            return true;
         } catch (Exception ignored) {
-            return 0;
+            return false;
         }
-        return added;
+    }
+
+    /** Merge new upstream entries while preserving a user's local enabled/disabled choice. */
+    public static int merge(Context context, List<VodSourceDefinition> incoming) {
+        if (incoming == null || incoming.isEmpty()) return 0;
+        synchronized (REGISTRY_LOCK) {
+            RegistrySnapshot snapshot = readRegistry(context);
+            if (!snapshot.readable) return -1;
+            LinkedHashMap<String, VodSourceDefinition> merged = new LinkedHashMap<>();
+            for (VodSourceDefinition source : snapshot.sources) merged.put(source.id, source);
+            int added = 0;
+            for (VodSourceDefinition candidate : incoming) {
+                if (candidate == null) continue;
+                VodSourceDefinition existing = merged.get(candidate.id);
+                if (existing == null) {
+                    merged.put(candidate.id, candidate);
+                    added++;
+                } else {
+                    merged.put(candidate.id, candidate.withEnabled(existing.enabled));
+                }
+            }
+            return saveRegistry(context, new ArrayList<>(merged.values())) ? added : -1;
+        }
     }
 }
