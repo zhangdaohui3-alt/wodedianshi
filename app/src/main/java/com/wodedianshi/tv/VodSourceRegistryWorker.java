@@ -255,8 +255,8 @@ public final class VodSourceRegistryWorker extends Worker {
         for (VodSourceDefinition candidate : pendingSources.values()) {
             if (!existingSourceIds.contains(candidate.id)) newCandidateIds.add(candidate.id);
         }
-        VodSourceAutoActivationWorker.enqueue(context, newCandidateIds,
-                getInputData().getBoolean("manual_search", false));
+        java.util.UUID verificationWorkId = VodSourceAutoActivationWorker.enqueue(
+                context, newCandidateIds, getInputData().getBoolean("manual_search", false));
         VodSourceRegistryStore.RegistrySnapshot afterMerge =
                 VodSourceRegistryStore.readRegistry(context);
         int totalSources = afterMerge.readable ? afterMerge.sources.size() : 0;
@@ -286,10 +286,13 @@ public final class VodSourceRegistryWorker extends Worker {
                 .putInt("vod_source_registry_discovery_version", DISCOVERY_VERSION)
                 .putString("vod_source_registry_status", statusText)
                 .apply();
-        return Result.success(new Data.Builder().putString("status", statusText)
+        Data.Builder output = new Data.Builder().putString("status", statusText)
                 .putInt("candidate_count", pendingSources.size())
                 .putInt("added_count", added).putInt("total_count", totalSources)
-                .putInt("enabled_count", enabledSources).build());
+                .putInt("enabled_count", enabledSources);
+        if (verificationWorkId != null)
+            output.putString("verification_work_id", verificationWorkId.toString());
+        return Result.success(output.build());
     }
 
     /** Empty or unsupported manifests must never advance the successful-refresh timestamp. */
