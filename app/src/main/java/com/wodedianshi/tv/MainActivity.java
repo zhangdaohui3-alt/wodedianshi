@@ -5400,15 +5400,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!seen.add(record.id))continue;
         List<VodT4PlaybackParser.Episode> episodes=
             VodT4PlaybackParser.parseEpisodes(record.playFrom,record.playUrl);
-        if(episodes.isEmpty())continue;
-        VodT4PlaybackParser.Episode first=episodes.get(0);
+        VodT4PlaybackParser.Episode first=episodes.isEmpty()?null:episodes.get(0);
         String identity="t4:"+source.id+":"+record.id;
-        String license="T4 HTTP · "+source.name+" · "+first.lineName+" · "+first.name;
-        VodItem vod=new VodItem(record.title,identity,first.isDirect()?first.playId:"",license,
+        String license="T4 HTTP · "+source.name+(first==null?" · 待读取详情":
+            " · "+first.lineName+" · "+first.name);
+        VodItem vod=new VodItem(record.title,identity,
+            first!=null&&first.isDirect()?first.playId:"",license,
             record.posterUrl,record.playFrom,record.playUrl,record.synopsis,record.year,
             record.remarks,source.name);
         vod.t4Api=source.url;vod.t4Extension=source.extension;vod.playbackHeaders=source.requestHeaders;
-        vod.t4PlayFlag=first.lineName;vod.t4PlayId=first.isDirect()?"":first.playId;
+        if(first!=null){vod.t4PlayFlag=first.lineName;vod.t4PlayId=first.isDirect()?"":first.playId;}
         items.add(vod);
         if(items.size()>=40)break;
       }
@@ -5661,8 +5662,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       else showCmsVodDetails(item);
       return;
     }
-    if(item.identifier.startsWith("t4:")&&!item.cmsPlayUrl.isEmpty()){
-      showCmsVodDetails(item);
+    if(item.identifier.startsWith("t4:")){
+      if(VodT4PlaybackParser.parseEpisodes(item.cmsPlayFrom,item.cmsPlayUrl).isEmpty())
+        loadT4VodDetail(item);
+      else showT4VodDetails(item);
       return;
     }
     playVodInside(item);
@@ -5750,6 +5753,79 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       toast("影视详情任务暂时无法启动，请稍后重试");
     }
   }
+  /** Fetches T4 type=4 detail lazily when the home feed omits play routes. */
+  private void loadT4VodDetail(VodItem item){
+    if(item==null)return;
+    final String sourceId=vodSourceIdFromIdentifier(item.identifier);
+    final int marker=item.identifier.indexOf(sourceId);
+    final int idStart=marker+sourceId.length()+1;
+    final String recordId=idStart>0&&idStart<item.identifier.length()
+        ?item.identifier.substring(idStart):"";
+    if(sourceId.isEmpty()||recordId.isEmpty()){
+      toast("影片缺少 T4 来源编号，无法读取播放详情");
+      return;
+    }
+    final long generation=++vodCmsDetailGeneration;
+    toast("正在读取 T4 影片播放详情…");
+    try{
+      vodSourceWorker.execute(()->{
+        VodItem resolved=null;
+        String failure=null;
+        VodSourceDefinition selected=null;
+        try{
+          VodSourceRegistryStore.RegistrySnapshot snapshot=VodSourceRegistryStore.readRegistry(
+              getApplicationContext());
+          if(!snapshot.readable)throw new IOException("影视源配置暂时无法读取");
+          for(VodSourceDefinition source:snapshot.sources)
+            if(source!=null&&source.id.equals(sourceId)
+                &&source.kind==VodSourceDefinition.Kind.T4_HTTP){
+              selected=source;break;
+            }
+          if(selected==null)throw new IOException("原影视源已不存在或不是 T4 来源");
+          String payload=httpGetFast(VodT4HttpAdapter.buildDetailUrl(
+              selected.url,recordId,selected.extension),selected.requestHeaders);
+          CmsVodApiParser.Page detail=CmsVodApiParser.parse(payload);
+          CmsVodApiParser.Item record=null;
+          for(CmsVodApiParser.Item candidate:detail.items)
+            if(candidate!=null&&(recordId.equals(candidate.id)||detail.items.size()==1)){
+              record=candidate;break;
+            }
+          if(record==null)throw new IOException("T4 详情接口没有返回对应影片记录");
+          List<VodT4PlaybackParser.Episode> episodes=
+              VodT4PlaybackParser.parseEpisodes(record.playFrom,record.playUrl);
+          if(episodes.isEmpty())throw new IOException("T4 详情接口没有返回可解析的播放剧集");
+          VodT4PlaybackParser.Episode first=episodes.get(0);
+          String license="T4 HTTP · "+selected.name+" · "+first.lineName+" · "+first.name;
+          resolved=new VodItem(record.title.isEmpty()?item.title:record.title,item.identifier,
+              first.isDirect()?first.playId:"",license,
+              record.posterUrl.isEmpty()?item.posterUrl:record.posterUrl,
+              record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,selected.name);
+          resolved.t4Api=selected.url;resolved.t4Extension=selected.extension;
+          resolved.playbackHeaders=selected.requestHeaders;
+          resolved.t4PlayFlag=first.lineName;resolved.t4PlayId=first.isDirect()?"":first.playId;
+          VodSourceRegistryStore.recordHealth(getApplicationContext(),selected.id,true,System.currentTimeMillis());
+        }catch(Exception error){
+          failure=error.getMessage()==null?"T4 详情读取失败":error.getMessage();
+          if(selected!=null)VodSourceRegistryStore.recordHealth(getApplicationContext(),selected.id,
+              false,System.currentTimeMillis());
+        }
+        final VodItem finalItem=resolved;
+        final String finalFailure=failure;
+        uiHandler.post(()->{
+          if(generation!=vodCmsDetailGeneration||isFinishing()||isDestroyed()
+              ||!activityStarted||currentVodPanel==null)return;
+          if(finalItem==null){
+            toast("无法获取 T4 播放剧集："+(finalFailure==null?"详情数据不完整":finalFailure));
+            return;
+          }
+          showT4VodDetails(finalItem);
+        });
+      });
+    }catch(Exception rejected){
+      toast("T4 影视详情任务暂时无法启动，请稍后重试");
+    }
+  }
+
   private void showCmsVodDetails(VodItem item){
     if(item==null)return;
     if(item.identifier.startsWith("t4:")){showT4VodDetails(item);return;}
