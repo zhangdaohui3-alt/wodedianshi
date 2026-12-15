@@ -105,4 +105,38 @@ public class VodSourceRegistryStoreTest {
         assertTrue(VodSourceRegistryWorker.isRegistryMergeSuccessful(0));
         assertTrue(VodSourceRegistryWorker.isRegistryMergeSuccessful(3));
     }
+
+    @Test public void mergeAddsNewSourcesOnceAndPreservesDisabledChoice() {
+        VodSourceDefinition existing = VodSourceDefinition.fromUrl(
+                "https://cms.example/api.php", "旧名称").withEnabled(false);
+        VodSourceRegistryStore.RegistrySnapshot stored =
+                VodSourceRegistryStore.decodeStored("[{\\"url\\":\\"https://cms.example/api.php\\","
+                        + "\\"name\\":\\"旧名称\\",\\"enabled\\":false}]");
+        VodSourceDefinition refreshed = VodSourceDefinition.fromUrl(
+                "https://cms.example/api.php", "更新名称").withEnabled(true);
+        VodSourceDefinition added = VodSourceDefinition.fromUrl(
+                "https://new.example/api.php", "新增来源");
+        VodSourceRegistryStore.RegistrySnapshot merged =
+                VodSourceRegistryStore.mergeSnapshot(stored,
+                        java.util.Arrays.asList(refreshed, added, added));
+        assertTrue(merged.readable);
+        assertEquals(1, merged.addedCount);
+        assertEquals(2, merged.sources.size());
+        assertEquals(existing.id, merged.sources.get(0).id);
+        assertEquals("更新名称", merged.sources.get(0).name);
+        assertFalse(merged.sources.get(0).enabled);
+    }
+
+    @Test public void unreadableRegistryCannotBeMergedIntoReplacementSnapshot() {
+        VodSourceRegistryStore.RegistrySnapshot corrupted =
+                VodSourceRegistryStore.decodeStored("[{not-json}]");
+        VodSourceRegistryStore.RegistrySnapshot merged =
+                VodSourceRegistryStore.mergeSnapshot(corrupted,
+                        java.util.Collections.singletonList(
+                                VodSourceDefinition.fromUrl("https://new.example/api.php", "新增来源")));
+        assertFalse(merged.readable);
+        assertTrue(merged.sources.isEmpty());
+        assertEquals(0, merged.addedCount);
+    }
+
 }
