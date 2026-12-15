@@ -269,7 +269,7 @@ public final class VodSourceRegistryStore {
 
     /** Record a completed provider catalogue request without calling metadata-only rows playable. */
     public static void recordCatalogueScan(Context context, String sourceId,
-                                           List<VodItem> items, long responseMs,
+                                           List<String> titles, long responseMs,
                                            boolean success, long nowMs) {
         if (sourceId == null || sourceId.trim().isEmpty()) return;
         synchronized (HEALTH_LOCK) {
@@ -292,9 +292,9 @@ public final class VodSourceRegistryStore {
                 long averageMs = previous == null ? 0L : previous.optLong("averageMs", 0L);
                 long safeResponse = Math.max(0L, responseMs);
                 if (success) {
-                    if (items != null) for (VodItem item : items) {
-                        if (item == null || item.title == null || distinct.size() >= 5000) continue;
-                        String key = VodTitleIdentityPolicy.normalize(item.title);
+                    if (titles != null) for (String title : titles) {
+                        if (title == null || distinct.size() >= 5000) continue;
+                        String key = VodTitleIdentityPolicy.normalize(title);
                         if (key != null && key.length() >= 2) distinct.add(key);
                     }
                     successes = successes == Integer.MAX_VALUE ? successes : successes + 1;
