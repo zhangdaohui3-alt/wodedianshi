@@ -60,7 +60,7 @@ public final class VodPlaybackSourceParser {
         String[] names = split(playFrom, "\\$\\$\\$");
         ArrayList<PlaySource> sources = new ArrayList<>();
         int rejected = 0;
-        int lineCount = Math.min(Math.min(urls.length, MAX_LINES), MAX_LINES);
+        int lineCount = Math.min(urls.length, MAX_LINES);
         for (int line = 0; line < lineCount; line++) {
             String rawLine = urls[line].trim();
             if (rawLine.isEmpty()) continue;
@@ -71,36 +71,16 @@ public final class VodPlaybackSourceParser {
             int limit = Math.min(entries.length, MAX_EPISODES_PER_LINE);
             for (int i = 0; i < limit; i++) {
                 String entry = entries[i].trim();
-                int separator = entry.indexOf('
-            }
-            if (!episodes.isEmpty()) sources.add(new PlaySource(sourceName, episodes));
-        }
-        return new Result(sources, rejected);
-    }
-
-    private static String[] split(String value, String regex) {
-        if (value == null || value.trim().isEmpty()) return new String[0];
-        return value.split(regex, -1);
-    }
-
-    private static boolean isSafeHttpUrl(String value) {
-        try {
-            URI uri = URI.create(value);
-            String scheme = uri.getScheme();
-            return uri.getHost() != null && uri.getUserInfo() == null
-                    && ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme));
-        } catch (RuntimeException invalid) {
-            return false;
-        }
-    }
-}
-);
+                if (entry.isEmpty()) {
+                    rejected++;
+                    continue;
+                }
+                int separator = entry.indexOf('$');
                 String episodeName;
                 String address;
                 if (separator < 0) {
                     // Some CMS feeds expose a direct media URL instead of the
-                    // usual "episode name$url" pair. Keep it playable rather
-                    // than dropping the whole title at catalogue time.
+                    // usual "episode name$url" pair.
                     episodeName = "正片";
                     address = entry;
                 } else {
