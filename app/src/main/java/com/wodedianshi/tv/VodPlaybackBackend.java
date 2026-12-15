@@ -9,6 +9,8 @@ public interface VodPlaybackBackend {
         void onReady();
         void onVideoOutput(boolean available);
         default void onAudioTrackState(int trackCount, int selectedTrackId) { }
+        /** Reports an in-place decoder recovery without treating it as a route failure. */
+        default void onDecoderFallback(String detail) { }
         void onFailure(String reason);
         void onEnded();
     }

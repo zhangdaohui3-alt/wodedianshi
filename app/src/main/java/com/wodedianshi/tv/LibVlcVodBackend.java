@@ -94,6 +94,12 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                     if (!softwareDecoderRetried && currentPlaybackUrl != null) {
                         softwareDecoderRetried = true;
                         playing = false;
+                        positionMs = 0L;
+                        durationMs = 0L;
+                        displayedPictures = 0L;
+                        playedAudioBuffers = 0L;
+                        current.onDecoderFallback(
+                                "硬件解码失败；正在对同一播放地址执行一次软件解码重试");
                         try {
                             submit(() -> {
                                 if (revoked || released) return;
@@ -101,7 +107,11 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                                 engine.play(currentPlaybackUrl, currentPlaybackHeaders, false);
                             });
                             return;
-                        } catch (RuntimeException ignored) { }
+                        } catch (RuntimeException retrySubmitError) {
+                            current.onFailure("软件解码重试任务提交失败："
+                                    + retrySubmitError.getClass().getSimpleName());
+                            return;
+                        }
                     }
                     current.onFailure(failureDetail);
                 });
