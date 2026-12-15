@@ -14,6 +14,7 @@ public final class VodSourceRegistryStore {
     private static final String KEY = "vod_source_registry_v1";
     private static final Object REGISTRY_LOCK = new Object();
     private static final String HEALTH_KEY = "vod_source_health_v1";
+    private static final String CATALOGUE_STATS_KEY = "vod_source_catalogue_stats_v1";
     private static final Object HEALTH_LOCK = new Object();
 
     /** A failed/corrupt read is deliberately different from a valid empty registry. */
@@ -209,6 +210,12 @@ public final class VodSourceRegistryStore {
                 root.remove(sourceId + "::PLAYBACK_OUTPUT");
                 new com.wodedianshi.tv.db.AppStateEditor(app)
                         .putString(HEALTH_KEY, root.toString()).apply();
+                String statsStored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
+                        .appStateDao().getValue(CATALOGUE_STATS_KEY);
+                JSONObject statsRoot = new JSONObject(statsStored == null ? "{}" : statsStored);
+                statsRoot.remove(sourceId);
+                new com.wodedianshi.tv.db.AppStateEditor(app)
+                        .putString(CATALOGUE_STATS_KEY, statsRoot.toString()).apply();
             } catch (Exception ignored) {
                 // Health cleanup must never compromise the source registry.
             }
@@ -222,6 +229,110 @@ public final class VodSourceRegistryStore {
                 .put("lastSuccess", snapshot.lastSuccessAtMs)
                 .put("lastFailure", snapshot.lastFailureAtMs)
                 .put("nextAttempt", snapshot.nextAttemptAtMs);
+    }
+
+
+    /** Per-source catalogue observations; counts are distinct catalogue titles, not playback proof. */
+    static final class CatalogueStats {
+        final int titleCount;
+        final int successes;
+        final int failures;
+        final long lastScanAtMs;
+        final long averageResponseMs;
+        CatalogueStats(int titleCount, int successes, int failures, long lastScanAtMs,
+                       long averageResponseMs) {
+            this.titleCount = Math.max(0, titleCount);
+            this.successes = Math.max(0, successes);
+            this.failures = Math.max(0, failures);
+            this.lastScanAtMs = Math.max(0L, lastScanAtMs);
+            this.averageResponseMs = Math.max(0L, averageResponseMs);
+        }
+        double successRate() {
+            int total = successes + failures;
+            return total == 0 ? 0d : (double) successes / (double) total;
+        }
+    }
+
+    static CatalogueStats loadCatalogueStats(Context context, String sourceId) {
+        try {
+            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
+                    context.getApplicationContext()).appStateDao().getValue(CATALOGUE_STATS_KEY);
+            JSONObject row = new JSONObject(stored == null ? "{}" : stored).optJSONObject(sourceId);
+            if (row == null) return new CatalogueStats(0, 0, 0, 0L, 0L);
+            return new CatalogueStats(row.optInt("titles", 0), row.optInt("successes", 0),
+                    row.optInt("failures", 0), row.optLong("lastScan", 0L),
+                    row.optLong("averageMs", 0L));
+        } catch (Exception ignored) {
+            return new CatalogueStats(0, 0, 0, 0L, 0L);
+        }
+    }
+
+    /** Record a completed provider catalogue request without calling metadata-only rows playable. */
+    public static void recordCatalogueScan(Context context, String sourceId,
+                                           List<VodItem> items, long responseMs,
+                                           boolean success, long nowMs) {
+        if (sourceId == null || sourceId.trim().isEmpty()) return;
+        synchronized (HEALTH_LOCK) {
+            try {
+                Context app = context.getApplicationContext();
+                String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(app)
+                        .appStateDao().getValue(CATALOGUE_STATS_KEY);
+                JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+                JSONObject previous = root.optJSONObject(sourceId);
+                int titleCount = previous == null ? 0 : previous.optInt("titles", 0);
+                int successes = previous == null ? 0 : previous.optInt("successes", 0);
+                int failures = previous == null ? 0 : previous.optInt("failures", 0);
+                long averageMs = previous == null ? 0L : previous.optLong("averageMs", 0L);
+                long safeResponse = Math.max(0L, responseMs);
+                if (success) {
+                    java.util.HashSet<String> distinct = new java.util.HashSet<>();
+                    if (items != null) for (VodItem item : items) {
+                        if (item == null || item.title == null) continue;
+                        String key = VodTitleIdentityPolicy.normalize(item.title);
+                        if (key != null && key.length() >= 2) distinct.add(key);
+                    }
+                    titleCount = distinct.size();
+                    successes = successes == Integer.MAX_VALUE ? successes : successes + 1;
+                    averageMs = averageMs == 0L ? safeResponse
+                            : (averageMs * 3L + safeResponse) / 4L;
+                } else {
+                    failures = failures == Integer.MAX_VALUE ? failures : failures + 1;
+                }
+                root.put(sourceId, new JSONObject()
+                        .put("titles", titleCount)
+                        .put("successes", successes)
+                        .put("failures", failures)
+                        .put("lastScan", Math.max(0L, nowMs))
+                        .put("averageMs", averageMs));
+                new com.wodedianshi.tv.db.AppStateEditor(app)
+                        .putString(CATALOGUE_STATS_KEY, root.toString()).apply();
+            } catch (Exception ignored) {
+                // Ranking telemetry is best-effort and must never interrupt source scanning.
+            }
+        }
+    }
+
+    /** Stable order: distinct catalogue titles, observed request success rate, recency, latency. */
+    static void sortByCatalogueStats(Context context, ArrayList<VodSourceDefinition> sources) {
+        if (sources == null || sources.size() < 2) return;
+        final java.util.HashMap<String, CatalogueStats> stats = new java.util.HashMap<>();
+        for (VodSourceDefinition source : sources)
+            if (source != null) stats.put(source.id, loadCatalogueStats(context, source.id));
+        java.util.Collections.sort(sources, (left, right) -> {
+            CatalogueStats a = stats.get(left.id);
+            CatalogueStats b = stats.get(right.id);
+            if (a == null) a = new CatalogueStats(0, 0, 0, 0L, 0L);
+            if (b == null) b = new CatalogueStats(0, 0, 0, 0L, 0L);
+            int compare = Integer.compare(b.titleCount, a.titleCount);
+            if (compare != 0) return compare;
+            compare = Double.compare(b.successRate(), a.successRate());
+            if (compare != 0) return compare;
+            compare = Long.compare(b.lastScanAtMs, a.lastScanAtMs);
+            if (compare != 0) return compare;
+            if (a.averageResponseMs == 0L && b.averageResponseMs != 0L) return 1;
+            if (b.averageResponseMs == 0L && a.averageResponseMs != 0L) return -1;
+            return Long.compare(a.averageResponseMs, b.averageResponseMs);
+        });
     }
 
     public static boolean setEnabled(Context context, String sourceId, boolean enabled) {
