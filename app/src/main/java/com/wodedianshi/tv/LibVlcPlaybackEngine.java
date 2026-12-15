@@ -45,6 +45,9 @@ public final class LibVlcPlaybackEngine {
     private volatile boolean released = true;
     private final NativeReleaseConfirmation releaseConfirmation = new NativeReleaseConfirmation();
     private volatile boolean viewOperationUnconfirmed;
+    // Last native boundary is retained so a generic LibVLC error event can be
+    // tied to the operation that immediately preceded it without logging URLs.
+    private volatile String lastNativeStage = "VLC_NOT_STARTED";
 
     public LibVlcPlaybackEngine(Context context, VLCVideoLayout layout) {
         appContext = context.getApplicationContext();
@@ -152,7 +155,14 @@ public final class LibVlcPlaybackEngine {
                         callback.onBuffering(event.getBuffering());
                         break;
                     case MediaPlayer.Event.EncounteredError:
-                        callback.onFailure("LibVLC 遇到播放或解码错误");
+                        String failedAfter = lastNativeStage;
+                        long failedAtMs = safeNativeTimeMs();
+                        long expectedDurationMs = safeNativeLengthMs();
+                        recordNativeStage("VLC_EVENT_ENCOUNTERED_ERROR");
+                        callback.onFailure("LibVLC 遇到播放或解码错误"
+                                + " [stage=" + failedAfter
+                                + ", positionMs=" + failedAtMs
+                                + ", durationMs=" + expectedDurationMs + "]");
                         break;
                     case MediaPlayer.Event.Stopped:
                         callback.onStopped();
@@ -479,9 +489,24 @@ public final class LibVlcPlaybackEngine {
         return releaseConfirmation.isConfirmed();
     }
 
+    private long safeNativeTimeMs() {
+        try {
+            MediaPlayer current = mediaPlayer;
+            return released || current == null ? 0L : Math.max(0L, current.getTime());
+        } catch (RuntimeException | LinkageError ignored) { return 0L; }
+    }
+
+    private long safeNativeLengthMs() {
+        try {
+            MediaPlayer current = mediaPlayer;
+            return released || current == null ? 0L : Math.max(0L, current.getLength());
+        } catch (RuntimeException | LinkageError ignored) { return 0L; }
+    }
+
     // Persist immediately before JNI/native calls so SIGSEGV or abort still leaves
     // the last attempted VLC operation available after the app is relaunched.
     private void recordNativeStage(String stage) {
+        lastNativeStage = stage;
         try {
             android.content.SharedPreferences.Editor editor =
                     appContext.getSharedPreferences("mytv", Context.MODE_PRIVATE).edit()
