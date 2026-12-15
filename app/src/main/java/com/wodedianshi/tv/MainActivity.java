@@ -2782,8 +2782,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         if(sources.isEmpty()){
           new AlertDialog.Builder(this).setTitle("影视源管理")
-              .setMessage("还没有导入影视源。")
-              .setPositiveButton("知道了",null).show();
+              .setMessage("还没有导入影视源。可以先手动搜索 GitHub，发现的候选源默认停用，需由你手动启用。")
+              .setNegativeButton("关闭",null)
+              .setPositiveButton("立即搜索 GitHub",(dialog,which)->startManualVodGitHubSearch())
+              .show();
           return;
         }
         String[] labels=new String[sources.size()];
@@ -2794,9 +2796,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         new AlertDialog.Builder(this).setTitle("影视源管理（选择来源进行操作）")
             .setItems(labels,(dialog,which)->{
               if(which>=0&&which<sources.size())showVodSourceActions(sources.get(which));
-            }).setNegativeButton("关闭",null).show();
+            }).setNeutralButton("立即搜索 GitHub",(dialog,which)->startManualVodGitHubSearch())
+            .setNegativeButton("关闭",null).show();
       });
     });
+  }
+
+  private void startManualVodGitHubSearch(){
+    VodSourceRegistryWorker.refreshNow(this);
+    toast("已提交 GitHub 影视源搜索；候选源默认停用，可在影视源管理中手动启用");
   }
 
   private void showVodSourceActions(VodSourceDefinition source){
