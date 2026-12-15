@@ -6392,7 +6392,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(isCurrentVod()){
             // Engine-level errors are not source failures yet: LibVLC may still
             // recover this same route. Record health only if the whole route attempt fails.
-            saveLiveDiagnostic("VOD_PLAYER_ERROR","code="+error.errorCode+" name="+error.getErrorCodeName()+" cause="+(error.getCause()==null?"":error.getCause().getClass().getSimpleName()));
+            int httpStatus=extractHttpStatusCode(error.getCause());
+            saveLiveDiagnostic("VOD_PLAYER_ERROR","code="+error.errorCode+" name="+error.getErrorCodeName()+" httpStatus="+httpStatus+" cause="+(error.getCause()==null?"":error.getCause().getClass().getSimpleName()));
           }
         }
       });
