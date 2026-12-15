@@ -22,7 +22,7 @@ final class SingleChannelCandidateSearch {
     static final int MAX_CANDIDATES=32, MAX_PER_FEED=8, MAX_ROWS_PER_FEED=4096,
             MAX_ROWS=24000;
     static final long SEARCH_BUDGET_MS=8000L;
-    static final long ONLINE_DISCOVERY_IDLE_BUDGET_MS=120000L;
+    static final long ONLINE_DISCOVERY_IDLE_BUDGET_MS=20000L;
     static final class Target {
         final String name,group,tvgId,tvgName;
         Target(String name,String group,String tvgId,String tvgName){
