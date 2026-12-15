@@ -162,7 +162,6 @@ public final class VodSourceRegistryStore {
                 root.put(sourceId, toHealthJson(next));
                 new com.wodedianshi.tv.db.AppStateEditor(app)
                         .putString(HEALTH_KEY, root.toString()).apply();
-                VodSourceRecoveryAdapter.clearSafeMode(app, sourceId);
             } catch (Exception ignored) {
                 // Health bookkeeping must never break catalogue search.
             }
@@ -183,6 +182,7 @@ public final class VodSourceRegistryStore {
                 root.remove(sourceId + "::PLAYBACK_OUTPUT");
                 new com.wodedianshi.tv.db.AppStateEditor(app)
                         .putString(HEALTH_KEY, root.toString()).apply();
+                VodSourceRecoveryAdapter.clearSafeMode(app, sourceId);
             } catch (Exception ignored) {
                 // A corrupt health snapshot is not overwritten by a manual reset.
             }
