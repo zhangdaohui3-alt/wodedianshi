@@ -44,6 +44,16 @@ public class CmsVodApiParserTest {
         assertTrue(CmsVodApiParser.findCategoryIds(categories, "综艺").size() == 1);
     }
 
+    @Test public void matchesCategoryByDeclaredRecordTypeWhenProviderIdsAreMissing() {
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电影", "国产电影"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电视剧", "港台连续剧"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("综艺", "真人秀"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("纪录片", "纪实"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("动漫", "番剧"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电影", "电视剧"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("综艺", "纪录片"));
+    }
+
     @Test public void resolvesCommonChineseProviderCategoryAliases() throws Exception {
         java.util.List<CmsVodApiParser.Category> categories =
                 CmsVodApiParser.parseCategories("{\"class\":["
