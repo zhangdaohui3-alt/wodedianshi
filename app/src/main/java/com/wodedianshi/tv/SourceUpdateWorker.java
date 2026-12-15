@@ -205,7 +205,7 @@ public class SourceUpdateWorker extends Worker {
           new HashSet<>(),priorScores,streaks,paused);
       HashSet<String> qualityDirty=new HashSet<>();
       HashSet<String> eligible=new HashSet<>();
-      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+420000L;
+      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+90000L;
       int savedChecked=0,savedConclusive=0,savedHealthy=0;
       for(String old:existing){
         SourceProbeTimePolicy.checkPaused(paused);
@@ -219,7 +219,7 @@ public class SourceUpdateWorker extends Worker {
           if(stageDeadline-now<1000L)break;
           // Three independent short requests let one recovery click identify
           // clearly dead routes, while slow/time-limited responses stay neutral.
-          long addressDeadline=Math.min(stageDeadline,now+7500L);
+          long addressDeadline=Math.min(stageDeadline,now+3000L);
           ProbeResult observation=probe(old,addressDeadline,false,paused,false,false);
           SourceProbeTimePolicy.checkPaused(paused);
           if(observation.inconclusive()
