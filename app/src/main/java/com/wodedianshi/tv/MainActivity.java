@@ -1215,19 +1215,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 +" publication=prepared_snapshot_swap");
           });
         }catch(Throwable failure){
+          boolean staleSnapshot=failure instanceof com.wodedianshi.tv.db.RoomCatalogueReader.StaleSnapshotException;
           android.util.Log.w("MyTVStartup",
               "room_source_hydration_deferred; primary routes remain available",failure);
           uiHandler.post(()->{
             if(isFinishing()||isDestroyed())return;
+            if(staleSnapshot){
+              // The Room checkpoint advanced while hydration was paging. Retrying
+              // against the old Activity version can never succeed; reload the
+              // newest complete snapshot (including every backup-source row).
+              catalogueSourceHydrationPending=false;
+              catalogueReloadDeferredForPlayback=false;
+              android.util.Log.i("MyTVStartup",
+                  "room_source_hydration_restart_from_latest_checkpoint");
+              reloadChannelsAfterBackgroundUpdateIfNeeded();
+              return;
+            }
             catalogueSourceHydrationPending=true;
             catalogueReloadDeferredForPlayback=true;
-            // Retry a transient stale/read failure a bounded number of times.
-            // If playback owns the catalogue, the normal release path retries it.
             if(!hasPlaybackCatalogueOwner()){
-              // A transient Room read conflict must not strand the app forever
-              // on the primary-only first-paint preview. Keep retrying while the
-              // hydration barrier is active, with a capped delay to avoid a
-              // tight loop on a persistently unhealthy database.
               if(catalogueSourceHydrationRetryCount<25)catalogueSourceHydrationRetryCount++;
               long retryDelay=Math.min(30000L,
                   1200L*Math.max(1,catalogueSourceHydrationRetryCount));
