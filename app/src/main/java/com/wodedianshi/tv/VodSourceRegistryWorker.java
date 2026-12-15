@@ -74,20 +74,32 @@ public final class VodSourceRegistryWorker extends Worker {
             }
             data.putString("registry_urls", joined.toString());
         }
+        enqueue(context, data.build(), WORK_NAME + "-one-time-v" + DISCOVERY_VERSION);
+    }
+
+    /** User-triggered search has its own observable work ID and terminal empty-result state. */
+    public static java.util.UUID refreshNowForUser(Context context) {
+        Data data = new Data.Builder().putBoolean("manual_search", true).build();
+        return enqueue(context, data, WORK_NAME + "-manual-v" + DISCOVERY_VERSION);
+    }
+
+    private static java.util.UUID enqueue(Context context, Data data, String uniqueName) {
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(VodSourceRegistryWorker.class)
-                .setInputData(data.build())
+                .setInputData(data)
                 .setConstraints(new Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build();
         WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
-                WORK_NAME + "-one-time-v" + DISCOVERY_VERSION, ExistingWorkPolicy.KEEP, request);
+                uniqueName, ExistingWorkPolicy.KEEP, request);
+        return request.getId();
     }
 
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext();
         SharedPreferences prefs = context.getSharedPreferences("mytv", 0);
-        if (SourceUpdateActivityPolicy.isPlaybackActive()
-                || prefs.getBoolean("source_update_playback_active", false)) return Result.retry();
+        // Registry discovery only downloads bounded JSON manifests/configs and writes
+        // source metadata. It does not touch a decoder, so it must remain available
+        // while the user is inside the VOD panel (which intentionally marks playback busy).
 
         String configured = getInputData().getString("registry_urls");
         if (configured == null || configured.trim().isEmpty()) {
@@ -104,8 +116,7 @@ public final class VodSourceRegistryWorker extends Worker {
         int successful = 0;
         ArrayList<String> failures = new ArrayList<>();
         for (String registry : registries) {
-            if (isStopped() || SourceUpdateActivityPolicy.isPlaybackActive()
-                    || prefs.getBoolean("source_update_playback_active", false)) return Result.retry();
+            if (isStopped()) return Result.retry();
             try {
                 String manifest = fetchManifestCandidates(registry);
                 VodSourceImportParser.Result parsed = VodSourceRegistryManifestPolicy.parse(manifest);
@@ -128,7 +139,7 @@ public final class VodSourceRegistryWorker extends Worker {
         LinkedHashMap<String, SourceDiscoveryGitHubSearchPolicy.Candidate> repositoryPool =
                 new LinkedHashMap<>();
         for (String searchUrl : SourceDiscoveryGitHubSearchPolicy.searchUrls()) {
-            if (isStopped() || SourceUpdateActivityPolicy.isPlaybackActive()) return Result.retry();
+            if (isStopped()) return Result.retry();
             try {
                 List<SourceDiscoveryGitHubSearchPolicy.Candidate> candidates =
                         SourceDiscoveryGitHubSearchPolicy.parseSearchResults(fetch(searchUrl));
@@ -149,8 +160,7 @@ public final class VodSourceRegistryWorker extends Worker {
         int inspectedRepositories = 0;
         LinkedHashMap<String, VodSourceDefinition> pendingSources = new LinkedHashMap<>();
         for (SourceDiscoveryGitHubSearchPolicy.Candidate candidate : repositoryBatch.candidates) {
-            if (isStopped() || SourceUpdateActivityPolicy.isPlaybackActive()
-                    || prefs.getBoolean("source_update_playback_active", false)) return Result.retry();
+            if (isStopped()) return Result.retry();
             inspectedRepositories++;
             boolean reviewedManifestAccepted = false;
             try {
@@ -216,8 +226,19 @@ public final class VodSourceRegistryWorker extends Worker {
         }
         discovered.addAll(pendingSources.values());
         if (successful == 0 && pendingSources.isEmpty()) {
-            prefs.edit().putString("vod_source_registry_status",
-                    "本轮未发现审核通过清单或可用的 HTTPS 配置候选，保留旧数据并等待重试").apply();
+            StringBuilder detail = new StringBuilder(
+                    "本轮没有导入新来源；未发现可识别的 CMS/T4/M3U 配置，已有来源保持不变。");
+            int shown = 0;
+            for (String failure : failures) {
+                if (shown++ >= 3) break;
+                detail.append("\\n").append(failure);
+            }
+            String status = detail.toString();
+            prefs.edit().putString("vod_source_registry_status", status).apply();
+            if (getInputData().getBoolean("manual_search", false)) {
+                return Result.success(new Data.Builder().putString("status", status)
+                        .putInt("candidate_count", 0).putInt("added_count", 0).build());
+            }
             return Result.retry();
         }
         int added = VodSourceRegistryStore.merge(context, discovered);
@@ -233,17 +254,39 @@ public final class VodSourceRegistryWorker extends Worker {
             if (!existingSourceIds.contains(candidate.id)) newCandidateIds.add(candidate.id);
         }
         VodSourceAutoActivationWorker.enqueue(context, newCandidateIds);
+        VodSourceRegistryStore.RegistrySnapshot afterMerge =
+                VodSourceRegistryStore.readRegistry(context);
+        int totalSources = afterMerge.readable ? afterMerge.sources.size() : 0;
+        int enabledSources = 0;
+        if (afterMerge.readable) {
+            for (VodSourceDefinition source : afterMerge.sources) if (source.enabled) enabledSources++;
+        }
+        StringBuilder status = new StringBuilder("搜索完成：仓库候选 ")
+                .append(searchedRepositories).append(" 个，实际检查 ")
+                .append(inspectedRepositories).append(" 个；识别来源 ")
+                .append(discovered.size()).append(" 条，新增 ")
+                .append(added).append(" 条；本机来源 ")
+                .append(totalSources).append(" 条，已启用 ")
+                .append(enabledSources).append(" 条。");
+        if (pendingSources.size() > 0)
+            status.append("新发现候选需通过接口验收后自动启用，或在来源管理中手动启用。");
+        if (!failures.isEmpty()) {
+            status.append("部分检索失败：");
+            for (int i = 0; i < failures.size() && i < 3; i++) {
+                if (i > 0) status.append("；");
+                status.append(failures.get(i));
+            }
+        }
+        String statusText = status.toString();
         prefs.edit()
                 .putLong("vod_source_registry_last_success", System.currentTimeMillis())
                 .putInt("vod_source_registry_discovery_version", DISCOVERY_VERSION)
-                .putString("vod_source_registry_status",
-                        "审核通过清单 " + successful + " 份；搜索候选仓库 " + searchedRepositories
-                                + " 个，本轮轮检 " + inspectedRepositories + " 个；发现待启用候选 "
-                                + pendingSources.size() + " 条（默认停用，未视为授权）；来源共 "
-                                + discovered.size() + " 条，新增 " + added + " 条"
-                                + (failures.isEmpty() ? "" : "；部分检索失败，旧数据保留"))
+                .putString("vod_source_registry_status", statusText)
                 .apply();
-        return Result.success();
+        return Result.success(new Data.Builder().putString("status", statusText)
+                .putInt("candidate_count", pendingSources.size())
+                .putInt("added_count", added).putInt("total_count", totalSources)
+                .putInt("enabled_count", enabledSources).build());
     }
 
     /** Empty or unsupported manifests must never advance the successful-refresh timestamp. */
