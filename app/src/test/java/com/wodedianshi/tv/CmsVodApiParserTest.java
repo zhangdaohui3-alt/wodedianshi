@@ -44,6 +44,25 @@ public class CmsVodApiParserTest {
         assertTrue(CmsVodApiParser.findCategoryIds(categories, "综艺").size() == 1);
     }
 
+    @Test public void resolvesCommonChineseProviderCategoryAliases() throws Exception {
+        java.util.List<CmsVodApiParser.Category> categories =
+                CmsVodApiParser.parseCategories("{\"class\":["
+                        + "{\"type_id\":\"31\",\"type_name\":\"国产剧\"},"
+                        + "{\"type_id\":\"32\",\"type_name\":\"港台连续剧\"},"
+                        + "{\"type_id\":\"41\",\"type_name\":\"真人秀\"},"
+                        + "{\"type_id\":\"42\",\"type_name\":\"纪实\"},"
+                        + "{\"type_id\":\"51\",\"type_name\":\"动画\"},"
+                        + "{\"type_id\":\"52\",\"type_name\":\"番剧\"}]}");
+        assertEquals(java.util.Arrays.asList("31", "32"),
+                CmsVodApiParser.findCategoryIds(categories, "电视剧"));
+        assertEquals(java.util.Collections.singletonList("41"),
+                CmsVodApiParser.findCategoryIds(categories, "综艺"));
+        assertEquals(java.util.Collections.singletonList("42"),
+                CmsVodApiParser.findCategoryIds(categories, "纪录片"));
+        assertEquals(java.util.Arrays.asList("51", "52"),
+                CmsVodApiParser.findCategoryIds(categories, "动漫"));
+    }
+
     @Test public void parsesMacCmsListAndKeepsMetadataSeparateFromPlayback() throws Exception {
         String json = "{\"code\":1,\"page\":2,\"pagecount\":9,\"limit\":20,\"total\":173,"
                 + "\"list\":[{\"vod_id\":\"501\",\"vod_name\":\"流浪地球2\","
