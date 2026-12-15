@@ -248,8 +248,8 @@ public final class VodSourceRegistryStore {
             this.averageResponseMs = Math.max(0L, averageResponseMs);
         }
         double successRate() {
-            int total = successes + failures;
-            return total == 0 ? 0d : (double) successes / (double) total;
+            long total = (long) successes + (long) failures;
+            return total == 0L ? 0d : (double) successes / (double) total;
         }
     }
 
