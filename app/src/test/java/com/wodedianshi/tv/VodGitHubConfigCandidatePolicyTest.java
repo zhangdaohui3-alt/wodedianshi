@@ -29,6 +29,16 @@ public class VodGitHubConfigCandidatePolicyTest {
         assertTrue(VodGitHubConfigCandidatePolicy.parse("{\"spider\":\"remote.jar\"}").isEmpty());
     }
 
+    @Test public void rejectsPublicConfigsWithEmbeddedCredentials() {
+        String json = "{\"sites\":["
+                + "{\"name\":\"token url\",\"type\":1,\"api\":\"https://cms.example/api?token=secret\",\"searchable\":1},"
+                + "{\"name\":\"auth header\",\"type\":1,\"api\":\"https://cms2.example/api\",\"header\":{\"Authorization\":\"Bearer secret\"}},"
+                + "{\"name\":\"safe source\",\"type\":1,\"api\":\"https://cms3.example/api\",\"searchable\":1}]}";
+        List<VodSourceDefinition> result = VodGitHubConfigCandidatePolicy.parse(json);
+        assertEquals(1, result.size());
+        assertEquals("GitHub候选·safe source", result.get(0).name);
+    }
+
     @Test public void rejectsNestedSpiderAndAdultSourcesButKeepsSafeNestedSite() {
         String json = "{\"sites\":["
                 + "{\"name\":\"safe wrapper\",\"type\":1,\"site\":{\"api\":\"https://safe.example/api\",\"searchable\":1}},"
