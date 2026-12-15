@@ -4886,6 +4886,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   ?"我的影视源 · 已加载 "+result.size()+" 部（最多8路来源、最多4路并发；每路最多40部）"
                   :"中国影视源 · "+category+" · 已加载 "+result.size()+" 部（最多8路来源、最多4路并发；每路最多40部）")
               :"「"+category+"」 · 暂无可用影视目录");
+          // Continue after publishing the first batch so its usable results
+          // appear immediately while the remaining enabled sources are scanned.
+          if(sourceBackedCatalogue&&vodSourceCataloguePage==0
+              &&request==vodRequestId&&currentVodPanel!=null){
+            loadMoreVodSourceCatalogue(category,status,results);
+          }
         }else if(cached.isEmpty()){
           if(sourceBackedCatalogue){
             boolean initialBatchComplete=true;
