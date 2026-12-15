@@ -4481,6 +4481,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     loadVodCatalogue(category,panel,status,results,false);
   }
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results,boolean forceRefresh){
+    // A new catalogue request supersedes any pending "load more" UI ownership.
+    // Otherwise a cancelled/stale page completion can leave the button disabled
+    // or its remote-focus restoration attached to a view that has been replaced.
+    clearVodPaginationPendingUiState();
     if(!"我的影视源".equals(category)||forceRefresh){
       vodSourceCataloguePage=1;vodSourceCatalogueNextSourceId="";vodSourceCataloguePageInProgress=false;
       vodSourceCatalogueLoadingMore=false;vodSourceCatalogueHasMore=false;
@@ -5096,8 +5100,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void purgeCancelledTasks(ExecutorService executor){
     if(executor instanceof ThreadPoolExecutor)((ThreadPoolExecutor)executor).purge();
   }
+  private void clearVodPaginationPendingUiState(){
+    vodSourceCatalogueLoadingMore=false;
+    vodRestoreLoadMoreFocus=false;
+    vodRestoreLoadMoreCategory="";
+  }
   private void cancelActiveVodCatalogue(){
     // Invalidate already-posted UI batches before stopping the network work.
+    // Reset page-spinner/focus ownership too: stale callbacks are intentionally
+    // ignored by request generation and must not strand the next catalogue view.
+    clearVodPaginationPendingUiState();
     ++vodRequestId;
     Future<?> pending=activeVodCatalogueTask;
     if(pending!=null)pending.cancel(true);
