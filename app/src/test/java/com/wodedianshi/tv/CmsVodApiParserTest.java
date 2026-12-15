@@ -63,6 +63,17 @@ public class CmsVodApiParserTest {
                 CmsVodApiParser.findCategoryIds(categories, "动漫"));
     }
 
+    @Test public void broadCategoriesIncludeExactParentAndMatchingChildren() throws Exception {
+        java.util.List<CmsVodApiParser.Category> categories =
+                CmsVodApiParser.parseCategories("{\"class\":["
+                        + "{\"type_id\":\"0\",\"type_name\":\"电影\"},"
+                        + "{\"type_id\":\"1\",\"type_name\":\"动作片\"},"
+                        + "{\"type_id\":\"2\",\"type_name\":\"喜剧片\"},"
+                        + "{\"type_id\":\"3\",\"type_name\":\"电视剧\"}]}");
+        assertEquals(java.util.Arrays.asList("0", "1", "2"),
+                CmsVodApiParser.findCategoryIds(categories, "电影"));
+    }
+
     @Test public void broadMovieCategoryIncludesGenreSubcategoriesButNotExplanations() throws Exception {
         java.util.List<CmsVodApiParser.Category> categories =
                 CmsVodApiParser.parseCategories("{\"class\":["
