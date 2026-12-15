@@ -2682,6 +2682,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private Runnable vodProgressSaver;
   private boolean resumeLiveAfterVod=false;
   private View vodCategoryFocusTarget;
+  /** China-first VOD pages use only user-enabled CMS/T4/M3U sources.
+   * Favorites, history and official-platform navigation keep their own data paths.
+   */
+  private static boolean isChinaSourceBackedCategory(String category){
+    return category!=null&&!Arrays.asList("我的收藏","播放记录","正版平台").contains(category);
+  }
+
   private void openVodSourceImportDialog(){
     EditText input=new EditText(this);
     input.setTextColor(Color.WHITE);
@@ -2761,7 +2768,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void refreshConfiguredVodCatalogueIfVisible(){
-    if("我的影视源".equals(activeVodCategory)&&currentVodPanel!=null
+    if(isChinaSourceBackedCategory(activeVodCategory)&&currentVodPanel!=null
         &&currentVodStatus!=null&&currentVodResults!=null)
       loadVodCatalogue(activeVodCategory,currentVodPanel,currentVodStatus,currentVodResults,true);
   }
@@ -3592,7 +3599,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }else grid.post(()->{
       if(ownsVodGridRestore(grid,renderedAdapter,renderedRequest,results))grid.setSelection(0);
     });
-    if("我的影视源".equals(category)&&vodSourceCatalogueHasMore){
+    if(isChinaSourceBackedCategory(category)&&vodSourceCatalogueHasMore){
       Button more=new Button(this);more.setText(vodSourceCatalogueLoadingMore?"正在加载下一页…":"加载更多影视");
       more.setAllCaps(false);more.setTextSize(13);more.setMinHeight(0);more.setMinimumHeight(0);
       more.setEnabled(vodSourceCatalogueHasMore&&!vodSourceCatalogueLoadingMore);
@@ -4339,7 +4346,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       ArrayList<VodItem> cached=cache.items;
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId||panel!=currentVodPanel)return;
-        if("我的影视源".equals(category)&&!cached.isEmpty()){
+        if(isChinaSourceBackedCategory(category)&&!cached.isEmpty()){
           currentVodSourceCatalogueItems=new ArrayList<>(cached);
           // Cache contains the first fetched batch only; it does not prove that
           // every enabled provider has reached its final page.
@@ -4369,7 +4376,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       ArrayList<Future<ArrayList<VodItem>>> sourceFutures=new ArrayList<>();
       CompletionService<ArrayList<VodItem>> sourceCompletion=new PurgeableCompletionService<>(vodSourceWorker);
       boolean titleSearch=category.startsWith("搜索：");
-      boolean configuredSourceCatalogue="我的影视源".equals(category);
+      boolean sourceBackedCatalogue=isChinaSourceBackedCategory(category);
       final int[] configuredSourceBatchEnd={0},configuredSourceEligibleCount={0};
       final String[] configuredSourceFirstId={""},configuredSourceNextId={""};
       final boolean[] configuredSourceBatchSucceeded={true};
@@ -4383,7 +4390,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           for(VodItem item:cctvItems)if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
         }
 
-        String q=configuredSourceCatalogue?"":"mediatype:movies";
+        String q=sourceBackedCatalogue?"":"mediatype:movies";
         if(titleSearch){
           String term=searchTerm.replace("\\"," ").replace("\""," ").replaceAll("[\\r\\n]+"," ").trim();
           String phrase=term.replaceAll("\\s+"," ");
@@ -4424,47 +4431,47 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         else if("欧美经典".equals(category))q+=" AND (language:English OR language:eng) AND (collection:feature_films OR subject:classic)";
         else if("默片经典".equals(category))q+=" AND (subject:silent film OR title:silent)";
         else if("短片".equals(category))q+=" AND (subject:short film OR subject:shorts)";
-        else if(!titleSearch&&!configuredSourceCatalogue&&!Arrays.asList("世界公版电影","精选电影","多源精选","电影","公开电视剧","公开综艺","纪录片·历史","纪录片·自然","纪录片·科学","中国电影","中国老电影","华语经典","中国经典影像","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","戏曲","4K超清电影","1080P高清电影","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","战争片","恐怖片","动作片","动画","喜剧","科幻","剧情","欧美经典","默片经典","短片","国产短片").contains(category))q+=" AND title:("+category.replace(" "," AND ")+")";
+        else if(!titleSearch&&!sourceBackedCatalogue&&!Arrays.asList("世界公版电影","精选电影","多源精选","电影","公开电视剧","公开综艺","纪录片·历史","纪录片·自然","纪录片·科学","中国电影","中国老电影","华语经典","中国经典影像","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","戏曲","4K超清电影","1080P高清电影","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","战争片","恐怖片","动作片","动画","喜剧","科幻","剧情","欧美经典","默片经典","短片","国产短片").contains(category))q+=" AND title:("+category.replace(" "," AND ")+")";
 
         ArrayList<String> queries=new ArrayList<>();
-        if(titleSearch)queries.addAll(VodSearchPlan.archiveQueries(searchTerm,requestRegion));
-        else if(!configuredSourceCatalogue)queries.add(q);
-        if("戏曲".equals(category)){
+        if(titleSearch&&!sourceBackedCatalogue)queries.addAll(VodSearchPlan.archiveQueries(searchTerm,requestRegion));
+        else if(!sourceBackedCatalogue)queries.add(q);
+        if(!sourceBackedCatalogue&&"戏曲".equals(category)){
           queries.add("mediatype:movies AND (title:Chinese opera OR title:traditional Chinese opera OR subject:Chinese opera OR title:Peking opera)");
           queries.add("mediatype:movies AND (title:京剧 OR title:越剧 OR title:黄梅戏 OR title:豫剧 OR title:粤剧 OR title:戏曲)");
-        }else if("4K超清电影".equals(category)){
+        }else if(!sourceBackedCatalogue&&"4K超清电影".equals(category)){
           queries.add("mediatype:movies AND (title:4K OR title:2160p OR description:4K OR description:2160p OR description:3840x2160)");
           queries.add("mediatype:movies AND (title:UHD OR title:Ultra HD OR description:Ultra HD)");
-        }else if("1080P高清电影".equals(category)){
+        }else if(!sourceBackedCatalogue&&"1080P高清电影".equals(category)){
           queries.add("mediatype:movies AND (title:1080p OR title:1080i OR description:1080p OR description:1920x1080)");
           queries.add("mediatype:movies AND (title:full HD OR title:fullhd OR subject:1080p)");
         }
         // Chinese film records are inconsistently catalogued; search several independent
         // title/language/region vocabularies rather than trusting one query field.
-        if("中国电影".equals(category)||"中国老电影".equals(category)||"华语经典".equals(category)){
+        if(!sourceBackedCatalogue&&("中国电影".equals(category)||"中国老电影".equals(category)||"华语经典".equals(category))){
           String broad="mediatype:movies AND (title:Mandarin OR title:Chinese OR title:China OR subject:Chinese OR subject:China OR language:chi OR language:zho)";
           String chineseTitle="mediatype:movies AND (title:中国 OR title:中文 OR title:华语 OR title:国语 OR title:民国 OR title:上海 OR subject:Chinese)";
           String regional="mediatype:movies AND (title:Hong Kong OR title:Taiwan OR title:Shanghai OR title:Mandarin OR subject:Hong Kong cinema OR subject:Chinese cinema)";
           String silent="mediatype:movies AND (title:Chinese silent OR subject:Chinese silent film OR title:China film)";
           for(String extra:Arrays.asList(broad,chineseTitle,regional,silent))if(!queries.contains(extra))queries.add(extra);
-        }else if("中国经典影像".equals(category)){
+        }else if(!sourceBackedCatalogue&&"中国经典影像".equals(category)){
           queries.add("mediatype:movies AND (language:chi OR language:zho OR title:Chinese OR title:Mandarin OR subject:Chinese cinema) AND (title:classic OR subject:classic film OR subject:feature film)");
           queries.add("mediatype:movies AND (title:Hong Kong classic OR title:Taiwan classic OR subject:Hong Kong cinema OR subject:Chinese cinema)");
-        }else if("中国动画".equals(category)||"中文动画".equals(category)){
+        }else if(!sourceBackedCatalogue&&("中国动画".equals(category)||"中文动画".equals(category))){
           queries.add("mediatype:movies AND (title:Chinese animation OR title:China animation OR subject:Chinese animation OR language:chi OR language:zho)");
-        }else if("中国历史影像".equals(category)){
+        }else if(!sourceBackedCatalogue&&"中国历史影像".equals(category)){
           queries.add("mediatype:movies AND (title:Chinese history documentary OR title:China history documentary OR subject:Chinese history OR subject:Chinese historical documentary)");
           queries.add("mediatype:movies AND (title:China newsreel OR title:Chinese archive footage OR subject:China historical footage)");
-        }else if("中国纪录片".equals(category)){
+        }else if(!sourceBackedCatalogue&&"中国纪录片".equals(category)){
           queries.add("mediatype:movies AND (title:China documentary OR title:Chinese documentary OR subject:Chinese documentary OR language:chi OR language:zho)");
-        }else if("多源精选".equals(category)){
+        }else if(!sourceBackedCatalogue&&"多源精选".equals(category)){
           queries.add("mediatype:movies AND (subject:documentary OR subject:animation OR subject:comedy) AND (language:English OR language:eng)");
           queries.add("mediatype:movies AND (subject:science_fiction OR subject:short film OR subject:educational film) AND (language:English OR language:eng)");
-        }else if("精选电影".equals(category)||"世界公版电影".equals(category)){
+        }else if(!sourceBackedCatalogue&&("精选电影".equals(category)||"世界公版电影".equals(category))){
           queries.add("mediatype:movies AND (collection:feature_films OR subject:public_domain OR title:classic feature film)");
           queries.add("mediatype:movies AND (subject:film noir OR subject:western OR subject:silent film OR subject:classic cinema)");
         }
-        if("精选电影".equals(category)){
+        if(!sourceBackedCatalogue&&"精选电影".equals(category)){
           queries.add("collection:feature_films AND mediatype:movies AND (language:English OR language:eng) AND (title:classic OR subject:classic film OR subject:feature film)");
           queries.add("mediatype:movies AND (subject:film noir OR subject:western OR subject:silent film OR subject:classic cinema) AND (language:English OR language:eng)");
         }
@@ -4551,7 +4558,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // each Future in submission order can accidentally add three full timeouts
         // together when the first provider is slow.
         // Metadata search is already running in parallel with direct-stream search.
-        boolean useCommonsPublic=Arrays.asList("世界公版电影","精选电影","中国电影","中国老电影","华语经典","中国动画","中文动画").contains(category)&&found.size()<48;
+        boolean useCommonsPublic=!sourceBackedCatalogue&&Arrays.asList("世界公版电影","精选电影","中国电影","中国老电影","华语经典","中国动画","中文动画").contains(category)&&found.size()<48;
         if(useCommonsPublic)sourceFutures.add(sourceCompletion.submit(()->fetchCommonsPublicDomainVod(!"世界公版电影".equals(category))));
         String commonsQuery=null;
         if("中国电影".equals(category)||"中国老电影".equals(category)||"华语经典".equals(category))commonsQuery="Chinese film";
@@ -4572,7 +4579,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(titleSearch)commonsQuery=searchTerm+("中国".equals(requestRegion)?" Chinese film":" international film");
         // The 4K category must only accept Archive records whose file metadata
         // proves UHD dimensions; do not mix in providers without resolution evidence.
-        if("4K超清电影".equals(category)||configuredSourceCatalogue)commonsQuery=null;
+        if(sourceBackedCatalogue)commonsQuery=null;
         boolean cctvSearch=titleSearch&&"中国".equals(requestRegion);
         if(cctvSearch)sourceFutures.add(sourceCompletion.submit(()->fetchCctvSearchVod(searchTerm)));
         else if(Arrays.asList("中国电影","中国老电影","华语经典","中国纪录片","中文纪录片","中国动画","中文动画","中国历史影像","中国经典影像").contains(category))
@@ -4598,20 +4605,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         else if("动作片".equals(category))locQuery="action film";
         else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))locQuery=category;
         if(titleSearch)locQuery=searchTerm;
-        if("4K超清电影".equals(category)||configuredSourceCatalogue)locQuery=null;
+        if(sourceBackedCatalogue)locQuery=null;
          if(locQuery!=null&&found.size()<80){final String term=locQuery;sourceFutures.add(sourceCompletion.submit(()->fetchLocPublicDomainVod(term)));}
         // Query the user's enabled script-free CMS sources alongside the public catalogues.
         // Each provider gets an independent bounded task; a slow source cannot block the others.
-        if((titleSearch&&!searchTerm.isEmpty())||configuredSourceCatalogue){
+        if((titleSearch&&!searchTerm.isEmpty())||sourceBackedCatalogue){
           int cmsSourceCount=0;
           int enabledSupportedSources=0;
           int eligibleSources=0;
           VodSourceRegistryStore.RegistrySnapshot registry=
-              configuredSourceCatalogue?VodSourceRegistryStore.readRegistry(this):null;
-          if(configuredSourceCatalogue&&!registry.readable){
+              sourceBackedCatalogue?VodSourceRegistryStore.readRegistry(this):null;
+          if(sourceBackedCatalogue&&!registry.readable){
             error="影视源配置暂时无法读取。为保护已有来源，未执行目录加载或覆盖操作。";
           }else{
-            List<VodSourceDefinition> configuredSources=configuredSourceCatalogue
+            List<VodSourceDefinition> configuredSources=sourceBackedCatalogue
                 ?registry.sources:VodSourceRegistryStore.load(this);
             for(VodSourceDefinition configuredSource:configuredSources){
               if(configuredSource==null||!configuredSource.enabled
@@ -4620,16 +4627,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                       &&configuredSource.kind!=VodSourceDefinition.Kind.T4_HTTP
                       &&configuredSource.kind!=VodSourceDefinition.Kind.M3U))continue;
               enabledSupportedSources++;
-              if(configuredSourceCatalogue&&enabledSupportedSources==1)
+              if(sourceBackedCatalogue&&enabledSupportedSources==1)
                 configuredSourceFirstId[0]=configuredSource.id;
-              if(configuredSourceCatalogue&&enabledSupportedSources==9)
+              if(sourceBackedCatalogue&&enabledSupportedSources==9)
                 configuredSourceNextId[0]=configuredSource.id;
               // Keep pagination offsets based on the configured source order,
               // not on transient health/cooldown state.
-              if(configuredSourceCatalogue&&enabledSupportedSources>8)continue;
+              if(sourceBackedCatalogue&&enabledSupportedSources>8)continue;
               if(!VodSourceRegistryStore.canAttempt(this,configuredSource.id,
                   System.currentTimeMillis())){
-                if(configuredSourceCatalogue)configuredSourceBatchSucceeded[0]=false;
+                if(sourceBackedCatalogue)configuredSourceBatchSucceeded[0]=false;
                 continue;
               }
               eligibleSources++;
@@ -4652,7 +4659,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
                   return result;
                 }catch(Exception sourceError){
-                  if(configuredSourceCatalogue)configuredSourceBatchSucceeded[0]=false;
+                  if(sourceBackedCatalogue)configuredSourceBatchSucceeded[0]=false;
                   if(VodSourceFailurePolicy.shouldRecordFailure(false,
                       Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
                     VodSourceRegistryStore.recordHealth(this,cmsSource.id,false,System.currentTimeMillis());
@@ -4660,13 +4667,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 }
               }));
             }
-            if(configuredSourceCatalogue){
+            if(sourceBackedCatalogue){
               configuredSourceBatchEnd[0]=Math.min(enabledSupportedSources,8);
               configuredSourceEligibleCount[0]=enabledSupportedSources;
             }
-            if(configuredSourceCatalogue&&enabledSupportedSources==0){
+            if(sourceBackedCatalogue&&enabledSupportedSources==0){
               error="还没有启用的 CMS JSON/XML、T4 HTTP 或 M3U/M3U8 影视源，请先打开“影视源”导入或启用来源。";
-            }else if(configuredSourceCatalogue&&cmsSourceCount==0){
+            }else if(sourceBackedCatalogue&&cmsSourceCount==0){
               error="首批已启用影视源暂处于故障冷却期或不可用，系统会保留来源位置并允许重试。";
             }
           }
@@ -4684,7 +4691,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         // Enforce one shared provider budget, not 6.5 seconds per provider.
         for(Future<ArrayList<VodItem>> pendingSource:sourceFutures)if(!pendingSource.isDone()){
-          if(configuredSourceCatalogue)configuredSourceBatchSucceeded[0]=false;
+          if(sourceBackedCatalogue)configuredSourceBatchSucceeded[0]=false;
           pendingSource.cancel(true);
         }
       }catch(Exception e){error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
@@ -4707,7 +4714,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId)return;
         if(!result.isEmpty()){
-          if(configuredSourceCatalogue){
+          if(sourceBackedCatalogue){
             boolean initialBatchComplete=configuredSourceBatchSucceeded[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
             vodSourceCatalogueNextSourceId=initialBatchComplete
@@ -4722,11 +4729,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
           writeVodCache(cacheKey,result,true);
           renderVodItems(category,result,status,results,false);
-          status.setText(configuredSourceCatalogue
-              ?"我的影视源 · 已加载 "+result.size()+" 部（最多8路候选来源、最多4路并发；每路最多40部，不是全站总数）"
-              :"「"+category+"」 · 多目录聚合 "+result.size()+" 部（含公开馆藏；首次播放会验证链接）");
+          status.setText(sourceBackedCatalogue
+              ?("我的影视源".equals(category)
+                  ?"我的影视源 · 已加载 "+result.size()+" 部（最多8路来源、最多4路并发；每路最多40部）"
+                  :"中国影视源 · "+category+" · 已加载 "+result.size()+" 部（最多8路来源、最多4路并发；每路最多40部）")
+              :"「"+category+"」 · 暂无可用影视目录");
         }else if(cached.isEmpty()){
-          if(configuredSourceCatalogue){
+          if(sourceBackedCatalogue){
             boolean initialBatchComplete=configuredSourceBatchSucceeded[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
             vodSourceCatalogueNextSourceId=initialBatchComplete
@@ -4753,7 +4762,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   /** Loads the next source-owned page and appends it without replacing prior results. */
   private void loadMoreVodSourceCatalogue(String category,TextView status,LinearLayout results){
     if(vodSourceCatalogueLoadingMore||!vodSourceCatalogueHasMore
-        ||!"我的影视源".equals(category)||currentVodPanel==null)return;
+        ||!isChinaSourceBackedCategory(category)||currentVodPanel==null)return;
     vodSourceCatalogueLoadingMore=true;
     final int pageCursor=vodSourceCataloguePage;
     final int page=pageCursor+1;
@@ -4885,7 +4894,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                       +" 个来源处于冷却期，已先跳过，稍后刷新可重查。"
                   :(!lastSourceBatchHolder[0]
                       ?"已加载 "+merged.size()+" 部 · 正在继续检查其余影视源"
-                      :"我的影视源 · 已加载 "+merged.size()+" 部 · 第 "+page+" 页")));
+                       :("我的影视源".equals(category)?"我的影视源":"中国影视源 · "+category)+" · 已加载 "+merged.size()+" 部 · 第 "+page+" 页")));
         }else if(pageComplete&&lastSourceBatchHolder[0]&&pageCursor>=1
             &&merged.size()<=roundStartCount){
           vodSourceCatalogueHasMore=false;

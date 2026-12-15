@@ -7,7 +7,7 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 /** Bounded GitHub discovery with explainable freshness and ecosystem quality ranking. */
 public final class SourceDiscoveryGitHubSearchPolicy {
- private static final int MAX_RESULTS_PER_QUERY=15, MAX_CANDIDATES=80;
+ private static final int MAX_RESULTS_PER_QUERY=25, MAX_CANDIDATES=180;
  public static final class Candidate {
   public final String owner,repository,defaultBranch,language,description;
   public final int qualityScore,stars,forks;
@@ -22,7 +22,10 @@ public final class SourceDiscoveryGitHubSearchPolicy {
  private SourceDiscoveryGitHubSearchPolicy(){}
  public static List<String> searchUrls(){
   ArrayList<String> u=new ArrayList<>();
-  for(String q:new String[]{"TVBox","CatVod","MacCMS","\"vod-sources.json\"","iptv m3u","vod cms api","TVBox config"})u.add(searchUrl(q));
+  // Keep request count bounded for GitHub's unauthenticated search quota while
+  // covering repository names, Chinese source terminology and common protocol ecosystems.
+  for(String q:new String[]{"TVBox config","CatVod CMS","MacCMS 资源站","影视源 采集站",
+          "影视接口 CMS JSON","IPTV M3U playlist","vod source T4 API"})u.add(searchUrl(q));
   return u;
  }
  private static String searchUrl(String q){try{return "https://api.github.com/search/repositories?q="+URLEncoder.encode(q,StandardCharsets.UTF_8.name())+"&sort=updated&order=desc&per_page="+MAX_RESULTS_PER_QUERY;}catch(Exception e){throw new IllegalStateException(e);}}
