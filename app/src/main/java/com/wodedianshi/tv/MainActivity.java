@@ -2788,9 +2788,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           return;
         }
         if(sources.isEmpty()){
+          String discoveryStatus=getSharedPreferences("mytv",0)
+              .getString("vod_source_registry_status","尚未执行影视源搜索。");
+          String autoStatus=getSharedPreferences("mytv",0)
+              .getString("vod_source_auto_verify_status","");
+          String message="本机还没有导入影视源。\\n最近搜索结果："+discoveryStatus;
+          if(!autoStatus.isEmpty())message+="\\n自动验源："+autoStatus;
           new AlertDialog.Builder(this).setTitle("影视源管理")
-              .setMessage("还没有导入影视源。可以先手动搜索 GitHub，发现的候选源默认停用，需由你手动启用。")
+              .setMessage(message)
               .setNegativeButton("关闭",null)
+              .setNeutralButton("手动添加",(dialog,which)->openVodSourceImportDialog())
               .setPositiveButton("立即搜索 GitHub",(dialog,which)->startManualVodGitHubSearch())
               .show();
           return;
@@ -2810,8 +2817,46 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void startManualVodGitHubSearch(){
-    VodSourceRegistryWorker.refreshNow(this);
-    toast("已提交 GitHub 影视源搜索；候选源默认停用，可在影视源管理中手动启用");
+    java.util.UUID workId=VodSourceRegistryWorker.refreshNowForUser(this);
+    androidx.work.WorkManager workManager=androidx.work.WorkManager.getInstance(getApplicationContext());
+    android.app.ProgressDialog progress=new android.app.ProgressDialog(this);
+    progress.setTitle("影视源搜索");
+    progress.setMessage("正在搜索 GitHub 仓库并识别可导入的中国影视源…");
+    progress.setIndeterminate(true);
+    progress.setCancelable(false);
+    progress.show();
+    androidx.lifecycle.Observer<androidx.work.WorkInfo> observer=
+        new androidx.lifecycle.Observer<androidx.work.WorkInfo>(){
+          @Override public void onChanged(androidx.work.WorkInfo info){
+            if(info==null)return;
+            androidx.work.WorkInfo.State state=info.getState();
+            if(state==androidx.work.WorkInfo.State.RUNNING){
+              progress.setMessage("正在检查仓库配置并导入可识别来源…");
+              return;
+            }
+            if(state!=androidx.work.WorkInfo.State.SUCCEEDED
+                &&state!=androidx.work.WorkInfo.State.FAILED
+                &&state!=androidx.work.WorkInfo.State.CANCELLED)return;
+            workManager.getWorkInfoByIdLiveData(workId).removeObserver(this);
+            if(progress.isShowing())progress.dismiss();
+            String status=info.getOutputData().getString("status");
+            if(status==null||status.trim().isEmpty())
+              status=getSharedPreferences("mytv",0)
+                  .getString("vod_source_registry_status","搜索任务结束，但没有返回详细结果。");
+            if(state==androidx.work.WorkInfo.State.SUCCEEDED){
+              final String resultText=status;
+              Toast.makeText(MainActivity.this,resultText,Toast.LENGTH_LONG).show();
+              manageVodSources();
+            }else{
+              new AlertDialog.Builder(MainActivity.this).setTitle("影视源搜索未完成")
+                  .setMessage(status+"\\n请检查网络后重试；已有来源不会被清空。")
+                  .setNegativeButton("关闭",null)
+                  .setPositiveButton("重试",(dialog,which)->startManualVodGitHubSearch())
+                  .show();
+            }
+          }
+        };
+    workManager.getWorkInfoByIdLiveData(workId).observe(this,observer);
   }
 
   private void showVodSourceActions(VodSourceDefinition source){
