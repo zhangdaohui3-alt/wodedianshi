@@ -5280,6 +5280,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     List<VodM3uParser.Item> parsed=VodM3uParser.parse(playlist,keyword,40);
     for(VodM3uParser.Item record:parsed){
       if(Thread.currentThread().isInterrupted())break;
+      if(!VodRegionPolicy.isChineseM3uCategory(record.category))continue;
       String identity="m3u:"+source.id+":"+record.url;
       String license="M3U · "+source.name+(record.category.isEmpty()?"":" · "+record.category);
       VodItem vodItem=new VodItem(record.title,identity,record.url,license,"");
