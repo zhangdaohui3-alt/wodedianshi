@@ -5277,7 +5277,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String requestUrl=categoryId.isEmpty()?homeUrl:VodT4HttpAdapter.buildCategoryUrl(
           source.url,categoryId,"",1,source.extension);
       ArrayList<VodItem> categoryItems=fetchT4VodPage(source,requestUrl,
-          requestedPage<=1&&categoryId.isEmpty()?firstPayload:null,requestedPage,1);
+          requestedPage<=1&&categoryId.isEmpty()?firstPayload:null,requestedPage,1,
+          category,filterByDeclaredType);
       for(VodItem item:categoryItems){
         if(item==null||!seenItems.add(item.identifier))continue;
         combined.add(item);
@@ -5306,6 +5307,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private ArrayList<VodItem> fetchT4VodPage(VodSourceDefinition source,String requestUrl,
                                              String firstPayload,int firstPage,int pageCount)throws Exception{
+    return fetchT4VodPage(source,requestUrl,firstPayload,firstPage,pageCount,"我的影视源",false);
+  }
+
+  private ArrayList<VodItem> fetchT4VodPage(VodSourceDefinition source,String requestUrl,
+                                             String firstPayload,int firstPage,int pageCount,
+                                             String category,boolean filterByDeclaredType)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.T4_HTTP)return items;
     java.util.HashSet<String> seen=new java.util.HashSet<>();
@@ -5321,9 +5328,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           firstPage,pageCount,page.pageCount);
       if(page.items.isEmpty())break;
       for(CmsVodApiParser.Item record:page.items){
+        if(filterByDeclaredType&&!CmsVodApiParser.matchesDisplayCategory(category,record.typeName))continue;
         if(Thread.currentThread().isInterrupted())
           throw new java.io.InterruptedIOException("T4影视请求已取消");
-        if(filterByDeclaredType&&!CmsVodApiParser.matchesDisplayCategory(category,record.typeName))continue;
+
         if(isNotVerifiedChinaRecord(record))continue;
         if(!seen.add(record.id))continue;
         List<VodT4PlaybackParser.Episode> episodes=
