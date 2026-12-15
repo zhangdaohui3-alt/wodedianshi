@@ -4924,6 +4924,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   ? "已检查当前批次影视源，本批次暂无可用影片；可继续检查其他来源。"
                   : err);
             }
+            // Continue to later enabled providers even when this first batch
+            // returned zero playable records; otherwise a quiet first batch
+            // would hide every source after the first eight.
+            if(initialBatchComplete&&moreInitialSources&&request==vodRequestId
+                &&currentVodPanel!=null){
+              loadMoreVodSourceCatalogue(category,status,results);
+            }
           }else{
             status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
           }
