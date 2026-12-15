@@ -2840,7 +2840,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           VodSourceDefinition source=sources.get(i);
           if(source.enabled)enabledCount++;
           VodSourceRegistryStore.CatalogueStats stats=catalogueStats.get(source.id);
-          String coverage=stats!=null&&stats.titleCount>0?(" · 目录 "+stats.titleCount+" 部"):" · 尚无目录统计";
+          String coverage=" · 尚无目录统计";
+          if(stats!=null&&stats.lastScanAtMs>0L){
+            coverage=" · 最近"+(stats.lastSuccess?"返回 ":"失败 ")+stats.lastTitleCount+" 部"
+                +(stats.titleCount>0?" / 历史去重 "+stats.titleCount+" 部":"")
+                +(stats.lastResponseMs>0L?" · "+stats.lastResponseMs+"ms":"");
+          }else if(stats!=null&&stats.titleCount>0){
+            coverage=" · 历史去重 "+stats.titleCount+" 部";
+          }
           labels[i]=(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
         }
         final int disabledCount=sources.size()-enabledCount;
