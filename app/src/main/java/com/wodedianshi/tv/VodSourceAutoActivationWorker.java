@@ -55,12 +55,12 @@ public final class VodSourceAutoActivationWorker extends Worker {
     }
 
     /** Queue only IDs that were newly inserted by discovery; existing user-disabled sources are untouched. */
-    public static void enqueue(Context context, List<String> sourceIds) {
-        enqueue(context, sourceIds, false);
+    public static java.util.UUID enqueue(Context context, List<String> sourceIds) {
+        return enqueue(context, sourceIds, false);
     }
 
     /** A user-requested discovery runs while browsing VOD; only bounded catalogue probes are done. */
-    public static void enqueue(Context context, List<String> sourceIds, boolean userInitiated) {
+    public static java.util.UUID enqueue(Context context, List<String> sourceIds, boolean userInitiated) {
         Context app = context.getApplicationContext();
         SharedPreferences prefs = app.getSharedPreferences("mytv", 0);
         Set<String> pending = new HashSet<>(
@@ -70,7 +70,7 @@ public final class VodSourceAutoActivationWorker extends Worker {
                 if (id != null && !id.trim().isEmpty()) pending.add(id);
             }
         }
-        if (pending.isEmpty()) return;
+        if (pending.isEmpty()) return null;
         prefs.edit().putStringSet(PENDING_KEY, pending).apply();
         Data input = new Data.Builder()
                 .putBoolean("user_initiated", userInitiated).build();
@@ -83,6 +83,7 @@ public final class VodSourceAutoActivationWorker extends Worker {
         WorkManager.getInstance(app).enqueueUniqueWork(
                 WORK_NAME + (userInitiated ? "-manual-now" : "-now"),
                 ExistingWorkPolicy.KEEP, request);
+        return request.getId();
     }
 
     @NonNull @Override public Result doWork() {
@@ -170,13 +171,14 @@ public final class VodSourceAutoActivationWorker extends Worker {
                 if (connection != null) connection.disconnect();
             }
         }
+        String status = "自动验收 " + checked + " 个新候选；合格启用 "
+                + (checked - failures) + " 个；待复验 " + remaining.size()
+                + " 个。此结果仅代表目录接口有效，不代表实际播放已通过。";
         prefs.edit().putStringSet(PENDING_KEY, new HashSet<>(remaining))
-                .putString("vod_source_auto_verify_status",
-                        "自动验收 " + checked + " 个新候选；合格启用 "
-                                + (checked - failures) + " 个；待复验 " + remaining.size()
-                                + " 个。此结果仅代表目录接口有效，不代表实际播放已通过。")
-                .apply();
-        return Result.success();
+                .putString("vod_source_auto_verify_status", status).apply();
+        return Result.success(new Data.Builder().putString("status", status)
+                .putInt("checked_count", checked).putInt("enabled_count", checked - failures)
+                .putInt("pending_count", remaining.size()).build());
     }
 
     private static VodSourceDefinition findSource(
