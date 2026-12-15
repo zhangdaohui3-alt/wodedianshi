@@ -158,20 +158,20 @@ public final class VodGitHubConfigCandidatePolicy {
         boolean quoted = false, escaped = false, lineComment = false, blockComment = false;
         for (int i = 0; i < source.length(); i++) {
             char c = source.charAt(i);
-            char next = i + 1 < source.length() ? source.charAt(i + 1) : '\\0';
+            char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
             if (lineComment) {
-                if (c == '\\n' || c == '\\r') { lineComment = false; out.append(c); }
+                if (c == '\n' || c == '\r') { lineComment = false; out.append(c); }
                 continue;
             }
             if (blockComment) {
                 if (c == '*' && next == '/') { blockComment = false; i++; }
-                else if (c == '\\n' || c == '\\r') out.append(c);
+                else if (c == '\n' || c == '\r') out.append(c);
                 continue;
             }
             if (quoted) {
                 out.append(c);
                 if (escaped) escaped = false;
-                else if (c == '\\\\') escaped = true;
+                else if (c == '\\') escaped = true;
                 else if (c == '"') quoted = false;
                 continue;
             }
@@ -192,7 +192,7 @@ public final class VodGitHubConfigCandidatePolicy {
             if (quoted) {
                 out.append(c);
                 if (escaped) escaped = false;
-                else if (c == '\\\\') escaped = true;
+                else if (c == '\\') escaped = true;
                 else if (c == '"') quoted = false;
                 continue;
             }
