@@ -99,9 +99,11 @@ public final class VodSourceRegistryWorker extends Worker {
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext();
         SharedPreferences prefs = context.getSharedPreferences("mytv", 0);
-        // Registry discovery only downloads bounded JSON manifests/configs and writes
-        // source metadata. It does not touch a decoder, so it must remain available
-        // while the user is inside the VOD panel (which intentionally marks playback busy).
+        boolean manualSearch = getInputData().getBoolean("manual_search", false);
+        // A user-requested source search must work inside the VOD panel. Scheduled
+        // background discovery still yields to playback to protect streaming bandwidth.
+        if (!manualSearch && (SourceUpdateActivityPolicy.isPlaybackActive()
+                || prefs.getBoolean("source_update_playback_active", false))) return Result.retry();
 
         String configured = getInputData().getString("registry_urls");
         if (configured == null || configured.trim().isEmpty()) {
@@ -118,7 +120,8 @@ public final class VodSourceRegistryWorker extends Worker {
         int successful = 0;
         ArrayList<String> failures = new ArrayList<>();
         for (String registry : registries) {
-            if (isStopped()) return Result.retry();
+            if (isStopped() || (!manualSearch && (SourceUpdateActivityPolicy.isPlaybackActive()
+                    || prefs.getBoolean("source_update_playback_active", false)))) return Result.retry();
             try {
                 String manifest = fetchManifestCandidates(registry);
                 VodSourceImportParser.Result parsed = VodSourceRegistryManifestPolicy.parse(manifest);
@@ -237,7 +240,7 @@ public final class VodSourceRegistryWorker extends Worker {
             }
             String status = detail.toString();
             prefs.edit().putString("vod_source_registry_status", status).apply();
-            if (getInputData().getBoolean("manual_search", false)) {
+            if (manualSearch) {
                 return Result.success(new Data.Builder().putString("status", status)
                         .putInt("candidate_count", 0).putInt("added_count", 0).build());
             }
@@ -256,7 +259,7 @@ public final class VodSourceRegistryWorker extends Worker {
             if (!existingSourceIds.contains(candidate.id)) newCandidateIds.add(candidate.id);
         }
         java.util.UUID verificationWorkId = VodSourceAutoActivationWorker.enqueue(
-                context, newCandidateIds, getInputData().getBoolean("manual_search", false));
+                context, newCandidateIds, manualSearch);
         VodSourceRegistryStore.RegistrySnapshot afterMerge =
                 VodSourceRegistryStore.readRegistry(context);
         int totalSources = afterMerge.readable ? afterMerge.sources.size() : 0;
