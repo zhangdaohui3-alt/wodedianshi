@@ -106,17 +106,34 @@ public final class CmsVodApiParser {
             if (category != null && wanted.equals(normalizeCategoryName(category.name)))
                 return Collections.singletonList(category.id);
         }
-        if (!"电影".equals(wanted)) return Collections.emptyList();
-        ArrayList<String> movieIds = new ArrayList<>();
+        ArrayList<String> matchingIds = new ArrayList<>();
         java.util.HashSet<String> seen = new java.util.HashSet<>();
         for (Category category : categories) {
             if (category == null) continue;
             String providerName = normalizeCategoryName(category.name);
-            if (providerName.endsWith("电影") && seen.add(category.id))
-                movieIds.add(category.id);
+            if (matchesBroadCategory(wanted, providerName) && seen.add(category.id))
+                matchingIds.add(category.id);
         }
-        return movieIds.isEmpty() ? Collections.<String>emptyList()
-                : Collections.unmodifiableList(movieIds);
+        return matchingIds.isEmpty() ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(matchingIds);
+    }
+
+    /** Conservative Chinese category aliases for providers with different class names. */
+    private static boolean matchesBroadCategory(String wanted, String providerName) {
+        if (wanted == null || providerName == null || wanted.isEmpty() || providerName.isEmpty())
+            return false;
+        if ("电影".equals(wanted)) return providerName.endsWith("电影");
+        if ("电视剧".equals(wanted))
+            return providerName.endsWith("剧") || providerName.contains("电视剧")
+                    || providerName.contains("连续剧");
+        if ("综艺".equals(wanted))
+            return providerName.contains("综艺") || providerName.contains("真人秀");
+        if ("纪录片".equals(wanted))
+            return providerName.contains("纪录片") || providerName.contains("纪实");
+        if ("动漫".equals(wanted))
+            return providerName.contains("动漫") || providerName.contains("动画")
+                    || providerName.contains("番剧") || providerName.contains("卡通");
+        return false;
     }
 
     /** Legacy single-ID lookup remains conservative when a broad category has many matches. */
