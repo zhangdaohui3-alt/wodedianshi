@@ -162,7 +162,8 @@ public final class LibVlcPlaybackEngine {
                         callback.onFailure("LibVLC 遇到播放或解码错误"
                                 + " [stage=" + failedAfter
                                 + ", positionMs=" + failedAtMs
-                                + ", durationMs=" + expectedDurationMs + "]");
+                                + ", durationMs=" + expectedDurationMs + "]"
+                                + " [" + VodCodecCapabilityProbe.describe() + "]");
                         break;
                     }
                     case MediaPlayer.Event.Stopped:
