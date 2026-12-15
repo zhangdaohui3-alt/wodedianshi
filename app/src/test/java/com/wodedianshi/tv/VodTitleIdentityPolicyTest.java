@@ -11,6 +11,13 @@ public class VodTitleIdentityPolicyTest {
                 VodTitleIdentityPolicy.normalize("Movie (2024)"));
     }
 
+    @Test public void preservesDifferentSeasonsOfTheSameSeries() {
+        assertNotEquals(VodTitleIdentityPolicy.normalize("三体（第1季）"),
+                VodTitleIdentityPolicy.normalize("三体（第2季）"));
+        assertEquals(VodTitleIdentityPolicy.normalize("Three Body Problem (Season 1)"),
+                VodTitleIdentityPolicy.normalize("Three Body Problem S1"));
+    }
+
     @Test public void removesEditionAndLanguageAnnotations() {
         assertEquals(VodTitleIdentityPolicy.normalize("Movie"),
                 VodTitleIdentityPolicy.normalize("Movie (1080p)"));
