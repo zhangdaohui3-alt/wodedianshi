@@ -7,8 +7,8 @@ public final class VodRegionPolicy {
     private VodRegionPolicy() {}
 
     private static final String[] CHINA = {
-            "中国", "大陆", "内地", "香港", "台湾", "澳门", "港澳台",
-            "华语", "国产", "mainland", "china", "hong kong", "taiwan", "macau"
+            "中国", "中國", "大陆", "大陸", "内地", "內地", "香港", "台湾", "臺灣", "澳门", "澳門", "港澳台", "港澳臺",
+            "华语", "華語", "国产", "國產", "mainland", "china", "hong kong", "taiwan", "macau"
     };
     private static final String[] FOREIGN = {
             "美国", "英国", "日本", "韩国", "法国", "德国", "泰国", "印度",
