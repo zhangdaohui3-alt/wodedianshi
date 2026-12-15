@@ -174,4 +174,24 @@ public class CmsVodApiParserTest {
         assertEquals(2147483647, CmsVodApiParser.inferPageCount(Integer.MAX_VALUE, 1));
     }
 
+    @Test public void matchesBareChineseMovieGenreClassNames() {
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电影", "动作"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电影", "科幻"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电影", "犯罪片"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电影", "欧美电影"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电影", "纪录片"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电视剧", "国产剧"));
+    }
+
+    @Test public void broadMovieCategoryFindsProviderGenreIds() throws Exception {
+        String json = "{\"class\":["
+                + "{\"type_id\":\"1\",\"type_name\":\"动作\"},"
+                + "{\"type_id\":\"2\",\"type_name\":\"科幻\"},"
+                + "{\"type_id\":\"3\",\"type_name\":\"纪录片\"}]}";
+        java.util.List<CmsVodApiParser.Category> categories = CmsVodApiParser.parseCategories(json);
+        assertEquals(java.util.Arrays.asList("1", "2"),
+                CmsVodApiParser.findCategoryIds(categories, "电影"));
+    }
+
+
 }
