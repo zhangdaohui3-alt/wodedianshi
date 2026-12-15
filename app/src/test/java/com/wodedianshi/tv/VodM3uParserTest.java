@@ -122,5 +122,21 @@ public class VodM3uParserTest {
         assertEquals(2, VodM3uParser.browse(m3u, "电影", 0, 10).size());
     }
 
+    @Test public void browseRecognizesEnglishProviderGroupsAndChineseCategoryTabs() {
+        String m3u = "#EXTM3U\\n"
+                + "#EXTINF:-1 group-title=Movies,Film A\\nhttps://cdn.example/a.mp4\\n"
+                + "#EXTINF:-1 group-title=Action,Film B\\nhttps://cdn.example/b.mp4\\n"
+                + "#EXTINF:-1 group-title=TV Series,Drama A\\nhttps://cdn.example/c.mp4\\n"
+                + "#EXTINF:-1 group-title=Reality Show,Variety A\\nhttps://cdn.example/d.mp4\\n"
+                + "#EXTINF:-1 group-title=Documentary,Doc A\\nhttps://cdn.example/e.mp4\\n"
+                + "#EXTINF:-1 group-title=Anime,Anime A\\nhttps://cdn.example/f.mp4\\n";
+        assertEquals(6, VodM3uParser.browse(m3u, 20).size());
+        assertEquals(2, VodM3uParser.browse(m3u, "电影", 0, 20).size());
+        assertEquals(1, VodM3uParser.browse(m3u, "电视剧", 0, 20).size());
+        assertEquals(1, VodM3uParser.browse(m3u, "综艺", 0, 20).size());
+        assertEquals(1, VodM3uParser.browse(m3u, "纪录片", 0, 20).size());
+        assertEquals(1, VodM3uParser.browse(m3u, "动漫", 0, 20).size());
+    }
+
 
 }
