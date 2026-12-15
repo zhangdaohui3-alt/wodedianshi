@@ -85,6 +85,8 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                 String unsupported = unsupportedRequestHeaders;
                 String detail = unsupported.isEmpty() ? reason
                         : reason + " [LibVLC不支持的请求头名称=" + unsupported + "]";
+                detail += " [" + VodLibVlcUrlDiagnostics.describe(
+                        currentPlaybackUrl, softwareDecoderRetried) + "]";
                 if (softwareDecoderRetried) detail += " [软件解码重试仍失败]";
                 final String failureDetail = detail;
                 if (!revoked && !released && current != null) mainHandler.post(() -> {
