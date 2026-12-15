@@ -1816,7 +1816,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     };channelScroll.setFocusable(false);channelScroll.addView(list);channelPane.addView(channelScroll,new LinearLayout.LayoutParams(-1,0,1));
     LinearLayout main=new LinearLayout(this);mainPane=main;main.setOrientation(1);main.setPadding(dp(10),0,0,0);
-    info=new TextView(this);playbackInfo=info;info.setText("欢迎使用我的电视\\n请从左侧选择栏目，或在设置中导入你有权使用的直播源。");info.setTextColor(Color.WHITE);info.setTextSize(16);info.setPadding(dp(8),dp(8),dp(8),dp(8));info.setOnClickListener(v->showLiveDiagnostics());info.setContentDescription("点击查看直播诊断信息");main.addView(info,new LinearLayout.LayoutParams(-1,dp(62)));
+    info=new TextView(this);playbackInfo=info;info.setText("欢迎使用我的电视\n请从左侧选择栏目，或在设置中导入你有权使用的直播源。");info.setTextColor(Color.WHITE);info.setTextSize(16);info.setPadding(dp(8),dp(8),dp(8),dp(8));info.setOnClickListener(v->showLiveDiagnostics());info.setContentDescription("点击查看直播诊断信息");main.addView(info,new LinearLayout.LayoutParams(-1,dp(62)));
     liveStage=new FrameLayout(this){
       private boolean ownsVideoGesture,tapCandidate;
       private float downX,downY;
@@ -2159,7 +2159,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   ?"目录已保存 · 等待载入频道":"目录处理完成 · 100%");
               // The panel is limited to four lines. Put the fresh core counts
               // and coverage warning ahead of supplementary probe statistics.
-              String[] coverageLines=freshCoverage.split("\\n");
+              String[] coverageLines=freshCoverage.split("\n");
               String coreCounts=coverageLines.length>=2?coverageLines[1]:"本次中国频道覆盖尚无记录";
               String coverageWarning=coverageLines.length>=4
                   ?(coverageLines[3].startsWith("覆盖有缺口")?"中国覆盖有缺口，待补查":"省级地区有记录，仍待实播")
@@ -2634,7 +2634,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       while(keys.hasNext()){
         String key=keys.next(),value=headers.optString(key,"");
         if(!key.isEmpty()&&!value.isEmpty()&&key.length()<=128&&value.length()<=4096
-            &&!key.matches(".*[\\r\\n].*")&&!value.matches(".*[\\r\\n].*"))restored.put(key,value);
+            &&!key.matches(".*[\\r\n].*")&&!value.matches(".*[\\r\n].*"))restored.put(key,value);
       }
       item.playbackHeaders=java.util.Collections.unmodifiableMap(restored);
     }
@@ -2792,8 +2792,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               .getString("vod_source_registry_status","尚未执行影视源搜索。");
           String autoStatus=getSharedPreferences("mytv",0)
               .getString("vod_source_auto_verify_status","");
-          String message="本机还没有导入影视源。\\n最近搜索结果："+discoveryStatus;
-          if(!autoStatus.isEmpty())message+="\\n自动验源："+autoStatus;
+          String message="本机还没有导入影视源。\n最近搜索结果："+discoveryStatus;
+          if(!autoStatus.isEmpty())message+="\n自动验源："+autoStatus;
           new AlertDialog.Builder(this).setTitle("影视源管理")
               .setMessage(message)
               .setNegativeButton("关闭",null)
@@ -2849,7 +2849,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               manageVodSources();
             }else{
               new AlertDialog.Builder(MainActivity.this).setTitle("影视源搜索未完成")
-                  .setMessage(status+"\\n请检查网络后重试；已有来源不会被清空。")
+                  .setMessage(status+"\n请检查网络后重试；已有来源不会被清空。")
                   .setNegativeButton("关闭",null)
                   .setPositiveButton("重试",(dialog,which)->startManualVodGitHubSearch())
                   .show();
@@ -4437,7 +4437,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
         String q=sourceBackedCatalogue?"":"mediatype:movies";
         if(titleSearch){
-          String term=searchTerm.replace("\\"," ").replace("\""," ").replaceAll("[\\r\\n]+"," ").trim();
+          String term=searchTerm.replace("\\"," ").replace("\""," ").replaceAll("[\\r\n]+"," ").trim();
           String phrase=term.replaceAll("\\s+"," ");
           if(phrase.isEmpty())phrase="film";
           q="mediatype:movies AND (title:\""+phrase+"\" OR description:\""+phrase+"\" OR subject:\""+phrase+"\" OR creator:\""+phrase+"\")";
@@ -5254,7 +5254,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(header==null||header.getKey()==null||header.getValue()==null)continue;
       String key=header.getKey().trim(),value=header.getValue().trim();
       if(key.isEmpty()||value.isEmpty()||key.length()>128||value.length()>4096
-          ||key.matches(".*[\\r\\n].*")||value.matches(".*[\\r\\n].*"))continue;
+          ||key.matches(".*[\\r\n].*")||value.matches(".*[\\r\n].*"))continue;
       try{c.setRequestProperty(key,value);}catch(IllegalArgumentException ignored){}
     }
     try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -6811,7 +6811,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     list.removeAllViews();
     if(customCategory){
       TextView customHeader=new TextView(this);
-      customHeader.setText("自建频道\\n添加自己的频道、网站播放列表入口；保存后会记住配置。");
+      customHeader.setText("自建频道\n添加自己的频道、网站播放列表入口；保存后会记住配置。");
       customHeader.setTextColor(Color.WHITE);customHeader.setTextSize(14);
       customHeader.setPadding(dp(10),dp(10),dp(10),dp(10));
       list.addView(customHeader,new LinearLayout.LayoutParams(-1,-2));
@@ -8711,7 +8711,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       Thread.setDefaultUncaughtExceptionHandler((thread,error)->{
         try{
           String message=error==null?"":String.valueOf(error.getMessage());
-          message=message.replaceAll("(?i)https?://\\S+","[URL]").replaceAll("[\\r\\n\\t]+"," ");
+          message=message.replaceAll("(?i)https?://\\S+","[URL]").replaceAll("[\\r\n\\t]+"," ");
           if(message.length()>260)message=message.substring(0,260);
           StringBuilder detail=new StringBuilder();
           detail.append("thread=").append(thread==null?"?":thread.getName())
@@ -8734,7 +8734,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private static final java.util.regex.Pattern DIAGNOSTIC_URL=java.util.regex.Pattern.compile("(?i)https?://\\S+");
-  private static final java.util.regex.Pattern DIAGNOSTIC_WHITESPACE=java.util.regex.Pattern.compile("[\\r\\n\\t]+");
+  private static final java.util.regex.Pattern DIAGNOSTIC_WHITESPACE=java.util.regex.Pattern.compile("[\\r\n\\t]+");
   private String safeDiagnosticDetail(String value){
     if(value==null)return "";
     String clean=DIAGNOSTIC_URL.matcher(value).replaceAll("[URL]");
@@ -8765,7 +8765,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       synchronized(LIVE_DIAGNOSTIC_LOCK){
         if(!liveDiagnosticLoaded){
           String old=p.getString("live_diagnostics_v1","");
-          if(old!=null&&!old.isEmpty())LIVE_DIAGNOSTIC_LINES.addAll(Arrays.asList(old.split("\\n")));
+          if(old!=null&&!old.isEmpty())LIVE_DIAGNOSTIC_LINES.addAll(Arrays.asList(old.split("\n")));
           liveDiagnosticLoaded=true;
         }
         LIVE_DIAGNOSTIC_LINES.addLast(line);
@@ -10373,7 +10373,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               showChannelZapMessage("回看已切换独立 VLC 播放器");
             }else{
               info.setText("检测到 VLC 视频输出："+displayChannelName(channels.get(selected))+"（画面尚待确认）");
-              showChannelZapMessage(displayChannelName(channels.get(selected))+"\\n已切换独立 VLC 播放器");
+              showChannelZapMessage(displayChannelName(channels.get(selected))+"\n已切换独立 VLC 播放器");
             }
             saveLiveDiagnostic("ENGINE_VOUT","mediaId="+expectedMediaId+" LibVLC reports "+count+" active video output(s); rendered frame still requires device validation");
             scheduleLibVlcWatchdog(expectedMediaId,expectedChannel);
