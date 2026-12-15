@@ -27,6 +27,22 @@ public class VodPlaybackFailureLedgerTest {
         assertTrue(ledger.claimTerminalFailure(21L));
     }
 
+    @Test public void circuitThresholdCountsFailedRoutesNotBothEngineErrors() {
+        VodPlaybackFailureLedger ledger = new VodPlaybackFailureLedger();
+        VodSourceHealthPolicy.Snapshot health = VodSourceHealthPolicy.initial();
+        for (int route = 1; route <= VodSourceHealthPolicy.CIRCUIT_FAILURE_THRESHOLD; route++) {
+            ledger.begin(route);
+            assertTrue(ledger.claimTerminalFailure(route));
+            // The second engine callback belongs to the same route and must not
+            // contribute another health failure.
+            assertFalse(ledger.claimTerminalFailure(route));
+            health = VodSourceHealthPolicy.recordFailure(health, route * 60_000L);
+        }
+        assertEquals(VodSourceHealthPolicy.State.CIRCUIT_OPEN, health.state);
+        assertEquals(VodSourceHealthPolicy.CIRCUIT_FAILURE_THRESHOLD,
+                health.consecutiveFailures);
+    }
+
     @Test public void duplicateFailureCallbackDoesNotConsumeNextAttempt() {
         VodPlaybackFailureLedger ledger = new VodPlaybackFailureLedger();
         ledger.begin(30L);
