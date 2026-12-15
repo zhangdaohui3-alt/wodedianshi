@@ -3160,7 +3160,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           activeVodCategory=term;
           activeVodQuery="";
           query.setText("");
-          updateVodCategoryHighlight(categoryButtons,null);
+          updateVodCategoryHighlight(categoryButtons,categoryButtons.containsKey(term)?term:null);
           setVodCategoryHover(null);
           loadVodCatalogue(term,panel,status,results,true);
         });
