@@ -25,6 +25,14 @@ public class VodRegionPolicyTest {
         assertFalse(VodRegionPolicy.isClearlyForeign("", ""));
     }
 
+    @Test public void m3uRowsRequireExplicitChineseGroupLabels() {
+        assertTrue(VodRegionPolicy.isChineseM3uCategory("国产电影"));
+        assertTrue(VodRegionPolicy.isChineseM3uCategory("华语电视剧"));
+        assertFalse(VodRegionPolicy.isChineseM3uCategory("电影"));
+        assertFalse(VodRegionPolicy.isChineseM3uCategory("Movies"));
+        assertFalse(VodRegionPolicy.isChineseM3uCategory(""));
+    }
+
     @Test public void unknownPopulatedAreaFailsClosed() {
         assertTrue(VodRegionPolicy.isClearlyForeign("未知地区", ""));
     }
