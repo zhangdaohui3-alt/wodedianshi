@@ -102,4 +102,14 @@ public class VodM3uParserTest {
         assertEquals(1, items.size());
         assertEquals("Public Domain Feature Film", items.get(0).title);
     }
+
+    @Test public void browseIncludesExplicitGenreGroupsWithoutMistakingThemForLiveChannels() {
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 group-title=\"动作片\",动作影片A\nhttps://cdn.example/action.mp4\n"
+                + "#EXTINF:-1 group-title=\"科幻片\",科幻影片B\nhttps://cdn.example/scifi.mp4\n"
+                + "#EXTINF:-1 group-title=\"直播\",动作频道\nhttps://cdn.example/live.m3u8";
+        List<VodM3uParser.Item> all = VodM3uParser.browse(m3u, 10);
+        assertEquals(2, all.size());
+        assertEquals(1, VodM3uParser.browse(m3u, "电影", 0, 10).size());
+    }
 }
