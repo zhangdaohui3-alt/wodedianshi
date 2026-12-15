@@ -193,6 +193,15 @@ public class CmsVodApiParserTest {
                 CmsVodApiParser.findCategoryIds(categories, "电影"));
     }
 
+    @Test public void keepsDocumentaryAndVarietyOutOfMovieAndDramaTabs() {
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电影", "Documentary Film"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电影", "纪录片"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电视剧", "Documentary Series"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电视剧", "Reality TV Series"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("纪录片", "Documentary Series"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("综艺", "Reality TV Series"));
+    }
+
     @Test public void matchesEnglishProviderCategoriesForChineseDisplayTabs() throws Exception {
         java.util.List<CmsVodApiParser.Category> categories =
                 CmsVodApiParser.parseCategories("{\"class\":["
