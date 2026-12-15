@@ -14,15 +14,9 @@ public final class VodCachePolicy {
                 && nextItemBytes <= MAX_CACHE_BYTES - currentBytes;
     }
 
-    /** Freeze this key at request creation, never consult current UI region in a worker.
-     * Search v11 deliberately does not reuse potentially cross-region v8 entries. */
+    /** China-only v12 abandons legacy caches that may contain foreign or metadata-only cards. */
     static String cacheKey(String category,String region) {
-        if(category.startsWith("搜索：")){
-            String normalizedRegion="国外".equals(region)?"国外":"中国";
-            return "vod_cache_v11_"+CatalogueFingerprint.sha256(normalizedRegion+"\n"+category);
-        }
-        String revision=("多源精选".equals(category)||"精选电影".equals(category))?"9":"8";
-        return "vod_cache_v"+revision+"_"+Integer.toHexString(category.hashCode());
+        return "vod_cache_v12_"+CatalogueFingerprint.sha256("中国\n"+category);
     }
 
     public static boolean isFresh(long savedAtMs, long nowMs, long maxAgeMs) {

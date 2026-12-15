@@ -18,7 +18,7 @@ public class CmsVodXmlParserTest {
         String xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
                 + "<rss><list page=\"2\" pagecount=\"8\" pagesize=\"20\" recordcount=\"151\">"
                 + "<video><id>501</id><name>流浪地球2</name><pic>https://img.example/poster.jpg</pic>"
-                + "<year>2023</year><note>HD</note><des>科幻电影</des>"
+                + "<year>2023</year><note>HD</note><des>科幻电影</des><area>中国大陆</area><lang>国语</lang>"
                 + "<dl><dd flag=\"线路一\">正片$https://media.example/a.m3u8#预告$https://media.example/b.m3u8</dd>"
                 + "<dd flag=\"线路二\">正片$https://backup.example/a.m3u8</dd></dl></video>"
                 + "</list></rss>";
@@ -32,6 +32,8 @@ public class CmsVodXmlParserTest {
         assertEquals("2023", item.year);
         assertEquals("HD", item.remarks);
         assertEquals("科幻电影", item.synopsis);
+        assertEquals("中国大陆", item.area);
+        assertEquals("国语", item.language);
         assertEquals("线路一$$$线路二", item.playFrom);
         VodPlaybackSourceParser.Result playback = item.parsePlaybackSources();
         assertEquals(2, playback.sources.size());

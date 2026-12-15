@@ -20,9 +20,17 @@ public final class CmsVodApiParser {
         public final String synopsis;
         public final String playFrom;
         public final String playUrl;
+        public final String area;
+        public final String language;
+        public final String typeName;
 
         Item(String id, String title, String posterUrl, String year, String remarks,
              String synopsis, String playFrom, String playUrl) {
+            this(id,title,posterUrl,year,remarks,synopsis,playFrom,playUrl,"","","");
+        }
+
+        Item(String id, String title, String posterUrl, String year, String remarks,
+             String synopsis, String playFrom, String playUrl,String area,String language,String typeName) {
             this.id = safe(id);
             this.title = safe(title);
             this.posterUrl = safe(posterUrl);
@@ -31,6 +39,9 @@ public final class CmsVodApiParser {
             this.synopsis = safe(synopsis);
             this.playFrom = safe(playFrom);
             this.playUrl = safe(playUrl);
+            this.area = safe(area);
+            this.language = safe(language);
+            this.typeName = safe(typeName);
         }
 
         /** Presence of play metadata is not proof that the stream is currently playable. */
@@ -102,16 +113,15 @@ public final class CmsVodApiParser {
     public static List<String> findCategoryIds(List<Category> categories, String displayName) {
         String wanted = normalizeCategoryName(displayName);
         if (wanted.isEmpty() || categories == null) return Collections.emptyList();
-        for (Category category : categories) {
-            if (category != null && wanted.equals(normalizeCategoryName(category.name)))
-                return Collections.singletonList(category.id);
-        }
         ArrayList<String> matchingIds = new ArrayList<>();
         java.util.HashSet<String> seen = new java.util.HashSet<>();
         for (Category category : categories) {
             if (category == null) continue;
             String providerName = normalizeCategoryName(category.name);
-            if (matchesBroadCategory(wanted, providerName) && seen.add(category.id))
+            // Include an exact parent category and its clearly named children.
+            // Some CMS providers expose an empty parent plus populated genre IDs.
+            if ((wanted.equals(providerName) || matchesBroadCategory(wanted, providerName))
+                    && seen.add(category.id))
                 matchingIds.add(category.id);
         }
         return matchingIds.isEmpty() ? Collections.<String>emptyList()
@@ -122,7 +132,10 @@ public final class CmsVodApiParser {
     private static boolean matchesBroadCategory(String wanted, String providerName) {
         if (wanted == null || providerName == null || wanted.isEmpty() || providerName.isEmpty())
             return false;
-        if ("电影".equals(wanted)) return providerName.endsWith("电影");
+        if ("电影".equals(wanted))
+            return providerName.endsWith("电影") || (providerName.endsWith("片")
+                    && !providerName.contains("纪录") && !providerName.contains("动画")
+                    && !providerName.contains("解说"));
         if ("电视剧".equals(wanted))
             return !providerName.contains("番剧")
                     && (providerName.endsWith("剧") || providerName.contains("电视剧")
@@ -130,7 +143,8 @@ public final class CmsVodApiParser {
         if ("综艺".equals(wanted))
             return providerName.contains("综艺") || providerName.contains("真人秀");
         if ("纪录片".equals(wanted))
-            return providerName.contains("纪录片") || providerName.contains("纪实");
+            return providerName.contains("纪录片") || providerName.contains("纪录")
+                    || providerName.contains("纪实") || providerName.contains("专题");
         if ("动漫".equals(wanted))
             return providerName.contains("动漫") || providerName.contains("动画")
                     || providerName.contains("番剧") || providerName.contains("卡通");
@@ -190,7 +204,10 @@ public final class CmsVodApiParser {
                     first(row, "vod_remarks", "remarks", "note"),
                     first(row, "vod_content", "content", "description", "synopsis"),
                     first(row, "vod_play_from", "play_from", "source_names"),
-                    first(row, "vod_play_url", "play_url", "play_urls")));
+                    first(row, "vod_play_url", "play_url", "play_urls"),
+                    first(row, "vod_area", "area", "country", "region", "vod_region"),
+                    first(row, "vod_lang", "lang", "language", "vod_language"),
+                    first(row, "type_name", "typeName", "category_name")));
         }
         return new Page(page, pageCount, limit, total, items);
     }

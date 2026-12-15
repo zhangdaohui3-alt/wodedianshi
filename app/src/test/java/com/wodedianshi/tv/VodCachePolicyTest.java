@@ -6,13 +6,13 @@ import static org.junit.Assert.*;
 public class VodCachePolicyTest {
     private static final long SIX_HOURS = 6L * 60L * 60L * 1000L;
 
-    @Test public void sameSearchHasIndependentRegionKeys() {
+    @Test public void allSearchesAndCategoriesAreChinaOnlyAndUseFreshCacheNamespace() {
         String category="搜索：霸王别姬";
         String china=VodCachePolicy.cacheKey(category,"中国");
-        String foreign=VodCachePolicy.cacheKey(category,"国外");
-        assertNotEquals(china,foreign);
-        assertEquals(china,VodCachePolicy.cacheKey(category,"中国"));
-        assertTrue(china.startsWith("vod_cache_v11_"));
+        assertEquals(china,VodCachePolicy.cacheKey(category,"国外"));
+        assertTrue(china.startsWith("vod_cache_v12_"));
+        assertEquals(VodCachePolicy.cacheKey("电影","中国"),
+                VodCachePolicy.cacheKey("电影","国外"));
     }
 
     @Test public void differentSearchesWithSameLegacyHashDoNotCollide() {
@@ -23,8 +23,7 @@ public class VodCachePolicyTest {
     }
 
     @Test public void fixedCatalogueRetainsExistingNamespaceAndIgnoresRegion() {
-        assertEquals("vod_cache_v9_"+Integer.toHexString("精选电影".hashCode()),
-                VodCachePolicy.cacheKey("精选电影","国外"));
+        assertTrue(VodCachePolicy.cacheKey("精选电影","国外").startsWith("vod_cache_v12_"));
         assertEquals(VodCachePolicy.cacheKey("电影","中国"),
                 VodCachePolicy.cacheKey("电影","国外"));
     }

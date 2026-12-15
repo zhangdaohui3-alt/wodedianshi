@@ -63,6 +63,28 @@ public class CmsVodApiParserTest {
                 CmsVodApiParser.findCategoryIds(categories, "动漫"));
     }
 
+    @Test public void broadCategoriesIncludeExactParentAndMatchingChildren() throws Exception {
+        java.util.List<CmsVodApiParser.Category> categories =
+                CmsVodApiParser.parseCategories("{\"class\":["
+                        + "{\"type_id\":\"0\",\"type_name\":\"电影\"},"
+                        + "{\"type_id\":\"1\",\"type_name\":\"动作片\"},"
+                        + "{\"type_id\":\"2\",\"type_name\":\"喜剧片\"},"
+                        + "{\"type_id\":\"3\",\"type_name\":\"电视剧\"}]}");
+        assertEquals(java.util.Arrays.asList("0", "1", "2"),
+                CmsVodApiParser.findCategoryIds(categories, "电影"));
+    }
+
+    @Test public void broadMovieCategoryIncludesGenreSubcategoriesButNotExplanations() throws Exception {
+        java.util.List<CmsVodApiParser.Category> categories =
+                CmsVodApiParser.parseCategories("{\"class\":["
+                        + "{\"type_id\":\"1\",\"type_name\":\"动作片\"},"
+                        + "{\"type_id\":\"2\",\"type_name\":\"喜剧片\"},"
+                        + "{\"type_id\":\"3\",\"type_name\":\"电影解说\"},"
+                        + "{\"type_id\":\"4\",\"type_name\":\"纪录片\"}]}");
+        assertEquals(java.util.Arrays.asList("1", "2"),
+                CmsVodApiParser.findCategoryIds(categories, "电影"));
+    }
+
     @Test public void parsesMacCmsListAndKeepsMetadataSeparateFromPlayback() throws Exception {
         String json = "{\"code\":1,\"page\":2,\"pagecount\":9,\"limit\":20,\"total\":173,"
                 + "\"list\":[{\"vod_id\":\"501\",\"vod_name\":\"流浪地球2\","
@@ -102,6 +124,19 @@ public class CmsVodApiParserTest {
         assertEquals(24, page.limit);
         assertEquals(271, page.total);
         assertEquals(1, page.items.size());
+    }
+
+
+    @Test public void parsesChinaRegionAndLanguageMetadataForChinaFirstFiltering() throws Exception {
+        String json = "{\"list\":["
+                + "{\"vod_id\":\"1\",\"vod_name\":\"中国影片\",\"vod_area\":\"中国大陆\",\"vod_lang\":\"国语\"},"
+                + "{\"vod_id\":\"2\",\"vod_name\":\"海外影片\",\"vod_area\":\"美国\",\"vod_lang\":\"英语\"},"
+                + "{\"vod_id\":\"3\",\"vod_name\":\"日语影片\",\"vod_lang\":\"日语\"}]}";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(json);
+        assertEquals("中国大陆", page.items.get(0).area);
+        assertEquals("国语", page.items.get(0).language);
+        assertEquals("美国", page.items.get(1).area);
+        assertEquals("日语", page.items.get(2).language);
     }
 
     @Test public void emptyOrUnknownPayloadProducesEmptyPage() throws Exception {
