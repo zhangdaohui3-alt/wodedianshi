@@ -134,8 +134,9 @@ public final class CmsVodApiParser {
         if (wanted == null || providerName == null || wanted.isEmpty() || providerName.isEmpty())
             return false;
         if ("电影".equals(wanted))
-            return providerName.contains("电影") || (providerName.endsWith("片")
-                    && !providerName.contains("纪录") && !providerName.contains("动画"));
+            return providerName.endsWith("电影") || (providerName.endsWith("片")
+                    && !providerName.contains("纪录") && !providerName.contains("动画")
+                    && !providerName.contains("解说"));
         if ("电视剧".equals(wanted))
             return !providerName.contains("番剧")
                     && (providerName.endsWith("剧") || providerName.contains("电视剧")
