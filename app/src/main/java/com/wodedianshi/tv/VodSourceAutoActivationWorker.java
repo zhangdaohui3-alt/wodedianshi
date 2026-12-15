@@ -143,7 +143,7 @@ public final class VodSourceAutoActivationWorker extends Worker {
                     byte[] buffer = new byte[8192];
                     int count;
                     while ((count = input.read(buffer)) != -1) {
-                        if (isStopped() || isPlaybackActive(prefs))
+                        if (isStopped() || (!userInitiated && isPlaybackActive(prefs)))
                             throw new java.io.InterruptedIOException("playback active or worker stopped");
                         output.write(buffer, 0, count);
                         if (output.size() > MAX_BYTES)
@@ -153,7 +153,7 @@ public final class VodSourceAutoActivationWorker extends Worker {
                 }
                 if (!VodSourceHealthProbeWorker.isValidPayload(source.kind, payload))
                     throw new java.io.IOException("catalogue payload validation failed");
-                if (isStopped() || isPlaybackActive(prefs)) return Result.retry();
+                if (isStopped() || (!userInitiated && isPlaybackActive(prefs))) return Result.retry();
                 if (!VodSourceRegistryStore.setEnabled(context, source.id, true)) {
                     remaining.add(sourceId);
                     failures++;
