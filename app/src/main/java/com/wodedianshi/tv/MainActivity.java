@@ -2804,7 +2804,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       VodSourceRegistryStore.RegistrySnapshot snapshot=
           VodSourceRegistryStore.readRegistry(getApplicationContext());
       ArrayList<VodSourceDefinition> sources=new ArrayList<>(snapshot.sources);
-      if(snapshot.readable)VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources);
+      final java.util.HashMap<String,VodSourceRegistryStore.CatalogueStats> catalogueStats=new java.util.HashMap<>();
+      if(snapshot.readable){
+        VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources);
+        for(VodSourceDefinition source:sources)
+          catalogueStats.put(source.id,VodSourceRegistryStore.loadCatalogueStats(getApplicationContext(),source.id));
+      }
       final boolean registryReadable=snapshot.readable;
       uiHandler.post(()->{
         if(isFinishing()||isDestroyed())return;
@@ -2834,9 +2839,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(int i=0;i<sources.size();i++){
           VodSourceDefinition source=sources.get(i);
           if(source.enabled)enabledCount++;
-          VodSourceRegistryStore.CatalogueStats stats=
-              VodSourceRegistryStore.loadCatalogueStats(getApplicationContext(),source.id);
-          String coverage=stats.titleCount>0?(" · 目录 "+stats.titleCount+" 部"):" · 尚无目录统计";
+          VodSourceRegistryStore.CatalogueStats stats=catalogueStats.get(source.id);
+          String coverage=stats!=null&&stats.titleCount>0?(" · 目录 "+stats.titleCount+" 部"):" · 尚无目录统计";
           labels[i]=(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
         }
         final int disabledCount=sources.size()-enabledCount;
