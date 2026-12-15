@@ -40,6 +40,12 @@ public final class VodSourceCursorPolicy {
         return !hasRequestFailure && !hasUnfinishedRequest;
     }
 
+    /** Continue scanning when the initial batch is incomplete or later providers exist. */
+    public static boolean shouldContinueAfterInitialBatch(boolean batchComplete,
+                                                          boolean hasLaterSources) {
+        return !batchComplete || hasLaterSources;
+    }
+
     private static String safe(String value) {
         return value == null ? "" : value;
     }
