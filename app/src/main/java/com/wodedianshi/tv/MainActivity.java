@@ -5086,6 +5086,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   ?"已跳过 "+cooldownSkippedHolder[0]+" 个处于冷却期的来源，继续检查其余来源；稍后刷新可重查。"
                   :"本批来源没有新增影片，继续检查其余影视源。"));
         }
+        // Automatically continue through the remaining enabled providers in
+        // bounded batches. Keep each batch short and publish its results before
+        // starting the next one, instead of silently stopping after source #8.
+        if(pageComplete&&!lastSourceBatchHolder[0]&&request==vodRequestId
+            &&currentVodPanel!=null){
+          loadMoreVodSourceCatalogue(category,status,results);
+        }
       });
     });
   }
