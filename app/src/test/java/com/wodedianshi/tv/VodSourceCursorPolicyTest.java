@@ -51,4 +51,13 @@ public class VodSourceCursorPolicyTest {
         assertEquals("", VodSourceCursorPolicy.nextCursor(null, 1));
         assertEquals("", VodSourceCursorPolicy.nextCursor(Arrays.asList("a"), 2));
     }
+    @Test public void advancesPageOnlyAfterFinalSourceBatchCompletes() {
+        assertEquals(0, VodSourceCursorPolicy.completedPageAfterSourceCycle(0, false, true));
+        assertEquals(0, VodSourceCursorPolicy.completedPageAfterSourceCycle(0, true, false));
+        assertEquals(1, VodSourceCursorPolicy.completedPageAfterSourceCycle(0, true, true));
+        assertEquals(2, VodSourceCursorPolicy.completedPageAfterSourceCycle(1, true, true));
+        assertEquals(1, VodSourceCursorPolicy.completedPageAfterSourceCycle(1, false, true));
+    }
+
+
 }
