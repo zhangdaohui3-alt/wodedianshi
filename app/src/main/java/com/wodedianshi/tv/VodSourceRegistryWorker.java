@@ -310,7 +310,7 @@ public final class VodSourceRegistryWorker extends Worker {
             if (size <= 0L || size > 2L * 1024L * 1024L) continue;
             String lower = path.toLowerCase(java.util.Locale.ROOT);
             if (lower.contains("node_modules/") || lower.contains("vendor/")
-                    || lower.contains("test/") || lower.contains("example/")) continue;
+                    || lower.contains("test/") || lower.contains("example/") || lower.contains("examples/")) continue;
             int score = 0;
             String file = lower.substring(lower.lastIndexOf('/') + 1);
             if (file.equals("vod-sources.json")) score += 100;
