@@ -258,9 +258,8 @@ public final class VodSourceRegistryWorker extends Worker {
                 String raw = "https://raw.githubusercontent.com/" + candidate.owner + "/"
                         + candidate.repository + "/" + candidate.defaultBranch + "/" + relative;
                 String body = fetch(raw);
-                String trimmed = body.trim();
-                if (trimmed.startsWith("{") || trimmed.startsWith("[")) return body;
-                last = new IllegalArgumentException("candidate config is not JSON");
+                if (!VodGitHubConfigCandidatePolicy.parse(body).isEmpty()) return body;
+                last = new IllegalArgumentException("candidate config has no supported safe sources");
             } catch (Exception failure) {
                 last = failure;
             }
