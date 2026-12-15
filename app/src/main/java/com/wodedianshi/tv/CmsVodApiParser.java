@@ -133,9 +133,9 @@ public final class CmsVodApiParser {
         if (wanted == null || providerName == null || wanted.isEmpty() || providerName.isEmpty())
             return false;
         if ("电影".equals(wanted))
-            return providerName.endsWith("电影") || (providerName.endsWith("片")
-                    && !providerName.contains("纪录") && !providerName.contains("动画")
-                    && !providerName.contains("解说"));
+            return providerName.endsWith("电影") || isMovieGenre(providerName)
+                    || (providerName.endsWith("片") && !providerName.contains("纪录")
+                    && !providerName.contains("动画") && !providerName.contains("解说"));
         if ("电视剧".equals(wanted))
             return !providerName.contains("番剧")
                     && (providerName.endsWith("剧") || providerName.contains("电视剧")
@@ -152,6 +152,18 @@ public final class CmsVodApiParser {
     }
 
     /** Matches a provider record's declared type name to the app's Chinese category. */
+    /** Common CMS providers expose movie genres as bare class names, not only names ending in 片. */
+    private static boolean isMovieGenre(String value) {
+        String[] genres = {"动作", "喜剧", "科幻", "悬疑", "恐怖", "爱情", "战争", "犯罪",
+                "冒险", "奇幻", "家庭", "青春", "历史", "武侠", "短片", "剧情",
+                "灾难", "惊悚", "传记", "歌舞", "西部"};
+        for (String genre : genres) {
+            if (genre.equals(value) || (genre + "片").equals(value)
+                    || (genre + "电影").equals(value)) return true;
+        }
+        return false;
+    }
+
     public static boolean matchesDisplayCategory(String displayName, String providerTypeName) {
         String wanted = normalizeCategoryName(displayName);
         String actual = normalizeCategoryName(providerTypeName);
