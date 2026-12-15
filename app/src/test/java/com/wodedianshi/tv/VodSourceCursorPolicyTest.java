@@ -38,6 +38,13 @@ public class VodSourceCursorPolicyTest {
         assertFalse(VodSourceCursorPolicy.isBatchComplete(true, true));
     }
 
+    @Test public void continuesInitialScanAfterFailureOrWhenMoreSourcesExist() {
+        assertTrue(VodSourceCursorPolicy.shouldContinueAfterInitialBatch(false, false));
+        assertTrue(VodSourceCursorPolicy.shouldContinueAfterInitialBatch(false, true));
+        assertTrue(VodSourceCursorPolicy.shouldContinueAfterInitialBatch(true, true));
+        assertFalse(VodSourceCursorPolicy.shouldContinueAfterInitialBatch(true, false));
+    }
+
     @Test public void handlesEmptyAndInvalidInputs() {
         assertEquals(0, VodSourceCursorPolicy.startIndex(null, "source-a"));
         assertEquals(0, VodSourceCursorPolicy.startIndex(Arrays.asList("a"), ""));
