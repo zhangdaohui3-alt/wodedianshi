@@ -2665,6 +2665,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private LibVlcVodBackend vodFallbackBackend;
   private VLCVideoLayout vodVlcVideoLayout;
   private boolean vodUsingLibVlc=false, vodFallbackAttempted=false, vodRouteRetryPending=false;
+  private final VodPlaybackFailureLedger vodPlaybackFailureLedger=new VodPlaybackFailureLedger();
   private long vodSessionGeneration=0L;
   private boolean vodHistoryEnded;
   private long vodHistoryPendingResumeMs;
@@ -3773,6 +3774,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       queueVlcTeardown(old::releaseAndConfirm);
     }else releaseDecoderOwnershipIfIdle();
   }
+  private void recordVodOutputFailure(VodItem item,long session){
+    if(item==null||!vodPlaybackFailureLedger.claimTerminalFailure(session))return;
+    String sourceId=vodSourceIdFromIdentifier(item.identifier);
+    if(!sourceId.isEmpty())VodSourceRegistryStore.recordHealth(this,sourceId,
+        VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,false,System.currentTimeMillis());
+  }
   private boolean retryNextCmsVodRoute(VodItem item,long resumePosition){
     if(item==null)return false;
     if(vodRouteRetryPending)return true;
@@ -3882,9 +3889,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         @Override public void onFailure(String reason){
           if(!current())return;
-          String sourceId=vodSourceIdFromIdentifier(item.identifier);
-          if(!sourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,sourceId,
-              VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,false,System.currentTimeMillis());
+          recordVodOutputFailure(item,session);
           saveLiveDiagnostic("VOD_LIBVLC_FAILURE","session="+session+" reason="+safeDiagnosticDetail(reason));
           checkpointVodHistory();
           long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()));
@@ -3957,10 +3962,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           fallbackLastOutputCounters[1]=audioBuffers;
           if(now-fallbackStartedAt>=30000L){
             saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]+" audio_track_ready="+fallbackAudioTrackReady[0]);
-            String timeoutSourceId=vodSourceIdFromIdentifier(item.identifier);
-            if(!timeoutSourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,
-                timeoutSourceId,VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,
-                false,System.currentTimeMillis());
+            recordVodOutputFailure(item,session);
             long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()));
             releaseVodFallback();
             if(retryNextCmsVodRoute(item,retryPosition))return;
@@ -3992,9 +3994,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,resumePosition));
       releaseVodFallback();
       saveLiveDiagnostic("VOD_LIBVLC_START_FAILURE","type="+error.getClass().getSimpleName());
-      String failedSourceId=vodSourceIdFromIdentifier(item.identifier);
-      if(!failedSourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,failedSourceId,
-          VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,false,System.currentTimeMillis());
+      recordVodOutputFailure(item,session);
       if(retryNextCmsVodRoute(item,retryPosition))return;
       if(pendingVodRecoveryDecision!=null)
         completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
@@ -5622,6 +5622,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(libVlcReleaseInProgress||decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0)return;
     vodSessionGeneration++;vodFallbackAttempted=false;vodRouteRetryPending=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
     final long vodSession=vodSessionGeneration;
+    vodPlaybackFailureLedger.begin(vodSession);
     activeVodItem=item;saveVodHistory(item,startPosition,0);
     Dialog d=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);vodPlayerDialog=d;
     final SeekBar[] vodSeekHolder=new SeekBar[1];
@@ -5900,9 +5901,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         @Override public void onPlayerError(AnalyticsListener.EventTime eventTime,PlaybackException error){
           if(isCurrentVod()){
-            String sourceId=vodSourceIdFromIdentifier(item.identifier);
-            if(!sourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,sourceId,
-                VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,false,System.currentTimeMillis());
+            // Engine-level errors are not source failures yet: LibVLC may still
+            // recover this same route. Record health only if the whole route attempt fails.
             saveLiveDiagnostic("VOD_PLAYER_ERROR","code="+error.errorCode+" name="+error.getErrorCodeName()+" cause="+(error.getCause()==null?"":error.getCause().getClass().getSimpleName()));
           }
         }
@@ -5918,7 +5918,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
            String errorName=error.getErrorCodeName();int httpStatus=extractHttpStatusCode(error.getCause());
            dispatchVodRecoveryDecision(vodSession,errorName,httpStatus,"Media3 VOD playback error",
                ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,resume,()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
-               ()->{showVodFallbackFailure.run();endedSubtitle.setText("影片地址暂时不可用，请重试或返回影片列表。");});
+               ()->{recordVodOutputFailure(item,vodSession);showVodFallbackFailure.run();endedSubtitle.setText("影片地址暂时不可用，请重试或返回影片列表。");});
          }
        });vodPlayer.play();if(!vodHistoryEnded&&vodPlayerDialog==d&&endedPanel.getVisibility()!=View.VISIBLE){vodProgressSaver=new Runnable(){@Override public void run(){if(vodProgressSaver==this&&activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodPlayerDialog==d&&activeVodItem==item&&d.isShowing()&&!isAnyPlaybackLockActive()&&(vodPlayer!=null||vodFallbackBackend!=null)){checkpointVodHistory();uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
       vodPlaybackWatchdog=new Runnable(){
@@ -5935,7 +5935,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               saveLiveDiagnostic("VOD_WATCHDOG_NO_FIRST_FRAME","readyMs="+(now-vodReadySince[0]));
               dispatchVodRecoveryDecision(vodSession,"LIVE_PLAYER_START_FAILED",0,"VOD first-frame timeout",
                   ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
-                  showVodFallbackFailure);
+                  ()->{recordVodOutputFailure(item,vodSession);showVodFallbackFailure.run();});
               return;
             }
             if(vodRenderedFirstFrame[0]){
@@ -5962,7 +5962,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 saveLiveDiagnostic("VOD_WATCHDOG_STALLED","positionMs="+position+" stalledMs="+(now-vodLastAdvanceAt[0]));
                 dispatchVodRecoveryDecision(vodSession,"LIVE_PLAYER_START_FAILED",0,"VOD playback position stalled",
                     ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
-                    showVodFallbackFailure);
+                    ()->{recordVodOutputFailure(item,vodSession);showVodFallbackFailure.run();});
                 return;
               }
             }
