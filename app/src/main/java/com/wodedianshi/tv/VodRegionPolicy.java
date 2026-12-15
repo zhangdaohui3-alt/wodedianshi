@@ -2,7 +2,7 @@ package com.wodedianshi.tv;
 
 import java.util.Locale;
 
-/** Conservative China-first origin gate for CMS/T4 catalogue metadata. */
+/** China-first origin gate: reject explicit foreign metadata, retain unknown origin for category-level filtering. */
 public final class VodRegionPolicy {
     private VodRegionPolicy() {}
 
@@ -20,13 +20,13 @@ public final class VodRegionPolicy {
     };
 
     /** Explicit foreign metadata wins over mixed/ambiguous Chinese labels. */
-    public static boolean isNotVerifiedChina(String area, String language) {
+    public static boolean isExplicitlyForeign(String area, String language) {
         String normalizedArea = normalize(area);
         String normalizedLanguage = normalize(language);
         if (!normalizedArea.isEmpty()) {
             if (containsAny(normalizedArea, FOREIGN)) return true;
             if (containsAny(normalizedArea, CHINA)) return false;
-            return true;
+            return false;
         }
         if (containsAny(normalizedLanguage, FOREIGN)) return true;
         if (containsAny(normalizedLanguage, CHINA)
@@ -49,7 +49,10 @@ public final class VodRegionPolicy {
                 || normalizedLanguage.contains("zh-cn")
                 || normalizedLanguage.contains("zh-tw")
                 || normalizedLanguage.contains("zh-hk")) return false;
-        return true;
+        // Missing or unrecognized metadata is not evidence of foreign origin.
+        // The provider's category remains the primary classifier; playback is
+        // validated separately before a title is treated as playable.
+        return false;
     }
 
     /** M3U rows lack structured area/language fields; require an explicit Chinese group label. */
