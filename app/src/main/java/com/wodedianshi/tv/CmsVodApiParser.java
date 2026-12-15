@@ -156,6 +156,33 @@ public final class CmsVodApiParser {
                     || providerName.contains("番剧") || providerName.contains("卡通")
                     || providerName.contains("anime") || providerName.contains("animation")
                     || providerName.contains("cartoon");
+        String[][] genres = {
+                {"动作片", "动作", "action", "actionfilm"},
+                {"战争片", "战争", "war", "military"},
+                {"悬疑", "悬疑片", "推理", "mystery", "detective"},
+                {"犯罪", "犯罪片", "crime", "gangster"},
+                {"喜剧", "喜剧片", "comedy"},
+                {"科幻", "科幻片", "sciencefiction", "scifi"},
+                {"恐怖片", "恐怖", "惊悚", "horror", "thriller"},
+                {"爱情", "爱情片", "romance", "love"},
+                {"家庭", "家庭片", "family"},
+                {"历史", "历史片", "history", "historical"}
+        };
+        for (String[] aliases : genres) {
+            boolean requestedGenre = false;
+            for (String alias : aliases) {
+                if (wanted.equals(normalizeCategoryName(alias))) {
+                    requestedGenre = true;
+                    break;
+                }
+            }
+            if (!requestedGenre) continue;
+            for (String alias : aliases) {
+                String normalized = normalizeCategoryName(alias);
+                if (providerName.equals(normalized) || providerName.startsWith(normalized)
+                        || providerName.endsWith(normalized)) return true;
+            }
+        }
         return false;
     }
 
@@ -179,6 +206,52 @@ public final class CmsVodApiParser {
         String actual = normalizeCategoryName(providerTypeName);
         return !wanted.isEmpty() && !actual.isEmpty()
                 && (wanted.equals(actual) || matchesBroadCategory(wanted, actual));
+    }
+
+    /**
+     * Matches a browse filter against provider-declared type, region/language,
+     * and advertised quality metadata. This keeps a missing provider class list
+     * from turning every genre/region filter into an empty page.
+     */
+    public static boolean matchesDisplayCategory(String displayName, Item item) {
+        if (item == null) return false;
+        if (matchesDisplayCategory(displayName, item.typeName)) return true;
+        String wanted = normalizeCategoryName(displayName);
+        String area = normalizeCategoryName(item.area);
+        String language = normalizeCategoryName(item.language);
+        String descriptive = normalizeCategoryName(item.title + " " + item.remarks + " " + item.synopsis);
+        if ("中国电影".equals(wanted)) {
+            return containsAnyNormalized(area, "中国", "大陆", "china", "mainland")
+                    || containsAnyNormalized(language, "中文", "汉语", "国语", "普通话",
+                    "粤语", "华语", "chinese", "mandarin", "cantonese", "zh", "zho", "chi");
+        }
+        if ("华语经典".equals(wanted)) {
+            return containsAnyNormalized(language, "中文", "汉语", "国语", "普通话",
+                    "粤语", "华语", "chinese", "mandarin", "cantonese", "zh", "zho", "chi");
+        }
+        if ("香港".equals(wanted)) {
+            return containsAnyNormalized(area, "香港", "hongkong", "hk")
+                    || containsAnyNormalized(language, "粤语", "cantonese");
+        }
+        if ("台湾".equals(wanted)) {
+            return containsAnyNormalized(area, "台湾", "taiwan", "tw");
+        }
+        if ("1080p高清电影".equals(wanted)) {
+            return containsAnyNormalized(descriptive, "1080p", "1920x1080", "fullhd", "fullhd1080");
+        }
+        if ("4k超清电影".equals(wanted)) {
+            return containsAnyNormalized(descriptive, "4k", "2160p", "3840x2160", "uhd", "ultrahd");
+        }
+        return false;
+    }
+
+    private static boolean containsAnyNormalized(String value, String... candidates) {
+        if (value == null || value.isEmpty()) return false;
+        for (String candidate : candidates) {
+            String normalized = normalizeCategoryName(candidate);
+            if (!normalized.isEmpty() && value.contains(normalized)) return true;
+        }
+        return false;
     }
 
     /** Legacy single-ID lookup remains conservative when a broad category has many matches. */
