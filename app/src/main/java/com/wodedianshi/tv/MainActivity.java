@@ -663,8 +663,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // First installs and empty catalogues have nothing to resume.
         if(restoreSucceeded){
           // Resolve the last channel before the heavier source-relation hydration.
-          scheduleStartupResumeFromSnapshot();
+          // Hydrate the complete source relation graph before auto-resume can
+          // acquire a playback owner. Otherwise a slow Room read leaves the
+          // primary-only preview in memory for the entire live session.
           scheduleCatalogueSourceHydration();
+          scheduleStartupResumeFromSnapshot();
         }
         // Snapshot is now visible. Run legacy cleanup and crash-history bookkeeping
         // only after the saved catalogue has reached the screen.
@@ -1089,6 +1092,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * Publish only a prepared snapshot with short collection swaps.
    */
   private boolean catalogueSourceHydrationPending;
+  private int catalogueSourceHydrationRetryCount=0;
   private void scheduleCatalogueSourceHydration(){
     final long expectedVersion=loadedRoomCatalogueVersion;
     final long expectedMutation=catalogueMutationGeneration;
@@ -1180,6 +1184,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             cachedRemoteChannelOrder=null;
             catalogueSourceHydrationPending=false;
             catalogueReloadDeferredForPlayback=false;
+            catalogueSourceHydrationRetryCount=0;
             refresh();
             scheduleCatalogueDerivedWarmup();
             android.util.Log.i("MyTVStartup","room_source_hydration_published channels="
@@ -1190,6 +1195,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }catch(Throwable failure){
           android.util.Log.w("MyTVStartup",
               "room_source_hydration_deferred; primary routes remain available",failure);
+          uiHandler.post(()->{
+            if(isFinishing()||isDestroyed())return;
+            catalogueSourceHydrationPending=true;
+            catalogueReloadDeferredForPlayback=true;
+            // Retry a transient stale/read failure a bounded number of times.
+            // If playback owns the catalogue, the normal release path retries it.
+            if(!hasPlaybackCatalogueOwner()&&catalogueSourceHydrationRetryCount<2){
+              catalogueSourceHydrationRetryCount++;
+              uiHandler.postDelayed(this::reloadDeferredCatalogueIfIdle,1200L);
+            }
+          });
         }
       });
     }catch(RuntimeException rejected){
