@@ -2787,6 +2787,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     dialog.show();
   }
 
+  private ArrayList<String> vodCatalogueTitleNames(List<VodItem> items){
+    ArrayList<String> titles=new ArrayList<>();
+    if(items!=null)for(VodItem item:items)if(item!=null&&item.title!=null)titles.add(item.title);
+    return titles;
+  }
+
   private void refreshConfiguredVodCatalogueIfVisible(){
     if(isChinaSourceBackedCategory(activeVodCategory)&&currentVodPanel!=null
         &&currentVodStatus!=null&&currentVodResults!=null)
@@ -4820,7 +4826,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                         :fetchCmsVodCatalogue(cmsSource,category);
                   }
                   long sourceElapsed=Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt);
-                  VodSourceRegistryStore.recordCatalogueScan(this,cmsSource.id,result,sourceElapsed,true,System.currentTimeMillis());
+                  VodSourceRegistryStore.recordCatalogueScan(this,cmsSource.id,vodCatalogueTitleNames(result),sourceElapsed,true,System.currentTimeMillis());
                   VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
                   return result;
                 }catch(Exception sourceError){
@@ -5031,7 +5037,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 pageItems=fetchT4VodCataloguePage(selectedSource,category,page);
               else pageItems=fetchCmsVodCataloguePage(selectedSource,category,page);
               long sourceElapsed=Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt);
-              VodSourceRegistryStore.recordCatalogueScan(this,selectedSource.id,pageItems,sourceElapsed,true,System.currentTimeMillis());
+              VodSourceRegistryStore.recordCatalogueScan(this,selectedSource.id,vodCatalogueTitleNames(pageItems),sourceElapsed,true,System.currentTimeMillis());
               VodSourceRegistryStore.recordHealth(this,selectedSource.id,true,System.currentTimeMillis());
               return pageItems;
             }catch(Exception failure){
