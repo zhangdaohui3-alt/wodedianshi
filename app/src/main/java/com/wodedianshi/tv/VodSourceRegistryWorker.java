@@ -253,7 +253,8 @@ public final class VodSourceRegistryWorker extends Worker {
         for (VodSourceDefinition candidate : pendingSources.values()) {
             if (!existingSourceIds.contains(candidate.id)) newCandidateIds.add(candidate.id);
         }
-        VodSourceAutoActivationWorker.enqueue(context, newCandidateIds);
+        VodSourceAutoActivationWorker.enqueue(context, newCandidateIds,
+                getInputData().getBoolean("manual_search", false));
         VodSourceRegistryStore.RegistrySnapshot afterMerge =
                 VodSourceRegistryStore.readRegistry(context);
         int totalSources = afterMerge.readable ? afterMerge.sources.size() : 0;
