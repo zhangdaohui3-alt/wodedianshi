@@ -151,6 +151,14 @@ public final class CmsVodApiParser {
         return false;
     }
 
+    /** Matches a provider record's declared type name to the app's Chinese category. */
+    public static boolean matchesDisplayCategory(String displayName, String providerTypeName) {
+        String wanted = normalizeCategoryName(displayName);
+        String actual = normalizeCategoryName(providerTypeName);
+        return !wanted.isEmpty() && !actual.isEmpty()
+                && (wanted.equals(actual) || matchesBroadCategory(wanted, actual));
+    }
+
     /** Legacy single-ID lookup remains conservative when a broad category has many matches. */
     public static String findCategoryId(List<Category> categories, String displayName) {
         List<String> ids = findCategoryIds(categories, displayName);
