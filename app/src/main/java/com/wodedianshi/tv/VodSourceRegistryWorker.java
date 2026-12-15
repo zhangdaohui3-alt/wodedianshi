@@ -269,8 +269,8 @@ public final class VodSourceRegistryWorker extends Worker {
     }
 
     private static String findCandidateConfigFile(JSONArray listing) {
-        String[] preferred = {"vod-sources.json", "tvbox.json", "config.json",
-                "source.json", "sites.json"};
+        String[] preferred = {"vod-sources.json", "tvbox.json", "XYQTVBox.json",
+                "config.json", "source.json", "sites.json"};
         for (String name : preferred) {
             for (int i = 0; i < listing.length(); i++) {
                 JSONObject row = listing.optJSONObject(i);
