@@ -95,8 +95,8 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                     // fail this route promptly so the episode-level route policy can advance.
                     // Only attempt the bounded decoder retry when LibVLC can reproduce the
                     // request headers used by the primary Media3 attempt.
-                    if (unsupported.isEmpty() && !softwareDecoderRetried
-                            && currentPlaybackUrl != null) {
+                    if (VodLibVlcRetryPolicy.shouldRetrySoftwareDecoder(
+                            softwareDecoderRetried, currentPlaybackUrl, unsupported)) {
                         softwareDecoderRetried = true;
                         playing = false;
                         positionMs = 0L;
