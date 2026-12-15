@@ -4887,7 +4887,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vodSourceCatalogueHasMore=true;
             currentVodSourceCatalogueItems=new ArrayList<>(result);
           }
-          writeVodCache(cacheKey,result,true);
+          writeVodCache(cacheKey,result,!sourceBackedCatalogue||vodSourceCataloguePage>0);
           renderVodItems(category,result,status,results,false);
           status.setText(sourceBackedCatalogue
               ?("我的影视源".equals(category)
@@ -5085,10 +5085,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               vodSourceCataloguePageStartCount=roundStartCount;
           }
         }
+        boolean sourceScanComplete=pageCycleComplete&&lastSourceBatchHolder[0]
+            &&cooldownSkippedHolder[0]==0;
         if(merged.size()>accumulated.size()){
           currentVodSourceCatalogueItems=new ArrayList<>(merged);
           vodSourceCatalogueHasMore=true;
-          writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),merged,false);
+          writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),merged,sourceScanComplete);
           renderVodItems(category,merged,status,results,false);
           status.setText(!pageCycleComplete
               ?"部分影视源暂时无响应，已保留新结果；正在继续检查其他来源，未完成批次稍后重试。"
@@ -5100,6 +5102,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                        :("我的影视源".equals(category)?"我的影视源":"中国影视源 · "+category)+" · 已加载 "+merged.size()+" 部 · 第 "+page+" 页")));
         }else if(pageCycleComplete&&lastSourceBatchHolder[0]&&pageCursor>=1
             &&merged.size()<=roundStartCount){
+          if(sourceScanComplete)
+            writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),accumulated,true);
           vodSourceCatalogueHasMore=false;
           renderVodItems(category,accumulated,status,results,false);
           status.setText(cooldownSkippedHolder[0]>0
