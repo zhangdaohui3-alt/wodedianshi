@@ -4830,11 +4830,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                         :fetchCmsVodCatalogue(cmsSource,category);
                   }
                   long sourceElapsed=Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt);
-                  VodSourceRegistryStore.recordCatalogueScan(this,cmsSource.id,vodCatalogueTitleNames(result),sourceElapsed,true,System.currentTimeMillis());
+                  if(sourceBackedCatalogue)VodSourceRegistryStore.recordCatalogueScan(this,cmsSource.id,vodCatalogueTitleNames(result),sourceElapsed,true,System.currentTimeMillis());
                   VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
                   return result;
                 }catch(Exception sourceError){
-                  VodSourceRegistryStore.recordCatalogueScan(this,cmsSource.id,null,
+                  if(sourceBackedCatalogue)VodSourceRegistryStore.recordCatalogueScan(this,cmsSource.id,null,
                       Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt),false,System.currentTimeMillis());
                   if(VodSourceFailurePolicy.shouldRecordFailure(false,
                       Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
