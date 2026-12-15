@@ -4537,6 +4537,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final int[] configuredSourceBatchEnd={0},configuredSourceEligibleCount={0};
       final String[] configuredSourceFirstId={""},configuredSourceNextId={""};
       final boolean[] configuredSourceBatchComplete={true};
+      final int[] configuredSourceCooldownSkipped={0};
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
@@ -4793,6 +4794,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(sourceBackedCatalogue&&enabledSupportedSources>8)continue;
               if(!VodSourceRegistryStore.canAttempt(this,configuredSource.id,
                   System.currentTimeMillis())){
+                if(sourceBackedCatalogue)configuredSourceCooldownSkipped[0]++;
                 continue;
               }
               eligibleSources++;
@@ -4847,7 +4849,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         for(Future<ArrayList<VodItem>> pendingSource:sourceFutures)
           if(!pendingSource.isDone())initialSourceBatchComplete=false;
-        if(sourceBackedCatalogue&&sourceFutures.isEmpty()&&configuredSourceEligibleCount[0]>0)
+        if(sourceBackedCatalogue&&(configuredSourceCooldownSkipped[0]>0
+            ||(sourceFutures.isEmpty()&&configuredSourceEligibleCount[0]>0)))
           initialSourceBatchComplete=false;
         configuredSourceBatchComplete[0]=initialSourceBatchComplete;
         // Enforce one shared provider budget, not 6.5 seconds per provider.
