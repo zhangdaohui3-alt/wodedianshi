@@ -1,5 +1,6 @@
 package com.wodedianshi.domain;
 
+import com.wodedianshi.domain.core.recovery.ModuleRecoveryPolicy;
 import com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy;
 import com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy;
 
@@ -95,6 +96,16 @@ public final class SystemIntelligenceCoordinator {
     private static final int MAX_COMPLETED_EVENT_IDS = 64;
 
     public SystemIntelligenceCoordinator() { this(new PlaybackRecoveryPolicy()); }
+
+    /**
+     * The same global intelligence entry point also arbitrates module-scoped
+     * background recovery. Platform adapters execute the returned decision;
+     * this layer remains pure Java and owns no worker or persistence state.
+     */
+    public static ModuleRecoveryPolicy.Decision decideModuleRecovery(
+            ModuleRecoveryPolicy.Input input) {
+        return ModuleRecoveryPolicy.decide(input);
+    }
 
     SystemIntelligenceCoordinator(PlaybackRecoveryPolicy playbackPolicy) {
         if (playbackPolicy == null) throw new IllegalArgumentException("policy is required");

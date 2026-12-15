@@ -10,8 +10,8 @@ android {
         applicationId 'com.wodedianshi.tv'
         minSdk 23
         targetSdk 28
-        versionCode 246
-        versionName '4.78'
+        versionCode 247
+        versionName '4.79'
         // Android TV boxes use ARM; retain both 32-bit and 64-bit ARM for older Dangbei models.
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
@@ -66,6 +66,8 @@ dependencies {
     // Independent native playback engine; intentionally separate from Media3 renderers.
     implementation "org.videolan.android:libvlc-all:3.7.7"
     implementation "androidx.work:work-runtime:2.10.1"
+    // Official out-of-process JavaScript sandbox; runtime availability is checked on-device.
+    implementation "androidx.javascriptengine:javascriptengine:1.1.1"
     implementation "androidx.activity:activity:1.10.1"
     // Room 2.x is the stable Java-friendly Room line for this Java Android TV app.
     implementation "androidx.room:room-runtime:2.8.5"

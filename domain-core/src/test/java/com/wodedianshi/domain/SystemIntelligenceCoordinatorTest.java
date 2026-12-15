@@ -1,11 +1,21 @@
 package com.wodedianshi.domain;
 
+import com.wodedianshi.domain.core.recovery.ModuleRecoveryPolicy;
 import com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy;
 import com.wodedianshi.domain.recovery.ReplayPlaybackHandoffPolicy;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SystemIntelligenceCoordinatorTest {
+
+    @Test public void moduleRecoveryUsesTheSameGlobalIntelligenceEntryPoint() {
+        ModuleRecoveryPolicy.Decision d = SystemIntelligenceCoordinator.decideModuleRecovery(
+                new ModuleRecoveryPolicy.Input(ModuleRecoveryPolicy.FailureKind.TRANSIENT_IO,
+                        0, 100_000L, 0L, false, true, false, false));
+        assertEquals(ModuleRecoveryPolicy.Action.RETRY_WITH_BACKOFF, d.action);
+        assertEquals(5_000L, d.delayMs);
+    }
+
     @Test public void replayHandoffUsesTheGlobalIntelligenceEntryPoint() {
         SystemIntelligenceCoordinator c = new SystemIntelligenceCoordinator();
         ReplayPlaybackHandoffPolicy.Decision d = c.onReplayHandoff(
