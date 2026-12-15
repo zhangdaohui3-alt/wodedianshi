@@ -45,6 +45,27 @@ public class VodResultMergePolicyTest {
                 "https://api.example.cn/api.php/provide/vod", "", "opaque-id-123"));
     }
 
+    @Test public void metadataOnlyCmsRecordIsNotMistakenForPlayableRoute() {
+        assertFalse(VodResultMergePolicy.hasPlayableRoute(
+                "cms:vodsrc:0123456789abcdef01234567:vod-9", "", "", "", "",
+                "", ""));
+    }
+
+    @Test public void cmsEpisodeMetadataCountsAsPlayableOnlyWhenEpisodeUrlIsSafe() {
+        assertTrue(VodResultMergePolicy.hasPlayableRoute(
+                "cms:vodsrc:0123456789abcdef01234567:vod-9", "", "", "", "",
+                "线路一", "正片$https://media.example/movie.m3u8"));
+        assertFalse(VodResultMergePolicy.hasPlayableRoute(
+                "cms:vodsrc:0123456789abcdef01234567:vod-9", "", "", "", "",
+                "线路一", "正片$javascript:alert(1)"));
+    }
+
+    @Test public void t4ResolverTupleCountsAsPlayableRoute() {
+        assertTrue(VodResultMergePolicy.hasPlayableRoute(
+                "t4:source-1:vod-9", "", "https://api.example.cn/api.php/provide/vod",
+                "线路一", "opaque-id-123", "", ""));
+    }
+
     @Test public void playableResultReplacesMetadataOnlyResult() {
         assertTrue(VodResultMergePolicy.shouldReplace(false, true));
     }
