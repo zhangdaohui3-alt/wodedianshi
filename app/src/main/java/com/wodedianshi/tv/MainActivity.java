@@ -4645,8 +4645,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   return result;
                 }catch(Exception sourceError){
                   if(configuredSourceCatalogue)configuredSourceBatchSucceeded[0]=false;
-                  if(!(sourceError instanceof java.io.InterruptedIOException)
-                      &&!Thread.currentThread().isInterrupted())
+                  if(VodSourceFailurePolicy.shouldRecordFailure(false,
+                      Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
                     VodSourceRegistryStore.recordHealth(this,cmsSource.id,false,System.currentTimeMillis());
                   throw sourceError;
                 }
@@ -4808,8 +4808,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               VodSourceRegistryStore.recordHealth(this,selectedSource.id,true,System.currentTimeMillis());
               return pageItems;
             }catch(Exception failure){
-              if(!(failure instanceof java.io.InterruptedIOException)
-                  &&!Thread.currentThread().isInterrupted())
+              if(VodSourceFailurePolicy.shouldRecordFailure(false,
+                  Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
                 VodSourceRegistryStore.recordHealth(this,selectedSource.id,false,System.currentTimeMillis());
               throw failure;
             }
