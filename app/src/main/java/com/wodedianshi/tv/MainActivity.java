@@ -2828,7 +2828,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(int i=0;i<sources.size();i++){
           VodSourceDefinition source=sources.get(i);
           if(source.enabled)enabledCount++;
-          labels[i]=(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name();
+          VodSourceRegistryStore.CatalogueStats stats=
+              VodSourceRegistryStore.loadCatalogueStats(getApplicationContext(),source.id);
+          String coverage=stats.titleCount>0?(" · 目录 "+stats.titleCount+" 部"):" · 尚无目录统计";
+          labels[i]=(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
         }
         final int disabledCount=sources.size()-enabledCount;
         new AlertDialog.Builder(this).setTitle("影视源管理（启用 "+enabledCount+" / 停用 "+disabledCount+"；点选来源切换）")
