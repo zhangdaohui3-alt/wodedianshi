@@ -53,6 +53,7 @@ public final class VodSourceRegistryWorker extends Worker {
         WorkManager.getInstance(context.getApplicationContext()).enqueueUniquePeriodicWork(
                 WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request);
         VodSourceHealthProbeWorker.schedule(context);
+        VodSourceAutoActivationWorker.schedule(context);
         SharedPreferences prefs = context.getApplicationContext().getSharedPreferences("mytv", 0);
         long lastSuccess = prefs.getLong("vod_source_registry_last_success", 0L);
         int discoveryVersion = prefs.getInt("vod_source_registry_discovery_version", 0);
@@ -207,6 +208,12 @@ public final class VodSourceRegistryWorker extends Worker {
             prefs.edit().putString("vod_source_registry_repo_cursor",
                     repositoryBatch.nextCursor).apply();
         }
+        VodSourceRegistryStore.RegistrySnapshot beforeMerge =
+                VodSourceRegistryStore.readRegistry(context);
+        java.util.HashSet<String> existingSourceIds = new java.util.HashSet<>();
+        if (beforeMerge.readable) {
+            for (VodSourceDefinition source : beforeMerge.sources) existingSourceIds.add(source.id);
+        }
         discovered.addAll(pendingSources.values());
         if (successful == 0 && pendingSources.isEmpty()) {
             prefs.edit().putString("vod_source_registry_status",
@@ -221,6 +228,11 @@ public final class VodSourceRegistryWorker extends Worker {
                     "影视源注册表读取或保存失败，本次保留旧数据并等待重试").apply();
             return Result.retry();
         }
+        ArrayList<String> newCandidateIds = new ArrayList<>();
+        for (VodSourceDefinition candidate : pendingSources.values()) {
+            if (!existingSourceIds.contains(candidate.id)) newCandidateIds.add(candidate.id);
+        }
+        VodSourceAutoActivationWorker.enqueue(context, newCandidateIds);
         prefs.edit()
                 .putLong("vod_source_registry_last_success", System.currentTimeMillis())
                 .putInt("vod_source_registry_discovery_version", DISCOVERY_VERSION)
