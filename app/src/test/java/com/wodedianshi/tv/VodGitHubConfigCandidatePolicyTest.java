@@ -24,6 +24,32 @@ public class VodGitHubConfigCandidatePolicyTest {
         }
     }
 
+    @Test public void parsesCommentedJsonAndTrailingCommasWithoutDamagingUrls() {
+        String json = "// source catalog comment\n"
+                + "{/* block comment */\"sites\":["
+                + "{\"name\":\"CMS\",\"type\":1,\"api\":\"https://cms.example/api\",\"searchable\":1,},"
+                + "// trailing row comment\n]}";
+        List<VodSourceDefinition> result = VodGitHubConfigCandidatePolicy.parse(json);
+        assertEquals(1, result.size());
+        assertEquals("GitHub候选·CMS", result.get(0).name);
+    }
+
+    @Test public void decodesCommonTvboxBase64MarkerWithoutExecutingScripts() {
+        String encoded = "YmFzZTY0**eyJzaXRlcyI6W3sibmFtZSI6IkNNUyIsInR5cGUiOjEs"
+                + "ImFwaSI6Imh0dHBzOi8vY21zLmV4YW1wbGUvYXBpIiwic2VhcmNoYWJsZSI6MX1dfQ==";
+        List<VodSourceDefinition> result = VodGitHubConfigCandidatePolicy.parse(encoded);
+        assertEquals(1, result.size());
+        assertEquals("GitHub候选·CMS", result.get(0).name);
+        assertFalse(result.get(0).enabled);
+    }
+
+    @Test public void rejectsRepositoryConfigsExplicitlyMarkedNonPublic() {
+        String json = "// 本配置不公开，请勿公开\n"
+                + "{\"sites\":[{\"name\":\"CMS\",\"type\":1,"
+                + "\"api\":\"https://cms.example/api\",\"searchable\":1}]}";
+        assertTrue(VodGitHubConfigCandidatePolicy.parse(json).isEmpty());
+    }
+
     @Test public void rejectsMalformedAndNonJsonConfigs() {
         assertTrue(VodGitHubConfigCandidatePolicy.parse("not-json").isEmpty());
         assertTrue(VodGitHubConfigCandidatePolicy.parse("{\"spider\":\"remote.jar\"}").isEmpty());
