@@ -73,7 +73,6 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
             }
             @Override public void onAudioTrackState(int count, int selected) {
                 Listener current = listener;
-                final String failureDetail = detail;
                 if (!revoked && !released && current != null) mainHandler.post(() -> {
                     if (revoked || released || listener != current) return;
                     current.onAudioTrackState(count, selected);
