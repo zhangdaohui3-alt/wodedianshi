@@ -5188,7 +5188,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     purgeCancelledTasks(vodSourceWorker);
   }
   private static boolean isNotVerifiedChinaRecord(CmsVodApiParser.Item record){
-    return record!=null&&VodRegionPolicy.isNotVerifiedChina(record.area,record.language);
+    return record!=null&&VodRegionPolicy.isExplicitlyForeign(record.area,record.language);
   }
 
   private ArrayList<VodItem> fetchCmsVodSource(VodSourceDefinition source,String keyword)throws Exception{
