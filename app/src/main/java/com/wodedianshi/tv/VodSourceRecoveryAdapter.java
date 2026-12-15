@@ -3,6 +3,7 @@ package com.wodedianshi.tv;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.wodedianshi.domain.SystemIntelligenceCoordinator;
 import com.wodedianshi.domain.core.recovery.ModuleRecoveryPolicy;
 
 import java.util.HashSet;
@@ -30,7 +31,7 @@ final class VodSourceRecoveryAdapter {
         boolean safeMode = sourceId != null && safeIds.contains(sourceId);
         int failures = health == null ? 0 : health.consecutiveFailures;
         long cooldownUntil = health == null ? 0L : health.nextAttemptAtMs;
-        ModuleRecoveryPolicy.Decision decision = ModuleRecoveryPolicy.decide(
+        ModuleRecoveryPolicy.Decision decision = SystemIntelligenceCoordinator.decideModuleRecovery(
                 new ModuleRecoveryPolicy.Input(
                         ModuleRecoveryPolicy.FailureKind.TRANSIENT_IO,
                         failures, nowMs, cooldownUntil, playbackActive, true,
