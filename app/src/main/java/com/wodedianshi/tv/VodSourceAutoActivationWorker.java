@@ -198,7 +198,7 @@ public final class VodSourceAutoActivationWorker extends Worker {
         try {
             if (kind == VodSourceDefinition.Kind.M3U) {
                 for (VodM3uParser.Item item : VodM3uParser.browse(payload, "", 0, 200)) {
-                    if (item != null && VodRegionPolicy.isChineseM3uCategory(item.category)
+                    if (item != null && VodRegionPolicy.isChinaM3uEvidence(item.category)
                             && SourceSelectionPolicy.isHttpUrl(item.url)) return true;
                 }
                 return false;
