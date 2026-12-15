@@ -5,7 +5,7 @@ import static org.junit.Assert.*;
 
 public class VodRegionPolicyTest {
     @Test public void acceptsChineseRegionsAndRejectsExplicitForeignRegions() {
-        assertFalse(VodRegionPolicy.isClearlyForeign("中国大陆", "国语"));
+        assertFalse(VodRegionPolicy.isNotVerifiedChina("中国大陆", "国语"));
         assertFalse(VodRegionPolicy.isClearlyForeign("香港", "粤语"));
         assertFalse(VodRegionPolicy.isClearlyForeign("台湾", "国语"));
         assertFalse(VodRegionPolicy.isClearlyForeign("臺灣", "國語"));
