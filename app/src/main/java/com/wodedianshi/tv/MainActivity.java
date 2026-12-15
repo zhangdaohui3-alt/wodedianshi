@@ -8538,12 +8538,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void finishSingleChannelRefresh(PendingSingleChannelRefresh request,
       SourceUpdateWorker.SingleRefreshResult outcome,Exception error){
-    // Even if the user leaves the channel just after the durable commit, the
-    // new Room version must be read on the next idle reload. Do not claim that
-    // the complete in-memory catalogue now matches the new checkpoint.
-    if(outcome!=null&&outcome.status==SourceUpdateWorker.SingleRefreshResult.Status.SAVED)
-      catalogueReloadDeferredForPlayback=true;
+    // A visible-channel refresh commits only that channel. Keep the rest of the
+    // loaded catalogue in memory; reload the full Room snapshot only if the
+    // user changed channels before the result could be safely applied.
     if(!singleChannelRequestCurrent(request)){
+      if(outcome!=null&&outcome.status==SourceUpdateWorker.SingleRefreshResult.Status.SAVED)
+        catalogueReloadDeferredForPlayback=true;
       if(pendingSingleChannelRefresh==request)cancelSingleChannelRefresh();
       reloadDeferredCatalogueIfIdle();return;
     }
@@ -8565,6 +8565,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(outcome==null){toast("刷新未完成");return;}
     if(outcome.status==SourceUpdateWorker.SingleRefreshResult.Status.SAVED){
+      boolean patchedCurrentChannel=false;
       synchronized(channels){
         synchronized(cataloguePersistLock){
           Channel channel=request.channel;
@@ -8592,10 +8593,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               channelsByUrl.putIfAbsent(entry.getKey(),channel);
             }
             channel.activeSource=channel.backups.indexOf(resumedUrl);
+            // This Room transaction changed only the current channel's source
+            // rows. All other in-memory catalogue rows remain at the same
+            // checkpoint, so advance the local version without a full reload.
+            loadedRoomCatalogueVersion=outcome.catalogueVersion;
             catalogueMutationGeneration++;catalogueMembershipGeneration++;
+            patchedCurrentChannel=true;
           }
         }
       }
+      if(!patchedCurrentChannel)catalogueReloadDeferredForPlayback=true;
       int replaced=outcome.replacedRoutes.size();
       toast("频道恢复完成：旧线路通过 "+outcome.savedHealthy+"/"+outcome.savedChecked
           +" 条（有结论 "+outcome.savedConclusive+" 条）；新候选验证通过 "+outcome.validated+" 条，新增 "+(outcome.added-replaced)
