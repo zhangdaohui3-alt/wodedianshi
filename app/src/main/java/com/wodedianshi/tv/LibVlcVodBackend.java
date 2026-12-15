@@ -117,7 +117,7 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
         final java.util.Map<String, String> headers = requestHeaders == null
                 ? java.util.Collections.emptyMap()
                 : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(requestHeaders));
-        unsupportedRequestHeaders = String.join(",",
+        unsupportedRequestHeaders = android.text.TextUtils.join(",",
                 LibVlcPlaybackEngine.unsupportedRequestHeaderNames(headers));
         submit(() -> {
             if (released) {
