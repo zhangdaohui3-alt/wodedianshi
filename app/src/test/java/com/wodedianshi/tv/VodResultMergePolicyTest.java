@@ -60,4 +60,20 @@ public class VodResultMergePolicyTest {
     @Test public void laterPlayableDuplicateDoesNotReplaceExistingPlayable() {
         assertFalse(VodResultMergePolicy.shouldReplace(true, true));
     }
+    @Test public void metadataOnlyCmsRecordIsSelectableForLazyDetailLookup() {
+        String id = "cms:vodsrc:0123456789abcdef01234567:vod-9";
+        assertTrue(VodResultMergePolicy.isDisplayableCatalogueItem(id, "流浪地球",
+                "", "", "", ""));
+    }
+
+    @Test public void metadataOnlyCmsRecordRequiresStableSourceAndRecordIdentity() {
+        assertFalse(VodResultMergePolicy.isDisplayableCatalogueItem("cms:source:vod-9",
+                "影片", "", "", "", ""));
+        assertFalse(VodResultMergePolicy.isDisplayableCatalogueItem(
+                "cms:vodsrc:0123456789abcdef01234567:", "影片", "", "", "", ""));
+        assertFalse(VodResultMergePolicy.isDisplayableCatalogueItem(
+                "cms:vodsrc:0123456789abcdef01234567:vod-9", "", "", "", "", ""));
+    }
+
+
 }
