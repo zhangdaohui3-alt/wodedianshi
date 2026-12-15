@@ -115,6 +115,12 @@ public final class VodSourceRegistryStore {
         return loadHealth(context, sourceId).canAttempt(nowMs);
     }
 
+    /** Dimension-aware gate; API, resolution and output cooldowns never overwrite one another. */
+    public static boolean canAttempt(Context context, String sourceId,
+                                     HealthDimension dimension, long nowMs) {
+        return loadHealth(context, sourceId, dimension).canAttempt(nowMs);
+    }
+
     public enum HealthDimension { API, PLAYBACK_RESOLUTION, PLAYBACK_OUTPUT }
 
     /** Read a health dimension independently; legacy source rows remain the API dimension. */

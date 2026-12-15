@@ -110,20 +110,28 @@ public class SourceUpdateWorker extends Worker {
   static final class SingleRefreshResult {
     enum Status { BUSY, DEFERRED, FULL, NO_NEW_SOURCE, SAVED }
     final Status status;
-    final int candidates,checked,validated,added;
+    final int candidates,checked,validated,added,savedChecked,savedConclusive,savedHealthy;
     final long catalogueVersion;
     final boolean bounded;
     final Map<String,Set<String>> addedRoutes;
     final Map<String,String> replacedRoutes;
     SingleRefreshResult(Status status,int candidates,int checked,int validated,int added,
         long catalogueVersion,boolean bounded){
-      this(status,candidates,checked,validated,added,catalogueVersion,bounded,Collections.emptyMap(),Collections.emptyMap());
+      this(status,candidates,checked,validated,added,catalogueVersion,bounded,
+          Collections.emptyMap(),Collections.emptyMap(),0,0,0);
     }
     SingleRefreshResult(Status status,int candidates,int checked,int validated,int added,
         long catalogueVersion,boolean bounded,Map<String,Set<String>> addedRoutes,Map<String,String> replacedRoutes){
+      this(status,candidates,checked,validated,added,catalogueVersion,bounded,
+          addedRoutes,replacedRoutes,0,0,0);
+    }
+    SingleRefreshResult(Status status,int candidates,int checked,int validated,int added,
+        long catalogueVersion,boolean bounded,Map<String,Set<String>> addedRoutes,
+        Map<String,String> replacedRoutes,int savedChecked,int savedConclusive,int savedHealthy){
       this.status=status;this.candidates=candidates;this.checked=checked;
       this.validated=validated;this.added=added;this.catalogueVersion=catalogueVersion;
       this.bounded=bounded;this.addedRoutes=addedRoutes;this.replacedRoutes=replacedRoutes;
+      this.savedChecked=savedChecked;this.savedConclusive=savedConclusive;this.savedHealthy=savedHealthy;
     }
   }
   /** Resolve the visible channel against the newest committed Room row, not
@@ -186,35 +194,92 @@ public class SourceUpdateWorker extends Worker {
       ArrayList<String> existing=new ArrayList<>();
       for(com.wodedianshi.tv.db.BackupSourceEntity source:dao.getBackupSourcesForChannel(channelId))
         existing.add(source.url);
-      // Full channels still search; retirement requires stored failure evidence.
+      // An explicit recovery refresh rechecks every saved route as well as
+      // discovering new candidates. Only conclusive observations change the
+      // durable score/failure streak; timeouts and network pressure are neutral.
       final boolean full=existing.size()>=MAX_SOURCES_PER_CHANNEL;
       SingleChannelCandidateSearch.Target target=new SingleChannelCandidateSearch.Target(row.name,row.groupName,row.tvgId,row.tvgName);
-      final int limit=viewing?2:4;
-      SingleChannelCandidateSearch.SearchResult found=SingleChannelCandidateSearch.searchCached(context,channelId,target,existing,limit,paused);
-      SingleChannelCandidateSearch.tryOnlineFallback(found,target,existing,viewing,paused);
-      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+(viewing?30000L:60000L);
+      JSONObject priorScores=new JSONObject(),streaks=new JSONObject();
+      com.wodedianshi.tv.db.ManualProbeQualityStore.loadUrls(context,
+          com.wodedianshi.tv.db.ManualProbeQualityStore.PUBLISHED_OWNER,existing,
+          new HashSet<>(),priorScores,streaks,paused);
+      HashSet<String> qualityDirty=new HashSet<>();
+      HashSet<String> eligible=new HashSet<>();
+      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+420000L;
+      int savedChecked=0,savedConclusive=0,savedHealthy=0;
+      for(String old:existing){
+        SourceProbeTimePolicy.checkPaused(paused);
+        if(android.os.SystemClock.elapsedRealtime()>=stageDeadline)break;
+        savedChecked++;
+        String key=StableKey.url(old);
+        boolean routeConclusive=false;
+        for(int attempt=0;attempt<SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT;attempt++){
+          SourceProbeTimePolicy.checkPaused(paused);
+          long now=android.os.SystemClock.elapsedRealtime();
+          if(stageDeadline-now<1000L)break;
+          // Three independent short requests let one recovery click identify
+          // clearly dead routes, while slow/time-limited responses stay neutral.
+          long addressDeadline=Math.min(stageDeadline,now+7500L);
+          ProbeResult observation=probe(old,addressDeadline,false,paused,false,false);
+          SourceProbeTimePolicy.checkPaused(paused);
+          if(observation.inconclusive()
+              ||android.os.SystemClock.elapsedRealtime()>=addressDeadline)continue;
+          if(!routeConclusive){savedConclusive++;routeConclusive=true;}
+          storePreflightScore(priorScores,key,observation);
+          int streak=SourceMaintenanceRetentionPolicy.nextFailureStreak(
+              streaks.optInt(key,0),observation.valid);
+          if(streak==0)streaks.remove(key);else streaks.put(key,streak);
+          qualityDirty.add(key);
+          if(observation.valid){savedHealthy++;break;}
+        }
+        int streak=streaks.optInt(key,0);
+        if(streak>=SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT
+            &&SourceQualityScorer.isFailedProbeScore(priorScores.optDouble(key,0.0)))
+          eligible.add(SourceSelectionPolicy.endpointKey(old));
+      }
+      if(!qualityDirty.isEmpty()){
+        new com.wodedianshi.tv.db.AppStateEditor(context)
+            .putPublishedQuality(com.wodedianshi.tv.db.ManualProbeQualityStore.changes(
+                com.wodedianshi.tv.db.ManualProbeQualityStore.PUBLISHED_OWNER,
+                qualityDirty,priorScores,streaks),paused)
+            .applyAtCatalogueVersion(expectedVersion,paused);
+      }
+      // The stable primary is deliberately retained. Every other repeatedly
+      // failed route may be replaced after playback has stopped.
+      eligible.remove(SourceSelectionPolicy.endpointKey(row.primaryUrl));
+      // Discover from the complete configured public-feed rotation, then keep
+      // checking candidates until every free/repairable slot is filled or the
+      // bounded recovery deadline is reached (not merely the first eight rows).
+      SingleChannelCandidateSearch.SearchResult found=SingleChannelCandidateSearch.searchCached(
+          context,channelId,target,existing,SingleChannelCandidateSearch.MAX_CANDIDATES,paused);
+      SingleChannelCandidateSearch.tryOnlineFallback(found,target,existing,false,paused);
+      int slotsNeeded=Math.max(0,MAX_SOURCES_PER_CHANNEL-existing.size()+eligible.size());
+      final int limit=SingleChannelCandidateSearch.MAX_CANDIDATES;
       int checked=0;
       boolean cachedConclusive=true;
       ArrayList<SingleChannelCandidateSearch.Candidate> passed=new ArrayList<>();
       HashMap<String,Integer> scores=new HashMap<>();
       for(SingleChannelCandidateSearch.Candidate candidate:found.candidates){
         SourceProbeTimePolicy.checkPaused(paused);
-        if(checked>=limit)break;
+        if(checked>=limit||passed.size()>=slotsNeeded)break;
         long addressDeadline=SourceProbeTimePolicy.initialAddressDeadline(
             stageDeadline,android.os.SystemClock.elapsedRealtime());
         if(addressDeadline==0L)break;
         checked++;
-        ProbeResult observation=probe(candidate.url,addressDeadline,viewing,paused,false);
+        ProbeResult observation=probe(candidate.url,addressDeadline,false,paused,false,false);
         SourceProbeTimePolicy.checkPaused(paused);
         if(observation.inconclusive()
             ||android.os.SystemClock.elapsedRealtime()>=addressDeadline){
-          if(checked<=found.cachedCandidates)cachedConclusive=false;
+          int cachedChecked=Math.max(0,checked-found.onlineCandidates);
+          if(cachedChecked>0&&cachedChecked<=found.cachedCandidates)cachedConclusive=false;
           continue;
         }
         if(!observation.valid)continue;
         passed.add(candidate);scores.put(candidate.url,observation.score);
       }
-      boolean bounded=found.bounded||found.missingFeeds>0||checked<found.candidates.size();
+      boolean bounded=found.bounded||found.missingFeeds>0
+          ||(passed.size()<slotsNeeded&&checked<found.candidates.size())
+          ||savedConclusive<existing.size();
       passed.sort((x,y)->Integer.compare(scores.get(y.url),scores.get(x.url)));
       LinkedHashMap<String,Set<String>> verified=new LinkedHashMap<>();
       for(SingleChannelCandidateSearch.Candidate candidate:passed)
@@ -223,28 +288,17 @@ public class SourceUpdateWorker extends Worker {
       if(verified.isEmpty()){
         SingleChannelCandidateSearch.persistCompletedSearch(context,found,checked,cachedConclusive,paused);
         return new SingleRefreshResult(SingleRefreshResult.Status.NO_NEW_SOURCE,found.candidates.size(),
-            checked,0,0,expectedVersion,bounded);
+            checked,0,0,expectedVersion,bounded,Collections.emptyMap(),Collections.emptyMap(),
+            savedChecked,savedConclusive,savedHealthy);
       }
-      HashSet<String> eligible=new HashSet<>();
       HashMap<String,Double> quality=new HashMap<>();
       for(String candidate:verified.keySet())quality.put(candidate,(double)scores.get(candidate));
-      if(full||existing.size()+verified.size()>MAX_SOURCES_PER_CHANNEL){
-        JSONObject priorScores=new JSONObject(),streaks=new JSONObject();
-        com.wodedianshi.tv.db.ManualProbeQualityStore.loadUrls(context,
-            com.wodedianshi.tv.db.ManualProbeQualityStore.PUBLISHED_OWNER,existing,new HashSet<>(),priorScores,streaks,paused);
-        for(String old:existing){
-          String key=StableKey.url(old);
-          double score=priorScores.optDouble(key,0.0);
-          quality.put(old,score);
-          if(streaks.optInt(key,0)>=SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT
-              &&SourceQualityScorer.isFailedProbeScore(score))
-            eligible.add(SourceSelectionPolicy.endpointKey(old));
-        }
-      }
+      for(String old:existing)
+        quality.put(old,priorScores.optDouble(StableKey.url(old),0.0));
       java.util.Comparator<String> bestFirst=(a,b)->Double.compare(quality.getOrDefault(b,0.0),quality.getOrDefault(a,0.0));
       com.wodedianshi.tv.db.RoomCatalogueWriter.ChannelRefreshResult commit=
           com.wodedianshi.tv.db.RoomCatalogueWriter.refreshVerifiedChannelSources(
-              context,channelId,expectedVersion,verified,playingUrl,eligible,bestFirst,paused);
+              context,channelId,expectedVersion,verified,"",eligible,bestFirst,paused);
       // A committed route must still be reported if cancellation or a cursor
       // write failure happens after the transaction. Re-scanning is safe.
       try{SingleChannelCandidateSearch.persistCompletedSearch(context,found,checked,cachedConclusive,paused);}
@@ -252,7 +306,7 @@ public class SourceUpdateWorker extends Worker {
       return new SingleRefreshResult(commit.addedSources>0?SingleRefreshResult.Status.SAVED:
           (full?SingleRefreshResult.Status.FULL:SingleRefreshResult.Status.NO_NEW_SOURCE),
           found.candidates.size(),checked,passed.size(),commit.addedSources,commit.catalogueVersion,
-          bounded,commit.addedRoutes,commit.replacedRoutes);
+          bounded,commit.addedRoutes,commit.replacedRoutes,savedChecked,savedConclusive,savedHealthy);
     }finally{
       SOURCE_WORK_ACTIVE.set(false);
     }

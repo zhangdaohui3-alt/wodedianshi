@@ -81,4 +81,28 @@ public class VodSourceRegistryStoreTest {
         assertEquals(expected.id, snapshot.sources.get(0).id);
         assertFalse(snapshot.sources.get(0).enabled);
     }
+
+    @Test public void emptyManifestMustNotBeTreatedAsSuccessfulSourceRefresh() {
+        VodSourceImportParser.Result empty = VodSourceImportParser.parse(
+                "{\"schemaVersion\":1,\"sources\":[]}");
+        assertTrue(empty.sources.isEmpty());
+        assertTrue(empty.rejected.isEmpty());
+        assertFalse(VodSourceRegistryWorker.hasImportableSources(empty));
+
+        VodSourceImportParser.Result unsupported = VodSourceImportParser.parse(
+                "{\"sites\":[{\"type\":3,\"name\":\"Spider\",\"api\":\"csp_Demo\"}]}");
+        assertTrue(unsupported.sources.isEmpty());
+        assertFalse(unsupported.rejected.isEmpty());
+        assertFalse(VodSourceRegistryWorker.hasImportableSources(unsupported));
+
+        VodSourceImportParser.Result valid = VodSourceImportParser.parse(
+                "https://cms.example/api.php/provide/vod/");
+        assertTrue(VodSourceRegistryWorker.hasImportableSources(valid));
+    }
+
+    @Test public void failedRegistryMergeMustNotBeRecordedAsSuccessfulRefresh() {
+        assertFalse(VodSourceRegistryWorker.isRegistryMergeSuccessful(-1));
+        assertTrue(VodSourceRegistryWorker.isRegistryMergeSuccessful(0));
+        assertTrue(VodSourceRegistryWorker.isRegistryMergeSuccessful(3));
+    }
 }
