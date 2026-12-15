@@ -113,16 +113,15 @@ public final class CmsVodApiParser {
     public static List<String> findCategoryIds(List<Category> categories, String displayName) {
         String wanted = normalizeCategoryName(displayName);
         if (wanted.isEmpty() || categories == null) return Collections.emptyList();
-        for (Category category : categories) {
-            if (category != null && wanted.equals(normalizeCategoryName(category.name)))
-                return Collections.singletonList(category.id);
-        }
         ArrayList<String> matchingIds = new ArrayList<>();
         java.util.HashSet<String> seen = new java.util.HashSet<>();
         for (Category category : categories) {
             if (category == null) continue;
             String providerName = normalizeCategoryName(category.name);
-            if (matchesBroadCategory(wanted, providerName) && seen.add(category.id))
+            // Include an exact parent category and its clearly named children.
+            // Some CMS providers expose an empty parent plus populated genre IDs.
+            if ((wanted.equals(providerName) || matchesBroadCategory(wanted, providerName))
+                    && seen.add(category.id))
                 matchingIds.add(category.id);
         }
         return matchingIds.isEmpty() ? Collections.<String>emptyList()
