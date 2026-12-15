@@ -18,6 +18,7 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
     private volatile boolean released = true;
     private volatile boolean revoked;
     private volatile boolean playing;
+    private volatile String unsupportedRequestHeaders = "";
     private volatile long positionMs, durationMs;
     private volatile long displayedPictures, playedAudioBuffers;
     private final java.util.concurrent.ExecutorService worker;
@@ -78,7 +79,10 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
             @Override public void onBuffering(float percent) { }
             @Override public void onFailure(String reason) {
                 Listener current = listener;
-                if (!revoked && !released && current != null) mainHandler.post(() -> { if (!revoked && !released && listener == current) current.onFailure(reason); });
+                String unsupported = unsupportedRequestHeaders;
+                String detail = unsupported.isEmpty() ? reason
+                        : reason + " [LibVLC不支持的请求头名称=" + unsupported + "]";
+                if (!revoked && !released && current != null) mainHandler.post(() -> { if (!revoked && !released && listener == current) current.onFailure(detail); });
             }
             @Override public void onStopped() { }
             @Override public void onEndReached() {
@@ -113,6 +117,8 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
         final java.util.Map<String, String> headers = requestHeaders == null
                 ? java.util.Collections.emptyMap()
                 : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(requestHeaders));
+        unsupportedRequestHeaders = String.join(",",
+                LibVlcPlaybackEngine.unsupportedRequestHeaderNames(headers));
         submit(() -> {
             if (released) {
                 engine.initialize();
