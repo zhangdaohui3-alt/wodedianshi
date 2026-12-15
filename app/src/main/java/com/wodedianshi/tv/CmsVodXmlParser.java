@@ -80,7 +80,8 @@ public final class CmsVodXmlParser {
             items.add(new CmsVodApiParser.Item(id, title,
                     childText(video, "pic"), childText(video, "year"),
                     childText(video, "note"), childText(video, "des"),
-                    join(flags, "$$$"), join(playLines, "$$$")));
+                    join(flags, "$$"), join(playLines, "$$"),
+                    childText(video, "area"), childText(video, "lang"), childText(video, "type")));
         }
         return new CmsVodApiParser.Page(page, pageCount, limit, total, items);
     }
