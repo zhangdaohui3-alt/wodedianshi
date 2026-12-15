@@ -4536,6 +4536,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean sourceBackedCatalogue=isChinaSourceBackedCategory(category);
       final int[] configuredSourceBatchEnd={0},configuredSourceEligibleCount={0};
       final String[] configuredSourceFirstId={""},configuredSourceNextId={""};
+      final boolean[] configuredSourceBatchComplete={true};
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
@@ -4833,16 +4834,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
         }
         long sourceDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
+        boolean initialSourceBatchComplete=true;
         for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
           long remaining=sourceDeadline-android.os.SystemClock.elapsedRealtime();
-          if(remaining<=0L)break;
+          if(remaining<=0L){initialSourceBatchComplete=false;break;}
           Future<ArrayList<VodItem>> completedSource=sourceCompletion.poll(remaining,TimeUnit.MILLISECONDS);
-          if(completedSource==null)break;
+          if(completedSource==null){initialSourceBatchComplete=false;break;}
           try{
             ArrayList<VodItem> sourceItems=completedSource.get();
             if(sourceItems!=null)for(VodItem item:sourceItems)if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
-          }catch(Exception ignored){}
+          }catch(Exception failedSource){initialSourceBatchComplete=false;}
         }
+        for(Future<ArrayList<VodItem>> pendingSource:sourceFutures)
+          if(!pendingSource.isDone())initialSourceBatchComplete=false;
+        if(sourceBackedCatalogue&&sourceFutures.isEmpty()&&configuredSourceEligibleCount[0]>0)
+          initialSourceBatchComplete=false;
+        configuredSourceBatchComplete[0]=initialSourceBatchComplete;
         // Enforce one shared provider budget, not 6.5 seconds per provider.
         for(Future<ArrayList<VodItem>> pendingSource:sourceFutures)if(!pendingSource.isDone()){
           pendingSource.cancel(true);
@@ -4868,7 +4875,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(isFinishing()||request!=vodRequestId)return;
         if(!result.isEmpty()){
           if(sourceBackedCatalogue){
-            boolean initialBatchComplete=true;
+            boolean initialBatchComplete=configuredSourceBatchComplete[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
@@ -4895,7 +4902,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
         }else if(cached.isEmpty()){
           if(sourceBackedCatalogue){
-            boolean initialBatchComplete=true;
+            boolean initialBatchComplete=configuredSourceBatchComplete[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
