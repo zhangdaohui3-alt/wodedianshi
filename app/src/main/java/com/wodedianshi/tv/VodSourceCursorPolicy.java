@@ -26,13 +26,18 @@ public final class VodSourceCursorPolicy {
                 : safe(orderedSourceIds.get(0));
     }
 
-    /** Advance after each bounded attempt; a failed provider must not block later providers. */
+    /** Advance the source cursor after an attempted batch, even when a provider fails. */
     public static boolean shouldAdvanceAfterBatch(boolean hasRequestFailure,
                                                   boolean hasUnfinishedRequest) {
-        // Failed providers are recorded in their own health state and retried on
-        // a later catalogue refresh. Pending tasks are cancelled at the batch
-        // deadline, so neither condition should pin the shared source cursor.
+        // Failure and timeout must not pin later providers. The caller separately
+        // tracks whether the whole page cycle is complete before increasing page.
         return true;
+    }
+
+    /** A batch is complete only when every submitted request finished successfully. */
+    public static boolean isBatchComplete(boolean hasRequestFailure,
+                                          boolean hasUnfinishedRequest) {
+        return !hasRequestFailure && !hasUnfinishedRequest;
     }
 
     private static String safe(String value) {
