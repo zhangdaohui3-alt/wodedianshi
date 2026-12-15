@@ -220,4 +220,40 @@ public class CmsVodApiParserTest {
     }
 
 
+
+    @Test public void resolvesChineseGenreAliasesForRealProviderCategories() throws Exception {
+        java.util.List<CmsVodApiParser.Category> categories =
+                CmsVodApiParser.parseCategories("{\"class\":["
+                        + "{\"type_id\":\"11\",\"type_name\":\"动作\"},"
+                        + "{\"type_id\":\"12\",\"type_name\":\"悬疑\"},"
+                        + "{\"type_id\":\"13\",\"type_name\":\"科幻电影\"},"
+                        + "{\"type_id\":\"14\",\"type_name\":\"真人秀\"}]}");
+        assertEquals(java.util.Collections.singletonList("11"),
+                CmsVodApiParser.findCategoryIds(categories, "动作片"));
+        assertEquals(java.util.Collections.singletonList("12"),
+                CmsVodApiParser.findCategoryIds(categories, "悬疑"));
+        assertEquals(java.util.Collections.singletonList("13"),
+                CmsVodApiParser.findCategoryIds(categories, "科幻"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("战争片", "War"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("犯罪", "Crime"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("恐怖片", "Thriller"));
+    }
+
+    @Test public void matchesRegionAndQualityFiltersAgainstItemMetadata() throws Exception {
+        CmsVodApiParser.Page page = CmsVodApiParser.parse("{\"list\":["
+                + "{\"vod_id\":\"1\",\"vod_name\":\"香港经典电影 4K\","
+                + "\"vod_area\":\"香港\",\"vod_lang\":\"粤语\","
+                + "\"vod_remarks\":\"2160P UHD\",\"type_name\":\"电影\"},"
+                + "{\"vod_id\":\"2\",\"vod_name\":\"台湾剧情片\","
+                + "\"vod_area\":\"台湾\",\"vod_lang\":\"国语\","
+                + "\"vod_remarks\":\"1080P\",\"type_name\":\"剧情\"}]}");
+        CmsVodApiParser.Item hongKong = page.items.get(0);
+        CmsVodApiParser.Item taiwan = page.items.get(1);
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("香港", hongKong));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("4K超清电影", hongKong));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("台湾", taiwan));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("华语经典", taiwan));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("1080P高清电影", taiwan));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("香港", taiwan));
+    }
 }

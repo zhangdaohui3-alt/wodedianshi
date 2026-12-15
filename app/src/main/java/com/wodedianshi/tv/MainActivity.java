@@ -3153,7 +3153,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         chip.setMinHeight(0);chip.setMinimumHeight(0);chip.setMinWidth(0);
         chip.setPadding(dp(9),0,dp(9),0);styleTvButton(chip,Color.rgb(35,58,82));
         row.addView(chip,new LinearLayout.LayoutParams(-2,dp(32)));
-        chip.setOnClickListener(v->{query.setText(term);query.setSelection(query.length());searchButton.performClick();});
+        chip.setOnClickListener(v->{
+          // These chips are catalogue filters, not title-search keywords.
+          // Keep the selected filter as the active category so refresh and paging
+          // continue using the same provider-side classification.
+          activeVodCategory=term;
+          activeVodQuery="";
+          query.setText("");
+          updateVodCategoryHighlight(categoryButtons,categoryButtons.containsKey(term)?term:null);
+          setVodCategoryHover(null);
+          loadVodCatalogue(term,panel,status,results,true);
+        });
       }
       rowScroll.addView(row);suggestionPanel.addView(rowScroll,new LinearLayout.LayoutParams(-1,dp(34)));
     }
@@ -5295,7 +5305,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())
           throw new java.io.InterruptedIOException("影视目录加载已取消");
-        if(filterByDeclaredType&&!CmsVodApiParser.matchesDisplayCategory(category,record.typeName))continue;
+        if(filterByDeclaredType&&!CmsVodApiParser.matchesDisplayCategory(category,record))continue;
         if(isNotVerifiedChinaRecord(record))continue;
         if(!seenRecords.add(record.id))continue;
         VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
@@ -5399,7 +5409,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           firstPage,pageCount,page.pageCount);
       if(page.items.isEmpty())break;
       for(CmsVodApiParser.Item record:page.items){
-        if(filterByDeclaredType&&!CmsVodApiParser.matchesDisplayCategory(category,record.typeName))continue;
+        if(filterByDeclaredType&&!CmsVodApiParser.matchesDisplayCategory(category,record))continue;
         if(Thread.currentThread().isInterrupted())
           throw new java.io.InterruptedIOException("T4影视请求已取消");
 
