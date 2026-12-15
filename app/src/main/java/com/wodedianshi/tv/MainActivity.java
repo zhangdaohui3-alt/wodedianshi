@@ -2830,6 +2830,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           @Override public void onChanged(androidx.work.WorkInfo info){
             if(info==null)return;
             androidx.work.WorkInfo.State state=info.getState();
+            if(state==androidx.work.WorkInfo.State.ENQUEUED){
+              progress.setMessage("等待网络连接，准备开始搜索…");
+              return;
+            }
             if(state==androidx.work.WorkInfo.State.RUNNING){
               progress.setMessage("正在检查仓库配置并导入可识别来源…");
               return;
