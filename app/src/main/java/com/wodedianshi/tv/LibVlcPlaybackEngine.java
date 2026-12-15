@@ -216,6 +216,11 @@ public final class LibVlcPlaybackEngine {
 
     /** Starts VOD media with the HTTP headers supported by LibVLC 3. */
     public void play(String url, java.util.Map<String, String> requestHeaders) {
+        play(url, requestHeaders, true);
+    }
+
+    /** One bounded software-decoder retry is available to the VOD backend. */
+    void play(String url, java.util.Map<String, String> requestHeaders, boolean hardwareDecoder) {
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://")
                 || url.startsWith("rtsp://"))) {
             if (listener != null) listener.onFailure("不支持的播放地址");
@@ -227,7 +232,7 @@ public final class LibVlcPlaybackEngine {
         recordNativeStage("VLC_MEDIA_CONSTRUCTOR_RETURNED");
         try {
             recordNativeStage("VLC_MEDIA_CONFIGURE_BEGIN");
-            media.setHWDecoderEnabled(true, false);
+            media.setHWDecoderEnabled(hardwareDecoder, false);
             media.addOption(":network-caching=1500");
             media.addOption(":live-caching=1500");
             if (requestHeaders != null) {
