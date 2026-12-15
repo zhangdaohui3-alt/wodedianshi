@@ -3272,15 +3272,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         VodItem existing=items.get(i);
         if(!titleKey.equals(vodTitleIdentity(existing.title)))continue;
         boolean existingPlayable=isVodItemDisplayable(existing);
-        // Do not replace and lose provider metadata: retain a bounded selectable source record.
+        // Same-title providers are one catalogue card, but their playback records
+        // remain selectable alternatives. Promote a real playable route over a
+        // metadata-only CMS row so provider completion order cannot decide playback.
         if(existing.identifier.equals(item.identifier))return false;
-        boolean duplicate=false;
-        for(VodItem alternative:existing.sourceAlternatives){
-          if(alternative!=null&&item.identifier.equals(alternative.identifier)){duplicate=true;break;}
-        }
-        if(!duplicate&&existing.sourceAlternatives.size()<12){
-          existing.sourceAlternatives.add(item);
+        if(VodResultMergePolicy.shouldReplace(existingPlayable,incomingPlayable)){
+          addVodSourceAlternative(item,existing);
+          for(VodItem alternative:existing.sourceAlternatives)
+            addVodSourceAlternative(item,alternative);
+          items.set(i,item);
           ids.add(item.identifier);
+        }else{
+          addVodSourceAlternative(existing,item);
         }
         return false;
       }
@@ -3291,6 +3294,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     items.add(item);
     if(titleKey.length()<6)titles.add(item.identifier);
     return true;
+  }
+  private void addVodSourceAlternative(VodItem owner,VodItem alternative){
+    if(owner==null||alternative==null||owner.sourceAlternatives.size()>=12
+        ||owner.identifier.equals(alternative.identifier))return;
+    for(VodItem existing:owner.sourceAlternatives)
+      if(existing!=null&&alternative.identifier.equals(existing.identifier))return;
+    owner.sourceAlternatives.add(alternative);
   }
   private void writeVodCache(String cacheKey,ArrayList<VodItem> items,boolean complete){
     try{
