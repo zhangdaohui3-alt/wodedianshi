@@ -2901,7 +2901,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               manageVodSources();
             }else{
               new AlertDialog.Builder(MainActivity.this).setTitle("来源验收未完成")
-                  .setMessage(message+"\\n候选来源仍保留，可在影视源管理中手动启用或稍后重试。")
+                  .setMessage(message+"\n候选来源仍保留，可在影视源管理中手动启用或稍后重试。")
                   .setNegativeButton("关闭",null)
                   .setPositiveButton("查看来源",(dialog,which)->manageVodSources())
                   .show();
