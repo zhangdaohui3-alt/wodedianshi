@@ -2803,11 +2803,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           return;
         }
         String[] labels=new String[sources.size()];
+        int enabledCount=0;
         for(int i=0;i<sources.size();i++){
           VodSourceDefinition source=sources.get(i);
-          labels[i]=(source.enabled?"[启用] ":"[停用] ")+source.name+" · "+source.kind.name();
+          if(source.enabled)enabledCount++;
+          labels[i]=(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name();
         }
-        new AlertDialog.Builder(this).setTitle("影视源管理（选择来源进行操作）")
+        final int disabledCount=sources.size()-enabledCount;
+        new AlertDialog.Builder(this).setTitle("影视源管理（启用 "+enabledCount+" / 停用 "+disabledCount+"；点选来源切换）")
             .setItems(labels,(dialog,which)->{
               if(which>=0&&which<sources.size())showVodSourceActions(sources.get(which));
             }).setNeutralButton("立即搜索 GitHub",(dialog,which)->startManualVodGitHubSearch())
@@ -2954,8 +2957,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // No native pause/query is allowed on the UI thread during initialization.
     revokePendingLiveTune();
     releaseLibVlcEngine();
-    activeVodRegion=getSharedPreferences("mytv",0).getString("vod_search_region","中国");
-    if(!"国外".equals(activeVodRegion))activeVodRegion="中国";
+    // This build is China-first by product requirement. Do not restore a legacy
+    // foreign-region preference or reuse its catalogue/search cache.
+    activeVodRegion="中国";
+    getSharedPreferences("mytv",0).edit().putString("vod_search_region","中国").apply();
     setSourceUpdatePlaybackActive(true);
     cancelBufferingFallback();
     cancelPlaybackWatchdog();
@@ -3040,27 +3045,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     panel.addView(categoryScroll,new LinearLayout.LayoutParams(-1,dp(38)));
     vodCategoryFocusTarget=categoryButtons.get("电影");
     updateVodCategoryHighlight(categoryButtons,"电影");
-    Button chinaRegionButton=new Button(this);chinaRegionButton.setText("中国");chinaRegionButton.setAllCaps(false);chinaRegionButton.setTextSize(12);styleTvButton(chinaRegionButton,"中国".equals(activeVodRegion)?Color.rgb(26,112,190):Color.rgb(35,55,78));
-    Button foreignRegionButton=new Button(this);foreignRegionButton.setText("国外");foreignRegionButton.setAllCaps(false);foreignRegionButton.setTextSize(12);styleTvButton(foreignRegionButton,"国外".equals(activeVodRegion)?Color.rgb(26,112,190):Color.rgb(35,55,78));
-    searchRow.addView(chinaRegionButton,new LinearLayout.LayoutParams(dp(66),dp(40)));
-    searchRow.addView(foreignRegionButton,new LinearLayout.LayoutParams(dp(66),dp(40)));
-    query.setSingleLine(true);query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);query.setTextColor(Color.WHITE);query.setHintTextColor(Color.LTGRAY);query.setHint("输入片名/演员/关键词");searchRow.addView(query,new LinearLayout.LayoutParams(0,dp(40),1));
+    query.setSingleLine(true);query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);query.setTextColor(Color.WHITE);query.setHintTextColor(Color.LTGRAY);query.setHint("搜索中国电影、电视剧、综艺、纪录片、动漫");searchRow.addView(query,new LinearLayout.LayoutParams(0,dp(40),1));
     Button searchButton=new Button(this);searchButton.setText("搜索");searchButton.setAllCaps(false);styleTvButton(searchButton,Color.rgb(26,100,160));searchRow.addView(searchButton,new LinearLayout.LayoutParams(dp(84),dp(40)));
-    View.OnClickListener regionClick=v->{
-      String selectedRegion=v==chinaRegionButton?"中国":"国外";
-      if(selectedRegion.equals(activeVodRegion))return;
-      activeVodRegion=selectedRegion;
-      getSharedPreferences("mytv",0).edit().putString("vod_search_region",activeVodRegion).apply();
-      styleTvButton(chinaRegionButton,"中国".equals(activeVodRegion)?Color.rgb(26,112,190):Color.rgb(35,55,78));
-      styleTvButton(foreignRegionButton,"国外".equals(activeVodRegion)?Color.rgb(26,112,190):Color.rgb(35,55,78));
-      if(!activeVodQuery.isEmpty())loadVodCatalogue("搜索："+activeVodQuery,panel);
-      else if(currentVodStatus!=null)currentVodStatus.setText("已切换到"+activeVodRegion+"影视搜索，请输入片名或关键词");
-    };
-    chinaRegionButton.setOnClickListener(regionClick);
-    foreignRegionButton.setOnClickListener(regionClick);
     panel.addView(searchRow,new LinearLayout.LayoutParams(-1,dp(42)));searchRow.setVisibility(View.GONE);
     panel.addView(suggestionPanel,new LinearLayout.LayoutParams(-1,dp(166)));suggestionPanel.setVisibility(View.GONE);
-    TextView status=new TextView(this);status.setText("正在载入精选影片…");status.setTextColor(Color.LTGRAY);status.setTextSize(12);status.setSingleLine(true);status.setEllipsize(android.text.TextUtils.TruncateAt.END);status.setPadding(dp(4),0,dp(4),0);panel.addView(status,new LinearLayout.LayoutParams(-1,dp(20)));
+    TextView status=new TextView(this);status.setText("正在载入中国影视源…");status.setTextColor(Color.LTGRAY);status.setTextSize(12);status.setSingleLine(true);status.setEllipsize(android.text.TextUtils.TruncateAt.END);status.setPadding(dp(4),0,dp(4),0);panel.addView(status,new LinearLayout.LayoutParams(-1,dp(20)));
     // No visible previous/next buttons: poster pages are navigated by
     // native GridView scrolling, mouse wheel/gesture and TV D-pad.
     // GridView recycles off-screen cards while retaining native touch and D-pad navigation.
@@ -3108,7 +3097,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       {"内容类型","电影","电视剧","综艺","纪录片","动漫"},
       {"画质筛选","1080P高清电影","4K超清电影"},
       {"题材筛选","动作片","战争片","悬疑","犯罪","喜剧","科幻","恐怖片","爱情","家庭","历史"},
-      {"地区筛选","中国电影","华语经典","香港","台湾","欧美经典","日本"}
+      {"地区筛选","中国电影","华语经典","香港","台湾"}
     };
     for(String[] group:searchGroups){
       TextView groupTitle=new TextView(this);groupTitle.setText(group[0]);groupTitle.setTextColor(Color.rgb(170,202,230));
@@ -5051,6 +5040,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     purgeCancelledTasks(vodMetadataWorker);
     purgeCancelledTasks(vodSourceWorker);
   }
+  /** Reject explicit non-China origin metadata; missing origin remains unknown, not guessed. */
+  private static boolean isClearlyForeignVodRecord(CmsVodApiParser.Item record){
+    if(record==null)return false;
+    String area=record.area==null?"":record.area.trim().toLowerCase(java.util.Locale.ROOT);
+    String language=record.language==null?"":record.language.trim().toLowerCase(java.util.Locale.ROOT);
+    if(!area.isEmpty()){
+      String[] china={"中国","大陆","内地","香港","台湾","澳门","港澳台","华语","国产","mainland","china","hong kong","taiwan","macau"};
+      for(String marker:china)if(area.contains(marker))return false;
+      return true;
+    }
+    if(!language.isEmpty()){
+      String[] chinese={"中文","汉语","国语","普通话","粤语","闽南语","客家话","华语","chinese","mandarin","cantonese","zh-cn","zh-tw","zh-hk"};
+      for(String marker:chinese)if(language.contains(marker))return false;
+      String[] foreign={"english","japanese","korean","french","german","spanish","hindi","thai","russian","italian","portuguese"};
+      for(String marker:foreign)if(language.contains(marker))return true;
+    }
+    return false;
+  }
+
   private ArrayList<VodItem> fetchCmsVodSource(VodSourceDefinition source,String keyword)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled
@@ -5071,6 +5079,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(page.items.isEmpty())break;
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
+        if(isClearlyForeignVodRecord(record))continue;
         if(!seenRecords.add(record.id))continue;
         VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
         String playableUrl="";
@@ -5134,6 +5143,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())
           throw new java.io.InterruptedIOException("影视目录加载已取消");
+        if(isClearlyForeignVodRecord(record))continue;
         if(!seenRecords.add(record.id))continue;
         VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
         String playableUrl="",lineName="",episodeName="";
@@ -5231,6 +5241,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())
           throw new java.io.InterruptedIOException("T4影视请求已取消");
+        if(isClearlyForeignVodRecord(record))continue;
         if(!seen.add(record.id))continue;
         List<VodT4PlaybackParser.Episode> episodes=
             VodT4PlaybackParser.parseEpisodes(record.playFrom,record.playUrl);
@@ -5513,8 +5524,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(episodes.isEmpty()){
       new AlertDialog.Builder(this).setTitle(item.title)
-          .setMessage("已取得影片资料，但没有解析到可用的 HTTP(S) 播放集数。\n\n"+
-              item.cmsSynopsis).setPositiveButton("知道了",null).show();
+          .setMessage("此条目没有解析出可用播放集数，不能作为可播放影片展示。\n\n请重新抓取来源，或停用该来源后再试。")
+          .setPositiveButton("知道了",null).show();
       return;
     }
     StringBuilder detail=new StringBuilder();
@@ -5575,7 +5586,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(choices.isEmpty()){
       new AlertDialog.Builder(this).setTitle(item.title)
-          .setMessage("已取得影片资料，但没有可识别的 T4 播放集数。")
+          .setMessage("此条目没有解析出可用的 T4 播放集数，不能作为可播放影片展示。请重新验源或停用该来源。")
           .setPositiveButton("知道了",null).show();
       return;
     }
