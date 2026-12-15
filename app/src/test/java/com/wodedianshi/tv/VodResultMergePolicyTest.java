@@ -13,10 +13,36 @@ public class VodResultMergePolicyTest {
                 "https://archive.org/download/film/video.mp4"));
     }
 
-    @Test public void httpAndMissingUrlsAreNotDisplayable() {
+    @Test public void httpAndHttpsChinaSourcesAreDisplayable() {
+        assertTrue(VodResultMergePolicy.isDisplayableDirectCandidate("cms:film-1",
+                "http://media.example.cn/movie.m3u8"));
+        assertTrue(VodResultMergePolicy.isDisplayableDirectCandidate("cms:film-2",
+                "HTTPS://media.example.cn/movie.mp4"));
+    }
+
+    @Test public void missingAndNonHttpUrlsAreNotDisplayable() {
         assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("film-1",
-                "http://example.com/movie.mp4"));
+                "ftp://example.com/movie.mp4"));
         assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("film-1", ""));
+    }
+
+    @Test public void rejectsMalformedAndCredentialBearingHttpUrls() {
+        assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("cms:1", "http://"));
+        assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("cms:2",
+                "http:///missing-host/movie.m3u8"));
+        assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("cms:3",
+                "http://user:pass@media.example/movie.m3u8"));
+    }
+
+    @Test public void opaqueT4EpisodeIsDisplayableOnlyWithSafeResolverTuple() {
+        assertTrue(VodResultMergePolicy.isDisplayableCandidate("t4:source-1:vod-9", "",
+                "https://api.example.cn/api.php/provide/vod", "线路一", "opaque-id-123"));
+        assertFalse(VodResultMergePolicy.isDisplayableCandidate("t4:source-1:vod-9", "",
+                "file:///tmp/parser", "线路一", "opaque-id-123"));
+        assertFalse(VodResultMergePolicy.isDisplayableCandidate("cms:source-1:vod-9", "",
+                "https://api.example.cn/api.php/provide/vod", "线路一", "opaque-id-123"));
+        assertFalse(VodResultMergePolicy.isDisplayableCandidate("t4:source-1:vod-9", "",
+                "https://api.example.cn/api.php/provide/vod", "", "opaque-id-123"));
     }
 
     @Test public void playableResultReplacesMetadataOnlyResult() {

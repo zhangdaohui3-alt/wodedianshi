@@ -34,7 +34,8 @@ public final class VodM3uParser {
             String title = entry.name == null ? "" : entry.name.trim();
             String url = entry.url.trim();
             String group = entry.group == null ? "" : entry.group.trim();
-            if (title.isEmpty() || !SourceSelectionPolicy.isHttpUrl(url) || isLiveGroup(group)) return;
+            if (title.isEmpty() || !SourceSelectionPolicy.isHttpUrl(url) || isLiveGroup(group)
+                    || isBroadcastChannel(entry)) return;
             String searchable = normalize(title + " " + group);
             if (!searchable.contains(needle)) return;
             if (!isVODGroup(group) && !normalize(title).contains(needle)) return;
@@ -45,24 +46,61 @@ public final class VodM3uParser {
         return result;
     }
 
-    /** Lists only explicitly grouped VOD entries; ambiguous/live M3U entries stay out. */
+    /** Lists the first page of explicitly grouped VOD entries. */
     public static List<Item> browse(String playlist, int maxItems) {
-        if (playlist == null || playlist.trim().isEmpty() || maxItems <= 0)
+        return browse(playlist, "", 0, maxItems);
+    }
+
+    /**
+     * Browses an M3U VOD group locally. offset is applied after validation,
+     * category filtering and URL de-duplication; no remote paging is implied.
+     */
+    public static List<Item> browse(String playlist, String category, int offset, int maxItems) {
+        if (playlist == null || playlist.trim().isEmpty() || maxItems <= 0 || offset < 0)
             return java.util.Collections.emptyList();
         final ArrayList<Item> result = new ArrayList<>();
         final HashSet<String> urls = new HashSet<>();
+        final int[] matched = {0};
         PlaylistParser.parseEach(playlist, 20000, entry -> {
             if (result.size() >= maxItems || entry == null || entry.url == null) return;
             String title = entry.name == null ? "" : entry.name.trim();
             String url = entry.url.trim();
             String group = entry.group == null ? "" : entry.group.trim();
             if (title.isEmpty() || !SourceSelectionPolicy.isHttpUrl(url)
-                    || isLiveGroup(group) || !isVODGroup(group)) return;
+                    || isLiveGroup(group) || isBroadcastChannel(entry) || !isVODGroup(group)
+                    || !matchesBrowseCategory(group, category)) return;
             String key = url.toLowerCase(Locale.ROOT);
             if (!urls.add(key)) return;
+            if (matched[0]++ < offset) return;
             result.add(new Item(title, url, group));
         });
         return result;
+    }
+
+    private static boolean matchesBrowseCategory(String group, String category) {
+        String requested = normalize(category);
+        if (requested.isEmpty() || requested.contains("我的影视源")) return true;
+        String actual = normalize(group);
+        if (requested.contains("电影") || requested.contains("movie") || requested.contains("film"))
+            return actual.contains("电影") || actual.contains("movie") || actual.contains("film");
+        if (requested.contains("电视剧") || requested.contains("剧集") || requested.contains("tv"))
+            return actual.contains("电视剧") || actual.contains("剧集") || actual.contains("tv") || actual.contains("series");
+        if (requested.contains("综艺") || requested.contains("variety"))
+            return actual.contains("综艺") || actual.contains("variety");
+        if (requested.contains("纪录片") || requested.contains("documentary"))
+            return actual.contains("纪录片") || actual.contains("documentary");
+        if (requested.contains("动漫") || requested.contains("动画") || requested.contains("anime"))
+            return actual.contains("动漫") || actual.contains("动画") || actual.contains("anime");
+        // Genre filters are provider-specific; do not guess and discard valid entries.
+        return true;
+    }
+
+    /**
+     * IPTV channel playlists commonly label 24/7 movie channels as "Movies".
+     * A tvg-id is an EPG channel identity, so it must not become a film record.
+     */
+    private static boolean isBroadcastChannel(PlaylistParser.ChannelSource entry) {
+        return entry != null && entry.tvgId != null && !entry.tvgId.trim().isEmpty();
     }
 
     private static boolean isLiveGroup(String group) {

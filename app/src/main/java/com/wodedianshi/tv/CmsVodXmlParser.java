@@ -18,33 +18,32 @@ public final class CmsVodXmlParser {
 
     private CmsVodXmlParser() {}
 
+    /** Parses the provider's actual <class><ty id="...">name</ty></class> list. */
+    public static List<CmsVodApiParser.Category> parseCategories(String xml) throws Exception {
+        org.w3c.dom.Document document = parseDocument(xml);
+        Element classElement = firstElement(document.getDocumentElement(), "class");
+        if (classElement == null) return java.util.Collections.emptyList();
+        NodeList types = classElement.getElementsByTagName("ty");
+        ArrayList<CmsVodApiParser.Category> categories = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < types.getLength(); i++) {
+            Node node = types.item(i);
+            if (!(node instanceof Element)) continue;
+            Element type = (Element) node;
+            String id = attribute(type, "id");
+            String name = text(type);
+            if (id.isEmpty() || name.isEmpty() || !seen.add(id)) continue;
+            categories.add(new CmsVodApiParser.Category(id, name));
+        }
+        return java.util.Collections.unmodifiableList(categories);
+    }
+
     public static CmsVodApiParser.Page parse(String xml) throws Exception {
         if (xml == null || xml.trim().isEmpty()) return emptyPage();
         byte[] bytes = xml.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > MAX_XML_BYTES) throw new IllegalArgumentException("XML response exceeds 2 MiB");
 
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(false);
-        factory.setXIncludeAware(false);
-        factory.setExpandEntityReferences(false);
-        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        // Use property URI literals: older Android SDK stubs do not expose
-        // the newer XMLConstants fields even though the parser may support them.
-        // DOCTYPE and external-entity features above remain the mandatory guard.
-        try {
-            factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "");
-            factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "");
-        } catch (IllegalArgumentException unsupportedProperty) {
-            // Android XML parser implementations vary; mandatory entity features
-            // above still reject DOCTYPE and disable external entity resolution.
-        }
-
-        org.w3c.dom.Document document = factory.newDocumentBuilder()
-                .parse(new ByteArrayInputStream(bytes));
+        org.w3c.dom.Document document = parseDocument(xml);
         Element list = firstElement(document.getDocumentElement(), "list");
         if (list == null) return emptyPage();
 
@@ -84,6 +83,30 @@ public final class CmsVodXmlParser {
                     join(flags, "$$$"), join(playLines, "$$$")));
         }
         return new CmsVodApiParser.Page(page, pageCount, limit, total, items);
+    }
+
+    private static org.w3c.dom.Document parseDocument(String xml) throws Exception {
+        if (xml == null || xml.trim().isEmpty()) {
+            throw new IllegalArgumentException("empty XML response");
+        }
+        byte[] bytes = xml.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_XML_BYTES) throw new IllegalArgumentException("XML response exceeds 2 MiB");
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(false);
+        factory.setXIncludeAware(false);
+        factory.setExpandEntityReferences(false);
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        try {
+            factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "");
+            factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "");
+        } catch (IllegalArgumentException unsupportedProperty) {
+            // Mandatory DOCTYPE and external-entity features above remain enabled.
+        }
+        return factory.newDocumentBuilder().parse(new ByteArrayInputStream(bytes));
     }
 
     private static CmsVodApiParser.Page emptyPage() {

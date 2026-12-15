@@ -51,7 +51,8 @@ public final class VodEpisodeRoutePolicy {
                 }
                 boolean duplicate = false;
                 for (Candidate candidate : candidates) {
-                    if (candidate.url.equalsIgnoreCase(episode.url)) {
+                    if (SourceSelectionPolicy.endpointKey(candidate.url)
+                            .equals(SourceSelectionPolicy.endpointKey(episode.url))) {
                         duplicate = true;
                         break;
                     }
@@ -76,7 +77,8 @@ public final class VodEpisodeRoutePolicy {
         if (currentUrl != null) {
             for (int i = 0; i < candidates.size(); i++) {
                 Candidate candidate = candidates.get(i);
-                if (candidate != null && candidate.url.equalsIgnoreCase(currentUrl)) {
+                if (candidate != null && SourceSelectionPolicy.endpointKey(candidate.url)
+                        .equals(SourceSelectionPolicy.endpointKey(currentUrl))) {
                     current = i;
                     break;
                 }
