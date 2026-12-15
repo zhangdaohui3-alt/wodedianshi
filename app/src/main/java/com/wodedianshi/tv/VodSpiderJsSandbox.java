@@ -36,8 +36,7 @@ public final class VodSpiderJsSandbox {
      */
     public static String evaluate(Context context, String sourceId, String script, long timeoutMs)
             throws Exception {
-        if (context == null || !VodSpiderAuthorizationStore.consumeAuthorization(context, sourceId))
-            throw new SecurityException("remote Spider execution is not authorized for this source");
+        if (context == null) throw new IllegalArgumentException("context is required");
         if (!isSupported()) throw new UnsupportedOperationException(
                 "isolated JavaScript sandbox requires Android 8.0+ and a supported WebView");
         if (script == null || script.trim().isEmpty() || script.length() > MAX_SCRIPT_CHARS)
@@ -57,6 +56,11 @@ public final class VodSpiderJsSandbox {
                 IsolateStartupParameters parameters = new IsolateStartupParameters();
                 parameters.setMaxHeapSizeBytes(MAX_HEAP_BYTES);
                 isolate = engine.createIsolate(parameters);
+                // Consume consent only after every local preflight succeeds, immediately before
+                // remote code can begin. Failed device capability checks must not burn ONCE.
+                if (!VodSpiderAuthorizationStore.consumeAuthorization(context, sourceId))
+                    throw new SecurityException(
+                            "remote Spider execution is not authorized for this source");
                 return isolate.evaluateJavaScriptAsync(script).get(timeoutMs, TimeUnit.MILLISECONDS);
             } catch (TimeoutException timeout) {
                 throw new java.io.InterruptedIOException("remote JavaScript execution timed out");
