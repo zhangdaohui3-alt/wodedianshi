@@ -22,7 +22,7 @@ public class VodRegionPolicyTest {
         assertTrue(VodRegionPolicy.isNotVerifiedChina("", "English"));
         assertTrue(VodRegionPolicy.isNotVerifiedChina("", "Japanese"));
         assertFalse(VodRegionPolicy.isNotVerifiedChina("", "普通话"));
-        assertFalse(VodRegionPolicy.isNotVerifiedChina("", ""));
+        assertTrue(VodRegionPolicy.isNotVerifiedChina("", ""));
     }
 
     @Test public void m3uRowsRequireExplicitChineseGroupLabels() {
