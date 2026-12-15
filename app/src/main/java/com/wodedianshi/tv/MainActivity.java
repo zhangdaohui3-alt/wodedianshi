@@ -659,9 +659,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // renders independently; a failed resume must not block manual selection.
         // First installs and empty catalogues have nothing to resume.
         if(restoreSucceeded){
-          // Resolve the last channel before the heavier source-relation hydration.
-          scheduleStartupResumeFromSnapshot();
+          // The general worker is serial. Queue full source hydration before
+          // auto-resume so its UI publication runs first; otherwise playback
+          // acquires the catalogue lease while every in-memory channel still
+          // contains only the lightweight primary route, deferring hydration
+          // for the entire viewing session and making saved channels appear
+          // to have lost all backup routes after each restart.
           scheduleCatalogueSourceHydration();
+          scheduleStartupResumeFromSnapshot();
         }
         // Snapshot is now visible. Run legacy cleanup and crash-history bookkeeping
         // only after the saved catalogue has reached the screen.
