@@ -28,9 +28,9 @@ public final class VodGitHubConfigCandidatePolicy {
         LinkedHashMap<String, VodSourceDefinition> accepted = new LinkedHashMap<>();
         if (json == null || json.trim().isEmpty()) return new ArrayList<>();
         try {
-            String raw = json.trim();
-            if (hasNonPublicNotice(raw)) return new ArrayList<>();
-            String value = decodeIfBase64(raw);
+            String originalPayload = json.trim();
+            if (hasNonPublicNotice(originalPayload)) return new ArrayList<>();
+            String value = decodeIfBase64(originalPayload);
             if (hasNonPublicNotice(value)) return new ArrayList<>();
             value = stripTrailingCommas(stripJsonComments(value)).trim();
             JSONArray rows;
