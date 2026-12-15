@@ -20,7 +20,7 @@ public final class VodRegionPolicy {
     };
 
     /** Explicit foreign metadata wins over mixed/ambiguous Chinese labels. */
-    public static boolean isClearlyForeign(String area, String language) {
+    public static boolean isNotVerifiedChina(String area, String language) {
         String normalizedArea = normalize(area);
         String normalizedLanguage = normalize(language);
         if (!normalizedArea.isEmpty()) {
@@ -44,7 +44,7 @@ public final class VodRegionPolicy {
                 || normalizedLanguage.contains("zh-cn")
                 || normalizedLanguage.contains("zh-tw")
                 || normalizedLanguage.contains("zh-hk")) return false;
-        return false;
+        return true;
     }
 
     private static boolean containsAny(String value, String[] markers) {
