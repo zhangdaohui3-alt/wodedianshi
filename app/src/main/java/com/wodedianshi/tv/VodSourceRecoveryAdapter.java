@@ -23,8 +23,10 @@ final class VodSourceRecoveryAdapter {
             boolean playbackActive, long nowMs) {
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        Set<String> safeIds = new HashSet<>(prefs.getStringSet(
-                SAFE_MODE_IDS, java.util.Collections.<String>emptySet()));
+        Set<String> storedIds = prefs.getStringSet(
+                SAFE_MODE_IDS, java.util.Collections.<String>emptySet());
+        Set<String> safeIds = new HashSet<>(storedIds == null
+                ? java.util.Collections.<String>emptySet() : storedIds);
         boolean safeMode = sourceId != null && safeIds.contains(sourceId);
         int failures = health == null ? 0 : health.consecutiveFailures;
         long cooldownUntil = health == null ? 0L : health.nextAttemptAtMs;
@@ -57,8 +59,10 @@ final class VodSourceRecoveryAdapter {
         if (sourceId == null || sourceId.trim().isEmpty()) return;
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        Set<String> safeIds = new HashSet<>(prefs.getStringSet(
-                SAFE_MODE_IDS, java.util.Collections.<String>emptySet()));
+        Set<String> storedIds = prefs.getStringSet(
+                SAFE_MODE_IDS, java.util.Collections.<String>emptySet());
+        Set<String> safeIds = new HashSet<>(storedIds == null
+                ? java.util.Collections.<String>emptySet() : storedIds);
         if (safeIds.remove(sourceId)) {
             prefs.edit().putStringSet(SAFE_MODE_IDS, safeIds)
                     .putString("vod_source_recovery_status", "手动操作已解除对应影视源安全暂停")
