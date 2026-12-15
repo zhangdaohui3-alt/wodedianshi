@@ -71,14 +71,44 @@ public final class VodPlaybackSourceParser {
             int limit = Math.min(entries.length, MAX_EPISODES_PER_LINE);
             for (int i = 0; i < limit; i++) {
                 String entry = entries[i].trim();
-                int separator = entry.indexOf('$');
-                if (separator <= 0 || separator >= entry.length() - 1) {
-                    rejected++;
-                    continue;
+                int separator = entry.indexOf('
+            }
+            if (!episodes.isEmpty()) sources.add(new PlaySource(sourceName, episodes));
+        }
+        return new Result(sources, rejected);
+    }
+
+    private static String[] split(String value, String regex) {
+        if (value == null || value.trim().isEmpty()) return new String[0];
+        return value.split(regex, -1);
+    }
+
+    private static boolean isSafeHttpUrl(String value) {
+        try {
+            URI uri = URI.create(value);
+            String scheme = uri.getScheme();
+            return uri.getHost() != null && uri.getUserInfo() == null
+                    && ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme));
+        } catch (RuntimeException invalid) {
+            return false;
+        }
+    }
+}
+);
+                String episodeName;
+                String address;
+                if (separator < 0) {
+                    // Some CMS feeds expose a direct media URL instead of the
+                    // usual "episode name$url" pair. Keep it playable rather
+                    // than dropping the whole title at catalogue time.
+                    episodeName = "正片";
+                    address = entry;
+                } else {
+                    episodeName = entry.substring(0, separator).trim();
+                    address = entry.substring(separator + 1).trim();
+                    if (episodeName.isEmpty()) episodeName = "第" + (i + 1) + "集";
                 }
-                String episodeName = entry.substring(0, separator).trim();
-                String address = entry.substring(separator + 1).trim();
-                if (episodeName.isEmpty() || !isSafeHttpUrl(address)) {
+                if (!isSafeHttpUrl(address)) {
                     rejected++;
                     continue;
                 }
