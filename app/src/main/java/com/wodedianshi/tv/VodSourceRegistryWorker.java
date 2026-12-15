@@ -74,7 +74,8 @@ public final class VodSourceRegistryWorker extends Worker {
             }
             data.putString("registry_urls", joined.toString());
         }
-        enqueue(context, data.build(), WORK_NAME + "-one-time-v" + DISCOVERY_VERSION);
+        enqueue(context, data.build(), WORK_NAME + "-one-time-v" + DISCOVERY_VERSION,
+                ExistingWorkPolicy.KEEP);
     }
 
     /** User-triggered search has its own observable work ID and terminal empty-result state. */
