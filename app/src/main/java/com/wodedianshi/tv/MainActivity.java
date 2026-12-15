@@ -2614,8 +2614,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static String safeVodText(String value){return value==null?"":value;}
   /** Keeps direct media and safely resolvable T4 entries in catalogue/cache/favorites. */
   private static boolean isVodItemDisplayable(VodItem item){
-    return item!=null&&VodResultMergePolicy.isDisplayableCandidate(item.identifier,item.url,
-        item.t4Api,item.t4PlayFlag,item.t4PlayId);
+    return item!=null&&VodResultMergePolicy.isDisplayableCatalogueItem(item.identifier,item.title,
+        item.url,item.t4Api,item.t4PlayFlag,item.t4PlayId);
   }
   private static org.json.JSONObject vodItemJson(VodItem item)throws org.json.JSONException{
     return vodItemJson(item,true);
