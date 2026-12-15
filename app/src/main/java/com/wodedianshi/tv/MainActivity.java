@@ -5187,9 +5187,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
     List<String> categoryIds="我的影视源".equals(category)?java.util.Collections.<String>emptyList():
         CmsVodApiParser.findCategoryIds(providerCategories,category);
-    // A category miss is not permission to show an unfiltered catalogue.
-    // "电影" may aggregate explicitly named movie subcategories, never series or variety.
-    if(!"我的影视源".equals(category)&&categoryIds.isEmpty())return items;
+    // Some providers omit or localize the class array. Fall back to their
+    // declared vod_type/type_name field and keep strict filtering; never return
+    // an empty category solely because the provider's numeric IDs are unknown.
+    final boolean filterByDeclaredType=!"我的影视源".equals(category)&&categoryIds.isEmpty();
     ArrayList<String> requestCategoryIds=new ArrayList<>();
     if(categoryIds.isEmpty())requestCategoryIds.add("");
     else requestCategoryIds.addAll(categoryIds);
@@ -5206,6 +5207,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())
           throw new java.io.InterruptedIOException("影视目录加载已取消");
+        if(filterByDeclaredType&&!CmsVodApiParser.matchesDisplayCategory(category,record.typeName))continue;
         if(isNotVerifiedChinaRecord(record))continue;
         if(!seenRecords.add(record.id))continue;
         VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
@@ -5245,8 +5247,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
     List<String> categoryIds="我的影视源".equals(category)?java.util.Collections.<String>emptyList():
         CmsVodApiParser.findCategoryIds(providerCategories,category);
-    // Never fall back to the unfiltered T4 home list for a specific category.
-    if(!"我的影视源".equals(category)&&categoryIds.isEmpty())return new ArrayList<>();
+    // If T4 omits its class IDs, filter the home feed by each record's
+    // declared type name instead of silently making every app category empty.
+    final boolean filterByDeclaredType=!"我的影视源".equals(category)&&categoryIds.isEmpty();
     ArrayList<String> requestCategoryIds=new ArrayList<>();
     if(categoryIds.isEmpty())requestCategoryIds.add("");
     else requestCategoryIds.addAll(categoryIds);
@@ -5304,6 +5307,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())
           throw new java.io.InterruptedIOException("T4影视请求已取消");
+        if(filterByDeclaredType&&!CmsVodApiParser.matchesDisplayCategory(category,record.typeName))continue;
         if(isNotVerifiedChinaRecord(record))continue;
         if(!seen.add(record.id))continue;
         List<VodT4PlaybackParser.Episode> episodes=
@@ -5602,7 +5606,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setMessage(detail.length()==0?"选择剧集（同一集的多条线路已合并）":detail.toString())
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
           if(which>=0&&which<episodes.size())showCmsEpisodeRoutes(episodes.get(which));
-        }).setNegativeButton("返回",null).show();
+        }).setPositiveButton("播放第一集",(dialog,which)->showCmsEpisodeRoutes(episodes.get(0)))
+        .setNegativeButton("返回",null).show();
   }
   private void showCmsEpisodeRoutes(VodItem episode){
     if(episode==null||episode.cmsRouteCandidates.isEmpty()){playVodInside(episode);return;}
@@ -5664,7 +5669,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setMessage(detail.length()==0?"选择剧集（同一集的多条线路已合并）":detail.toString())
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
           if(which>=0&&which<choices.size())showT4EpisodeRoutes(item,choices.get(which));
-        }).setNegativeButton("返回",null).show();
+        }).setPositiveButton("播放第一集",(dialog,which)->showT4EpisodeRoutes(item,choices.get(0)))
+        .setNegativeButton("返回",null).show();
   }
 
   private void showT4EpisodeRoutes(VodItem item,List<VodT4PlaybackParser.Episode> routes){
