@@ -45,6 +45,9 @@ public final class LibVlcPlaybackEngine {
     private volatile boolean released = true;
     private final NativeReleaseConfirmation releaseConfirmation = new NativeReleaseConfirmation();
     private volatile boolean viewOperationUnconfirmed;
+    // Last native boundary is retained so a generic LibVLC error event can be
+    // tied to the operation that immediately preceded it without logging URLs.
+    private volatile String lastNativeStage = "VLC_NOT_STARTED";
 
     public LibVlcPlaybackEngine(Context context, VLCVideoLayout layout) {
         appContext = context.getApplicationContext();
@@ -151,9 +154,18 @@ public final class LibVlcPlaybackEngine {
                     case MediaPlayer.Event.Buffering:
                         callback.onBuffering(event.getBuffering());
                         break;
-                    case MediaPlayer.Event.EncounteredError:
-                        callback.onFailure("LibVLC 遇到播放或解码错误");
+                    case MediaPlayer.Event.EncounteredError: {
+                        String failedAfter = lastNativeStage;
+                        long failedAtMs = safeNativeTimeMs();
+                        long expectedDurationMs = safeNativeLengthMs();
+                        recordNativeStage("VLC_EVENT_ENCOUNTERED_ERROR");
+                        callback.onFailure("LibVLC 遇到播放或解码错误"
+                                + " [stage=" + failedAfter
+                                + ", positionMs=" + failedAtMs
+                                + ", durationMs=" + expectedDurationMs + "]"
+                                + " [" + VodCodecCapabilityProbe.describe() + "]");
                         break;
+                    }
                     case MediaPlayer.Event.Stopped:
                         callback.onStopped();
                         break;
@@ -178,12 +190,38 @@ public final class LibVlcPlaybackEngine {
         }
     }
 
+    /**
+     * LibVLC 3's Android HTTP access does not provide Media3's arbitrary
+     * request-property support. Report header NAMES only; never expose secrets.
+     */
+    static java.util.List<String> unsupportedRequestHeaderNames(
+            java.util.Map<String, String> headers) {
+        java.util.ArrayList<String> unsupported = new java.util.ArrayList<>();
+        if (headers == null) return unsupported;
+        for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry == null || entry.getKey() == null) continue;
+            String name = entry.getKey().trim();
+            if (name.isEmpty()) continue;
+            if (!"User-Agent".equalsIgnoreCase(name)
+                    && !"Referer".equalsIgnoreCase(name)
+                    && !"Referrer".equalsIgnoreCase(name)) {
+                unsupported.add(name);
+            }
+        }
+        return java.util.Collections.unmodifiableList(unsupported);
+    }
+
     public void play(String url) {
         play(url, java.util.Collections.emptyMap());
     }
 
-    /** Starts VOD media with the small set of HTTP headers supported by LibVLC. */
+    /** Starts VOD media with the HTTP headers supported by LibVLC 3. */
     public void play(String url, java.util.Map<String, String> requestHeaders) {
+        play(url, requestHeaders, true);
+    }
+
+    /** One bounded software-decoder retry is available to the VOD backend. */
+    void play(String url, java.util.Map<String, String> requestHeaders, boolean hardwareDecoder) {
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://")
                 || url.startsWith("rtsp://"))) {
             if (listener != null) listener.onFailure("不支持的播放地址");
@@ -194,8 +232,8 @@ public final class LibVlcPlaybackEngine {
         Media media = new Media(libVlc, Uri.parse(url));
         recordNativeStage("VLC_MEDIA_CONSTRUCTOR_RETURNED");
         try {
-            recordNativeStage("VLC_MEDIA_CONFIGURE_BEGIN");
-            media.setHWDecoderEnabled(true, false);
+            recordNativeStage(hardwareDecoder ? "VLC_MEDIA_CONFIGURE_HW_BEGIN" : "VLC_MEDIA_CONFIGURE_SW_BEGIN");
+            media.setHWDecoderEnabled(hardwareDecoder, false);
             media.addOption(":network-caching=1500");
             media.addOption(":live-caching=1500");
             if (requestHeaders != null) {
@@ -210,8 +248,6 @@ public final class LibVlcPlaybackEngine {
                         media.addOption(":http-user-agent=" + value);
                     } else if ("Referer".equalsIgnoreCase(name) || "Referrer".equalsIgnoreCase(name)) {
                         media.addOption(":http-referrer=" + value);
-                    } else if ("Cookie".equalsIgnoreCase(name)) {
-                        media.addOption(":http-cookie=" + value);
                     }
                 }
             }
@@ -479,9 +515,24 @@ public final class LibVlcPlaybackEngine {
         return releaseConfirmation.isConfirmed();
     }
 
+    private long safeNativeTimeMs() {
+        try {
+            MediaPlayer current = mediaPlayer;
+            return released || current == null ? 0L : Math.max(0L, current.getTime());
+        } catch (RuntimeException | LinkageError ignored) { return 0L; }
+    }
+
+    private long safeNativeLengthMs() {
+        try {
+            MediaPlayer current = mediaPlayer;
+            return released || current == null ? 0L : Math.max(0L, current.getLength());
+        } catch (RuntimeException | LinkageError ignored) { return 0L; }
+    }
+
     // Persist immediately before JNI/native calls so SIGSEGV or abort still leaves
     // the last attempted VLC operation available after the app is relaunched.
     private void recordNativeStage(String stage) {
+        lastNativeStage = stage;
         try {
             android.content.SharedPreferences.Editor editor =
                     appContext.getSharedPreferences("mytv", Context.MODE_PRIVATE).edit()
