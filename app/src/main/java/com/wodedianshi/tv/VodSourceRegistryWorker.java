@@ -144,7 +144,8 @@ public final class VodSourceRegistryWorker extends Worker {
         LinkedHashMap<String, SourceDiscoveryGitHubSearchPolicy.Candidate> repositoryPool =
                 new LinkedHashMap<>();
         for (String searchUrl : SourceDiscoveryGitHubSearchPolicy.searchUrls()) {
-            if (isStopped()) return Result.retry();
+            if (isStopped() || (!manualSearch && (SourceUpdateActivityPolicy.isPlaybackActive()
+                    || prefs.getBoolean("source_update_playback_active", false)))) return Result.retry();
             try {
                 List<SourceDiscoveryGitHubSearchPolicy.Candidate> candidates =
                         SourceDiscoveryGitHubSearchPolicy.parseSearchResults(fetch(searchUrl));
@@ -165,7 +166,8 @@ public final class VodSourceRegistryWorker extends Worker {
         int inspectedRepositories = 0;
         LinkedHashMap<String, VodSourceDefinition> pendingSources = new LinkedHashMap<>();
         for (SourceDiscoveryGitHubSearchPolicy.Candidate candidate : repositoryBatch.candidates) {
-            if (isStopped()) return Result.retry();
+            if (isStopped() || (!manualSearch && (SourceUpdateActivityPolicy.isPlaybackActive()
+                    || prefs.getBoolean("source_update_playback_active", false)))) return Result.retry();
             inspectedRepositories++;
             boolean reviewedManifestAccepted = false;
             try {
