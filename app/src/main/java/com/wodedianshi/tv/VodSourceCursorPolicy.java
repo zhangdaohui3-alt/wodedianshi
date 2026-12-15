@@ -26,10 +26,13 @@ public final class VodSourceCursorPolicy {
                 : safe(orderedSourceIds.get(0));
     }
 
-    /** A cooldown-only skip is not a failed batch; actual failures and unfinished requests block advancement. */
+    /** Advance after each bounded attempt; a failed provider must not block later providers. */
     public static boolean shouldAdvanceAfterBatch(boolean hasRequestFailure,
                                                   boolean hasUnfinishedRequest) {
-        return !hasRequestFailure && !hasUnfinishedRequest;
+        // Failed providers are recorded in their own health state and retried on
+        // a later catalogue refresh. Pending tasks are cancelled at the batch
+        // deadline, so neither condition should pin the shared source cursor.
+        return true;
     }
 
     private static String safe(String value) {
