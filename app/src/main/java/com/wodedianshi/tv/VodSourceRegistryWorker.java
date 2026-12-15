@@ -243,8 +243,13 @@ public final class VodSourceRegistryWorker extends Worker {
             String status = detail.toString();
             prefs.edit().putString("vod_source_registry_status", status).apply();
             if (manualSearch) {
-                return Result.success(new Data.Builder().putString("status", status)
-                        .putInt("candidate_count", 0).putInt("added_count", 0).build());
+                java.util.UUID pendingVerification = VodSourceAutoActivationWorker.enqueue(
+                        context, java.util.Collections.<String>emptyList(), true);
+                Data.Builder output = new Data.Builder().putString("status", status)
+                        .putInt("candidate_count", 0).putInt("added_count", 0);
+                if (pendingVerification != null)
+                    output.putString("verification_work_id", pendingVerification.toString());
+                return Result.success(output.build());
             }
             return Result.retry();
         }
