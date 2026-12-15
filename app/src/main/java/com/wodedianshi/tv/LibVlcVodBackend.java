@@ -19,6 +19,9 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
     private volatile boolean revoked;
     private volatile boolean playing;
     private volatile String unsupportedRequestHeaders = "";
+    private volatile String currentPlaybackUrl;
+    private volatile java.util.Map<String, String> currentPlaybackHeaders = java.util.Collections.emptyMap();
+    private volatile boolean softwareDecoderRetried;
     private volatile long positionMs, durationMs;
     private volatile long displayedPictures, playedAudioBuffers;
     private final java.util.concurrent.ExecutorService worker;
@@ -82,7 +85,24 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                 String unsupported = unsupportedRequestHeaders;
                 String detail = unsupported.isEmpty() ? reason
                         : reason + " [LibVLC不支持的请求头名称=" + unsupported + "]";
-                if (!revoked && !released && current != null) mainHandler.post(() -> { if (!revoked && !released && listener == current) current.onFailure(detail); });
+                if (!revoked && !released && current != null) mainHandler.post(() -> {
+                    if (revoked || released || listener != current) return;
+                    // A single same-route software decode retry handles devices whose
+                    // hardware decoder rejects an otherwise valid stream. Never loop.
+                    if (!softwareDecoderRetried && currentPlaybackUrl != null) {
+                        softwareDecoderRetried = true;
+                        playing = false;
+                        try {
+                            submit(() -> {
+                                if (revoked || released) return;
+                                engine.stop();
+                                engine.play(currentPlaybackUrl, currentPlaybackHeaders, false);
+                            });
+                            return;
+                        } catch (RuntimeException ignored) { }
+                    }
+                    current.onFailure(detail);
+                });
             }
             @Override public void onStopped() { }
             @Override public void onEndReached() {
@@ -117,6 +137,10 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
         final java.util.Map<String, String> headers = requestHeaders == null
                 ? java.util.Collections.emptyMap()
                 : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(requestHeaders));
+        currentPlaybackUrl = url;
+        currentPlaybackHeaders = headers;
+        softwareDecoderRetried = false;
+        playing = false;
         unsupportedRequestHeaders = android.text.TextUtils.join(",",
                 LibVlcPlaybackEngine.unsupportedRequestHeaderNames(headers));
         submit(() -> {
@@ -126,7 +150,7 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                 released = false;
             }
             if (revoked) return;
-            engine.play(url, headers);
+            engine.play(url, headers, true);
             schedulePoll(0L);
         });
     }
