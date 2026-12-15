@@ -154,7 +154,7 @@ public final class LibVlcPlaybackEngine {
                     case MediaPlayer.Event.Buffering:
                         callback.onBuffering(event.getBuffering());
                         break;
-                    case MediaPlayer.Event.EncounteredError:
+                    case MediaPlayer.Event.EncounteredError: {
                         String failedAfter = lastNativeStage;
                         long failedAtMs = safeNativeTimeMs();
                         long expectedDurationMs = safeNativeLengthMs();
@@ -164,6 +164,7 @@ public final class LibVlcPlaybackEngine {
                                 + ", positionMs=" + failedAtMs
                                 + ", durationMs=" + expectedDurationMs + "]");
                         break;
+                    }
                     case MediaPlayer.Event.Stopped:
                         callback.onStopped();
                         break;
@@ -186,6 +187,27 @@ public final class LibVlcPlaybackEngine {
             if (!release()) recordNativeStage("VLC_INIT_CLEANUP_UNCONFIRMED");
             throw error;
         }
+    }
+
+    /**
+     * LibVLC 3's Android HTTP access does not provide Media3's arbitrary
+     * request-property support. Report header NAMES only; never expose secrets.
+     */
+    static java.util.List<String> unsupportedRequestHeaderNames(
+            java.util.Map<String, String> headers) {
+        java.util.ArrayList<String> unsupported = new java.util.ArrayList<>();
+        if (headers == null) return unsupported;
+        for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry == null || entry.getKey() == null) continue;
+            String name = entry.getKey().trim();
+            if (name.isEmpty()) continue;
+            if (!"User-Agent".equalsIgnoreCase(name)
+                    && !"Referer".equalsIgnoreCase(name)
+                    && !"Referrer".equalsIgnoreCase(name)) {
+                unsupported.add(name);
+            }
+        }
+        return java.util.Collections.unmodifiableList(unsupported);
     }
 
     public void play(String url) {
