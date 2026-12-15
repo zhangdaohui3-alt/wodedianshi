@@ -56,6 +56,11 @@ public final class VodSourceAutoActivationWorker extends Worker {
 
     /** Queue only IDs that were newly inserted by discovery; existing user-disabled sources are untouched. */
     public static void enqueue(Context context, List<String> sourceIds) {
+        enqueue(context, sourceIds, false);
+    }
+
+    /** A user-requested discovery runs while browsing VOD; only bounded catalogue probes are done. */
+    public static void enqueue(Context context, List<String> sourceIds, boolean userInitiated) {
         Context app = context.getApplicationContext();
         SharedPreferences prefs = app.getSharedPreferences("mytv", 0);
         Set<String> pending = new HashSet<>(
@@ -67,19 +72,24 @@ public final class VodSourceAutoActivationWorker extends Worker {
         }
         if (pending.isEmpty()) return;
         prefs.edit().putStringSet(PENDING_KEY, pending).apply();
+        Data input = new Data.Builder()
+                .putBoolean("user_initiated", userInitiated).build();
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(
                 VodSourceAutoActivationWorker.class)
+                .setInputData(input)
                 .setConstraints(new Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build();
         WorkManager.getInstance(app).enqueueUniqueWork(
-                WORK_NAME + "-now", ExistingWorkPolicy.KEEP, request);
+                WORK_NAME + (userInitiated ? "-manual-now" : "-now"),
+                ExistingWorkPolicy.KEEP, request);
     }
 
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext();
         SharedPreferences prefs = context.getSharedPreferences("mytv", 0);
-        if (isPlaybackActive(prefs)) return Result.retry();
+        boolean userInitiated = getInputData().getBoolean("user_initiated", false);
+        if (!userInitiated && isPlaybackActive(prefs)) return Result.retry();
 
         VodSourceRegistryStore.RegistrySnapshot snapshot =
                 VodSourceRegistryStore.readRegistry(context);
@@ -93,12 +103,12 @@ public final class VodSourceAutoActivationWorker extends Worker {
         int checked = 0;
         int failures = 0;
         for (String sourceId : pending) {
-            if (isStopped() || isPlaybackActive(prefs)) return Result.retry();
+            if (isStopped() || (!userInitiated && isPlaybackActive(prefs))) return Result.retry();
             VodSourceDefinition source = findSource(snapshot.sources, sourceId);
             // Missing or already-enabled sources are no longer pending. In particular,
             // this worker never re-enables a source that the user has subsequently disabled.
             if (source == null || source.enabled) continue;
-            if (checked >= MAX_PER_RUN) {
+            if (checked >= (userInitiated ? 4 : MAX_PER_RUN)) {
                 remaining.add(sourceId);
                 continue;
             }
@@ -112,8 +122,8 @@ public final class VodSourceAutoActivationWorker extends Worker {
                     throw new IllegalArgumentException("only HTTP(S) catalogue probes are accepted");
                 }
                 connection = (HttpURLConnection) url.openConnection();
-                connection.setConnectTimeout(4500);
-                connection.setReadTimeout(6500);
+                connection.setConnectTimeout(userInitiated ? 3000 : 4500);
+                connection.setReadTimeout(userInitiated ? 4000 : 6500);
                 connection.setInstanceFollowRedirects(true);
                 connection.setUseCaches(false);
                 connection.setRequestProperty("User-Agent",
