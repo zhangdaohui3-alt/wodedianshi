@@ -5097,7 +5097,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         if(pageCycleComplete){
           if(lastSourceBatchHolder[0]){
-            vodSourceCataloguePage=page;
+            vodSourceCataloguePage=VodSourceCursorPolicy.completedPageAfterSourceCycle(
+                pageCursor,pageCycleComplete,lastSourceBatchHolder[0]);
             vodSourceCataloguePageInProgress=false;
             if(pageCursor==0){
               // Page one is now covered across every eligible provider; page two
