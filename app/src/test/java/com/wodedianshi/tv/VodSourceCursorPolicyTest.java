@@ -31,6 +31,13 @@ public class VodSourceCursorPolicyTest {
         assertTrue(VodSourceCursorPolicy.shouldAdvanceAfterBatch(false, true));
     }
 
+    @Test public void pageCompletionWaitsForFailedOrUnfinishedRequests() {
+        assertTrue(VodSourceCursorPolicy.isBatchComplete(false, false));
+        assertFalse(VodSourceCursorPolicy.isBatchComplete(true, false));
+        assertFalse(VodSourceCursorPolicy.isBatchComplete(false, true));
+        assertFalse(VodSourceCursorPolicy.isBatchComplete(true, true));
+    }
+
     @Test public void handlesEmptyAndInvalidInputs() {
         assertEquals(0, VodSourceCursorPolicy.startIndex(null, "source-a"));
         assertEquals(0, VodSourceCursorPolicy.startIndex(Arrays.asList("a"), ""));
