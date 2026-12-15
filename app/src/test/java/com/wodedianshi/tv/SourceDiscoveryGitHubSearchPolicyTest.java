@@ -7,7 +7,7 @@ public class SourceDiscoveryGitHubSearchPolicyTest {
  @Test public void searchesMultipleVODAndIPTVEcosystems(){
   List<String> urls=SourceDiscoveryGitHubSearchPolicy.searchUrls();assertEquals(7,urls.size());
   for(String u:urls){assertTrue(u.startsWith("https://api.github.com/search/repositories?q="));assertTrue(u.contains("per_page=25"));}
-  assertTrue(urls.get(0).contains("TVBox"));assertTrue(urls.get(1).contains("CatVod"));assertTrue(urls.get(2).contains("MacCMS"));assertTrue(urls.get(3).contains("%E8%A7%86%E9%A2%91%E6%BA%90") || urls.get(3).contains("MacCMS"));
+  assertTrue(urls.get(0).contains("TVBox"));assertTrue(urls.get(1).contains("CatVod"));assertTrue(urls.get(2).contains("MacCMS"));assertTrue(urls.get(3).contains("%E4%BE%86%E8%A7%86%E6%BA%90") || urls.get(3).contains("MacCMS"));
   assertTrue(urls.get(5).contains("IPTV"));
  }
  @Test public void ranksMaintainedRelevantRepositoriesAboveStaleUnrelatedOnes(){
