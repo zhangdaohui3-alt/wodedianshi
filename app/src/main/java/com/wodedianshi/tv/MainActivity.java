@@ -8398,30 +8398,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     PendingSingleChannelRefresh request=new PendingSingleChannelRefresh(target,active,
         liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+540000L);
     pendingSingleChannelRefresh=request;
-    // Explicit recovery is allowed to interrupt a failed live stream. Release
-    // both engines through the shared decoder barrier before starting network work.
+    // Source discovery is network-only. Keep the current decoder/session alive;
+    // the worker protects the exact rendered URL during its Room publication.
     SourceUpdateWorker.requestSingleChannelRefreshPriority();
-    toast("正在停止播放并安全释放解码器，随后进行在线搜源");
-    releasePlaybackEnginesForHandoff(released->{
-      boolean targetCurrent=pendingSingleChannelRefresh==request&&!request.cancelled
-          &&activityStarted&&!isFinishing()&&!isDestroyed()&&fullScreenPlayback
-          &&currentVodPanel==null&&selected>=0&&selected<channels.size()
-          &&channels.get(selected)==request.channel
-          &&liveTuneRequestSerial==request.tuneSerial
-          &&request.activeUrl.equals(currentSourceUrl());
-      if(!targetCurrent){
-        if(pendingSingleChannelRefresh==request)cancelSingleChannelRefresh();
-        return;
-      }
-      if(!released||isAnyPlaybackLockActive()){
-        cancelSingleChannelRefresh();
-        toast("播放器未能确认完全释放，已取消刷新并保留原线路");
-        return;
-      }
-      setSourceUpdatePlaybackActive(false);
-      toast("播放已停止，正在完整搜索公开线路");
-      uiHandler.postDelayed(()->pollSingleChannelRefresh(request),250L);
-    });
+    toast("正在后台全网刷新当前频道，播放画面保持不变");
+    uiHandler.postDelayed(()->pollSingleChannelRefresh(request),250L);
   }
   private void pollSingleChannelRefresh(PendingSingleChannelRefresh request){
     if(!singleChannelRequestCurrent(request)){
@@ -8485,7 +8466,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         toast(SingleChannelRefreshPolicy.requestExpired(android.os.SystemClock.elapsedRealtime(),request.waitUntil)
             ?"频道刷新超时，原线路未改变":"刷新已取消，原线路未改变");
       else{android.util.Log.w("MyTVSourceDiscovery","single-channel refresh failed",error);toast("刷新未完成，保留原有线路");}
-      resumeAfterSingleChannelRefresh(request,null);
       return;
     }
     if(outcome==null){toast("刷新未完成");return;}
@@ -8532,33 +8512,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       toast("旧线路通过 "+outcome.savedHealthy+"/"+outcome.savedChecked
           +" 条（有结论 "+outcome.savedConclusive+" 条）；本轮未发现通过预检的新线路"+(outcome.bounded?"（搜索未全部完成，可再次刷新续查）":"")+"，原线路保留");
     }
-    resumeAfterSingleChannelRefresh(request,outcome);
     reloadDeferredCatalogueIfIdle();
-  }
-  /** Restart only after the refresh has committed or safely finished. Prefer a
-   * freshly validated route; otherwise try another retained route before the
-   * route that triggered the recovery request. */
-  private void resumeAfterSingleChannelRefresh(PendingSingleChannelRefresh request,
-      SourceUpdateWorker.SingleRefreshResult outcome){
-    if(!activityStarted||isFinishing()||isDestroyed()||!fullScreenPlayback
-        ||currentVodPanel!=null||selected<0||selected>=channels.size()
-        ||channels.get(selected)!=request.channel||isAnyPlaybackLockActive())return;
-    Channel channel=request.channel;
-    String preferred="";
-    if(outcome!=null)preferred=outcome.replacedRoutes.getOrDefault(request.activeUrl,"");
-    if(preferred.isEmpty()&&outcome!=null&&!outcome.addedRoutes.isEmpty())
-      preferred=outcome.addedRoutes.keySet().iterator().next();
-    if(preferred.isEmpty()&&channel.backups!=null&&!channel.backups.isEmpty()){
-      int prior=channel.backups.indexOf(request.activeUrl);
-      if(prior>=0&&channel.backups.size()>1)
-        preferred=channel.backups.get((prior+1)%channel.backups.size());
-      else preferred=channel.backups.get(Math.max(0,Math.min(channel.activeSource,channel.backups.size()-1)));
-    }
-    if(!preferred.isEmpty()&&channel.backups!=null){
-      int index=channel.backups.indexOf(preferred);
-      if(index>=0)channel.activeSource=index;
-    }
-    startCurrentSource();
   }
   private void blockCurrentLiveSource(String expectedUrl,long expectedTuneSerial){
     if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()
