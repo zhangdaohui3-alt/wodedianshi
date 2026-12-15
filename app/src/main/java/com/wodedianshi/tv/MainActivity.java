@@ -4558,7 +4558,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // each Future in submission order can accidentally add three full timeouts
         // together when the first provider is slow.
         // Metadata search is already running in parallel with direct-stream search.
-        boolean useCommonsPublic=Arrays.asList("世界公版电影","精选电影","中国电影","中国老电影","华语经典","中国动画","中文动画").contains(category)&&found.size()<48;
+        boolean useCommonsPublic=!sourceBackedCatalogue&&Arrays.asList("世界公版电影","精选电影","中国电影","中国老电影","华语经典","中国动画","中文动画").contains(category)&&found.size()<48;
         if(useCommonsPublic)sourceFutures.add(sourceCompletion.submit(()->fetchCommonsPublicDomainVod(!"世界公版电影".equals(category))));
         String commonsQuery=null;
         if("中国电影".equals(category)||"中国老电影".equals(category)||"华语经典".equals(category))commonsQuery="Chinese film";
