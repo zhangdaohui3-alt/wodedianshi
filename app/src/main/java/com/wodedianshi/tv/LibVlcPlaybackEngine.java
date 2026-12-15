@@ -214,7 +214,7 @@ public final class LibVlcPlaybackEngine {
         play(url, java.util.Collections.emptyMap());
     }
 
-    /** Starts VOD media with the small set of HTTP headers supported by LibVLC. */
+    /** Starts VOD media with the HTTP headers supported by LibVLC 3. */
     public void play(String url, java.util.Map<String, String> requestHeaders) {
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://")
                 || url.startsWith("rtsp://"))) {
@@ -242,8 +242,6 @@ public final class LibVlcPlaybackEngine {
                         media.addOption(":http-user-agent=" + value);
                     } else if ("Referer".equalsIgnoreCase(name) || "Referrer".equalsIgnoreCase(name)) {
                         media.addOption(":http-referrer=" + value);
-                    } else if ("Cookie".equalsIgnoreCase(name)) {
-                        media.addOption(":http-cookie=" + value);
                     }
                 }
             }
