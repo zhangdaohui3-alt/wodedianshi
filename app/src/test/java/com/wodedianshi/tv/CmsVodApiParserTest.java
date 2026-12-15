@@ -104,6 +104,19 @@ public class CmsVodApiParserTest {
         assertEquals(1, page.items.size());
     }
 
+
+    @Test public void parsesChinaRegionAndLanguageMetadataForChinaFirstFiltering() throws Exception {
+        String json = "{\"list\":["
+                + "{\"vod_id\":\"1\",\"vod_name\":\"中国影片\",\"vod_area\":\"中国大陆\",\"vod_lang\":\"国语\"},"
+                + "{\"vod_id\":\"2\",\"vod_name\":\"海外影片\",\"vod_area\":\"美国\",\"vod_lang\":\"英语\"},"
+                + "{\"vod_id\":\"3\",\"vod_name\":\"日语影片\",\"vod_lang\":\"日语\"}]}";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(json);
+        assertEquals("中国大陆", page.items.get(0).area);
+        assertEquals("国语", page.items.get(0).language);
+        assertEquals("美国", page.items.get(1).area);
+        assertEquals("日语", page.items.get(2).language);
+    }
+
     @Test public void emptyOrUnknownPayloadProducesEmptyPage() throws Exception {
         CmsVodApiParser.Page page = CmsVodApiParser.parse("{\"code\":0,\"msg\":\"暂不可用\"}");
         assertTrue(page.items.isEmpty());
