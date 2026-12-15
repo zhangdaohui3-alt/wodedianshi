@@ -19,6 +19,10 @@ public class CmsVodApiParserTest {
         assertEquals("流浪地球2", item.title);
         assertEquals("2023", item.year);
         assertTrue(item.hasPlayMetadata());
+        VodPlaybackSourceParser.Result playback = item.parsePlaybackSources();
+        assertEquals(1, playback.sources.size());
+        assertEquals("线路一", playback.sources.get(0).name);
+        assertEquals("正片", playback.sources.get(0).episodes.get(0).name);
     }
 
     @Test public void acceptsNestedDataListAndSkipsMalformedRows() throws Exception {
