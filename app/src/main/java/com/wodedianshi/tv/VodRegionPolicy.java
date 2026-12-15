@@ -33,10 +33,15 @@ public final class VodRegionPolicy {
                 || normalizedLanguage.contains("中文")
                 || normalizedLanguage.contains("汉语")
                 || normalizedLanguage.contains("国语")
+                || normalizedLanguage.contains("國語")
                 || normalizedLanguage.contains("普通话")
+                || normalizedLanguage.contains("普通話")
                 || normalizedLanguage.contains("粤语")
+                || normalizedLanguage.contains("粵語")
                 || normalizedLanguage.contains("闽南语")
+                || normalizedLanguage.contains("閩南語")
                 || normalizedLanguage.contains("客家话")
+                || normalizedLanguage.contains("客家話")
                 || normalizedLanguage.contains("华语")
                 || normalizedLanguage.contains("chinese")
                 || normalizedLanguage.contains("mandarin")
@@ -45,6 +50,18 @@ public final class VodRegionPolicy {
                 || normalizedLanguage.contains("zh-tw")
                 || normalizedLanguage.contains("zh-hk")) return false;
         return true;
+    }
+
+    /** M3U rows lack structured area/language fields; require an explicit Chinese group label. */
+    public static boolean isChineseM3uCategory(String category) {
+        String value = normalize(category);
+        if (value.isEmpty()) return false;
+        String[] markers = {
+                "中国", "中國", "大陆", "大陸", "内地", "內地", "香港", "台湾", "臺灣",
+                "澳门", "澳門", "港澳台", "港澳臺", "华语", "華語", "国产", "國產",
+                "mainland", "china", "chinese", "mandarin", "hong kong", "taiwan", "macau"
+        };
+        return containsAny(value, markers);
     }
 
     private static boolean containsAny(String value, String[] markers) {
