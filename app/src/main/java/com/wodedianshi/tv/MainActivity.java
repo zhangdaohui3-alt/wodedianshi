@@ -5114,7 +5114,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(page.items.isEmpty())break;
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
-        if(isClearlyForeignVodRecord(record))continue;
+        if(isNotVerifiedChinaRecord(record))continue;
         if(!seenRecords.add(record.id))continue;
         VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
         String playableUrl="";
@@ -5178,7 +5178,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())
           throw new java.io.InterruptedIOException("影视目录加载已取消");
-        if(isClearlyForeignVodRecord(record))continue;
+        if(isNotVerifiedChinaRecord(record))continue;
         if(!seenRecords.add(record.id))continue;
         VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
         String playableUrl="",lineName="",episodeName="";
@@ -5276,7 +5276,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())
           throw new java.io.InterruptedIOException("T4影视请求已取消");
-        if(isClearlyForeignVodRecord(record))continue;
+        if(isNotVerifiedChinaRecord(record))continue;
         if(!seen.add(record.id))continue;
         List<VodT4PlaybackParser.Episode> episodes=
             VodT4PlaybackParser.parseEpisodes(record.playFrom,record.playUrl);
