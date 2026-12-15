@@ -114,9 +114,9 @@ public class VodM3uParserTest {
     }
     @Test public void browseIncludesBareChineseMovieGenreGroups() {
         String m3u = "#EXTM3U\n"
-                + "#EXTINF:-1 group-title=\\"动作\\",动作影片A\nhttps://cdn.example/action.mp4\n"
-                + "#EXTINF:-1 group-title=\\"科幻\\",科幻影片B\nhttps://cdn.example/scifi.mp4\n"
-                + "#EXTINF:-1 group-title=\\"新闻频道\\",动作新闻频道\nhttps://cdn.example/news.m3u8";
+                + "#EXTINF:-1 group-title=\"动作\",动作影片A\nhttps://cdn.example/action.mp4\n"
+                + "#EXTINF:-1 group-title=\"科幻\",科幻影片B\nhttps://cdn.example/scifi.mp4\n"
+                + "#EXTINF:-1 group-title=\"新闻频道\",动作新闻频道\nhttps://cdn.example/news.m3u8";
         List<VodM3uParser.Item> all = VodM3uParser.browse(m3u, 10);
         assertEquals(2, all.size());
         assertEquals(2, VodM3uParser.browse(m3u, "电影", 0, 10).size());
