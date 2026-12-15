@@ -80,17 +80,19 @@ public final class VodSourceRegistryWorker extends Worker {
     /** User-triggered search has its own observable work ID and terminal empty-result state. */
     public static java.util.UUID refreshNowForUser(Context context) {
         Data data = new Data.Builder().putBoolean("manual_search", true).build();
-        return enqueue(context, data, WORK_NAME + "-manual-v" + DISCOVERY_VERSION);
+        return enqueue(context, data, WORK_NAME + "-manual-v" + DISCOVERY_VERSION,
+                ExistingWorkPolicy.REPLACE);
     }
 
-    private static java.util.UUID enqueue(Context context, Data data, String uniqueName) {
+    private static java.util.UUID enqueue(Context context, Data data, String uniqueName,
+                                          ExistingWorkPolicy policy) {
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(VodSourceRegistryWorker.class)
                 .setInputData(data)
                 .setConstraints(new Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build();
         WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
-                uniqueName, ExistingWorkPolicy.KEEP, request);
+                uniqueName, policy, request);
         return request.getId();
     }
 
