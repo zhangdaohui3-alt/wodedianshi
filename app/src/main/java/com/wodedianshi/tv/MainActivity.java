@@ -2848,8 +2848,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               status=getSharedPreferences("mytv",0)
                   .getString("vod_source_registry_status","搜索任务结束，但没有返回详细结果。");
             if(state==androidx.work.WorkInfo.State.SUCCEEDED){
-              final String resultText=status;
-              Toast.makeText(MainActivity.this,resultText,Toast.LENGTH_LONG).show();
+              String verificationId=info.getOutputData().getString("verification_work_id");
+              if(verificationId!=null&&!verificationId.trim().isEmpty()){
+                progress.setMessage("已导入候选来源，正在逐个验收目录接口并启用合格来源…");
+                observeManualVodSourceVerification(java.util.UUID.fromString(verificationId),
+                    workManager,progress,status);
+                return;
+              }
+              Toast.makeText(MainActivity.this,status,Toast.LENGTH_LONG).show();
               manageVodSources();
             }else{
               new AlertDialog.Builder(MainActivity.this).setTitle("影视源搜索未完成")
@@ -2861,6 +2867,51 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
         };
     workManager.getWorkInfoByIdLiveData(workId).observe(this,observer);
+  }
+
+  private void observeManualVodSourceVerification(java.util.UUID verificationId,
+      androidx.work.WorkManager workManager,android.app.ProgressDialog progress,
+      String discoveryStatus){
+    androidx.lifecycle.Observer<androidx.work.WorkInfo> observer=
+        new androidx.lifecycle.Observer<androidx.work.WorkInfo>(){
+          @Override public void onChanged(androidx.work.WorkInfo info){
+            if(info==null)return;
+            androidx.work.WorkInfo.State state=info.getState();
+            if(state==androidx.work.WorkInfo.State.ENQUEUED){
+              progress.setMessage("等待网络连接，准备验收新发现的来源…");
+              return;
+            }
+            if(state==androidx.work.WorkInfo.State.RUNNING){
+              progress.setMessage("正在验收 CMS/T4/M3U 目录接口；合格来源会自动启用…");
+              return;
+            }
+            if(state!=androidx.work.WorkInfo.State.SUCCEEDED
+                &&state!=androidx.work.WorkInfo.State.FAILED
+                &&state!=androidx.work.WorkInfo.State.CANCELLED)return;
+            workManager.getWorkInfoByIdLiveData(verificationId).removeObserver(this);
+            if(progress.isShowing())progress.dismiss();
+            String verificationStatus=info.getOutputData().getString("status");
+            if(verificationStatus==null||verificationStatus.trim().isEmpty())
+              verificationStatus=getSharedPreferences("mytv",0)
+                  .getString("vod_source_auto_verify_status","来源验收任务已结束。");
+            String message=discoveryStatus+"\\n"+verificationStatus;
+            if(state==androidx.work.WorkInfo.State.SUCCEEDED){
+              new AlertDialog.Builder(MainActivity.this).setTitle("影视源搜索与验收完成")
+                  .setMessage(message)
+                  .setNegativeButton("关闭",null)
+                  .setPositiveButton("查看已导入来源",(dialog,which)->manageVodSources())
+                  .show();
+              manageVodSources();
+            }else{
+              new AlertDialog.Builder(MainActivity.this).setTitle("来源验收未完成")
+                  .setMessage(message+"\\n候选来源仍保留，可在影视源管理中手动启用或稍后重试。")
+                  .setNegativeButton("关闭",null)
+                  .setPositiveButton("查看来源",(dialog,which)->manageVodSources())
+                  .show();
+            }
+          }
+        };
+    workManager.getWorkInfoByIdLiveData(verificationId).observe(this,observer);
   }
 
   private void showVodSourceActions(VodSourceDefinition source){
