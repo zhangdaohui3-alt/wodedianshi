@@ -2798,6 +2798,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       VodSourceRegistryStore.RegistrySnapshot snapshot=
           VodSourceRegistryStore.readRegistry(getApplicationContext());
       ArrayList<VodSourceDefinition> sources=new ArrayList<>(snapshot.sources);
+      if(snapshot.readable)VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources);
       final boolean registryReadable=snapshot.readable;
       uiHandler.post(()->{
         if(isFinishing()||isDestroyed())return;
