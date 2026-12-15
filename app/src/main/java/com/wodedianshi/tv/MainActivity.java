@@ -389,6 +389,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String vodSourceCatalogueNextSourceId="";
   private int vodSourceCataloguePageStartCount=0;
   private boolean vodSourceCataloguePageInProgress=false;
+  private boolean vodSourceCataloguePageHadIncompleteBatch=false;
   private boolean vodSourceCatalogueLoadingMore=false;
   private boolean vodSourceCatalogueHasMore=true;
   // Keep the remote focus anchored when pagination replaces the load-more row.
@@ -4486,7 +4487,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // or its remote-focus restoration attached to a view that has been replaced.
     clearVodPaginationPendingUiState();
     if(!"我的影视源".equals(category)||forceRefresh){
-      vodSourceCataloguePage=1;vodSourceCatalogueNextSourceId="";vodSourceCataloguePageInProgress=false;
+      vodSourceCataloguePage=1;vodSourceCatalogueNextSourceId="";vodSourceCataloguePageInProgress=false;vodSourceCataloguePageHadIncompleteBatch=false;
       vodSourceCatalogueLoadingMore=false;vodSourceCatalogueHasMore=false;
       currentVodSourceCatalogueItems=new ArrayList<>();
     }
@@ -4967,6 +4968,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean allRequestsSucceeded=true;
       // Shared holders bridge the worker's registry scope to the posted UI completion.
       final int[] sourceEndHolder={0};
+      final int[] sourceStartHolder={0};
       final boolean[] lastSourceBatchHolder={true};
       final int[] cooldownSkippedHolder={0};
       final ArrayList<String> eligibleSourceIds=new ArrayList<>();
@@ -4986,6 +4988,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         int sourceStart=VodSourceCursorPolicy.startIndex(
             eligibleSourceIds,vodSourceCatalogueNextSourceId);
+        sourceStartHolder[0]=sourceStart;
         int sourceEnd=Math.min(eligibleSources.size(),sourceStart+8);
         sourceEndHolder[0]=sourceEnd;
         lastSourceBatchHolder[0]=sourceEnd>=eligibleSources.size();
@@ -5027,7 +5030,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }catch(Exception failedSource){allRequestsSucceeded=false;}
         }
         boolean hasUnfinishedRequests=tasks.stream().anyMatch(task->!task.isDone());
-        allRequestsSucceeded=VodSourceCursorPolicy.shouldAdvanceAfterBatch(
+        allRequestsSucceeded=VodSourceCursorPolicy.isBatchComplete(
             !allRequestsSucceeded,hasUnfinishedRequests);
       }catch(Exception registryFailure){
         allRequestsSucceeded=false;
@@ -5046,9 +5049,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           status.setText("没有已启用的可检索影视源；请先导入或启用 CMS、T4 或 M3U 来源。");
           return;
         }
-        if(pageComplete){
+        boolean pageCycleComplete=pageComplete;
+        if(!eligibleSourceIds.isEmpty()){
+          if(sourceStartHolder[0]==0)vodSourceCataloguePageHadIncompleteBatch=false;
           vodSourceCatalogueNextSourceId=VodSourceCursorPolicy.nextCursor(
               eligibleSourceIds,sourceEndHolder[0]);
+          if(!pageComplete)vodSourceCataloguePageHadIncompleteBatch=true;
+          pageCycleComplete=pageComplete&&!vodSourceCataloguePageHadIncompleteBatch;
+        }
+        if(pageCycleComplete){
           if(lastSourceBatchHolder[0]){
             vodSourceCataloguePage=page;
             vodSourceCataloguePageInProgress=false;
@@ -5098,8 +5107,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Automatically continue through the remaining enabled providers in
         // bounded batches. Keep each batch short and publish its results before
         // starting the next one, instead of silently stopping after source #8.
-        if(pageComplete&&!lastSourceBatchHolder[0]&&request==vodRequestId
-            &&currentVodPanel!=null){
+        if(!lastSourceBatchHolder[0]&&!eligibleSourceIds.isEmpty()
+            &&request==vodRequestId&&currentVodPanel!=null){
           loadMoreVodSourceCatalogue(category,status,results);
         }
       });
