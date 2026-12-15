@@ -1,0 +1,40 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+import java.util.List;
+import static org.junit.Assert.*;
+
+public class VodGitHubConfigCandidatePolicyTest {
+    @Test public void importsOnlyHttpsCmsXmlT4AndM3uAsDisabledCandidates() {
+        String json = "{\"sites\":["
+                + "{\"name\":\"JSON CMS\",\"type\":1,\"api\":\"https://cms.example/api.php/provide/vod/\",\"searchable\":1},"
+                + "{\"name\":\"XML CMS\",\"type\":0,\"api\":\"https://xml.example/inc/api.php?ac=videolist\",\"searchable\":1},"
+                + "{\"name\":\"T4 HTTP\",\"type\":4,\"api\":\"https://t4.example/api\",\"searchable\":1,\"ext\":\"filter=movie\"},"
+                + "{\"name\":\"Playlist\",\"api\":\"https://cdn.example/movies.m3u8\"},"
+                + "{\"name\":\"Spider\",\"type\":3,\"api\":\"csp_Demo\"},"
+                + "{\"name\":\"Insecure\",\"type\":1,\"api\":\"http://cms.example/api\"},"
+                + "{\"name\":\"Adult 18+\",\"type\":1,\"api\":\"https://adult.example/api\"},"
+                + "{\"name\":\"Disabled search\",\"type\":1,\"api\":\"https://nos.example/api\",\"searchable\":0}] }";
+        List<VodSourceDefinition> result = VodGitHubConfigCandidatePolicy.parse(json);
+        assertEquals(4, result.size());
+        for (VodSourceDefinition source : result) {
+            assertFalse(source.enabled);
+            assertTrue(source.name.startsWith("GitHub候选·"));
+            assertTrue(source.url.startsWith("https://"));
+        }
+    }
+
+    @Test public void rejectsMalformedAndNonJsonConfigs() {
+        assertTrue(VodGitHubConfigCandidatePolicy.parse("not-json").isEmpty());
+        assertTrue(VodGitHubConfigCandidatePolicy.parse("{\"spider\":\"remote.jar\"}").isEmpty());
+    }
+
+    @Test public void rejectsNestedSpiderAndAdultSourcesButKeepsSafeNestedSite() {
+        String json = "{\"sites\":["
+                + "{\"name\":\"safe wrapper\",\"type\":1,\"site\":{\"api\":\"https://safe.example/api\",\"searchable\":1}},"
+                + "{\"name\":\"adult source\",\"type\":1,\"site\":{\"api\":\"https://safe.example/18plus/api\",\"searchable\":1}}]}";
+        List<VodSourceDefinition> result = VodGitHubConfigCandidatePolicy.parse(json);
+        assertEquals(1, result.size());
+        assertFalse(result.get(0).enabled);
+    }
+}
