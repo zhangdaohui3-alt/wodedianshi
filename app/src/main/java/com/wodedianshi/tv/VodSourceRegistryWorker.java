@@ -15,22 +15,28 @@ import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/** Fetches versioned JSON source manifests from GitHub; it never executes remote code. */
+/** Discovers reviewed manifests and disabled TVBox-style candidates; it never executes remote code. */
 public final class VodSourceRegistryWorker extends Worker {
     public static final String DEFAULT_REGISTRY =
             "https://raw.githubusercontent.com/zhangdaohui3-alt/wodedianshi/main/config/vod-sources.json";
     private static final String WORK_NAME = "mytv-vod-source-registry-refresh";
     private static final int MAX_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_REPOSITORIES_PER_RUN = 6;
+    private static final int DISCOVERY_VERSION = 2;
 
     public VodSourceRegistryWorker(@NonNull Context context, @NonNull WorkerParameters params) {
         super(context, params);
@@ -49,7 +55,9 @@ public final class VodSourceRegistryWorker extends Worker {
         VodSourceHealthProbeWorker.schedule(context);
         SharedPreferences prefs = context.getApplicationContext().getSharedPreferences("mytv", 0);
         long lastSuccess = prefs.getLong("vod_source_registry_last_success", 0L);
-        if (lastSuccess <= 0L || System.currentTimeMillis() - lastSuccess >= 24L * 60L * 60L * 1000L) {
+        int discoveryVersion = prefs.getInt("vod_source_registry_discovery_version", 0);
+        if (discoveryVersion < DISCOVERY_VERSION || lastSuccess <= 0L
+                || System.currentTimeMillis() - lastSuccess >= 24L * 60L * 60L * 1000L) {
             refreshNow(context);
         }
     }
@@ -114,41 +122,68 @@ public final class VodSourceRegistryWorker extends Worker {
             }
         }
 
-        // Daily bounded GitHub repository discovery. Search hits are candidates only;
-        // every fetched manifest must pass the same explicit rights-review gate.
-        int searchedRepositories = 0;
-        int inspectedRepositories = 0;
+        // Search all query families first, deduplicate the pool, then rotate a
+        // bounded batch. This prevents the first query from starving later ecosystems.
+        LinkedHashMap<String, SourceDiscoveryGitHubSearchPolicy.Candidate> repositoryPool =
+                new LinkedHashMap<>();
         for (String searchUrl : SourceDiscoveryGitHubSearchPolicy.searchUrls()) {
-            if (isStopped() || inspectedRepositories >= 6
-                    || SourceUpdateActivityPolicy.isPlaybackActive()) return Result.retry();
+            if (isStopped() || SourceUpdateActivityPolicy.isPlaybackActive()) return Result.retry();
             try {
                 List<SourceDiscoveryGitHubSearchPolicy.Candidate> candidates =
                         SourceDiscoveryGitHubSearchPolicy.parseSearchResults(fetch(searchUrl));
-                searchedRepositories += candidates.size();
                 for (SourceDiscoveryGitHubSearchPolicy.Candidate candidate : candidates) {
-                    if (isStopped() || inspectedRepositories >= 6
-                            || SourceUpdateActivityPolicy.isPlaybackActive()) return Result.retry();
-                    inspectedRepositories++;
-                    try {
-                        String manifest = fetchManifestCandidates(candidate.repositoryUrl(),
-                                candidate.defaultBranch);
-                        VodSourceImportParser.Result parsed =
-                                VodSourceRegistryManifestPolicy.parse(manifest);
-                        if (!hasImportableSources(parsed)) continue;
-                        discovered.addAll(parsed.sources);
-                        successful++;
-                    } catch (Exception ignored) {
-                        // Public repositories are untrusted candidates, not source approvals.
-                    }
+                    String key = candidate.repositoryUrl().toLowerCase(java.util.Locale.ROOT);
+                    repositoryPool.putIfAbsent(key, candidate);
                 }
             } catch (Exception e) {
                 failures.add("GitHub 仓库搜索：" + e.getClass().getSimpleName());
             }
         }
-
-        if (successful == 0) {
+        int searchedRepositories = repositoryPool.size();
+        String priorCursor = prefs.getString("vod_source_registry_repo_cursor", "");
+        SourceDiscoveryGitHubSearchPolicy.Batch repositoryBatch =
+                SourceDiscoveryGitHubSearchPolicy.selectBatch(
+                        new ArrayList<>(repositoryPool.values()), priorCursor,
+                        MAX_REPOSITORIES_PER_RUN);
+        int inspectedRepositories = 0;
+        LinkedHashMap<String, VodSourceDefinition> pendingSources = new LinkedHashMap<>();
+        for (SourceDiscoveryGitHubSearchPolicy.Candidate candidate : repositoryBatch.candidates) {
+            if (isStopped() || SourceUpdateActivityPolicy.isPlaybackActive()
+                    || prefs.getBoolean("source_update_playback_active", false)) return Result.retry();
+            inspectedRepositories++;
+            boolean reviewedManifestAccepted = false;
+            try {
+                String manifest = fetchReviewedRepositoryManifest(candidate);
+                VodSourceImportParser.Result parsed = VodSourceRegistryManifestPolicy.parse(manifest);
+                if (hasImportableSources(parsed)) {
+                    discovered.addAll(parsed.sources);
+                    successful++;
+                    reviewedManifestAccepted = true;
+                }
+            } catch (Exception ignored) {
+                // Most public TVBox repositories use ordinary config files rather than
+                // MyTV's reviewed manifest format; inspect those as disabled candidates.
+            }
+            if (!reviewedManifestAccepted) {
+                try {
+                    String config = fetchRepositoryConfigCandidate(candidate);
+                    List<VodSourceDefinition> candidates =
+                            VodGitHubConfigCandidatePolicy.parse(config);
+                    for (VodSourceDefinition source : candidates)
+                        pendingSources.putIfAbsent(source.id, source);
+                } catch (Exception ignored) {
+                    // A repository without a supported HTTPS config is not a source.
+                }
+            }
+        }
+        if (!repositoryBatch.nextCursor.isEmpty()) {
+            prefs.edit().putString("vod_source_registry_repo_cursor",
+                    repositoryBatch.nextCursor).apply();
+        }
+        discovered.addAll(pendingSources.values());
+        if (successful == 0 && pendingSources.isEmpty()) {
             prefs.edit().putString("vod_source_registry_status",
-                    "未发现通过授权审核的影视源清单，保留旧数据并等待重试").apply();
+                    "本轮未发现审核通过清单或可用的 HTTPS 配置候选，保留旧数据并等待重试").apply();
             return Result.retry();
         }
         int added = VodSourceRegistryStore.merge(context, discovered);
@@ -161,11 +196,13 @@ public final class VodSourceRegistryWorker extends Worker {
         }
         prefs.edit()
                 .putLong("vod_source_registry_last_success", System.currentTimeMillis())
+                .putInt("vod_source_registry_discovery_version", DISCOVERY_VERSION)
                 .putString("vod_source_registry_status",
-                        "已通过审核清单 " + successful + " 份；搜索候选仓库 " + searchedRepositories
-                                + " 个，本轮检查 " + inspectedRepositories + " 个；发现 "
-                                + discovered.size() + " 条来源，新增 " + added + " 条"
-                                + (failures.isEmpty() ? "" : "；部分清单失败，旧数据保留"))
+                        "审核通过清单 " + successful + " 份；搜索候选仓库 " + searchedRepositories
+                                + " 个，本轮轮检 " + inspectedRepositories + " 个；发现待启用候选 "
+                                + pendingSources.size() + " 条（默认停用，未视为授权）；来源共 "
+                                + discovered.size() + " 条，新增 " + added + " 条"
+                                + (failures.isEmpty() ? "" : "；部分检索失败，旧数据保留"))
                 .apply();
         return Result.success();
     }
@@ -178,6 +215,69 @@ public final class VodSourceRegistryWorker extends Worker {
     /** Registry merge returns -1 when the persisted snapshot cannot be safely updated. */
     static boolean isRegistryMergeSuccessful(int addedCount) {
         return addedCount >= 0;
+    }
+
+    /** Fetch only the reviewed manifest paths on the repository's declared default branch. */
+    private String fetchReviewedRepositoryManifest(
+            SourceDiscoveryGitHubSearchPolicy.Candidate candidate) throws Exception {
+        if (!SourceDiscoveryGitHubSearchPolicy.isSafeBranch(candidate.defaultBranch))
+            throw new IllegalArgumentException("unsafe repository branch");
+        String root = "https://raw.githubusercontent.com/" + candidate.owner + "/"
+                + candidate.repository + "/" + candidate.defaultBranch + "/";
+        Exception last = null;
+        for (String path : new String[]{"vod-sources.json", "config/vod-sources.json"}) {
+            try {
+                String body = fetch(root + path);
+                String trimmed = body.trim();
+                if (trimmed.startsWith("{") || trimmed.startsWith("[")) return body;
+                last = new IllegalArgumentException("manifest is not JSON");
+            } catch (Exception failure) {
+                last = failure;
+            }
+        }
+        throw last == null ? new IllegalStateException("reviewed manifest missing") : last;
+    }
+
+    /** Reads only known JSON config filenames from repository root/config folders. */
+    private String fetchRepositoryConfigCandidate(
+            SourceDiscoveryGitHubSearchPolicy.Candidate candidate) throws Exception {
+        if (!SourceDiscoveryGitHubSearchPolicy.isSafeBranch(candidate.defaultBranch))
+            throw new IllegalArgumentException("unsafe repository branch");
+        String apiRoot = "https://api.github.com/repos/" + candidate.owner + "/"
+                + candidate.repository + "/contents";
+        String branch = java.net.URLEncoder.encode(candidate.defaultBranch, "UTF-8");
+        Exception last = null;
+        for (String directory : new String[]{"", "config", "tvbox-config"}) {
+            try {
+                String address = apiRoot + (directory.isEmpty() ? "" : "/" + directory)
+                        + "?ref=" + branch;
+                JSONArray listing = new JSONArray(fetch(address));
+                String filename = findCandidateConfigFile(listing);
+                if (filename.isEmpty()) continue;
+                String relative = directory.isEmpty() ? filename : directory + "/" + filename;
+                String raw = "https://raw.githubusercontent.com/" + candidate.owner + "/"
+                        + candidate.repository + "/" + candidate.defaultBranch + "/" + relative;
+                String body = fetch(raw);
+                if (!VodGitHubConfigCandidatePolicy.parse(body).isEmpty()) return body;
+                last = new IllegalArgumentException("candidate config has no supported safe sources");
+            } catch (Exception failure) {
+                last = failure;
+            }
+        }
+        throw last == null ? new IllegalStateException("no supported TVBox JSON config") : last;
+    }
+
+    private static String findCandidateConfigFile(JSONArray listing) {
+        String[] preferred = {"vod-sources.json", "tvbox.json", "XYQTVBox.json",
+                "config.json", "source.json", "sites.json"};
+        for (String name : preferred) {
+            for (int i = 0; i < listing.length(); i++) {
+                JSONObject row = listing.optJSONObject(i);
+                if (row != null && "file".equals(row.optString("type", ""))
+                        && name.equalsIgnoreCase(row.optString("name", ""))) return name;
+            }
+        }
+        return "";
     }
 
     private String fetchManifestCandidates(String registry) throws Exception {
@@ -218,8 +318,7 @@ public final class VodSourceRegistryWorker extends Worker {
 
     private static void addManifestCandidates(List<String> candidates, String owner,
                                                String repository, String branch) {
-        if (branch == null || !branch.matches("[A-Za-z0-9_.-]{1,100}")
-                || ".".equals(branch) || "..".equals(branch)) return;
+        if (!SourceDiscoveryGitHubSearchPolicy.isSafeBranch(branch)) return;
         String root = "https://raw.githubusercontent.com/" + owner + "/" + repository
                 + "/" + branch + "/";
         String direct = root + "vod-sources.json";
@@ -239,8 +338,8 @@ public final class VodSourceRegistryWorker extends Worker {
                 throw new IllegalArgumentException("only HTTPS GitHub manifests are accepted");
             }
             connection = (HttpURLConnection) url.openConnection();
-            connection.setConnectTimeout(6000);
-            connection.setReadTimeout(10000);
+            connection.setConnectTimeout(4000);
+            connection.setReadTimeout(7000);
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
             connection.setRequestProperty("User-Agent", "MyTV-VOD-SourceRegistry/1");
