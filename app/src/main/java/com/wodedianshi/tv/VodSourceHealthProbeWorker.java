@@ -111,8 +111,15 @@ public final class VodSourceHealthProbeWorker extends Worker {
             int sourceIndex = (startIndex + offset) % sourceCount;
             VodSourceDefinition source = snapshot.sources.get(sourceIndex);
             if (source == null || !source.enabled || !isProbeable(source.kind)) continue;
+            long probeNow = System.currentTimeMillis();
+            ModuleRecoveryPolicy.Decision recovery = VodSourceRecoveryAdapter.evaluate(
+                    context, source.id,
+                    VodSourceRegistryStore.loadHealth(context, source.id,
+                            VodSourceRegistryStore.HealthDimension.API),
+                    isPlaybackActive(prefs), probeNow);
+            if (recovery.action != ModuleRecoveryPolicy.Action.RETRY_WITH_BACKOFF) continue;
             if (!VodSourceRegistryStore.canAttempt(context, source.id,
-                    VodSourceRegistryStore.HealthDimension.API, System.currentTimeMillis())) continue;
+                    VodSourceRegistryStore.HealthDimension.API, probeNow)) continue;
             checked++;
             prefs.edit().putInt("vod_source_health_probe_cursor",
                     (sourceIndex + 1) % sourceCount).apply();
@@ -167,6 +174,7 @@ public final class VodSourceHealthProbeWorker extends Worker {
                 VodSourceRegistryStore.recordHealth(context, source.id,
                         VodSourceRegistryStore.HealthDimension.API, true,
                         System.currentTimeMillis());
+                VodSourceRecoveryAdapter.clearSafeMode(context, source.id);
             } catch (Exception failure) {
                 if (!VodSourceFailurePolicy.shouldRecordFailure(isStopped(),
                         Thread.currentThread().isInterrupted(), isPlaybackActive(prefs)))
