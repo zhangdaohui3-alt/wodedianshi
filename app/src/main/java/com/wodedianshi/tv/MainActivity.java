@@ -1223,7 +1223,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             catalogueReloadDeferredForPlayback=true;
             // Retry a transient stale/read failure a bounded number of times.
             // If playback owns the catalogue, the normal release path retries it.
-            if(!hasPlaybackCatalogueOwner()&&catalogueSourceHydrationRetryCount<2){
+            if(!hasPlaybackCatalogueOwner()&&catalogueSourceHydrationRetryCount<12){
               catalogueSourceHydrationRetryCount++;
               uiHandler.postDelayed(this::reloadDeferredCatalogueIfIdle,1200L);
             }
