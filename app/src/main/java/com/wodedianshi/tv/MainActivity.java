@@ -4937,8 +4937,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // Continue to later enabled providers even when this first batch
             // returned zero playable records; otherwise a quiet first batch
             // would hide every source after the first eight.
-            if(initialBatchComplete&&moreInitialSources&&request==vodRequestId
-                &&currentVodPanel!=null){
+            if((initialBatchComplete&&moreInitialSources||!initialBatchComplete)
+                &&request==vodRequestId&&currentVodPanel!=null){
               loadMoreVodSourceCatalogue(category,status,results);
             }
           }else{
