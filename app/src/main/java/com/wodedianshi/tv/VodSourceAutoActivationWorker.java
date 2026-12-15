@@ -94,7 +94,11 @@ public final class VodSourceAutoActivationWorker extends Worker {
 
         VodSourceRegistryStore.RegistrySnapshot snapshot =
                 VodSourceRegistryStore.readRegistry(context);
-        if (!snapshot.readable) return Result.retry();
+        if (!snapshot.readable) {
+            if (userInitiated) return Result.failure(new Data.Builder()
+                    .putString("status","影视源注册表暂时无法读取，未修改现有来源。").build());
+            return Result.retry();
+        }
 
         Set<String> pending = new HashSet<>(
                 prefs.getStringSet(PENDING_KEY, java.util.Collections.<String>emptySet()));
