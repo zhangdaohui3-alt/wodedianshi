@@ -244,9 +244,11 @@ public class SourceUpdateWorker extends Worker {
                 qualityDirty,priorScores,streaks),paused)
             .applyAtCatalogueVersion(expectedVersion,paused);
       }
-      // The stable primary is deliberately retained. Every other repeatedly
-      // failed route may be replaced after playback has stopped.
+      // Keep both the stable primary and the exact currently rendered route.
+      // A source refresh must never force a decoder handoff or black out live TV.
       eligible.remove(SourceSelectionPolicy.endpointKey(row.primaryUrl));
+      if(playingUrl!=null&&!playingUrl.isEmpty())
+        eligible.remove(SourceSelectionPolicy.endpointKey(playingUrl));
       // Discover from the complete configured public-feed rotation, then keep
       // checking candidates until every free/repairable slot is filled or the
       // bounded recovery deadline is reached (not merely the first eight rows).
@@ -298,7 +300,7 @@ public class SourceUpdateWorker extends Worker {
       java.util.Comparator<String> bestFirst=(a,b)->Double.compare(quality.getOrDefault(b,0.0),quality.getOrDefault(a,0.0));
       com.wodedianshi.tv.db.RoomCatalogueWriter.ChannelRefreshResult commit=
           com.wodedianshi.tv.db.RoomCatalogueWriter.refreshVerifiedChannelSources(
-              context,channelId,expectedVersion,verified,"",eligible,bestFirst,paused);
+              context,channelId,expectedVersion,verified,playingUrl,eligible,bestFirst,paused);
       // A committed route must still be reported if cancellation or a cursor
       // write failure happens after the transaction. Re-scanning is safe.
       try{SingleChannelCandidateSearch.persistCompletedSearch(context,found,checked,cachedConclusive,paused);}
