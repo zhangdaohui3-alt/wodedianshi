@@ -4436,42 +4436,42 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ArrayList<String> queries=new ArrayList<>();
         if(titleSearch&&!sourceBackedCatalogue)queries.addAll(VodSearchPlan.archiveQueries(searchTerm,requestRegion));
         else if(!sourceBackedCatalogue)queries.add(q);
-        if("戏曲".equals(category)){
+        if(!sourceBackedCatalogue&&"戏曲".equals(category)){
           queries.add("mediatype:movies AND (title:Chinese opera OR title:traditional Chinese opera OR subject:Chinese opera OR title:Peking opera)");
           queries.add("mediatype:movies AND (title:京剧 OR title:越剧 OR title:黄梅戏 OR title:豫剧 OR title:粤剧 OR title:戏曲)");
-        }else if("4K超清电影".equals(category)){
+        }else if(!sourceBackedCatalogue&&"4K超清电影".equals(category)){
           queries.add("mediatype:movies AND (title:4K OR title:2160p OR description:4K OR description:2160p OR description:3840x2160)");
           queries.add("mediatype:movies AND (title:UHD OR title:Ultra HD OR description:Ultra HD)");
-        }else if("1080P高清电影".equals(category)){
+        }else if(!sourceBackedCatalogue&&"1080P高清电影".equals(category)){
           queries.add("mediatype:movies AND (title:1080p OR title:1080i OR description:1080p OR description:1920x1080)");
           queries.add("mediatype:movies AND (title:full HD OR title:fullhd OR subject:1080p)");
         }
         // Chinese film records are inconsistently catalogued; search several independent
         // title/language/region vocabularies rather than trusting one query field.
-        if("中国电影".equals(category)||"中国老电影".equals(category)||"华语经典".equals(category)){
+        if(!sourceBackedCatalogue&&("中国电影".equals(category)||"中国老电影".equals(category)||"华语经典".equals(category))){
           String broad="mediatype:movies AND (title:Mandarin OR title:Chinese OR title:China OR subject:Chinese OR subject:China OR language:chi OR language:zho)";
           String chineseTitle="mediatype:movies AND (title:中国 OR title:中文 OR title:华语 OR title:国语 OR title:民国 OR title:上海 OR subject:Chinese)";
           String regional="mediatype:movies AND (title:Hong Kong OR title:Taiwan OR title:Shanghai OR title:Mandarin OR subject:Hong Kong cinema OR subject:Chinese cinema)";
           String silent="mediatype:movies AND (title:Chinese silent OR subject:Chinese silent film OR title:China film)";
           for(String extra:Arrays.asList(broad,chineseTitle,regional,silent))if(!queries.contains(extra))queries.add(extra);
-        }else if("中国经典影像".equals(category)){
+        }else if(!sourceBackedCatalogue&&"中国经典影像".equals(category)){
           queries.add("mediatype:movies AND (language:chi OR language:zho OR title:Chinese OR title:Mandarin OR subject:Chinese cinema) AND (title:classic OR subject:classic film OR subject:feature film)");
           queries.add("mediatype:movies AND (title:Hong Kong classic OR title:Taiwan classic OR subject:Hong Kong cinema OR subject:Chinese cinema)");
-        }else if("中国动画".equals(category)||"中文动画".equals(category)){
+        }else if(!sourceBackedCatalogue&&("中国动画".equals(category)||"中文动画".equals(category))){
           queries.add("mediatype:movies AND (title:Chinese animation OR title:China animation OR subject:Chinese animation OR language:chi OR language:zho)");
-        }else if("中国历史影像".equals(category)){
+        }else if(!sourceBackedCatalogue&&"中国历史影像".equals(category)){
           queries.add("mediatype:movies AND (title:Chinese history documentary OR title:China history documentary OR subject:Chinese history OR subject:Chinese historical documentary)");
           queries.add("mediatype:movies AND (title:China newsreel OR title:Chinese archive footage OR subject:China historical footage)");
-        }else if("中国纪录片".equals(category)){
+        }else if(!sourceBackedCatalogue&&"中国纪录片".equals(category)){
           queries.add("mediatype:movies AND (title:China documentary OR title:Chinese documentary OR subject:Chinese documentary OR language:chi OR language:zho)");
-        }else if("多源精选".equals(category)){
+        }else if(!sourceBackedCatalogue&&"多源精选".equals(category)){
           queries.add("mediatype:movies AND (subject:documentary OR subject:animation OR subject:comedy) AND (language:English OR language:eng)");
           queries.add("mediatype:movies AND (subject:science_fiction OR subject:short film OR subject:educational film) AND (language:English OR language:eng)");
-        }else if("精选电影".equals(category)||"世界公版电影".equals(category)){
+        }else if(!sourceBackedCatalogue&&("精选电影".equals(category)||"世界公版电影".equals(category))){
           queries.add("mediatype:movies AND (collection:feature_films OR subject:public_domain OR title:classic feature film)");
           queries.add("mediatype:movies AND (subject:film noir OR subject:western OR subject:silent film OR subject:classic cinema)");
         }
-        if("精选电影".equals(category)){
+        if(!sourceBackedCatalogue&&"精选电影".equals(category)){
           queries.add("collection:feature_films AND mediatype:movies AND (language:English OR language:eng) AND (title:classic OR subject:classic film OR subject:feature film)");
           queries.add("mediatype:movies AND (subject:film noir OR subject:western OR subject:silent film OR subject:classic cinema) AND (language:English OR language:eng)");
         }
@@ -4894,7 +4894,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                       +" 个来源处于冷却期，已先跳过，稍后刷新可重查。"
                   :(!lastSourceBatchHolder[0]
                       ?"已加载 "+merged.size()+" 部 · 正在继续检查其余影视源"
-                      :"我的影视源 · 已加载 "+merged.size()+" 部 · 第 "+page+" 页")));
+                       :("我的影视源".equals(category)?"我的影视源":"中国影视源 · "+category)+" · 已加载 "+merged.size()+" 部 · 第 "+page+" 页")));
         }else if(pageComplete&&lastSourceBatchHolder[0]&&pageCursor>=1
             &&merged.size()<=roundStartCount){
           vodSourceCatalogueHasMore=false;
