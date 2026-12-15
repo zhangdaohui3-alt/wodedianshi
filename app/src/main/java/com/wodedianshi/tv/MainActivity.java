@@ -5079,15 +5079,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           vodSourceCatalogueHasMore=true;
           writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),merged,false);
           renderVodItems(category,merged,status,results,false);
-          status.setText(!pageComplete
-              ?"部分影视源暂时无响应，已保留新结果；可再次加载补齐本批来源。"
+          status.setText(!pageCycleComplete
+              ?"部分影视源暂时无响应，已保留新结果；正在继续检查其他来源，未完成批次稍后重试。"
               :(cooldownSkippedHolder[0]>0
                   ?"已加载 "+merged.size()+" 部；另有 "+cooldownSkippedHolder[0]
                       +" 个来源处于冷却期，已先跳过，稍后刷新可重查。"
                   :(!lastSourceBatchHolder[0]
                       ?"已加载 "+merged.size()+" 部 · 正在继续检查其余影视源"
                        :("我的影视源".equals(category)?"我的影视源":"中国影视源 · "+category)+" · 已加载 "+merged.size()+" 部 · 第 "+page+" 页")));
-        }else if(pageComplete&&lastSourceBatchHolder[0]&&pageCursor>=1
+        }else if(pageCycleComplete&&lastSourceBatchHolder[0]&&pageCursor>=1
             &&merged.size()<=roundStartCount){
           vodSourceCatalogueHasMore=false;
           renderVodItems(category,accumulated,status,results,false);
@@ -5098,8 +5098,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }else{
           vodSourceCatalogueHasMore=true;
           renderVodItems(category,accumulated,status,results,false);
-          status.setText(!pageComplete
-              ?"部分影视源请求失败或超时，未推进来源游标；请重试本批。"
+          status.setText(!pageCycleComplete
+              ?"部分影视源请求失败或超时；来源游标已继续前进，未完成批次将在下一轮重试。"
               :(cooldownSkippedHolder[0]>0
                   ?"已跳过 "+cooldownSkippedHolder[0]+" 个处于冷却期的来源，继续检查其余来源；稍后刷新可重查。"
                   :"本批来源没有新增影片，继续检查其余影视源。"));
