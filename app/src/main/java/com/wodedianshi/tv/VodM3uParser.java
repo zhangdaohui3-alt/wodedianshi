@@ -83,16 +83,19 @@ public final class VodM3uParser {
         String actual = normalize(group);
         if (requested.contains("电影") || requested.contains("movie") || requested.contains("film"))
             return actual.contains("电影") || actual.contains("movie") || actual.contains("film")
-                    || isExplicitMovieGenre(actual);
+                    || actual.contains("cinema") || isExplicitMovieGenre(actual);
         if (requested.contains("电视剧") || requested.contains("剧集") || requested.contains("tv"))
-            return actual.contains("电视剧") || actual.contains("剧集") || actual.contains("tv")
-                    || actual.contains("series") || actual.contains("连续剧");
+            return actual.contains("电视剧") || actual.contains("剧集") || actual.contains("tvseries")
+                    || actual.contains("television") || actual.contains("series")
+                    || actual.contains("drama") || actual.contains("连续剧");
         if (requested.contains("综艺") || requested.contains("variety"))
-            return actual.contains("综艺") || actual.contains("variety");
+            return actual.contains("综艺") || actual.contains("variety")
+                    || actual.contains("reality") || actual.contains("talkshow");
         if (requested.contains("纪录片") || requested.contains("documentary"))
-            return actual.contains("纪录片") || actual.contains("documentary");
+            return actual.contains("纪录片") || actual.contains("documentary") || actual.contains("docu");
         if (requested.contains("动漫") || requested.contains("动画") || requested.contains("anime"))
-            return actual.contains("动漫") || actual.contains("动画") || actual.contains("anime");
+            return actual.contains("动漫") || actual.contains("动画") || actual.contains("anime")
+                    || actual.contains("animation") || actual.contains("cartoon");
         // Genre filters are provider-specific; do not guess and discard valid entries.
         return true;
     }
@@ -101,7 +104,9 @@ public final class VodM3uParser {
         String normalized = normalize(value);
         String[] genres = {"动作", "喜剧", "科幻", "悬疑", "恐怖", "爱情", "战争", "犯罪",
                 "冒险", "奇幻", "家庭", "青春", "历史", "武侠", "动画", "短片",
-                "剧情", "灾难", "惊悚", "传记", "歌舞", "西部"};
+                "剧情", "灾难", "惊悚", "传记", "歌舞", "西部", "action", "comedy",
+                "scifi", "sciencefiction", "mystery", "horror", "romance", "war", "crime",
+                "adventure", "fantasy", "family", "history", "thriller", "western"};
         for (String genre : genres) {
             if (normalized.equals(genre) || normalized.equals(genre + "片")
                     || normalized.equals(genre + "电影")) return true;
@@ -132,12 +137,16 @@ public final class VodM3uParser {
 
     private static boolean isVODGroup(String group) {
         String value = normalize(group);
-        return value.contains("movie") || value.contains("film") || value.contains("vod")
-                || value.contains("电影") || value.contains("电视剧") || value.contains("剧集")
-                || value.contains("连续剧") || value.contains("国产剧") || value.contains("港台剧")
-                || value.contains("欧美剧") || value.contains("日韩剧")
-                || value.contains("动漫") || value.contains("综艺") || value.contains("纪录片")
-                || isExplicitMovieGenre(value);
+        return value.contains("movie") || value.contains("film") || value.contains("cinema")
+                || value.contains("vod") || value.contains("电影") || value.contains("电视剧")
+                || value.contains("剧集") || value.contains("连续剧") || value.contains("国产剧")
+                || value.contains("港台剧") || value.contains("欧美剧") || value.contains("日韩剧")
+                || value.contains("tvseries") || value.contains("television") || value.contains("series")
+                || value.contains("drama") || value.contains("anime") || value.contains("animation")
+                || value.contains("cartoon") || value.contains("综艺") || value.contains("variety")
+                || value.contains("reality") || value.contains("talkshow")
+                || value.contains("动漫") || value.contains("纪录片") || value.contains("documentary")
+                || value.contains("docu") || isExplicitMovieGenre(value);
     }
 
     private static String normalize(String value) {
