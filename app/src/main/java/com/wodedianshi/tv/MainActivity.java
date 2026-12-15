@@ -2842,7 +2842,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 &&state!=androidx.work.WorkInfo.State.FAILED
                 &&state!=androidx.work.WorkInfo.State.CANCELLED)return;
             workManager.getWorkInfoByIdLiveData(workId).removeObserver(this);
-            if(progress.isShowing())progress.dismiss();
             String status=info.getOutputData().getString("status");
             if(status==null||status.trim().isEmpty())
               status=getSharedPreferences("mytv",0)
@@ -2855,9 +2854,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     workManager,progress,status);
                 return;
               }
+              if(progress.isShowing())progress.dismiss();
               Toast.makeText(MainActivity.this,status,Toast.LENGTH_LONG).show();
               manageVodSources();
             }else{
+              if(progress.isShowing())progress.dismiss();
               new AlertDialog.Builder(MainActivity.this).setTitle("影视源搜索未完成")
                   .setMessage(status+"\n请检查网络后重试；已有来源不会被清空。")
                   .setNegativeButton("关闭",null)
