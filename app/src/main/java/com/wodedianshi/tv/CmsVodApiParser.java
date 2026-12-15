@@ -132,14 +132,22 @@ public final class CmsVodApiParser {
     private static boolean matchesBroadCategory(String wanted, String providerName) {
         if (wanted == null || providerName == null || wanted.isEmpty() || providerName.isEmpty())
             return false;
+        boolean documentary = providerName.contains("纪录") || providerName.contains("纪实")
+                || providerName.contains("documentary") || providerName.contains("docu");
+        boolean animation = providerName.contains("动画") || providerName.contains("动漫")
+                || providerName.contains("番剧") || providerName.contains("anime")
+                || providerName.contains("animation") || providerName.contains("cartoon");
+        boolean variety = providerName.contains("综艺") || providerName.contains("真人秀")
+                || providerName.contains("variety") || providerName.contains("reality")
+                || providerName.contains("talkshow");
         if ("电影".equals(wanted))
-            return providerName.endsWith("电影") || providerName.contains("movie")
+            return !documentary && !animation && !variety
+                    && (providerName.endsWith("电影") || providerName.contains("movie")
                     || providerName.contains("film") || providerName.contains("cinema")
                     || providerName.contains("feature") || isMovieGenre(providerName)
-                    || (providerName.endsWith("片") && !providerName.contains("纪录")
-                    && !providerName.contains("动画") && !providerName.contains("解说"));
+                    || (providerName.endsWith("片") && !providerName.contains("解说")));
         if ("电视剧".equals(wanted))
-            return !providerName.contains("番剧") && !providerName.contains("anime")
+            return !documentary && !animation && !variety
                     && (providerName.endsWith("剧") || providerName.contains("电视剧")
                     || providerName.contains("连续剧") || providerName.contains("tvseries")
                     || providerName.contains("television") || providerName.contains("series"));
