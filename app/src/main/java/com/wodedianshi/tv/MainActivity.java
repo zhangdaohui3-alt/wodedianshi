@@ -391,6 +391,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean vodSourceCataloguePageInProgress=false;
   private boolean vodSourceCatalogueLoadingMore=false;
   private boolean vodSourceCatalogueHasMore=true;
+  // Keep the remote focus anchored when pagination replaces the load-more row.
+  private boolean vodRestoreLoadMoreFocus=false;
+  private String vodRestoreLoadMoreCategory="";
   private ArrayList<VodItem> currentVodSourceCatalogueItems=new ArrayList<>();
   // Bound poster memory on low-RAM TV boxes. Cache is measured in KiB and
   // capped independently of large heaps so image browsing cannot crowd playback.
@@ -3637,6 +3640,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
   private void renderVodItems(String category,ArrayList<VodItem> items,TextView status,LinearLayout results,boolean cached){
+    // resetVodGrid removes every non-grid child, including the focused load-more
+    // button. Remember that focus explicitly before detaching the old button.
+    View focusedResult=results.findFocus();
+    if(focusedResult!=null&&"vod_load_more".equals(focusedResult.getTag())){
+      vodRestoreLoadMoreFocus=true;
+      vodRestoreLoadMoreCategory=category;
+    }
+    if(!category.equals(vodRestoreLoadMoreCategory)){
+      vodRestoreLoadMoreFocus=false;
+      vodRestoreLoadMoreCategory="";
+    }
     clearVodMouseHover();
     status.setText("「"+category+"」 · "+items.size()+" 部"+(cached?"（缓存秒开，正在后台检查更新）":"影片资料与可播放内容"));
     GridView grid=resetVodGrid(results,4);
@@ -3687,11 +3701,47 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     });
     if(isChinaSourceBackedCategory(category)&&vodSourceCatalogueHasMore){
       Button more=new Button(this);more.setText(vodSourceCatalogueLoadingMore?"正在加载下一页…":"加载更多影视");
+      more.setTag("vod_load_more");
       more.setAllCaps(false);more.setTextSize(13);more.setMinHeight(0);more.setMinimumHeight(0);
       more.setEnabled(vodSourceCatalogueHasMore&&!vodSourceCatalogueLoadingMore);
       styleTvButton(more,Color.rgb(35,78,112));
-      more.setOnClickListener(v->loadMoreVodSourceCatalogue(category,status,results));
+      if(Build.VERSION.SDK_INT>=24)more.setPointerIcon(android.view.PointerIcon.getSystemIcon(this,android.view.PointerIcon.TYPE_ARROW));
+      more.setOnClickListener(v->{
+        vodRestoreLoadMoreFocus=true;
+        vodRestoreLoadMoreCategory=category;
+        loadMoreVodSourceCatalogue(category,status,results);
+      });
       results.addView(more,new LinearLayout.LayoutParams(-1,dp(44)));
+      if(vodRestoreLoadMoreFocus&&category.equals(vodRestoreLoadMoreCategory)){
+        if(vodSourceCatalogueLoadingMore){
+          // The loading row is disabled; move focus to the last visible card
+          // rather than leaving Android with a detached focus owner.
+          grid.post(()->{
+            if(currentVodPanel==null||currentVodResults!=results||!grid.isShown())return;
+            int count=grid.getChildCount();
+            if(count>0)grid.getChildAt(count-1).requestFocus();
+            else grid.requestFocus();
+          });
+        }else{
+          more.post(()->{
+            if(currentVodPanel!=null&&currentVodResults==results&&more.isShown()&&more.isEnabled()){
+              more.requestFocus();
+              vodRestoreLoadMoreFocus=false;
+              vodRestoreLoadMoreCategory="";
+            }
+          });
+        }
+      }
+    }else if(vodRestoreLoadMoreFocus&&category.equals(vodRestoreLoadMoreCategory)){
+      // No further page: keep the user on the final result instead of a removed row.
+      grid.post(()->{
+        if(currentVodPanel==null||currentVodResults!=results||!grid.isShown())return;
+        int count=grid.getChildCount();
+        if(count>0)grid.getChildAt(count-1).requestFocus();
+        else grid.requestFocus();
+        vodRestoreLoadMoreFocus=false;
+        vodRestoreLoadMoreCategory="";
+      });
     }
     currentVodRenderedCategory=category;
   }
