@@ -12927,6 +12927,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             cachedRemoteChannelOrder=null;
             if(requestedPreviewLevel==displayedInitialPreviewLevel&&requestedPreviewMilestone==displayedInitialPreviewMilestone&&requestedPreviewCoreMask==displayedInitialPreviewCoreMask)initialPreviewReloadPending=false;appendedInitialPreviewVersion=-1L;
             catalogueReloadDeferredForPlayback=false;
+            catalogueSourceHydrationPending=false;
+            catalogueSourceHydrationRequired=false;
             catalogueSnapshotTrusted=true;
             android.util.Log.i("MyTVStartup","room_reload_ui_publish_ms="
                 +(android.os.SystemClock.elapsedRealtime()-publishStarted)
