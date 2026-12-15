@@ -4,6 +4,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.net.URI;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,7 +28,11 @@ public final class VodGitHubConfigCandidatePolicy {
         LinkedHashMap<String, VodSourceDefinition> accepted = new LinkedHashMap<>();
         if (json == null || json.trim().isEmpty()) return new ArrayList<>();
         try {
-            String value = json.trim();
+            String raw = json.trim();
+            if (hasNonPublicNotice(raw)) return new ArrayList<>();
+            String value = decodeIfBase64(raw);
+            if (hasNonPublicNotice(value)) return new ArrayList<>();
+            value = stripTrailingCommas(stripJsonComments(value)).trim();
             JSONArray rows;
             if (value.startsWith("[")) rows = new JSONArray(value);
             else {
@@ -98,6 +104,108 @@ public final class VodGitHubConfigCandidatePolicy {
             // A malformed or unexpected public repository config is not a source.
         }
         return new ArrayList<>(accepted.values());
+    }
+
+    private static boolean hasNonPublicNotice(String value) {
+        if (value == null) return false;
+        String lower = value.toLowerCase(Locale.ROOT);
+        return lower.contains("本配置不公开") || lower.contains("请勿公开")
+                || lower.contains("不得公开") || lower.contains("not for redistribution")
+                || lower.contains("do not distribute") || lower.contains("confidential");
+    }
+
+    /** Supports common TVBox base64 markers without ever executing the decoded payload. */
+    private static String decodeIfBase64(String value) {
+        String payload = value == null ? "" : value.trim();
+        if (payload.startsWith("YmFzZTY0**")) payload = payload.substring("YmFzZTY0**".length());
+        else if (payload.startsWith("base64**")) payload = payload.substring("base64**".length());
+        else if (payload.startsWith("base64://")) payload = payload.substring("base64://".length());
+        else if (payload.startsWith("{") || payload.startsWith("[")) return payload;
+        else if (payload.length() < 64 || !payload.matches("[A-Za-z0-9_+/=\\-\\s]+"))
+            return payload;
+        try {
+            byte[] decoded = decodeBase64(payload);
+            String text = new String(decoded, StandardCharsets.UTF_8).trim();
+            return text.startsWith("{") || text.startsWith("[") ? text : value;
+        } catch (RuntimeException invalid) {
+            return value;
+        }
+    }
+
+    private static byte[] decodeBase64(String value) {
+        final String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        String input = value.replaceAll("\\s", "").replace('-', '+').replace('_', '/');
+        ByteArrayOutputStream output = new ByteArrayOutputStream(input.length() * 3 / 4);
+        int buffer = 0, bits = 0;
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c == '=') break;
+            int digit = alphabet.indexOf(c);
+            if (digit < 0) throw new IllegalArgumentException("invalid base64");
+            buffer = (buffer << 6) | digit;
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                output.write((buffer >> bits) & 0xff);
+            }
+        }
+        return output.toByteArray();
+    }
+
+    /** Removes // and block comments only outside quoted JSON strings. */
+    private static String stripJsonComments(String source) {
+        StringBuilder out = new StringBuilder(source.length());
+        boolean quoted = false, escaped = false, lineComment = false, blockComment = false;
+        for (int i = 0; i < source.length(); i++) {
+            char c = source.charAt(i);
+            char next = i + 1 < source.length() ? source.charAt(i + 1) : '\\0';
+            if (lineComment) {
+                if (c == '\\n' || c == '\\r') { lineComment = false; out.append(c); }
+                continue;
+            }
+            if (blockComment) {
+                if (c == '*' && next == '/') { blockComment = false; i++; }
+                else if (c == '\\n' || c == '\\r') out.append(c);
+                continue;
+            }
+            if (quoted) {
+                out.append(c);
+                if (escaped) escaped = false;
+                else if (c == '\\\\') escaped = true;
+                else if (c == '"') quoted = false;
+                continue;
+            }
+            if (c == '"') { quoted = true; out.append(c); }
+            else if (c == '/' && next == '/') { lineComment = true; i++; }
+            else if (c == '/' && next == '*') { blockComment = true; i++; }
+            else out.append(c);
+        }
+        return out.toString();
+    }
+
+    /** Removes a trailing comma before } or ] while preserving quoted text. */
+    private static String stripTrailingCommas(String source) {
+        StringBuilder out = new StringBuilder(source.length());
+        boolean quoted = false, escaped = false;
+        for (int i = 0; i < source.length(); i++) {
+            char c = source.charAt(i);
+            if (quoted) {
+                out.append(c);
+                if (escaped) escaped = false;
+                else if (c == '\\\\') escaped = true;
+                else if (c == '"') quoted = false;
+                continue;
+            }
+            if (c == '"') { quoted = true; out.append(c); continue; }
+            if (c == ',') {
+                int next = i + 1;
+                while (next < source.length() && Character.isWhitespace(source.charAt(next))) next++;
+                if (next < source.length() && (source.charAt(next) == '}' || source.charAt(next) == ']'))
+                    continue;
+            }
+            out.append(c);
+        }
+        return out.toString();
     }
 
     private static void copyIfMissing(JSONObject from, JSONObject to, String key)
