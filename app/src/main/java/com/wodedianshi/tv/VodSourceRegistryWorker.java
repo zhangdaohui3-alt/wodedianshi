@@ -179,16 +179,12 @@ public final class VodSourceRegistryWorker extends Worker {
         // Deterministic China-first CMS seeds keep the source manager useful even when
         // GitHub repository search is rate-limited. All extracted entries remain disabled
         // until the user explicitly enables them; public visibility is not authorization.
-        for (String[] seed : new String[][]{
-                {"jiusanzhou", "tvbox", "main"},
-                {"hebijunge", "tvbox-config", "main"}
+        for (String seedUrl : new String[]{
+                "https://raw.githubusercontent.com/jiusanzhou/tvbox/main/tvbox.json",
+                "https://raw.githubusercontent.com/hebijunge/tvbox-config/main/dist/ecosystems/tvbox/video-recommended.json"
         }) {
-            SourceDiscoveryGitHubSearchPolicy.Candidate candidate =
-                    new SourceDiscoveryGitHubSearchPolicy.Candidate(
-                            seed[0], seed[1], seed[2], 0, 0, 0, 0L, "JSON",
-                            "Curated China CMS configuration candidate");
             try {
-                String config = fetchRepositoryConfigCandidate(candidate);
+                String config = fetch(seedUrl);
                 List<VodSourceDefinition> candidates = VodGitHubConfigCandidatePolicy.parse(config);
                 for (VodSourceDefinition source : candidates)
                     pendingSources.putIfAbsent(source.id, source);
