@@ -82,7 +82,7 @@ public final class VodSourceAutoActivationWorker extends Worker {
                 .build();
         WorkManager.getInstance(app).enqueueUniqueWork(
                 WORK_NAME + (userInitiated ? "-manual-now" : "-now"),
-                ExistingWorkPolicy.KEEP, request);
+                userInitiated ? ExistingWorkPolicy.REPLACE : ExistingWorkPolicy.KEEP, request);
         return request.getId();
     }
 
