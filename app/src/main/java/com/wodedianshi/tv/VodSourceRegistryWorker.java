@@ -106,7 +106,7 @@ public final class VodSourceRegistryWorker extends Worker {
             configured = prefs.getString("vod_source_registry_urls", DEFAULT_REGISTRY);
         }
         LinkedHashSet<String> registries = new LinkedHashSet<>();
-        for (String line : configured.split("[\\r\\n,;\\t]+")) {
+        for (String line : configured.split("[\\r\n,;\\t]+")) {
             String value = line.trim();
             if (!value.isEmpty()) registries.add(value);
         }
@@ -231,7 +231,7 @@ public final class VodSourceRegistryWorker extends Worker {
             int shown = 0;
             for (String failure : failures) {
                 if (shown++ >= 3) break;
-                detail.append("\\n").append(failure);
+                detail.append("\n").append(failure);
             }
             String status = detail.toString();
             prefs.edit().putString("vod_source_registry_status", status).apply();
