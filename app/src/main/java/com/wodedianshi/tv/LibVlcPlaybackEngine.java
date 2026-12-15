@@ -231,7 +231,7 @@ public final class LibVlcPlaybackEngine {
         Media media = new Media(libVlc, Uri.parse(url));
         recordNativeStage("VLC_MEDIA_CONSTRUCTOR_RETURNED");
         try {
-            recordNativeStage("VLC_MEDIA_CONFIGURE_BEGIN");
+            recordNativeStage(hardwareDecoder ? "VLC_MEDIA_CONFIGURE_HW_BEGIN" : "VLC_MEDIA_CONFIGURE_SW_BEGIN");
             media.setHWDecoderEnabled(hardwareDecoder, false);
             media.addOption(":network-caching=1500");
             media.addOption(":live-caching=1500");
