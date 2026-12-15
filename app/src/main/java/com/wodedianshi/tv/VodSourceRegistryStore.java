@@ -234,17 +234,25 @@ public final class VodSourceRegistryStore {
 
     /** Per-source catalogue observations; counts are distinct catalogue titles, not playback proof. */
     static final class CatalogueStats {
+        /** Historical union of distinct titles observed from this source, not the latest page count. */
         final int titleCount;
+        final int lastTitleCount;
         final int successes;
         final int failures;
+        final boolean lastSuccess;
         final long lastScanAtMs;
+        final long lastResponseMs;
         final long averageResponseMs;
-        CatalogueStats(int titleCount, int successes, int failures, long lastScanAtMs,
+        CatalogueStats(int titleCount, int lastTitleCount, int successes, int failures,
+                       boolean lastSuccess, long lastScanAtMs, long lastResponseMs,
                        long averageResponseMs) {
             this.titleCount = Math.max(0, titleCount);
+            this.lastTitleCount = Math.max(0, lastTitleCount);
             this.successes = Math.max(0, successes);
             this.failures = Math.max(0, failures);
+            this.lastSuccess = lastSuccess;
             this.lastScanAtMs = Math.max(0L, lastScanAtMs);
+            this.lastResponseMs = Math.max(0L, lastResponseMs);
             this.averageResponseMs = Math.max(0L, averageResponseMs);
         }
         double successRate() {
@@ -253,17 +261,26 @@ public final class VodSourceRegistryStore {
         }
     }
 
+    static CatalogueStats decodeCatalogueStats(String stored, String sourceId) {
+        try {
+            JSONObject row = new JSONObject(stored == null ? "{}" : stored).optJSONObject(sourceId);
+            if (row == null) return new CatalogueStats(0, 0, 0, 0, false, 0L, 0L, 0L);
+            return new CatalogueStats(row.optInt("titles", 0), row.optInt("lastTitles", 0),
+                    row.optInt("successes", 0), row.optInt("failures", 0),
+                    row.optBoolean("lastSuccess", false), row.optLong("lastScan", 0L),
+                    row.optLong("lastResponseMs", 0L), row.optLong("averageMs", 0L));
+        } catch (Exception ignored) {
+            return new CatalogueStats(0, 0, 0, 0, false, 0L, 0L, 0L);
+        }
+    }
+
     static CatalogueStats loadCatalogueStats(Context context, String sourceId) {
         try {
             String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
                     context.getApplicationContext()).appStateDao().getValue(CATALOGUE_STATS_KEY);
-            JSONObject row = new JSONObject(stored == null ? "{}" : stored).optJSONObject(sourceId);
-            if (row == null) return new CatalogueStats(0, 0, 0, 0L, 0L);
-            return new CatalogueStats(row.optInt("titles", 0), row.optInt("successes", 0),
-                    row.optInt("failures", 0), row.optLong("lastScan", 0L),
-                    row.optLong("averageMs", 0L));
+            return decodeCatalogueStats(stored, sourceId);
         } catch (Exception ignored) {
-            return new CatalogueStats(0, 0, 0, 0L, 0L);
+            return new CatalogueStats(0, 0, 0, 0, false, 0L, 0L, 0L);
         }
     }
 
@@ -291,11 +308,14 @@ public final class VodSourceRegistryStore {
                 int failures = previous == null ? 0 : previous.optInt("failures", 0);
                 long averageMs = previous == null ? 0L : previous.optLong("averageMs", 0L);
                 long safeResponse = Math.max(0L, responseMs);
+                java.util.HashSet<String> currentDistinct = new java.util.HashSet<>();
                 if (success) {
                     if (titles != null) for (String title : titles) {
-                        if (title == null || distinct.size() >= 5000) continue;
+                        if (title == null) continue;
                         String key = VodTitleIdentityPolicy.normalize(title);
-                        if (key != null && key.length() >= 2) distinct.add(key);
+                        if (key == null || key.length() < 2) continue;
+                        if (currentDistinct.size() < 5000) currentDistinct.add(key);
+                        if (distinct.size() < 5000) distinct.add(key);
                     }
                     successes = successes == Integer.MAX_VALUE ? successes : successes + 1;
                     averageMs = averageMs == 0L ? safeResponse
@@ -308,6 +328,9 @@ public final class VodSourceRegistryStore {
                 root.put(sourceId, new JSONObject()
                         .put("titles", distinct.size())
                         .put("titleKeys", titleKeys)
+                        .put("lastTitles", currentDistinct.size())
+                        .put("lastSuccess", success)
+                        .put("lastResponseMs", safeResponse)
                         .put("successes", successes)
                         .put("failures", failures)
                         .put("lastScan", Math.max(0L, nowMs))
@@ -329,8 +352,8 @@ public final class VodSourceRegistryStore {
         java.util.Collections.sort(sources, (left, right) -> {
             CatalogueStats a = stats.get(left.id);
             CatalogueStats b = stats.get(right.id);
-            if (a == null) a = new CatalogueStats(0, 0, 0, 0L, 0L);
-            if (b == null) b = new CatalogueStats(0, 0, 0, 0L, 0L);
+            if (a == null) a = new CatalogueStats(0, 0, 0, 0, false, 0L, 0L, 0L);
+            if (b == null) b = new CatalogueStats(0, 0, 0, 0, false, 0L, 0L, 0L);
             int compare = Integer.compare(b.titleCount, a.titleCount);
             if (compare != 0) return compare;
             compare = Double.compare(b.successRate(), a.successRate());
