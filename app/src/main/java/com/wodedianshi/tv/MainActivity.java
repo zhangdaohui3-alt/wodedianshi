@@ -2894,13 +2894,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(verificationStatus==null||verificationStatus.trim().isEmpty())
               verificationStatus=getSharedPreferences("mytv",0)
                   .getString("vod_source_auto_verify_status","来源验收任务已结束。");
-            String message=discoveryStatus+"\\n"+verificationStatus;
+            String message=discoveryStatus+"\n"+verificationStatus;
             if(state==androidx.work.WorkInfo.State.SUCCEEDED){
-              new AlertDialog.Builder(MainActivity.this).setTitle("影视源搜索与验收完成")
-                  .setMessage(message)
-                  .setNegativeButton("关闭",null)
-                  .setPositiveButton("查看已导入来源",(dialog,which)->manageVodSources())
-                  .show();
+              Toast.makeText(MainActivity.this,message,Toast.LENGTH_LONG).show();
               manageVodSources();
             }else{
               new AlertDialog.Builder(MainActivity.this).setTitle("来源验收未完成")
