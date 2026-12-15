@@ -26,9 +26,9 @@ public class VodSourceCursorPolicyTest {
         assertTrue(VodSourceCursorPolicy.shouldAdvanceAfterBatch(false, false));
     }
 
-    @Test public void realFailuresAndUnfinishedRequestsStillBlockAdvancement() {
-        assertFalse(VodSourceCursorPolicy.shouldAdvanceAfterBatch(true, false));
-        assertFalse(VodSourceCursorPolicy.shouldAdvanceAfterBatch(false, true));
+    @Test public void failedOrSlowProvidersDoNotBlockLaterProviders() {
+        assertTrue(VodSourceCursorPolicy.shouldAdvanceAfterBatch(true, false));
+        assertTrue(VodSourceCursorPolicy.shouldAdvanceAfterBatch(false, true));
     }
 
     @Test public void handlesEmptyAndInvalidInputs() {
