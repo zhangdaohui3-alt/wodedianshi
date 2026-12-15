@@ -179,17 +179,27 @@ public final class VodSourceRegistryWorker extends Worker {
         // Deterministic China-first CMS seeds keep the source manager useful even when
         // GitHub repository search is rate-limited. All extracted entries remain disabled
         // until the user explicitly enables them; public visibility is not authorization.
-        for (String seedUrl : new String[]{
-                "https://raw.githubusercontent.com/jiusanzhou/tvbox/main/tvbox.json",
-                "https://raw.githubusercontent.com/hebijunge/tvbox-config/main/dist/ecosystems/tvbox/video-recommended.json"
+        for (String[] mirrors : new String[][]{
+                {
+                        "https://cdn.jsdelivr.net/gh/jiusanzhou/tvbox@main/tvbox.json",
+                        "https://raw.githubusercontent.com/jiusanzhou/tvbox/main/tvbox.json"
+                },
+                {
+                        "https://cdn.jsdelivr.net/gh/hebijunge/tvbox-config@main/dist/ecosystems/tvbox/video-recommended.json",
+                        "https://raw.githubusercontent.com/hebijunge/tvbox-config/main/dist/ecosystems/tvbox/video-recommended.json"
+                }
         }) {
-            try {
-                String config = fetch(seedUrl);
-                List<VodSourceDefinition> candidates = VodGitHubConfigCandidatePolicy.parse(config);
-                for (VodSourceDefinition source : candidates)
-                    pendingSources.putIfAbsent(source.id, source);
-            } catch (Exception ignored) {
-                // A missing or unavailable seed never deletes previously imported sources.
+            for (String seedUrl : mirrors) {
+                try {
+                    String config = fetch(seedUrl);
+                    List<VodSourceDefinition> candidates = VodGitHubConfigCandidatePolicy.parse(config);
+                    if (candidates.isEmpty()) continue;
+                    for (VodSourceDefinition source : candidates)
+                        pendingSources.putIfAbsent(source.id, source);
+                    break;
+                } catch (Exception ignored) {
+                    // Try the next mirror; existing sources remain untouched.
+                }
             }
         }
 
@@ -351,7 +361,8 @@ public final class VodSourceRegistryWorker extends Worker {
             if (!"https".equalsIgnoreCase(url.getProtocol())
                     || !("raw.githubusercontent.com".equalsIgnoreCase(url.getHost())
                     || "github.com".equalsIgnoreCase(url.getHost())
-                    || "api.github.com".equalsIgnoreCase(url.getHost()))) {
+                    || "api.github.com".equalsIgnoreCase(url.getHost())
+                    || "cdn.jsdelivr.net".equalsIgnoreCase(url.getHost()))) {
                 throw new IllegalArgumentException("only HTTPS GitHub manifests are accepted");
             }
             connection = (HttpURLConnection) url.openConnection();
