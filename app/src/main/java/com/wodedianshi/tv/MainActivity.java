@@ -5228,9 +5228,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         // Keep complete playback metadata for the detail/episode chooser.
         // A parsed URL is metadata, not proof of a successful stream.
-        if(playableUrl.isEmpty())continue;
         String identity="cms:"+source.id+":"+record.id;
-        String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
+        String license="CMS · "+source.name+(lineName.isEmpty()?" · 点击读取播放详情":" · "+lineName+" · "+episodeName);
         VodItem vodItem=new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
             record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name);
         vodItem.playbackHeaders=source.requestHeaders;items.add(vodItem);
@@ -5289,7 +5288,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
           if(!playableUrl.isEmpty())break;
         }
-        if(playableUrl.isEmpty())continue;
         String identity="cms:"+source.id+":"+record.id;
         String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
         VodItem vodItem=new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
@@ -5643,9 +5641,99 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void openVodItemFromSource(VodItem item){
     if(item==null)return;
-    if((item.identifier.startsWith("cms:")||item.identifier.startsWith("t4:"))
-        &&!item.cmsPlayUrl.isEmpty())showCmsVodDetails(item);
-    else playVodInside(item);
+    if(item.identifier.startsWith("cms:")){
+      if(item.cmsPlayUrl.isEmpty())loadCmsVodDetail(item);
+      else showCmsVodDetails(item);
+      return;
+    }
+    if(item.identifier.startsWith("t4:")&&!item.cmsPlayUrl.isEmpty()){
+      showCmsVodDetails(item);
+      return;
+    }
+    playVodInside(item);
+  }
+
+  /** Fetches provider detail metadata lazily when list/search endpoints omit play_url. */
+  private long vodCmsDetailGeneration=0L;
+  private void loadCmsVodDetail(VodItem item){
+    if(item==null)return;
+    final String sourceId=vodSourceIdFromIdentifier(item.identifier);
+    if(sourceId.isEmpty()){
+      toast("无法识别这部影片所属的影视源，请刷新目录后重试");
+      return;
+    }
+    final int marker=item.identifier.indexOf(sourceId);
+    final int idStart=marker+sourceId.length()+1;
+    final String recordId=idStart>0&&idStart<item.identifier.length()
+        ?item.identifier.substring(idStart):"";
+    if(recordId.isEmpty()){
+      toast("影片缺少来源记录编号，无法读取播放详情");
+      return;
+    }
+    final long generation=++vodCmsDetailGeneration;
+    toast("正在读取影片播放详情…");
+    try{
+      vodSourceWorker.execute(()->{
+        VodItem resolved=null;
+        String failure=null;
+        VodSourceDefinition selected=null;
+        try{
+          VodSourceRegistryStore.RegistrySnapshot snapshot=VodSourceRegistryStore.readRegistry(
+              getApplicationContext());
+          if(!snapshot.readable)throw new IOException("影视源配置暂时无法读取");
+          for(VodSourceDefinition source:snapshot.sources)
+            if(source!=null&&source.id.equals(sourceId)
+                &&(source.kind==VodSourceDefinition.Kind.CMS_JSON
+                    ||source.kind==VodSourceDefinition.Kind.CMS_XML)){
+              selected=source;break;
+            }
+          if(selected==null)throw new IOException("原影视源已不存在或不是 CMS 来源");
+          String payload=httpGetFast(VodCmsSourceAdapter.buildDetailUrl(selected.url,recordId),
+              selected.requestHeaders);
+          CmsVodApiParser.Page detail=CmsVodApiParser.parse(payload);
+          CmsVodApiParser.Item record=null;
+          for(CmsVodApiParser.Item candidate:detail.items)
+            if(candidate!=null&&(recordId.equals(candidate.id)||detail.items.size()==1)){
+              record=candidate;break;
+            }
+          if(record==null)throw new IOException("CMS 详情接口没有返回对应影片记录");
+          VodPlaybackSourceParser.Result parsed=record.parsePlaybackSources();
+          VodPlaybackSourceParser.Episode firstEpisode=null;
+          String firstLineName="";
+          for(VodPlaybackSourceParser.PlaySource line:parsed.sources){
+            for(VodPlaybackSourceParser.Episode episode:line.episodes)
+              if(SourceSelectionPolicy.isHttpUrl(episode.url)){
+                firstEpisode=episode;firstLineName=line.name;break;
+              }
+            if(firstEpisode!=null)break;
+          }
+          if(firstEpisode==null)throw new IOException("详情接口已返回影片信息，但没有可解析的 HTTP(S) 播放集数");
+          String license="CMS · "+selected.name+" · "+firstLineName+" · "+firstEpisode.name;
+          resolved=new VodItem(record.title.isEmpty()?item.title:record.title,item.identifier,
+              firstEpisode.url,license,record.posterUrl.isEmpty()?item.posterUrl:record.posterUrl,
+              record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,selected.name);
+          resolved.playbackHeaders=selected.requestHeaders;
+          VodSourceRegistryStore.recordHealth(getApplicationContext(),selected.id,true,System.currentTimeMillis());
+        }catch(Exception error){
+          failure=error.getMessage()==null?"CMS 详情读取失败":error.getMessage();
+          if(selected!=null)VodSourceRegistryStore.recordHealth(getApplicationContext(),selected.id,
+              false,System.currentTimeMillis());
+        }
+        final VodItem finalItem=resolved;
+        final String finalFailure=failure;
+        uiHandler.post(()->{
+          if(generation!=vodCmsDetailGeneration||isFinishing()||isDestroyed()
+              ||!activityStarted||currentVodPanel==null)return;
+          if(finalItem==null){
+            toast("无法获取播放剧集："+(finalFailure==null?"详情数据不完整":finalFailure));
+            return;
+          }
+          showCmsVodDetails(finalItem);
+        });
+      });
+    }catch(Exception rejected){
+      toast("影视详情任务暂时无法启动，请稍后重试");
+    }
   }
   private void showCmsVodDetails(VodItem item){
     if(item==null)return;
