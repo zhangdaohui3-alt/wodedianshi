@@ -5087,6 +5087,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         boolean sourceScanComplete=pageCycleComplete&&lastSourceBatchHolder[0]
             &&cooldownSkippedHolder[0]==0;
+        if(sourceScanComplete&&merged.size()<=accumulated.size())
+          writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),accumulated,true);
         if(merged.size()>accumulated.size()){
           currentVodSourceCatalogueItems=new ArrayList<>(merged);
           vodSourceCatalogueHasMore=true;
