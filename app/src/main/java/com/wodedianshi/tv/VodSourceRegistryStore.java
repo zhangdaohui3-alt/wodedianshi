@@ -279,27 +279,35 @@ public final class VodSourceRegistryStore {
                         .appStateDao().getValue(CATALOGUE_STATS_KEY);
                 JSONObject root = new JSONObject(stored == null ? "{}" : stored);
                 JSONObject previous = root.optJSONObject(sourceId);
-                int titleCount = previous == null ? 0 : previous.optInt("titles", 0);
+                java.util.HashSet<String> distinct = new java.util.HashSet<>();
+                if (previous != null) {
+                    JSONArray oldKeys = previous.optJSONArray("titleKeys");
+                    if (oldKeys != null) for (int i = 0; i < oldKeys.length() && distinct.size() < 5000; i++) {
+                        String oldKey = oldKeys.optString(i, "");
+                        if (!oldKey.isEmpty()) distinct.add(oldKey);
+                    }
+                }
                 int successes = previous == null ? 0 : previous.optInt("successes", 0);
                 int failures = previous == null ? 0 : previous.optInt("failures", 0);
                 long averageMs = previous == null ? 0L : previous.optLong("averageMs", 0L);
                 long safeResponse = Math.max(0L, responseMs);
                 if (success) {
-                    java.util.HashSet<String> distinct = new java.util.HashSet<>();
                     if (items != null) for (VodItem item : items) {
-                        if (item == null || item.title == null) continue;
+                        if (item == null || item.title == null || distinct.size() >= 5000) continue;
                         String key = VodTitleIdentityPolicy.normalize(item.title);
                         if (key != null && key.length() >= 2) distinct.add(key);
                     }
-                    titleCount = distinct.size();
                     successes = successes == Integer.MAX_VALUE ? successes : successes + 1;
                     averageMs = averageMs == 0L ? safeResponse
-                            : (averageMs * 3L + safeResponse) / 4L;
+                            : (averageMs / 4L) * 3L + safeResponse / 4L;
                 } else {
                     failures = failures == Integer.MAX_VALUE ? failures : failures + 1;
                 }
+                JSONArray titleKeys = new JSONArray();
+                for (String key : distinct) titleKeys.put(key);
                 root.put(sourceId, new JSONObject()
-                        .put("titles", titleCount)
+                        .put("titles", distinct.size())
+                        .put("titleKeys", titleKeys)
                         .put("successes", successes)
                         .put("failures", failures)
                         .put("lastScan", Math.max(0L, nowMs))
