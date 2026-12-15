@@ -4803,6 +4803,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               cmsSourceCount++;
               final VodSourceDefinition cmsSource=configuredSource;
               sourceFutures.add(sourceCompletion.submit(()->{
+                long sourceStartedAt=android.os.SystemClock.elapsedRealtime();
                 try{
                   ArrayList<VodItem> result;
                   if(cmsSource.kind==VodSourceDefinition.Kind.M3U){
@@ -4815,9 +4816,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     result=titleSearch?fetchCmsVodSource(cmsSource,searchTerm)
                         :fetchCmsVodCatalogue(cmsSource,category);
                   }
+                  long sourceElapsed=Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt);
+                  VodSourceRegistryStore.recordCatalogueScan(this,cmsSource.id,result,sourceElapsed,true,System.currentTimeMillis());
                   VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
                   return result;
                 }catch(Exception sourceError){
+                  VodSourceRegistryStore.recordCatalogueScan(this,cmsSource.id,null,
+                      Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt),false,System.currentTimeMillis());
                   if(VodSourceFailurePolicy.shouldRecordFailure(false,
                       Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
                     VodSourceRegistryStore.recordHealth(this,cmsSource.id,false,System.currentTimeMillis());
@@ -5014,6 +5019,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             continue;
           }
           tasks.add(completion.submit(()->{
+            long sourceStartedAt=android.os.SystemClock.elapsedRealtime();
             try{
               ArrayList<VodItem> pageItems;
               if(selectedSource.kind==VodSourceDefinition.Kind.M3U)
@@ -5021,9 +5027,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               else if(selectedSource.kind==VodSourceDefinition.Kind.T4_HTTP)
                 pageItems=fetchT4VodCataloguePage(selectedSource,category,page);
               else pageItems=fetchCmsVodCataloguePage(selectedSource,category,page);
+              long sourceElapsed=Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt);
+              VodSourceRegistryStore.recordCatalogueScan(this,selectedSource.id,pageItems,sourceElapsed,true,System.currentTimeMillis());
               VodSourceRegistryStore.recordHealth(this,selectedSource.id,true,System.currentTimeMillis());
               return pageItems;
             }catch(Exception failure){
+              VodSourceRegistryStore.recordCatalogueScan(this,selectedSource.id,null,
+                  Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt),false,System.currentTimeMillis());
               if(VodSourceFailurePolicy.shouldRecordFailure(false,
                   Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
                 VodSourceRegistryStore.recordHealth(this,selectedSource.id,false,System.currentTimeMillis());
