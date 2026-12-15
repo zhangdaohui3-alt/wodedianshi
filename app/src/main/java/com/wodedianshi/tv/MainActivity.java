@@ -4792,9 +4792,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vodSourceCatalogueHasMore=moreInitialSources||!initialBatchComplete;
             if(moreInitialSources)
               renderVodItems(category,new ArrayList<>(),status,results,false);
-            status.setText(err==null
-                ?"已检查当前批次影视源，本批次暂无可用影片；可继续检查其他来源。"
-                :err);
+            if ("我的影视源".equals(category) && err == null) {
+              VodSourceRegistryStore.RegistrySnapshot sourceSnapshot =
+                  VodSourceRegistryStore.readRegistry(getApplicationContext());
+              int importedCount = sourceSnapshot.readable ? sourceSnapshot.sources.size() : 0;
+              int enabledCount = 0;
+              if (sourceSnapshot.readable) {
+                for (VodSourceDefinition source : sourceSnapshot.sources)
+                  if (source.enabled) enabledCount++;
+              }
+              if (enabledCount == 0) {
+                status.setText(importedCount == 0
+                    ? "还没有导入影视源。请点顶部「影视源」→「立即搜索 GitHub」，搜索完成后会自动刷新来源列表。"
+                    : "已导入 " + importedCount + " 条影视源，但当前启用 0 条。请点顶部「影视源」→选择一个来源→「启用此来源」，再返回本页。");
+              } else {
+                status.setText("已启用 " + enabledCount + " 条来源，但本轮没有取得影片目录；可在顶部「影视源」中检查来源状态。");
+              }
+            } else {
+              status.setText(err == null
+                  ? "已检查当前批次影视源，本批次暂无可用影片；可继续检查其他来源。"
+                  : err);
+            }
           }else{
             status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
           }
