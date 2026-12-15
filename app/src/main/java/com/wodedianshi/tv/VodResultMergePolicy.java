@@ -46,11 +46,40 @@ public final class VodResultMergePolicy {
         }
     }
 
+    /**
+     * Catalogue cards may be metadata-only CMS records when the provider exposes
+     * playback routes only from its detail endpoint. Such rows are selectable
+     * for lazy detail resolution, but are not direct playback candidates.
+     */
+    public static boolean isDisplayableCatalogueItem(String identifier, String title,
+                                                       String url, String t4Api,
+                                                       String t4PlayFlag, String t4PlayId) {
+        if (title == null || title.trim().isEmpty()) return false;
+        if (isDisplayableCandidate(identifier, url, t4Api, t4PlayFlag, t4PlayId)) return true;
+        if (identifier == null || !identifier.startsWith("cms:")) return false;
+        String sourceId = VodSourceIdentityPolicy.sourceIdFromIdentifier(identifier);
+        if (sourceId.isEmpty()) return false;
+        int marker = identifier.indexOf(sourceId);
+        int recordStart = marker + sourceId.length() + 1;
+        return marker >= 0 && recordStart > marker && recordStart < identifier.length()
+                && !identifier.substring(recordStart).trim().isEmpty();
+    }
+
     private static boolean containsControls(String value) {
         for (int i = 0; i < value.length(); i++) {
             if (Character.isISOControl(value.charAt(i))) return true;
         }
         return false;
+    }
+
+    /** True only when a catalogue row carries a concrete direct URL or a safely parseable route. */
+    public static boolean hasPlayableRoute(String identifier, String url,
+                                           String t4Api, String t4PlayFlag, String t4PlayId,
+                                           String cmsPlayFrom, String cmsPlayUrl) {
+        if (isDisplayableDirectCandidate(identifier, url)) return true;
+        if (isDisplayableCandidate(identifier, url, t4Api, t4PlayFlag, t4PlayId)) return true;
+        return identifier != null && identifier.startsWith("cms:")
+                && VodPlaybackSourceParser.parse(cmsPlayFrom, cmsPlayUrl).episodeCount() > 0;
     }
 
     /** A playable direct result may replace metadata-only data, never the reverse. */

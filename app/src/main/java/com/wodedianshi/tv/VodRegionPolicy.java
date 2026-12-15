@@ -2,74 +2,45 @@ package com.wodedianshi.tv;
 
 import java.util.Locale;
 
-/** Conservative China-first origin gate for CMS/T4 catalogue metadata. */
+/** Region metadata is descriptive for browsing; auto-activation has a separate China-evidence gate. */
 public final class VodRegionPolicy {
     private VodRegionPolicy() {}
 
-    private static final String[] CHINA = {
-            "中国", "中國", "大陆", "大陸", "内地", "內地", "香港", "台湾", "臺灣", "澳门", "澳門", "港澳台", "港澳臺",
-            "华语", "華語", "国产", "國產", "mainland", "china", "hong kong", "taiwan", "macau"
-    };
-    private static final String[] FOREIGN = {
-            "美国", "英国", "日本", "韩国", "法国", "德国", "泰国", "印度",
-            "加拿大", "澳大利亚", "俄罗斯", "意大利", "西班牙", "新加坡",
-            "马来西亚", "菲律宾", "越南", "巴西", "墨西哥", "土耳其",
-            "欧美", "海外", "国外", "english", "japanese", "korean",
-            "french", "german", "spanish", "hindi", "thai", "russian",
-            "italian", "portuguese"
-    };
+    /** Overseas titles remain valid catalogue entries; this is not a catalogue exclusion rule. */
+    public static boolean isExplicitlyForeign(String area, String language) {
+        return false;
+    }
 
-    /** Explicit foreign metadata wins over mixed/ambiguous Chinese labels. */
-    public static boolean isNotVerifiedChina(String area, String language) {
-        String normalizedArea = normalize(area);
-        String normalizedLanguage = normalize(language);
-        if (!normalizedArea.isEmpty()) {
-            if (containsAny(normalizedArea, FOREIGN)) return true;
-            if (containsAny(normalizedArea, CHINA)) return false;
-            return true;
-        }
-        if (containsAny(normalizedLanguage, FOREIGN)) return true;
-        if (containsAny(normalizedLanguage, CHINA)
-                || normalizedLanguage.contains("中文")
-                || normalizedLanguage.contains("汉语")
-                || normalizedLanguage.contains("国语")
-                || normalizedLanguage.contains("國語")
-                || normalizedLanguage.contains("普通话")
-                || normalizedLanguage.contains("普通話")
-                || normalizedLanguage.contains("粤语")
-                || normalizedLanguage.contains("粵語")
-                || normalizedLanguage.contains("闽南语")
-                || normalizedLanguage.contains("閩南語")
-                || normalizedLanguage.contains("客家话")
-                || normalizedLanguage.contains("客家話")
-                || normalizedLanguage.contains("华语")
-                || normalizedLanguage.contains("chinese")
-                || normalizedLanguage.contains("mandarin")
-                || normalizedLanguage.contains("cantonese")
-                || normalizedLanguage.contains("zh-cn")
-                || normalizedLanguage.contains("zh-tw")
-                || normalizedLanguage.contains("zh-hk")) return false;
+    /** Keep Chinese, overseas, generic, and unlabelled M3U VOD rows in the browse catalogue. */
+    public static boolean isChineseM3uCategory(String category) {
         return true;
     }
 
-    /** M3U rows lack structured area/language fields; require an explicit Chinese group label. */
-    public static boolean isChineseM3uCategory(String category) {
-        String value = normalize(category);
-        if (value.isEmpty()) return false;
-        String[] markers = {
-                "中国", "中國", "大陆", "大陸", "内地", "內地", "香港", "台湾", "臺灣",
-                "澳门", "澳門", "港澳台", "港澳臺", "华语", "華語", "国产", "國產",
-                "mainland", "china", "chinese", "mandarin", "hong kong", "taiwan", "macau"
-        };
-        return containsAny(value, markers);
+    /** True only when metadata provides a recognizable China/Chinese-language signal. */
+    public static boolean isNotVerifiedChina(String area, String language) {
+        String region = normalize(area);
+        String lang = normalize(language);
+        boolean chinaRegion = containsAny(region, "中国", "大陆", "香港", "澳门", "台湾", "港台", "华语地区");
+        boolean chineseLanguage = containsAny(lang, "中文", "汉语", "国语", "普通话", "粤语", "闽南语",
+                "华语", "中国话", "chinese", "mandarin", "cantonese");
+        return !(chinaRegion || chineseLanguage);
     }
 
-    private static boolean containsAny(String value, String[] markers) {
-        for (String marker : markers) if (value.contains(marker)) return true;
+    /** China-specific evidence used only before automatically enabling a newly found M3U source. */
+    public static boolean isChinaM3uEvidence(String category) {
+        String value = normalize(category);
+        return containsAny(value, "中国", "大陆", "国产", "华语", "港台", "香港", "澳门", "台湾",
+                "chinese", "mandarin", "cantonese");
+    }
+
+    private static boolean containsAny(String value, String... candidates) {
+        if (value == null || value.isEmpty()) return false;
+        for (String candidate : candidates) if (value.contains(candidate)) return true;
         return false;
     }
 
     private static String normalize(String value) {
-        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT)
+                .replaceAll("\\s+", "");
     }
 }

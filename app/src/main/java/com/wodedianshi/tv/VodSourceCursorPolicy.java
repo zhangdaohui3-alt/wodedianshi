@@ -26,10 +26,31 @@ public final class VodSourceCursorPolicy {
                 : safe(orderedSourceIds.get(0));
     }
 
-    /** A cooldown-only skip is not a failed batch; actual failures and unfinished requests block advancement. */
+    /** Advance the source cursor after an attempted batch, even when a provider fails. */
     public static boolean shouldAdvanceAfterBatch(boolean hasRequestFailure,
                                                   boolean hasUnfinishedRequest) {
+        // Failure and timeout must not pin later providers. The caller separately
+        // tracks whether the whole page cycle is complete before increasing page.
+        return true;
+    }
+
+    /** A batch is complete only when every submitted request finished successfully. */
+    public static boolean isBatchComplete(boolean hasRequestFailure,
+                                          boolean hasUnfinishedRequest) {
         return !hasRequestFailure && !hasUnfinishedRequest;
+    }
+
+    /** Continue scanning when the initial batch is incomplete or later providers exist. */
+    public static boolean shouldContinueAfterInitialBatch(boolean batchComplete,
+                                                          boolean hasLaterSources) {
+        return !batchComplete || hasLaterSources;
+    }
+
+    /** Advance the catalogue page only after every source batch in that page cycle is complete. */
+    public static int completedPageAfterSourceCycle(int currentPage, boolean cycleComplete,
+                                                     boolean lastSourceBatch) {
+        int page = Math.max(0, currentPage);
+        return cycleComplete && lastSourceBatch ? page + 1 : page;
     }
 
     private static String safe(String value) {

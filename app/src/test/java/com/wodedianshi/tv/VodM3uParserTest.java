@@ -102,4 +102,41 @@ public class VodM3uParserTest {
         assertEquals(1, items.size());
         assertEquals("Public Domain Feature Film", items.get(0).title);
     }
+
+    @Test public void browseIncludesExplicitGenreGroupsWithoutMistakingThemForLiveChannels() {
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 group-title=\"动作片\",动作影片A\nhttps://cdn.example/action.mp4\n"
+                + "#EXTINF:-1 group-title=\"科幻片\",科幻影片B\nhttps://cdn.example/scifi.mp4\n"
+                + "#EXTINF:-1 group-title=\"直播\",动作频道\nhttps://cdn.example/live.m3u8";
+        List<VodM3uParser.Item> all = VodM3uParser.browse(m3u, 10);
+        assertEquals(2, all.size());
+        assertEquals(2, VodM3uParser.browse(m3u, "电影", 0, 10).size());
+    }
+    @Test public void browseIncludesBareChineseMovieGenreGroups() {
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 group-title=\"动作\",动作影片A\nhttps://cdn.example/action.mp4\n"
+                + "#EXTINF:-1 group-title=\"科幻\",科幻影片B\nhttps://cdn.example/scifi.mp4\n"
+                + "#EXTINF:-1 group-title=\"新闻频道\",动作新闻频道\nhttps://cdn.example/news.m3u8";
+        List<VodM3uParser.Item> all = VodM3uParser.browse(m3u, 10);
+        assertEquals(2, all.size());
+        assertEquals(2, VodM3uParser.browse(m3u, "电影", 0, 10).size());
+    }
+
+    @Test public void browseRecognizesEnglishProviderGroupsAndChineseCategoryTabs() {
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 group-title=\"Movies\",Film A\nhttps://cdn.example/a.mp4\n"
+                + "#EXTINF:-1 group-title=\"Action\",Film B\nhttps://cdn.example/b.mp4\n"
+                + "#EXTINF:-1 group-title=\"TV Series\",Drama A\nhttps://cdn.example/c.mp4\n"
+                + "#EXTINF:-1 group-title=\"Reality Show\",Variety A\nhttps://cdn.example/d.mp4\n"
+                + "#EXTINF:-1 group-title=\"Documentary\",Doc A\nhttps://cdn.example/e.mp4\n"
+                + "#EXTINF:-1 group-title=\"Anime\",Anime A\nhttps://cdn.example/f.mp4\n";
+        assertEquals(6, VodM3uParser.browse(m3u, 20).size());
+        assertEquals(2, VodM3uParser.browse(m3u, "电影", 0, 20).size());
+        assertEquals(1, VodM3uParser.browse(m3u, "电视剧", 0, 20).size());
+        assertEquals(1, VodM3uParser.browse(m3u, "综艺", 0, 20).size());
+        assertEquals(1, VodM3uParser.browse(m3u, "纪录片", 0, 20).size());
+        assertEquals(1, VodM3uParser.browse(m3u, "动漫", 0, 20).size());
+    }
+
+
 }

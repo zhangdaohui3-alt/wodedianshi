@@ -54,4 +54,16 @@ public class VodCmsSourceAdapterTest {
                         "https://cms.example/api.php?token=abc&wd=old&pg=9&ac=list", 2));
     }
 
+    @Test public void buildsDetailRequestWithEncodedProviderIdAndPreservedToken() {
+        assertEquals("https://cms.example/api.php?token=abc&ac=detail&ids=vod%2F123",
+                VodCmsSourceAdapter.buildDetailUrl(
+                        "https://cms.example/api.php?token=abc&ac=list&pg=9", "vod/123"));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsMissingDetailId() {
+        VodCmsSourceAdapter.buildDetailUrl("https://cms.example/api.php", " ");
+    }
+
+
 }

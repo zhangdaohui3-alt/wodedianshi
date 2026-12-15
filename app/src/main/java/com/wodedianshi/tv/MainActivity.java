@@ -389,6 +389,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String vodSourceCatalogueNextSourceId="";
   private int vodSourceCataloguePageStartCount=0;
   private boolean vodSourceCataloguePageInProgress=false;
+  private boolean vodSourceCataloguePageHadIncompleteBatch=false;
   private boolean vodSourceCatalogueLoadingMore=false;
   private boolean vodSourceCatalogueHasMore=true;
   // Keep the remote focus anchored when pagination replaces the load-more row.
@@ -2613,8 +2614,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static String safeVodText(String value){return value==null?"":value;}
   /** Keeps direct media and safely resolvable T4 entries in catalogue/cache/favorites. */
   private static boolean isVodItemDisplayable(VodItem item){
-    return item!=null&&VodResultMergePolicy.isDisplayableCandidate(item.identifier,item.url,
-        item.t4Api,item.t4PlayFlag,item.t4PlayId);
+    return item!=null&&VodResultMergePolicy.isDisplayableCatalogueItem(item.identifier,item.title,
+        item.url,item.t4Api,item.t4PlayFlag,item.t4PlayId);
+  }
+  /** Distinguishes a selectable metadata card from a row with a real playback route. */
+  private static boolean hasVodPlaybackRoute(VodItem item){
+    return item!=null&&VodResultMergePolicy.hasPlayableRoute(item.identifier,item.url,
+        item.t4Api,item.t4PlayFlag,item.t4PlayId,item.cmsPlayFrom,item.cmsPlayUrl);
   }
   private static org.json.JSONObject vodItemJson(VodItem item)throws org.json.JSONException{
     return vodItemJson(item,true);
@@ -2786,6 +2792,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     dialog.show();
   }
 
+  private ArrayList<String> vodCatalogueTitleNames(List<VodItem> items){
+    ArrayList<String> titles=new ArrayList<>();
+    if(items!=null)for(VodItem item:items)if(item!=null&&item.title!=null)titles.add(item.title);
+    return titles;
+  }
+
   private void refreshConfiguredVodCatalogueIfVisible(){
     if(isChinaSourceBackedCategory(activeVodCategory)&&currentVodPanel!=null
         &&currentVodStatus!=null&&currentVodResults!=null)
@@ -2797,6 +2809,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       VodSourceRegistryStore.RegistrySnapshot snapshot=
           VodSourceRegistryStore.readRegistry(getApplicationContext());
       ArrayList<VodSourceDefinition> sources=new ArrayList<>(snapshot.sources);
+      final java.util.HashMap<String,VodSourceRegistryStore.CatalogueStats> catalogueStats=new java.util.HashMap<>();
+      if(snapshot.readable){
+        VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources);
+        for(VodSourceDefinition source:sources)
+          catalogueStats.put(source.id,VodSourceRegistryStore.loadCatalogueStats(getApplicationContext(),source.id));
+      }
       final boolean registryReadable=snapshot.readable;
       uiHandler.post(()->{
         if(isFinishing()||isDestroyed())return;
@@ -2826,7 +2844,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(int i=0;i<sources.size();i++){
           VodSourceDefinition source=sources.get(i);
           if(source.enabled)enabledCount++;
-          labels[i]=(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name();
+          VodSourceRegistryStore.CatalogueStats stats=catalogueStats.get(source.id);
+          String coverage=" · 尚无目录统计";
+          if(stats!=null&&stats.lastScanAtMs>0L){
+            coverage=" · 最近"+(stats.lastSuccess?"返回 ":"失败 ")+stats.lastTitleCount+" 部"
+                +(stats.titleCount>0?" / 历史去重 "+stats.titleCount+" 部":"")
+                +(stats.lastResponseMs>0L?" · "+stats.lastResponseMs+"ms":"");
+          }else if(stats!=null&&stats.titleCount>0){
+            coverage=" · 历史去重 "+stats.titleCount+" 部";
+          }
+          labels[i]=(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
         }
         final int disabledCount=sources.size()-enabledCount;
         new AlertDialog.Builder(this).setTitle("影视源管理（启用 "+enabledCount+" / 停用 "+disabledCount+"；点选来源切换）")
@@ -3248,7 +3275,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
     if(item==null||!isVodItemDisplayable(item)||ids.contains(item.identifier))return false;
     String titleKey=vodTitleIdentity(item.title);
-    boolean incomingPlayable=isVodItemDisplayable(item);
+    boolean incomingPlayable=hasVodPlaybackRoute(item);
     // Very short names are common labels rather than reliable film identities.
     if(titleKey.length()>=6&&titles.contains(titleKey)){
       // Provider completion order is nondeterministic. Never let a metadata-only
@@ -3256,16 +3283,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=0;i<items.size();i++){
         VodItem existing=items.get(i);
         if(!titleKey.equals(vodTitleIdentity(existing.title)))continue;
-        boolean existingPlayable=isVodItemDisplayable(existing);
-        // Do not replace and lose provider metadata: retain a bounded selectable source record.
+        boolean existingPlayable=hasVodPlaybackRoute(existing);
+        // Same-title providers are one catalogue card, but their playback records
+        // remain selectable alternatives. Promote a real playable route over a
+        // metadata-only CMS row so provider completion order cannot decide playback.
         if(existing.identifier.equals(item.identifier))return false;
-        boolean duplicate=false;
-        for(VodItem alternative:existing.sourceAlternatives){
-          if(alternative!=null&&item.identifier.equals(alternative.identifier)){duplicate=true;break;}
-        }
-        if(!duplicate&&existing.sourceAlternatives.size()<12){
-          existing.sourceAlternatives.add(item);
+        if(VodResultMergePolicy.shouldReplace(existingPlayable,incomingPlayable)){
+          addVodSourceAlternative(item,existing);
+          for(VodItem alternative:existing.sourceAlternatives)
+            addVodSourceAlternative(item,alternative);
+          items.set(i,item);
           ids.add(item.identifier);
+        }else{
+          addVodSourceAlternative(existing,item);
         }
         return false;
       }
@@ -3276,6 +3306,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     items.add(item);
     if(titleKey.length()<6)titles.add(item.identifier);
     return true;
+  }
+  private void addVodSourceAlternative(VodItem owner,VodItem alternative){
+    if(owner==null||alternative==null||owner.sourceAlternatives.size()>=12
+        ||owner.identifier.equals(alternative.identifier))return;
+    for(VodItem existing:owner.sourceAlternatives)
+      if(existing!=null&&alternative.identifier.equals(existing.identifier))return;
+    owner.sourceAlternatives.add(alternative);
   }
   private void writeVodCache(String cacheKey,ArrayList<VodItem> items,boolean complete){
     try{
@@ -3597,9 +3634,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new AlertDialog.Builder(MainActivity.this).setTitle(item.title)
               .setMessage("已找到影片资料"+(item.posterUrl.isEmpty()?"，暂时没有取得海报":"和影片缩略图")+"。\n\n目前没有查到可直接播放的公开授权视频源，因此不会把资料页或平台网页冒充成影片播放。你可以查看影片信息，或在已安装的正版电视客户端中搜索片名。")
               .setPositiveButton("知道了",null).show();
-        }else if((item.identifier.startsWith("cms:")||item.identifier.startsWith("t4:"))
-            &&!item.cmsPlayUrl.isEmpty()){
-          showCmsVodDetails(item);
+        }else if(item.identifier.startsWith("cms:")||item.identifier.startsWith("t4:")){
+          // Route every provider-backed card through the shared source entry:
+          // CMS list APIs often omit play_url, so openVodItemFromSource must
+          // fetch the detail endpoint instead of trying to play an empty URL.
+          openVodItemFromSource(item);
         }else playVodInside(item);
       });
       // Deterministic D-pad navigation: up/down preserve the current column.
@@ -4486,7 +4525,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // or its remote-focus restoration attached to a view that has been replaced.
     clearVodPaginationPendingUiState();
     if(!"我的影视源".equals(category)||forceRefresh){
-      vodSourceCataloguePage=1;vodSourceCatalogueNextSourceId="";vodSourceCataloguePageInProgress=false;
+      vodSourceCataloguePage=1;vodSourceCatalogueNextSourceId="";vodSourceCataloguePageInProgress=false;vodSourceCataloguePageHadIncompleteBatch=false;
       vodSourceCatalogueLoadingMore=false;vodSourceCatalogueHasMore=false;
       currentVodSourceCatalogueItems=new ArrayList<>();
     }
@@ -4535,7 +4574,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean sourceBackedCatalogue=isChinaSourceBackedCategory(category);
       final int[] configuredSourceBatchEnd={0},configuredSourceEligibleCount={0};
       final String[] configuredSourceFirstId={""},configuredSourceNextId={""};
-      final boolean[] configuredSourceBatchSucceeded={true};
+      final boolean[] configuredSourceBatchComplete={true};
+      final int[] configuredSourceCooldownSkipped={0};
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
@@ -4792,7 +4832,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(sourceBackedCatalogue&&enabledSupportedSources>8)continue;
               if(!VodSourceRegistryStore.canAttempt(this,configuredSource.id,
                   System.currentTimeMillis())){
-                if(sourceBackedCatalogue)configuredSourceBatchSucceeded[0]=false;
+                if(sourceBackedCatalogue)configuredSourceCooldownSkipped[0]++;
                 continue;
               }
               eligibleSources++;
@@ -4800,6 +4840,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               cmsSourceCount++;
               final VodSourceDefinition cmsSource=configuredSource;
               sourceFutures.add(sourceCompletion.submit(()->{
+                long sourceStartedAt=android.os.SystemClock.elapsedRealtime();
                 try{
                   ArrayList<VodItem> result;
                   if(cmsSource.kind==VodSourceDefinition.Kind.M3U){
@@ -4812,10 +4853,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     result=titleSearch?fetchCmsVodSource(cmsSource,searchTerm)
                         :fetchCmsVodCatalogue(cmsSource,category);
                   }
+                  long sourceElapsed=Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt);
+                  if(sourceBackedCatalogue)VodSourceRegistryStore.recordCatalogueScan(this,cmsSource.id,vodCatalogueTitleNames(result),sourceElapsed,true,System.currentTimeMillis());
                   VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
                   return result;
                 }catch(Exception sourceError){
-                  if(sourceBackedCatalogue)configuredSourceBatchSucceeded[0]=false;
+                  if(sourceBackedCatalogue)VodSourceRegistryStore.recordCatalogueScan(this,cmsSource.id,null,
+                      Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt),false,System.currentTimeMillis());
                   if(VodSourceFailurePolicy.shouldRecordFailure(false,
                       Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
                     VodSourceRegistryStore.recordHealth(this,cmsSource.id,false,System.currentTimeMillis());
@@ -4835,19 +4879,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
         }
         long sourceDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
+        boolean initialSourceBatchComplete=true;
         for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
           long remaining=sourceDeadline-android.os.SystemClock.elapsedRealtime();
-          if(remaining<=0L)break;
+          if(remaining<=0L){initialSourceBatchComplete=false;break;}
           Future<ArrayList<VodItem>> completedSource=sourceCompletion.poll(remaining,TimeUnit.MILLISECONDS);
-          if(completedSource==null)break;
+          if(completedSource==null){initialSourceBatchComplete=false;break;}
           try{
             ArrayList<VodItem> sourceItems=completedSource.get();
             if(sourceItems!=null)for(VodItem item:sourceItems)if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
-          }catch(Exception ignored){}
+          }catch(Exception failedSource){initialSourceBatchComplete=false;}
         }
+        for(Future<ArrayList<VodItem>> pendingSource:sourceFutures)
+          if(!pendingSource.isDone())initialSourceBatchComplete=false;
+        if(sourceBackedCatalogue&&(configuredSourceCooldownSkipped[0]>0
+            ||(sourceFutures.isEmpty()&&configuredSourceEligibleCount[0]>0)))
+          initialSourceBatchComplete=false;
+        configuredSourceBatchComplete[0]=initialSourceBatchComplete;
         // Enforce one shared provider budget, not 6.5 seconds per provider.
         for(Future<ArrayList<VodItem>> pendingSource:sourceFutures)if(!pendingSource.isDone()){
-          if(sourceBackedCatalogue)configuredSourceBatchSucceeded[0]=false;
           pendingSource.cancel(true);
         }
       }catch(Exception e){error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
@@ -4871,7 +4921,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(isFinishing()||request!=vodRequestId)return;
         if(!result.isEmpty()){
           if(sourceBackedCatalogue){
-            boolean initialBatchComplete=configuredSourceBatchSucceeded[0];
+            boolean initialBatchComplete=configuredSourceBatchComplete[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
@@ -4883,16 +4933,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vodSourceCatalogueHasMore=true;
             currentVodSourceCatalogueItems=new ArrayList<>(result);
           }
-          writeVodCache(cacheKey,result,true);
+          writeVodCache(cacheKey,result,!sourceBackedCatalogue||vodSourceCataloguePage>0);
           renderVodItems(category,result,status,results,false);
           status.setText(sourceBackedCatalogue
               ?("我的影视源".equals(category)
                   ?"我的影视源 · 已加载 "+result.size()+" 部（最多8路来源、最多4路并发；每路最多40部）"
                   :"中国影视源 · "+category+" · 已加载 "+result.size()+" 部（最多8路来源、最多4路并发；每路最多40部）")
               :"「"+category+"」 · 暂无可用影视目录");
+          // Continue after publishing the first batch so its usable results
+          // appear immediately while the remaining enabled sources are scanned.
+          if(sourceBackedCatalogue&&vodSourceCataloguePage==0
+              &&request==vodRequestId&&currentVodPanel!=null){
+            loadMoreVodSourceCatalogue(category,status,results);
+          }
         }else if(cached.isEmpty()){
           if(sourceBackedCatalogue){
-            boolean initialBatchComplete=configuredSourceBatchSucceeded[0];
+            boolean initialBatchComplete=configuredSourceBatchComplete[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
@@ -4923,6 +4979,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               status.setText(err == null
                   ? "已检查当前批次影视源，本批次暂无可用影片；可继续检查其他来源。"
                   : err);
+            }
+            // Continue to later enabled providers even when this first batch
+            // returned zero playable records; otherwise a quiet first batch
+            // would hide every source after the first eight.
+            if(VodSourceCursorPolicy.shouldContinueAfterInitialBatch(
+                initialBatchComplete,moreInitialSources)
+                &&request==vodRequestId&&currentVodPanel!=null){
+              loadMoreVodSourceCatalogue(category,status,results);
             }
           }else{
             status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
@@ -4958,6 +5022,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean allRequestsSucceeded=true;
       // Shared holders bridge the worker's registry scope to the posted UI completion.
       final int[] sourceEndHolder={0};
+      final int[] sourceStartHolder={0};
+      final boolean[] sourceCursorMayAdvance={false};
       final boolean[] lastSourceBatchHolder={true};
       final int[] cooldownSkippedHolder={0};
       final ArrayList<String> eligibleSourceIds=new ArrayList<>();
@@ -4977,6 +5043,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         int sourceStart=VodSourceCursorPolicy.startIndex(
             eligibleSourceIds,vodSourceCatalogueNextSourceId);
+        sourceStartHolder[0]=sourceStart;
         int sourceEnd=Math.min(eligibleSources.size(),sourceStart+8);
         sourceEndHolder[0]=sourceEnd;
         lastSourceBatchHolder[0]=sourceEnd>=eligibleSources.size();
@@ -4989,6 +5056,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             continue;
           }
           tasks.add(completion.submit(()->{
+            long sourceStartedAt=android.os.SystemClock.elapsedRealtime();
             try{
               ArrayList<VodItem> pageItems;
               if(selectedSource.kind==VodSourceDefinition.Kind.M3U)
@@ -4996,9 +5064,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               else if(selectedSource.kind==VodSourceDefinition.Kind.T4_HTTP)
                 pageItems=fetchT4VodCataloguePage(selectedSource,category,page);
               else pageItems=fetchCmsVodCataloguePage(selectedSource,category,page);
+              long sourceElapsed=Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt);
+              VodSourceRegistryStore.recordCatalogueScan(this,selectedSource.id,vodCatalogueTitleNames(pageItems),sourceElapsed,true,System.currentTimeMillis());
               VodSourceRegistryStore.recordHealth(this,selectedSource.id,true,System.currentTimeMillis());
               return pageItems;
             }catch(Exception failure){
+              VodSourceRegistryStore.recordCatalogueScan(this,selectedSource.id,null,
+                  Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt),false,System.currentTimeMillis());
               if(VodSourceFailurePolicy.shouldRecordFailure(false,
                   Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
                 VodSourceRegistryStore.recordHealth(this,selectedSource.id,false,System.currentTimeMillis());
@@ -5018,7 +5090,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }catch(Exception failedSource){allRequestsSucceeded=false;}
         }
         boolean hasUnfinishedRequests=tasks.stream().anyMatch(task->!task.isDone());
-        allRequestsSucceeded=VodSourceCursorPolicy.shouldAdvanceAfterBatch(
+        sourceCursorMayAdvance[0]=VodSourceCursorPolicy.shouldAdvanceAfterBatch(
+            !allRequestsSucceeded,hasUnfinishedRequests);
+        allRequestsSucceeded=VodSourceCursorPolicy.isBatchComplete(
             !allRequestsSucceeded,hasUnfinishedRequests);
       }catch(Exception registryFailure){
         allRequestsSucceeded=false;
@@ -5037,11 +5111,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           status.setText("没有已启用的可检索影视源；请先导入或启用 CMS、T4 或 M3U 来源。");
           return;
         }
-        if(pageComplete){
+        boolean pageCycleComplete=pageComplete;
+        if(sourceCursorMayAdvance[0]&&!eligibleSourceIds.isEmpty()){
+          if(sourceStartHolder[0]==0)vodSourceCataloguePageHadIncompleteBatch=false;
           vodSourceCatalogueNextSourceId=VodSourceCursorPolicy.nextCursor(
               eligibleSourceIds,sourceEndHolder[0]);
+          if(!pageComplete)vodSourceCataloguePageHadIncompleteBatch=true;
+          pageCycleComplete=pageComplete&&!vodSourceCataloguePageHadIncompleteBatch;
+        }
+        if(pageCycleComplete){
           if(lastSourceBatchHolder[0]){
-            vodSourceCataloguePage=page;
+            vodSourceCataloguePage=VodSourceCursorPolicy.completedPageAfterSourceCycle(
+                pageCursor,pageCycleComplete,lastSourceBatchHolder[0]);
             vodSourceCataloguePageInProgress=false;
             if(pageCursor==0){
               // Page one is now covered across every eligible provider; page two
@@ -5056,21 +5137,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               vodSourceCataloguePageStartCount=roundStartCount;
           }
         }
+        boolean sourceScanComplete=pageCycleComplete&&lastSourceBatchHolder[0]
+            &&cooldownSkippedHolder[0]==0;
+        if(sourceScanComplete&&merged.size()<=accumulated.size())
+          writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),accumulated,true);
         if(merged.size()>accumulated.size()){
           currentVodSourceCatalogueItems=new ArrayList<>(merged);
           vodSourceCatalogueHasMore=true;
-          writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),merged,false);
+          writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),merged,sourceScanComplete);
           renderVodItems(category,merged,status,results,false);
-          status.setText(!pageComplete
-              ?"部分影视源暂时无响应，已保留新结果；可再次加载补齐本批来源。"
+          status.setText(!pageCycleComplete
+              ?"部分影视源暂时无响应，已保留新结果；正在继续检查其他来源，未完成批次稍后重试。"
               :(cooldownSkippedHolder[0]>0
                   ?"已加载 "+merged.size()+" 部；另有 "+cooldownSkippedHolder[0]
                       +" 个来源处于冷却期，已先跳过，稍后刷新可重查。"
                   :(!lastSourceBatchHolder[0]
                       ?"已加载 "+merged.size()+" 部 · 正在继续检查其余影视源"
                        :("我的影视源".equals(category)?"我的影视源":"中国影视源 · "+category)+" · 已加载 "+merged.size()+" 部 · 第 "+page+" 页")));
-        }else if(pageComplete&&lastSourceBatchHolder[0]&&pageCursor>=1
+        }else if(pageCycleComplete&&lastSourceBatchHolder[0]&&pageCursor>=1
             &&merged.size()<=roundStartCount){
+          if(sourceScanComplete)
+            writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),accumulated,true);
           vodSourceCatalogueHasMore=false;
           renderVodItems(category,accumulated,status,results,false);
           status.setText(cooldownSkippedHolder[0]>0
@@ -5080,11 +5167,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }else{
           vodSourceCatalogueHasMore=true;
           renderVodItems(category,accumulated,status,results,false);
-          status.setText(!pageComplete
-              ?"部分影视源请求失败或超时，未推进来源游标；请重试本批。"
+          status.setText(!pageCycleComplete
+              ?"部分影视源请求失败或超时；来源游标已继续前进，未完成批次将在下一轮重试。"
               :(cooldownSkippedHolder[0]>0
                   ?"已跳过 "+cooldownSkippedHolder[0]+" 个处于冷却期的来源，继续检查其余来源；稍后刷新可重查。"
                   :"本批来源没有新增影片，继续检查其余影视源。"));
+        }
+        // Automatically continue through the remaining enabled providers in
+        // bounded batches. Keep each batch short and publish its results before
+        // starting the next one, instead of silently stopping after source #8.
+        if(!lastSourceBatchHolder[0]&&!eligibleSourceIds.isEmpty()
+            &&request==vodRequestId&&currentVodPanel!=null){
+          loadMoreVodSourceCatalogue(category,status,results);
         }
       });
     });
@@ -5119,7 +5213,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     purgeCancelledTasks(vodSourceWorker);
   }
   private static boolean isNotVerifiedChinaRecord(CmsVodApiParser.Item record){
-    return record!=null&&VodRegionPolicy.isNotVerifiedChina(record.area,record.language);
+    return record!=null&&VodRegionPolicy.isExplicitlyForeign(record.area,record.language);
   }
 
   private ArrayList<VodItem> fetchCmsVodSource(VodSourceDefinition source,String keyword)throws Exception{
@@ -5159,9 +5253,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         // Keep complete playback metadata for the detail/episode chooser.
         // A parsed URL is metadata, not proof of a successful stream.
-        if(playableUrl.isEmpty())continue;
         String identity="cms:"+source.id+":"+record.id;
-        String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
+        String license="CMS · "+source.name+(lineName.isEmpty()?" · 点击读取播放详情":" · "+lineName+" · "+episodeName);
         VodItem vodItem=new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
             record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,source.name);
         vodItem.playbackHeaders=source.requestHeaders;items.add(vodItem);
@@ -5187,9 +5280,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
     List<String> categoryIds="我的影视源".equals(category)?java.util.Collections.<String>emptyList():
         CmsVodApiParser.findCategoryIds(providerCategories,category);
-    // A category miss is not permission to show an unfiltered catalogue.
-    // "电影" may aggregate explicitly named movie subcategories, never series or variety.
-    if(!"我的影视源".equals(category)&&categoryIds.isEmpty())return items;
+    // Some providers omit or localize the class array. Fall back to their
+    // declared vod_type/type_name field and keep strict filtering; never return
+    // an empty category solely because the provider's numeric IDs are unknown.
+    final boolean filterByDeclaredType=!"我的影视源".equals(category)&&categoryIds.isEmpty();
     ArrayList<String> requestCategoryIds=new ArrayList<>();
     if(categoryIds.isEmpty())requestCategoryIds.add("");
     else requestCategoryIds.addAll(categoryIds);
@@ -5206,6 +5300,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())
           throw new java.io.InterruptedIOException("影视目录加载已取消");
+        if(filterByDeclaredType&&!CmsVodApiParser.matchesDisplayCategory(category,record.typeName))continue;
         if(isNotVerifiedChinaRecord(record))continue;
         if(!seenRecords.add(record.id))continue;
         VodPlaybackSourceParser.Result playback=record.parsePlaybackSources();
@@ -5218,7 +5313,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
           if(!playableUrl.isEmpty())break;
         }
-        if(playableUrl.isEmpty())continue;
         String identity="cms:"+source.id+":"+record.id;
         String license="CMS · "+source.name+" · "+lineName+" · "+episodeName;
         VodItem vodItem=new VodItem(record.title,identity,playableUrl,license,record.posterUrl,
@@ -5245,8 +5339,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     List<CmsVodApiParser.Category> providerCategories=CmsVodApiParser.parseCategories(firstPayload);
     List<String> categoryIds="我的影视源".equals(category)?java.util.Collections.<String>emptyList():
         CmsVodApiParser.findCategoryIds(providerCategories,category);
-    // Never fall back to the unfiltered T4 home list for a specific category.
-    if(!"我的影视源".equals(category)&&categoryIds.isEmpty())return new ArrayList<>();
+    // If T4 omits its class IDs, filter the home feed by each record's
+    // declared type name instead of silently making every app category empty.
+    final boolean filterByDeclaredType=!"我的影视源".equals(category)&&categoryIds.isEmpty();
     ArrayList<String> requestCategoryIds=new ArrayList<>();
     if(categoryIds.isEmpty())requestCategoryIds.add("");
     else requestCategoryIds.addAll(categoryIds);
@@ -5258,7 +5353,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String requestUrl=categoryId.isEmpty()?homeUrl:VodT4HttpAdapter.buildCategoryUrl(
           source.url,categoryId,"",1,source.extension);
       ArrayList<VodItem> categoryItems=fetchT4VodPage(source,requestUrl,
-          requestedPage<=1&&categoryId.isEmpty()?firstPayload:null,requestedPage,1);
+          requestedPage<=1&&categoryId.isEmpty()?firstPayload:null,requestedPage,1,
+          category,filterByDeclaredType);
       for(VodItem item:categoryItems){
         if(item==null||!seenItems.add(item.identifier))continue;
         combined.add(item);
@@ -5287,6 +5383,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private ArrayList<VodItem> fetchT4VodPage(VodSourceDefinition source,String requestUrl,
                                              String firstPayload,int firstPage,int pageCount)throws Exception{
+    return fetchT4VodPage(source,requestUrl,firstPayload,firstPage,pageCount,"我的影视源",false);
+  }
+
+  private ArrayList<VodItem> fetchT4VodPage(VodSourceDefinition source,String requestUrl,
+                                             String firstPayload,int firstPage,int pageCount,
+                                             String category,boolean filterByDeclaredType)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.T4_HTTP)return items;
     java.util.HashSet<String> seen=new java.util.HashSet<>();
@@ -5302,21 +5404,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           firstPage,pageCount,page.pageCount);
       if(page.items.isEmpty())break;
       for(CmsVodApiParser.Item record:page.items){
+        if(filterByDeclaredType&&!CmsVodApiParser.matchesDisplayCategory(category,record.typeName))continue;
         if(Thread.currentThread().isInterrupted())
           throw new java.io.InterruptedIOException("T4影视请求已取消");
+
         if(isNotVerifiedChinaRecord(record))continue;
         if(!seen.add(record.id))continue;
         List<VodT4PlaybackParser.Episode> episodes=
             VodT4PlaybackParser.parseEpisodes(record.playFrom,record.playUrl);
-        if(episodes.isEmpty())continue;
-        VodT4PlaybackParser.Episode first=episodes.get(0);
+        VodT4PlaybackParser.Episode first=episodes.isEmpty()?null:episodes.get(0);
         String identity="t4:"+source.id+":"+record.id;
-        String license="T4 HTTP · "+source.name+" · "+first.lineName+" · "+first.name;
-        VodItem vod=new VodItem(record.title,identity,first.isDirect()?first.playId:"",license,
+        String license="T4 HTTP · "+source.name+(first==null?" · 待读取详情":
+            " · "+first.lineName+" · "+first.name);
+        VodItem vod=new VodItem(record.title,identity,
+            first!=null&&first.isDirect()?first.playId:"",license,
             record.posterUrl,record.playFrom,record.playUrl,record.synopsis,record.year,
             record.remarks,source.name);
         vod.t4Api=source.url;vod.t4Extension=source.extension;vod.playbackHeaders=source.requestHeaders;
-        vod.t4PlayFlag=first.lineName;vod.t4PlayId=first.isDirect()?"":first.playId;
+        if(first!=null){vod.t4PlayFlag=first.lineName;vod.t4PlayId=first.isDirect()?"":first.playId;}
         items.add(vod);
         if(items.size()>=40)break;
       }
@@ -5562,10 +5667,177 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void openVodItemFromSource(VodItem item){
     if(item==null)return;
-    if((item.identifier.startsWith("cms:")||item.identifier.startsWith("t4:"))
-        &&!item.cmsPlayUrl.isEmpty())showCmsVodDetails(item);
-    else playVodInside(item);
+    if(item.identifier.startsWith("cms:")){
+      VodPlaybackSourceParser.Result existingRoutes=
+          VodPlaybackSourceParser.parse(item.cmsPlayFrom,item.cmsPlayUrl);
+      if(existingRoutes.episodeCount()==0)loadCmsVodDetail(item);
+      else showCmsVodDetails(item);
+      return;
+    }
+    if(item.identifier.startsWith("t4:")){
+      if(VodT4PlaybackParser.parseEpisodes(item.cmsPlayFrom,item.cmsPlayUrl).isEmpty())
+        loadT4VodDetail(item);
+      else showT4VodDetails(item);
+      return;
+    }
+    playVodInside(item);
   }
+
+  /** Fetches provider detail metadata lazily when list/search endpoints omit play_url. */
+  private long vodCmsDetailGeneration=0L;
+  private void loadCmsVodDetail(VodItem item){
+    if(item==null)return;
+    final String sourceId=vodSourceIdFromIdentifier(item.identifier);
+    if(sourceId.isEmpty()){
+      toast("无法识别这部影片所属的影视源，请刷新目录后重试");
+      return;
+    }
+    final int marker=item.identifier.indexOf(sourceId);
+    final int idStart=marker+sourceId.length()+1;
+    final String recordId=idStart>0&&idStart<item.identifier.length()
+        ?item.identifier.substring(idStart):"";
+    if(recordId.isEmpty()){
+      toast("影片缺少来源记录编号，无法读取播放详情");
+      return;
+    }
+    final long generation=++vodCmsDetailGeneration;
+    toast("正在读取影片播放详情…");
+    try{
+      vodSourceWorker.execute(()->{
+        VodItem resolved=null;
+        String failure=null;
+        VodSourceDefinition selected=null;
+        try{
+          VodSourceRegistryStore.RegistrySnapshot snapshot=VodSourceRegistryStore.readRegistry(
+              getApplicationContext());
+          if(!snapshot.readable)throw new IOException("影视源配置暂时无法读取");
+          for(VodSourceDefinition source:snapshot.sources)
+            if(source!=null&&source.id.equals(sourceId)
+                &&(source.kind==VodSourceDefinition.Kind.CMS_JSON
+                    ||source.kind==VodSourceDefinition.Kind.CMS_XML)){
+              selected=source;break;
+            }
+          if(selected==null)throw new IOException("原影视源已不存在或不是 CMS 来源");
+          String payload=httpGetFast(VodCmsSourceAdapter.buildDetailUrl(selected.url,recordId),
+              selected.requestHeaders);
+          CmsVodApiParser.Page detail=CmsVodApiParser.parse(payload);
+          CmsVodApiParser.Item record=null;
+          for(CmsVodApiParser.Item candidate:detail.items)
+            if(candidate!=null&&(recordId.equals(candidate.id)||detail.items.size()==1)){
+              record=candidate;break;
+            }
+          if(record==null)throw new IOException("CMS 详情接口没有返回对应影片记录");
+          VodPlaybackSourceParser.Result parsed=record.parsePlaybackSources();
+          VodPlaybackSourceParser.Episode firstEpisode=null;
+          String firstLineName="";
+          for(VodPlaybackSourceParser.PlaySource line:parsed.sources){
+            for(VodPlaybackSourceParser.Episode episode:line.episodes)
+              if(SourceSelectionPolicy.isHttpUrl(episode.url)){
+                firstEpisode=episode;firstLineName=line.name;break;
+              }
+            if(firstEpisode!=null)break;
+          }
+          if(firstEpisode==null)throw new IOException("详情接口已返回影片信息，但没有可解析的 HTTP(S) 播放集数");
+          String license="CMS · "+selected.name+" · "+firstLineName+" · "+firstEpisode.name;
+          resolved=new VodItem(record.title.isEmpty()?item.title:record.title,item.identifier,
+              firstEpisode.url,license,record.posterUrl.isEmpty()?item.posterUrl:record.posterUrl,
+              record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,selected.name);
+          resolved.playbackHeaders=selected.requestHeaders;
+          VodSourceRegistryStore.recordHealth(getApplicationContext(),selected.id,true,System.currentTimeMillis());
+        }catch(Exception error){
+          failure=error.getMessage()==null?"CMS 详情读取失败":error.getMessage();
+          if(selected!=null)VodSourceRegistryStore.recordHealth(getApplicationContext(),selected.id,
+              false,System.currentTimeMillis());
+        }
+        final VodItem finalItem=resolved;
+        final String finalFailure=failure;
+        uiHandler.post(()->{
+          if(generation!=vodCmsDetailGeneration||isFinishing()||isDestroyed()
+              ||!activityStarted||currentVodPanel==null)return;
+          if(finalItem==null){
+            toast("无法获取播放剧集："+(finalFailure==null?"详情数据不完整":finalFailure));
+            return;
+          }
+          showCmsVodDetails(finalItem);
+        });
+      });
+    }catch(Exception rejected){
+      toast("影视详情任务暂时无法启动，请稍后重试");
+    }
+  }
+  /** Fetches T4 type=4 detail lazily when the home feed omits play routes. */
+  private void loadT4VodDetail(VodItem item){
+    if(item==null)return;
+    final String sourceId=vodSourceIdFromIdentifier(item.identifier);
+    final int marker=item.identifier.indexOf(sourceId);
+    final int idStart=marker+sourceId.length()+1;
+    final String recordId=idStart>0&&idStart<item.identifier.length()
+        ?item.identifier.substring(idStart):"";
+    if(sourceId.isEmpty()||recordId.isEmpty()){
+      toast("影片缺少 T4 来源编号，无法读取播放详情");
+      return;
+    }
+    final long generation=++vodCmsDetailGeneration;
+    toast("正在读取 T4 影片播放详情…");
+    try{
+      vodSourceWorker.execute(()->{
+        VodItem resolved=null;
+        String failure=null;
+        VodSourceDefinition selected=null;
+        try{
+          VodSourceRegistryStore.RegistrySnapshot snapshot=VodSourceRegistryStore.readRegistry(
+              getApplicationContext());
+          if(!snapshot.readable)throw new IOException("影视源配置暂时无法读取");
+          for(VodSourceDefinition source:snapshot.sources)
+            if(source!=null&&source.id.equals(sourceId)
+                &&source.kind==VodSourceDefinition.Kind.T4_HTTP){
+              selected=source;break;
+            }
+          if(selected==null)throw new IOException("原影视源已不存在或不是 T4 来源");
+          String payload=httpGetFast(VodT4HttpAdapter.buildDetailUrl(
+              selected.url,recordId,selected.extension),selected.requestHeaders);
+          CmsVodApiParser.Page detail=CmsVodApiParser.parse(payload);
+          CmsVodApiParser.Item record=null;
+          for(CmsVodApiParser.Item candidate:detail.items)
+            if(candidate!=null&&(recordId.equals(candidate.id)||detail.items.size()==1)){
+              record=candidate;break;
+            }
+          if(record==null)throw new IOException("T4 详情接口没有返回对应影片记录");
+          List<VodT4PlaybackParser.Episode> episodes=
+              VodT4PlaybackParser.parseEpisodes(record.playFrom,record.playUrl);
+          if(episodes.isEmpty())throw new IOException("T4 详情接口没有返回可解析的播放剧集");
+          VodT4PlaybackParser.Episode first=episodes.get(0);
+          String license="T4 HTTP · "+selected.name+" · "+first.lineName+" · "+first.name;
+          resolved=new VodItem(record.title.isEmpty()?item.title:record.title,item.identifier,
+              first.isDirect()?first.playId:"",license,
+              record.posterUrl.isEmpty()?item.posterUrl:record.posterUrl,
+              record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,selected.name);
+          resolved.t4Api=selected.url;resolved.t4Extension=selected.extension;
+          resolved.playbackHeaders=selected.requestHeaders;
+          resolved.t4PlayFlag=first.lineName;resolved.t4PlayId=first.isDirect()?"":first.playId;
+          VodSourceRegistryStore.recordHealth(getApplicationContext(),selected.id,true,System.currentTimeMillis());
+        }catch(Exception error){
+          failure=error.getMessage()==null?"T4 详情读取失败":error.getMessage();
+          if(selected!=null)VodSourceRegistryStore.recordHealth(getApplicationContext(),selected.id,
+              false,System.currentTimeMillis());
+        }
+        final VodItem finalItem=resolved;
+        final String finalFailure=failure;
+        uiHandler.post(()->{
+          if(generation!=vodCmsDetailGeneration||isFinishing()||isDestroyed()
+              ||!activityStarted||currentVodPanel==null)return;
+          if(finalItem==null){
+            toast("无法获取 T4 播放剧集："+(finalFailure==null?"详情数据不完整":finalFailure));
+            return;
+          }
+          showT4VodDetails(finalItem);
+        });
+      });
+    }catch(Exception rejected){
+      toast("T4 影视详情任务暂时无法启动，请稍后重试");
+    }
+  }
+
   private void showCmsVodDetails(VodItem item){
     if(item==null)return;
     if(item.identifier.startsWith("t4:")){showT4VodDetails(item);return;}
@@ -5602,7 +5874,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setMessage(detail.length()==0?"选择剧集（同一集的多条线路已合并）":detail.toString())
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
           if(which>=0&&which<episodes.size())showCmsEpisodeRoutes(episodes.get(which));
-        }).setNegativeButton("返回",null).show();
+        }).setPositiveButton("播放第一集",(dialog,which)->showCmsEpisodeRoutes(episodes.get(0)))
+        .setNegativeButton("返回",null).show();
   }
   private void showCmsEpisodeRoutes(VodItem episode){
     if(episode==null||episode.cmsRouteCandidates.isEmpty()){playVodInside(episode);return;}
@@ -5664,7 +5937,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setMessage(detail.length()==0?"选择剧集（同一集的多条线路已合并）":detail.toString())
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
           if(which>=0&&which<choices.size())showT4EpisodeRoutes(item,choices.get(which));
-        }).setNegativeButton("返回",null).show();
+        }).setPositiveButton("播放第一集",(dialog,which)->showT4EpisodeRoutes(item,choices.get(0)))
+        .setNegativeButton("返回",null).show();
   }
 
   private void showT4EpisodeRoutes(VodItem item,List<VodT4PlaybackParser.Episode> routes){

@@ -42,6 +42,22 @@ public class VodPlaybackSourceParserTest {
         assertEquals("线路 2", result.sources.get(1).name);
     }
 
+    @Test public void acceptsDirectMediaUrlsWithoutEpisodeNameDelimiter() {
+        VodPlaybackSourceParser.Result result = VodPlaybackSourceParser.parse(
+                "直链线路", "https://media.example/movie.m3u8");
+        assertEquals(1, result.episodeCount());
+        assertEquals("正片", result.sources.get(0).episodes.get(0).name);
+        assertEquals("https://media.example/movie.m3u8",
+                result.sources.get(0).episodes.get(0).url);
+    }
+
+    @Test public void acceptsMixedNamedAndDirectEpisodes() {
+        VodPlaybackSourceParser.Result result = VodPlaybackSourceParser.parse(
+                "线路A", "第一集$https://media.example/1.m3u8#https://media.example/full.mp4");
+        assertEquals(2, result.episodeCount());
+        assertEquals("正片", result.sources.get(0).episodes.get(1).name);
+    }
+
     @Test public void rejectsUrlsContainingCredentials() {
         VodPlaybackSourceParser.Result result = VodPlaybackSourceParser.parse(
                 "线路", "正片$https://user:pass@media.example/video.mp4");

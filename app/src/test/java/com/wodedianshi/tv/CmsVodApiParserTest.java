@@ -44,6 +44,16 @@ public class CmsVodApiParserTest {
         assertTrue(CmsVodApiParser.findCategoryIds(categories, "综艺").size() == 1);
     }
 
+    @Test public void matchesCategoryByDeclaredRecordTypeWhenProviderIdsAreMissing() {
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电影", "国产电影"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电视剧", "港台连续剧"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("综艺", "真人秀"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("纪录片", "纪实"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("动漫", "番剧"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电影", "电视剧"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("综艺", "纪录片"));
+    }
+
     @Test public void resolvesCommonChineseProviderCategoryAliases() throws Exception {
         java.util.List<CmsVodApiParser.Category> categories =
                 CmsVodApiParser.parseCategories("{\"class\":["
@@ -163,5 +173,60 @@ public class CmsVodApiParserTest {
         assertEquals(1, CmsVodApiParser.inferPageCount(100, 0));
         assertEquals(2147483647, CmsVodApiParser.inferPageCount(Integer.MAX_VALUE, 1));
     }
+
+    @Test public void matchesBareChineseMovieGenreClassNames() {
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电影", "动作"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电影", "科幻"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电影", "犯罪片"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电影", "欧美电影"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电影", "纪录片"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电视剧", "国产剧"));
+    }
+
+    @Test public void broadMovieCategoryFindsProviderGenreIds() throws Exception {
+        String json = "{\"class\":["
+                + "{\"type_id\":\"1\",\"type_name\":\"动作\"},"
+                + "{\"type_id\":\"2\",\"type_name\":\"科幻\"},"
+                + "{\"type_id\":\"3\",\"type_name\":\"纪录片\"}]}";
+        java.util.List<CmsVodApiParser.Category> categories = CmsVodApiParser.parseCategories(json);
+        assertEquals(java.util.Arrays.asList("1", "2"),
+                CmsVodApiParser.findCategoryIds(categories, "电影"));
+    }
+
+    @Test public void keepsDocumentaryAndVarietyOutOfMovieAndDramaTabs() {
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电影", "Documentary Film"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电影", "纪录片"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电视剧", "Documentary Series"));
+        assertFalse(CmsVodApiParser.matchesDisplayCategory("电视剧", "Reality TV Series"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("纪录片", "Documentary Series"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("综艺", "Reality TV Series"));
+    }
+
+    @Test public void matchesEnglishProviderCategoriesForChineseDisplayTabs() throws Exception {
+        java.util.List<CmsVodApiParser.Category> categories =
+                CmsVodApiParser.parseCategories("{\"class\":["
+                        + "{\"type_id\":\"1\",\"type_name\":\"Movies\"},"
+                        + "{\"type_id\":\"2\",\"type_name\":\"Action\"},"
+                        + "{\"type_id\":\"3\",\"type_name\":\"TV Series\"},"
+                        + "{\"type_id\":\"4\",\"type_name\":\"Reality Show\"},"
+                        + "{\"type_id\":\"5\",\"type_name\":\"Documentary\"},"
+                        + "{\"type_id\":\"6\",\"type_name\":\"Anime\"}]}");
+        assertEquals(java.util.Arrays.asList("1", "2"),
+                CmsVodApiParser.findCategoryIds(categories, "电影"));
+        assertEquals(java.util.Collections.singletonList("3"),
+                CmsVodApiParser.findCategoryIds(categories, "电视剧"));
+        assertEquals(java.util.Collections.singletonList("4"),
+                CmsVodApiParser.findCategoryIds(categories, "综艺"));
+        assertEquals(java.util.Collections.singletonList("5"),
+                CmsVodApiParser.findCategoryIds(categories, "纪录片"));
+        assertEquals(java.util.Collections.singletonList("6"),
+                CmsVodApiParser.findCategoryIds(categories, "动漫"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电影", "Action"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("电视剧", "TV Series"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("综艺", "Reality Show"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("纪录片", "Documentary"));
+        assertTrue(CmsVodApiParser.matchesDisplayCategory("动漫", "Anime"));
+    }
+
 
 }

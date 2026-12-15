@@ -60,7 +60,7 @@ public final class VodPlaybackSourceParser {
         String[] names = split(playFrom, "\\$\\$\\$");
         ArrayList<PlaySource> sources = new ArrayList<>();
         int rejected = 0;
-        int lineCount = Math.min(Math.min(urls.length, MAX_LINES), MAX_LINES);
+        int lineCount = Math.min(urls.length, MAX_LINES);
         for (int line = 0; line < lineCount; line++) {
             String rawLine = urls[line].trim();
             if (rawLine.isEmpty()) continue;
@@ -71,14 +71,24 @@ public final class VodPlaybackSourceParser {
             int limit = Math.min(entries.length, MAX_EPISODES_PER_LINE);
             for (int i = 0; i < limit; i++) {
                 String entry = entries[i].trim();
-                int separator = entry.indexOf('$');
-                if (separator <= 0 || separator >= entry.length() - 1) {
+                if (entry.isEmpty()) {
                     rejected++;
                     continue;
                 }
-                String episodeName = entry.substring(0, separator).trim();
-                String address = entry.substring(separator + 1).trim();
-                if (episodeName.isEmpty() || !isSafeHttpUrl(address)) {
+                int separator = entry.indexOf('$');
+                String episodeName;
+                String address;
+                if (separator < 0) {
+                    // Some CMS feeds expose a direct media URL instead of the
+                    // usual "episode name$url" pair.
+                    episodeName = "正片";
+                    address = entry;
+                } else {
+                    episodeName = entry.substring(0, separator).trim();
+                    address = entry.substring(separator + 1).trim();
+                    if (episodeName.isEmpty()) episodeName = "第" + (i + 1) + "集";
+                }
+                if (!isSafeHttpUrl(address)) {
                     rejected++;
                     continue;
                 }

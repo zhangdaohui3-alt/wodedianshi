@@ -26,9 +26,23 @@ public class VodSourceCursorPolicyTest {
         assertTrue(VodSourceCursorPolicy.shouldAdvanceAfterBatch(false, false));
     }
 
-    @Test public void realFailuresAndUnfinishedRequestsStillBlockAdvancement() {
-        assertFalse(VodSourceCursorPolicy.shouldAdvanceAfterBatch(true, false));
-        assertFalse(VodSourceCursorPolicy.shouldAdvanceAfterBatch(false, true));
+    @Test public void failedOrSlowProvidersDoNotBlockLaterProviders() {
+        assertTrue(VodSourceCursorPolicy.shouldAdvanceAfterBatch(true, false));
+        assertTrue(VodSourceCursorPolicy.shouldAdvanceAfterBatch(false, true));
+    }
+
+    @Test public void pageCompletionWaitsForFailedOrUnfinishedRequests() {
+        assertTrue(VodSourceCursorPolicy.isBatchComplete(false, false));
+        assertFalse(VodSourceCursorPolicy.isBatchComplete(true, false));
+        assertFalse(VodSourceCursorPolicy.isBatchComplete(false, true));
+        assertFalse(VodSourceCursorPolicy.isBatchComplete(true, true));
+    }
+
+    @Test public void continuesInitialScanAfterFailureOrWhenMoreSourcesExist() {
+        assertTrue(VodSourceCursorPolicy.shouldContinueAfterInitialBatch(false, false));
+        assertTrue(VodSourceCursorPolicy.shouldContinueAfterInitialBatch(false, true));
+        assertTrue(VodSourceCursorPolicy.shouldContinueAfterInitialBatch(true, true));
+        assertFalse(VodSourceCursorPolicy.shouldContinueAfterInitialBatch(true, false));
     }
 
     @Test public void handlesEmptyAndInvalidInputs() {
@@ -37,4 +51,13 @@ public class VodSourceCursorPolicyTest {
         assertEquals("", VodSourceCursorPolicy.nextCursor(null, 1));
         assertEquals("", VodSourceCursorPolicy.nextCursor(Arrays.asList("a"), 2));
     }
+    @Test public void advancesPageOnlyAfterFinalSourceBatchCompletes() {
+        assertEquals(0, VodSourceCursorPolicy.completedPageAfterSourceCycle(0, false, true));
+        assertEquals(0, VodSourceCursorPolicy.completedPageAfterSourceCycle(0, true, false));
+        assertEquals(1, VodSourceCursorPolicy.completedPageAfterSourceCycle(0, true, true));
+        assertEquals(2, VodSourceCursorPolicy.completedPageAfterSourceCycle(1, true, true));
+        assertEquals(1, VodSourceCursorPolicy.completedPageAfterSourceCycle(1, false, true));
+    }
+
+
 }

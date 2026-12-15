@@ -138,5 +138,34 @@ public class VodSourceRegistryStoreTest {
         assertTrue(merged.sources.isEmpty());
         assertEquals(0, merged.addedCount);
     }
+    @Test public void catalogueStatsSeparateLatestContributionFromHistoricalUniqueTitles() {
+        VodSourceRegistryStore.CatalogueStats stats =
+                VodSourceRegistryStore.decodeCatalogueStats(
+                        "{\"source-a\":{\"titles\":58,\"lastTitles\":12,"
+                                + "\"successes\":4,\"failures\":1,\"lastSuccess\":true,"
+                                + "\"lastScan\":12345,\"lastResponseMs\":2300,\"averageMs\":1900}}",
+                        "source-a");
+        assertEquals(58, stats.titleCount);
+        assertEquals(12, stats.lastTitleCount);
+        assertEquals(4, stats.successes);
+        assertEquals(1, stats.failures);
+        assertTrue(stats.lastSuccess);
+        assertEquals(2300L, stats.lastResponseMs);
+        assertEquals(1900L, stats.averageResponseMs);
+    }
+
+    @Test public void catalogueStatsRemainBackwardCompatibleWithOlderRows() {
+        VodSourceRegistryStore.CatalogueStats stats =
+                VodSourceRegistryStore.decodeCatalogueStats(
+                        "{\"source-a\":{\"titles\":31,\"successes\":2,"
+                                + "\"failures\":1,\"lastScan\":9000,\"averageMs\":1500}}",
+                        "source-a");
+        assertEquals(31, stats.titleCount);
+        assertEquals(0, stats.lastTitleCount);
+        assertFalse(stats.lastSuccess);
+        assertEquals(0L, stats.lastResponseMs);
+        assertEquals(1500L, stats.averageResponseMs);
+    }
+
 
 }
