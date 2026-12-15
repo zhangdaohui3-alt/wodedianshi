@@ -666,8 +666,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // Hydrate the complete source relation graph before auto-resume can
           // acquire a playback owner. Otherwise a slow Room read leaves the
           // primary-only preview in memory for the entire live session.
-          scheduleCatalogueSourceHydration();
-          scheduleStartupResumeFromSnapshot();
+          if(catalogueSourceHydrationRequired){
+            scheduleCatalogueSourceHydration();
+          }else if(!channels.isEmpty()){
+            scheduleStartupResumeFromSnapshot();
+          }
         }
         // Snapshot is now visible. Run legacy cleanup and crash-history bookkeeping
         // only after the saved catalogue has reached the screen.
@@ -1026,6 +1029,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
       rebuildChannelIndexes();
       loadedRoomCatalogueVersion=roomSnapshot.catalogueVersion;
+      // Empty first-install checkpoints need no relation hydration. Every existing
+      // catalogue must hydrate all per-channel source rows before it can be saved.
+      catalogueSourceHydrationRequired=roomSnapshot.channelCount>0;
       catalogueSnapshotTrusted=true;
       // First paint needs names, groups and the primary route only. Backup
       // sources, scopes and catch-up metadata are hydrated after the directory
@@ -1092,6 +1098,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * Publish only a prepared snapshot with short collection swaps.
    */
   private boolean catalogueSourceHydrationPending;
+  // A non-empty Room snapshot is unsafe to persist from the primary-only preview.
+  // Clear this barrier only after every channel's source relation is hydrated.
+  private volatile boolean catalogueSourceHydrationRequired;
   private int catalogueSourceHydrationRetryCount=0;
   private void scheduleCatalogueSourceHydration(){
     final long expectedVersion=loadedRoomCatalogueVersion;
@@ -1127,8 +1136,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           uiHandler.post(()->{
             if(isFinishing()||isDestroyed()||expectedVersion!=loadedRoomCatalogueVersion)return;
             if(expectedMutation!=catalogueMutationGeneration){
+              catalogueSourceHydrationPending=true;
+              catalogueReloadDeferredForPlayback=true;
               android.util.Log.i("MyTVStartup",
-                  "room_source_hydration_skipped_after_catalogue_mutation");
+                  "room_source_hydration_retry_after_catalogue_mutation");
+              uiHandler.postDelayed(this::reloadDeferredCatalogueIfIdle,1200L);
               return;
             }
             // Never replace channel objects while a decoder owns the live session.
@@ -1184,8 +1196,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             cachedRemoteChannelOrder=null;
             catalogueSourceHydrationPending=false;
             catalogueReloadDeferredForPlayback=false;
+            catalogueSourceHydrationRequired=false;
             catalogueSourceHydrationRetryCount=0;
             refresh();
+            // Auto-resume may acquire a playback owner; it must not race the
+            // full source-relation restore. Start only after atomic publication.
+            scheduleStartupResumeFromSnapshot();
             scheduleCatalogueDerivedWarmup();
             android.util.Log.i("MyTVStartup","room_source_hydration_published channels="
                 +prepared.entries.size()+" sources="+prepared.byUrl.size()
@@ -1647,6 +1663,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(!catalogueSnapshotTrusted){
       android.util.Log.e("MyTVCatalogue","Room save blocked because startup catalogue is not trusted");
       saveLiveDiagnostic("CATALOGUE_PERSIST_BLOCKED","Room startup restore/seed is incomplete");
+      return false;
+    }
+    if(catalogueSourceHydrationRequired){
+      // The current in-memory list contains only primary URLs. Persisting it would
+      // erase the complete backup_sources relation graph from the durable snapshot.
+      android.util.Log.w("MyTVCatalogue",
+          "ROOM_SAVE_BLOCKED_SOURCE_HYDRATION_INCOMPLETE version="+loadedRoomCatalogueVersion);
+      saveLiveDiagnostic("CATALOGUE_PERSIST_BLOCKED",
+          "完整频道线路快照尚未恢复；已阻止单线路临时目录覆盖Room原快照");
       return false;
     }
     long started=android.os.SystemClock.elapsedRealtime();
