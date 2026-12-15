@@ -2617,6 +2617,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return item!=null&&VodResultMergePolicy.isDisplayableCatalogueItem(item.identifier,item.title,
         item.url,item.t4Api,item.t4PlayFlag,item.t4PlayId);
   }
+  /** Distinguishes a selectable metadata card from a row with a real playback route. */
+  private static boolean hasVodPlaybackRoute(VodItem item){
+    return item!=null&&VodResultMergePolicy.hasPlayableRoute(item.identifier,item.url,
+        item.t4Api,item.t4PlayFlag,item.t4PlayId,item.cmsPlayFrom,item.cmsPlayUrl);
+  }
   private static org.json.JSONObject vodItemJson(VodItem item)throws org.json.JSONException{
     return vodItemJson(item,true);
   }
@@ -3270,7 +3275,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
     if(item==null||!isVodItemDisplayable(item)||ids.contains(item.identifier))return false;
     String titleKey=vodTitleIdentity(item.title);
-    boolean incomingPlayable=isVodItemDisplayable(item);
+    boolean incomingPlayable=hasVodPlaybackRoute(item);
     // Very short names are common labels rather than reliable film identities.
     if(titleKey.length()>=6&&titles.contains(titleKey)){
       // Provider completion order is nondeterministic. Never let a metadata-only
@@ -3278,7 +3283,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=0;i<items.size();i++){
         VodItem existing=items.get(i);
         if(!titleKey.equals(vodTitleIdentity(existing.title)))continue;
-        boolean existingPlayable=isVodItemDisplayable(existing);
+        boolean existingPlayable=hasVodPlaybackRoute(existing);
         // Same-title providers are one catalogue card, but their playback records
         // remain selectable alternatives. Promote a real playable route over a
         // metadata-only CMS row so provider completion order cannot decide playback.
