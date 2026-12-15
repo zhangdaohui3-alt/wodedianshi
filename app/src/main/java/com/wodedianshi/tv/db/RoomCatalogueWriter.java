@@ -617,6 +617,26 @@ public final class RoomCatalogueWriter {
             if(previousChannelIds.contains(id)) {
                 HashMap<String,BackupSourceEntity> oldSources=oldByChannel.remove(id);
                 if(oldSources==null)oldSources=new HashMap<>();
+                // A full catalogue snapshot can be temporarily incomplete while
+                // discovery is still converging. Never interpret an omitted URL as
+                // an explicit retirement: merge every previously persisted route
+                // back into this channel before calculating stale rows. Explicit
+                // route retirement must use a dedicated, verified maintenance path.
+                if(!oldSources.isEmpty()){
+                    HashSet<String> incomingUrls=new HashSet<>();
+                    for(BackupSourceEntity source:item.sources)incomingUrls.add(source.url);
+                    ArrayList<BackupSourceEntity> retained=new ArrayList<>(oldSources.values());
+                    retained.sort(java.util.Comparator.comparingInt(source->source.priority));
+                    for(BackupSourceEntity old:retained){
+                        checkPause(paused);
+                        if(incomingUrls.add(old.url)){
+                            int priority=item.sources.size();
+                            item.sources.add(new BackupSourceEntity(id,old.url,priority,old.scopesJson,
+                                old.catchup,old.catchupSource,old.catchupDays,old.catchupCorrection,
+                                old.playlistSourceId,old.tvgId,old.tvgName));
+                        }
+                    }
+                }
                 if(preserveLiveSelection&&!ambiguousSelections.contains(id)){
                     ChannelDao.ActiveSelection live=liveSelections.get(id);
                     if(live!=null&&channel.legacyKey.equals(live.legacyKey)){
