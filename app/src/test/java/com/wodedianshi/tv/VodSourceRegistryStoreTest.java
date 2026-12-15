@@ -110,8 +110,8 @@ public class VodSourceRegistryStoreTest {
         VodSourceDefinition existing = VodSourceDefinition.fromUrl(
                 "https://cms.example/api.php", "旧名称").withEnabled(false);
         VodSourceRegistryStore.RegistrySnapshot stored =
-                VodSourceRegistryStore.decodeStored("[{\\"url\\":\\"https://cms.example/api.php\\","
-                        + "\\"name\\":\\"旧名称\\",\\"enabled\\":false}]");
+                VodSourceRegistryStore.decodeStored("[{\"url\":\"https://cms.example/api.php\","
+                        + "\"name\":\"旧名称\",\"enabled\":false}]");
         VodSourceDefinition refreshed = VodSourceDefinition.fromUrl(
                 "https://cms.example/api.php", "更新名称").withEnabled(true);
         VodSourceDefinition added = VodSourceDefinition.fromUrl(
