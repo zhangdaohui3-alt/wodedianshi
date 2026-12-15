@@ -3622,9 +3622,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new AlertDialog.Builder(MainActivity.this).setTitle(item.title)
               .setMessage("已找到影片资料"+(item.posterUrl.isEmpty()?"，暂时没有取得海报":"和影片缩略图")+"。\n\n目前没有查到可直接播放的公开授权视频源，因此不会把资料页或平台网页冒充成影片播放。你可以查看影片信息，或在已安装的正版电视客户端中搜索片名。")
               .setPositiveButton("知道了",null).show();
-        }else if((item.identifier.startsWith("cms:")||item.identifier.startsWith("t4:"))
-            &&!item.cmsPlayUrl.isEmpty()){
-          showCmsVodDetails(item);
+        }else if(item.identifier.startsWith("cms:")||item.identifier.startsWith("t4:")){
+          // Route every provider-backed card through the shared source entry:
+          // CMS list APIs often omit play_url, so openVodItemFromSource must
+          // fetch the detail endpoint instead of trying to play an empty URL.
+          openVodItemFromSource(item);
         }else playVodInside(item);
       });
       // Deterministic D-pad navigation: up/down preserve the current column.
