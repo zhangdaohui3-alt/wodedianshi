@@ -2,6 +2,7 @@ package com.wodedianshi.tv;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -11,7 +12,7 @@ import java.util.List;
 /** Bounded metadata-only GitHub repository discovery. Results are never trusted as sources. */
 public final class SourceDiscoveryGitHubSearchPolicy {
     private static final int MAX_RESULTS_PER_QUERY = 10;
-    private static final int MAX_CANDIDATES = 20;
+    private static final int MAX_CANDIDATES = 40;
 
     public static final class Candidate {
         public final String owner;
@@ -23,13 +24,24 @@ public final class SourceDiscoveryGitHubSearchPolicy {
         public String repositoryUrl() { return "https://github.com/" + owner + "/" + repository; }
     }
 
+    public static final class Batch {
+        public final List<Candidate> candidates;
+        public final String nextCursor;
+        private Batch(List<Candidate> candidates, String nextCursor) {
+            this.candidates = java.util.Collections.unmodifiableList(new ArrayList<>(candidates));
+            this.nextCursor = nextCursor == null ? "" : nextCursor;
+        }
+    }
+
     private SourceDiscoveryGitHubSearchPolicy() {}
 
+    /** Different ecosystem queries are merged by repository identity before inspection. */
     public static List<String> searchUrls() {
         ArrayList<String> urls = new ArrayList<>();
+        urls.add(searchUrl("TVBox"));
+        urls.add(searchUrl("CatVod"));
+        urls.add(searchUrl("MacCMS"));
         urls.add(searchUrl("\"vod-sources.json\""));
-        urls.add(searchUrl("TVBox CMS API"));
-        urls.add(searchUrl("MacCMS vod api"));
         return urls;
     }
 
@@ -54,12 +66,45 @@ public final class SourceDiscoveryGitHubSearchPolicy {
                 String[] parts = fullName.split("/", -1);
                 if (parts.length != 2 || !isSafeSegment(parts[0]) || !isSafeSegment(parts[1])) continue;
                 String branch = item.optString("default_branch", "main").trim();
-                if (!isSafeSegment(branch)) branch = "main";
+                if (!isSafeBranch(branch)) branch = "main";
                 String key = (parts[0] + "/" + parts[1]).toLowerCase(java.util.Locale.ROOT);
                 unique.putIfAbsent(key, new Candidate(parts[0], parts[1], branch));
             }
         } catch (Exception ignored) { return new ArrayList<>(); }
         return new ArrayList<>(unique.values());
+    }
+
+    /** Rotates through the deduplicated search pool so later queries are not starved by the first. */
+    public static Batch selectBatch(List<Candidate> candidates, String afterRepository, int limit) {
+        if (candidates == null || candidates.isEmpty() || limit <= 0)
+            return new Batch(java.util.Collections.emptyList(), afterRepository);
+        int start = 0;
+        if (afterRepository != null && !afterRepository.trim().isEmpty()) {
+            for (int i = 0; i < candidates.size(); i++) {
+                Candidate candidate = candidates.get(i);
+                if (candidate != null && candidate.repositoryUrl().equalsIgnoreCase(afterRepository.trim())) {
+                    start = (i + 1) % candidates.size();
+                    break;
+                }
+            }
+        }
+        int count = Math.min(limit, candidates.size());
+        ArrayList<Candidate> selected = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            Candidate candidate = candidates.get((start + i) % candidates.size());
+            if (candidate != null) selected.add(candidate);
+        }
+        String cursor = selected.isEmpty() ? afterRepository
+                : selected.get(selected.size() - 1).repositoryUrl();
+        return new Batch(selected, cursor);
+    }
+
+    public static boolean isSafeBranch(String value) {
+        if (value == null || value.trim().isEmpty() || value.length() > 200) return false;
+        String[] segments = value.split("/", -1);
+        if (segments.length > 8) return false;
+        for (String segment : segments) if (!isSafeSegment(segment)) return false;
+        return true;
     }
 
     private static boolean isSafeSegment(String value) {
