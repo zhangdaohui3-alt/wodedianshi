@@ -4535,7 +4535,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean sourceBackedCatalogue=isChinaSourceBackedCategory(category);
       final int[] configuredSourceBatchEnd={0},configuredSourceEligibleCount={0};
       final String[] configuredSourceFirstId={""},configuredSourceNextId={""};
-      final boolean[] configuredSourceBatchSucceeded={true};
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
@@ -4792,7 +4791,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(sourceBackedCatalogue&&enabledSupportedSources>8)continue;
               if(!VodSourceRegistryStore.canAttempt(this,configuredSource.id,
                   System.currentTimeMillis())){
-                if(sourceBackedCatalogue)configuredSourceBatchSucceeded[0]=false;
                 continue;
               }
               eligibleSources++;
@@ -4815,7 +4813,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   VodSourceRegistryStore.recordHealth(this,cmsSource.id,true,System.currentTimeMillis());
                   return result;
                 }catch(Exception sourceError){
-                  if(sourceBackedCatalogue)configuredSourceBatchSucceeded[0]=false;
                   if(VodSourceFailurePolicy.shouldRecordFailure(false,
                       Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
                     VodSourceRegistryStore.recordHealth(this,cmsSource.id,false,System.currentTimeMillis());
@@ -4847,7 +4844,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         // Enforce one shared provider budget, not 6.5 seconds per provider.
         for(Future<ArrayList<VodItem>> pendingSource:sourceFutures)if(!pendingSource.isDone()){
-          if(sourceBackedCatalogue)configuredSourceBatchSucceeded[0]=false;
           pendingSource.cancel(true);
         }
       }catch(Exception e){error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
@@ -4871,7 +4867,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(isFinishing()||request!=vodRequestId)return;
         if(!result.isEmpty()){
           if(sourceBackedCatalogue){
-            boolean initialBatchComplete=configuredSourceBatchSucceeded[0];
+            boolean initialBatchComplete=true;
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
@@ -4892,7 +4888,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               :"「"+category+"」 · 暂无可用影视目录");
         }else if(cached.isEmpty()){
           if(sourceBackedCatalogue){
-            boolean initialBatchComplete=configuredSourceBatchSucceeded[0];
+            boolean initialBatchComplete=true;
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
