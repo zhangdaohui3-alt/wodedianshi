@@ -4969,6 +4969,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Shared holders bridge the worker's registry scope to the posted UI completion.
       final int[] sourceEndHolder={0};
       final int[] sourceStartHolder={0};
+      final boolean[] sourceCursorMayAdvance={false};
       final boolean[] lastSourceBatchHolder={true};
       final int[] cooldownSkippedHolder={0};
       final ArrayList<String> eligibleSourceIds=new ArrayList<>();
@@ -5030,6 +5031,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }catch(Exception failedSource){allRequestsSucceeded=false;}
         }
         boolean hasUnfinishedRequests=tasks.stream().anyMatch(task->!task.isDone());
+        sourceCursorMayAdvance[0]=VodSourceCursorPolicy.shouldAdvanceAfterBatch(
+            !allRequestsSucceeded,hasUnfinishedRequests);
         allRequestsSucceeded=VodSourceCursorPolicy.isBatchComplete(
             !allRequestsSucceeded,hasUnfinishedRequests);
       }catch(Exception registryFailure){
@@ -5050,7 +5053,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           return;
         }
         boolean pageCycleComplete=pageComplete;
-        if(!eligibleSourceIds.isEmpty()){
+        if(sourceCursorMayAdvance[0]&&!eligibleSourceIds.isEmpty()){
           if(sourceStartHolder[0]==0)vodSourceCataloguePageHadIncompleteBatch=false;
           vodSourceCatalogueNextSourceId=VodSourceCursorPolicy.nextCursor(
               eligibleSourceIds,sourceEndHolder[0]);
