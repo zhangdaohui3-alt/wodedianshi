@@ -1223,9 +1223,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             catalogueReloadDeferredForPlayback=true;
             // Retry a transient stale/read failure a bounded number of times.
             // If playback owns the catalogue, the normal release path retries it.
-            if(!hasPlaybackCatalogueOwner()&&catalogueSourceHydrationRetryCount<12){
-              catalogueSourceHydrationRetryCount++;
-              uiHandler.postDelayed(this::reloadDeferredCatalogueIfIdle,1200L);
+            if(!hasPlaybackCatalogueOwner()){
+              // A transient Room read conflict must not strand the app forever
+              // on the primary-only first-paint preview. Keep retrying while the
+              // hydration barrier is active, with a capped delay to avoid a
+              // tight loop on a persistently unhealthy database.
+              if(catalogueSourceHydrationRetryCount<25)catalogueSourceHydrationRetryCount++;
+              long retryDelay=Math.min(30000L,
+                  1200L*Math.max(1,catalogueSourceHydrationRetryCount));
+              uiHandler.postDelayed(this::reloadDeferredCatalogueIfIdle,retryDelay);
             }
           });
         }
