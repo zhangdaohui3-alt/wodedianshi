@@ -32,11 +32,11 @@ import java.util.concurrent.TimeUnit;
 /** Discovers reviewed manifests and disabled TVBox-style candidates; it never executes remote code. */
 public final class VodSourceRegistryWorker extends Worker {
     public static final String DEFAULT_REGISTRY =
-            "https://raw.githubusercontent.com/zhangdaohui3-alt/wodedianshi/main/config/vod-sources.json";
+            "https://raw.githubusercontent.com/zhangdaohui3-alt/wodedianshi/feat/vod-github-intelligent-ranking-20261214/config/vod-sources.json";
     private static final String WORK_NAME = "mytv-vod-source-registry-refresh";
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final int MAX_REPOSITORIES_PER_RUN = 6;
-    private static final int DISCOVERY_VERSION = 2;
+    private static final int DISCOVERY_VERSION = 3;
 
     public VodSourceRegistryWorker(@NonNull Context context, @NonNull WorkerParameters params) {
         super(context, params);
@@ -79,7 +79,7 @@ public final class VodSourceRegistryWorker extends Worker {
                         .setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build();
         WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
-                WORK_NAME + "-one-time", ExistingWorkPolicy.KEEP, request);
+                WORK_NAME + "-one-time-v" + DISCOVERY_VERSION, ExistingWorkPolicy.KEEP, request);
     }
 
     @NonNull @Override public Result doWork() {
@@ -176,6 +176,27 @@ public final class VodSourceRegistryWorker extends Worker {
                 }
             }
         }
+        // Deterministic China-first CMS seeds keep the source manager useful even when
+        // GitHub repository search is rate-limited. All extracted entries remain disabled
+        // until the user explicitly enables them; public visibility is not authorization.
+        for (String[] seed : new String[][]{
+                {"jiusanzhou", "tvbox", "main"},
+                {"hebijunge", "tvbox-config", "main"}
+        }) {
+            SourceDiscoveryGitHubSearchPolicy.Candidate candidate =
+                    new SourceDiscoveryGitHubSearchPolicy.Candidate(
+                            seed[0], seed[1], seed[2], 0, 0, 0, 0L, "JSON",
+                            "Curated China CMS configuration candidate");
+            try {
+                String config = fetchRepositoryConfigCandidate(candidate);
+                List<VodSourceDefinition> candidates = VodGitHubConfigCandidatePolicy.parse(config);
+                for (VodSourceDefinition source : candidates)
+                    pendingSources.putIfAbsent(source.id, source);
+            } catch (Exception ignored) {
+                // A missing or unavailable seed never deletes previously imported sources.
+            }
+        }
+
         if (!repositoryBatch.nextCursor.isEmpty()) {
             prefs.edit().putString("vod_source_registry_repo_cursor",
                     repositoryBatch.nextCursor).apply();
@@ -247,7 +268,7 @@ public final class VodSourceRegistryWorker extends Worker {
                 + candidate.repository + "/contents";
         String branch = java.net.URLEncoder.encode(candidate.defaultBranch, "UTF-8");
         Exception last = null;
-        for (String directory : new String[]{"", "config", "tvbox-config"}) {
+        for (String directory : new String[]{"", "config", "tvbox-config", "dist/ecosystems/tvbox"}) {
             try {
                 String address = apiRoot + (directory.isEmpty() ? "" : "/" + directory)
                         + "?ref=" + branch;
@@ -269,7 +290,7 @@ public final class VodSourceRegistryWorker extends Worker {
 
     private static String findCandidateConfigFile(JSONArray listing) {
         String[] preferred = {"vod-sources.json", "tvbox.json", "XYQTVBox.json",
-                "config.json", "source.json", "sites.json"};
+                "config.json", "source.json", "sites.json", "video-recommended.json"};
         for (String name : preferred) {
             for (int i = 0; i < listing.length(); i++) {
                 JSONObject row = listing.optJSONObject(i);
