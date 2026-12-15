@@ -6057,7 +6057,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(!acquireDecoderOwnership())throw new IllegalStateException("旧播放器仍在使用资源");
       vodPlayer=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled(),item.playbackHeaders);
       final ExoPlayer vodListenerOwner=vodPlayer;
-      final boolean[] vodHasVideoTrack={false},vodRenderedFirstFrame={false};
+      final boolean[] vodHasVideoTrack={false},vodHasAudioTrack={false},vodRenderedFirstFrame={false},vodAudioPositionAdvancing={false};
       final long[] vodReadySince={0L},vodLastAdvanceAt={0L},vodLastPosition={0L};
       final long[] vodOutputProgressSince={0L},vodOutputLastProgressAt={0L};
       final boolean[] vodOutputHealthConfirmed={false};
@@ -6073,7 +6073,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(isCurrentVod()&&format!=null){vodHasVideoTrack[0]=true;saveLiveDiagnostic("VOD_VIDEO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" size="+format.width+"x"+format.height+" fps="+format.frameRate);}
         }
         @Override public void onAudioInputFormatChanged(AnalyticsListener.EventTime eventTime,Format format,androidx.media3.exoplayer.DecoderReuseEvaluation evaluation){
-          if(isCurrentVod()&&format!=null)saveLiveDiagnostic("VOD_AUDIO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" sampleRate="+format.sampleRate+" channels="+format.channelCount);
+          if(isCurrentVod()&&format!=null){vodHasAudioTrack[0]=true;saveLiveDiagnostic("VOD_AUDIO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" sampleRate="+format.sampleRate+" channels="+format.channelCount);}
+        }
+        @Override public void onAudioPositionAdvancing(AnalyticsListener.EventTime eventTime,long playoutStartSystemTimeMs){
+          if(isCurrentVod()){vodAudioPositionAdvancing[0]=true;saveLiveDiagnostic("VOD_AUDIO_POSITION_ADVANCING","audio renderer reported advancing output");}
         }
         @Override public void onRenderedFirstFrame(AnalyticsListener.EventTime eventTime,Object output,long renderTimeMs){
           if(isCurrentVod()){
@@ -6141,7 +6144,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   vodOutputProgressSince[0]=now;
                 vodOutputLastProgressAt[0]=now;
                 if(!vodOutputHealthConfirmed[0]&&vodOutputProgressSince[0]>0L
-                    &&now-vodOutputProgressSince[0]>=5000L){
+                    &&com.wodedianshi.domain.recovery.PlaybackOutputHealthPolicy
+                        .hasSustainedMedia3Output(vodHasVideoTrack[0],vodRenderedFirstFrame[0],
+                            vodHasAudioTrack[0],vodAudioPositionAdvancing[0],
+                            now-vodOutputProgressSince[0])){
                   String confirmedSourceId=vodSourceIdFromIdentifier(item.identifier);
                   if(!confirmedSourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,
                       confirmedSourceId,VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,
@@ -6149,7 +6155,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   vodOutputHealthConfirmed[0]=true;
                   saveLiveDiagnostic("VOD_MEDIA3_HEALTH_CONFIRMED",
                       "sustainedPositionProgressMs="+(now-vodOutputProgressSince[0])
-                          +"; first frame alone is not health confirmation");
+                          +"; requires video first frame, audio track/advancing callback, and sustained position progress; speaker output remains device-unverified");
                 }
               }else if(vodOutputLastProgressAt[0]!=0L&&now-vodOutputLastProgressAt[0]>6000L){
                 vodOutputProgressSince[0]=0L;
