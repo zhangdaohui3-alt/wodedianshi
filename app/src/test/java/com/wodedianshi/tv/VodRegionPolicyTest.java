@@ -8,6 +8,7 @@ public class VodRegionPolicyTest {
         assertFalse(VodRegionPolicy.isClearlyForeign("中国大陆", "国语"));
         assertFalse(VodRegionPolicy.isClearlyForeign("香港", "粤语"));
         assertFalse(VodRegionPolicy.isClearlyForeign("台湾", "国语"));
+        assertFalse(VodRegionPolicy.isClearlyForeign("臺灣", "國語"));
         assertTrue(VodRegionPolicy.isClearlyForeign("美国", "英语"));
         assertTrue(VodRegionPolicy.isClearlyForeign("日本", "日语"));
     }
