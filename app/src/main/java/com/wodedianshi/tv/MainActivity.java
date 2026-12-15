@@ -667,6 +667,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // acquire a playback owner. Otherwise a slow Room read leaves the
           // primary-only preview in memory for the entire live session.
           if(catalogueSourceHydrationRequired){
+            startupResumeWaitingForCatalogueHydration=true;
             scheduleCatalogueSourceHydration();
           }else if(!channels.isEmpty()){
             scheduleStartupResumeFromSnapshot();
@@ -1101,6 +1102,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // A non-empty Room snapshot is unsafe to persist from the primary-only preview.
   // Clear this barrier only after every channel's source relation is hydrated.
   private volatile boolean catalogueSourceHydrationRequired;
+  private boolean startupResumeWaitingForCatalogueHydration;
   private int catalogueSourceHydrationRetryCount=0;
   private void scheduleCatalogueSourceHydration(){
     final long expectedVersion=loadedRoomCatalogueVersion;
@@ -1200,8 +1202,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             catalogueSourceHydrationRetryCount=0;
             refresh();
             // Auto-resume may acquire a playback owner; it must not race the
-            // full source-relation restore. Start only after atomic publication.
-            scheduleStartupResumeFromSnapshot();
+            // full source-relation restore. Only the initial startup hydration
+            // releases the one-shot resume gate; later reloads never auto-play.
+            if(startupResumeWaitingForCatalogueHydration){
+              startupResumeWaitingForCatalogueHydration=false;
+              scheduleStartupResumeFromSnapshot();
+            }
             scheduleCatalogueDerivedWarmup();
             android.util.Log.i("MyTVStartup","room_source_hydration_published channels="
                 +prepared.entries.size()+" sources="+prepared.byUrl.size()
