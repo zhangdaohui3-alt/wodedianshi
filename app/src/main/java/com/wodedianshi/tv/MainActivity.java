@@ -5642,7 +5642,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void openVodItemFromSource(VodItem item){
     if(item==null)return;
     if(item.identifier.startsWith("cms:")){
-      if(item.cmsPlayUrl.isEmpty())loadCmsVodDetail(item);
+      VodPlaybackSourceParser.Result existingRoutes=
+          VodPlaybackSourceParser.parse(item.cmsPlayFrom,item.cmsPlayUrl);
+      if(existingRoutes.episodeCount()==0)loadCmsVodDetail(item);
       else showCmsVodDetails(item);
       return;
     }
