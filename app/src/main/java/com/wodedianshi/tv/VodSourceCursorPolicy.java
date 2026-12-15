@@ -46,6 +46,13 @@ public final class VodSourceCursorPolicy {
         return !batchComplete || hasLaterSources;
     }
 
+    /** Advance the catalogue page only after every source batch in that page cycle is complete. */
+    public static int completedPageAfterSourceCycle(int currentPage, boolean cycleComplete,
+                                                     boolean lastSourceBatch) {
+        int page = Math.max(0, currentPage);
+        return cycleComplete && lastSourceBatch ? page + 1 : page;
+    }
+
     private static String safe(String value) {
         return value == null ? "" : value;
     }
