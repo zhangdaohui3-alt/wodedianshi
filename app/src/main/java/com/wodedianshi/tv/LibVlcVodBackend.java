@@ -87,6 +87,7 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                 String detail = unsupported.isEmpty() ? reason
                         : reason + " [LibVLC不支持的请求头名称=" + unsupported + "]";
                 if (softwareDecoderRetried) detail += " [软件解码重试仍失败]";
+                final String failureDetail = detail;
                 if (!revoked && !released && current != null) mainHandler.post(() -> {
                     if (revoked || released || listener != current) return;
                     // A single same-route software decode retry handles devices whose
