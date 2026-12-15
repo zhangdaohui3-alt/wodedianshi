@@ -168,8 +168,8 @@ public final class VodSourceHealthProbeWorker extends Worker {
                         VodSourceRegistryStore.HealthDimension.API, true,
                         System.currentTimeMillis());
             } catch (Exception failure) {
-                if (failure instanceof java.io.InterruptedIOException || isStopped()
-                        || isPlaybackActive(prefs))
+                if (!VodSourceFailurePolicy.shouldRecordFailure(isStopped(),
+                        Thread.currentThread().isInterrupted(), isPlaybackActive(prefs)))
                     return Result.retry();
                 failed++;
                 VodSourceRegistryStore.recordHealth(context, source.id,
