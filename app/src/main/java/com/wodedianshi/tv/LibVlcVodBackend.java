@@ -89,9 +89,14 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                 final String failureDetail = detail;
                 if (!revoked && !released && current != null) mainHandler.post(() -> {
                     if (revoked || released || listener != current) return;
-                    // A single same-route software decode retry handles devices whose
-                    // hardware decoder rejects an otherwise valid stream. Never loop.
-                    if (!softwareDecoderRetried && currentPlaybackUrl != null) {
+                    // LibVLC 3 cannot forward arbitrary provider headers. If this
+                    // route requires Cookie, Origin, Authorization, or another unsupported
+                    // header, a software retry would repeat the same unauthenticated request;
+                    // fail this route promptly so the episode-level route policy can advance.
+                    // Only attempt the bounded decoder retry when LibVLC can reproduce the
+                    // request headers used by the primary Media3 attempt.
+                    if (unsupported.isEmpty() && !softwareDecoderRetried
+                            && currentPlaybackUrl != null) {
                         softwareDecoderRetried = true;
                         playing = false;
                         positionMs = 0L;
