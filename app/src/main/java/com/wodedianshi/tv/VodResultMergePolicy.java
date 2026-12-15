@@ -72,6 +72,16 @@ public final class VodResultMergePolicy {
         return false;
     }
 
+    /** True only when a catalogue row carries a concrete direct URL or a safely parseable route. */
+    public static boolean hasPlayableRoute(String identifier, String url,
+                                           String t4Api, String t4PlayFlag, String t4PlayId,
+                                           String cmsPlayFrom, String cmsPlayUrl) {
+        if (isDisplayableDirectCandidate(identifier, url)) return true;
+        if (isDisplayableCandidate(identifier, url, t4Api, t4PlayFlag, t4PlayId)) return true;
+        return identifier != null && identifier.startsWith("cms:")
+                && VodPlaybackSourceParser.parse(cmsPlayFrom, cmsPlayUrl).episodeCount() > 0;
+    }
+
     /** A playable direct result may replace metadata-only data, never the reverse. */
     public static boolean shouldReplace(boolean existingPlayable, boolean incomingPlayable) {
         return !existingPlayable && incomingPlayable;
