@@ -98,12 +98,22 @@ public final class VodM3uParser {
     }
 
     private static boolean isExplicitMovieGenre(String value) {
-        return value.contains("动作片") || value.contains("喜剧片") || value.contains("科幻片")
-                || value.contains("悬疑片") || value.contains("恐怖片") || value.contains("爱情片")
-                || value.contains("战争片") || value.contains("犯罪片") || value.contains("冒险片")
-                || value.contains("奇幻片") || value.contains("家庭片") || value.contains("青春片")
-                || value.contains("历史片") || value.contains("武侠片") || value.contains("动画片")
-                || value.contains("短片");
+        String normalized = normalize(value);
+        String[] genres = {"动作", "喜剧", "科幻", "悬疑", "恐怖", "爱情", "战争", "犯罪",
+                "冒险", "奇幻", "家庭", "青春", "历史", "武侠", "动画", "短片",
+                "剧情", "灾难", "惊悚", "传记", "歌舞", "西部"};
+        for (String genre : genres) {
+            if (normalized.equals(genre) || normalized.equals(genre + "片")
+                    || normalized.equals(genre + "电影")) return true;
+        }
+        return normalized.contains("动作片") || normalized.contains("喜剧片")
+                || normalized.contains("科幻片") || normalized.contains("悬疑片")
+                || normalized.contains("恐怖片") || normalized.contains("爱情片")
+                || normalized.contains("战争片") || normalized.contains("犯罪片")
+                || normalized.contains("冒险片") || normalized.contains("奇幻片")
+                || normalized.contains("家庭片") || normalized.contains("青春片")
+                || normalized.contains("历史片") || normalized.contains("武侠片")
+                || normalized.contains("动画片") || normalized.contains("短片");
     }
 
     /**
