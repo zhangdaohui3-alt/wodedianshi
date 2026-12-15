@@ -27,8 +27,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Automatically validates newly discovered, script-free candidates and enables only
- * candidates that return a structurally valid catalogue. It never executes Spider/JAR/JS.
- * Actual stream resolution and audio/video output are validated by the playback pipeline.
+ * candidates that contain at least one China-identified item with parsed episode routes.
+ * It never executes Spider/JAR/JS. Actual stream output is still validated by playback.
  */
 public final class VodSourceAutoActivationWorker extends Worker {
     private static final String WORK_NAME = "mytv-vod-source-auto-activation";
@@ -159,6 +159,8 @@ public final class VodSourceAutoActivationWorker extends Worker {
                 }
                 if (!VodSourceHealthProbeWorker.isValidPayload(source.kind, payload))
                     throw new java.io.IOException("catalogue payload validation failed");
+                if (!hasChinaPlayablePayload(source.kind, payload))
+                    throw new java.io.IOException("no China-identified playable catalogue item");
                 if (isStopped() || (!userInitiated && isPlaybackActive(prefs))) return Result.retry();
                 if (!VodSourceRegistryStore.setEnabled(context, source.id, true)) {
                     remaining.add(sourceId);
@@ -176,14 +178,47 @@ public final class VodSourceAutoActivationWorker extends Worker {
                 if (connection != null) connection.disconnect();
             }
         }
-        String status = "自动验收 " + checked + " 个新候选；合格启用 "
+        String status = "自动验收 " + checked + " 个新候选；含中国地区证据且解析出剧集的来源启用 "
                 + (checked - failures) + " 个；待复验 " + remaining.size()
-                + " 个。此结果仅代表目录接口有效，不代表实际播放已通过。";
+                + " 个。此结果不代表真实视频流已播放出画面和声音。";
         prefs.edit().putStringSet(PENDING_KEY, new HashSet<>(remaining))
                 .putString("vod_source_auto_verify_status", status).apply();
         return Result.success(new Data.Builder().putString("status", status)
                 .putInt("checked_count", checked).putInt("enabled_count", checked - failures)
                 .putInt("pending_count", remaining.size()).build());
+    }
+
+    /**
+     * A successful HTTP response or an empty CMS list is not a usable Chinese VOD source.
+     * Require at least one China-identified record and at least one parseable episode route.
+     * M3U sources must carry an explicit Chinese VOD group and a direct HTTP(S) URL.
+     */
+    static boolean hasChinaPlayablePayload(VodSourceDefinition.Kind kind, String payload) {
+        if (kind == null || payload == null || payload.trim().isEmpty()) return false;
+        try {
+            if (kind == VodSourceDefinition.Kind.M3U) {
+                for (VodM3uParser.Item item : VodM3uParser.browse(payload, "", 0, 200)) {
+                    if (item != null && VodRegionPolicy.isChineseM3uCategory(item.category)
+                            && SourceSelectionPolicy.isHttpUrl(item.url)) return true;
+                }
+                return false;
+            }
+            CmsVodApiParser.Page page = kind == VodSourceDefinition.Kind.CMS_XML
+                    ? CmsVodXmlParser.parse(payload) : CmsVodApiParser.parse(payload);
+            for (CmsVodApiParser.Item item : page.items) {
+                if (item == null || VodRegionPolicy.isNotVerifiedChina(item.area, item.language))
+                    continue;
+                if (kind == VodSourceDefinition.Kind.T4_HTTP) {
+                    if (!VodT4PlaybackParser.parseEpisodes(item.playFrom, item.playUrl).isEmpty())
+                        return true;
+                } else if (item.parsePlaybackSources().episodeCount() > 0) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+            return false;
+        }
+        return false;
     }
 
     private static VodSourceDefinition findSource(
