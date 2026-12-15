@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 public final class VodGitHubConfigCandidatePolicy {
     private static final int MAX_SOURCES = 100;
     private static final Pattern ADULT_TOKEN =
-            Pattern.compile("(?i)\\b(av|jav|porn|xxx|sex)\\b");
+            Pattern.compile("(?i)\\b(av|jav|porn|xxx|sex|adult)\\b");
 
     private VodGitHubConfigCandidatePolicy() {}
 
@@ -62,7 +62,8 @@ public final class VodGitHubConfigCandidatePolicy {
 
                 String name = first(row, "name", "key", "title");
                 String address = first(row, "api", "url", "source");
-                if (address.isEmpty() || !isSafeHttps(address) || looksAdult(name + " " + address))
+                if (address.isEmpty() || !isSafeHttps(address) || looksAdult(name + " " + address)
+                        || containsSensitiveCredentials(row, address))
                     continue;
 
                 boolean m3u = isM3u(address);
@@ -139,13 +140,38 @@ public final class VodGitHubConfigCandidatePolicy {
         String lower = value.toLowerCase(Locale.ROOT);
         return lower.contains(".jar") || lower.contains(".js")
                 || lower.contains(".py") || lower.contains("spider=");
-                }
+    }
+
+    private static boolean containsSensitiveCredentials(JSONObject row, String address) {
+        String lowerUrl = address.toLowerCase(Locale.ROOT);
+        if (lowerUrl.matches(".*[?&](access_token|api_key|apikey|token|secret|password|auth)=[^&]+.*"))
+            return true;
+        Object rawHeaders = row.opt("header");
+        if (rawHeaders == null) rawHeaders = row.opt("headers");
+        JSONObject headers = rawHeaders instanceof JSONObject ? (JSONObject) rawHeaders : null;
+        if (headers == null && rawHeaders instanceof String) {
+            try { headers = new JSONObject((String) rawHeaders); }
+            catch (Exception ignored) { return true; }
+        }
+        if (headers != null) {
+            JSONArray names = headers.names();
+            if (names != null) for (int i = 0; i < names.length(); i++) {
+                String name = names.optString(i, "").toLowerCase(Locale.ROOT);
+                if ("authorization".equals(name) || "proxy-authorization".equals(name)
+                        || "cookie".equals(name) || "set-cookie".equals(name)
+                        || "x-api-key".equals(name) || "api-key".equals(name)
+                        || "access-token".equals(name)) return true;
+            }
+        }
+        return false;
+    }
 
     private static boolean looksAdult(String value) {
         if (value == null) return false;
         String lower = value.toLowerCase(Locale.ROOT);
-        return lower.contains("18+") || lower.contains("成人") || lower.contains("色情")
-                || lower.contains("情色") || lower.contains("无码") || lower.contains("有码")
+        return lower.contains("18+") || lower.contains("18plus") || lower.contains("成人")
+                || lower.contains("色情") || lower.contains("情色")
+                || lower.contains("无码") || lower.contains("有码")
                 || lower.contains("福利") || lower.contains("成人视频")
                 || ADULT_TOKEN.matcher(lower).find();
     }
