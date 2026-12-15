@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 
 import androidx.annotation.NonNull;
 import androidx.work.Constraints;
+import androidx.work.Data;
 import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
@@ -55,7 +56,12 @@ public final class VodSourceAutoActivationWorker extends Worker {
     }
 
     /** Queue only IDs that were newly inserted by discovery; existing user-disabled sources are untouched. */
-    public static void enqueue(Context context, List<String> sourceIds) {
+    public static java.util.UUID enqueue(Context context, List<String> sourceIds) {
+        return enqueue(context, sourceIds, false);
+    }
+
+    /** A user-requested discovery runs while browsing VOD; only bounded catalogue probes are done. */
+    public static java.util.UUID enqueue(Context context, List<String> sourceIds, boolean userInitiated) {
         Context app = context.getApplicationContext();
         SharedPreferences prefs = app.getSharedPreferences("mytv", 0);
         Set<String> pending = new HashSet<>(
@@ -65,25 +71,35 @@ public final class VodSourceAutoActivationWorker extends Worker {
                 if (id != null && !id.trim().isEmpty()) pending.add(id);
             }
         }
-        if (pending.isEmpty()) return;
+        if (pending.isEmpty()) return null;
         prefs.edit().putStringSet(PENDING_KEY, pending).apply();
+        Data input = new Data.Builder()
+                .putBoolean("user_initiated", userInitiated).build();
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(
                 VodSourceAutoActivationWorker.class)
+                .setInputData(input)
                 .setConstraints(new Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build();
         WorkManager.getInstance(app).enqueueUniqueWork(
-                WORK_NAME + "-now", ExistingWorkPolicy.KEEP, request);
+                WORK_NAME + (userInitiated ? "-manual-now" : "-now"),
+                userInitiated ? ExistingWorkPolicy.REPLACE : ExistingWorkPolicy.KEEP, request);
+        return request.getId();
     }
 
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext();
         SharedPreferences prefs = context.getSharedPreferences("mytv", 0);
-        if (isPlaybackActive(prefs)) return Result.retry();
+        boolean userInitiated = getInputData().getBoolean("user_initiated", false);
+        if (!userInitiated && isPlaybackActive(prefs)) return Result.retry();
 
         VodSourceRegistryStore.RegistrySnapshot snapshot =
                 VodSourceRegistryStore.readRegistry(context);
-        if (!snapshot.readable) return Result.retry();
+        if (!snapshot.readable) {
+            if (userInitiated) return Result.failure(new Data.Builder()
+                    .putString("status","影视源注册表暂时无法读取，未修改现有来源。").build());
+            return Result.retry();
+        }
 
         Set<String> pending = new HashSet<>(
                 prefs.getStringSet(PENDING_KEY, java.util.Collections.<String>emptySet()));
@@ -93,12 +109,12 @@ public final class VodSourceAutoActivationWorker extends Worker {
         int checked = 0;
         int failures = 0;
         for (String sourceId : pending) {
-            if (isStopped() || isPlaybackActive(prefs)) return Result.retry();
+            if (isStopped() || (!userInitiated && isPlaybackActive(prefs))) return Result.retry();
             VodSourceDefinition source = findSource(snapshot.sources, sourceId);
             // Missing or already-enabled sources are no longer pending. In particular,
             // this worker never re-enables a source that the user has subsequently disabled.
             if (source == null || source.enabled) continue;
-            if (checked >= MAX_PER_RUN) {
+            if (checked >= (userInitiated ? 4 : MAX_PER_RUN)) {
                 remaining.add(sourceId);
                 continue;
             }
@@ -112,8 +128,8 @@ public final class VodSourceAutoActivationWorker extends Worker {
                     throw new IllegalArgumentException("only HTTP(S) catalogue probes are accepted");
                 }
                 connection = (HttpURLConnection) url.openConnection();
-                connection.setConnectTimeout(4500);
-                connection.setReadTimeout(6500);
+                connection.setConnectTimeout(userInitiated ? 3000 : 4500);
+                connection.setReadTimeout(userInitiated ? 4000 : 6500);
                 connection.setInstanceFollowRedirects(true);
                 connection.setUseCaches(false);
                 connection.setRequestProperty("User-Agent",
@@ -133,7 +149,7 @@ public final class VodSourceAutoActivationWorker extends Worker {
                     byte[] buffer = new byte[8192];
                     int count;
                     while ((count = input.read(buffer)) != -1) {
-                        if (isStopped() || isPlaybackActive(prefs))
+                        if (isStopped() || (!userInitiated && isPlaybackActive(prefs)))
                             throw new java.io.InterruptedIOException("playback active or worker stopped");
                         output.write(buffer, 0, count);
                         if (output.size() > MAX_BYTES)
@@ -143,7 +159,7 @@ public final class VodSourceAutoActivationWorker extends Worker {
                 }
                 if (!VodSourceHealthProbeWorker.isValidPayload(source.kind, payload))
                     throw new java.io.IOException("catalogue payload validation failed");
-                if (isStopped() || isPlaybackActive(prefs)) return Result.retry();
+                if (isStopped() || (!userInitiated && isPlaybackActive(prefs))) return Result.retry();
                 if (!VodSourceRegistryStore.setEnabled(context, source.id, true)) {
                     remaining.add(sourceId);
                     failures++;
@@ -160,13 +176,14 @@ public final class VodSourceAutoActivationWorker extends Worker {
                 if (connection != null) connection.disconnect();
             }
         }
+        String status = "自动验收 " + checked + " 个新候选；合格启用 "
+                + (checked - failures) + " 个；待复验 " + remaining.size()
+                + " 个。此结果仅代表目录接口有效，不代表实际播放已通过。";
         prefs.edit().putStringSet(PENDING_KEY, new HashSet<>(remaining))
-                .putString("vod_source_auto_verify_status",
-                        "自动验收 " + checked + " 个新候选；合格启用 "
-                                + (checked - failures) + " 个；待复验 " + remaining.size()
-                                + " 个。此结果仅代表目录接口有效，不代表实际播放已通过。")
-                .apply();
-        return Result.success();
+                .putString("vod_source_auto_verify_status", status).apply();
+        return Result.success(new Data.Builder().putString("status", status)
+                .putInt("checked_count", checked).putInt("enabled_count", checked - failures)
+                .putInt("pending_count", remaining.size()).build());
     }
 
     private static VodSourceDefinition findSource(

@@ -659,9 +659,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // renders independently; a failed resume must not block manual selection.
         // First installs and empty catalogues have nothing to resume.
         if(restoreSucceeded){
-          // Resolve the last channel before the heavier source-relation hydration.
-          scheduleStartupResumeFromSnapshot();
+          // The general worker is serial. Queue full source hydration before
+          // auto-resume so its UI publication runs first; otherwise playback
+          // acquires the catalogue lease while every in-memory channel still
+          // contains only the lightweight primary route, deferring hydration
+          // for the entire viewing session and making saved channels appear
+          // to have lost all backup routes after each restart.
           scheduleCatalogueSourceHydration();
+          scheduleStartupResumeFromSnapshot();
         }
         // Snapshot is now visible. Run legacy cleanup and crash-history bookkeeping
         // only after the saved catalogue has reached the screen.
@@ -1816,7 +1821,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     };channelScroll.setFocusable(false);channelScroll.addView(list);channelPane.addView(channelScroll,new LinearLayout.LayoutParams(-1,0,1));
     LinearLayout main=new LinearLayout(this);mainPane=main;main.setOrientation(1);main.setPadding(dp(10),0,0,0);
-    info=new TextView(this);playbackInfo=info;info.setText("欢迎使用我的电视\\n请从左侧选择栏目，或在设置中导入你有权使用的直播源。");info.setTextColor(Color.WHITE);info.setTextSize(16);info.setPadding(dp(8),dp(8),dp(8),dp(8));info.setOnClickListener(v->showLiveDiagnostics());info.setContentDescription("点击查看直播诊断信息");main.addView(info,new LinearLayout.LayoutParams(-1,dp(62)));
+    info=new TextView(this);playbackInfo=info;info.setText("欢迎使用我的电视\n请从左侧选择栏目，或在设置中导入你有权使用的直播源。");info.setTextColor(Color.WHITE);info.setTextSize(16);info.setPadding(dp(8),dp(8),dp(8),dp(8));info.setOnClickListener(v->showLiveDiagnostics());info.setContentDescription("点击查看直播诊断信息");main.addView(info,new LinearLayout.LayoutParams(-1,dp(62)));
     liveStage=new FrameLayout(this){
       private boolean ownsVideoGesture,tapCandidate;
       private float downX,downY;
@@ -2159,7 +2164,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   ?"目录已保存 · 等待载入频道":"目录处理完成 · 100%");
               // The panel is limited to four lines. Put the fresh core counts
               // and coverage warning ahead of supplementary probe statistics.
-              String[] coverageLines=freshCoverage.split("\\n");
+              String[] coverageLines=freshCoverage.split("\n");
               String coreCounts=coverageLines.length>=2?coverageLines[1]:"本次中国频道覆盖尚无记录";
               String coverageWarning=coverageLines.length>=4
                   ?(coverageLines[3].startsWith("覆盖有缺口")?"中国覆盖有缺口，待补查":"省级地区有记录，仍待实播")
@@ -2634,7 +2639,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       while(keys.hasNext()){
         String key=keys.next(),value=headers.optString(key,"");
         if(!key.isEmpty()&&!value.isEmpty()&&key.length()<=128&&value.length()<=4096
-            &&!key.matches(".*[\\r\\n].*")&&!value.matches(".*[\\r\\n].*"))restored.put(key,value);
+            &&!key.matches(".*[\\r\n].*")&&!value.matches(".*[\\r\n].*"))restored.put(key,value);
       }
       item.playbackHeaders=java.util.Collections.unmodifiableMap(restored);
     }
@@ -2788,9 +2793,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           return;
         }
         if(sources.isEmpty()){
+          String discoveryStatus=getSharedPreferences("mytv",0)
+              .getString("vod_source_registry_status","尚未执行影视源搜索。");
+          String autoStatus=getSharedPreferences("mytv",0)
+              .getString("vod_source_auto_verify_status","");
+          String message="本机还没有导入影视源。\n最近搜索结果："+discoveryStatus;
+          if(!autoStatus.isEmpty())message+="\n自动验源："+autoStatus;
           new AlertDialog.Builder(this).setTitle("影视源管理")
-              .setMessage("还没有导入影视源。可以先手动搜索 GitHub，发现的候选源默认停用，需由你手动启用。")
+              .setMessage(message)
               .setNegativeButton("关闭",null)
+              .setNeutralButton("手动添加",(dialog,which)->openVodSourceImportDialog())
               .setPositiveButton("立即搜索 GitHub",(dialog,which)->startManualVodGitHubSearch())
               .show();
           return;
@@ -2810,8 +2822,98 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void startManualVodGitHubSearch(){
-    VodSourceRegistryWorker.refreshNow(this);
-    toast("已提交 GitHub 影视源搜索；候选源默认停用，可在影视源管理中手动启用");
+    java.util.UUID workId=VodSourceRegistryWorker.refreshNowForUser(this);
+    androidx.work.WorkManager workManager=androidx.work.WorkManager.getInstance(getApplicationContext());
+    android.app.ProgressDialog progress=new android.app.ProgressDialog(this);
+    progress.setTitle("影视源搜索");
+    progress.setMessage("正在搜索 GitHub 仓库并识别可导入的中国影视源…");
+    progress.setIndeterminate(true);
+    progress.setCancelable(false);
+    progress.show();
+    androidx.lifecycle.Observer<androidx.work.WorkInfo> observer=
+        new androidx.lifecycle.Observer<androidx.work.WorkInfo>(){
+          @Override public void onChanged(androidx.work.WorkInfo info){
+            if(info==null)return;
+            androidx.work.WorkInfo.State state=info.getState();
+            if(state==androidx.work.WorkInfo.State.ENQUEUED){
+              progress.setMessage("等待网络连接，准备开始搜索…");
+              return;
+            }
+            if(state==androidx.work.WorkInfo.State.RUNNING){
+              progress.setMessage("正在检查仓库配置并导入可识别来源…");
+              return;
+            }
+            if(state!=androidx.work.WorkInfo.State.SUCCEEDED
+                &&state!=androidx.work.WorkInfo.State.FAILED
+                &&state!=androidx.work.WorkInfo.State.CANCELLED)return;
+            workManager.getWorkInfoByIdLiveData(workId).removeObserver(this);
+            String status=info.getOutputData().getString("status");
+            if(status==null||status.trim().isEmpty())
+              status=getSharedPreferences("mytv",0)
+                  .getString("vod_source_registry_status","搜索任务结束，但没有返回详细结果。");
+            if(state==androidx.work.WorkInfo.State.SUCCEEDED){
+              String verificationId=info.getOutputData().getString("verification_work_id");
+              if(verificationId!=null&&!verificationId.trim().isEmpty()){
+                progress.setMessage("已导入候选来源，正在逐个验收目录接口并启用合格来源…");
+                observeManualVodSourceVerification(java.util.UUID.fromString(verificationId),
+                    workManager,progress,status);
+                return;
+              }
+              if(progress.isShowing())progress.dismiss();
+              Toast.makeText(MainActivity.this,status,Toast.LENGTH_LONG).show();
+              manageVodSources();
+            }else{
+              if(progress.isShowing())progress.dismiss();
+              new AlertDialog.Builder(MainActivity.this).setTitle("影视源搜索未完成")
+                  .setMessage(status+"\n请检查网络后重试；已有来源不会被清空。")
+                  .setNegativeButton("关闭",null)
+                  .setPositiveButton("重试",(dialog,which)->startManualVodGitHubSearch())
+                  .show();
+            }
+          }
+        };
+    workManager.getWorkInfoByIdLiveData(workId).observe(this,observer);
+  }
+
+  private void observeManualVodSourceVerification(java.util.UUID verificationId,
+      androidx.work.WorkManager workManager,android.app.ProgressDialog progress,
+      String discoveryStatus){
+    androidx.lifecycle.Observer<androidx.work.WorkInfo> observer=
+        new androidx.lifecycle.Observer<androidx.work.WorkInfo>(){
+          @Override public void onChanged(androidx.work.WorkInfo info){
+            if(info==null)return;
+            androidx.work.WorkInfo.State state=info.getState();
+            if(state==androidx.work.WorkInfo.State.ENQUEUED){
+              progress.setMessage("等待网络连接，准备验收新发现的来源…");
+              return;
+            }
+            if(state==androidx.work.WorkInfo.State.RUNNING){
+              progress.setMessage("正在验收 CMS/T4/M3U 目录接口；合格来源会自动启用…");
+              return;
+            }
+            if(state!=androidx.work.WorkInfo.State.SUCCEEDED
+                &&state!=androidx.work.WorkInfo.State.FAILED
+                &&state!=androidx.work.WorkInfo.State.CANCELLED)return;
+            workManager.getWorkInfoByIdLiveData(verificationId).removeObserver(this);
+            if(progress.isShowing())progress.dismiss();
+            String verificationStatus=info.getOutputData().getString("status");
+            if(verificationStatus==null||verificationStatus.trim().isEmpty())
+              verificationStatus=getSharedPreferences("mytv",0)
+                  .getString("vod_source_auto_verify_status","来源验收任务已结束。");
+            String message=discoveryStatus+"\n"+verificationStatus;
+            if(state==androidx.work.WorkInfo.State.SUCCEEDED){
+              Toast.makeText(MainActivity.this,message,Toast.LENGTH_LONG).show();
+              manageVodSources();
+            }else{
+              new AlertDialog.Builder(MainActivity.this).setTitle("来源验收未完成")
+                  .setMessage(message+"\n候选来源仍保留，可在影视源管理中手动启用或稍后重试。")
+                  .setNegativeButton("关闭",null)
+                  .setPositiveButton("查看来源",(dialog,which)->manageVodSources())
+                  .show();
+            }
+          }
+        };
+    workManager.getWorkInfoByIdLiveData(verificationId).observe(this,observer);
   }
 
   private void showVodSourceActions(VodSourceDefinition source){
@@ -4392,7 +4494,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
         String q=sourceBackedCatalogue?"":"mediatype:movies";
         if(titleSearch){
-          String term=searchTerm.replace("\\"," ").replace("\""," ").replaceAll("[\\r\\n]+"," ").trim();
+          String term=searchTerm.replace("\\"," ").replace("\""," ").replaceAll("[\\r\n]+"," ").trim();
           String phrase=term.replaceAll("\\s+"," ");
           if(phrase.isEmpty())phrase="film";
           q="mediatype:movies AND (title:\""+phrase+"\" OR description:\""+phrase+"\" OR subject:\""+phrase+"\" OR creator:\""+phrase+"\")";
@@ -4747,9 +4849,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vodSourceCatalogueHasMore=moreInitialSources||!initialBatchComplete;
             if(moreInitialSources)
               renderVodItems(category,new ArrayList<>(),status,results,false);
-            status.setText(err==null
-                ?"已检查当前批次影视源，本批次暂无可用影片；可继续检查其他来源。"
-                :err);
+            if ("我的影视源".equals(category) && err == null) {
+              VodSourceRegistryStore.RegistrySnapshot sourceSnapshot =
+                  VodSourceRegistryStore.readRegistry(getApplicationContext());
+              int importedCount = sourceSnapshot.readable ? sourceSnapshot.sources.size() : 0;
+              int enabledCount = 0;
+              if (sourceSnapshot.readable) {
+                for (VodSourceDefinition source : sourceSnapshot.sources)
+                  if (source.enabled) enabledCount++;
+              }
+              if (enabledCount == 0) {
+                status.setText(importedCount == 0
+                    ? "还没有导入影视源。请点顶部「影视源」→「立即搜索 GitHub」，搜索完成后会自动刷新来源列表。"
+                    : "已导入 " + importedCount + " 条影视源，但当前启用 0 条。请点顶部「影视源」→选择一个来源→「启用此来源」，再返回本页。");
+              } else {
+                status.setText("已启用 " + enabledCount + " 条来源，但本轮没有取得影片目录；可在顶部「影视源」中检查来源状态。");
+              }
+            } else {
+              status.setText(err == null
+                  ? "已检查当前批次影视源，本批次暂无可用影片；可继续检查其他来源。"
+                  : err);
+            }
           }else{
             status.setText(err==null?"暂时没有检索到匹配的影片资料或可验证直播放源。可换关键词或稍后重试。":"点播目录暂时无法连接："+err);
           }
@@ -5191,7 +5311,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(header==null||header.getKey()==null||header.getValue()==null)continue;
       String key=header.getKey().trim(),value=header.getValue().trim();
       if(key.isEmpty()||value.isEmpty()||key.length()>128||value.length()>4096
-          ||key.matches(".*[\\r\\n].*")||value.matches(".*[\\r\\n].*"))continue;
+          ||key.matches(".*[\\r\n].*")||value.matches(".*[\\r\n].*"))continue;
       try{c.setRequestProperty(key,value);}catch(IllegalArgumentException ignored){}
     }
     try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -6748,7 +6868,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     list.removeAllViews();
     if(customCategory){
       TextView customHeader=new TextView(this);
-      customHeader.setText("自建频道\\n添加自己的频道、网站播放列表入口；保存后会记住配置。");
+      customHeader.setText("自建频道\n添加自己的频道、网站播放列表入口；保存后会记住配置。");
       customHeader.setTextColor(Color.WHITE);customHeader.setTextSize(14);
       customHeader.setPadding(dp(10),dp(10),dp(10),dp(10));
       list.addView(customHeader,new LinearLayout.LayoutParams(-1,-2));
@@ -8648,7 +8768,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       Thread.setDefaultUncaughtExceptionHandler((thread,error)->{
         try{
           String message=error==null?"":String.valueOf(error.getMessage());
-          message=message.replaceAll("(?i)https?://\\S+","[URL]").replaceAll("[\\r\\n\\t]+"," ");
+          message=message.replaceAll("(?i)https?://\\S+","[URL]").replaceAll("[\\r\n\\t]+"," ");
           if(message.length()>260)message=message.substring(0,260);
           StringBuilder detail=new StringBuilder();
           detail.append("thread=").append(thread==null?"?":thread.getName())
@@ -8671,7 +8791,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private static final java.util.regex.Pattern DIAGNOSTIC_URL=java.util.regex.Pattern.compile("(?i)https?://\\S+");
-  private static final java.util.regex.Pattern DIAGNOSTIC_WHITESPACE=java.util.regex.Pattern.compile("[\\r\\n\\t]+");
+  private static final java.util.regex.Pattern DIAGNOSTIC_WHITESPACE=java.util.regex.Pattern.compile("[\\r\n\\t]+");
   private String safeDiagnosticDetail(String value){
     if(value==null)return "";
     String clean=DIAGNOSTIC_URL.matcher(value).replaceAll("[URL]");
@@ -8702,7 +8822,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       synchronized(LIVE_DIAGNOSTIC_LOCK){
         if(!liveDiagnosticLoaded){
           String old=p.getString("live_diagnostics_v1","");
-          if(old!=null&&!old.isEmpty())LIVE_DIAGNOSTIC_LINES.addAll(Arrays.asList(old.split("\\n")));
+          if(old!=null&&!old.isEmpty())LIVE_DIAGNOSTIC_LINES.addAll(Arrays.asList(old.split("\n")));
           liveDiagnosticLoaded=true;
         }
         LIVE_DIAGNOSTIC_LINES.addLast(line);
@@ -10310,7 +10430,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               showChannelZapMessage("回看已切换独立 VLC 播放器");
             }else{
               info.setText("检测到 VLC 视频输出："+displayChannelName(channels.get(selected))+"（画面尚待确认）");
-              showChannelZapMessage(displayChannelName(channels.get(selected))+"\\n已切换独立 VLC 播放器");
+              showChannelZapMessage(displayChannelName(channels.get(selected))+"\n已切换独立 VLC 播放器");
             }
             saveLiveDiagnostic("ENGINE_VOUT","mediaId="+expectedMediaId+" LibVLC reports "+count+" active video output(s); rendered frame still requires device validation");
             scheduleLibVlcWatchdog(expectedMediaId,expectedChannel);
