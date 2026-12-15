@@ -35,7 +35,7 @@ public final class VodSourceRegistryWorker extends Worker {
             "https://raw.githubusercontent.com/zhangdaohui3-alt/wodedianshi/feat/vod-github-intelligent-ranking-20261214/config/vod-sources.json";
     private static final String WORK_NAME = "mytv-vod-source-registry-refresh";
     private static final int MAX_BYTES = 2 * 1024 * 1024;
-    private static final int MAX_REPOSITORIES_PER_RUN = 6;
+    private static final int MAX_REPOSITORIES_PER_RUN = 10;
     private static final int DISCOVERY_VERSION = 3;
 
     public VodSourceRegistryWorker(@NonNull Context context, @NonNull WorkerParameters params) {
@@ -265,46 +265,73 @@ public final class VodSourceRegistryWorker extends Worker {
         throw last == null ? new IllegalStateException("reviewed manifest missing") : last;
     }
 
-    /** Reads only known JSON config filenames from repository root/config folders. */
+    /**
+     * Inspects the repository's recursive Git tree rather than guessing a few fixed
+     * filenames. Only bounded, small JSON blobs are fetched; remote scripts are never run.
+     */
     private String fetchRepositoryConfigCandidate(
             SourceDiscoveryGitHubSearchPolicy.Candidate candidate) throws Exception {
         if (!SourceDiscoveryGitHubSearchPolicy.isSafeBranch(candidate.defaultBranch))
             throw new IllegalArgumentException("unsafe repository branch");
-        String apiRoot = "https://api.github.com/repos/" + candidate.owner + "/"
-                + candidate.repository + "/contents";
         String branch = java.net.URLEncoder.encode(candidate.defaultBranch, "UTF-8");
+        String treeUrl = "https://api.github.com/repos/" + candidate.owner + "/"
+                + candidate.repository + "/git/trees/" + branch + "?recursive=1";
+        JSONObject tree = new JSONObject(fetch(treeUrl));
+        JSONArray entries = tree.optJSONArray("tree");
+        if (entries == null) throw new IllegalArgumentException("repository tree unavailable");
+        ArrayList<String> paths = rankCandidateConfigPaths(entries);
         Exception last = null;
-        for (String directory : new String[]{"", "config", "tvbox-config", "dist/ecosystems/tvbox"}) {
+        for (String path : paths) {
+            if (isStopped()) throw new java.io.InterruptedIOException("worker stopped");
             try {
-                String address = apiRoot + (directory.isEmpty() ? "" : "/" + directory)
-                        + "?ref=" + branch;
-                JSONArray listing = new JSONArray(fetch(address));
-                String filename = findCandidateConfigFile(listing);
-                if (filename.isEmpty()) continue;
-                String relative = directory.isEmpty() ? filename : directory + "/" + filename;
                 String raw = "https://raw.githubusercontent.com/" + candidate.owner + "/"
-                        + candidate.repository + "/" + candidate.defaultBranch + "/" + relative;
+                        + candidate.repository + "/" + candidate.defaultBranch + "/" + path;
                 String body = fetch(raw);
                 if (!VodGitHubConfigCandidatePolicy.parse(body).isEmpty()) return body;
-                last = new IllegalArgumentException("candidate config has no supported safe sources");
+                last = new IllegalArgumentException("JSON has no supported safe CMS/T4/M3U sources");
             } catch (Exception failure) {
                 last = failure;
             }
         }
-        throw last == null ? new IllegalStateException("no supported TVBox JSON config") : last;
+        throw last == null ? new IllegalStateException("no candidate JSON config in repository tree") : last;
     }
 
-    private static String findCandidateConfigFile(JSONArray listing) {
-        String[] preferred = {"vod-sources.json", "tvbox.json", "XYQTVBox.json",
-                "config.json", "source.json", "sites.json", "video-recommended.json"};
-        for (String name : preferred) {
-            for (int i = 0; i < listing.length(); i++) {
-                JSONObject row = listing.optJSONObject(i);
-                if (row != null && "file".equals(row.optString("type", ""))
-                        && name.equalsIgnoreCase(row.optString("name", ""))) return name;
+    /** Prioritizes recognizable config names while still discovering unfamiliar JSON paths. */
+    static ArrayList<String> rankCandidateConfigPaths(JSONArray entries) {
+        java.util.TreeMap<Integer, java.util.TreeSet<String>> ranked = new java.util.TreeMap<>();
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject row = entries.optJSONObject(i);
+            if (row == null || !"blob".equals(row.optString("type", ""))) continue;
+            String path = row.optString("path", "").trim();
+            if (path.isEmpty() || path.length() > 512 || path.startsWith("/")
+                    || path.contains("..") || !path.toLowerCase(java.util.Locale.ROOT).endsWith(".json"))
+                continue;
+            long size = row.optLong("size", 0L);
+            if (size <= 0L || size > 2L * 1024L * 1024L) continue;
+            String lower = path.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("node_modules/") || lower.contains("vendor/")
+                    || lower.contains("test/") || lower.contains("example/")) continue;
+            int score = 0;
+            String file = lower.substring(lower.lastIndexOf('/') + 1);
+            if (file.equals("vod-sources.json")) score += 100;
+            if (file.equals("tvbox.json") || file.equals("xyqtvbox.json")) score += 90;
+            if (file.equals("video-recommended.json") || file.equals("sites.json")) score += 80;
+            if (file.equals("source.json") || file.equals("config.json")) score += 65;
+            if (lower.contains("vod") || lower.contains("video") || lower.contains("movie")
+                    || lower.contains("site") || lower.contains("source")) score += 25;
+            if (lower.contains("tvbox") || lower.contains("catvod") || lower.contains("iptv")
+                    || lower.contains("cms")) score += 20;
+            if (score == 0) continue;
+            ranked.computeIfAbsent(-score, ignored -> new java.util.TreeSet<>()).add(path);
+        }
+        ArrayList<String> result = new ArrayList<>();
+        for (java.util.TreeSet<String> group : ranked.values()) {
+            for (String path : group) {
+                result.add(path);
+                if (result.size() >= 8) return result;
             }
         }
-        return "";
+        return result;
     }
 
     private String fetchManifestCandidates(String registry) throws Exception {
