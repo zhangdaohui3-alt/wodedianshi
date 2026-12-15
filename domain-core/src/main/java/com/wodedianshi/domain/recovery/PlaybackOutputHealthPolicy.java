@@ -15,4 +15,11 @@ public final class PlaybackOutputHealthPolicy {
                 && currentPictures > previousPictures
                 && currentAudioBuffers > previousAudioBuffers;
     }
+    /** Media3 source health requires both tracks, a rendered video frame, an audio
+     * renderer advancing callback, and at least five seconds of playback progress. */
+    public static boolean hasSustainedMedia3Output(boolean hasVideoTrack, boolean renderedFirstFrame,
+            boolean hasAudioTrack, boolean audioPositionAdvancing, long sustainedProgressMs) {
+        return hasVideoTrack && renderedFirstFrame && hasAudioTrack
+                && audioPositionAdvancing && sustainedProgressMs >= 5000L;
+    }
 }
