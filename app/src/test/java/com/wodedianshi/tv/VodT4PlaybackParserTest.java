@@ -41,16 +41,16 @@ public class VodT4PlaybackParserTest {
 
     @Test public void ignoresParserMarkerOnUnselectedSiblingResult() throws Exception {
         VodT4PlaybackParser.PlayResult result = VodT4PlaybackParser.parsePlayResult(
-                "{\\"data\\":{\\"url\\":\\"https://cdn.example/direct.m3u8\\"},"
-                        + "\\"result\\":{\\"parse\\":1,\\"url\\":\\"https://page.example/watch\\"}}");
+                "{\"data\":{\"url\":\"https://cdn.example/direct.m3u8\"},"
+                        + "\"result\":{\"parse\":1,\"url\":\"https://page.example/watch\"}}");
         assertEquals("https://cdn.example/direct.m3u8", result.url);
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void blocksParserUrlOnSelectedMediaOwner() throws Exception {
         VodT4PlaybackParser.parsePlayResult(
-                "{\\"data\\":{\\"url\\":\\"https://page.example/watch\\","
-                        + "\\"jx\\":\\"https://parser.example/?url=watch\\"}}");
+                "{\"data\":{\"url\":\"https://page.example/watch\","
+                        + "\"jx\":\"https://parser.example/?url=watch\"}}");
     }
 
     @Test(expected = IllegalArgumentException.class)
