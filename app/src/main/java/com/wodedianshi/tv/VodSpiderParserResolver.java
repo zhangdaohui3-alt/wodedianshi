@@ -32,7 +32,7 @@ public final class VodSpiderParserResolver {
         if (play == null || play.kind != VodSpiderProtocol.PlayKind.NEEDS_PARSER)
             throw new IllegalArgumentException("Spider playback result does not require a parser");
         String parser = play.parser == null ? "" : play.parser.trim();
-        if (!isHttpUrl(parser))
+        if (!isHttpUrlTemplate(parser))
             throw new IOException("Spider要求TVBox解析器列表或Web解析器；当前没有可执行的HTTP解析地址");
         if (play.qualities.isEmpty())
             throw new IOException("Spider解析请求缺少待解析的网页地址");
@@ -54,7 +54,7 @@ public final class VodSpiderParserResolver {
     }
 
     static String buildRequestUrl(String parser, String mediaPageUrl) throws Exception {
-        if (!isHttpUrl(parser) || !isHttpUrl(mediaPageUrl))
+        if (!isHttpUrlTemplate(parser) || !isHttpUrl(mediaPageUrl))
             throw new IllegalArgumentException("parser and media page must be HTTP(S) URLs");
         String encoded = URLEncoder.encode(mediaPageUrl, "UTF-8");
         String value = parser.trim();
@@ -143,6 +143,11 @@ public final class VodSpiderParserResolver {
             }
         }
         return result;
+    }
+
+    private static boolean isHttpUrlTemplate(String value) {
+        if (value == null) return false;
+        return isHttpUrl(value.replace("{url}", "placeholder").replace("%s", "placeholder"));
     }
 
     private static boolean isHttpUrl(String value) {
