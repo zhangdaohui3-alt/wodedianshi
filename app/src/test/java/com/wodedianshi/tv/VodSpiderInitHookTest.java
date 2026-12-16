@@ -7,19 +7,20 @@ import com.github.catvod.spider.Init;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public class VodSpiderInitHookTest {
     @Test public void invokesOptionalStaticInitWithApplicationContext() throws Exception {
         Init.receivedContext = null;
+        Init.called = false;
         Init.fail = false;
         Context context = null;
 
         VodSpiderJavaRuntime.invokeOptionalInit(
                 VodSpiderInitHookTest.class.getClassLoader(), context);
 
-        assertSame(context, Init.receivedContext);
+        assertTrue(Init.called);
     }
 
     @Test public void missingOptionalInitClassIsAllowed() throws Exception {
