@@ -251,9 +251,18 @@ public final class Net implements AutoCloseable {
             String cookie = getCookie(address);
             if (!cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
         }
-        if (options.body != null && allowsBody(options.method)) {
+        String requestBody = options.message();
+        if (requestBody != null && allowsBody(options.method)) {
+            if (options.getHeader().keySet().stream().noneMatch(key -> "Content-Type".equalsIgnoreCase(key))) {
+                String contentType = "form".equalsIgnoreCase(options.getPostType())
+                        ? "application/x-www-form-urlencoded; charset=utf-8"
+                        : "text".equalsIgnoreCase(options.getPostType())
+                        ? "text/plain; charset=utf-8" : "application/json; charset=utf-8";
+                connection.setRequestProperty("Content-Type", contentType);
+            }
             connection.setDoOutput(true);
-            byte[] bytes = options.body.getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = requestBody.getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(bytes.length);
             try (OutputStream output = connection.getOutputStream()) { output.write(bytes); }
         }
         return connection;
