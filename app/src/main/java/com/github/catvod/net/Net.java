@@ -256,7 +256,7 @@ public final class Net implements AutoCloseable {
             if (body == null) body = new byte[0];
             Map<String, String> responseHeaders = new LinkedHashMap<>();
             for (String name : response.headers().names()) {
-                responseHeaders.put(name, String.join(", ", response.headers(name)));
+                responseHeaders.put(name, String.join(", ", response.headers().values(name)));
             }
             if (options.useCookies && cookies != null) {
                 for (String cookie : response.headers("Set-Cookie")) cookies.setCookie(address, cookie);
