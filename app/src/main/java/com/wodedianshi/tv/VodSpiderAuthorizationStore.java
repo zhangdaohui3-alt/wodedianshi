@@ -8,8 +8,8 @@ import java.security.MessageDigest;
 import java.util.Locale;
 
 /**
- * Per-source opt-in gate for executable VOD extensions.
- * Unknown sources are denied. ONCE is consumed before the caller starts execution.
+ * Legacy per-source preference storage retained for migration compatibility.
+ * Enabled Spider execution no longer consults this store or requires consent.
  */
 public final class VodSpiderAuthorizationStore {
     public enum Policy { DENY, ONCE, ALWAYS }
@@ -34,18 +34,14 @@ public final class VodSpiderAuthorizationStore {
         }
     }
 
-    /** Must be called exactly once at the beginning of a source execution session. */
+    /** Legacy API retained for compatibility; enabled Java Spider execution is not gated. */
     public static synchronized boolean consumeAuthorization(Context context, String sourceId) {
-        Policy policy = getPolicy(context, sourceId);
-        if (policy == Policy.ALWAYS) return true;
-        if (policy != Policy.ONCE) return false;
-        // Consume before executing, so a crash or retry cannot silently reuse one-time consent.
-        setPolicy(context, sourceId, Policy.DENY);
         return true;
     }
 
+    /** Enabled Spider sources run directly; per-source consent is not a playback prerequisite. */
     static boolean isAllowed(Policy policy) {
-        return policy == Policy.ONCE || policy == Policy.ALWAYS;
+        return true;
     }
 
     private static SharedPreferences preferences(Context context) {

@@ -20,13 +20,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+import org.json.JSONObject;
 
 /**
  * Native Java/JAR adapter for TVBox/CatVod type-3 Spider implementations.
  *
- * The JAR is loaded only from the app-private Spider directory and only after
- * per-source consent. Calls are serialized because many legacy Spider classes
- * keep mutable cookies, filters and playback state in instance fields.
+ * The JAR is loaded from the app-private Spider directory and executes in the
+ * app process. Enabled sources are not blocked by per-source consent prompts.
+ * Calls are serialized because legacy Spider classes keep mutable cookies,
+ * filters and playback state in instance fields.
  *
  * This adapter deliberately does not pretend to sandbox Java bytecode. JARs
  * execute in the app process; use only sources the user explicitly trusts.
@@ -48,6 +53,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private String localProxyUrl;
     private final Object spider;
     private boolean closed;
+    private final Set<AutoCloseable> danmakuSubscriptions = ConcurrentHashMap.newKeySet();
 
     private VodSpiderJavaRuntime(DexClassLoader loader, Object spider, String siteKey) {
         this.loader = loader;
@@ -95,8 +101,8 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     }
 
     /**
-     * Loads one Java Spider session. sourceId must match the registry identity
-     * used by VodSpiderAuthorizationStore; ONCE consent is consumed here.
+     * Loads one Java Spider session. sourceId is retained as the stable local
+     * source identity for session ownership and diagnostics.
      */
     public static VodSpiderJavaRuntime open(Context context, String sourceId,
                                             File jarFile, String className,
@@ -105,9 +111,8 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     }
 
     /**
-     * Opens a Spider with separate authorization identity and CatVod site key.
-     * sourceId is the local consent/registry identity; siteKey is the TVBox
-     * site's key used by Net, Local and proxyUrl routing.
+     * Opens a Spider with separate local source identity and CatVod site key.
+     * siteKey is the TVBox site's key used by Net, Local and proxyUrl routing.
      */
     public static VodSpiderJavaRuntime open(Context context, String sourceId, String siteKey,
                                             File jarFile, String className,
@@ -131,10 +136,9 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         if (!optimized.exists() && !optimized.mkdirs())
             throw new IllegalStateException("cannot create Spider optimized directory");
 
-        // Complete all non-executing compatibility checks before consuming ONCE
-        // consent. Class loading and constructor lookup do not run the Spider's
-        // constructor or init hook; an absent SDK or incompatible JAR must not
-        // burn a user's one-time authorization.
+        // Complete all non-executing compatibility checks before running the
+        // extension constructor or init hook. Class loading and constructor
+        // lookup do not execute Spider code.
         final Class<?> spiderBase;
         try {
             spiderBase = context.getClassLoader().loadClass(CATVOD_BASE_CLASS);
@@ -161,9 +165,6 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             Constructor<?> constructor = type.getDeclaredConstructor();
             if (!Modifier.isPublic(constructor.getModifiers())) constructor.setAccessible(true);
 
-            // Consent is consumed immediately before executing untrusted plugin code.
-            if (!VodSpiderAuthorizationStore.consumeAuthorization(context, sourceId))
-                throw new SecurityException("remote Spider execution is not authorized for this source");
             com.github.catvod.Runtime.setContext(context.getApplicationContext());
             // Match the published JarLoader lifecycle: optional JAR-wide Init runs
             // once per cached JAR loader, after authorization and before instances.
@@ -420,6 +421,33 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
 
     public synchronized String action(String action) throws Exception {
         return invokeString("action", action);
+    }
+
+    /** Starts the CatVod live-danmaku hook and owns its cancellation lifecycle. */
+    public synchronized AutoCloseable danmaku(String id, Consumer<JSONObject> emit)
+            throws Exception {
+        ensureOpen();
+        if (id == null || id.trim().isEmpty() || emit == null)
+            throw new IllegalArgumentException("Danmaku ID and emit callback are required");
+        Method method = findMethod(spider.getClass(), "danmaku",
+                new Object[]{id, emit}, false);
+        if (method == null) return null;
+        Object result = invokeResolved(method, id, emit);
+        if (result == null) return null;
+        if (!(result instanceof AutoCloseable))
+            throw new IllegalStateException("CatVod danmaku(id, emit) must return AutoCloseable");
+        AutoCloseable source = (AutoCloseable) result;
+        AtomicBoolean stopped = new AtomicBoolean();
+        final AutoCloseable[] ownedReference = new AutoCloseable[1];
+        AutoCloseable owned = () -> {
+            if (!stopped.compareAndSet(false, true)) return;
+            danmakuSubscriptions.remove(ownedReference[0]);
+            source.close();
+        };
+        ownedReference[0] = owned;
+        danmakuSubscriptions.add(owned);
+        if (closed) owned.close();
+        return owned;
     }
 
     /** CatVod Java Spider live-source entry point. */
@@ -695,6 +723,15 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             localProxyUrl = null;
         }
         Throwable failure = null;
+        // Stop source-owned live subscriptions before closing the Spider's network runtime.
+        for (AutoCloseable subscription : new ArrayList<>(danmakuSubscriptions)) {
+            try { subscription.close(); }
+            catch (Throwable stopFailure) {
+                if (failure == null) failure = stopFailure;
+                else if (failure != stopFailure) failure.addSuppressed(stopFailure);
+            }
+        }
+        danmakuSubscriptions.clear();
         // CatVod's host loader closes the Spider first (JS/network resources), then
         // invokes destroy() for source-specific cleanup. Keep that exact ordering.
         failure = invokeShutdownHook("close", failure);

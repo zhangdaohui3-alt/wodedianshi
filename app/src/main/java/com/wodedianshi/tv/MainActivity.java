@@ -595,6 +595,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    com.github.catvod.Runtime.setContext(getApplicationContext());
     vodSpiderSessions=new VodSpiderSessionManager(getApplicationContext());
     installCrashDiagnosticsHandler();
      enqueueConfiguredEpgFeed();
@@ -2893,33 +2894,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void showVodSpiderActions(VodSpiderRegistryStore.Entry entry){
     if(entry==null||entry.site==null)return;
     String[] actions={entry.enabled?"停用此 Spider":"启用此 Spider",
-        "仅本次授权并运行","始终授权并运行","删除此 Spider","取消"};
+        "立即运行并检查目录","删除此 Spider","取消"};
     String warning="Java/JAR Spider 会在本应用进程内执行，可能访问网络和本机数据。"
-        +"仅运行你信任的 JAR；JS/解析器暂未接入。启用配置本身不会执行代码。";
+        +"启用后直接运行，不再要求逐源授权；只导入你信任的 JAR。JS 运行时仍在接入中。";
     new AlertDialog.Builder(this).setTitle(entry.site.name)
         .setMessage(warning)
         .setItems(actions,(dialog,which)->{
-          if(which==4)return;
-          final String sourceId=VodSpiderSessionManager.sourceId(entry.site);
+          if(which==3)return;
           if(which==0){
             worker.execute(()->{
               boolean enable=!entry.enabled;
               boolean changed=VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,enable);
-              if(!enable){
-                VodSpiderAuthorizationStore.setPolicy(this,sourceId,VodSpiderAuthorizationStore.Policy.DENY);
-                if(vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
-              }
+              if(!enable&&vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
               uiHandler.post(()->{
                 if(isFinishing()||isDestroyed())return;
-                toast(changed?(enable?"Spider配置已启用；仍需明确授权后才会执行":"Spider已停用并撤销执行授权"):"Spider操作未成功");
+                toast(changed?(enable?"Spider配置已启用":"Spider已停用"):"Spider操作未成功");
                 manageVodSources();
               });
             });
             return;
           }
-          if(which==3){
+          if(which==2){
             worker.execute(()->{
-              VodSpiderAuthorizationStore.setPolicy(this,sourceId,VodSpiderAuthorizationStore.Policy.DENY);
               if(vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
               boolean removed=VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api);
               uiHandler.post(()->{
@@ -2930,8 +2926,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             });
             return;
           }
-          final VodSpiderAuthorizationStore.Policy policy=which==1
-              ?VodSpiderAuthorizationStore.Policy.ONCE:VodSpiderAuthorizationStore.Policy.ALWAYS;
           worker.execute(()->{
             String resultText=null;
             String failure=null;
@@ -2939,11 +2933,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(!entry.enabled&&!VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,true))
                 throw new IOException("无法启用 Spider 配置");
               if(vodSpiderSessions==null)throw new IOException("Spider 运行时尚未初始化");
-              boolean alreadyRunning=vodSpiderSessions.find(entry.site)!=null;
-              if(policy==VodSpiderAuthorizationStore.Policy.ALWAYS)
-                VodSpiderAuthorizationStore.setPolicy(this,sourceId,policy);
-              else VodSpiderAuthorizationStore.setPolicy(this,sourceId,
-                  alreadyRunning?VodSpiderAuthorizationStore.Policy.DENY:policy);
               VodSpiderJavaRuntime runtime=vodSpiderSessions.open(entry.site);
               String home=runtime.homeContent(true);
               int categoryCount=VodSpiderCatalogueParser.parseCategories(home).size();
@@ -4973,17 +4962,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 }
               }));
             }
-            // Java Spider sources are a separate registry and execute only after
-            // explicit per-source consent. An active ONCE session remains usable
-            // after its one-time policy has been consumed.
+            // Enabled Java Spider sources share the same VOD catalogue pipeline.
             if((titleSearch&&!searchTerm.isEmpty())||sourceBackedCatalogue){
               for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
                 if(spiderSite==null)continue;
-                String spiderSourceId=VodSpiderSessionManager.sourceId(spiderSite);
-                boolean alreadyOpen=vodSpiderSessions!=null&&vodSpiderSessions.find(spiderSite)!=null;
-                VodSpiderAuthorizationStore.Policy consent=
-                    VodSpiderAuthorizationStore.getPolicy(getApplicationContext(),spiderSourceId);
-                if(!alreadyOpen&&!VodSpiderAuthorizationStore.isAllowed(consent))continue;
+
                 enabledSpiderSources++;
                 if(enabledSpiderSources>4)continue;
                 final VodSpiderSiteConfig selectedSpider=spiderSite;
@@ -5158,14 +5141,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ArrayList<VodSpiderSiteConfig> eligibleSpiderSites=new ArrayList<>();
         for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
           if(spiderSite==null)continue;
-          String spiderSourceId=VodSpiderSessionManager.sourceId(spiderSite);
-          boolean alreadyOpen=vodSpiderSessions!=null&&vodSpiderSessions.find(spiderSite)!=null;
-          VodSpiderAuthorizationStore.Policy consent=
-              VodSpiderAuthorizationStore.getPolicy(getApplicationContext(),spiderSourceId);
-          if(alreadyOpen||VodSpiderAuthorizationStore.isAllowed(consent)){
-            eligibleSpiderSites.add(spiderSite);
-            if(eligibleSpiderSites.size()>=4)break;
-          }
+          eligibleSpiderSites.add(spiderSite);
+          if(eligibleSpiderSites.size()>=4)break;
         }
         hasEligibleSpiderSites[0]=!eligibleSpiderSites.isEmpty();
         ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
@@ -5984,24 +5961,38 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(vodId.isEmpty()||episodeId.isEmpty()){toast("Spider剧集ID无效");return;}
     try{
       vodSourceWorker.execute(()->{
-        VodSpiderProtocol.PlayResult play=null;String failure=null;
+        VodSpiderProtocol.PlayResult play=null;String resolvedUrl="";String failure=null;
+        java.util.Map<String,String> resolvedHeaders=java.util.Collections.emptyMap();
         try{
           VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
           if(site==null)throw new IOException("Spider来源已停用或删除");
           if(vodSpiderSessions==null)throw new IOException("Spider运行时未初始化");
+          // open() registers the per-site loopback proxy before Spider.init(),
+          // so playerContent/proxyUrl and subsequent proxy(Map) requests share one live route.
           VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
           String payload=runtime.playerContent(flag,episodeId,java.util.Collections.emptyList());
           play=VodSpiderProtocol.parsePlayerContent(payload);
-          if(play.kind==VodSpiderProtocol.PlayKind.NEEDS_PARSER)
-            throw new IOException("该剧集要求解析器（jx/parse），当前解析器适配尚未接通");
-          if(play.kind!=VodSpiderProtocol.PlayKind.DIRECT||play.url.isEmpty())
-            throw new IOException("Spider未返回有效HTTP(S)播放地址");
-        }catch(Exception error){failure=error.getMessage()==null?"Spider播放解析失败":error.getMessage();}
-        final VodSpiderProtocol.PlayResult result=play;final String errorText=failure;
+          if(play.kind==VodSpiderProtocol.PlayKind.NEEDS_PARSER){
+            VodSpiderParserResolver.Resolved parsed=VodSpiderParserResolver.resolve(play,
+                VodRequestHeaders.merge(site.headers,play.headers),site.timeoutSeconds,site.parsers);
+            resolvedUrl=parsed.url;
+            resolvedHeaders=parsed.headers;
+          }else if(play.kind==VodSpiderProtocol.PlayKind.DIRECT&&!play.url.isEmpty()){
+            resolvedUrl=play.url;
+            resolvedHeaders=play.headers;
+          }else throw new IOException("Spider未返回有效HTTP(S)播放地址");
+        }catch(Exception error){
+          play=null;
+          failure=error.getMessage()==null?"Spider播放解析失败":error.getMessage();
+        }
+        final VodSpiderProtocol.PlayResult result=play;
+        final String mediaUrl=resolvedUrl;
+        final java.util.Map<String,String> mediaHeaders=resolvedHeaders;
+        final String errorText=failure;
         uiHandler.post(()->{
           if(isFinishing()||isDestroyed()||!activityStarted||currentVodPanel==null)return;
           if(result==null){toast("Spider播放失败："+errorText);return;}
-          if(result.qualities.size()>1){
+          if(result.kind==VodSpiderProtocol.PlayKind.DIRECT&&result.qualities.size()>1){
             String[] names=new String[result.qualities.size()];
             for(int i=0;i<names.length;i++)names[i]=result.qualities.get(i).name;
             new AlertDialog.Builder(this).setTitle("选择清晰度")
@@ -6011,7 +6002,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                       startResolvedSpiderPlayback(item,result.qualities.get(which).url,
                           result.headers,startPosition);
                     }).setNegativeButton("取消",null).show();
-          }else startResolvedSpiderPlayback(item,result.url,result.headers,startPosition);
+          }else startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition);
         });
       });
     }catch(Exception rejected){toast("Spider播放任务暂时无法启动");}
@@ -6381,6 +6372,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             String requestUrl=VodT4HttpAdapter.buildPlayUrl(
                 requested.t4Api,requested.t4PlayFlag,requested.t4PlayId,requested.t4Extension);
             resolved=VodT4PlaybackParser.parsePlayResult(httpGetFast(requestUrl,requested.playbackHeaders));
+            if(resolved.requiresParser){
+              VodSpiderParserResolver.Resolved parsed=VodSpiderParserResolver.resolveEndpoint(
+                  resolved.parserUrl,resolved.pageUrl,
+                  VodRequestHeaders.merge(requested.playbackHeaders,resolved.headers),12);
+              resolved=VodT4PlaybackParser.PlayResult.resolved(parsed.url,parsed.headers);
+            }
           }catch(Exception error){
             failure=error.getMessage()==null?"T4播放解析失败":error.getMessage();
           }
@@ -13128,6 +13125,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
   protected void onStart(){
     super.onStart();
+    com.github.catvod.Runtime.setActivity(this);
     activityStarted=true;
     startPlaybackNetworkMonitor();
     startMainThreadAnrSampler();
@@ -13619,6 +13617,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     SourceUpdateActivityPolicy.notePressure(android.os.SystemClock.elapsedRealtime());
     SourceUpdateActivityPolicy.setPlaybackActive(active||!sourceUpdatePlaybackMayClear());
   }
-  protected void onStop(){boolean replayWasActive=replaySession!=null;boolean replayLiveRestored=abandonReplaySessionForLifecycle();cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;stopPlaybackNetworkMonitor();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);setLivePlaybackScreenAwake(false);cancelActiveVodCatalogue();if(vodSpiderSessions!=null)vodSpiderSessions.closeAll();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=(replayWasActive?replayLiveRestored:FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null)));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
-  protected void onDestroy(){abandonReplaySessionForLifecycle();replayProgrammeQuerySerial++;cancelSingleChannelRefresh();activityStarted=false;stopPlaybackNetworkMonitor();++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();if(vodSpiderSessions!=null)vodSpiderSessions.close();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();setLivePlaybackScreenAwake(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();startupStatusWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onStop(){com.github.catvod.Runtime.clearActivity(this);boolean replayWasActive=replaySession!=null;boolean replayLiveRestored=abandonReplaySessionForLifecycle();cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;stopPlaybackNetworkMonitor();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);setLivePlaybackScreenAwake(false);cancelActiveVodCatalogue();if(vodSpiderSessions!=null)vodSpiderSessions.closeAll();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=(replayWasActive?replayLiveRestored:FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null)));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onDestroy(){com.github.catvod.Runtime.clearActivity(this);abandonReplaySessionForLifecycle();replayProgrammeQuerySerial++;cancelSingleChannelRefresh();activityStarted=false;stopPlaybackNetworkMonitor();++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();if(vodSpiderSessions!=null)vodSpiderSessions.close();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();setLivePlaybackScreenAwake(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();startupStatusWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
 }
