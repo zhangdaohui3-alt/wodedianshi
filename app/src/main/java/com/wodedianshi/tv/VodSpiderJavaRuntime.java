@@ -7,6 +7,7 @@ import dalvik.system.DexClassLoader;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -37,14 +38,18 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private static final Map<String, DexClassLoader> JAR_LOADERS = new ConcurrentHashMap<>();
     private static final Set<String> INITIALIZED_JARS = ConcurrentHashMap.newKeySet();
     private static final Map<String, Object> JAR_LOCKS = new ConcurrentHashMap<>();
+    private static volatile VodSpiderLocalProxyServer LOCAL_PROXY_SERVER;
 
     private final DexClassLoader loader;
+    private final String siteKey;
+    private String localProxyUrl;
     private final Object spider;
     private boolean closed;
 
-    private VodSpiderJavaRuntime(DexClassLoader loader, Object spider) {
+    private VodSpiderJavaRuntime(DexClassLoader loader, Object spider, String siteKey) {
         this.loader = loader;
         this.spider = spider;
+        this.siteKey = siteKey;
     }
 
     /**
@@ -160,7 +165,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             initializeJarOnce(jarKey, dex, context.getApplicationContext());
             instance = constructor.newInstance();
             injectCatVodHost(instance, context.getClassLoader(), siteKey);
-            VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance);
+            VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance, siteKey);
             // CatVod Java contract: init(Context, String). Older TVBox classes may omit init.
             Method init = findMethod(type, "init", new Object[]{context.getApplicationContext(),
                     extend == null ? "" : extend}, false);
@@ -438,6 +443,47 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         return VodSpiderProxyResponse.from(proxy(params));
     }
 
+    /**
+     * Registers this Spider's proxy(Map) behind the process-wide loopback HTTP
+     * endpoint. The returned URL can be assigned to the Media3 MediaItem. Range
+     * and conditional headers from the player are merged into the flattened
+     * CatVod proxy parameter map, while do/siteKey remain host-owned.
+     */
+    public synchronized String registerLocalProxy(Map<String, String> params) throws IOException {
+        ensureOpen();
+        if (localProxyUrl != null) return localProxyUrl;
+        final Map<String, String> base = new HashMap<>(params == null
+                ? new HashMap<>() : params);
+        for (Map.Entry<String, String> entry : base.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null)
+                throw new IllegalArgumentException("CatVod proxy parameters must be non-null strings");
+        }
+        base.put("siteKey", siteKey);
+        VodSpiderLocalProxyServer server = localProxyServer();
+        localProxyUrl = server.register(requestHeaders -> {
+            Map<String, String> merged = new HashMap<>(base);
+            merged.putAll(requestHeaders);
+            merged.put("siteKey", siteKey);
+            if (base.containsKey("do")) merged.put("do", base.get("do"));
+            return proxyResponse(merged);
+        });
+        return localProxyUrl;
+    }
+
+    private static VodSpiderLocalProxyServer localProxyServer() throws IOException {
+        VodSpiderLocalProxyServer current = LOCAL_PROXY_SERVER;
+        if (current != null) return current;
+        synchronized (VodSpiderJavaRuntime.class) {
+            current = LOCAL_PROXY_SERVER;
+            if (current == null) {
+                current = new VodSpiderLocalProxyServer();
+                current.startServer();
+                LOCAL_PROXY_SERVER = current;
+            }
+        }
+        return current;
+    }
+
     public synchronized boolean manualVideoCheck() throws Exception {
         Object result = invoke("manualVideoCheck");
         return result instanceof Boolean && (Boolean) result;
@@ -602,6 +648,10 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     @Override public synchronized void close() {
         if (closed) return;
         closed = true;
+        if (localProxyUrl != null && LOCAL_PROXY_SERVER != null) {
+            LOCAL_PROXY_SERVER.unregister(localProxyUrl);
+            localProxyUrl = null;
+        }
         Throwable failure = null;
         // CatVod's host loader closes the Spider first (JS/network resources), then
         // invokes destroy() for source-specific cleanup. Keep that exact ordering.
