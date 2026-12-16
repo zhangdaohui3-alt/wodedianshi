@@ -10182,6 +10182,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!hasControl)return true;
       }
     }
+    if(item.spiderRouteCandidates!=null&&!item.spiderRouteCandidates.isEmpty()){
+      String[] parts=item.identifier==null?new String[0]:item.identifier.split(":",-1);
+      if(parts.length==5&&VodSpiderRoutePolicy.nextCandidateIndex(
+          item.spiderRouteCandidates,decodeSpiderPart(parts[3]),
+          decodeSpiderPart(parts[4]))>=0)return true;
+    }
     return item.cmsRouteCandidates!=null
         &&VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url)>=0;
   }
