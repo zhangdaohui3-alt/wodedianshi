@@ -1,0 +1,50 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+public class VodSpiderJavaRuntimeTest {
+    public static final class Fixture {
+        public String search(String key, boolean quick) { return "legacy"; }
+        public String search(String key, boolean quick, String page) { return page; }
+        public String category(String id, String page, boolean filter, HashMap<String, String> extend) {
+            return page;
+        }
+        public void destroy() { }
+    }
+
+    @Test public void acceptsQualifiedAndDefaultPackageClassNames() {
+        assertTrue(VodSpiderJavaRuntime.isValidClassName("csp_AppYsV2"));
+        assertTrue(VodSpiderJavaRuntime.isValidClassName("com.example.spider.CatVod"));
+        assertFalse(VodSpiderJavaRuntime.isValidClassName("https://host/spider.jar"));
+        assertFalse(VodSpiderJavaRuntime.isValidClassName("com.example.Bad-Class"));
+        assertFalse(VodSpiderJavaRuntime.isValidClassName("../escape"));
+    }
+
+    @Test public void choosesPagedSearchOverLegacyOverload() throws Exception {
+        Method method = VodSpiderJavaRuntime.findMethod(Fixture.class, "search",
+                new Object[]{"movie", true, "2"}, true);
+        assertNotNull(method);
+        assertEquals(3, method.getParameterTypes().length);
+    }
+
+    @Test public void resolvesCatVodCollectionInterfaces() throws Exception {
+        List<String> ids = new ArrayList<>();
+        HashMap<String, String> filters = new HashMap<>();
+        Method detail = VodSpiderJavaRuntime.findMethod(Fixture.class, "destroy", new Object[0], true);
+        Method category = VodSpiderJavaRuntime.findMethod(Fixture.class, "category",
+                new Object[]{"1", "2", true, filters}, true);
+        assertNotNull(detail);
+        assertNotNull(category);
+        assertEquals(HashMap.class, category.getParameterTypes()[3]);
+    }
+}

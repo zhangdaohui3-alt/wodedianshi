@@ -1,0 +1,289 @@
+package com.wodedianshi.tv;
+
+import android.content.Context;
+
+import dalvik.system.DexClassLoader;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Native Java/JAR adapter for TVBox/CatVod type-3 Spider implementations.
+ *
+ * The JAR is loaded only from the app-private Spider directory and only after
+ * per-source consent. Calls are serialized because many legacy Spider classes
+ * keep mutable cookies, filters and playback state in instance fields.
+ *
+ * This adapter deliberately does not pretend to sandbox Java bytecode. JARs
+ * execute in the app process; use only sources the user explicitly trusts.
+ */
+public final class VodSpiderJavaRuntime implements AutoCloseable {
+    private static final int MAX_JAR_BYTES = 32 * 1024 * 1024;
+    private static final String PRIVATE_DIR = "vod_spider";
+
+    private final DexClassLoader loader;
+    private final Object spider;
+    private boolean closed;
+
+    private VodSpiderJavaRuntime(DexClassLoader loader, Object spider) {
+        this.loader = loader;
+        this.spider = spider;
+    }
+
+    /**
+     * Atomically installs a downloaded Spider JAR into app-private storage.
+     * The caller is responsible for fetching the bytes and verifying any
+     * publisher checksum/signature before calling this method.
+     */
+    public static File installJar(Context context, String fileName, byte[] bytes) throws Exception {
+        if (context == null) throw new IllegalArgumentException("context is required");
+        if (bytes == null || bytes.length == 0 || bytes.length > MAX_JAR_BYTES)
+            throw new IllegalArgumentException("Spider JAR must be 1 byte..32 MiB");
+        if (fileName == null || !fileName.matches("[A-Za-z0-9_.-]{1,96}\\.jar"))
+            throw new IllegalArgumentException("invalid Spider JAR filename");
+
+        File root = context.getDir(PRIVATE_DIR, Context.MODE_PRIVATE).getCanonicalFile();
+        if (!root.exists() && !root.mkdirs()) throw new IllegalStateException("cannot create Spider directory");
+        File target = new File(root, fileName).getCanonicalFile();
+        if (!target.getParentFile().equals(root)) throw new SecurityException("Spider JAR path escaped private directory");
+
+        File temp = new File(root, fileName + ".part");
+        try (FileOutputStream output = new FileOutputStream(temp, false)) {
+            output.write(bytes);
+            output.getFD().sync();
+        } catch (Exception failure) {
+            //noinspection ResultOfMethodCallIgnored
+            temp.delete();
+            throw failure;
+        }
+        if (target.exists() && !target.delete()) {
+            //noinspection ResultOfMethodCallIgnored
+            temp.delete();
+            throw new IllegalStateException("cannot replace previous Spider JAR");
+        }
+        if (!temp.renameTo(target)) {
+            //noinspection ResultOfMethodCallIgnored
+            temp.delete();
+            throw new IllegalStateException("cannot atomically install Spider JAR");
+        }
+        return target;
+    }
+
+    /**
+     * Loads one Java Spider session. sourceId must match the registry identity
+     * used by VodSpiderAuthorizationStore; ONCE consent is consumed here.
+     */
+    public static VodSpiderJavaRuntime open(Context context, String sourceId,
+                                            File jarFile, String className,
+                                            String extend) throws Exception {
+        if (context == null) throw new IllegalArgumentException("context is required");
+        if (sourceId == null || sourceId.trim().isEmpty())
+            throw new IllegalArgumentException("sourceId is required");
+        if (!isValidClassName(className))
+            throw new IllegalArgumentException("invalid Spider class name");
+        if (jarFile == null) throw new IllegalArgumentException("Spider JAR is required");
+
+        File root = context.getDir(PRIVATE_DIR, Context.MODE_PRIVATE).getCanonicalFile();
+        File jar = jarFile.getCanonicalFile();
+        if (!jar.isFile() || !jar.getParentFile().equals(root) || jar.length() <= 0
+                || jar.length() > MAX_JAR_BYTES)
+            throw new SecurityException("Spider JAR must be a valid file in app-private Spider storage");
+
+        if (!VodSpiderAuthorizationStore.consumeAuthorization(context, sourceId))
+            throw new SecurityException("remote Spider execution is not authorized for this source");
+
+        File optimized = new File(context.getCodeCacheDir(), "vod_spider_dex");
+        if (!optimized.exists() && !optimized.mkdirs())
+            throw new IllegalStateException("cannot create Spider optimized directory");
+
+        DexClassLoader dex = new DexClassLoader(jar.getAbsolutePath(),
+                optimized.getAbsolutePath(), null, context.getClassLoader());
+        Object instance = null;
+        try {
+            Class<?> type = dex.loadClass(className);
+            Constructor<?> constructor = type.getDeclaredConstructor();
+            if (!Modifier.isPublic(constructor.getModifiers())) constructor.setAccessible(true);
+            instance = constructor.newInstance();
+            VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance);
+            // CatVod Java contract: init(Context, String). Older TVBox classes may omit init.
+            Method init = findMethod(type, "init", new Object[]{context.getApplicationContext(),
+                    extend == null ? "" : extend}, false);
+            if (init != null) runtime.invokeResolved(init, context.getApplicationContext(),
+                    extend == null ? "" : extend);
+            return runtime;
+        } catch (Throwable failure) {
+            if (instance != null) {
+                try {
+                    Method destroy = findMethod(instance.getClass(), "destroy", new Object[0], false);
+                    if (destroy != null) destroy.invoke(instance);
+                } catch (Throwable ignored) { }
+            }
+            if (failure instanceof Exception) throw (Exception) failure;
+            throw new IllegalStateException("Spider class initialization failed", failure);
+        }
+    }
+
+    public synchronized String homeContent(boolean filter) throws Exception {
+        return invokeString("homeContent", filter);
+    }
+
+    public synchronized String homeVideoContent() throws Exception {
+        return invokeString("homeVideoContent");
+    }
+
+    public synchronized String categoryContent(String tid, String page, boolean filter,
+                                               Map<String, String> extend) throws Exception {
+        return invokeString("categoryContent", tid, page, filter,
+                new HashMap<>(extend == null ? new HashMap<>() : extend));
+    }
+
+    public synchronized String detailContent(List<String> ids) throws Exception {
+        return invokeString("detailContent", new ArrayList<>(ids == null
+                ? new ArrayList<>() : ids));
+    }
+
+    public synchronized String searchContent(String key, boolean quick, String page) throws Exception {
+        ensureOpen();
+        Method paged = findMethod(spider.getClass(), "searchContent",
+                new Object[]{key, quick, page}, false);
+        if (paged != null) return stringResult(invokeResolved(paged, key, quick, page));
+        return invokeString("searchContent", key, quick);
+    }
+
+    public synchronized String playerContent(String flag, String id,
+                                              List<String> vipFlags) throws Exception {
+        return invokeString("playerContent", flag, id, new ArrayList<>(vipFlags == null
+                ? new ArrayList<>() : vipFlags));
+    }
+
+    public synchronized String action(String action) throws Exception {
+        return invokeString("action", action);
+    }
+
+    /** Returns the Spider's native proxy tuple/object; caller owns stream cleanup. */
+    public synchronized Object proxy(Map<String, String> params) throws Exception {
+        return invoke("proxy", new HashMap<>(params == null
+                ? new HashMap<>() : params));
+    }
+
+    public synchronized boolean manualVideoCheck() throws Exception {
+        Object result = invoke("manualVideoCheck");
+        return result instanceof Boolean && (Boolean) result;
+    }
+
+    public synchronized boolean isVideoFormat(String url) throws Exception {
+        Object result = invoke("isVideoFormat", url);
+        return result instanceof Boolean && (Boolean) result;
+    }
+
+    private String invokeString(String name, Object... args) throws Exception {
+        return stringResult(invoke(name, args));
+    }
+
+    private static String stringResult(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private Object invoke(String name, Object... args) throws Exception {
+        ensureOpen();
+        Method method = findMethod(spider.getClass(), name, args, true);
+        return invokeResolved(method, args);
+    }
+
+    private Object invokeResolved(Method method, Object... args) throws Exception {
+        try {
+            if (!method.isAccessible()) method.setAccessible(true);
+            return method.invoke(spider, args);
+        } catch (InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            throw new IllegalStateException("Spider method failed: " + method.getName(), cause);
+        }
+    }
+
+    /** Package-visible for deterministic overload-resolution tests. */
+    static Method findMethod(Class<?> type, String name, Object[] args,
+                             boolean required) throws NoSuchMethodException {
+        Method best = null;
+        int bestScore = Integer.MIN_VALUE;
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            for (Method candidate : current.getDeclaredMethods()) {
+                if (!candidate.getName().equals(name)
+                        || candidate.getParameterTypes().length != args.length
+                        || Modifier.isStatic(candidate.getModifiers())) continue;
+                int score = compatibilityScore(candidate.getParameterTypes(), args);
+                if (score > bestScore) {
+                    best = candidate;
+                    bestScore = score;
+                }
+            }
+        }
+        if (best == null || bestScore < 0) {
+            if (required) throw new NoSuchMethodException("Spider method not found: " + name);
+            return null;
+        }
+        return best;
+    }
+
+    private static int compatibilityScore(Class<?>[] types, Object[] args) {
+        int score = 0;
+        for (int i = 0; i < types.length; i++) {
+            Class<?> expected = wrap(types[i]);
+            Object actual = args[i];
+            if (actual == null) {
+                if (types[i].isPrimitive()) return -1;
+                score += 1;
+            } else if (expected.equals(actual.getClass())) {
+                score += 4;
+            } else if (expected.isAssignableFrom(actual.getClass())) {
+                score += 2;
+            } else {
+                return -1;
+            }
+        }
+        return score;
+    }
+
+    private static Class<?> wrap(Class<?> type) {
+        if (!type.isPrimitive()) return type;
+        if (type == boolean.class) return Boolean.class;
+        if (type == int.class) return Integer.class;
+        if (type == long.class) return Long.class;
+        if (type == double.class) return Double.class;
+        if (type == float.class) return Float.class;
+        if (type == short.class) return Short.class;
+        if (type == byte.class) return Byte.class;
+        if (type == char.class) return Character.class;
+        return type;
+    }
+
+    static boolean isValidClassName(String value) {
+        return value != null && value.length() <= 256
+                && value.matches("[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*");
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("Spider runtime is closed");
+    }
+
+    @Override public synchronized void close() {
+        if (closed) return;
+        closed = true;
+        try {
+            Method destroy = findMethod(spider.getClass(), "destroy", new Object[0], false);
+            if (destroy != null) invokeResolved(destroy);
+        } catch (Exception ignored) {
+            // Runtime shutdown must continue even if a legacy Spider destroy hook fails.
+        }
+        // DexClassLoader has no close API. The optimized code remains app-private and is
+        // replaced by Android's code-cache cleanup when the app updates or clears its cache.
+    }
+}
