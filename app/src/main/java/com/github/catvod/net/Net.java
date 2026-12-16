@@ -307,7 +307,11 @@ public final class Net implements AutoCloseable {
     }
 
     private static String webSocketUrl(String address, NetOptions options) {
-        HttpUrl parsed = HttpUrl.get(normalizeWebSocketUrl(address));
+        String normalized = normalizeWebSocketUrl(address);
+        boolean secure = normalized.startsWith("wss://");
+        String httpAddress = secure ? "https://" + normalized.substring(6)
+                : "http://" + normalized.substring(5);
+        HttpUrl parsed = HttpUrl.get(httpAddress);
         HttpUrl.Builder builder = parsed.newBuilder();
         com.google.gson.JsonElement params = options.getParams();
         if (params != null && params.isJsonObject()) {
@@ -326,7 +330,8 @@ public final class Net implements AutoCloseable {
                 }
             }
         }
-        return builder.build().toString();
+        String result = builder.build().toString();
+        return secure ? "wss://" + result.substring(8) : "ws://" + result.substring(7);
     }
 
     private static String webSocketInitialData(NetOptions options) {
