@@ -41,11 +41,19 @@ public final class Net implements AutoCloseable {
     public final Cookies cookies;
     public final String siteKey;
     private final Set<HttpURLConnection> active = ConcurrentHashMap.newKeySet();
+    private final Set<Net> children = ConcurrentHashMap.newKeySet();
+    private final Net parent;
     private volatile boolean closed;
 
-    public Net() { this(null, null); }
-    public Net(Cookies cookies) { this(cookies, null); }
-    public Net(Cookies cookies, String siteKey) { this.cookies = cookies; this.siteKey = siteKey; }
+    public Net() { this(null, null, null); }
+    public Net(Cookies cookies) { this(cookies, null, null); }
+    public Net(Cookies cookies, String siteKey) { this(cookies, siteKey, null); }
+
+    private Net(Cookies cookies, String siteKey, Net parent) {
+        this.cookies = cookies;
+        this.siteKey = siteKey;
+        this.parent = parent;
+    }
 
     public String getCookie(String url) {
         ensureOpen();
@@ -137,9 +145,18 @@ public final class Net implements AutoCloseable {
 
     public Net session() {
         ensureOpen();
-        // Session isolation is deliberately not emulated with the shared WebView
-        // CookieManager; callers needing isolated cookies should use their own jar.
-        return new Net(null, null);
+        Map<String, String> jar = new ConcurrentHashMap<>();
+        Cookies isolated = new Cookies() {
+            @Override public String getCookie(String url) { return jar.get(url); }
+            @Override public boolean setCookie(String url, String cookie) {
+                if (url == null || cookie == null) return false;
+                jar.put(url, cookie);
+                return true;
+            }
+        };
+        Net child = new Net(isolated, siteKey, this);
+        children.add(child);
+        return child;
     }
 
     public void sleep(long milliseconds) throws InterruptedException {
@@ -245,8 +262,11 @@ public final class Net implements AutoCloseable {
     @Override public void close() {
         if (closed) return;
         closed = true;
+        for (Net child : children) child.close();
+        children.clear();
         for (HttpURLConnection connection : active) release(connection);
         active.clear();
+        if (parent != null) parent.children.remove(this);
     }
 
     public static final class StreamResult extends FilterInputStream {
