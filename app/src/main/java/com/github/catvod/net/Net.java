@@ -272,9 +272,17 @@ public final class Net implements AutoCloseable {
                 socket.cancel();
                 return Result.failure(new java.net.SocketTimeoutException("WebSocket first-message timeout"));
             }
+            Response response = handshake.get();
+            if (response != null && response.code() != 101) {
+                if (usesCookies(options) && cookies != null) {
+                    for (String cookie : response.headers().values("Set-Cookie"))
+                        cookies.setCookie(address, cookie);
+                }
+                try { return Result.handshakeFailure(response); }
+                finally { response.close(); }
+            }
             Throwable error = failure.get();
             if (error != null) return Result.failure(error);
-            Response response = handshake.get();
             if (response == null || response.code() != 101)
                 return Result.failure(new IOException("WebSocket upgrade failed"));
             byte[] body = payload.get();
@@ -565,6 +573,15 @@ public final class Net implements AutoCloseable {
             Map<String, Object> values = new LinkedHashMap<>();
             values.putAll(sourceHeaders);
             return new Result(code, Collections.unmodifiableMap(values), body, null);
+        }
+
+        static Result handshakeFailure(Response response) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (String name : response.headers().names()) {
+                values.put(name, String.join(", ", response.headers().values(name)));
+            }
+            return new Result(response.code(), Collections.unmodifiableMap(values), new byte[0],
+                    "WebSocket handshake failed (HTTP " + response.code() + ")");
         }
 
         public static Result failure(Throwable failure) {
