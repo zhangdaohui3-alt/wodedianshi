@@ -253,8 +253,10 @@ public final class VodSpiderHttpClient {
                 || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
             throw new IllegalArgumentException("Spider requests require credential-free HTTP(S) URLs");
         }
-        if (isLocalHostName(host) || isPrivateLiteralAddress(host))
-            throw new IllegalArgumentException("local/private network destinations are blocked");
+        // Spider sources frequently expose APIs and media on a user's LAN,
+        // NAS or loopback proxy. Explicitly configured HTTP(S) destinations
+        // must remain reachable; do not silently impose a public-network-only
+        // policy on the playback transport.
         return uri;
     }
 
