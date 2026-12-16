@@ -96,6 +96,32 @@ public final class VodSourceImportParser {
         return new ArrayList<>(unique.values());
     }
 
+    /** Resolves relative shared/site JAR references against the fetched config URL. */
+    public static List<VodSpiderSiteConfig> parseSpiderSites(String input, String configUrl) {
+        List<VodSpiderSiteConfig> parsed = parseSpiderSites(input);
+        if (configUrl == null || configUrl.trim().isEmpty()) return parsed;
+        ArrayList<VodSpiderSiteConfig> resolved = new ArrayList<>();
+        for (VodSpiderSiteConfig site : parsed) {
+            String jar = site.jar;
+            int marker = jar.toLowerCase(java.util.Locale.ROOT).indexOf(";md5;");
+            String suffix = marker < 0 ? "" : jar.substring(marker);
+            String reference = marker < 0 ? jar : jar.substring(0, marker);
+            if (reference.startsWith("./") || reference.startsWith("../")) {
+                try {
+                    java.net.URI base = java.net.URI.create(configUrl);
+                    java.net.URI target = base.resolve(reference).normalize();
+                    String scheme = target.getScheme();
+                    if (target.getHost() == null || target.getUserInfo() != null
+                            || !("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme)))
+                        continue;
+                    jar = target.toString() + suffix;
+                } catch (RuntimeException invalid) { continue; }
+            }
+            resolved.add(site.withJar(jar));
+        }
+        return resolved;
+    }
+
     private static void collectSpiderSites(JSONArray records, List<VodSpiderSiteConfig> result) {
         collectSpiderSites(records, result, "");
     }
