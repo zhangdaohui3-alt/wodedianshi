@@ -50,7 +50,7 @@ public final class VodSpiderProxyResponse implements Closeable {
             throw new IllegalArgumentException("CatVod Java proxy body must be an InputStream");
         }
         Map<String, String> headers = values.length == 4
-                ? copyHeaders(values[3], false) : new LinkedHashMap<>();
+                ? copyHeaders(values[3], true) : new LinkedHashMap<>();
         return new VodSpiderProxyResponse(status, mime, (InputStream) values[2], headers);
     }
 
