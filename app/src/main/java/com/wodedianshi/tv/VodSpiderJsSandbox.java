@@ -68,6 +68,26 @@ public final class VodSpiderJsSandbox {
     }
 
     /**
+     * Opens an isolated JS helper for a Java Spider whose parent JAR execution
+     * has already consumed the user's explicit authorization. This does not
+     * grant the JS isolate network, filesystem or app-object capabilities.
+     */
+    public static Session openAuthorizedSessionForJava(Context context) throws Exception {
+        if (context == null) throw new IllegalArgumentException("context is required");
+        if (!isSupported()) throw new UnsupportedOperationException(
+                "isolated JavaScript sandbox requires Android 8.0+ and a supported WebView");
+        synchronized (LOCK) {
+            JavaScriptSandbox engine = obtainSandbox(context);
+            if (!engine.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_ISOLATE_MAX_HEAP_SIZE)
+                    || !engine.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_ISOLATE_TERMINATION))
+                throw new UnsupportedOperationException("WebView JavaScript sandbox lacks required controls");
+            IsolateStartupParameters parameters = new IsolateStartupParameters();
+            parameters.setMaxHeapSizeBytes(MAX_HEAP_BYTES);
+            return new Session(engine.createIsolate(parameters));
+        }
+    }
+
+    /**
      * Backward-compatible one-shot helper. Multi-callback Spider implementations must use
      * openSession() and retain the returned Session for their entire lifecycle.
      */
