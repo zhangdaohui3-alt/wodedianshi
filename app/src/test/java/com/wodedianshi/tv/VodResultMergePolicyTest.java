@@ -13,10 +13,27 @@ public class VodResultMergePolicyTest {
                 "https://archive.org/download/film/video.mp4"));
     }
 
-    @Test public void httpAndMissingUrlsAreNotDisplayable() {
-        assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("film-1",
+    @Test public void publicHttpMediaCandidateIsDisplayable() {
+        assertTrue(VodResultMergePolicy.isDisplayableDirectCandidate("film-1",
                 "http://example.com/movie.mp4"));
+    }
+
+    @Test public void rtspMediaCandidateIsDisplayable() {
+        assertTrue(VodResultMergePolicy.isDisplayableDirectCandidate("film-1",
+                "rtsp://example.com/movie"));
+    }
+
+    @Test public void metadataIdentifierWithResolvedMediaUrlIsDisplayable() {
+        assertTrue(VodResultMergePolicy.isDisplayableDirectCandidate("meta:film-1",
+                "https://cdn.example.com/movie.m3u8"));
+    }
+
+    @Test public void unsafeOrMissingUrlsAreNotDisplayable() {
         assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("film-1", ""));
+        assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("film-1",
+                "file:///sdcard/movie.mp4"));
+        assertFalse(VodResultMergePolicy.isDisplayableDirectCandidate("film-1",
+                "https://user:pass@example.com/movie.mp4"));
     }
 
     @Test public void playableResultReplacesMetadataOnlyResult() {
