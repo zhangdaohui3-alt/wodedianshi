@@ -4911,6 +4911,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           int cmsSourceCount=0;
           int enabledSupportedSources=0;
           int eligibleSources=0;
+          int enabledSpiderSources=0;
           VodSourceRegistryStore.RegistrySnapshot registry=
               sourceBackedCatalogue?VodSourceRegistryStore.readRegistry(this):null;
           if(sourceBackedCatalogue&&!registry.readable){
@@ -4969,18 +4970,36 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 }
               }));
             }
+            // Java Spider sources are a separate registry and execute only after
+            // explicit per-source consent. An active ONCE session remains usable
+            // after its one-time policy has been consumed.
+            if((titleSearch&&!searchTerm.isEmpty())||sourceBackedCatalogue){
+              for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
+                if(spiderSite==null)continue;
+                String spiderSourceId=VodSpiderSessionManager.sourceId(spiderSite);
+                boolean alreadyOpen=vodSpiderSessions!=null&&vodSpiderSessions.find(spiderSite)!=null;
+                VodSpiderAuthorizationStore.Policy consent=
+                    VodSpiderAuthorizationStore.getPolicy(getApplicationContext(),spiderSourceId);
+                if(!alreadyOpen&&!VodSpiderAuthorizationStore.isAllowed(consent))continue;
+                enabledSpiderSources++;
+                if(enabledSpiderSources>4)continue;
+                final VodSpiderSiteConfig selectedSpider=spiderSite;
+                sourceFutures.add(sourceCompletion.submit(()->fetchSpiderVodCatalogue(
+                    selectedSpider,category,titleSearch?searchTerm:"")));
+              }
+            }
             if(sourceBackedCatalogue){
               configuredSourceBatchEnd[0]=Math.min(enabledSupportedSources,8);
               configuredSourceEligibleCount[0]=enabledSupportedSources;
             }
-            if(sourceBackedCatalogue&&enabledSupportedSources==0){
+            if(sourceBackedCatalogue&&enabledSupportedSources==0&&enabledSpiderSources==0){
               error="还没有启用的 CMS JSON/XML、T4 HTTP 或 M3U/M3U8 影视源，请先打开“影视源”导入或启用来源。";
-            }else if(sourceBackedCatalogue&&cmsSourceCount==0){
+            }else if(sourceBackedCatalogue&&cmsSourceCount==0&&enabledSpiderSources==0){
               error="首批已启用影视源暂处于故障冷却期或不可用，系统会保留来源位置并允许重试。";
             }
           }
         }
-        long sourceDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
+        long sourceDeadline=android.os.SystemClock.elapsedRealtime()+(sourceBackedCatalogue?15000L:6500L);
         boolean initialSourceBatchComplete=true;
         for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
           long remaining=sourceDeadline-android.os.SystemClock.elapsedRealtime();
