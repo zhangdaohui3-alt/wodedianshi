@@ -39,7 +39,7 @@ public class VodSpiderHttpClientTest {
         } catch (IllegalArgumentException expected) { }
 
         headers.clear();
-        headers.put("X-Test", "ok\\r\\nInjected: yes");
+        headers.put("X-Test", "ok\r\nInjected: yes");
         try {
             VodSpiderHttpClient.validateHeaders(headers);
             fail("header injection must be rejected");
