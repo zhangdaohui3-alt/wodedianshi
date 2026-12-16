@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 
 import okhttp3.Headers;
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -180,7 +181,7 @@ public final class Net implements AutoCloseable {
         Map<String, String> headers = webSocketHeaders(url, options);
         OkHttpClient client = webSocketClient(options);
         NetSocket[] holder = new NetSocket[1];
-        NetSocket socket = new NetSocket(client, url, headers, webSocketInitialData(options),
+        NetSocket socket = new NetSocket(client, webSocketUrl(url, options), headers, webSocketInitialData(options),
                 options.getIdle(), options.isReconnect(), callback,
                 () -> {
                     NetSocket value = holder[0];
@@ -205,7 +206,7 @@ public final class Net implements AutoCloseable {
         OkHttpClient client = webSocketClient(options);
         Request request;
         try {
-            request = new Request.Builder().url(normalizeWebSocketUrl(address))
+            request = new Request.Builder().url(webSocketUrl(address, options))
                     .headers(Headers.of(webSocketHeaders(address, options))).build();
         } catch (Exception invalid) {
             return Result.failure(invalid);
@@ -303,6 +304,29 @@ public final class Net implements AutoCloseable {
         if (address.startsWith("http://")) return "ws://" + address.substring(7);
         if (address.startsWith("ws://") || address.startsWith("wss://")) return address;
         throw new IllegalArgumentException("WebSocket URL must use ws, wss, http or https");
+    }
+
+    private static String webSocketUrl(String address, NetOptions options) {
+        HttpUrl parsed = HttpUrl.get(normalizeWebSocketUrl(address));
+        HttpUrl.Builder builder = parsed.newBuilder();
+        com.google.gson.JsonElement params = options.getParams();
+        if (params != null && params.isJsonObject()) {
+            for (Map.Entry<String, com.google.gson.JsonElement> entry : params.getAsJsonObject().entrySet()) {
+                com.google.gson.JsonElement value = entry.getValue();
+                if (value == null || value.isJsonNull()) continue;
+                if (value.isJsonArray()) {
+                    for (com.google.gson.JsonElement item : value.getAsJsonArray()) {
+                        if (item != null && !item.isJsonNull())
+                            builder.addQueryParameter(entry.getKey(), item.isJsonPrimitive()
+                                    ? item.getAsString() : item.toString());
+                    }
+                } else {
+                    builder.addQueryParameter(entry.getKey(), value.isJsonPrimitive()
+                            ? value.getAsString() : value.toString());
+                }
+            }
+        }
+        return builder.build().toString();
     }
 
     private static String webSocketInitialData(NetOptions options) {
