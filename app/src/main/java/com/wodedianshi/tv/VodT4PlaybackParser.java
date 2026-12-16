@@ -49,16 +49,36 @@ public final class VodT4PlaybackParser {
         if(payload==null||payload.trim().isEmpty())throw new IllegalArgumentException("empty T4 play response");
         String body=payload.trim();if(isSafeHttpUrl(body))return new PlayResult(body,Collections.emptyMap());
         JSONObject root=new JSONObject(body),data=root.optJSONObject("data"),result=root.optJSONObject("result");
-        if(requiresExternal(root)||requiresExternal(data)||requiresExternal(result))
-            throw new IllegalArgumentException("T4 response requires an external parser; blocked for safety");
-        // Select one URL owner first, then use only that object's headers plus wrapper defaults.
+        // Resolve the media URL owner before inspecting parser markers. A sibling
+        // result object must not veto a direct URL selected from data (or vice versa).
         JSONObject urlOwner=firstUrlOwner(data,result,root);
+        if(requiresExternal(root)||(urlOwner!=null&&requiresExternal(urlOwner)))
+            throw new IllegalArgumentException("T4 response requires an external parser; blocked for safety");
         String url=urlOwner==null?"":urlFromValue(urlOwner.opt("url"));
         if(!isSafeHttpUrl(url))throw new IllegalArgumentException("T4 response did not contain a direct HTTP(S) media URL");
         return new PlayResult(url,firstHeaders(root,urlOwner));
     }
     private static boolean requiresExternal(JSONObject o){
-        return o!=null&&(truthy(o,"parse")||truthy(o,"parses")||truthy(o,"jx"));
+        if(o==null)return false;
+        if(truthy(o,"parse")||truthy(o,"parses"))return true;
+        Object jx=o.opt("jx");
+        if(truthyValue(jx))return true;
+        if(jx instanceof String){
+            String value=((String)jx).trim();
+            return !value.isEmpty()&&!"0".equals(value)&&!"false".equalsIgnoreCase(value)
+                    &&!"null".equalsIgnoreCase(value);
+        }
+        return false;
+    }
+    private static boolean truthyValue(Object value){
+        if(value instanceof Boolean)return (Boolean)value;
+        if(value instanceof Number)return ((Number)value).doubleValue()!=0d;
+        if(value instanceof String){
+            String s=((String)value).trim();
+            return !s.isEmpty()&&!"0".equals(s)&&!"false".equalsIgnoreCase(s)
+                    &&!"null".equalsIgnoreCase(s);
+        }
+        return false;
     }
     private static boolean truthy(JSONObject o,String key){
         Object v=o.opt(key);if(v instanceof Boolean)return (Boolean)v;

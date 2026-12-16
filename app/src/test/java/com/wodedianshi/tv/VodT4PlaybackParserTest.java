@@ -39,6 +39,20 @@ public class VodT4PlaybackParserTest {
                 "{\"parse\":1,\"url\":\"https://cdn.example/a.m3u8\"}");
     }
 
+    @Test public void ignoresParserMarkerOnUnselectedSiblingResult() throws Exception {
+        VodT4PlaybackParser.PlayResult result = VodT4PlaybackParser.parsePlayResult(
+                "{\"data\":{\"url\":\"https://cdn.example/direct.m3u8\"},"
+                        + "\"result\":{\"parse\":1,\"url\":\"https://page.example/watch\"}}");
+        assertEquals("https://cdn.example/direct.m3u8", result.url);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void blocksParserUrlOnSelectedMediaOwner() throws Exception {
+        VodT4PlaybackParser.parsePlayResult(
+                "{\"data\":{\"url\":\"https://page.example/watch\","
+                        + "\"jx\":\"https://parser.example/?url=watch\"}}");
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void rejectsNonHttpPlaybackResponse() throws Exception {
         VodT4PlaybackParser.parsePlayResponse("{\"url\":\"file:///sdcard/movie.mp4\"}");
