@@ -4168,6 +4168,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         private boolean current(){return activityStarted&&!vodHistoryEnded&&session==vodSessionGeneration&&vodPlayerDialog==dialog&&activeVodItem==item&&vodFallbackBackend==backend&&!isFinishing()&&!isDestroyed();}
         private void restorePosition(){if(current())restoreResume.run();}
         @Override public void onReady(){if(current()){fallbackPlaying[0]=true;saveLiveDiagnostic("VOD_LIBVLC_PLAYING","session="+session+" playing_event=true");restorePosition();}}
+        private int lastBufferingBucket=-1;
+        @Override public void onBuffering(float percent){
+          if(!current())return;
+          int bucket=Math.max(0,Math.min(4,(int)Math.floor(percent/25.0f)));
+          if(bucket!=lastBufferingBucket){
+            lastBufferingBucket=bucket;
+            saveLiveDiagnostic("VOD_LIBVLC_BUFFERING","session="+session+" percent="+Math.max(0,Math.min(100,Math.round(percent))));
+          }
+        }
         @Override public void onVideoOutput(boolean available){if(current()){
           fallbackVideoOutput[0]=available;if(!available)fallbackHealthySince[0]=0L;
           // Output availability is only a startup signal. Do not clear the
