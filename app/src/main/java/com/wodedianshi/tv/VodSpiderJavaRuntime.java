@@ -460,9 +460,9 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         }
         base.put("siteKey", siteKey);
         VodSpiderLocalProxyServer server = localProxyServer();
-        localProxyUrl = server.register(requestHeaders -> {
+        localProxyUrl = server.register(requestParams -> {
             Map<String, String> merged = new HashMap<>(base);
-            merged.putAll(requestHeaders);
+            merged.putAll(requestParams);
             merged.put("siteKey", siteKey);
             if (base.containsKey("do")) merged.put("do", base.get("do"));
             return proxyResponse(merged);
