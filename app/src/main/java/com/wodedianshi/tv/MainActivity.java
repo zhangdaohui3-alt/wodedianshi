@@ -5984,28 +5984,35 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(vodId.isEmpty()||episodeId.isEmpty()){toast("Spider剧集ID无效");return;}
     try{
       vodSourceWorker.execute(()->{
-        VodSpiderProtocol.PlayResult play=null;String failure=null;
+        VodSpiderProtocol.PlayResult play=null;String resolvedUrl="";String failure=null;
+        java.util.Map<String,String> resolvedHeaders=java.util.Collections.emptyMap();
         try{
           VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
           if(site==null)throw new IOException("Spider来源已停用或删除");
           if(vodSpiderSessions==null)throw new IOException("Spider运行时未初始化");
+          // open() registers the per-site loopback proxy before Spider.init(),
+          // so playerContent/proxyUrl and subsequent proxy(Map) requests share one live route.
           VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
-          // CatVod playerContent may call Spider.proxyUrl() while resolving the
-          // episode. Register the loopback endpoint first so Proxy.getUrl(siteKey)
-          // resolves to a live handler before the JAR constructs that URL.
-          runtime.registerLocalProxy(java.util.Collections.emptyMap());
           String payload=runtime.playerContent(flag,episodeId,java.util.Collections.emptyList());
           play=VodSpiderProtocol.parsePlayerContent(payload);
-          if(play.kind==VodSpiderProtocol.PlayKind.NEEDS_PARSER)
-            throw new IOException("该剧集要求解析器（jx/parse），当前解析器适配尚未接通");
-          if(play.kind!=VodSpiderProtocol.PlayKind.DIRECT||play.url.isEmpty())
-            throw new IOException("Spider未返回有效HTTP(S)播放地址");
+          if(play.kind==VodSpiderProtocol.PlayKind.NEEDS_PARSER){
+            VodSpiderParserResolver.Resolved parsed=VodSpiderParserResolver.resolve(play,
+                VodRequestHeaders.merge(site.headers,play.headers),site.timeoutSeconds);
+            resolvedUrl=parsed.url;
+            resolvedHeaders=parsed.headers;
+          }else if(play.kind==VodSpiderProtocol.PlayKind.DIRECT&&!play.url.isEmpty()){
+            resolvedUrl=play.url;
+            resolvedHeaders=play.headers;
+          }else throw new IOException("Spider未返回有效HTTP(S)播放地址");
         }catch(Exception error){failure=error.getMessage()==null?"Spider播放解析失败":error.getMessage();}
-        final VodSpiderProtocol.PlayResult result=play;final String errorText=failure;
+        final VodSpiderProtocol.PlayResult result=play;
+        final String mediaUrl=resolvedUrl;
+        final java.util.Map<String,String> mediaHeaders=resolvedHeaders;
+        final String errorText=failure;
         uiHandler.post(()->{
           if(isFinishing()||isDestroyed()||!activityStarted||currentVodPanel==null)return;
           if(result==null){toast("Spider播放失败："+errorText);return;}
-          if(result.qualities.size()>1){
+          if(result.kind==VodSpiderProtocol.PlayKind.DIRECT&&result.qualities.size()>1){
             String[] names=new String[result.qualities.size()];
             for(int i=0;i<names.length;i++)names[i]=result.qualities.get(i).name;
             new AlertDialog.Builder(this).setTitle("选择清晰度")
@@ -6015,7 +6022,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                       startResolvedSpiderPlayback(item,result.qualities.get(which).url,
                           result.headers,startPosition);
                     }).setNegativeButton("取消",null).show();
-          }else startResolvedSpiderPlayback(item,result.url,result.headers,startPosition);
+          }else startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition);
         });
       });
     }catch(Exception rejected){toast("Spider播放任务暂时无法启动");}
