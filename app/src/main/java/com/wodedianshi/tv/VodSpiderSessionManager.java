@@ -45,7 +45,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
 
         JarReference reference = JarReference.parse(site.jar);
         VodSpiderHttpClient.Response downloaded = VodSpiderHttpClient.getFollowingRedirects(
-                reference.url, site.headers, site.timeoutSeconds * 1000,
+                reference.url, site.headers, Math.min(15, Math.max(1, site.timeoutSeconds)) * 1000,
                 MAX_JAR_BYTES);
         if (downloaded.statusCode != 200)
             throw new java.io.IOException("Spider JAR 下载失败，HTTP " + downloaded.statusCode);
