@@ -232,7 +232,7 @@ public final class LibVlcPlaybackEngine {
     void play(String url, java.util.Map<String, String> requestHeaders,
               boolean hardwareDecoder, int networkCachingMs) {
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://")
-                || url.startsWith("rtsp://")) {
+                || url.startsWith("rtsp://"))) {
             if (listener != null) listener.onFailure("不支持的播放地址");
             return;
         }
