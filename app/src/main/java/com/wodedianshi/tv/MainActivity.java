@@ -2600,6 +2600,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
     String t4Api="",t4Extension="",t4PlayFlag="",t4PlayId="";
     java.util.Map<String,String> playbackHeaders=java.util.Collections.emptyMap();
+    boolean spiderResolved=false;
     ArrayList<VodT4PlaybackParser.Episode> t4RouteCandidates=new ArrayList<>();
     ArrayList<VodEpisodeRoutePolicy.Candidate> cmsRouteCandidates=new ArrayList<>();
     // Preserve provider-specific IDs, headers and episode metadata for same-title sources.
@@ -3731,7 +3732,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new AlertDialog.Builder(MainActivity.this).setTitle(item.title)
               .setMessage("已找到影片资料"+(item.posterUrl.isEmpty()?"，暂时没有取得海报":"和影片缩略图")+"。\n\n目前没有查到可直接播放的公开授权视频源，因此不会把资料页或平台网页冒充成影片播放。你可以查看影片信息，或在已安装的正版电视客户端中搜索片名。")
               .setPositiveButton("知道了",null).show();
-        }else if(item.identifier.startsWith("cms:")||item.identifier.startsWith("t4:")){
+        }else if(item.identifier.startsWith("cms:")||item.identifier.startsWith("t4:")||item.identifier.startsWith("spider:")){
           // Route every provider-backed card through the shared source entry:
           // CMS list APIs often omit play_url, so openVodItemFromSource must
           // fetch the detail endpoint instead of trying to play an empty URL.
@@ -5768,6 +5769,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void openVodItemFromSource(VodItem item){
     if(item==null)return;
+    if(item.identifier.startsWith("spider:")){
+      String[] parts=item.identifier.split(":",-1);
+      if(parts.length==3){
+        if(item.cmsPlayFrom.isEmpty()||item.cmsPlayUrl.isEmpty())loadVodSpiderDetail(item);
+        else showVodSpiderDetails(item,parts[1],decodeSpiderPart(parts[2]));
+      }else if(parts.length==5)playVodInside(item);
+      return;
+    }
     if(item.identifier.startsWith("cms:")){
       VodPlaybackSourceParser.Result existingRoutes=
           VodPlaybackSourceParser.parse(item.cmsPlayFrom,item.cmsPlayUrl);
@@ -6073,6 +6082,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return choice;
   }
   private void playVodInside(VodItem item){
+    if(item!=null&&item.identifier.startsWith("spider:")&&item.identifier.split(":",-1).length==5){
+      if(isChildLockCurrentlyActive()){enforceChildLock();return;}
+      if(isRemotePlaybackLockActive())return;
+      long saved=0;for(org.json.JSONObject row:readVodHistory())if(item.identifier.equals(row.optString("id",""))){saved=row.optLong("position",0);break;}
+      final long resume=saved;
+      if(resume>10000){new AlertDialog.Builder(this).setTitle("继续观看？")
+          .setMessage("《"+item.title+"》上次看到 "+formatVodTime(resume)+"，要从上次位置继续吗？")
+          .setPositiveButton("继续观看",(x,y)->startVodPlayback(item,resume))
+          .setNegativeButton("从头播放",(x,y)->startVodPlayback(item,0))
+          .setNeutralButton("取消",null).show();}
+      else startVodPlayback(item,0);
+      return;
+    }
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
     long resumeAt=0;for(org.json.JSONObject o:readVodHistory())if(item.identifier.equals(o.optString("id",""))){resumeAt=o.optLong("position",0);break;}
