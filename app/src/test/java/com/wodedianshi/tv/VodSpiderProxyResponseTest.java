@@ -1,11 +1,10 @@
 package com.wodedianshi.tv;
 
+import fi.iki.elonen.NanoHTTPD;
 import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -38,25 +37,34 @@ public class VodSpiderProxyResponseTest {
         response.close();
     }
 
-    @Test public void adaptsNanoHttpdResponseUsingPublicSingleHeaderAccessor() throws Exception {
+    @Test public void adaptsRealNanoHttpd231ResponseAndPreservesRangeHeaders() throws Exception {
         final boolean[] closed = {false};
-        FakeNanoHttpResponse raw = new FakeNanoHttpResponse(trackedBody(closed));
+        NanoHTTPD.Response raw = NanoHTTPD.newFixedLengthResponse(
+                NanoHTTPD.Response.Status.PARTIAL_CONTENT,
+                "video/mp4",
+                trackedBody(closed),
+                3L);
+        raw.addHeader("Content-Range", "bytes 0-2/100");
+        raw.addHeader("Accept-Ranges", "bytes");
+        raw.addHeader("Cache-Control", "no-cache");
+
         VodSpiderProxyResponse response = VodSpiderProxyResponse.from(raw);
         assertEquals(206, response.getStatusCode());
         assertEquals("video/mp4", response.getContentType());
-        assertEquals("bytes 0-9/100", response.getHeaders().get("Content-Range"));
+        assertEquals("bytes 0-2/100", response.getHeaders().get("Content-Range"));
         assertEquals("bytes", response.getHeaders().get("Accept-Ranges"));
-        assertEquals("10", response.getHeaders().get("Content-Length"));
+        assertEquals("3", response.getHeaders().get("Content-Length"));
         assertEquals("no-cache", response.getHeaders().get("Cache-Control"));
         assertEquals(1, response.getBody().read());
         response.close();
-        assertTrue(closed[0]);
+        assertTrue("adapted NanoHTTPD stream must be closed by owner", closed[0]);
     }
 
-    @Test public void acceptsNanoHttpdResponseWithoutHeaders() throws Exception {
-        VodSpiderProxyResponse response = VodSpiderProxyResponse.from(
-                new FakeNanoHttpResponse(new ByteArrayInputStream(new byte[0]),
-                        Collections.emptyMap()));
+    @Test public void adaptsRealNanoHttpdResponseWithoutOptionalHeaders() throws Exception {
+        NanoHTTPD.Response raw = NanoHTTPD.newFixedLengthResponse(
+                NanoHTTPD.Response.Status.OK, "video/mp4", new ByteArrayInputStream(new byte[0]));
+        VodSpiderProxyResponse response = VodSpiderProxyResponse.from(raw);
+        assertEquals(200, response.getStatusCode());
         assertTrue(response.getHeaders().isEmpty());
         response.close();
     }
@@ -93,41 +101,6 @@ public class VodSpiderProxyResponseTest {
                 super.close();
             }
         };
-    }
-
-    /** Mirrors NanoHTTPD.Response's public API: getHeader(String), not getHeaders(). */
-    public static final class FakeNanoHttpResponse {
-        private final InputStream body;
-        private final Map<String, String> headers;
-        FakeNanoHttpResponse(InputStream body) {
-            this(body, defaultHeaders());
-        }
-        FakeNanoHttpResponse(InputStream body, Map<String, String> headers) {
-            this.body = body;
-            this.headers = headers;
-        }
-        private static Map<String, String> defaultHeaders() {
-            Map<String, String> headers = new HashMap<>();
-            headers.put("Content-Range", "bytes 0-9/100");
-            headers.put("Accept-Ranges", "bytes");
-            headers.put("Content-Length", "10");
-            headers.put("Cache-Control", "no-cache");
-            return headers;
-        }
-        public FakeStatus getStatus() { return FakeStatus.PARTIAL_CONTENT; }
-        public String getMimeType() { return "video/mp4"; }
-        public InputStream getData() { return body; }
-        public String getHeader(String name) {
-            for (Map.Entry<String, String> entry : headers.entrySet()) {
-                if (entry.getKey().equalsIgnoreCase(name)) return entry.getValue();
-            }
-            return null;
-        }
-    }
-
-    public enum FakeStatus {
-        PARTIAL_CONTENT;
-        public int getRequestStatus() { return 206; }
     }
 
     private static void expectInvalid(Object raw) {
