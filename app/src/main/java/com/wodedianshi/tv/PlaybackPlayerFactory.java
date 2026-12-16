@@ -67,9 +67,15 @@ public final class PlaybackPlayerFactory {
     /** Creates an isolated VOD player whose HTTP headers belong to this title only. */
     public static ExoPlayer createVodPlayer(Context context, boolean decoderFallback,
                                             Map<String, String> requestHeaders) {
+        Map<String, String> safeHeaders =
+                new java.util.LinkedHashMap<>(VodRequestHeaders.sanitize(requestHeaders));
+        String requestUserAgent = VodRequestHeaders.find(safeHeaders, "User-Agent");
+        safeHeaders.entrySet().removeIf(entry ->
+                "User-Agent".equalsIgnoreCase(entry.getKey()));
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
-                .setUserAgent("Mozilla/5.0 MyTV/1.17")
-                .setDefaultRequestProperties(VodRequestHeaders.sanitize(requestHeaders))
+                .setUserAgent(requestUserAgent.isEmpty()
+                        ? "Mozilla/5.0 MyTV/1.17" : requestUserAgent)
+                .setDefaultRequestProperties(safeHeaders)
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(15000)
                 .setReadTimeoutMs(30000);
