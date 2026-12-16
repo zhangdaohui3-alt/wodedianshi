@@ -5963,15 +5963,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ArrayList<String> labels=new ArrayList<>();
     ArrayList<VodItem> episodes=new ArrayList<>();
     for(VodSpiderEpisodeParser.Line line:lines){
-      for(VodSpiderEpisodeParser.Episode episode:line.episodes){
+      for(int episodeIndex=0;episodeIndex<line.episodes.size();episodeIndex++){
         if(episodes.size()>=200)break;
+        VodSpiderEpisodeParser.Episode episode=line.episodes.get(episodeIndex);
+        if(episode==null)continue;
         labels.add(line.name+"  ·  "+episode.name);
         VodItem choice=new VodItem(item.title+" · "+episode.name,
             spiderEpisodeIdentifier(siteKey,vodId,line.name,episode.id),"",
             "Spider · "+item.cmsSourceName+" · "+line.name+" · "+episode.name,item.posterUrl);
         choice.playbackHeaders=item.playbackHeaders;
         choice.spiderRouteCandidates.addAll(
-            VodSpiderRoutePolicy.candidatesForEpisode(lines,episode.name));
+            VodSpiderRoutePolicy.candidatesForEpisode(lines,line.name,episode.name,episodeIndex));
         episodes.add(choice);
       }
       if(episodes.size()>=200)break;
