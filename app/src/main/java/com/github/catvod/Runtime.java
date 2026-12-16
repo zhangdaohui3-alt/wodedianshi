@@ -6,9 +6,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
 
-/** Minimal host context bridge for CatVod Java Spider extensions. */
+import java.lang.ref.WeakReference;
+
+/** Minimal host context and foreground-Activity bridge for CatVod Java Spider extensions. */
 public final class Runtime {
     private static volatile Context applicationContext;
+    private static volatile WeakReference<Activity> foregroundActivity = new WeakReference<>(null);
 
     private Runtime() {}
 
@@ -16,7 +19,22 @@ public final class Runtime {
         applicationContext = context == null ? null : context.getApplicationContext();
     }
 
-    public static Activity activity() { return null; }
+    /** Called by the host Activity when it enters the foreground. */
+    public static void setActivity(Activity activity) {
+        foregroundActivity = new WeakReference<>(activity);
+    }
+
+    /** Clears only the Activity that is leaving, never a newer foreground Activity. */
+    public static void clearActivity(Activity activity) {
+        WeakReference<Activity> reference = foregroundActivity;
+        if (reference != null && reference.get() == activity)
+            foregroundActivity = new WeakReference<>(null);
+    }
+
+    public static Activity activity() {
+        Activity value = foregroundActivity == null ? null : foregroundActivity.get();
+        return value == null || value.isFinishing() || value.isDestroyed() ? null : value;
+    }
 
     public static Context context() {
         Context value = applicationContext;
