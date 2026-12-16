@@ -7,6 +7,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -50,6 +51,10 @@ public final class VodSpiderProxyResponse implements Closeable {
 
     public static VodSpiderProxyResponse from(Object raw) {
         if (raw instanceof Object[]) return fromTuple((Object[]) raw);
+        // Some legacy Java Spider implementations expose the same tuple as a
+        // List. The runtime already recognizes List-based 404 responses, so
+        // normalize both forms before validating status/MIME/stream ownership.
+        if (raw instanceof List) return fromTuple(((List<?>) raw).toArray());
         if (raw == null) throw new IllegalArgumentException("CatVod proxy response is null");
         return fromNanoHttpResponse(raw);
     }
