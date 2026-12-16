@@ -83,15 +83,17 @@ public class VodT4PlaybackParserTest {
         assertEquals("https://cdn.example/", result.headers.get("Referer"));
     }
 
-    @Test public void mergesNestedHeadersWhenOuterHeaderIsEmpty() throws Exception {
+    @Test public void doesNotMixHeadersFromNestedObjectWithoutSelectedUrl() throws Exception {
         VodT4PlaybackParser.PlayResult result = VodT4PlaybackParser.parsePlayResult(
                 "{\"url\":\"https://cdn.example/a.m3u8\","
                         + "\"header\":{\"Referer\":\"https://outer.example/\"},"
                         + "\"data\":{\"headers\":{\"referer\":\"https://inner.example/\","
                         + "\"Cookie\":\"sid=1\"}}}");
-        assertEquals("https://inner.example/", result.headers.get("referer"));
-        assertEquals("sid=1", result.headers.get("Cookie"));
-        assertEquals(2, result.headers.size());
+        // The root object owns the selected media URL. Headers from a separate
+        // nested object without that URL must not be mixed into this playback.
+        assertEquals("https://outer.example/", result.headers.get("Referer"));
+        assertFalse(result.headers.containsKey("Cookie"));
+        assertEquals(1, result.headers.size());
     }
 
     @Test(expected = IllegalArgumentException.class)
