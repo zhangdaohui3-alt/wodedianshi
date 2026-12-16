@@ -102,6 +102,7 @@ public final class Net implements AutoCloseable {
         HttpURLConnection connection = open(url, options);
         try {
             int code = connection.getResponseCode();
+            updateCookies(connection, url, options);
             Map<String, String> responseHeaders = responseHeaders(connection);
             String content = readText(responseStream(connection, code));
             JSONObject result = new JSONObject();
@@ -123,6 +124,7 @@ public final class Net implements AutoCloseable {
             try {
                 connection = open(url, actual);
                 int code = connection.getResponseCode();
+                updateCookies(connection, url, actual);
                 InputStream input = responseStream(connection, code);
                 return new StreamResult(this, connection, input, code,
                         connection.getContentType(), responseHeaders(connection));
@@ -151,6 +153,7 @@ public final class Net implements AutoCloseable {
         HttpURLConnection connection = open(url, options);
         try {
             int code = connection.getResponseCode();
+            updateCookies(connection, url, options);
             return readText(responseStream(connection, code));
         } finally {
             release(connection);
@@ -201,6 +204,17 @@ public final class Net implements AutoCloseable {
             int count;
             while ((count = in.read(buffer)) >= 0) output.write(buffer, 0, count);
             return output.toString(StandardCharsets.UTF_8.name());
+        }
+    }
+
+    private void updateCookies(HttpURLConnection connection, String url, NetOptions options) {
+        if (!options.useCookies || cookies == null) return;
+        for (Map.Entry<String, java.util.List<String>> entry : connection.getHeaderFields().entrySet()) {
+            if (entry.getKey() == null || !"Set-Cookie".equalsIgnoreCase(entry.getKey())
+                    || entry.getValue() == null) continue;
+            for (String cookie : entry.getValue()) {
+                if (cookie != null && !cookie.isEmpty()) cookies.setCookie(url, cookie);
+            }
         }
     }
 
