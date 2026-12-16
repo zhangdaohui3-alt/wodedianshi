@@ -51,10 +51,11 @@ public final class VodT4PlaybackParser {
         JSONObject root=new JSONObject(body),data=root.optJSONObject("data"),result=root.optJSONObject("result");
         if(requiresExternal(root)||requiresExternal(data)||requiresExternal(result))
             throw new IllegalArgumentException("T4 response requires an external parser; blocked for safety");
-        // Prefer the deepest provider result so its URL stays paired with its headers; wrapper URL is fallback.
-        String url=firstUrl(data,result,root);
+        // Select one URL owner first, then use only that object's headers plus wrapper defaults.
+        JSONObject urlOwner=firstUrlOwner(data,result,root);
+        String url=urlOwner==null?"":urlFromValue(urlOwner.opt("url"));
         if(!isSafeHttpUrl(url))throw new IllegalArgumentException("T4 response did not contain a direct HTTP(S) media URL");
-        return new PlayResult(url,firstHeaders(root,data,result));
+        return new PlayResult(url,firstHeaders(root,urlOwner));
     }
     private static boolean requiresExternal(JSONObject o){
         return o!=null&&(truthy(o,"parse")||truthy(o,"parses")||truthy(o,"jx"));
@@ -65,9 +66,12 @@ public final class VodT4PlaybackParser {
         if(v instanceof String){String s=((String)v).trim();return "1".equals(s)||"true".equalsIgnoreCase(s);}
         return false;
     }
-    private static String firstUrl(JSONObject... objects){
-        for(JSONObject o:objects){if(o==null||!o.has("url"))continue;String s=urlFromValue(o.opt("url"));if(isSafeHttpUrl(s))return s;}
-        return "";
+    private static JSONObject firstUrlOwner(JSONObject... objects){
+        for(JSONObject o:objects){
+            if(o==null||!o.has("url"))continue;
+            if(isSafeHttpUrl(urlFromValue(o.opt("url"))))return o;
+        }
+        return null;
     }
     private static String urlFromValue(Object value){
         if(value instanceof String)return ((String)value).trim();
