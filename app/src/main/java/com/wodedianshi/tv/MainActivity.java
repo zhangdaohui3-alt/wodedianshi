@@ -6087,9 +6087,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             }
             VodItem resolvedItem=new VodItem(requested.title,requested.identifier,finalResult.url,
                 requested.license,requested.posterUrl);
-            java.util.LinkedHashMap<String,String> mergedHeaders=new java.util.LinkedHashMap<>(requested.playbackHeaders);
-            mergedHeaders.putAll(finalResult.headers);
-            resolvedItem.playbackHeaders=java.util.Collections.unmodifiableMap(mergedHeaders);
+            resolvedItem.playbackHeaders=VodRequestHeaders.merge(
+                requested.playbackHeaders,finalResult.headers);
             resolvedItem.t4Api=requested.t4Api;resolvedItem.t4Extension=requested.t4Extension;
             resolvedItem.t4PlayFlag=requested.t4PlayFlag;
             resolvedItem.t4RouteCandidates.addAll(requested.t4RouteCandidates);
