@@ -25,7 +25,9 @@ public class VodSpiderJavaRuntimeTest {
         }
         public void destroy() { }
         public String liveContent(String url) { return url; }
-        public Object proxy(Map<String, String> params) { return params; }
+        @Override public Object[] proxy(Map<String, String> params) {
+            return new Object[]{404, "text/plain", ""};
+        }
         @Override public AutoCloseable danmaku(String id, Consumer<JSONObject> emit) {
             return () -> { };
         }
