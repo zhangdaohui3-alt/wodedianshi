@@ -14,6 +14,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private static final Set<String> INITIALIZED_JARS = ConcurrentHashMap.newKeySet();
     private static final Map<String, Object> JAR_LOCKS = new ConcurrentHashMap<>();
     private static volatile VodSpiderLocalProxyServer LOCAL_PROXY_SERVER;
+    private static final Map<String, String> SITE_PROXY_URLS = new ConcurrentHashMap<>();
 
     private final DexClassLoader loader;
     private final String siteKey;
@@ -166,6 +168,9 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             instance = constructor.newInstance();
             injectCatVodHost(instance, context.getClassLoader(), siteKey);
             VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance, siteKey);
+            // Bind the source before init: Spider.proxyUrl() may be called during init.
+            runtime.registerLocalProxy(Collections.emptyMap());
+            com.github.catvod.Runtime.setContext(context.getApplicationContext());
             // CatVod Java contract: init(Context, String). Older TVBox classes may omit init.
             Method init = findMethod(type, "init", new Object[]{context.getApplicationContext(),
                     extend == null ? "" : extend}, false);
@@ -467,7 +472,16 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             if (base.containsKey("do")) merged.put("do", base.get("do"));
             return proxyResponse(merged);
         });
+        SITE_PROXY_URLS.put(siteKey, localProxyUrl);
         return localProxyUrl;
+    }
+
+    /** Host endpoint lookup used by the clean-room CatVod Spider proxyUrl API. */
+    public static String getProxyBaseUrl(String siteKey, boolean local) {
+        if (!local) throw new UnsupportedOperationException("LAN Spider proxy URLs are not enabled");
+        String value = SITE_PROXY_URLS.get(siteKey);
+        if (value == null || value.isEmpty()) throw new IllegalStateException("Spider proxy endpoint is not registered");
+        return value;
     }
 
     private static VodSpiderLocalProxyServer localProxyServer() throws IOException {
@@ -650,6 +664,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         closed = true;
         if (localProxyUrl != null && LOCAL_PROXY_SERVER != null) {
             LOCAL_PROXY_SERVER.unregister(localProxyUrl);
+            SITE_PROXY_URLS.remove(siteKey, localProxyUrl);
             localProxyUrl = null;
         }
         Throwable failure = null;
