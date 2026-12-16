@@ -60,7 +60,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
 
         File jar = VodSpiderJavaRuntime.installJar(appContext,
-                "spider-" + site.key + ".jar", jarBytes);
+                "spider-" + sha256(site.key).substring(0, 16) + ".jar", jarBytes);
         VodSpiderJavaRuntime runtime = VodSpiderJavaRuntime.open(
                 appContext, sourceId, site.key, jar, className, site.ext);
         sessions.put(sourceId, runtime);
