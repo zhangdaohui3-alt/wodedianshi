@@ -5151,6 +5151,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final boolean[] lastSourceBatchHolder={true};
       final int[] cooldownSkippedHolder={0};
       final ArrayList<String> eligibleSourceIds=new ArrayList<>();
+      final boolean[] hasEligibleSpiderSites={false};
       try{
         VodSourceRegistryStore.RegistrySnapshot registry=VodSourceRegistryStore.readRegistry(this);
         if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
@@ -5166,6 +5167,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(eligibleSpiderSites.size()>=4)break;
           }
         }
+        hasEligibleSpiderSites[0]=!eligibleSpiderSites.isEmpty();
         ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
         for(VodSourceDefinition source:registry.sources){
           if(source==null||!source.enabled
@@ -5245,7 +5247,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId||currentVodPanel==null)return;
         vodSourceCatalogueLoadingMore=false;
-        if(eligibleSourceIds.isEmpty()&&eligibleSpiderSites.isEmpty()){
+        if(eligibleSourceIds.isEmpty()&&!hasEligibleSpiderSites[0]){
           vodSourceCatalogueHasMore=false;
           renderVodItems(category,accumulated,status,results,false);
           status.setText("没有已启用的可检索影视源；请先导入或启用 CMS、T4 或 M3U 来源。");
