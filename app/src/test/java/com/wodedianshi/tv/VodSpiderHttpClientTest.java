@@ -1,0 +1,69 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.junit.Assert.*;
+
+public class VodSpiderHttpClientTest {
+    @Test public void acceptsCredentialFreeHttpAndHttpsUrls() {
+        assertEquals("https", VodSpiderHttpClient.validateHttpUrl(
+                "https://media.example/path?a=1").getScheme());
+        assertEquals("http", VodSpiderHttpClient.validateHttpUrl(
+                "http://media.example/api").getScheme());
+    }
+
+    @Test public void rejectsFileCredentialsAndLocalDestinations() {
+        assertRejected("file:///sdcard/video.mp4");
+        assertRejected("https://user:pass@media.example/video");
+        assertRejected("http://localhost/private");
+        assertRejected("http://127.0.0.1/private");
+        assertRejected("http://192.168.1.20/private");
+    }
+
+    @Test public void requestHeadersAreBoundedAndExplicit() {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Referer", "https://site.example/");
+        headers.put("Cookie", "session=explicit");
+        assertEquals(2, VodSpiderHttpClient.validateHeaders(headers).size());
+    }
+
+    @Test public void rejectsTransportAndHopByHopHeaders() {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Host", "attacker.example");
+        try {
+            VodSpiderHttpClient.validateHeaders(headers);
+            fail("Host override must be rejected");
+        } catch (IllegalArgumentException expected) { }
+
+        headers.clear();
+        headers.put("X-Test", "ok\\r\\nInjected: yes");
+        try {
+            VodSpiderHttpClient.validateHeaders(headers);
+            fail("header injection must be rejected");
+        } catch (IllegalArgumentException expected) { }
+    }
+
+    @Test public void enforcesTimeoutAndResponseSizeBounds() {
+        try {
+            VodSpiderHttpClient.get("https://media.example/", null, 30000,
+                    VodSpiderHttpClient.DEFAULT_MAX_RESPONSE_BYTES);
+            fail("oversized timeout must be rejected before network access");
+        } catch (IllegalArgumentException expected) { }
+
+        try {
+            VodSpiderHttpClient.get("https://media.example/", null, 3000,
+                    VodSpiderHttpClient.MAX_RESPONSE_BYTES + 1);
+            fail("oversized response cap must be rejected before network access");
+        } catch (IllegalArgumentException expected) { }
+    }
+
+    private static void assertRejected(String url) {
+        try {
+            VodSpiderHttpClient.validateHttpUrl(url);
+            fail("URL should be rejected: " + url);
+        } catch (IllegalArgumentException expected) { }
+    }
+}
