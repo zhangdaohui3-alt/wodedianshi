@@ -524,12 +524,19 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
 
     /** Host endpoint lookup used by the clean-room CatVod Spider proxyUrl API. */
     public static String getProxyBaseUrl(String siteKey, boolean local) {
-        // The TV's own Media3/LibVLC player is the consumer. Even when an
-        // extension requests a non-local URL, keep the endpoint loopback-only;
-        // LAN exposure is intentionally not enabled by this adapter.
         String value = SITE_PROXY_URLS.get(siteKey);
         if (value == null || value.isEmpty()) throw new IllegalStateException("Spider proxy endpoint is not registered");
-        return value;
+        if (local) return value;
+        try {
+            // Match CatVod's contract: local=true is loopback; local=false is
+            // reachable by other devices on the same LAN.
+            return VodSpiderLocalProxyServer.toLanUrl(
+                    value, VodSpiderLocalProxyServer.getLanAddress());
+        } catch (IOException failure) {
+            throw new IllegalStateException(
+                    "CatVod LAN proxy requested but no active private IPv4 address is available",
+                    failure);
+        }
     }
 
     public static String getDefaultProxyBaseUrl(boolean local) {
