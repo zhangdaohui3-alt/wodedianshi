@@ -16,6 +16,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /** CatVod-compatible persistent WebSocket connection handle. */
 public final class NetSocket implements AutoCloseable {
@@ -56,6 +57,7 @@ public final class NetSocket implements AutoCloseable {
     private final long idleMs;
     private final boolean reconnect;
     private final Listener listener;
+    private final Consumer<Response> onHandshake;
     private final Runnable onClosed;
     private final AtomicBoolean stopped = new AtomicBoolean();
     private final Object callbackLock = new Object();
@@ -70,7 +72,7 @@ public final class NetSocket implements AutoCloseable {
 
     NetSocket(OkHttpClient client, String url, Map<String, String> headers,
               String initialData, long idleMs, boolean reconnect,
-              Listener listener, Runnable onClosed) {
+              Listener listener, Consumer<Response> onHandshake, Runnable onClosed) {
         this.client = client;
         this.url = normalizeUrl(url);
         this.headers = headers;
@@ -78,6 +80,7 @@ public final class NetSocket implements AutoCloseable {
         this.idleMs = Math.max(0L, idleMs);
         this.reconnect = reconnect;
         this.listener = listener;
+        this.onHandshake = onHandshake;
         this.onClosed = onClosed;
     }
 
@@ -97,6 +100,7 @@ public final class NetSocket implements AutoCloseable {
                 if (!isCurrent(token)) { webSocket.cancel(); return; }
                 opened = true;
                 openedAtNanos = System.nanoTime();
+                try { onHandshake.accept(response); } catch (Throwable ignored) {}
                 cancel(timeoutTask);
                 emit(new Event("open", null, 101, null, null));
                 if (initialData != null && !initialData.isEmpty() && !webSocket.send(initialData)) {
@@ -169,6 +173,7 @@ public final class NetSocket implements AutoCloseable {
 
     private void expire(int token, String reason) {
         if (!isCurrent(token)) return;
+        if (opened && "WebSocket connection timeout".equals(reason)) return;
         finishOrRetry(token, 408, reason, reason, true);
     }
 
