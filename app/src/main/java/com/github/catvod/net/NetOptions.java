@@ -2,8 +2,12 @@ package com.github.catvod.net;
 
 import org.json.JSONObject;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+
 /** Parsed options for the clean-room CatVod Java network compatibility layer. */
-public final class NetOptions {
+public class NetOptions {
     public final int timeoutMs;
     public final int callTimeoutMs;
     public final String method;
@@ -13,12 +17,12 @@ public final class NetOptions {
     private final int buffer;
     private final int redirect;
     private final String postType;
-    private final Object data;
-    private final Object params;
+    private final JsonElement data;
+    private final JsonElement params;
 
     private NetOptions(int timeoutMs, int callTimeoutMs, String method,
                        String body, JSONObject headers, boolean useCookies,
-                       int buffer, int redirect, String postType, Object data, Object params) {
+                       int buffer, int redirect, String postType, JsonElement data, JsonElement params) {
         this.timeoutMs = timeoutMs;
         this.callTimeoutMs = callTimeoutMs;
         this.method = method;
@@ -53,7 +57,18 @@ public final class NetOptions {
             throw new IllegalArgumentException("unsupported postType");
         return new NetOptions(timeout, callTimeout, method, body,
                 headers == null ? new JSONObject() : headers, value.optBoolean("cookie", false),
-                buffer, redirect, postType, value.opt("data"), value.opt("params"));
+                buffer, redirect, postType, asJsonElement(value.opt("data")),
+                asJsonElement(value.opt("params")));
+    }
+
+    private static JsonElement asJsonElement(Object value) {
+        if (value == null || value == JSONObject.NULL) return null;
+        if (value instanceof JSONObject || value instanceof org.json.JSONArray)
+            return JsonParser.parseString(value.toString());
+        if (value instanceof String) return new JsonPrimitive((String) value);
+        if (value instanceof Number) return new JsonPrimitive((Number) value);
+        if (value instanceof Boolean) return new JsonPrimitive((Boolean) value);
+        return JsonParser.parseString(String.valueOf(value));
     }
 
     public static NetOptions defaults() { return from("{}"); }
@@ -67,8 +82,8 @@ public final class NetOptions {
     public String getMethod() { return method.toLowerCase(java.util.Locale.ROOT); }
     public String getBody() { return body; }
     public boolean isCookie() { return useCookies; }
-    public Object getData() { return data; }
-    public Object getParams() { return params; }
+    public JsonElement getData() { return data; }
+    public JsonElement getParams() { return params; }
     public java.util.Map<String,String> getHeader() {
         java.util.LinkedHashMap<String,String> result = new java.util.LinkedHashMap<>();
         for (java.util.Iterator<String> keys=headers.keys();keys.hasNext();) {
