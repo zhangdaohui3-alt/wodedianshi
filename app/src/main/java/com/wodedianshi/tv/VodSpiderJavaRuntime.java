@@ -496,7 +496,9 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
 
     /** Host endpoint lookup used by the clean-room CatVod Spider proxyUrl API. */
     public static String getProxyBaseUrl(String siteKey, boolean local) {
-        if (!local) throw new UnsupportedOperationException("LAN Spider proxy URLs are not enabled");
+        // The TV's own Media3/LibVLC player is the consumer. Even when an
+        // extension requests a non-local URL, keep the endpoint loopback-only;
+        // LAN exposure is intentionally not enabled by this adapter.
         String value = SITE_PROXY_URLS.get(siteKey);
         if (value == null || value.isEmpty()) throw new IllegalStateException("Spider proxy endpoint is not registered");
         return value;
