@@ -54,12 +54,26 @@ public class VodSpiderJavaRuntimeTest {
         public Object proxy(String wrongType) { return wrongType; }
     }
 
+    @Test public void retriesStaticProxyOnlyForDefaultNotFoundResponse() {
+        assertTrue(VodSpiderJavaRuntime.isProxyNotFound(new Object[]{404, "text/plain", ""}));
+        assertFalse(VodSpiderJavaRuntime.isProxyNotFound(new Object[]{200, "video/mp2t", ""}));
+        assertFalse(VodSpiderJavaRuntime.isProxyNotFound(new Object[]{500, "text/plain", ""}));
+    }
+
     @Test public void findsOnlyCompatibleStaticProxyEntry() {
         Method method = VodSpiderJavaRuntime.findStaticMethod(StaticProxyFixture.class,
                 "proxy", new Object[]{new HashMap<String, String>()});
         assertNotNull(method);
         assertTrue(java.lang.reflect.Modifier.isStatic(method.getModifiers()));
         assertEquals(Map.class, method.getParameterTypes()[0]);
+        Method live = null;
+        try {
+            live = VodSpiderJavaRuntime.findMethod(Fixture.class, "liveContent",
+                    new Object[]{"https://example.invalid/live.m3u8"}, true);
+        } catch (NoSuchMethodException impossible) {
+            throw new AssertionError(impossible);
+        }
+        assertNotNull(live);
     }
 
     @Test public void resolvesCatVodCollectionInterfaces() throws Exception {
