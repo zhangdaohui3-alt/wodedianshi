@@ -130,6 +130,10 @@ public final class NetSocket implements AutoCloseable {
             if (header.getKey() != null && header.getValue() != null)
                 request.header(header.getKey(), header.getValue());
         }
+        if (connectTimeoutMs > 0) {
+            timeoutTask = TIMER.schedule(() -> expire(token, "WebSocket connection timeout"),
+                    connectTimeoutMs, TimeUnit.MILLISECONDS);
+        }
         socket = client.newWebSocket(request.build(), new WebSocketListener() {
             @Override public void onOpen(WebSocket webSocket, Response response) {
                 if (!isCurrent(token)) { webSocket.cancel(); return; }
@@ -147,13 +151,13 @@ public final class NetSocket implements AutoCloseable {
             }
 
             @Override public void onMessage(WebSocket webSocket, String text) {
-                if (!isCurrent(token)) return;
+                if (!isCurrent(token) || closing) return;
                 armIdle(token);
                 emit(new Event("message", text, 0, null, null));
             }
 
             @Override public void onMessage(WebSocket webSocket, ByteString bytes) {
-                if (!isCurrent(token)) return;
+                if (!isCurrent(token) || closing) return;
                 armIdle(token);
                 emit(new Event("message", bytes.toByteArray(), 0, null, null));
             }
@@ -179,12 +183,7 @@ public final class NetSocket implements AutoCloseable {
                 }
                 finishOrRetry(token, code, reason, message(failure), recoverable);
             }
-        });
-        if (connectTimeoutMs > 0) {
-            timeoutTask = TIMER.schedule(() -> expire(token, "WebSocket connection timeout"),
-                    connectTimeoutMs, TimeUnit.MILLISECONDS);
-        }
-    }
+        });    }
 
     private static String normalizeUrl(String value) {
         if (value == null) throw new IllegalArgumentException("WebSocket URL is required");
