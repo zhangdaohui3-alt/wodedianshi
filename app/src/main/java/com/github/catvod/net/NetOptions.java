@@ -109,6 +109,12 @@ public class NetOptions {
     public boolean isCookie() { return useCookies; }
     public JsonElement getData() { return data; }
     public JsonElement getParams() { return params; }
+
+    String message() {
+        if (data == null) return body;
+        if (data.isJsonPrimitive() && data.getAsJsonPrimitive().isString()) return data.getAsString();
+        return data.toString();
+    }
     public java.util.Map<String,String> getHeader() {
         java.util.LinkedHashMap<String,String> result = new java.util.LinkedHashMap<>();
         for (java.util.Iterator<String> keys=headers.keys();keys.hasNext();) {
