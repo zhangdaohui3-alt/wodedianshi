@@ -10,11 +10,13 @@ import java.security.MessageDigest;
 
 /** Per-site persistent key/value storage for Java Spider extensions. */
 public final class Local {
+    public final String siteKey;
     private final String preferencesName;
 
     public Local(String siteKey) {
         if (siteKey == null || siteKey.trim().isEmpty())
             throw new IllegalArgumentException("Local requires a site key");
+        this.siteKey = siteKey;
         preferencesName = "spider_local_" + digest(siteKey);
     }
 
