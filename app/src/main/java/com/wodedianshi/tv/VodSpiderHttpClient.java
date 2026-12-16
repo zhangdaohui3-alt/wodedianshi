@@ -114,6 +114,90 @@ public final class VodSpiderHttpClient {
         }
     }
 
+    /**
+     * A live upstream response. The connection remains owned until close(), so media
+     * bodies are never buffered into memory and Range requests can be passed through.
+     */
+    public static final class StreamResponse implements AutoCloseable {
+        public final int statusCode;
+        public final String finalUrl;
+        public final String contentType;
+        public final Map<String, String> headers;
+        private final HttpURLConnection connection;
+        private final InputStream body;
+        private boolean closed;
+
+        private StreamResponse(int statusCode, String finalUrl, String contentType,
+                               Map<String, String> headers, HttpURLConnection connection,
+                               InputStream body) {
+            this.statusCode = statusCode;
+            this.finalUrl = finalUrl;
+            this.contentType = contentType;
+            this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+            this.connection = connection;
+            this.body = body;
+        }
+
+        /** Returns the live body; closing it also releases the upstream connection. */
+        public synchronized InputStream body() {
+            if (closed) throw new IllegalStateException("Spider stream is closed");
+            return new java.io.FilterInputStream(body) {
+                private boolean streamClosed;
+                @Override public void close() throws java.io.IOException {
+                    if (streamClosed) return;
+                    streamClosed = true;
+                    StreamResponse.this.close();
+                }
+            };
+        }
+
+        @Override public synchronized void close() {
+            if (closed) return;
+            closed = true;
+            try { body.close(); } catch (Exception ignored) { }
+            connection.disconnect();
+        }
+    }
+
+    /**
+     * Opens a media GET without reading or limiting the response body.
+     * Callers must close the returned response when playback releases the route.
+     * Redirects are deliberately returned to the caller for destination re-validation.
+     */
+    public static StreamResponse openStream(String address, Map<String, String> requestHeaders,
+                                            Proxy proxy, int timeoutMs) throws Exception {
+        URI uri = validateHttpUrl(address);
+        validateTimeout(timeoutMs);
+        Map<String, String> safeHeaders = validateHeaders(requestHeaders);
+        HttpURLConnection connection = null;
+        try {
+            URL url = uri.toURL();
+            connection = (HttpURLConnection) (proxy == null
+                    ? url.openConnection() : url.openConnection(proxy));
+            connection.setConnectTimeout(timeoutMs);
+            connection.setReadTimeout(timeoutMs);
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            connection.setRequestProperty("User-Agent", "MyTV-VOD-SpiderHost/1");
+            for (Map.Entry<String, String> header : safeHeaders.entrySet())
+                connection.setRequestProperty(header.getKey(), header.getValue());
+
+            int status = connection.getResponseCode();
+            Map<String, String> responseHeaders = copyResponseHeaders(connection);
+            String contentType = connection.getContentType();
+            InputStream body = status >= 400 ? connection.getErrorStream()
+                    : connection.getInputStream();
+            if (body == null) body = new java.io.ByteArrayInputStream(new byte[0]);
+            return new StreamResponse(status, uri.toString(), contentType,
+                    responseHeaders, connection, body);
+        } catch (Exception failure) {
+            if (connection != null) connection.disconnect();
+            throw failure;
+        }
+    }
+
     /** URL policy is public for deterministic validation tests and redirect re-checks. */
     static URI validateHttpUrl(String address) {
         if (address == null || address.trim().isEmpty() || address.length() > 8192)
