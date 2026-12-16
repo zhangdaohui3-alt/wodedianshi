@@ -23,6 +23,20 @@ public class VodSpiderInitHookTest {
         assertTrue(Init.called);
     }
 
+    @Test public void initializesSameJarRevisionOnlyOnce() throws Exception {
+        Init.called = false;
+        Init.callCount = 0;
+        String jarRevision = "fixture-jar-revision-" + System.nanoTime();
+
+        VodSpiderJavaRuntime.initializeJarOnce(
+                jarRevision, getClass().getClassLoader(), null);
+        VodSpiderJavaRuntime.initializeJarOnce(
+                jarRevision, getClass().getClassLoader(), null);
+
+        assertTrue(Init.called);
+        assertEquals(1, Init.callCount);
+    }
+
     @Test public void missingOptionalInitClassIsAllowed() throws Exception {
         ClassLoader withoutInit = new ClassLoader(VodSpiderInitHookTest.class.getClassLoader()) {
             @Override protected Class<?> loadClass(String name, boolean resolve)
