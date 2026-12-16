@@ -6396,6 +6396,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             String requestUrl=VodT4HttpAdapter.buildPlayUrl(
                 requested.t4Api,requested.t4PlayFlag,requested.t4PlayId,requested.t4Extension);
             resolved=VodT4PlaybackParser.parsePlayResult(httpGetFast(requestUrl,requested.playbackHeaders));
+            if(resolved.requiresParser){
+              VodSpiderParserResolver.Resolved parsed=VodSpiderParserResolver.resolveEndpoint(
+                  resolved.parserUrl,resolved.pageUrl,
+                  VodRequestHeaders.merge(requested.playbackHeaders,resolved.headers),12);
+              resolved=VodT4PlaybackParser.PlayResult.resolved(parsed.url,parsed.headers);
+            }
           }catch(Exception error){
             failure=error.getMessage()==null?"T4播放解析失败":error.getMessage();
           }
