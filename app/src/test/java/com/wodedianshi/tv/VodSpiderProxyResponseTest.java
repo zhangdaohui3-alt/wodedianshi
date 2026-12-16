@@ -60,7 +60,7 @@ public class VodSpiderProxyResponseTest {
             response.getBody();
             fail("closed response must not expose its body");
         } catch (IllegalStateException expected) {
-            assertFalse(response.getBody() == body);
+            assertTrue(closed[0]);
         }
     }
 
