@@ -38,13 +38,16 @@ public class VodSpiderProxyResponseTest {
         response.close();
     }
 
-    @Test public void adaptsNanoHttpdResponseAndEnumStatus() throws Exception {
+    @Test public void adaptsNanoHttpdResponseUsingPublicSingleHeaderAccessor() throws Exception {
         final boolean[] closed = {false};
         FakeNanoHttpResponse raw = new FakeNanoHttpResponse(trackedBody(closed));
         VodSpiderProxyResponse response = VodSpiderProxyResponse.from(raw);
         assertEquals(206, response.getStatusCode());
         assertEquals("video/mp4", response.getContentType());
         assertEquals("bytes 0-9/100", response.getHeaders().get("Content-Range"));
+        assertEquals("bytes", response.getHeaders().get("Accept-Ranges"));
+        assertEquals("10", response.getHeaders().get("Content-Length"));
+        assertEquals("no-cache", response.getHeaders().get("Cache-Control"));
         assertEquals(1, response.getBody().read());
         response.close();
         assertTrue(closed[0]);
@@ -92,20 +95,34 @@ public class VodSpiderProxyResponseTest {
         };
     }
 
+    /** Mirrors NanoHTTPD.Response's public API: getHeader(String), not getHeaders(). */
     public static final class FakeNanoHttpResponse {
         private final InputStream body;
         private final Map<String, String> headers;
         FakeNanoHttpResponse(InputStream body) {
-            this(body, Collections.singletonMap("Content-Range", "bytes 0-9/100"));
+            this(body, defaultHeaders());
         }
         FakeNanoHttpResponse(InputStream body, Map<String, String> headers) {
             this.body = body;
             this.headers = headers;
         }
+        private static Map<String, String> defaultHeaders() {
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Content-Range", "bytes 0-9/100");
+            headers.put("Accept-Ranges", "bytes");
+            headers.put("Content-Length", "10");
+            headers.put("Cache-Control", "no-cache");
+            return headers;
+        }
         public FakeStatus getStatus() { return FakeStatus.PARTIAL_CONTENT; }
         public String getMimeType() { return "video/mp4"; }
         public InputStream getData() { return body; }
-        public Map<String, String> getHeaders() { return headers; }
+        public String getHeader(String name) {
+            for (Map.Entry<String, String> entry : headers.entrySet()) {
+                if (entry.getKey().equalsIgnoreCase(name)) return entry.getValue();
+            }
+            return null;
+        }
     }
 
     public enum FakeStatus {
