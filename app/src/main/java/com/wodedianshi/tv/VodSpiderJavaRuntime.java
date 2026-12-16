@@ -162,7 +162,8 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             // Consent is consumed immediately before executing untrusted plugin code.
             if (!VodSpiderAuthorizationStore.consumeAuthorization(context, sourceId))
                 throw new SecurityException("remote Spider execution is not authorized for this source");
-            // Match FongMi's JarLoader lifecycle: optional JAR-wide Init runs
+            com.github.catvod.Runtime.setContext(context.getApplicationContext());
+            // Match the published JarLoader lifecycle: optional JAR-wide Init runs
             // once per cached JAR loader, after authorization and before instances.
             initializeJarOnce(jarKey, dex, context.getApplicationContext());
             instance = constructor.newInstance();
@@ -170,7 +171,6 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance, siteKey);
             // Bind the source before init: Spider.proxyUrl() may be called during init.
             runtime.registerLocalProxy(Collections.emptyMap());
-            com.github.catvod.Runtime.setContext(context.getApplicationContext());
             // CatVod Java contract: init(Context, String). Older TVBox classes may omit init.
             Method init = findMethod(type, "init", new Object[]{context.getApplicationContext(),
                     extend == null ? "" : extend}, false);
@@ -178,6 +178,9 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                     extend == null ? "" : extend);
             return runtime;
         } catch (Throwable failure) {
+            String registeredUrl = SITE_PROXY_URLS.remove(siteKey);
+            if (registeredUrl != null && LOCAL_PROXY_SERVER != null)
+                LOCAL_PROXY_SERVER.unregister(registeredUrl);
             if (instance != null) {
                 // Match normal teardown ordering even when init fails after host
                 // injection: close network/JS resources before source cleanup.
