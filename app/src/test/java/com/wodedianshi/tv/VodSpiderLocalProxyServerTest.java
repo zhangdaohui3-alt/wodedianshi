@@ -41,6 +41,25 @@ public class VodSpiderLocalProxyServerTest {
         }
     }
 
+    @Test public void headPreservesGetRepresentationLengthWithoutBody() throws Exception {
+        final boolean[] closed = {false};
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(headers -> {
+                Map<String, String> responseHeaders = new HashMap<>();
+                responseHeaders.put("Content-Length", "4");
+                responseHeaders.put("Accept-Ranges", "bytes");
+                return VodSpiderProxyResponse.from(new Object[]{
+                        200, "video/mp4", trackedBody(new byte[]{1, 2, 3, 4}, closed), responseHeaders});
+            });
+            HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
+            connection.setRequestMethod("HEAD");
+            assertEquals(200, connection.getResponseCode());
+            assertEquals("4", connection.getHeaderField("Content-Length"));
+            assertTrue("HEAD must close the unused upstream body", closed[0]);
+            connection.disconnect();
+        }
+    }
+
     @Test public void expiredSessionReturnsNotFound() throws Exception {
         try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
             String localUrl = server.register(headers -> VodSpiderProxyResponse.from(
