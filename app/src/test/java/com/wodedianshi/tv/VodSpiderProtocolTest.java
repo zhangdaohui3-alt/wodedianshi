@@ -61,8 +61,8 @@ public class VodSpiderProtocolTest {
 
     @Test public void jxUrlAloneRequiresExternalParserEvenWhenParseFlagIsZero() throws Exception {
         VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
-                "{\\"parse\\":0,\\"jx\\":\\"https://parser.example/?url=\\","
-                        + "\\"url\\":\\"https://vip.example/watch/123\\"}");
+                "{\"parse\":0,\"jx\":\"https://parser.example/?url=\","
+                        + "\"url\":\"https://vip.example/watch/123\"}");
         assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,result.kind);
         assertTrue(result.url.isEmpty());
         assertEquals("https://parser.example/?url=",result.parser);
