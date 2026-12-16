@@ -17,10 +17,12 @@ import static org.junit.Assert.assertTrue;
 public class VodSpiderLocalProxyServerTest {
     @Test public void forwardsRangeAndStreamsPartialContentToLocalPlayer() throws Exception {
         final AtomicReference<String> forwardedRange = new AtomicReference<>();
+        final AtomicReference<String> forwardedEpisode = new AtomicReference<>();
         final boolean[] closed = {false};
         try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
             String localUrl = server.register(requestHeaders -> {
                 forwardedRange.set(requestHeaders.get("range"));
+                forwardedEpisode.set(requestHeaders.get("episode"));
                 Map<String, String> responseHeaders = new HashMap<>();
                 responseHeaders.put("Content-Range", "bytes 1-2/4");
                 responseHeaders.put("Accept-Ranges", "bytes");
@@ -29,10 +31,11 @@ public class VodSpiderLocalProxyServerTest {
                         206, "video/mp4", trackedBody(new byte[]{2, 3}, closed), responseHeaders});
             });
 
-            HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
+            HttpURLConnection connection = (HttpURLConnection) new URL(localUrl + "?episode=episode-7").openConnection();
             connection.setRequestProperty("Range", "bytes=1-2");
             assertEquals(206, connection.getResponseCode());
             assertEquals("bytes=1-2", forwardedRange.get());
+            assertEquals("episode-7", forwardedEpisode.get());
             assertEquals("bytes 1-2/4", connection.getHeaderField("Content-Range"));
             assertEquals("bytes", connection.getHeaderField("Accept-Ranges"));
             assertArrayEquals(new byte[]{2, 3}, connection.getInputStream().readAllBytes());
