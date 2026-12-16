@@ -113,7 +113,31 @@ public class NetOptions {
     String message() {
         if (data == null) return body;
         if (data.isJsonPrimitive() && data.getAsJsonPrimitive().isString()) return data.getAsString();
+        if ("form".equalsIgnoreCase(postType) && data.isJsonObject()) {
+            StringBuilder encoded = new StringBuilder();
+            for (java.util.Map.Entry<String, JsonElement> entry : data.getAsJsonObject().entrySet()) {
+                JsonElement value = entry.getValue();
+                if (value != null && value.isJsonArray()) {
+                    for (JsonElement item : value.getAsJsonArray()) appendFormValue(encoded, entry.getKey(), item);
+                } else {
+                    appendFormValue(encoded, entry.getKey(), value);
+                }
+            }
+            return encoded.toString();
+        }
         return data.toString();
+    }
+
+    private static void appendFormValue(StringBuilder output, String key, JsonElement value) {
+        if (output.length() > 0) output.append('&');
+        try {
+            output.append(java.net.URLEncoder.encode(key, "UTF-8"));
+            output.append('=');
+            output.append(java.net.URLEncoder.encode(value == null || value.isJsonNull()
+                    ? "" : value.isJsonPrimitive() ? value.getAsString() : value.toString(), "UTF-8"));
+        } catch (java.io.UnsupportedEncodingException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
     public java.util.Map<String,String> getHeader() {
         java.util.LinkedHashMap<String,String> result = new java.util.LinkedHashMap<>();
