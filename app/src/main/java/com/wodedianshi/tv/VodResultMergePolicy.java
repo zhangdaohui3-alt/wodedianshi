@@ -56,6 +56,7 @@ public final class VodResultMergePolicy {
                                                        String t4PlayFlag, String t4PlayId) {
         if (title == null || title.trim().isEmpty()) return false;
         if (isDisplayableCandidate(identifier, url, t4Api, t4PlayFlag, t4PlayId)) return true;
+        if (isSpiderIdentity(identifier)) return true;
         if (identifier == null || !identifier.startsWith("cms:")) return false;
         String sourceId = VodSourceIdentityPolicy.sourceIdFromIdentifier(identifier);
         if (sourceId.isEmpty()) return false;
@@ -63,6 +64,16 @@ public final class VodResultMergePolicy {
         int recordStart = marker + sourceId.length() + 1;
         return marker >= 0 && recordStart > marker && recordStart < identifier.length()
                 && !identifier.substring(recordStart).trim().isEmpty();
+    }
+
+    private static boolean isSpiderIdentity(String identifier) {
+        if (identifier == null || !identifier.startsWith("spider:")) return false;
+        String[] parts = identifier.split(":", -1);
+        if (parts.length != 3 && parts.length != 5) return false;
+        if (parts[1].isEmpty() || !parts[1].matches("[A-Za-z0-9_.-]{1,128}")) return false;
+        for (int i = 2; i < parts.length; i++)
+            if (parts[i].isEmpty() || !parts[i].matches("[A-Za-z0-9_-]{1,8192}")) return false;
+        return true;
     }
 
     private static boolean containsControls(String value) {
@@ -78,6 +89,7 @@ public final class VodResultMergePolicy {
                                            String cmsPlayFrom, String cmsPlayUrl) {
         if (isDisplayableDirectCandidate(identifier, url)) return true;
         if (isDisplayableCandidate(identifier, url, t4Api, t4PlayFlag, t4PlayId)) return true;
+        if (isSpiderIdentity(identifier)) return true; // Detail/playerContent resolves opaque IDs.
         return identifier != null && identifier.startsWith("cms:")
                 && VodPlaybackSourceParser.parse(cmsPlayFrom, cmsPlayUrl).episodeCount() > 0;
     }
