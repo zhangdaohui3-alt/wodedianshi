@@ -62,7 +62,7 @@ public class NetWebSocketCompatibilityTest {
         try (MockWebServer server = new MockWebServer(); Net net = new Net()) {
             server.enqueue(new MockResponse().withWebSocketUpgrade(new WebSocketListener() {
                 @Override public void onOpen(WebSocket webSocket, okhttp3.Response response) {
-                    webSocket.send(new byte[]{0, 127, (byte) 128, (byte) 255});
+                    webSocket.send(okio.ByteString.of(new byte[]{0, 127, (byte) 128, (byte) 255}));
                 }
             }));
             server.start();
