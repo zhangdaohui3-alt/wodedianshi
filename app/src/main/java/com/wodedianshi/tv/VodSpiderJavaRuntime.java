@@ -258,7 +258,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
 
     
 
-    private static boolean isProxyNotFound(Object response) {
+    static boolean isProxyNotFound(Object response) {
         if (response instanceof Object[]) {
             Object[] values = (Object[]) response;
             return values.length > 0 && values[0] instanceof Number
