@@ -6,6 +6,7 @@ import android.content.Context;
 public final class Init {
     public static Context receivedContext;
     public static boolean called;
+    public static int callCount;
     public static boolean fail;
 
     private Init() {}
@@ -14,5 +15,6 @@ public final class Init {
         if (fail) throw new IllegalStateException("fixture init failure");
         receivedContext = context;
         called = true;
+        callCount++;
     }
 }
