@@ -46,7 +46,7 @@ public class VodSpiderHttpClientTest {
         } catch (IllegalArgumentException expected) { }
     }
 
-    @Test public void enforcesTimeoutAndResponseSizeBounds() {
+    @Test public void enforcesTimeoutAndResponseSizeBounds() throws Exception {
         try {
             VodSpiderHttpClient.get("https://media.example/", null, 30000,
                     VodSpiderHttpClient.DEFAULT_MAX_RESPONSE_BYTES);
