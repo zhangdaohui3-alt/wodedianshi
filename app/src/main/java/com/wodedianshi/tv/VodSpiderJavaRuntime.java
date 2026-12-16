@@ -88,9 +88,22 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     public static VodSpiderJavaRuntime open(Context context, String sourceId,
                                             File jarFile, String className,
                                             String extend) throws Exception {
+        return open(context, sourceId, sourceId, jarFile, className, extend);
+    }
+
+    /**
+     * Opens a Spider with separate authorization identity and CatVod site key.
+     * sourceId is the local consent/registry identity; siteKey is the TVBox
+     * site's key used by Net, Local and proxyUrl routing.
+     */
+    public static VodSpiderJavaRuntime open(Context context, String sourceId, String siteKey,
+                                            File jarFile, String className,
+                                            String extend) throws Exception {
         if (context == null) throw new IllegalArgumentException("context is required");
         if (sourceId == null || sourceId.trim().isEmpty())
             throw new IllegalArgumentException("sourceId is required");
+        if (siteKey == null || siteKey.trim().isEmpty())
+            throw new IllegalArgumentException("siteKey is required");
         if (!isValidClassName(className))
             throw new IllegalArgumentException("invalid Spider class name");
         if (jarFile == null) throw new IllegalArgumentException("Spider JAR is required");
@@ -136,7 +149,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             // after authorization and before any Spider instance is constructed.
             invokeOptionalInit(dex, context.getApplicationContext());
             instance = constructor.newInstance();
-            injectCatVodHost(instance, context.getClassLoader(), sourceId);
+            injectCatVodHost(instance, context.getClassLoader(), siteKey);
             VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance);
             // CatVod Java contract: init(Context, String). Older TVBox classes may omit init.
             Method init = findMethod(type, "init", new Object[]{context.getApplicationContext(),
@@ -146,6 +159,12 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             return runtime;
         } catch (Throwable failure) {
             if (instance != null) {
+                // Match normal teardown ordering even when init fails after host
+                // injection: close network/JS resources before source cleanup.
+                try {
+                    Method close = findMethod(instance.getClass(), "close", new Object[0], false);
+                    if (close != null) close.invoke(instance);
+                } catch (Throwable ignored) { }
                 try {
                     Method destroy = findMethod(instance.getClass(), "destroy", new Object[0], false);
                     if (destroy != null) destroy.invoke(instance);
