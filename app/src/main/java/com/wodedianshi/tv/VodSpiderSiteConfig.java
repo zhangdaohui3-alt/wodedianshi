@@ -112,6 +112,12 @@ public final class VodSpiderSiteConfig {
         return result;
     }
 
+    /** Returns the same descriptor with a resolved shared/site JAR reference. */
+    public VodSpiderSiteConfig withJar(String resolvedJar) {
+        return new VodSpiderSiteConfig(key,name,api,resolvedJar,ext,timeoutSeconds,
+                searchable,quickSearch,headers);
+    }
+
     /** Stable, non-executable descriptor snapshot for the separate Spider registry. */
     public JSONObject toJson(boolean enabled) throws JSONException {
         JSONObject object = new JSONObject().put("type", 3).put("key", key).put("name", name)
