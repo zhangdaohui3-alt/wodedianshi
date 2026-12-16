@@ -59,6 +59,16 @@ public class VodT4PlaybackParserTest {
         assertEquals("sid=1", object.headers.get("Cookie"));
     }
 
+    @Test public void prefersNestedPlaybackUrlToKeepUrlAndHeadersPaired() throws Exception {
+        VodT4PlaybackParser.PlayResult result = VodT4PlaybackParser.parsePlayResult(
+                "{\"url\":\"https://wrapper.example/redirect\","
+                        + "\"header\":{\"Referer\":\"https://wrapper.example/\"},"
+                        + "\"data\":{\"url\":\"https://cdn.example/episode.m3u8\","
+                        + "\"headers\":{\"Referer\":\"https://cdn.example/\"}}}");
+        assertEquals("https://cdn.example/episode.m3u8", result.url);
+        assertEquals("https://cdn.example/", result.headers.get("Referer"));
+    }
+
     @Test public void mergesNestedHeadersWhenOuterHeaderIsEmpty() throws Exception {
         VodT4PlaybackParser.PlayResult result = VodT4PlaybackParser.parsePlayResult(
                 "{\"url\":\"https://cdn.example/a.m3u8\","
