@@ -45,14 +45,7 @@ public final class VodSpiderParserResolver {
         String pageUrl = play.qualities.get(Math.max(0, Math.min(play.selectedQuality,
                 play.qualities.size() - 1))).url;
         java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> candidates =
-                new java.util.ArrayList<>();
-        String explicit = play.parser == null ? "" : play.parser.trim();
-        if (isHttpUrlTemplate(explicit)) {
-            candidates.add(new VodSpiderSiteConfig.ParserEndpoint("Spider JX",explicit,0));
-        } else if (explicit.isEmpty() || "1".equals(explicit)
-                || "true".equalsIgnoreCase(explicit)) {
-            if (configuredParsers != null) candidates.addAll(configuredParsers);
-        }
+                selectCandidates(play,configuredParsers);
         if (candidates.isEmpty())
             throw new IOException("Spider要求TVBox解析器列表；当前来源没有可用的HTTP解析地址");
         int timeoutMs = Math.min(15000, Math.max(500, timeoutSeconds * 1000));
@@ -85,6 +78,19 @@ public final class VodSpiderParserResolver {
         throw new IOException("TVBox解析器列表没有有效的HTTP(S)解析地址");
     }
 
+    static java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> selectCandidates(
+            VodSpiderProtocol.PlayResult play,
+            java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers) {
+        java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> candidates=new java.util.ArrayList<>();
+        String explicit=play==null||play.parser==null?"":play.parser.trim();
+        if(isHttpUrlTemplate(explicit)){
+            candidates.add(new VodSpiderSiteConfig.ParserEndpoint("Spider JX",explicit,0));
+        }else if(explicit.isEmpty()||"1".equals(explicit)||"true".equalsIgnoreCase(explicit)){
+            if(configuredParsers!=null)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers)
+                if(parser!=null&&isHttpUrlTemplate(parser.url))candidates.add(parser);
+        }
+        return candidates;
+    }
     static String buildRequestUrl(String parser, String mediaPageUrl) throws Exception {
         if (!isHttpUrlTemplate(parser) || !isHttpUrl(mediaPageUrl))
             throw new IllegalArgumentException("parser and media page must be HTTP(S) URLs");
