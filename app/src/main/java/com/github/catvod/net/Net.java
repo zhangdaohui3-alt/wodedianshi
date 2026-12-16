@@ -54,6 +54,7 @@ public final class Net implements AutoCloseable {
     private final Set<HttpURLConnection> active = ConcurrentHashMap.newKeySet();
     private final Set<Net> children = ConcurrentHashMap.newKeySet();
     private final Set<NetSocket> sockets = ConcurrentHashMap.newKeySet();
+    private final Set<WebSocket> oneShotSockets = ConcurrentHashMap.newKeySet();
     private final Net parent;
     private volatile boolean closed;
 
@@ -251,6 +252,8 @@ public final class Net implements AutoCloseable {
             }
         });
         socketRef.set(socket);
+        oneShotSockets.add(socket);
+        if (closed) socket.cancel();
         try {
             boolean received = options.getTimeout() <= 0
                     ? awaitUnbounded(completed)
@@ -281,6 +284,7 @@ public final class Net implements AutoCloseable {
         } finally {
             WebSocket current = socketRef.get();
             if (current != null) current.close(1000, "one-shot complete");
+            if (current != null) oneShotSockets.remove(current);
             client.dispatcher().executorService().shutdown();
             client.connectionPool().evictAll();
         }
@@ -522,6 +526,8 @@ public final class Net implements AutoCloseable {
         children.clear();
         for (NetSocket socket : sockets) socket.cancel();
         sockets.clear();
+        for (WebSocket socket : oneShotSockets) socket.cancel();
+        oneShotSockets.clear();
         for (HttpURLConnection connection : active) release(connection);
         active.clear();
         if (parent != null) parent.children.remove(this);
