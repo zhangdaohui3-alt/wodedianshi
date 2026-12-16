@@ -142,11 +142,11 @@ public final class NetSocket implements AutoCloseable {
                 openedAtNanos = System.nanoTime();
                 try { onHandshake.onHandshake(response); } catch (Throwable ignored) {}
                 cancel(timeoutTask);
-                emit(new Event("open", null, 101, null, null));
                 if (initialData != null && !initialData.isEmpty() && !webSocket.send(initialData)) {
-                    webSocket.cancel();
+                    finishOrRetry(token, 1006, "", "IOException: WebSocket send failed", false);
                     return;
                 }
+                emit(new Event("open", null, 101, null, null));
                 armIdle(token);
             }
 
