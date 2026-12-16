@@ -101,6 +101,19 @@ public final class VodSpiderSiteConfig {
         return result;
     }
 
+    /** Stable, non-executable descriptor snapshot for the separate Spider registry. */
+    public JSONObject toJson(boolean enabled) throws JSONException {
+        JSONObject object = new JSONObject().put("key", key).put("name", name)
+                .put("api", api).put("jar", jar).put("ext", ext)
+                .put("timeout", timeoutSeconds).put("searchable", searchable)
+                .put("quickSearch", quickSearch).put("enabled", enabled);
+        JSONObject headerObject = new JSONObject();
+        for (Map.Entry<String,String> entry : headers.entrySet())
+            headerObject.put(entry.getKey(), entry.getValue());
+        object.put("header", headerObject);
+        return object;
+    }
+
     private static String clean(String value) { return value==null?"":value.trim(); }
     private static boolean hasControl(String value) {
         for(int i=0;i<value.length();i++) if(Character.isISOControl(value.charAt(i))) return true;
