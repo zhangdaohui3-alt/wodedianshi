@@ -103,7 +103,7 @@ public final class VodSpiderSiteConfig {
 
     /** Stable, non-executable descriptor snapshot for the separate Spider registry. */
     public JSONObject toJson(boolean enabled) throws JSONException {
-        JSONObject object = new JSONObject().put("key", key).put("name", name)
+        JSONObject object = new JSONObject().put("type", 3).put("key", key).put("name", name)
                 .put("api", api).put("jar", jar).put("ext", ext)
                 .put("timeout", timeoutSeconds).put("searchable", searchable)
                 .put("quickSearch", quickSearch).put("enabled", enabled);
