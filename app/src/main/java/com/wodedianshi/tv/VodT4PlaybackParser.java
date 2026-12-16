@@ -83,19 +83,32 @@ public final class VodT4PlaybackParser {
         return "";
     }
     private static Map<String,String> firstHeaders(JSONObject... objects){
+        LinkedHashMap<String,String> merged=new LinkedHashMap<>();
         for(JSONObject o:objects){
-            if(o==null)continue;Object raw=o.has("header")?o.opt("header"):o.opt("headers");
-            JSONObject json=raw instanceof JSONObject?(JSONObject)raw:null;
-            if(json==null&&raw instanceof String)try{json=new JSONObject((String)raw);}catch(Exception ignored){}
-            if(json==null)continue;
-            LinkedHashMap<String,String> out=new LinkedHashMap<>();JSONArray names=json.names();if(names==null)return out;
-            for(int i=0;i<names.length()&&out.size()<MAX_HEADERS;i++){
-                String name=names.optString(i,"").trim(),value=json.optString(name,"").trim();
-                if(validHeader(name,value))out.put(name,value);
-            }
-            return out;
+            if(o==null)continue;
+            mergeHeaderObject(merged,o.opt("header"));
+            mergeHeaderObject(merged,o.opt("headers"));
         }
-        return Collections.emptyMap();
+        return Collections.unmodifiableMap(merged);
+    }
+    /** Merge wrapper and nested playerContent headers; deeper response fields win. */
+    private static void mergeHeaderObject(LinkedHashMap<String,String> target,Object raw){
+        JSONObject json=raw instanceof JSONObject?(JSONObject)raw:null;
+        if(json==null&&raw instanceof String){
+            try{json=new JSONObject((String)raw);}catch(Exception ignored){}
+        }
+        if(json==null)return;
+        JSONArray names=json.names();if(names==null)return;
+        for(int i=0;i<names.length()&&target.size()<MAX_HEADERS;i++){
+            String name=names.optString(i,"").trim(),value=json.optString(name,"").trim();
+            if(!validHeader(name,value))continue;
+            String previous=null;
+            for(String existing:target.keySet()){
+                if(existing.equalsIgnoreCase(name)){previous=existing;break;}
+            }
+            if(previous!=null)target.remove(previous);
+            target.put(name,value);
+        }
     }
     private static boolean validHeader(String name,String value){
         if(name.isEmpty()||name.length()>128||value.length()>4096||containsControls(name)||containsControls(value))return false;
