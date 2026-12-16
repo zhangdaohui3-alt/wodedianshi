@@ -183,7 +183,7 @@ public final class Net implements AutoCloseable {
 
     /** Persistent CatVod WebSocket connection. The callback may run on a background thread. */
     public NetSocket connect(String url, String optionsJson,
-                             NetSocket.Listener callback) {
+                             NetSocket.Listener callback) throws IOException {
         ensureOpen();
         if (callback == null) throw new IllegalArgumentException("WebSocket callback is required");
         NetOptions options = NetOptions.from(optionsJson);
@@ -192,7 +192,7 @@ public final class Net implements AutoCloseable {
         OkHttpClient client = webSocketClient(options);
         NetSocket[] holder = new NetSocket[1];
         NetSocket socket = new NetSocket(client, webSocketUrl(url, options), headers, webSocketInitialData(options),
-                options.getIdle(), options.isReconnect(), callback,
+                options.getTimeout(), options.getIdle(), options.isReconnect(), callback,
                 response -> {
                     if (usesCookies(options) && cookies != null) {
                         for (String cookie : response.headers().values("Set-Cookie"))
