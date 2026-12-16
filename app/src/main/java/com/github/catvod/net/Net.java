@@ -117,6 +117,48 @@ public final class Net implements AutoCloseable {
         return NetOptions.from(value.toString());
     }
 
+    /** CatVod-compatible structured request result. */
+    public Result request(String url, NetOptions options) {
+        NetOptions actual = options == null ? NetOptions.defaults() : options;
+        try {
+            HttpURLConnection connection = open(url, actual);
+            try {
+                int code = connection.getResponseCode();
+                updateCookies(connection, url, actual);
+                byte[] body;
+                try (InputStream input = responseStream(connection, code);
+                     ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = input.read(buffer)) >= 0) output.write(buffer, 0, count);
+                    body = output.toByteArray();
+                }
+                return Result.success(code, responseHeaders(connection), body);
+            } finally {
+                release(connection);
+            }
+        } catch (Exception failure) {
+            return Result.failure(failure);
+        }
+    }
+
+    public Object[] reqParts(String url, String optionsJson) {
+        NetOptions actual = NetOptions.from(optionsJson);
+        return request(url, actual).parts(actual);
+    }
+
+    public Object[] wsParts(String url, String optionsJson) {
+        NetOptions actual = NetOptions.from(optionsJson);
+        return Result.failure(new UnsupportedOperationException("WebSocket transport is not available in this host build"))
+                .parts(actual);
+    }
+
+    public String ws(String url, String optionsJson) {
+        NetOptions actual = NetOptions.from(optionsJson);
+        return Result.failure(new UnsupportedOperationException("WebSocket transport is not available in this host build"))
+                .json(actual);
+    }
+
     public String req(String url, String optionsJson) throws Exception {
         NetOptions options = NetOptions.from(optionsJson);
         HttpURLConnection connection = open(url, options);
@@ -279,6 +321,74 @@ public final class Net implements AutoCloseable {
         for (HttpURLConnection connection : active) release(connection);
         active.clear();
         if (parent != null) parent.children.remove(this);
+    }
+
+    public static final class Result {
+        public final Object code;
+        public final Map<String, Object> headers;
+        public final byte[] body;
+        public final String error;
+
+        private Result(Object code, Map<String, Object> headers, byte[] body, String error) {
+            this.code = code;
+            this.headers = headers;
+            this.body = body;
+            this.error = error;
+        }
+
+        static Result success(int code, Map<String, String> sourceHeaders, byte[] body) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.putAll(sourceHeaders);
+            return new Result(code, Collections.unmodifiableMap(values), body, null);
+        }
+
+        public static Result failure(Throwable failure) {
+            String message = failure == null ? "Network request failed"
+                    : failure.getClass().getSimpleName() + ": "
+                    + (failure.getMessage() == null ? "Network request failed" : failure.getMessage());
+            return new Result("", Collections.<String, Object>emptyMap(), new byte[0], message);
+        }
+
+        private Map<String, Object> metadata() {
+            Map<String, Object> value = new LinkedHashMap<>();
+            value.put("code", code);
+            value.put("headers", headers);
+            if (error != null) value.put("error", error);
+            return value;
+        }
+
+        private Object content(NetOptions options) {
+            if (error != null) return "";
+            switch (options.getBuffer()) {
+                case 1:
+                case 3: return body;
+                case 2: return android.util.Base64.encodeToString(body, android.util.Base64.NO_WRAP);
+                default:
+                    try { return new String(body, options.getCharset()); }
+                    catch (Exception invalidCharset) { return new String(body, StandardCharsets.UTF_8); }
+            }
+        }
+
+        public Object[] parts(NetOptions options) {
+            return new Object[]{new JSONObject(metadata()).toString(), content(options)};
+        }
+
+        public String json(NetOptions options) {
+            JSONObject value = new JSONObject(metadata());
+            try {
+                Object content = content(options);
+                if (content instanceof byte[]) content = android.util.Base64.encodeToString((byte[]) content, android.util.Base64.NO_WRAP);
+                value.put("content", content);
+                return value.toString();
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+        }
+
+        public String text() {
+            try { return new String(body, StandardCharsets.UTF_8.name()); }
+            catch (Exception impossible) { return ""; }
+        }
     }
 
     public static final class StreamResult extends FilterInputStream {
