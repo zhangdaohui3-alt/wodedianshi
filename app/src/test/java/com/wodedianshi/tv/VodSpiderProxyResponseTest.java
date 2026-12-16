@@ -5,6 +5,7 @@ import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -27,6 +28,22 @@ public class VodSpiderProxyResponseTest {
         assertEquals(1, response.getBody().read());
         response.close();
         assertTrue("proxy response must close its upstream stream", closed[0]);
+    }
+
+    @Test public void acceptsListFormCatVodProxyTupleAndClosesStream() throws Exception {
+        final boolean[] closed = {false};
+        ByteArrayInputStream body = trackedBody(closed);
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Content-Range", "bytes 10-19/100");
+        VodSpiderProxyResponse response = VodSpiderProxyResponse.from(Arrays.asList(
+                206, "video/mp4", body, headers));
+
+        assertEquals(206, response.getStatusCode());
+        assertEquals("video/mp4", response.getContentType());
+        assertEquals("bytes 10-19/100", response.getHeaders().get("Content-Range"));
+        assertEquals(1, response.getBody().read());
+        response.close();
+        assertTrue("List-form proxy tuple must transfer stream ownership", closed[0]);
     }
 
     @Test public void acceptsNullOptionalTupleHeaders() throws Exception {
