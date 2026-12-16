@@ -125,4 +125,39 @@ public class NetWebSocketCompatibilityTest {
         }
     }
 
+    @Test public void wsEncodesRepeatedParamsAndUpdatesSessionCookies() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            AtomicReference<String> cookie = new AtomicReference<>("session=before");
+            Net.Cookies jar = new Net.Cookies() {
+                @Override public String getCookie(String url) { return cookie.get(); }
+                @Override public boolean setCookie(String url, String value) {
+                    cookie.set(value);
+                    return true;
+                }
+            };
+            try (Net net = new Net(jar)) {
+                server.enqueue(new MockResponse().addHeader("Set-Cookie", "session=after; Path=/")
+                        .withWebSocketUpgrade(new WebSocketListener() {
+                            @Override public void onOpen(WebSocket webSocket, okhttp3.Response response) {
+                                webSocket.send("ack");
+                            }
+                        }));
+                server.start();
+
+                JSONObject options = new JSONObject();
+                options.put("timeout", 3000);
+                options.put("cookie", true);
+                options.put("params", new JSONObject().put("id", new org.json.JSONArray().put("one").put("two")));
+                String url = "ws://" + server.getHostName() + ":" + server.getPort() + "/socket";
+                JSONObject result = new JSONObject(net.ws(url, options.toString()));
+                okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(3, TimeUnit.SECONDS);
+
+                assertEquals(101, result.getInt("code"));
+                assertEquals("/socket?id=one&id=two", request.getPath());
+                assertEquals("session=before", request.getHeader("Cookie"));
+                assertEquals("session=after; Path=/", cookie.get());
+            }
+        }
+    }
+
 }
