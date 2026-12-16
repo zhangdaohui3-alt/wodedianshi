@@ -2,8 +2,10 @@ package com.wodedianshi.tv;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
+import java.net.Proxy;
 import java.net.URI;
 import java.net.URL;
 import java.util.Collections;
@@ -12,11 +14,11 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Explicit, bounded HTTP capability for a future TVBox/CatVod Spider host.
+ * Bounded HTTP capability for TVBox/CatVod Spider hosts.
  *
- * No process-wide CookieHandler, implicit cookie jar, proxy settings, file URLs,
- * automatic redirects, or Android objects are exposed to remote JavaScript.
- * Cookie/session values are only sent when the caller explicitly supplies a header.
+ * Requests are explicit: no process-wide CookieHandler, implicit cookie jar,
+ * automatic redirects, or Android objects are exposed to remote extensions.
+ * Cookies and sessions are carried by caller-owned headers/session state.
  */
 public final class VodSpiderHttpClient {
     public static final int DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -47,34 +49,56 @@ public final class VodSpiderHttpClient {
 
     private VodSpiderHttpClient() {}
 
-    /**
-     * Performs one HTTP(S) request. Redirects are returned to the Spider host as 3xx;
-     * the host must explicitly validate and request the next URL.
-     */
+    /** Backwards-compatible GET entry point. */
     public static Response get(String address, Map<String, String> requestHeaders,
                                int timeoutMs, int maxResponseBytes) throws Exception {
+        return request(address, "GET", requestHeaders, null, null, timeoutMs, maxResponseBytes);
+    }
+
+    /**
+     * Executes a bounded GET, POST, or HEAD request.
+     *
+     * The optional Proxy is supplied per request; it never changes process-wide networking.
+     * Redirects remain visible as 3xx so the host can validate each destination before following.
+     * POST bodies are byte-exact and are never silently converted to form data.
+     */
+    public static Response request(String address, String method,
+                                   Map<String, String> requestHeaders, byte[] requestBody,
+                                   Proxy proxy, int timeoutMs, int maxResponseBytes) throws Exception {
         URI uri = validateHttpUrl(address);
         validateTimeout(timeoutMs);
         validateMaxBytes(maxResponseBytes);
         Map<String, String> safeHeaders = validateHeaders(requestHeaders);
+        String verb = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
+        if (!("GET".equals(verb) || "POST".equals(verb) || "HEAD".equals(verb)))
+            throw new IllegalArgumentException("Spider HTTP method must be GET, POST, or HEAD");
+        if (!"POST".equals(verb) && requestBody != null && requestBody.length != 0)
+            throw new IllegalArgumentException("only POST may carry a Spider request body");
+        if (requestBody != null && requestBody.length > MAX_RESPONSE_BYTES)
+            throw new IllegalArgumentException("Spider request body exceeds 8 MiB");
 
         HttpURLConnection connection = null;
         try {
             URL url = uri.toURL();
-            connection = (HttpURLConnection) url.openConnection();
+            connection = (HttpURLConnection) (proxy == null
+                    ? url.openConnection() : url.openConnection(proxy));
             connection.setConnectTimeout(timeoutMs);
             connection.setReadTimeout(timeoutMs);
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
-            connection.setRequestMethod("GET");
+            connection.setRequestMethod(verb);
             connection.setRequestProperty("Accept-Encoding", "identity");
             connection.setRequestProperty("User-Agent", "MyTV-VOD-SpiderHost/1");
-            for (Map.Entry<String, String> header : safeHeaders.entrySet()) {
-                // User-Agent is an explicit source header when supplied.
-                if ("User-Agent".equalsIgnoreCase(header.getKey())) {
-                    connection.setRequestProperty("User-Agent", header.getValue());
-                } else {
-                    connection.setRequestProperty(header.getKey(), header.getValue());
+            for (Map.Entry<String, String> header : safeHeaders.entrySet())
+                connection.setRequestProperty(header.getKey(), header.getValue());
+
+            if ("POST".equals(verb)) {
+                byte[] body = requestBody == null ? new byte[0] : requestBody;
+                connection.setDoOutput(true);
+                connection.setFixedLengthStreamingMode(body.length);
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(body);
+                    output.flush();
                 }
             }
 
@@ -82,7 +106,7 @@ public final class VodSpiderHttpClient {
             Map<String, String> responseHeaders = copyResponseHeaders(connection);
             String contentType = connection.getContentType();
             InputStream stream = status >= 400 ? connection.getErrorStream()
-                    : connection.getInputStream();
+                    : ("HEAD".equals(verb) ? null : connection.getInputStream());
             byte[] body = stream == null ? new byte[0] : readBounded(stream, maxResponseBytes);
             return new Response(status, uri.toString(), contentType, responseHeaders, body);
         } finally {
@@ -118,8 +142,6 @@ public final class VodSpiderHttpClient {
     }
 
     private static boolean isPrivateLiteralAddress(String host) {
-        // Only inspect literal IP addresses here. Hostname resolution is intentionally not
-        // performed on the caller/UI thread; a production proxy must enforce DNS/IP policy.
         if (!(host.matches("[0-9.]+") || host.indexOf(':') >= 0)) return false;
         try {
             InetAddress address = InetAddress.getByName(host);
