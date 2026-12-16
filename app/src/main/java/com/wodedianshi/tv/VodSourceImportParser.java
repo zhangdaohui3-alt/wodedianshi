@@ -82,11 +82,16 @@ public final class VodSourceImportParser {
                 // for csp_ entries so they can actually resolve their bytecode.
                 String defaultJar = root.optString("spider", "");
                 if (defaultJar.trim().isEmpty()) defaultJar = root.optString("jar", "");
+                List<VodSpiderSiteConfig.ParserEndpoint> parsers =
+                        VodSpiderSiteConfig.parseParsers(root.optJSONArray("parses"));
                 JSONArray sites = root.optJSONArray("sites");
                 if (sites == null) sites = root.optJSONArray("sources");
                 if (sites == null) sites = root.optJSONArray("records");
                 if (sites != null) collectSpiderSites(sites, result, defaultJar);
                 else if (root.optInt("type", -1) == 3) addSpiderSite(root, result, defaultJar);
+                if (!parsers.isEmpty()) {
+                    for (int i=0;i<result.size();i++) result.set(i,result.get(i).withParsers(parsers));
+                }
             }
         } catch (Exception ignored) {
             // Invalid or unsupported config is not executable and is not imported.

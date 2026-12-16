@@ -4,6 +4,72 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class VodSpiderProtocolTest {
+    @Test public void importsAndPersistsTopLevelTvBoxParsesForSpiderSites() throws Exception {
+        String config="{\"spider\":\"https://cdn.example/spider.jar\",\"parses\":["
+                +"{\"name\":\"解析A\",\"url\":\"https://parse-a.example/?url=\",\"type\":0},"
+                +"{\"name\":\"解析B\",\"url\":\"https://parse-b.example/resolve/{url}\",\"type\":1}],"
+                +"\"sites\":[{\"type\":3,\"key\":\"demo\",\"name\":\"Demo\",\"api\":\"csp_Demo\"}]}";
+        java.util.List<VodSpiderSiteConfig> sites=VodSourceImportParser.parseSpiderSites(config);
+        assertEquals(1,sites.size());
+        assertEquals(2,sites.get(0).parsers.size());
+        assertEquals("解析A",sites.get(0).parsers.get(0).name);
+        assertEquals("https://parse-b.example/resolve/{url}",sites.get(0).parsers.get(1).url);
+        org.json.JSONObject saved=sites.get(0).toJson(false);
+        VodSpiderSiteConfig restored=VodSpiderSiteConfig.parse(saved);
+        assertEquals(2,restored.parsers.size());
+        assertEquals("https://parse-a.example/?url=",restored.parsers.get(0).url);
+    }
+
+    @Test public void parserTypeOneHonorsFlagAndPersistsParserHeaders() throws Exception {
+        String config="{\"parses\":[{\"name\":\"JSON解析\",\"type\":1,\"url\":\"https://jx.example/api?url=\","
+                +"\"ext\":{\"flag\":[\"qq\"],\"header\":{\"Referer\":\"https://source.example/\"}}}],"
+                +"\"sites\":[{\"type\":3,\"key\":\"demo\",\"name\":\"Demo\",\"api\":\"csp_Demo\"}]}";
+        VodSpiderSiteConfig site=VodSourceImportParser.parseSpiderSites(config).get(0);
+        VodSpiderSiteConfig.ParserEndpoint parser=site.parsers.get(0);
+        assertEquals(1,parser.type);
+        assertEquals("https://source.example/",parser.headers.get("Referer"));
+        assertEquals(java.util.Collections.singletonList("qq"),parser.flags);
+        org.json.JSONObject stored=site.toJson(false);
+        VodSpiderSiteConfig restored=VodSpiderSiteConfig.parse(stored);
+        assertEquals("https://source.example/",restored.parsers.get(0).headers.get("Referer"));
+        assertEquals(java.util.Collections.singletonList("qq"),restored.parsers.get(0).flags);
+        VodSpiderProtocol.PlayResult qq=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"flag\":\"qq\",\"url\":\"https://vip.example/watch\"}");
+        VodSpiderProtocol.PlayResult iqiyi=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"flag\":\"iqiyi\",\"url\":\"https://vip.example/watch\"}");
+        assertEquals(1,VodSpiderParserResolver.selectCandidates(qq,restored.parsers).size());
+        assertEquals(0,VodSpiderParserResolver.selectCandidates(iqiyi,restored.parsers).size());
+    }
+
+    @Test public void jxOneSelectsOrderedConfigParsersAndExplicitJxWins() throws Exception {
+        VodSpiderProtocol.PlayResult fallback=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"url\":\"https://vip.example/watch\"}");
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
+                new VodSpiderSiteConfig.ParserEndpoint("A","https://a.example/?url=",0),
+                new VodSpiderSiteConfig.ParserEndpoint("B","https://b.example/?url=",1));
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
+                VodSpiderParserResolver.selectCandidates(fallback,configured);
+        assertEquals(1,selected.size());
+        assertEquals("B",selected.get(0).name);
+
+        VodSpiderProtocol.PlayResult explicit=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"jx\":\"https://direct.example/?url=\",\"url\":\"https://vip.example/watch\"}");
+        selected=VodSpiderParserResolver.selectCandidates(explicit,configured);
+        assertEquals(1,selected.size());
+        assertEquals("Spider JX",selected.get(0).name);
+        assertEquals("https://direct.example/?url=",selected.get(0).url);
+    }
+
+    @Test public void ignoresUnsafeTopLevelParserEntriesWithoutDroppingValidOnes() {
+        String config="{\"parses\":[{\"name\":\"bad\",\"url\":\"file:///bad\"},"
+                +"{\"name\":\"good\",\"url\":\"https://good.example/?url=\"}],"
+                +"\"sites\":[{\"type\":3,\"key\":\"demo\",\"name\":\"Demo\",\"api\":\"csp_Demo\"}]}";
+        java.util.List<VodSpiderSiteConfig> sites=VodSourceImportParser.parseSpiderSites(config);
+        assertEquals(1,sites.size());
+        assertEquals(1,sites.get(0).parsers.size());
+        assertEquals("good",sites.get(0).parsers.get(0).name);
+    }
+
     @Test public void parsesTypeThreeJsSpiderSiteAndPreservesExt() throws Exception {
         VodSpiderSiteConfig site=VodSpiderSiteConfig.parse(
                 "{\"type\":3,\"key\":\"drpy_demo\",\"name\":\"测试 JS Spider\","

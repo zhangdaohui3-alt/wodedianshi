@@ -17,6 +17,17 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.WebSocket;
+import okhttp3.WebSocketListener;
+import okio.ByteString;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,6 +53,8 @@ public final class Net implements AutoCloseable {
     public final String siteKey;
     private final Set<HttpURLConnection> active = ConcurrentHashMap.newKeySet();
     private final Set<Net> children = ConcurrentHashMap.newKeySet();
+    private final Set<NetSocket> sockets = ConcurrentHashMap.newKeySet();
+    private final Set<WebSocket> oneShotSockets = ConcurrentHashMap.newKeySet();
     private final Net parent;
     private volatile boolean closed;
 
@@ -147,16 +160,236 @@ public final class Net implements AutoCloseable {
         return request(url, actual).parts(actual);
     }
 
+    /** One-shot CatVod WebSocket exchange: return the first complete message and close. */
     public Object[] wsParts(String url, String optionsJson) {
-        NetOptions actual = NetOptions.from(optionsJson);
-        return Result.failure(new UnsupportedOperationException("WebSocket transport is not available in this host build"))
-                .parts(actual);
+        NetOptions actual = NetOptions.defaults();
+        try {
+            actual = NetOptions.from(optionsJson);
+            return webSocketOnce(url, actual).parts(actual);
+        } catch (Exception failure) {
+            return Result.failure(failure).parts(actual);
+        }
     }
 
     public String ws(String url, String optionsJson) {
-        NetOptions actual = NetOptions.from(optionsJson);
-        return Result.failure(new UnsupportedOperationException("WebSocket transport is not available in this host build"))
-                .json(actual);
+        NetOptions actual = NetOptions.defaults();
+        try {
+            actual = NetOptions.from(optionsJson);
+            return webSocketOnce(url, actual).json(actual);
+        } catch (Exception failure) {
+            return Result.failure(failure).json(actual);
+        }
+    }
+
+    /** Persistent CatVod WebSocket connection. The callback may run on a background thread. */
+    public NetSocket connect(String url, String optionsJson,
+                             NetSocket.Listener callback) throws IOException {
+        ensureOpen();
+        if (callback == null) throw new IllegalArgumentException("WebSocket callback is required");
+        NetOptions options = NetOptions.from(optionsJson);
+        if (options.getTimeout() <= 0) throw new IllegalArgumentException("WebSocket requires a connect timeout");
+        Map<String, String> headers = webSocketHeaders(url, options);
+        OkHttpClient client = webSocketClient(options);
+        NetSocket[] holder = new NetSocket[1];
+        NetSocket socket = new NetSocket(client, webSocketUrl(url, options), () -> webSocketHeaders(url, options), webSocketInitialData(options),
+                options.getTimeout(), options.getIdle(), options.isReconnect(), callback,
+                response -> {
+                    if (usesCookies(options) && cookies != null) {
+                        for (String cookie : response.headers().values("Set-Cookie"))
+                            cookies.setCookie(url, cookie);
+                    }
+                },
+                () -> {
+                    NetSocket value = holder[0];
+                    if (value != null) sockets.remove(value);
+                    client.dispatcher().executorService().shutdown();
+                    client.connectionPool().evictAll();
+                });
+        holder[0] = socket;
+        sockets.add(socket);
+        if (closed) socket.cancel();
+        else socket.start();
+        return socket;
+    }
+
+    private Result webSocketOnce(String address, NetOptions options) {
+        ensureOpen();
+        if (options.getTimeout() <= 0)
+            return Result.failure(new IllegalArgumentException("WebSocket requires a timeout"));
+        final CountDownLatch completed = new CountDownLatch(1);
+        final CountDownLatch socketClosed = new CountDownLatch(1);
+        final AtomicReference<Response> handshake = new AtomicReference<>();
+        final AtomicReference<byte[]> payload = new AtomicReference<>();
+        final AtomicReference<Throwable> failure = new AtomicReference<>();
+        final AtomicReference<WebSocket> socketRef = new AtomicReference<>();
+        OkHttpClient client = webSocketClient(options);
+        Request request;
+        try {
+            Request.Builder requestBuilder = new Request.Builder().url(webSocketUrl(address, options));
+            for (Map.Entry<String, String> header : webSocketHeaders(address, options).entrySet()) {
+                if (header.getKey() != null && header.getValue() != null)
+                    requestBuilder.header(header.getKey(), header.getValue());
+            }
+            request = requestBuilder.build();
+        } catch (Exception invalid) {
+            return Result.failure(invalid);
+        }
+        WebSocket socket = client.newWebSocket(request, new WebSocketListener() {
+            @Override public void onOpen(WebSocket webSocket, Response response) {
+                handshake.set(response);
+                String first = webSocketInitialData(options);
+                if (first != null && !first.isEmpty() && !webSocket.send(first)) {
+                    failure.set(new IOException("WebSocket initial message was not accepted"));
+                    completed.countDown();
+                }
+            }
+            @Override public void onMessage(WebSocket webSocket, String text) {
+                payload.compareAndSet(null, text.getBytes(StandardCharsets.UTF_8));
+                completed.countDown();
+            }
+            @Override public void onMessage(WebSocket webSocket, ByteString bytes) {
+                payload.compareAndSet(null, bytes.toByteArray());
+                completed.countDown();
+            }
+            @Override public void onFailure(WebSocket webSocket, Throwable error, Response response) {
+                socketClosed.countDown();
+                if (response != null) handshake.set(response);
+                failure.set(error);
+                completed.countDown();
+            }
+            @Override public void onClosed(WebSocket webSocket, int code, String reason) {
+                socketClosed.countDown();
+                if (payload.get() == null && failure.get() == null)
+                    failure.set(new IOException("WebSocket closed before receiving a message"));
+                completed.countDown();
+            }
+        });
+        socketRef.set(socket);
+        oneShotSockets.add(socket);
+        if (closed) socket.cancel();
+        try {
+            boolean received = options.getTimeout() <= 0
+                    ? awaitUnbounded(completed)
+                    : completed.await(options.getTimeout(), TimeUnit.MILLISECONDS);
+            if (!received) {
+                socket.cancel();
+                return Result.failure(new java.net.SocketTimeoutException("WebSocket first-message timeout"));
+            }
+            Response response = handshake.get();
+            if (response != null && response.code() != 101) {
+                if (usesCookies(options) && cookies != null) {
+                    for (String cookie : response.headers().values("Set-Cookie"))
+                        cookies.setCookie(address, cookie);
+                }
+                try { return Result.handshakeFailure(response); }
+                finally { response.close(); }
+            }
+            Throwable error = failure.get();
+            if (error != null) return Result.failure(error);
+            if (response == null || response.code() != 101)
+                return Result.failure(new IOException("WebSocket upgrade failed"));
+            byte[] body = payload.get();
+            if (body == null) body = new byte[0];
+            Map<String, String> responseHeaders = new LinkedHashMap<>();
+            for (String name : response.headers().names()) {
+                responseHeaders.put(name, String.join(", ", response.headers().values(name)));
+            }
+            if (usesCookies(options) && cookies != null) {
+                for (String cookie : response.headers().values("Set-Cookie")) cookies.setCookie(address, cookie);
+            }
+            return Result.success(101, responseHeaders, body);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            socket.cancel();
+            return Result.failure(interrupted);
+        } finally {
+            WebSocket current = socketRef.get();
+            if (current != null) {
+                current.close(1000, "one-shot complete");
+                try {
+                    if (!socketClosed.await(750, TimeUnit.MILLISECONDS)) current.cancel();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    current.cancel();
+                }
+                oneShotSockets.remove(current);
+            }
+            client.dispatcher().executorService().shutdown();
+            client.connectionPool().evictAll();
+        }
+    }
+
+    private static boolean awaitUnbounded(CountDownLatch latch) throws InterruptedException {
+        latch.await();
+        return true;
+    }
+
+    private OkHttpClient webSocketClient(NetOptions options) {
+        OkHttpClient.Builder builder = new OkHttpClient.Builder()
+                .connectTimeout(options.getTimeout(), TimeUnit.MILLISECONDS)
+                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .writeTimeout(options.getTimeout(), TimeUnit.MILLISECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .retryOnConnectionFailure(false);
+        if (options.getPing() > 0) builder.pingInterval(options.getPing(), TimeUnit.MILLISECONDS);
+        return builder.build();
+    }
+
+    private Map<String, String> webSocketHeaders(String address, NetOptions options) {
+        Map<String, String> result = new LinkedHashMap<>(options.getHeader());
+        if (usesCookies(options) && cookies != null) {
+            String cookie = getCookie(address);
+            if (!cookie.isEmpty()) result.put("Cookie", cookie);
+        }
+        return result;
+    }
+
+    private static String normalizeWebSocketUrl(String address) {
+        if (address == null) throw new IllegalArgumentException("WebSocket URL is required");
+        if (address.startsWith("https://")) return "wss://" + address.substring(8);
+        if (address.startsWith("http://")) return "ws://" + address.substring(7);
+        if (address.startsWith("ws://") || address.startsWith("wss://")) return address;
+        throw new IllegalArgumentException("WebSocket URL must use ws, wss, http or https");
+    }
+
+    private static String webSocketUrl(String address, NetOptions options) {
+        String normalized = normalizeWebSocketUrl(address);
+        boolean secure = normalized.startsWith("wss://");
+        String httpAddress = secure ? "https://" + normalized.substring(6)
+                : "http://" + normalized.substring(5);
+        HttpUrl parsed = HttpUrl.get(httpAddress);
+        HttpUrl.Builder builder = parsed.newBuilder();
+        com.google.gson.JsonElement params = options.getParams();
+        if (params != null && !params.isJsonNull()) {
+            if (!params.isJsonObject()) throw new IllegalArgumentException("params must be an object");
+            for (Map.Entry<String, com.google.gson.JsonElement> entry : params.getAsJsonObject().entrySet()) {
+                com.google.gson.JsonElement value = entry.getValue();
+                if (value == null || value.isJsonNull()) continue;
+                if (value.isJsonArray()) {
+                    for (com.google.gson.JsonElement item : value.getAsJsonArray())
+                        addWebSocketQueryParameter(builder, entry.getKey(), item);
+                } else {
+                    addWebSocketQueryParameter(builder, entry.getKey(), value);
+                }
+            }
+        }
+        String result = builder.build().toString();
+        return secure ? "wss://" + result.substring(8) : "ws://" + result.substring(7);
+    }
+
+    private static void addWebSocketQueryParameter(HttpUrl.Builder builder, String key,
+                                                    com.google.gson.JsonElement value) {
+        if (value == null || value.isJsonNull()) return;
+        if (!value.isJsonPrimitive()) throw new IllegalArgumentException("Query values must be scalar");
+        builder.addQueryParameter(key, value.getAsString());
+    }
+
+    private static String webSocketInitialData(NetOptions options) {
+        com.google.gson.JsonElement value = options.getData();
+        if (value != null) return value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+                ? value.getAsString() : value.toString();
+        return options.getBody();
     }
 
     public String req(String url, String optionsJson) throws Exception {
@@ -247,7 +480,7 @@ public final class Net implements AutoCloseable {
             Object value = options.headers.opt(key);
             if (value != null && value != JSONObject.NULL) connection.setRequestProperty(key, String.valueOf(value));
         }
-        if (options.useCookies) {
+        if (usesCookies(options)) {
             String cookie = getCookie(address);
             if (!cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
         }
@@ -287,8 +520,10 @@ public final class Net implements AutoCloseable {
         }
     }
 
+    private boolean usesCookies(NetOptions options) { return parent != null || options.isCookie(); }
+
     private void updateCookies(HttpURLConnection connection, String url, NetOptions options) {
-        if (!options.useCookies || cookies == null) return;
+        if (!usesCookies(options) || cookies == null) return;
         for (Map.Entry<String, java.util.List<String>> entry : connection.getHeaderFields().entrySet()) {
             if (entry.getKey() == null || !"Set-Cookie".equalsIgnoreCase(entry.getKey())
                     || entry.getValue() == null) continue;
@@ -327,6 +562,10 @@ public final class Net implements AutoCloseable {
         closed = true;
         for (Net child : children) child.close();
         children.clear();
+        for (NetSocket socket : sockets) socket.cancel();
+        sockets.clear();
+        for (WebSocket socket : oneShotSockets) socket.cancel();
+        oneShotSockets.clear();
         for (HttpURLConnection connection : active) release(connection);
         active.clear();
         if (parent != null) parent.children.remove(this);
@@ -349,6 +588,15 @@ public final class Net implements AutoCloseable {
             Map<String, Object> values = new LinkedHashMap<>();
             values.putAll(sourceHeaders);
             return new Result(code, Collections.unmodifiableMap(values), body, null);
+        }
+
+        static Result handshakeFailure(Response response) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (String name : response.headers().names()) {
+                values.put(name, String.join(", ", response.headers().values(name)));
+            }
+            return new Result(response.code(), Collections.unmodifiableMap(values), new byte[0],
+                    "WebSocket handshake failed (HTTP " + response.code() + ")");
         }
 
         public static Result failure(Throwable failure) {
