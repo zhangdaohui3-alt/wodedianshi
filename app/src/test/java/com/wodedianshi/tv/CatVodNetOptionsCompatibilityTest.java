@@ -30,6 +30,13 @@ public class CatVodNetOptionsCompatibilityTest {
         assertTrue(options.getHeader().containsKey("Content-Type"));
     }
 
+    @Test public void exposesCatVodNetBinaryEntryPoints() throws Exception {
+        assertEquals(NetOptions.class, NetOptions.from(null).getClass());
+        assertEquals(com.google.gson.JsonElement.class, NetOptions.class.getMethod("getData").getReturnType());
+        assertEquals(Object[].class, com.github.catvod.net.Net.class.getMethod("reqParts", String.class, String.class).getReturnType());
+        assertEquals(com.github.catvod.net.Net.Result.class, com.github.catvod.net.Net.class.getMethod("request", String.class, NetOptions.class).getReturnType());
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void rejectsUnsupportedBufferModes() {
         NetOptions.from("{\"buffer\":4}");
