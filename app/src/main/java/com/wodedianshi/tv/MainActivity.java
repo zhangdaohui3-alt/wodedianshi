@@ -5318,6 +5318,49 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return record!=null&&VodRegionPolicy.isExplicitlyForeign(record.area,record.language);
   }
 
+  private ArrayList<VodItem> fetchSpiderVodCatalogue(VodSpiderSiteConfig site,String category,
+                                                            String keyword)throws Exception{
+    ArrayList<VodItem> items=new ArrayList<>();
+    if(site==null||vodSpiderSessions==null)return items;
+    VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
+    String payload;
+    if(keyword!=null&&!keyword.trim().isEmpty()){
+      payload=runtime.searchContent(keyword,site.quickSearch,"1");
+    }else if("我的影视源".equals(category)){
+      payload=runtime.homeVideoContent();
+    }else{
+      String home=runtime.homeContent(true);
+      VodSpiderCatalogueParser.Category selected=VodSpiderCatalogueParser.matchCategory(
+          VodSpiderCatalogueParser.parseCategories(home),category);
+      payload=selected==null?runtime.homeVideoContent()
+          :runtime.categoryContent(selected.id,"1",true,new java.util.HashMap<>());
+    }
+    List<VodSpiderCatalogueParser.Item> records=VodSpiderCatalogueParser.parseItems(payload);
+    if(records.isEmpty()&&"我的影视源".equals(category)){
+      List<VodSpiderCatalogueParser.Category> categories=
+          VodSpiderCatalogueParser.parseCategories(runtime.homeContent(true));
+      ArrayList<VodSpiderCatalogueParser.Item> combined=new ArrayList<>();
+      java.util.HashSet<String> seen=new java.util.HashSet<>();
+      for(int i=0;i<categories.size()&&i<4&&combined.size()<40;i++){
+        String page=runtime.categoryContent(categories.get(i).id,"1",true,new java.util.HashMap<>());
+        for(VodSpiderCatalogueParser.Item record:VodSpiderCatalogueParser.parseItems(page))
+          if(seen.add(record.id))combined.add(record);
+      }
+      records=combined;
+    }
+    java.util.HashSet<String> seen=new java.util.HashSet<>();
+    for(VodSpiderCatalogueParser.Item record:records){
+      if(items.size()>=40||record==null||!seen.add(record.id))continue;
+      String identifier=spiderCatalogueIdentifier(site.key,record.id);
+      VodItem item=new VodItem(record.title,identifier,"","Spider · "+site.name,
+          record.poster,record.playFrom,record.playUrl,record.synopsis,record.year,
+          record.remarks,site.name);
+      item.playbackHeaders=site.headers;
+      items.add(item);
+    }
+    return items;
+  }
+
   private ArrayList<VodItem> fetchCmsVodSource(VodSourceDefinition source,String keyword)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled
