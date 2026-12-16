@@ -9806,7 +9806,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private boolean hasNextVodEpisodeRoute(VodItem item){
     if(item==null)return false;
-    if(item.t4RouteCandidates!=null&&!item.t4RouteCandidates.isEmpty())return true;
+    if(item.t4RouteCandidates!=null){
+      for(VodT4PlaybackParser.Episode candidate:item.t4RouteCandidates){
+        if(candidate==null||candidate.playId==null||candidate.playId.trim().isEmpty()
+            ||candidate.lineName==null||candidate.lineName.trim().isEmpty()
+            ||candidate.playId.length()>4096)continue;
+        boolean hasControl=false;
+        for(int i=0;i<candidate.playId.length();i++)
+          if(Character.isISOControl(candidate.playId.charAt(i))){hasControl=true;break;}
+        if(!hasControl)return true;
+      }
+    }
     return item.cmsRouteCandidates!=null
         &&VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url)>=0;
   }
@@ -9827,13 +9837,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure
       classifyVodRecoveryFailure(String errorName,int httpStatus){
-    com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure failure=
-        com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
-    // VOD has no alternate catalogue source at this execution point. When the
-    // device is online, let the independent parser/engine try the same URL;
-    // the coordinator still gates recovery on network and decoder readiness.
-    return failure==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure.NETWORK
-        ?com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure.ENGINE:failure;
+    // Preserve the evidence-based failure class. Network faults must reach the
+    // coordinator as NETWORK so it can wait offline or switch episode routes
+    // online; relabeling them ENGINE incorrectly spends the decoder fallback.
+    return com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.classifyFailure(errorName,httpStatus);
   }
   private void dispatchVodRecoveryDecision(long eventGeneration,String errorName,int httpStatus,
       String reason,Runnable engineFallbackAction,Runnable stopAction){
