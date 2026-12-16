@@ -350,24 +350,28 @@ public final class Net implements AutoCloseable {
         HttpUrl parsed = HttpUrl.get(httpAddress);
         HttpUrl.Builder builder = parsed.newBuilder();
         com.google.gson.JsonElement params = options.getParams();
-        if (params != null && params.isJsonObject()) {
+        if (params != null && !params.isJsonNull()) {
+            if (!params.isJsonObject()) throw new IllegalArgumentException("params must be an object");
             for (Map.Entry<String, com.google.gson.JsonElement> entry : params.getAsJsonObject().entrySet()) {
                 com.google.gson.JsonElement value = entry.getValue();
                 if (value == null || value.isJsonNull()) continue;
                 if (value.isJsonArray()) {
-                    for (com.google.gson.JsonElement item : value.getAsJsonArray()) {
-                        if (item != null && !item.isJsonNull())
-                            builder.addQueryParameter(entry.getKey(), item.isJsonPrimitive()
-                                    ? item.getAsString() : item.toString());
-                    }
+                    for (com.google.gson.JsonElement item : value.getAsJsonArray())
+                        addWebSocketQueryParameter(builder, entry.getKey(), item);
                 } else {
-                    builder.addQueryParameter(entry.getKey(), value.isJsonPrimitive()
-                            ? value.getAsString() : value.toString());
+                    addWebSocketQueryParameter(builder, entry.getKey(), value);
                 }
             }
         }
         String result = builder.build().toString();
         return secure ? "wss://" + result.substring(8) : "ws://" + result.substring(7);
+    }
+
+    private static void addWebSocketQueryParameter(HttpUrl.Builder builder, String key,
+                                                    com.google.gson.JsonElement value) {
+        if (value == null || value.isJsonNull()) return;
+        if (!value.isJsonPrimitive()) throw new IllegalArgumentException("Query values must be scalar");
+        builder.addQueryParameter(key, value.getAsString());
     }
 
     private static String webSocketInitialData(NetOptions options) {
