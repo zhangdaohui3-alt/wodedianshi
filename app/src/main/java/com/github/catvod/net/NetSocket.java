@@ -8,20 +8,16 @@ import okhttp3.WebSocketListener;
 import okio.ByteString;
 
 import java.io.IOException;
+import java.net.ProtocolException;
+import java.security.cert.CertificateException;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiConsumer;
 
-/**
- * CatVod-compatible persistent WebSocket handle.
- *
- * Callbacks are delivered on OkHttp's callback thread. The owner Net closes
- * every handle when its Spider or isolated session is destroyed.
- */
+/** CatVod-compatible persistent WebSocket connection handle. */
 public final class NetSocket implements AutoCloseable {
     private static final ScheduledExecutorService TIMER = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread thread = new Thread(r, "MyTV Spider WebSocket timer");
@@ -29,21 +25,27 @@ public final class NetSocket implements AutoCloseable {
         return thread;
     });
 
+    /** Binary-compatible callback shape used by CatVod Java Spider JARs. */
+    @FunctionalInterface
+    public interface Listener {
+        void accept(NetSocket socket, Event event);
+    }
+
     public static final class Event {
         public final String type;
+        public final Object content;
+        public final boolean binary;
         public final int code;
         public final String reason;
         public final String error;
-        public final boolean binary;
-        public final Object content;
 
-        Event(String type, int code, String reason, String error, boolean binary, Object content) {
+        Event(String type, Object content, int code, String reason, String error) {
             this.type = type;
+            this.content = content;
+            this.binary = content instanceof byte[];
             this.code = code;
             this.reason = reason;
             this.error = error;
-            this.binary = binary;
-            this.content = content;
         }
     }
 
@@ -53,30 +55,98 @@ public final class NetSocket implements AutoCloseable {
     private final String initialData;
     private final long idleMs;
     private final boolean reconnect;
-    private final BiConsumer<NetSocket, Event> callback;
+    private final Listener listener;
     private final Runnable onClosed;
     private final AtomicBoolean stopped = new AtomicBoolean();
+    private final Object callbackLock = new Object();
     private volatile WebSocket socket;
     private volatile ScheduledFuture<?> retryTask;
+    private volatile ScheduledFuture<?> timeoutTask;
     private volatile ScheduledFuture<?> idleTask;
-    private volatile ScheduledFuture<?> stableTask;
     private volatile long retryDelayMs = 1000L;
+    private volatile long openedAtNanos;
     private volatile boolean opened;
+    private volatile int generation;
 
     NetSocket(OkHttpClient client, String url, Map<String, String> headers,
               String initialData, long idleMs, boolean reconnect,
-              BiConsumer<NetSocket, Event> callback, Runnable onClosed) {
+              Listener listener, Runnable onClosed) {
         this.client = client;
         this.url = normalizeUrl(url);
         this.headers = headers;
         this.initialData = initialData;
         this.idleMs = Math.max(0L, idleMs);
         this.reconnect = reconnect;
-        this.callback = callback;
+        this.listener = listener;
         this.onClosed = onClosed;
     }
 
     void start() { connect(); }
+
+    private synchronized void connect() {
+        if (stopped.get()) return;
+        final int token = ++generation;
+        opened = false;
+        Request.Builder request = new Request.Builder().url(url);
+        for (Map.Entry<String, String> header : headers.entrySet()) {
+            if (header.getKey() != null && header.getValue() != null)
+                request.header(header.getKey(), header.getValue());
+        }
+        socket = client.newWebSocket(request.build(), new WebSocketListener() {
+            @Override public void onOpen(WebSocket webSocket, Response response) {
+                if (!isCurrent(token)) { webSocket.cancel(); return; }
+                opened = true;
+                openedAtNanos = System.nanoTime();
+                cancel(timeoutTask);
+                emit(new Event("open", null, 101, null, null));
+                if (initialData != null && !initialData.isEmpty() && !webSocket.send(initialData)) {
+                    webSocket.cancel();
+                    return;
+                }
+                armIdle(token);
+            }
+
+            @Override public void onMessage(WebSocket webSocket, String text) {
+                if (!isCurrent(token)) return;
+                armIdle(token);
+                emit(new Event("message", text, 0, null, null));
+            }
+
+            @Override public void onMessage(WebSocket webSocket, ByteString bytes) {
+                if (!isCurrent(token)) return;
+                armIdle(token);
+                emit(new Event("message", bytes.toByteArray(), 0, null, null));
+            }
+
+            @Override public void onClosing(WebSocket webSocket, int code, String reason) {
+                if (isCurrent(token)) webSocket.close(code, reason);
+            }
+
+            @Override public void onClosed(WebSocket webSocket, int code, String reason) {
+                boolean recoverable = code == 1000 || code == 1001 || code == 1011
+                        || code == 1012 || code == 1013;
+                finishOrRetry(token, code, reason, null, recoverable);
+            }
+
+            @Override public void onFailure(WebSocket webSocket, Throwable failure, Response response) {
+                int code = response == null ? 0 : response.code();
+                String reason = response == null ? null : response.message();
+                boolean recoverable = isRecoverable(failure);
+                if (response != null) {
+                    recoverable = code == 408 || code == 425 || code == 429 || (code >= 500 && code <= 599);
+                    response.close();
+                }
+                finishOrRetry(token, code, reason, message(failure), recoverable);
+            }
+        });
+        if (idleMs == 0 && client.connectTimeoutMillis() > 0) {
+            timeoutTask = TIMER.schedule(() -> expire(token, "WebSocket connection timeout"),
+                    client.connectTimeoutMillis(), TimeUnit.MILLISECONDS);
+        } else if (idleMs > 0 && client.connectTimeoutMillis() > 0) {
+            timeoutTask = TIMER.schedule(() -> expire(token, "WebSocket connection timeout"),
+                    client.connectTimeoutMillis(), TimeUnit.MILLISECONDS);
+        }
+    }
 
     private static String normalizeUrl(String value) {
         if (value == null) throw new IllegalArgumentException("WebSocket URL is required");
@@ -86,84 +156,58 @@ public final class NetSocket implements AutoCloseable {
         throw new IllegalArgumentException("WebSocket URL must use ws, wss, http or https");
     }
 
-    private void connect() {
-        if (stopped.get()) return;
-        Request.Builder request = new Request.Builder().url(url);
-        for (Map.Entry<String, String> header : headers.entrySet()) {
-            if (header.getKey() != null && header.getValue() != null)
-                request.header(header.getKey(), header.getValue());
-        }
-        opened = false;
-        socket = client.newWebSocket(request.build(), new WebSocketListener() {
-            @Override public void onOpen(WebSocket webSocket, Response response) {
-                if (stopped.get()) { webSocket.cancel(); return; }
-                opened = true;
-                retryDelayMs = 1000L;
-                emit(new Event("open", response.code(), response.message(), null, false, null));
-                if (initialData != null && !initialData.isEmpty() && !webSocket.send(initialData)) webSocket.cancel();
-                armIdle();
-                cancel(stableTask);
-                stableTask = TIMER.schedule(() -> retryDelayMs = 1000L, 30, TimeUnit.SECONDS);
-            }
-
-            @Override public void onMessage(WebSocket webSocket, String text) {
-                if (stopped.get()) return;
-                armIdle();
-                emit(new Event("message", 101, null, null, false, text));
-            }
-
-            @Override public void onMessage(WebSocket webSocket, ByteString bytes) {
-                if (stopped.get()) return;
-                armIdle();
-                emit(new Event("message", 101, null, null, true, bytes.toByteArray()));
-            }
-
-            @Override public void onClosing(WebSocket webSocket, int code, String reason) {
-                webSocket.close(code, reason);
-            }
-
-            @Override public void onClosed(WebSocket webSocket, int code, String reason) {
-                clearTimers();
-                if (!stopped.get()) finishOrRetry(code, reason, null);
-            }
-
-            @Override public void onFailure(WebSocket webSocket, Throwable failure, Response response) {
-                clearTimers();
-                if (stopped.get()) return;
-                int code = response == null ? 0 : response.code();
-                finishOrRetry(code, response == null ? null : response.message(), failure);
-            }
-        });
+    private boolean isCurrent(int token) {
+        return !stopped.get() && generation == token;
     }
 
-    private void armIdle() {
-        if (idleMs <= 0 || stopped.get()) return;
+    private void armIdle(int token) {
+        if (idleMs <= 0 || !isCurrent(token)) return;
         cancel(idleTask);
-        idleTask = TIMER.schedule(() -> {
-            WebSocket current = socket;
-            if (current != null) current.cancel();
-        }, idleMs, TimeUnit.MILLISECONDS);
+        idleTask = TIMER.schedule(() -> expire(token, "WebSocket receive timeout"),
+                idleMs, TimeUnit.MILLISECONDS);
     }
 
-    private void finishOrRetry(int code, String reason, Throwable failure) {
-        if (stopped.get()) return;
-        if (reconnect && retryable(code, failure)) {
-            long delay = retryDelayMs;
-            retryDelayMs = Math.min(30000L, retryDelayMs * 2L);
-            emit(new Event("retry", code, reason, message(failure), false, null));
-            cancel(retryTask);
-            retryTask = TIMER.schedule(this::connect, delay, TimeUnit.MILLISECONDS);
-            return;
+    private void expire(int token, String reason) {
+        if (!isCurrent(token)) return;
+        finishOrRetry(token, 408, reason, reason, true);
+    }
+
+    private void finishOrRetry(int token, int code, String reason, String error, boolean recoverable) {
+        synchronized (this) {
+            if (!isCurrent(token)) return;
+            if (reconnect && recoverable) {
+                if (opened && System.nanoTime() - openedAtNanos >= TimeUnit.SECONDS.toNanos(30))
+                    retryDelayMs = 1000L;
+                long delay = retryDelayMs;
+                retryDelayMs = Math.min(30000L, retryDelayMs * 2L);
+                generation++;
+                opened = false;
+                clearConnectionTimers();
+                WebSocket previous = socket;
+                socket = null;
+                if (previous != null) previous.cancel();
+                emit(new Event("retry", null, code, reason, error));
+                retryTask = TIMER.schedule(this::connect, delay, TimeUnit.MILLISECONDS);
+                return;
+            }
+            if (!stopped.compareAndSet(false, true)) return;
+            generation++;
+            clearAllTimers();
+            if (error != null) emit(new Event("error", null, 0, null, error));
+            emit(new Event("close", null, code, reason, null));
+            WebSocket previous = socket;
+            socket = null;
+            if (previous != null) previous.cancel();
+            releaseOwner();
         }
-        if (failure != null) emit(new Event("error", code, reason, message(failure), false, null));
-        emit(new Event("close", code, reason, null, false, null));
-        stopAndRelease();
     }
 
-    private static boolean retryable(int code, Throwable failure) {
-        if (failure instanceof javax.net.ssl.SSLException || failure instanceof java.net.ProtocolException) return false;
-        if (code == 401 || code == 403 || code == 404 || code == 400 || code == 426) return false;
-        return failure != null || code == 0 || code == 408 || code == 425 || code == 429 || code >= 500;
+    private static boolean isRecoverable(Throwable error) {
+        if (!(error instanceof IOException) || error instanceof ProtocolException) return false;
+        if (error instanceof javax.net.ssl.SSLPeerUnverifiedException) return false;
+        if (error instanceof javax.net.ssl.SSLHandshakeException && error.getCause() instanceof CertificateException)
+            return false;
+        return true;
     }
 
     private static String message(Throwable failure) {
@@ -172,39 +216,49 @@ public final class NetSocket implements AutoCloseable {
     }
 
     private void emit(Event event) {
-        try { callback.accept(this, event); }
-        catch (Throwable callbackFailure) { cancel(); }
+        synchronized (callbackLock) {
+            if (listener == null) return;
+            try { listener.accept(this, event); }
+            catch (Throwable callbackFailure) {
+                if (!"close".equals(event.type)) cancel();
+            }
+        }
     }
 
     public boolean send(String text) {
+        if (text == null) throw new IllegalArgumentException("WebSocket text is null");
         WebSocket current = socket;
-        return !stopped.get() && opened && current != null && current.send(text == null ? "" : text);
+        return !stopped.get() && current != null && current.send(text);
     }
 
     public boolean send(byte[] bytes) {
+        if (bytes == null) throw new IllegalArgumentException("WebSocket bytes are null");
         WebSocket current = socket;
-        return !stopped.get() && opened && current != null && current.send(ByteString.of(bytes == null ? new byte[0] : bytes));
+        return !stopped.get() && current != null && current.send(ByteString.of(bytes));
     }
 
     public void close() {
         if (!stopped.compareAndSet(false, true)) return;
-        clearTimers();
+        generation++;
+        clearAllTimers();
         WebSocket current = socket;
-        if (current != null) current.close(1000, "closed");
+        socket = null;
+        if (current != null) {
+            if (opened) current.close(1000, "");
+            else current.cancel();
+        }
+        emit(new Event("close", null, opened ? 1000 : 1001, opened ? "" : "Canceled", null));
         releaseOwner();
     }
 
     public void cancel() {
         if (!stopped.compareAndSet(false, true)) return;
-        clearTimers();
+        generation++;
+        clearAllTimers();
         WebSocket current = socket;
+        socket = null;
         if (current != null) current.cancel();
-        releaseOwner();
-    }
-
-    private void stopAndRelease() {
-        if (!stopped.compareAndSet(false, true)) return;
-        clearTimers();
+        emit(new Event("close", null, 1001, "Canceled", null));
         releaseOwner();
     }
 
@@ -212,9 +266,17 @@ public final class NetSocket implements AutoCloseable {
         try { onClosed.run(); } catch (Throwable ignored) {}
     }
 
-    private void clearTimers() {
-        cancel(retryTask); cancel(idleTask); cancel(stableTask);
-        retryTask = null; idleTask = null; stableTask = null;
+    private void clearConnectionTimers() {
+        cancel(timeoutTask);
+        cancel(idleTask);
+        timeoutTask = null;
+        idleTask = null;
+    }
+
+    private void clearAllTimers() {
+        clearConnectionTimers();
+        cancel(retryTask);
+        retryTask = null;
     }
 
     private static void cancel(ScheduledFuture<?> future) {
