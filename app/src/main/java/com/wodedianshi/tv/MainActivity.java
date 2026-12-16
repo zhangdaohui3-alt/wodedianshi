@@ -6004,7 +6004,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             resolvedUrl=play.url;
             resolvedHeaders=play.headers;
           }else throw new IOException("Spider未返回有效HTTP(S)播放地址");
-        }catch(Exception error){failure=error.getMessage()==null?"Spider播放解析失败":error.getMessage();}
+        }catch(Exception error){
+          play=null;
+          failure=error.getMessage()==null?"Spider播放解析失败":error.getMessage();
+        }
         final VodSpiderProtocol.PlayResult result=play;
         final String mediaUrl=resolvedUrl;
         final java.util.Map<String,String> mediaHeaders=resolvedHeaders;
