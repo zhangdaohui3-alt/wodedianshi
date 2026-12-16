@@ -41,6 +41,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private static final Map<String, Object> JAR_LOCKS = new ConcurrentHashMap<>();
     private static volatile VodSpiderLocalProxyServer LOCAL_PROXY_SERVER;
     private static final Map<String, String> SITE_PROXY_URLS = new ConcurrentHashMap<>();
+    private static volatile String LAST_SITE_KEY;
 
     private final DexClassLoader loader;
     private final String siteKey;
@@ -181,6 +182,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         } catch (Throwable failure) {
             if (registeredProxyUrl != null) {
                 SITE_PROXY_URLS.remove(siteKey, registeredProxyUrl);
+                if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = SITE_PROXY_URLS.keySet().stream().findFirst().orElse(null);
                 if (LOCAL_PROXY_SERVER != null) LOCAL_PROXY_SERVER.unregister(registeredProxyUrl);
             }
             if (instance != null) {
@@ -485,6 +487,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             return proxyResponse(merged);
         });
         SITE_PROXY_URLS.put(siteKey, localProxyUrl);
+        LAST_SITE_KEY = siteKey;
         return localProxyUrl;
     }
 
@@ -494,6 +497,12 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         String value = SITE_PROXY_URLS.get(siteKey);
         if (value == null || value.isEmpty()) throw new IllegalStateException("Spider proxy endpoint is not registered");
         return value;
+    }
+
+    public static String getDefaultProxyBaseUrl(boolean local) {
+        String key = LAST_SITE_KEY;
+        if (key == null) throw new IllegalStateException("No Spider proxy endpoint is registered");
+        return getProxyBaseUrl(key, local);
     }
 
     private static VodSpiderLocalProxyServer localProxyServer() throws IOException {
@@ -677,6 +686,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         if (localProxyUrl != null && LOCAL_PROXY_SERVER != null) {
             LOCAL_PROXY_SERVER.unregister(localProxyUrl);
             SITE_PROXY_URLS.remove(siteKey, localProxyUrl);
+            if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = SITE_PROXY_URLS.keySet().stream().findFirst().orElse(null);
             localProxyUrl = null;
         }
         Throwable failure = null;
