@@ -6,6 +6,12 @@ import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Enumeration;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
@@ -13,7 +19,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Loopback-only HTTP bridge for CatVod Java Spider proxy streams.
+ * HTTP bridge for CatVod Java Spider proxy streams. Player URLs stay loopback;
+ * CatVod proxyUrl(..., false) can request a LAN-reachable address.
  *
  * A playback integration registers one handler for an opaque session URL.
  * Every downstream GET is delegated to that handler with the original Range
@@ -42,7 +49,7 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
     private volatile boolean closed;
 
     public VodSpiderLocalProxyServer() {
-        super("127.0.0.1", 0);
+        super("0.0.0.0", 0);
     }
 
     public synchronized void startServer() throws IOException {
@@ -57,6 +64,53 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         String token = UUID.randomUUID().toString().replace("-", "");
         handlers.put(token, handler);
         return "http://127.0.0.1:" + getListeningPort() + PATH_PREFIX + token;
+    }
+
+    /**
+     * Rewrites a registered loopback URL to this device's active private IPv4
+     * address for CatVod's documented local=false proxyUrl mode.
+     */
+    static String toLanUrl(String localUrl, String lanAddress) {
+        if (localUrl == null || lanAddress == null || lanAddress.trim().isEmpty())
+            throw new IllegalArgumentException("proxy URL and LAN address are required");
+        try {
+            URI source = new URI(localUrl);
+            if (!"http".equalsIgnoreCase(source.getScheme()) || source.getPort() < 1
+                    || source.getPath() == null || !source.getPath().startsWith(PATH_PREFIX))
+                throw new IllegalArgumentException("invalid registered Spider proxy URL");
+            return new URI("http", null, lanAddress, source.getPort(),
+                    source.getPath(), source.getQuery(), null).toString();
+        } catch (URISyntaxException failure) {
+            throw new IllegalArgumentException("invalid registered Spider proxy URL", failure);
+        }
+    }
+
+    /** Returns an active non-loopback private IPv4 address for LAN proxy clients. */
+    static String getLanAddress() throws IOException {
+        Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+        if (interfaces == null) throw new IOException("No network interfaces are available");
+        String fallback = null;
+        while (interfaces.hasMoreElements()) {
+            NetworkInterface network = interfaces.nextElement();
+            try {
+                if (!network.isUp() || network.isLoopback()) continue;
+            } catch (IOException ignored) {
+                continue;
+            }
+            Enumeration<InetAddress> addresses = network.getInetAddresses();
+            while (addresses.hasMoreElements()) {
+                InetAddress address = addresses.nextElement();
+                if (!(address instanceof Inet4Address) || address.isLoopbackAddress()
+                        || address.isLinkLocalAddress() || !address.isSiteLocalAddress()) continue;
+                String value = address.getHostAddress();
+                String name = network.getName() == null ? "" : network.getName().toLowerCase(Locale.ROOT);
+                if (name.startsWith("wlan") || name.startsWith("wifi")
+                        || name.startsWith("eth") || name.startsWith("en")) return value;
+                if (fallback == null) fallback = value;
+            }
+        }
+        if (fallback != null) return fallback;
+        throw new IOException("No active private IPv4 address is available for LAN proxy mode");
     }
 
     /** Removes a previously registered URL. Safe to call more than once. */
