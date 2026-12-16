@@ -283,7 +283,7 @@ public final class Net implements AutoCloseable {
             for (String name : response.headers().names()) {
                 responseHeaders.put(name, String.join(", ", response.headers().values(name)));
             }
-            if (options.useCookies && cookies != null) {
+            if (usesCookies(options) && cookies != null) {
                 for (String cookie : response.headers("Set-Cookie")) cookies.setCookie(address, cookie);
             }
             return Result.success(101, responseHeaders, body);
@@ -316,7 +316,7 @@ public final class Net implements AutoCloseable {
 
     private Map<String, String> webSocketHeaders(String address, NetOptions options) {
         Map<String, String> result = new LinkedHashMap<>(options.getHeader());
-        if (options.isCookie() && cookies != null) {
+        if (usesCookies(options) && cookies != null) {
             String cookie = getCookie(address);
             if (!cookie.isEmpty()) result.put("Cookie", cookie);
         }
