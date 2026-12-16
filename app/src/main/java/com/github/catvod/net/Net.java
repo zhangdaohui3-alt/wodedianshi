@@ -38,13 +38,14 @@ public final class Net implements AutoCloseable {
         thread.setDaemon(true);
         return thread;
     });
-    private final Cookies cookies;
+    public final Cookies cookies;
+    public final String siteKey;
     private final Set<HttpURLConnection> active = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
 
     public Net() { this(null, null); }
     public Net(Cookies cookies) { this(cookies, null); }
-    public Net(Cookies cookies, String siteKey) { this.cookies = cookies; }
+    public Net(Cookies cookies, String siteKey) { this.cookies = cookies; this.siteKey = siteKey; }
 
     public String getCookie(String url) {
         ensureOpen();
