@@ -21,7 +21,10 @@ public final class PlaybackRecoveryPolicy {
 
     /** Classify only explicit evidence; ambiguous errors remain UNKNOWN. */
     public static Failure classifyFailure(String errorCodeName, int httpStatus) {
-        if (httpStatus == 404 || httpStatus == 410) return Failure.SOURCE;
+        // Authentication and access-denied responses are endpoint/request-contract failures.
+        // A second engine cannot reliably reproduce provider headers (notably in LibVLC),
+        // so prefer another episode route instead of retrying this URL with another engine.
+        if (httpStatus == 401 || httpStatus == 403 || httpStatus == 404 || httpStatus == 410) return Failure.SOURCE;
         if (httpStatus == 408 || httpStatus == 429 || (httpStatus >= 500 && httpStatus <= 599)) return Failure.NETWORK;
         String name = errorCodeName == null ? "" : errorCodeName.trim().toUpperCase(Locale.ROOT);
         if ("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED".equals(name)
