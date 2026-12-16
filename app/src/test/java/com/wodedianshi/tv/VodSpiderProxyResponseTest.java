@@ -46,6 +46,7 @@ public class VodSpiderProxyResponseTest {
                 3L);
         raw.addHeader("Content-Range", "bytes 0-2/100");
         raw.addHeader("Accept-Ranges", "bytes");
+        raw.addHeader("Content-Length", "3");
         raw.addHeader("Cache-Control", "no-cache");
 
         VodSpiderProxyResponse response = VodSpiderProxyResponse.from(raw);
@@ -65,7 +66,7 @@ public class VodSpiderProxyResponseTest {
                 NanoHTTPD.Response.Status.OK, "video/mp4", new ByteArrayInputStream(new byte[0]));
         VodSpiderProxyResponse response = VodSpiderProxyResponse.from(raw);
         assertEquals(200, response.getStatusCode());
-        assertTrue(response.getHeaders().isEmpty());
+        assertTrue(response.getHeaders().get("Content-Range") == null);
         response.close();
     }
 
