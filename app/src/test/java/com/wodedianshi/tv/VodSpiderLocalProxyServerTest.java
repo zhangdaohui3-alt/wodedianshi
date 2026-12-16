@@ -69,6 +69,21 @@ public class VodSpiderLocalProxyServerTest {
         assertEquals("http://192.168.1.20:43127/vod/abc123?token=x", lanUrl);
     }
 
+    @Test public void lanModeUrlActuallyServesPlaybackBytesOverNetworkInterface() throws Exception {
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(headers -> VodSpiderProxyResponse.from(
+                    new Object[]{200, "video/mp4", new ByteArrayInputStream(new byte[]{7, 8, 9})}));
+            String lanUrl = VodSpiderLocalProxyServer.toLanUrl(
+                    localUrl, VodSpiderLocalProxyServer.getLanAddress());
+            HttpURLConnection connection = (HttpURLConnection) new URL(lanUrl).openConnection();
+            connection.setConnectTimeout(3000);
+            connection.setReadTimeout(3000);
+            assertEquals(200, connection.getResponseCode());
+            assertArrayEquals(new byte[]{7, 8, 9}, connection.getInputStream().readAllBytes());
+            connection.disconnect();
+        }
+    }
+
     @Test public void rejectsInvalidRegisteredProxyUrlForLanMode() {
         try {
             VodSpiderLocalProxyServer.toLanUrl("file:///tmp/video", "192.168.1.20");
