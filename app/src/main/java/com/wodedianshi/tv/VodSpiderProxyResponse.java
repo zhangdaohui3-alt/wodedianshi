@@ -99,9 +99,10 @@ public final class VodSpiderProxyResponse implements Closeable {
         try {
             getter = response.getClass().getMethod("getHeader", String.class);
         } catch (NoSuchMethodException unsupportedApi) {
-            // A response implementation without the documented public header
-            // accessor can still carry status, MIME and body, but no headers.
-            return headers;
+            // Never silently downgrade a streaming response by dropping Range
+            // and validator headers. Unsupported response APIs must fail closed.
+            throw new IllegalArgumentException(
+                    "NanoHTTPD.Response must expose getHeader(String)", unsupportedApi);
         }
         for (String name : NANO_HTTPD_FORWARD_HEADERS) {
             Object value;
