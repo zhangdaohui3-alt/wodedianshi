@@ -32,10 +32,10 @@ public class VodSpiderRoutePolicyTest {
 
     @Test public void fallsBackToEpisodeOrdinalWhenLineLabelsDiffer() {
         List<VodSpiderEpisodeParser.Line> lines = VodSpiderEpisodeParser.parse(
-                "线路一$$线路二$$线路三",
+                "线路一$$$线路二$$$线路三",
                 "第01集$ep-a#第02集$ep-a2"
-                        + "$$正片$ep-b#第2集$ep-b2"
-                        + "$$第一集$ep-c#第二集$ep-c2");
+                        + "$$$正片$ep-b#第2集$ep-b2"
+                        + "$$$第一集$ep-c#第二集$ep-c2");
         List<VodSpiderRoutePolicy.Candidate> routes =
                 VodSpiderRoutePolicy.candidatesForEpisode(lines, "线路一", "第01集", 0);
         assertEquals(3, routes.size());
