@@ -37,6 +37,16 @@ public final class NetSocket implements AutoCloseable {
         void accept(NetSocket socket, Event event);
     }
 
+    @FunctionalInterface
+    interface HeaderProvider {
+        Map<String, String> get();
+    }
+
+    @FunctionalInterface
+    interface HandshakeListener {
+        void onHandshake(Response response);
+    }
+
     @Keep
     public static final class Event {
         public final String type;
@@ -73,13 +83,13 @@ public final class NetSocket implements AutoCloseable {
 
     private final OkHttpClient client;
     private final String url;
-    private final Supplier<Map<String, String>> headers;
+    private final HeaderProvider headers;
     private final String initialData;
     private final long idleMs;
     private final long connectTimeoutMs;
     private final boolean reconnect;
     private final Listener listener;
-    private final Consumer<Response> onHandshake;
+    private final HandshakeListener onHandshake;
     private final Runnable onClosed;
     private final AtomicBoolean stopped = new AtomicBoolean();
     private final Object callbackLock = new Object();
@@ -94,9 +104,9 @@ public final class NetSocket implements AutoCloseable {
     private volatile boolean closing;
     private volatile int generation;
 
-    NetSocket(OkHttpClient client, String url, Supplier<Map<String, String>> headers,
+    NetSocket(OkHttpClient client, String url, HeaderProvider headers,
               String initialData, long connectTimeoutMs, long idleMs, boolean reconnect,
-              Listener listener, Consumer<Response> onHandshake, Runnable onClosed) {
+              Listener listener, HandshakeListener onHandshake, Runnable onClosed) {
         this.client = client;
         this.url = normalizeUrl(url);
         this.headers = headers;
@@ -126,7 +136,7 @@ public final class NetSocket implements AutoCloseable {
                 socket = webSocket;
                 opened = true;
                 openedAtNanos = System.nanoTime();
-                try { onHandshake.accept(response); } catch (Throwable ignored) {}
+                try { onHandshake.onHandshake(response); } catch (Throwable ignored) {}
                 cancel(timeoutTask);
                 emit(new Event("open", null, 101, null, null));
                 if (initialData != null && !initialData.isEmpty() && !webSocket.send(initialData)) {
@@ -163,7 +173,7 @@ public final class NetSocket implements AutoCloseable {
                 String reason = response == null ? null : response.message();
                 boolean recoverable = isRecoverable(failure);
                 if (response != null) {
-                    try { onHandshake.accept(response); } catch (Throwable ignored) {}
+                    try { onHandshake.onHandshake(response); } catch (Throwable ignored) {}
                     recoverable = code == 408 || code == 425 || code == 429 || (code >= 500 && code <= 599);
                     response.close();
                 }
