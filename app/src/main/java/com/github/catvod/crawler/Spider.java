@@ -6,6 +6,7 @@ import android.net.Uri;
 
 import com.github.catvod.Proxy;
 import com.github.catvod.net.Net;
+import com.github.catvod.utils.Js;
 import com.github.catvod.utils.Local;
 
 import java.io.ByteArrayInputStream;
@@ -23,6 +24,7 @@ public abstract class Spider implements AutoCloseable {
     public String siteKey;
     public Net net;
     public Local local;
+    public final Js js = new Js();
 
     public void init(Context context) throws Exception {}
 
@@ -111,6 +113,6 @@ public abstract class Spider implements AutoCloseable {
     public void destroy() {}
 
     @Override public void close() {
-        if (net != null) net.close();
+        try { js.close(); } finally { if (net != null) net.close(); }
     }
 }
