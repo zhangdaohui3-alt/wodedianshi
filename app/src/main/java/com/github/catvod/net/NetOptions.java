@@ -19,10 +19,19 @@ public class NetOptions {
     private final String postType;
     private final JsonElement data;
     private final JsonElement params;
+    private final int ping;
+    private final int idle;
+    private final boolean reconnect;
+    private final long maxBytes;
+    private final long size;
+    private final int threads;
+
+    public NetOptions() { this(15000, 15000, "GET", null, new JSONObject(), false, 0, 1, "json", null, null, 0, 0, false, Long.MAX_VALUE, -1L, 0); }
 
     private NetOptions(int timeoutMs, int callTimeoutMs, String method,
                        String body, JSONObject headers, boolean useCookies,
-                       int buffer, int redirect, String postType, JsonElement data, JsonElement params) {
+                       int buffer, int redirect, String postType, JsonElement data, JsonElement params,
+                       int ping, int idle, boolean reconnect, long maxBytes, long size, int threads) {
         this.timeoutMs = timeoutMs;
         this.callTimeoutMs = callTimeoutMs;
         this.method = method;
@@ -34,6 +43,12 @@ public class NetOptions {
         this.postType = postType;
         this.data = data;
         this.params = params;
+        this.ping = ping;
+        this.idle = idle;
+        this.reconnect = reconnect;
+        this.maxBytes = maxBytes;
+        this.size = size;
+        this.threads = threads;
     }
 
     public static NetOptions from(String json) {
@@ -58,7 +73,11 @@ public class NetOptions {
         return new NetOptions(timeout, callTimeout, method, body,
                 headers == null ? new JSONObject() : headers, value.optBoolean("cookie", false),
                 buffer, redirect, postType, asJsonElement(value.opt("data")),
-                asJsonElement(value.opt("params")));
+                asJsonElement(value.opt("params")), Math.max(0, value.optInt("ping", 0)),
+                Math.max(0, value.optInt("idle", 0)), value.optBoolean("reconnect", false),
+                value.has("maxBytes") ? value.optLong("maxBytes", Long.MAX_VALUE) : Long.MAX_VALUE,
+                value.has("size") ? value.optLong("size", -1L) : -1L,
+                Math.max(0, Math.min(4, value.optInt("threads", 0))));
     }
 
     private static JsonElement asJsonElement(Object value) {
@@ -72,6 +91,12 @@ public class NetOptions {
     }
 
     public static NetOptions defaults() { return from("{}"); }
+    public long getMaxBytes() { if (maxBytes <= 0) throw new IllegalArgumentException("Invalid download size limit"); return maxBytes; }
+    public long getSize() { if (size == 0 || size < -1) throw new IllegalArgumentException("Invalid download size"); return size; }
+    public int getThreads() { return threads; }
+    public int getPing() { return ping; }
+    public int getIdle() { return idle; }
+    public boolean isReconnect() { return reconnect; }
 
     public int getBuffer() { return buffer; }
     public int getRedirect() { return redirect; }
