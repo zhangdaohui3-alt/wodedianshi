@@ -16,6 +16,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Native Java/JAR adapter for TVBox/CatVod type-3 Spider implementations.
@@ -32,6 +34,9 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private static final String PRIVATE_DIR = "vod_spider";
     private static final String CATVOD_BASE_CLASS = "com.github.catvod.crawler.Spider";
     private static final String CATVOD_STATIC_PROXY = "com.github.catvod.spider.Proxy";
+    private static final Map<String, DexClassLoader> JAR_LOADERS = new ConcurrentHashMap<>();
+    private static final Set<String> INITIALIZED_JARS = ConcurrentHashMap.newKeySet();
+    private static final Map<String, Object> JAR_LOCKS = new ConcurrentHashMap<>();
 
     private final DexClassLoader loader;
     private final Object spider;
@@ -134,8 +139,9 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                     incompatibleHostApi);
         }
 
-        DexClassLoader dex = new DexClassLoader(jar.getAbsolutePath(),
-                optimized.getAbsolutePath(), null, context.getClassLoader());
+        String jarKey = jar.getCanonicalPath() + "#" + jar.length()
+                + "#" + jar.lastModified();
+        DexClassLoader dex = cachedDexLoader(jarKey, jar, optimized, context.getClassLoader());
         Object instance = null;
         try {
             String resolvedClassName = resolveCatVodClassName(className);
@@ -149,9 +155,9 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             // Consent is consumed immediately before executing untrusted plugin code.
             if (!VodSpiderAuthorizationStore.consumeAuthorization(context, sourceId))
                 throw new SecurityException("remote Spider execution is not authorized for this source");
-            // Match FongMi's JarLoader lifecycle: optional JAR-wide Init runs once
-            // after authorization and before any Spider instance is constructed.
-            invokeOptionalInit(dex, context.getApplicationContext());
+            // Match FongMi's JarLoader lifecycle: optional JAR-wide Init runs
+            // once per cached JAR loader, after authorization and before instances.
+            initializeJarOnce(jarKey, dex, context.getApplicationContext());
             instance = constructor.newInstance();
             injectCatVodHost(instance, context.getClassLoader(), siteKey);
             VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance);
@@ -176,6 +182,34 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             }
             if (failure instanceof Exception) throw (Exception) failure;
             throw new IllegalStateException("Spider class initialization failed", failure);
+        }
+    }
+
+    private static DexClassLoader cachedDexLoader(String jarKey, File jar,
+                                                    File optimized, ClassLoader parent) {
+        DexClassLoader existing = JAR_LOADERS.get(jarKey);
+        if (existing != null) return existing;
+        synchronized (JAR_LOADERS) {
+            existing = JAR_LOADERS.get(jarKey);
+            if (existing != null) return existing;
+            DexClassLoader created = new DexClassLoader(jar.getAbsolutePath(),
+                    optimized.getAbsolutePath(), null, parent);
+            JAR_LOADERS.put(jarKey, created);
+            return created;
+        }
+    }
+
+    /** Runs a JAR-wide CatVod Init hook exactly once for a cached JAR revision. */
+    static void initializeJarOnce(String jarKey, ClassLoader loader, Context context)
+            throws Exception {
+        if (jarKey == null || jarKey.trim().isEmpty()) {
+            throw new IllegalArgumentException("JAR cache key is required");
+        }
+        Object lock = JAR_LOCKS.computeIfAbsent(jarKey, ignored -> new Object());
+        synchronized (lock) {
+            if (INITIALIZED_JARS.contains(jarKey)) return;
+            invokeOptionalInit(loader, context);
+            INITIALIZED_JARS.add(jarKey);
         }
     }
 
