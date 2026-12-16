@@ -130,6 +130,9 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             // Consent is consumed immediately before executing untrusted plugin code.
             if (!VodSpiderAuthorizationStore.consumeAuthorization(context, sourceId))
                 throw new SecurityException("remote Spider execution is not authorized for this source");
+            // Match FongMi's JarLoader lifecycle: optional JAR-wide Init runs once
+            // after authorization and before any Spider instance is constructed.
+            invokeOptionalInit(dex, context.getApplicationContext());
             instance = constructor.newInstance();
             VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance);
             // CatVod Java contract: init(Context, String). Older TVBox classes may omit init.
@@ -147,6 +150,40 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             }
             if (failure instanceof Exception) throw (Exception) failure;
             throw new IllegalStateException("Spider class initialization failed", failure);
+        }
+    }
+
+    /**
+     * Runs the optional CatVod JAR bootstrap hook. Official CatVod JARs may
+     * provide com.github.catvod.spider.Init.init(Context) for shared setup.
+     * Absence is valid; a present hook that fails must fail the load rather
+     * than silently continue with a partially initialized extension.
+     */
+    static void invokeOptionalInit(ClassLoader loader, Context context) throws Exception {
+        final Class<?> initClass;
+        try {
+            initClass = Class.forName("com.github.catvod.spider.Init", true, loader);
+        } catch (ClassNotFoundException absent) {
+            return;
+        }
+        final Method init;
+        try {
+            init = initClass.getMethod("init", Context.class);
+        } catch (NoSuchMethodException invalidHook) {
+            throw new IllegalStateException(
+                    "CatVod Init class must expose public static init(Context)", invalidHook);
+        }
+        if (!Modifier.isStatic(init.getModifiers())) {
+            throw new IllegalStateException(
+                    "CatVod Init.init(Context) must be static");
+        }
+        try {
+            init.invoke(null, context);
+        } catch (InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw failure;
         }
     }
 
