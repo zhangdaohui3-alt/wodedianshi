@@ -8,7 +8,6 @@ import okhttp3.WebSocketListener;
 import okio.ByteString;
 
 import java.io.IOException;
-import java.net.URI;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -101,7 +100,7 @@ public final class NetSocket implements AutoCloseable {
                 opened = true;
                 retryDelayMs = 1000L;
                 emit(new Event("open", response.code(), response.message(), null, false, null));
-                if (initialData != null && !initialData.isEmpty()) webSocket.send(initialData);
+                if (initialData != null && !initialData.isEmpty() && !webSocket.send(initialData)) webSocket.cancel();
                 armIdle();
                 cancel(stableTask);
                 stableTask = TIMER.schedule(() -> retryDelayMs = 1000L, 30, TimeUnit.SECONDS);
@@ -162,7 +161,7 @@ public final class NetSocket implements AutoCloseable {
     }
 
     private static boolean retryable(int code, Throwable failure) {
-        if (failure instanceof javax.net.ssl.SSLException) return false;
+        if (failure instanceof javax.net.ssl.SSLException || failure instanceof java.net.ProtocolException) return false;
         if (code == 401 || code == 403 || code == 404 || code == 400 || code == 426) return false;
         return failure != null || code == 0 || code == 408 || code == 425 || code == 429 || code >= 500;
     }
