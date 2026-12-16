@@ -39,7 +39,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     }
 
     /**
-     * Atomically installs a downloaded Spider JAR into app-private storage.
+     * Installs a downloaded Spider JAR into app-private storage.
      * The caller is responsible for fetching the bytes and verifying any
      * publisher checksum/signature before calling this method.
      */
@@ -72,7 +72,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         if (!temp.renameTo(target)) {
             //noinspection ResultOfMethodCallIgnored
             temp.delete();
-            throw new IllegalStateException("cannot atomically install Spider JAR");
+            throw new IllegalStateException("cannot install Spider JAR");
         }
         return target;
     }
@@ -277,13 +277,26 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     @Override public synchronized void close() {
         if (closed) return;
         closed = true;
-        try {
-            Method destroy = findMethod(spider.getClass(), "destroy", new Object[0], false);
-            if (destroy != null) invokeResolved(destroy);
-        } catch (Exception ignored) {
-            // Runtime shutdown must continue even if a legacy Spider destroy hook fails.
-        }
+        Throwable failure = null;
+        // CatVod's host loader closes the Spider first (JS/network resources), then
+        // invokes destroy() for source-specific cleanup. Keep that exact ordering.
+        failure = invokeShutdownHook("close", failure);
+        failure = invokeShutdownHook("destroy", failure);
+        if (failure instanceof RuntimeException) throw (RuntimeException) failure;
+        if (failure instanceof Error) throw (Error) failure;
+        if (failure != null) throw new IllegalStateException("Spider shutdown failed", failure);
         // DexClassLoader has no close API. The optimized code remains app-private and is
         // replaced by Android's code-cache cleanup when the app updates or clears its cache.
+    }
+
+    private Throwable invokeShutdownHook(String name, Throwable previous) {
+        try {
+            Method hook = findMethod(spider.getClass(), name, new Object[0], false);
+            if (hook != null) invokeResolved(hook);
+        } catch (Throwable failure) {
+            if (previous == null) return failure;
+            if (previous != failure) previous.addSuppressed(failure);
+        }
+        return previous;
     }
 }
