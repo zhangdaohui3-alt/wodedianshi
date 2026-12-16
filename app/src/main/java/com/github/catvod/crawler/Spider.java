@@ -1,5 +1,6 @@
 package com.github.catvod.crawler;
 
+import android.app.Activity;
 import android.content.Context;
 import android.net.Uri;
 
@@ -97,6 +98,14 @@ public abstract class Spider implements AutoCloseable {
             }
         }
         return builder.build().toString();
+    }
+
+    public Activity getActivity() { return com.github.catvod.Runtime.activity(); }
+
+    public String danmakuUrl(String id) {
+        if (siteKey == null || siteKey.isEmpty() || id == null || id.isEmpty())
+            throw new IllegalArgumentException("Danmaku requires siteKey and ID");
+        return new Uri.Builder().scheme("spider").authority(siteKey).appendPath(id).build().toString();
     }
 
     public void destroy() {}
