@@ -5793,6 +5793,149 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     playVodInside(item);
   }
 
+  private static String encodeSpiderPart(String value){
+    return android.util.Base64.encodeToString((value==null?"":value).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+        android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP|android.util.Base64.NO_PADDING);
+  }
+  private static String decodeSpiderPart(String value){
+    try{return new String(android.util.Base64.decode(value,
+        android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP|android.util.Base64.NO_PADDING),
+        java.nio.charset.StandardCharsets.UTF_8);}catch(Exception invalid){return "";}
+  }
+  private static String spiderCatalogueIdentifier(String siteKey,String vodId){
+    return "spider:"+siteKey+":"+encodeSpiderPart(vodId);
+  }
+  private static String spiderEpisodeIdentifier(String siteKey,String vodId,String flag,String episodeId){
+    return "spider:"+siteKey+":"+encodeSpiderPart(vodId)+":"+encodeSpiderPart(flag)+":"+encodeSpiderPart(episodeId);
+  }
+  private VodSpiderSiteConfig findEnabledSpiderSite(String siteKey){
+    for(VodSpiderSiteConfig site:VodSpiderRegistryStore.load(getApplicationContext()))
+      if(site!=null&&site.key.equals(siteKey))return site;
+    return null;
+  }
+  private void loadVodSpiderDetail(VodItem item){
+    if(item==null)return;
+    String[] parts=item.identifier.split(":",-1);
+    if(parts.length!=3){toast("Spider影片编号无效");return;}
+    final String siteKey=parts[1],vodId=decodeSpiderPart(parts[2]);
+    if(vodId.isEmpty()){toast("Spider影片ID无效");return;}
+    final long generation=++vodCmsDetailGeneration;
+    toast("正在读取 Spider 影片详情…");
+    try{
+      vodSourceWorker.execute(()->{
+        VodItem resolved=null;String failure=null;
+        try{
+          VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
+          if(site==null)throw new IOException("Spider来源已停用或删除");
+          if(vodSpiderSessions==null)throw new IOException("Spider运行时未初始化");
+          VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
+          String payload=runtime.detailContent(java.util.Collections.singletonList(vodId));
+          List<VodSpiderCatalogueParser.Item> records=VodSpiderCatalogueParser.parseItems(payload);
+          VodSpiderCatalogueParser.Item record=null;
+          for(VodSpiderCatalogueParser.Item candidate:records)
+            if(vodId.equals(candidate.id)||records.size()==1){record=candidate;break;}
+          if(record==null)throw new IOException("Spider详情接口未返回对应影片");
+          resolved=new VodItem(record.title,item.identifier,"","Spider · "+site.name,
+              record.poster.isEmpty()?item.posterUrl:record.poster,record.playFrom,record.playUrl,
+              record.synopsis,record.year,record.remarks,site.name);
+          resolved.playbackHeaders=site.headers;
+        }catch(Exception error){failure=error.getMessage()==null?"Spider详情读取失败":error.getMessage();}
+        final VodItem result=resolved;final String errorText=failure;
+        uiHandler.post(()->{
+          if(generation!=vodCmsDetailGeneration||isFinishing()||isDestroyed()
+              ||!activityStarted||currentVodPanel==null)return;
+          if(result==null){toast("无法获取 Spider 播放详情："+errorText);return;}
+          showVodSpiderDetails(result,siteKey,vodId);
+        });
+      });
+    }catch(Exception rejected){toast("Spider详情任务暂时无法启动");}
+  }
+  private void showVodSpiderDetails(VodItem item,String siteKey,String vodId){
+    if(item==null)return;
+    List<VodSpiderEpisodeParser.Line> lines=
+        VodSpiderEpisodeParser.parse(item.cmsPlayFrom,item.cmsPlayUrl);
+    ArrayList<String> labels=new ArrayList<>();
+    ArrayList<VodItem> episodes=new ArrayList<>();
+    for(VodSpiderEpisodeParser.Line line:lines){
+      for(VodSpiderEpisodeParser.Episode episode:line.episodes){
+        if(episodes.size()>=200)break;
+        labels.add(line.name+"  ·  "+episode.name);
+        VodItem choice=new VodItem(item.title+" · "+episode.name,
+            spiderEpisodeIdentifier(siteKey,vodId,line.name,episode.id),"",
+            "Spider · "+item.cmsSourceName+" · "+line.name+" · "+episode.name,item.posterUrl);
+        choice.playbackHeaders=item.playbackHeaders;
+        episodes.add(choice);
+      }
+      if(episodes.size()>=200)break;
+    }
+    if(episodes.isEmpty()){
+      new AlertDialog.Builder(this).setTitle(item.title)
+          .setMessage("Spider详情已返回，但没有解析出可用剧集ID。")
+          .setPositiveButton("知道了",null).show();
+      return;
+    }
+    StringBuilder detail=new StringBuilder();
+    if(!item.cmsYear.isEmpty())detail.append("年份：").append(item.cmsYear).append("\n");
+    if(!item.cmsRemarks.isEmpty())detail.append("备注：").append(item.cmsRemarks).append("\n");
+    if(!item.cmsSourceName.isEmpty())detail.append("来源：").append(item.cmsSourceName).append("\n");
+    if(!item.cmsSynopsis.isEmpty())detail.append("\n").append(item.cmsSynopsis);
+    new AlertDialog.Builder(this).setTitle(item.title)
+        .setMessage(detail.length()==0?"选择播放线路和剧集":detail.toString())
+        .setItems(labels.toArray(new String[0]),(dialog,which)->{
+          if(which>=0&&which<episodes.size())startVodPlayback(episodes.get(which),0);
+        }).setPositiveButton("播放第一集",(dialog,which)->startVodPlayback(episodes.get(0),0))
+        .setNegativeButton("返回",null).show();
+  }
+  private void playSpiderVodEpisode(VodItem item,long startPosition){
+    String[] parts=item.identifier.split(":",-1);
+    if(parts.length!=5){toast("Spider剧集编号无效");return;}
+    final String siteKey=parts[1],vodId=decodeSpiderPart(parts[2]);
+    final String flag=decodeSpiderPart(parts[3]),episodeId=decodeSpiderPart(parts[4]);
+    if(vodId.isEmpty()||episodeId.isEmpty()){toast("Spider剧集ID无效");return;}
+    try{
+      vodSourceWorker.execute(()->{
+        VodSpiderProtocol.PlayResult play=null;String failure=null;
+        try{
+          VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
+          if(site==null)throw new IOException("Spider来源已停用或删除");
+          if(vodSpiderSessions==null)throw new IOException("Spider运行时未初始化");
+          VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
+          String payload=runtime.playerContent(flag,episodeId,java.util.Collections.emptyList());
+          play=VodSpiderProtocol.parsePlayerContent(payload);
+          if(play.kind==VodSpiderProtocol.PlayKind.NEEDS_PARSER)
+            throw new IOException("该剧集要求解析器（jx/parse），当前解析器适配尚未接通");
+          if(play.kind!=VodSpiderProtocol.PlayKind.DIRECT||play.url.isEmpty())
+            throw new IOException("Spider未返回有效HTTP(S)播放地址");
+        }catch(Exception error){failure=error.getMessage()==null?"Spider播放解析失败":error.getMessage();}
+        final VodSpiderProtocol.PlayResult result=play;final String errorText=failure;
+        uiHandler.post(()->{
+          if(isFinishing()||isDestroyed()||!activityStarted||currentVodPanel==null)return;
+          if(result==null){toast("Spider播放失败："+errorText);return;}
+          if(result.qualities.size()>1){
+            String[] names=new String[result.qualities.size()];
+            for(int i=0;i<names.length;i++)names[i]=result.qualities.get(i).name;
+            new AlertDialog.Builder(this).setTitle("选择清晰度")
+                .setSingleChoiceItems(names,Math.max(0,Math.min(result.selectedQuality,names.length-1)),
+                    (dialog,which)->{
+                      dialog.dismiss();
+                      startResolvedSpiderPlayback(item,result.qualities.get(which).url,
+                          result.headers,startPosition);
+                    }).setNegativeButton("取消",null).show();
+          }else startResolvedSpiderPlayback(item,result.url,result.headers,startPosition);
+        });
+      });
+    }catch(Exception rejected){toast("Spider播放任务暂时无法启动");}
+  }
+  private void startResolvedSpiderPlayback(VodItem requested,String url,
+                                           java.util.Map<String,String> headers,long startPosition){
+    if(!SourceSelectionPolicy.isHttpUrl(url)){toast("Spider返回的播放地址无效");return;}
+    VodItem resolved=new VodItem(requested.title,requested.identifier,url,
+        requested.license,requested.posterUrl);
+    resolved.playbackHeaders=VodRequestHeaders.merge(requested.playbackHeaders,headers);
+    resolved.spiderResolved=true;
+    startVodPlayback(resolved,startPosition);
+  }
+
   /** Fetches provider detail metadata lazily when list/search endpoints omit play_url. */
   private long vodCmsDetailGeneration=0L;
   private void loadCmsVodDetail(VodItem item){
@@ -6121,6 +6264,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean vodT4ResolutionPending=false;
   private long vodT4ResolutionGeneration=0L;
   private void startVodPlayback(VodItem item,long startPosition){
+    if(item!=null&&item.identifier.startsWith("spider:")
+        &&item.identifier.split(":",-1).length==5&&!item.spiderResolved){
+      if(isChildLockCurrentlyActive()){enforceChildLock();return;}
+      if(isRemotePlaybackLockActive())return;
+      playSpiderVodEpisode(item,startPosition);
+      return;
+    }
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
     if(item!=null&&!item.t4PlayId.isEmpty()){
