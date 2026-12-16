@@ -1,0 +1,162 @@
+package com.wodedianshi.tv;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.json.JSONTokener;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Resolves URL-valued CatVod jx endpoints that return a media URL as text or JSON. */
+public final class VodSpiderParserResolver {
+    public static final class Resolved {
+        public final String url;
+        public final Map<String, String> headers;
+
+        private Resolved(String url, Map<String, String> headers) {
+            this.url = url;
+            this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+        }
+    }
+
+    private VodSpiderParserResolver() {}
+
+    public static Resolved resolve(VodSpiderProtocol.PlayResult play,
+                                   Map<String, String> requestHeaders,
+                                   int timeoutSeconds) throws Exception {
+        if (play == null || play.kind != VodSpiderProtocol.PlayKind.NEEDS_PARSER)
+            throw new IllegalArgumentException("Spider playback result does not require a parser");
+        String parser = play.parser == null ? "" : play.parser.trim();
+        if (!isHttpUrl(parser))
+            throw new IOException("Spider要求TVBox解析器列表或Web解析器；当前没有可执行的HTTP解析地址");
+        if (play.qualities.isEmpty())
+            throw new IOException("Spider解析请求缺少待解析的网页地址");
+        String pageUrl = play.qualities.get(Math.max(0, Math.min(play.selectedQuality,
+                play.qualities.size() - 1))).url;
+        String requestUrl = buildRequestUrl(parser, pageUrl);
+        int timeoutMs = Math.min(15000, Math.max(500, timeoutSeconds * 1000));
+        VodSpiderHttpClient.Response response = VodSpiderHttpClient.getFollowingRedirects(
+                requestUrl, requestHeaders, timeoutMs, 2 * 1024 * 1024);
+        if (response.statusCode < 200 || response.statusCode >= 300)
+            throw new IOException("Spider解析服务返回HTTP " + response.statusCode);
+        Resolved resolved = parseResponse(response.bodyUtf8());
+        if (resolved == null)
+            throw new IOException("解析服务返回网页内容，未提取到可播放地址（需要WebView/嗅探解析）");
+        LinkedHashMap<String, String> headers = new LinkedHashMap<>();
+        if (play.headers != null) headers.putAll(play.headers);
+        headers.putAll(resolved.headers);
+        return new Resolved(resolved.url, headers);
+    }
+
+    static String buildRequestUrl(String parser, String mediaPageUrl) throws Exception {
+        if (!isHttpUrl(parser) || !isHttpUrl(mediaPageUrl))
+            throw new IllegalArgumentException("parser and media page must be HTTP(S) URLs");
+        String encoded = URLEncoder.encode(mediaPageUrl, "UTF-8");
+        String value = parser.trim();
+        if (value.contains("{url}")) value = value.replace("{url}", encoded);
+        else if (value.contains("%s")) value = value.replace("%s", encoded);
+        else if (value.endsWith("=") || value.endsWith("?") || value.endsWith("&")) value += encoded;
+        else value += (value.contains("?") ? "&" : "?") + "url=" + encoded;
+        URI uri = URI.create(value);
+        if (uri.getHost() == null || uri.getUserInfo() != null || uri.getFragment() != null
+                || !("http".equalsIgnoreCase(uri.getScheme())
+                || "https".equalsIgnoreCase(uri.getScheme())))
+            throw new IllegalArgumentException("invalid Spider parser endpoint");
+        return uri.toString();
+    }
+
+    static Resolved parseResponse(String raw) throws Exception {
+        if (raw == null) return null;
+        String body = raw.trim();
+        if (isHttpUrl(body)) return new Resolved(body, Collections.emptyMap());
+        Object value;
+        try { value = new JSONTokener(body).nextValue(); }
+        catch (JSONException invalid) { return null; }
+        return findPlayable(value, 0);
+    }
+
+    private static Resolved findPlayable(Object value, int depth) throws Exception {
+        if (depth > 5 || value == null) return null;
+        if (value instanceof String) {
+            String text = ((String) value).trim();
+            if (isHttpUrl(text)) return new Resolved(text, Collections.emptyMap());
+            if (text.startsWith("{") || text.startsWith("[")) {
+                try { return findPlayable(new JSONTokener(text).nextValue(), depth + 1); }
+                catch (JSONException ignored) { return null; }
+            }
+            return null;
+        }
+        if (value instanceof JSONArray) {
+            JSONArray array = (JSONArray) value;
+            for (int i = 0; i < array.length(); i++) {
+                Resolved found = findPlayable(array.opt(i), depth + 1);
+                if (found != null) return found;
+            }
+            return null;
+        }
+        if (!(value instanceof JSONObject)) return null;
+        JSONObject object = (JSONObject) value;
+        String url = firstUrl(object, "url", "playUrl", "play_url", "src");
+        if (isHttpUrl(url)) return new Resolved(url, parseHeaders(object));
+        for (String key : new String[]{"data", "result", "info", "response"}) {
+            Object nested = object.opt(key);
+            Resolved found = findPlayable(nested, depth + 1);
+            if (found != null) {
+                LinkedHashMap<String, String> headers = new LinkedHashMap<>(found.headers);
+                headers.putAll(parseHeaders(object));
+                return new Resolved(found.url, headers);
+            }
+        }
+        return null;
+    }
+
+    private static String firstUrl(JSONObject object, String... keys) {
+        for (String key : keys) {
+            Object value = object.opt(key);
+            if (value instanceof String && isHttpUrl((String) value)) return ((String) value).trim();
+        }
+        return "";
+    }
+
+    private static Map<String, String> parseHeaders(JSONObject object) {
+        LinkedHashMap<String, String> result = new LinkedHashMap<>();
+        for (String key : new String[]{"header", "headers"}) {
+            Object raw = object.opt(key);
+            JSONObject headers = raw instanceof JSONObject ? (JSONObject) raw : null;
+            if (headers == null && raw instanceof String) {
+                try { headers = new JSONObject((String) raw); } catch (JSONException ignored) { }
+            }
+            if (headers == null) continue;
+            JSONArray names = headers.names();
+            if (names == null) continue;
+            for (int i = 0; i < names.length() && result.size() < 32; i++) {
+                String name = names.optString(i, "").trim();
+                String value = headers.optString(name, "");
+                if (name.matches("[-A-Za-z0-9!#$%&'*+.^_|~]{1,128}")
+                        && value.length() <= 4096 && !hasControl(name) && !hasControl(value))
+                    result.put(name, value);
+            }
+        }
+        return result;
+    }
+
+    private static boolean isHttpUrl(String value) {
+        if (value == null || value.trim().isEmpty()) return false;
+        try {
+            URI uri = URI.create(value.trim());
+            String scheme = uri.getScheme();
+            return uri.getHost() != null && uri.getUserInfo() == null
+                    && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+        } catch (RuntimeException invalid) { return false; }
+    }
+
+    private static boolean hasControl(String value) {
+        for (int i = 0; i < value.length(); i++) if (Character.isISOControl(value.charAt(i))) return true;
+        return false;
+    }
+}
