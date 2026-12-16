@@ -20,7 +20,6 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BiConsumer;
 
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
@@ -173,7 +172,7 @@ public final class Net implements AutoCloseable {
 
     /** Persistent CatVod WebSocket connection. The callback may run on a background thread. */
     public NetSocket connect(String url, String optionsJson,
-                             BiConsumer<NetSocket, NetSocket.Event> callback) {
+                             NetSocket.Listener callback) {
         ensureOpen();
         if (callback == null) throw new IllegalArgumentException("WebSocket callback is required");
         NetOptions options = NetOptions.from(optionsJson);
