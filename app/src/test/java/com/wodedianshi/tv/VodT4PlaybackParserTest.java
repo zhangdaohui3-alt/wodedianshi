@@ -61,10 +61,10 @@ public class VodT4PlaybackParserTest {
 
     @Test public void mergesNestedHeadersWhenOuterHeaderIsEmpty() throws Exception {
         VodT4PlaybackParser.PlayResult result = VodT4PlaybackParser.parsePlayResult(
-                "{\\"url\\":\\"https://cdn.example/a.m3u8\\","
-                        + "\\"header\\":{\\"Referer\\":\\"https://outer.example/\\"},"
-                        + "\\"data\\":{\\"headers\\":{\\"referer\\":\\"https://inner.example/\\","
-                        + "\\"Cookie\\":\\"sid=1\\"}}}");
+                "{\"url\":\"https://cdn.example/a.m3u8\","
+                        + "\"header\":{\"Referer\":\"https://outer.example/\"},"
+                        + "\"data\":{\"headers\":{\"referer\":\"https://inner.example/\","
+                        + "\"Cookie\":\"sid=1\"}}}");
         assertEquals("https://inner.example/", result.headers.get("referer"));
         assertEquals("sid=1", result.headers.get("Cookie"));
         assertEquals(2, result.headers.size());
