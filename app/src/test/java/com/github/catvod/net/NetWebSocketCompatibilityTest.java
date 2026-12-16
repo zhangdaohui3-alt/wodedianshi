@@ -24,6 +24,9 @@ public class NetWebSocketCompatibilityTest {
                 @Override public void onOpen(WebSocket webSocket, okhttp3.Response response) {
                     webSocket.send("first-message");
                 }
+                @Override public void onClosing(WebSocket webSocket, int code, String reason) {
+                    webSocket.close(code, reason);
+                }
             }));
             server.start();
 
@@ -41,6 +44,9 @@ public class NetWebSocketCompatibilityTest {
             server.enqueue(new MockResponse().withWebSocketUpgrade(new WebSocketListener() {
                 @Override public void onMessage(WebSocket webSocket, String text) {
                     webSocket.send("echo:" + text);
+                }
+                @Override public void onClosing(WebSocket webSocket, int code, String reason) {
+                    webSocket.close(code, reason);
                 }
             }));
             server.start();
@@ -140,6 +146,9 @@ public class NetWebSocketCompatibilityTest {
                         .withWebSocketUpgrade(new WebSocketListener() {
                             @Override public void onOpen(WebSocket webSocket, okhttp3.Response response) {
                                 webSocket.send("ack");
+                            }
+                            @Override public void onClosing(WebSocket webSocket, int code, String reason) {
+                                webSocket.close(code, reason);
                             }
                         }));
                 server.start();
