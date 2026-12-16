@@ -5342,12 +5342,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private ArrayList<VodItem> fetchSpiderVodCatalogue(VodSpiderSiteConfig site,String category,
                                                             String keyword)throws Exception{
+    return fetchSpiderVodCatalogue(site,category,keyword,1);
+  }
+  private ArrayList<VodItem> fetchSpiderVodCatalogue(VodSpiderSiteConfig site,String category,
+                                                            String keyword,int page)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
+    int requestedPage=Math.max(1,Math.min(9999,page));
     if(site==null||vodSpiderSessions==null)return items;
     VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
     String payload;
     if(keyword!=null&&!keyword.trim().isEmpty()){
-      payload=runtime.searchContent(keyword,site.quickSearch,"1");
+      payload=runtime.searchContent(keyword,site.quickSearch,String.valueOf(requestedPage));
     }else if("我的影视源".equals(category)){
       payload=runtime.homeVideoContent();
     }else{
@@ -5355,7 +5360,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       VodSpiderCatalogueParser.Category selected=VodSpiderCatalogueParser.matchCategory(
           VodSpiderCatalogueParser.parseCategories(home),category);
       payload=selected==null?runtime.homeVideoContent()
-          :runtime.categoryContent(selected.id,"1",true,new java.util.HashMap<>());
+          :runtime.categoryContent(selected.id,String.valueOf(requestedPage),true,new java.util.HashMap<>());
     }
     List<VodSpiderCatalogueParser.Item> records=VodSpiderCatalogueParser.parseItems(payload);
     if(records.isEmpty()&&"我的影视源".equals(category)){
