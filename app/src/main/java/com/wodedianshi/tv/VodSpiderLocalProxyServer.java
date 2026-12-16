@@ -103,6 +103,8 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         if (head) {
             upstream.close();
             response = newFixedLengthResponse(status, upstream.getContentType(), new ByteArrayInputStream(new byte[0]), 0);
+            // HEAD has no body, but must advertise the GET representation length.
+            if (contentLength >= 0) response.addHeader("Content-Length", Long.toString(contentLength));
         } else {
             InputStream owned = new FilterInputStream(body) {
                 private boolean streamClosed;
