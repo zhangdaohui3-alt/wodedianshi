@@ -49,7 +49,7 @@ public final class VodSpiderProtocol {
             return invalid();
         }
         String url=firstNonEmpty(root,"url","playUrl");
-        String parse=firstNonEmpty(root,"parse","jx");
+        String parse=firstNonEmpty(root,"jx","parse");
         String flag=firstNonEmpty(root,"flag");
         boolean needsParser=truthy(root.opt("parse")) || truthy(root.opt("jx"))
                 || "1".equals(root.optString("parse","").trim());
