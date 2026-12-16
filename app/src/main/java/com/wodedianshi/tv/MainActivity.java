@@ -2769,7 +2769,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           try{
             String remoteConfig=httpGetFast(candidate.url);
             VodSourceImportParser.Result remote=VodSourceImportParser.parse(remoteConfig);
-            spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(remoteConfig));
+            spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(remoteConfig,candidate.url));
             for(VodSourceDefinition entry:remote.sources){
               if(entry.kind==VodSourceDefinition.Kind.CMS_JSON
                   ||entry.kind==VodSourceDefinition.Kind.CMS_XML
