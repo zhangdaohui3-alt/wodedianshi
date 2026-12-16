@@ -18,6 +18,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import java.util.function.Consumer;
 
 /** CatVod-compatible persistent WebSocket connection handle. */
@@ -72,7 +73,7 @@ public final class NetSocket implements AutoCloseable {
 
     private final OkHttpClient client;
     private final String url;
-    private final Map<String, String> headers;
+    private final Supplier<Map<String, String>> headers;
     private final String initialData;
     private final long idleMs;
     private final long connectTimeoutMs;
@@ -93,7 +94,7 @@ public final class NetSocket implements AutoCloseable {
     private volatile boolean closing;
     private volatile int generation;
 
-    NetSocket(OkHttpClient client, String url, Map<String, String> headers,
+    NetSocket(OkHttpClient client, String url, Supplier<Map<String, String>> headers,
               String initialData, long connectTimeoutMs, long idleMs, boolean reconnect,
               Listener listener, Consumer<Response> onHandshake, Runnable onClosed) {
         this.client = client;
@@ -115,13 +116,14 @@ public final class NetSocket implements AutoCloseable {
         final int token = ++generation;
         opened = false;
         Request.Builder request = new Request.Builder().url(url);
-        for (Map.Entry<String, String> header : headers.entrySet()) {
+        for (Map.Entry<String, String> header : headers.get().entrySet()) {
             if (header.getKey() != null && header.getValue() != null)
                 request.header(header.getKey(), header.getValue());
         }
         socket = client.newWebSocket(request.build(), new WebSocketListener() {
             @Override public void onOpen(WebSocket webSocket, Response response) {
                 if (!isCurrent(token)) { webSocket.cancel(); return; }
+                socket = webSocket;
                 opened = true;
                 openedAtNanos = System.nanoTime();
                 try { onHandshake.accept(response); } catch (Throwable ignored) {}
