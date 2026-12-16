@@ -203,8 +203,6 @@ public final class NetSocket implements AutoCloseable {
         releaseOwner();
     }
 
-    @Override public void close() { close(); }
-
     private void stopAndRelease() {
         if (!stopped.compareAndSet(false, true)) return;
         clearTimers();
