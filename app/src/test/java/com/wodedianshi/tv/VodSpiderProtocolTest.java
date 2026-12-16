@@ -21,8 +21,8 @@ public class VodSpiderProtocolTest {
     }
 
     @Test public void parserTypeOneHonorsFlagAndPersistsParserHeaders() throws Exception {
-        String config="{\"parses\":[{\"name\":\"JSON解析\",\"type\":1,\"url\":\"https://jx.example/api?url=\",",
-                +"\"ext\":{\"flag\":[\"qq\"],\"header\":{\"Referer\":\"https://source.example/\"}}}],",
+        String config="{\"parses\":[{\"name\":\"JSON解析\",\"type\":1,\"url\":\"https://jx.example/api?url=\","
+                +"\"ext\":{\"flag\":[\"qq\"],\"header\":{\"Referer\":\"https://source.example/\"}}}],"
                 +"\"sites\":[{\"type\":3,\"key\":\"demo\",\"name\":\"Demo\",\"api\":\"csp_Demo\"}]}";
         VodSpiderSiteConfig site=VodSourceImportParser.parseSpiderSites(config).get(0);
         VodSpiderSiteConfig.ParserEndpoint parser=site.parsers.get(0);
