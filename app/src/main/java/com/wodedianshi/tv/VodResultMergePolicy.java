@@ -4,12 +4,19 @@ package com.wodedianshi.tv;
 public final class VodResultMergePolicy {
     private VodResultMergePolicy() {}
 
-    /** Only a direct HTTPS media candidate belongs in the playable catalogue.
-     * This is a URL-shape gate, not proof that the remote server is currently healthy. */
+    /** Accept direct HTTP(S)/RTSP candidates. This is a shape check, not a health probe. */
     public static boolean isDisplayableDirectCandidate(String identifier, String url) {
-        return identifier != null && !identifier.trim().isEmpty()
-                && !identifier.startsWith("meta:")
-                && url != null && url.trim().startsWith("https://");
+        if (identifier == null || identifier.trim().isEmpty() || url == null) return false;
+        try {
+            java.net.URI uri = java.net.URI.create(url.trim());
+            String scheme = uri.getScheme();
+            return uri.getHost() != null && uri.getUserInfo() == null
+                    && ("http".equalsIgnoreCase(scheme)
+                    || "https".equalsIgnoreCase(scheme)
+                    || "rtsp".equalsIgnoreCase(scheme));
+        } catch (RuntimeException invalid) {
+            return false;
+        }
     }
 
     /** A playable direct result may replace metadata-only data, never the reverse. */
