@@ -6,6 +6,7 @@ import com.github.catvod.spider.Init;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.fail;
 
@@ -42,7 +43,7 @@ public class VodSpiderInitHookTest {
                     VodSpiderInitHookTest.class.getClassLoader(), null);
             fail("A broken JAR bootstrap must not be silently ignored");
         } catch (IllegalStateException expected) {
-            assertSame("fixture init failure", expected.getMessage());
+            assertEquals("fixture init failure", expected.getMessage());
         } finally {
             Init.fail = false;
         }
