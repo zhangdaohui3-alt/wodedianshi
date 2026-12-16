@@ -176,6 +176,7 @@ public final class Net implements AutoCloseable {
         ensureOpen();
         if (callback == null) throw new IllegalArgumentException("WebSocket callback is required");
         NetOptions options = NetOptions.from(optionsJson);
+        if (options.getTimeout() <= 0) throw new IllegalArgumentException("WebSocket requires a connect timeout");
         Map<String, String> headers = webSocketHeaders(url, options);
         OkHttpClient client = webSocketClient(options);
         NetSocket[] holder = new NetSocket[1];
@@ -202,6 +203,8 @@ public final class Net implements AutoCloseable {
 
     private Result webSocketOnce(String address, NetOptions options) {
         ensureOpen();
+        if (options.getTimeout() <= 0)
+            return Result.failure(new IllegalArgumentException("WebSocket requires a timeout"));
         final CountDownLatch completed = new CountDownLatch(1);
         final AtomicReference<Response> handshake = new AtomicReference<>();
         final AtomicReference<byte[]> payload = new AtomicReference<>();
