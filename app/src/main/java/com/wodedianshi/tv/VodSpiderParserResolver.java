@@ -99,6 +99,24 @@ public final class VodSpiderParserResolver {
         }
         return candidates;
     }
+    /** Resolve a T4 API response that explicitly supplies its own HTTP jx endpoint. */
+    public static Resolved resolveEndpoint(String parserUrl,String pageUrl,
+                                           Map<String,String> requestHeaders,
+                                           int timeoutSeconds) throws Exception {
+        String requestUrl=buildRequestUrl(parserUrl,pageUrl);
+        int timeoutMs=Math.min(15000,Math.max(500,timeoutSeconds*1000));
+        VodSpiderHttpClient.Response response=VodSpiderHttpClient.getFollowingRedirects(
+                requestUrl,requestHeaders,timeoutMs,2*1024*1024);
+        if(response.statusCode<200||response.statusCode>=300)
+            throw new IOException("T4外部解析器返回HTTP "+response.statusCode);
+        Resolved parsed=parseResponse(response.bodyUtf8());
+        if(parsed==null)throw new IOException("T4外部解析器未返回可播放媒体地址");
+        LinkedHashMap<String,String> headers=new LinkedHashMap<>();
+        if(requestHeaders!=null)headers.putAll(requestHeaders);
+        headers.putAll(parsed.headers);
+        return new Resolved(parsed.url,headers);
+    }
+
     static String buildRequestUrl(String parser, String mediaPageUrl) throws Exception {
         if (!isHttpUrlTemplate(parser) || !isHttpUrl(mediaPageUrl))
             throw new IllegalArgumentException("parser and media page must be HTTP(S) URLs");
