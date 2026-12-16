@@ -2816,6 +2816,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       VodSourceRegistryStore.RegistrySnapshot snapshot=
           VodSourceRegistryStore.readRegistry(getApplicationContext());
       ArrayList<VodSourceDefinition> sources=new ArrayList<>(snapshot.sources);
+      ArrayList<VodSpiderRegistryStore.Entry> spiderSites=
+          new ArrayList<>(VodSpiderRegistryStore.loadAll(getApplicationContext()));
       final java.util.HashMap<String,VodSourceRegistryStore.CatalogueStats> catalogueStats=new java.util.HashMap<>();
       if(snapshot.readable){
         VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources);
@@ -2831,7 +2833,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               .setPositiveButton("知道了",null).show();
           return;
         }
-        if(sources.isEmpty()){
+        if(sources.isEmpty()&&spiderSites.isEmpty()){
           String discoveryStatus=getSharedPreferences("mytv",0)
               .getString("vod_source_registry_status","尚未执行影视源搜索。");
           String autoStatus=getSharedPreferences("mytv",0)
@@ -2846,7 +2848,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               .show();
           return;
         }
-        String[] labels=new String[sources.size()];
+        String[] labels=new String[sources.size()+spiderSites.size()];
         int enabledCount=0;
         for(int i=0;i<sources.size();i++){
           VodSourceDefinition source=sources.get(i);
@@ -2862,14 +2864,50 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
           labels[i]=(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
         }
+        int spiderEnabled=0;
+        for(int i=0;i<spiderSites.size();i++){
+          VodSpiderRegistryStore.Entry entry=spiderSites.get(i);
+          if(entry.enabled)spiderEnabled++;
+          labels[sources.size()+i]=(entry.enabled?"[✓ Spider启用] ":"[○ Spider停用] ")
+              +entry.site.name+" · TVBox type=3";
+        }
         final int disabledCount=sources.size()-enabledCount;
-        new AlertDialog.Builder(this).setTitle("影视源管理（启用 "+enabledCount+" / 停用 "+disabledCount+"；点选来源切换）")
+        new AlertDialog.Builder(this).setTitle("影视源管理（普通源 "+enabledCount+"/"+sources.size()
+                +"；Spider "+spiderEnabled+"/"+spiderSites.size()+"）")
             .setItems(labels,(dialog,which)->{
-              if(which>=0&&which<sources.size())showVodSourceActions(sources.get(which));
-            }).setNeutralButton("立即搜索 GitHub",(dialog,which)->startManualVodGitHubSearch())
+              if(which<0)return;
+              if(which<sources.size())showVodSourceActions(sources.get(which));
+              else{
+                int spiderIndex=which-sources.size();
+                if(spiderIndex<spiderSites.size())showVodSpiderActions(spiderSites.get(spiderIndex));
+              }
+            }).setNeutralButton("立即搜索 GitHub", (dialog,which)->startManualVodGitHubSearch())
             .setNegativeButton("关闭",null).show();
       });
     });
+  }
+
+  private void showVodSpiderActions(VodSpiderRegistryStore.Entry entry){
+    if(entry==null||entry.site==null)return;
+    String[] actions={entry.enabled?"停用此 Spider":"启用此 Spider","删除此 Spider","取消"};
+    String warning=entry.enabled
+        ?"当前仅登记了 Spider 配置，执行运行时尚未接通；启用不会启动远程代码。"
+        :"启用表示授权未来兼容运行时使用此配置；当前尚不会执行远程代码。";
+    new AlertDialog.Builder(this).setTitle(entry.site.name)
+        .setMessage(warning)
+        .setItems(actions,(dialog,which)->{
+          if(which==2)return;
+          worker.execute(()->{
+            boolean changed=which==0
+                ?VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,!entry.enabled)
+                :VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api);
+            uiHandler.post(()->{
+              if(isFinishing()||isDestroyed())return;
+              toast(changed?(which==0?"Spider授权状态已更新":"Spider配置已删除"):"Spider操作未成功");
+              manageVodSources();
+            });
+          });
+        }).show();
   }
 
   private void startManualVodGitHubSearch(){
