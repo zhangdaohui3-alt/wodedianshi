@@ -29,28 +29,60 @@ public final class VodSpiderParserResolver {
     public static Resolved resolve(VodSpiderProtocol.PlayResult play,
                                    Map<String, String> requestHeaders,
                                    int timeoutSeconds) throws Exception {
+        return resolve(play,requestHeaders,timeoutSeconds,Collections.emptyList());
+    }
+
+    /** Uses the Spider's explicit jx endpoint first, then its imported TVBox parses list. */
+    public static Resolved resolve(VodSpiderProtocol.PlayResult play,
+                                   Map<String, String> requestHeaders,
+                                   int timeoutSeconds,
+                                   java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers)
+            throws Exception {
         if (play == null || play.kind != VodSpiderProtocol.PlayKind.NEEDS_PARSER)
             throw new IllegalArgumentException("Spider playback result does not require a parser");
-        String parser = play.parser == null ? "" : play.parser.trim();
-        if (!isHttpUrlTemplate(parser))
-            throw new IOException("Spider要求TVBox解析器列表或Web解析器；当前没有可执行的HTTP解析地址");
         if (play.qualities.isEmpty())
             throw new IOException("Spider解析请求缺少待解析的网页地址");
         String pageUrl = play.qualities.get(Math.max(0, Math.min(play.selectedQuality,
                 play.qualities.size() - 1))).url;
-        String requestUrl = buildRequestUrl(parser, pageUrl);
+        java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> candidates =
+                new java.util.ArrayList<>();
+        String explicit = play.parser == null ? "" : play.parser.trim();
+        if (isHttpUrlTemplate(explicit)) {
+            candidates.add(new VodSpiderSiteConfig.ParserEndpoint("Spider JX",explicit,0));
+        } else if (explicit.isEmpty() || "1".equals(explicit)
+                || "true".equalsIgnoreCase(explicit)) {
+            if (configuredParsers != null) candidates.addAll(configuredParsers);
+        }
+        if (candidates.isEmpty())
+            throw new IOException("Spider要求TVBox解析器列表；当前来源没有可用的HTTP解析地址");
         int timeoutMs = Math.min(15000, Math.max(500, timeoutSeconds * 1000));
-        VodSpiderHttpClient.Response response = VodSpiderHttpClient.getFollowingRedirects(
-                requestUrl, requestHeaders, timeoutMs, 2 * 1024 * 1024);
-        if (response.statusCode < 200 || response.statusCode >= 300)
-            throw new IOException("Spider解析服务返回HTTP " + response.statusCode);
-        Resolved resolved = parseResponse(response.bodyUtf8());
-        if (resolved == null)
-            throw new IOException("解析服务返回网页内容，未提取到可播放地址（需要WebView/嗅探解析）");
-        LinkedHashMap<String, String> headers = new LinkedHashMap<>();
-        if (play.headers != null) headers.putAll(play.headers);
-        headers.putAll(resolved.headers);
-        return new Resolved(resolved.url, headers);
+        IOException lastFailure = null;
+        for (VodSpiderSiteConfig.ParserEndpoint candidate : candidates) {
+            if (candidate == null || !isHttpUrlTemplate(candidate.url)) continue;
+            try {
+                String requestUrl = buildRequestUrl(candidate.url,pageUrl);
+                VodSpiderHttpClient.Response response = VodSpiderHttpClient.getFollowingRedirects(
+                        requestUrl,requestHeaders,timeoutMs,2*1024*1024);
+                if (response.statusCode < 200 || response.statusCode >= 300) {
+                    lastFailure = new IOException(candidate.name+" 返回HTTP "+response.statusCode);
+                    continue;
+                }
+                Resolved resolved = parseResponse(response.bodyUtf8());
+                if (resolved == null) {
+                    lastFailure = new IOException(candidate.name+" 返回网页内容，未提取到媒体地址");
+                    continue;
+                }
+                LinkedHashMap<String,String> headers = new LinkedHashMap<>();
+                if (play.headers != null) headers.putAll(play.headers);
+                headers.putAll(resolved.headers);
+                return new Resolved(resolved.url,headers);
+            } catch (Exception failure) {
+                lastFailure = failure instanceof IOException
+                        ? (IOException)failure : new IOException(candidate.name+" 解析失败",failure);
+            }
+        }
+        if (lastFailure != null) throw new IOException("TVBox解析器列表均未返回可播放地址："+lastFailure.getMessage(),lastFailure);
+        throw new IOException("TVBox解析器列表没有有效的HTTP(S)解析地址");
     }
 
     static String buildRequestUrl(String parser, String mediaPageUrl) throws Exception {
