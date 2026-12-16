@@ -6,8 +6,8 @@ import static org.junit.Assert.*;
 public class VodSpiderProtocolTest {
     @Test public void importsAndPersistsTopLevelTvBoxParsesForSpiderSites() throws Exception {
         String config="{\"spider\":\"https://cdn.example/spider.jar\",\"parses\":["
-                +"{\"name\":\"解析A\",\"url\":\"https://parse-a.example/?url=\",\"type\":0},",
-                +"{\"name\":\"解析B\",\"url\":\"https://parse-b.example/resolve/{url}\",\"type\":1}],",
+                +"{\"name\":\"解析A\",\"url\":\"https://parse-a.example/?url=\",\"type\":0},"
+                +"{\"name\":\"解析B\",\"url\":\"https://parse-b.example/resolve/{url}\",\"type\":1}],"
                 +"\"sites\":[{\"type\":3,\"key\":\"demo\",\"name\":\"Demo\",\"api\":\"csp_Demo\"}]}";
         java.util.List<VodSpiderSiteConfig> sites=VodSourceImportParser.parseSpiderSites(config);
         assertEquals(1,sites.size());
@@ -41,8 +41,8 @@ public class VodSpiderProtocolTest {
     }
 
     @Test public void ignoresUnsafeTopLevelParserEntriesWithoutDroppingValidOnes() {
-        String config="{\"parses\":[{\"name\":\"bad\",\"url\":\"file:///bad\"},",
-                +"{\"name\":\"good\",\"url\":\"https://good.example/?url=\"}],",
+        String config="{\"parses\":[{\"name\":\"bad\",\"url\":\"file:///bad\"},"
+                +"{\"name\":\"good\",\"url\":\"https://good.example/?url=\"}],"
                 +"\"sites\":[{\"type\":3,\"key\":\"demo\",\"name\":\"Demo\",\"api\":\"csp_Demo\"}]}";
         java.util.List<VodSpiderSiteConfig> sites=VodSourceImportParser.parseSpiderSites(config);
         assertEquals(1,sites.size());
