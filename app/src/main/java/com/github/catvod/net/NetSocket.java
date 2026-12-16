@@ -142,7 +142,6 @@ public final class NetSocket implements AutoCloseable {
         idleTask = TIMER.schedule(() -> {
             WebSocket current = socket;
             if (current != null) current.cancel();
-            if (!stopped.get()) finishOrRetry(408, "WebSocket idle timeout", new IOException("WebSocket idle timeout"));
         }, idleMs, TimeUnit.MILLISECONDS);
     }
 
