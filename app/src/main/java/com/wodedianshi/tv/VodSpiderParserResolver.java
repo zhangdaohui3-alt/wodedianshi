@@ -60,7 +60,8 @@ public final class VodSpiderParserResolver {
         String value = parser.trim();
         if (value.contains("{url}")) value = value.replace("{url}", encoded);
         else if (value.contains("%s")) value = value.replace("%s", encoded);
-        else if (value.endsWith("=") || value.endsWith("?") || value.endsWith("&")) value += encoded;
+        else if (value.endsWith("=")) value += encoded;
+        else if (value.endsWith("?") || value.endsWith("&")) value += "url=" + encoded;
         else value += (value.contains("?") ? "&" : "?") + "url=" + encoded;
         URI uri = URI.create(value);
         if (uri.getHost() == null || uri.getUserInfo() != null || uri.getFragment() != null
