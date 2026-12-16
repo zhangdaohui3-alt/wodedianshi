@@ -28,7 +28,7 @@ public class VodSpiderProtocolTest {
         assertEquals("{}",site.ext);
     }
 
-    @Test public void rejectsNonSpiderTypeAndCredentialBearingRuntimeReferences() {
+    @Test public void rejectsNonSpiderTypeAndCredentialBearingRuntimeReferences() throws Exception {
         try {
             VodSpiderSiteConfig.parse("{\"type\":1,\"key\":\"cms\",\"name\":\"CMS\",\"api\":\"https://x.example/api\"}");
             fail("non type-3 site must not enter Spider runtime");
