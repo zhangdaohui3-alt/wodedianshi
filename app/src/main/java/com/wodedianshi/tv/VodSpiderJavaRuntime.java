@@ -111,7 +111,10 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         try {
             final Class<?> spiderBase;
             try {
-                spiderBase = dex.loadClass(CATVOD_BASE_CLASS);
+                // The base contract must come from the app's parent class loader,
+                // never from the plugin JAR itself. Otherwise a bundled duplicate
+                // Spider class could pass a false self-compatibility check.
+                spiderBase = context.getClassLoader().loadClass(CATVOD_BASE_CLASS);
             } catch (ClassNotFoundException | NoClassDefFoundError missingHostApi) {
                 throw new IllegalStateException("CatVod host SDK is not packaged: missing "
                         + CATVOD_BASE_CLASS, missingHostApi);
