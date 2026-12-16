@@ -23,7 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCloseable {
     public interface ProxyHandler {
-        VodSpiderProxyResponse open(Map<String, String> requestHeaders) throws Exception;
+        /** Flattened decoded query parameters plus selected HTTP request headers. */
+        VodSpiderProxyResponse open(Map<String, String> requestParams) throws Exception;
     }
 
     private static final String PATH_PREFIX = "/vod/";
@@ -81,8 +82,10 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         if (handler == null) return textResponse(Response.Status.NOT_FOUND, "proxy session expired");
 
         try {
-            Map<String, String> requestHeaders = copyRequestHeaders(session.getHeaders());
-            VodSpiderProxyResponse upstream = handler.open(requestHeaders);
+            Map<String, String> requestParams = new java.util.LinkedHashMap<>();
+            if (session.getParms() != null) requestParams.putAll(session.getParms());
+            requestParams.putAll(copyRequestHeaders(session.getHeaders()));
+            VodSpiderProxyResponse upstream = handler.open(Collections.unmodifiableMap(requestParams));
             if (upstream == null) return textResponse(Response.Status.INTERNAL_ERROR, "empty Spider response");
             return adapt(upstream, session.getMethod() == Method.HEAD);
         } catch (Exception failure) {
