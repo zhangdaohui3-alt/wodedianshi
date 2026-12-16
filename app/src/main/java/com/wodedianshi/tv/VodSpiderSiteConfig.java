@@ -33,9 +33,16 @@ public final class VodSpiderSiteConfig {
     public static final class ParserEndpoint {
         public final String name,url;
         public final int type;
+        public final List<String> flags;
+        public final Map<String,String> headers;
         public ParserEndpoint(String name,String url,int type){
+            this(name,url,type,Collections.emptyList(),Collections.emptyMap());
+        }
+        public ParserEndpoint(String name,String url,int type,List<String> flags,Map<String,String> headers){
             this.name=name==null||name.trim().isEmpty()?"解析器":name.trim();
             this.url=url==null?"":url.trim();this.type=type;
+            this.flags=Collections.unmodifiableList(new ArrayList<>(flags==null?Collections.emptyList():flags));
+            this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers==null?Collections.emptyMap():headers));
         }
     }
 
@@ -101,7 +108,17 @@ public final class VodSpiderSiteConfig {
             String url=clean(item.optString("url",""));
             if(!isHttpUrl(url))continue;
             String name=clean(item.optString("name","解析器 "+(i+1)));
-            result.add(new ParserEndpoint(name,url,item.optInt("type",0)));
+            JSONObject ext=item.optJSONObject("ext");
+            ArrayList<String> flags=new ArrayList<>();
+            if(ext!=null){
+                org.json.JSONArray flagArray=ext.optJSONArray("flag");
+                if(flagArray!=null)for(int n=0;n<flagArray.length()&&flags.size()<64;n++){
+                    String flag=clean(flagArray.optString(n,""));
+                    if(!flag.isEmpty()&&!flags.contains(flag))flags.add(flag);
+                }
+            }
+            result.add(new ParserEndpoint(name,url,item.optInt("type",0),flags,
+                    parseHeaders(ext==null?null:ext.opt("header"))));
         }
         return result;
     }
@@ -171,8 +188,18 @@ public final class VodSpiderSiteConfig {
             headerObject.put(entry.getKey(), entry.getValue());
         object.put("header", headerObject);
         org.json.JSONArray parserArray=new org.json.JSONArray();
-        for(ParserEndpoint parser:parsers) parserArray.put(new JSONObject()
-                .put("name",parser.name).put("url",parser.url).put("type",parser.type));
+        for(ParserEndpoint parser:parsers) {
+            JSONObject ext=new JSONObject();
+            org.json.JSONArray flags=new org.json.JSONArray();
+            for(String flag:parser.flags)flags.put(flag);
+            ext.put("flag",flags);
+            JSONObject parserHeaders=new JSONObject();
+            for(Map.Entry<String,String> entry:parser.headers.entrySet())
+                parserHeaders.put(entry.getKey(),entry.getValue());
+            ext.put("header",parserHeaders);
+            parserArray.put(new JSONObject().put("name",parser.name).put("url",parser.url)
+                    .put("type",parser.type).put("ext",ext));
+        }
         object.put("parses",parserArray);
         return object;
     }
