@@ -59,6 +59,20 @@ public class VodT4PlaybackParserTest {
         assertEquals("sid=1", object.headers.get("Cookie"));
     }
 
+    @Test public void doesNotMixHeadersFromUnselectedSiblingResult() throws Exception {
+        VodT4PlaybackParser.PlayResult result = VodT4PlaybackParser.parsePlayResult(
+                "{\"header\":{\"User-Agent\":\"MyTV\"},"
+                        + "\"data\":{\"url\":\"https://cdn.example/data.m3u8\","
+                        + "\"header\":{\"Referer\":\"https://data.example/\"}},"
+                        + "\"result\":{\"url\":\"https://cdn.example/result.m3u8\","
+                        + "\"headers\":{\"Referer\":\"https://result.example/\","
+                        + "\"Cookie\":\"wrong=1\"}}}");
+        assertEquals("https://cdn.example/data.m3u8", result.url);
+        assertEquals("https://data.example/", result.headers.get("Referer"));
+        assertEquals("MyTV", result.headers.get("User-Agent"));
+        assertFalse(result.headers.containsKey("Cookie"));
+    }
+
     @Test public void prefersNestedPlaybackUrlToKeepUrlAndHeadersPaired() throws Exception {
         VodT4PlaybackParser.PlayResult result = VodT4PlaybackParser.parsePlayResult(
                 "{\"url\":\"https://wrapper.example/redirect\","
