@@ -29,6 +29,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private static final int MAX_JAR_BYTES = 32 * 1024 * 1024;
     private static final String PRIVATE_DIR = "vod_spider";
     private static final String CATVOD_BASE_CLASS = "com.github.catvod.crawler.Spider";
+    private static final String CATVOD_STATIC_PROXY = "com.github.catvod.spider.Proxy";
 
     private final DexClassLoader loader;
     private final Object spider;
@@ -183,10 +184,41 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         return invokeString("action", action);
     }
 
-    /** Returns the Spider's native proxy tuple/object; caller owns stream cleanup. */
+    /** CatVod Java Spider live-source entry point. */
+    public synchronized String liveContent(String url) throws Exception {
+        return invokeString("liveContent", url);
+    }
+
+    /**
+     * Returns the Spider's native proxy tuple/object; the playback proxy layer
+     * owns any returned InputStream and must close it after delivery.
+     *
+     * Some CatVod JAR configurations expose proxy(Map) on a static
+     * com.github.catvod.spider.Proxy class instead of the Spider instance.
+     */
     public synchronized Object proxy(Map<String, String> params) throws Exception {
-        return invoke("proxy", new HashMap<>(params == null
-                ? new HashMap<>() : params));
+        ensureOpen();
+        Map<String, String> safeParams = new HashMap<>(params == null
+                ? new HashMap<>() : params);
+        Method instanceProxy = findMethod(spider.getClass(), "proxy",
+                new Object[]{safeParams}, false);
+        Object instanceResult = null;
+        if (instanceProxy != null) {
+            instanceResult = invokeResolved(instanceProxy, safeParams);
+            if (!isProxyNotFound(instanceResult)) return instanceResult;
+        }
+
+        try {
+            Class<?> proxyType = loader.loadClass(CATVOD_STATIC_PROXY);
+            Method staticProxy = findStaticMethod(proxyType, "proxy",
+                    new Object[]{safeParams});
+            if (staticProxy != null) return invokeStaticResolved(staticProxy, safeParams);
+        } catch (ClassNotFoundException ignored) {
+            // Older JARs may not provide the optional static proxy entry point.
+        }
+        if (instanceProxy != null) return instanceResult;
+        throw new NoSuchMethodException("Spider proxy(Map) or "
+                + CATVOD_STATIC_PROXY + ".proxy(Map) not found");
     }
 
     public synchronized boolean manualVideoCheck() throws Exception {
@@ -222,6 +254,51 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             if (cause instanceof Exception) throw (Exception) cause;
             throw new IllegalStateException("Spider method failed: " + method.getName(), cause);
         }
+    }
+
+    
+
+    static boolean isProxyNotFound(Object response) {
+        if (response instanceof Object[]) {
+            Object[] values = (Object[]) response;
+            return values.length > 0 && values[0] instanceof Number
+                    && ((Number) values[0]).intValue() == 404;
+        }
+        if (response instanceof List) {
+            List<?> values = (List<?>) response;
+            return !values.isEmpty() && values.get(0) instanceof Number
+                    && ((Number) values.get(0)).intValue() == 404;
+        }
+        return false;
+    }
+
+    private static Object invokeStaticResolved(Method method, Object... args) throws Exception {
+        try {
+            if (!method.isAccessible()) method.setAccessible(true);
+            return method.invoke(null, args);
+        } catch (InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            throw new IllegalStateException("Spider static method failed: "
+                    + method.getName(), cause);
+        }
+    }
+
+    /** Package-visible for deterministic tests of CatVod's optional static proxy. */
+    static Method findStaticMethod(Class<?> type, String name, Object[] args) {
+        Method best = null;
+        int bestScore = Integer.MIN_VALUE;
+        for (Method candidate : type.getDeclaredMethods()) {
+            if (!candidate.getName().equals(name)
+                    || candidate.getParameterTypes().length != args.length
+                    || !Modifier.isStatic(candidate.getModifiers())) continue;
+            int score = compatibilityScore(candidate.getParameterTypes(), args);
+            if (score > bestScore) {
+                best = candidate;
+                bestScore = score;
+            }
+        }
+        return bestScore < 0 ? null : best;
     }
 
     /** Package-visible for deterministic overload-resolution tests. */
