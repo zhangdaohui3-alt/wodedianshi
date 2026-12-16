@@ -237,17 +237,24 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     static void validateCatVodHostApi(ClassLoader hostLoader)
             throws ClassNotFoundException, NoSuchMethodException {
         if (hostLoader == null) throw new IllegalArgumentException("host loader is required");
-        Class.forName(CATVOD_BASE_CLASS, false, hostLoader);
+        Class<?> spider = Class.forName(CATVOD_BASE_CLASS, false, hostLoader);
         Class<?> net = Class.forName("com.github.catvod.net.Net", false, hostLoader);
         Class<?> cookies = Class.forName(
                 "com.github.catvod.net.Net$Cookies", false, hostLoader);
+        Class<?> netOptions = Class.forName(
+                "com.github.catvod.net.NetOptions", false, hostLoader);
         Class<?> local = Class.forName(
                 "com.github.catvod.utils.Local", false, hostLoader);
+        Class<?> proxy = Class.forName("com.github.catvod.Proxy", false, hostLoader);
         if (!cookies.isInterface()) {
             throw new NoSuchMethodException("CatVod Net.Cookies must be an interface");
         }
         net.getConstructor(cookies, String.class);
+        net.getMethod("requestStreamAsync", String.class, netOptions);
+        netOptions.getMethod("from", String.class);
         local.getConstructor(String.class);
+        spider.getMethod("proxyUrl", Map.class, boolean.class);
+        proxy.getMethod("getUrl", String.class, boolean.class);
     }
 
     /**
