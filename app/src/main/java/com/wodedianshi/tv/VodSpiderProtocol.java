@@ -52,7 +52,7 @@ public final class VodSpiderProtocol {
         String parse=firstNonEmpty(root,"jx","parse");
         String flag=firstNonEmpty(root,"flag");
         boolean needsParser=truthy(root.opt("parse")) || truthy(root.opt("jx"))
-                || "1".equals(root.optString("parse","").trim());
+                || isHttpUrl(parse) || "1".equals(root.optString("parse","").trim());
         Map<String,String> headers=parseHeaders(root.opt("header"));
         if(!needsParser && isHttpUrl(url))
             return new PlayResult(PlayKind.DIRECT,url.trim(),"",flag,headers);
