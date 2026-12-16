@@ -345,4 +345,23 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.STOP, policy.decide(in).action);
     }
 
+    @Test public void vodNetworkFailureKeepsNetworkClassificationAndUsesEpisodeBackup() {
+        PlaybackRecoveryPolicy.Failure failure =
+                PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT", 0);
+        assertEquals(PlaybackRecoveryPolicy.Failure.NETWORK, failure);
+        PlaybackRecoveryPolicy.Decision online = policy.decide(input(3, 3, true, true,
+                true, true, true, failure, 0, 0));
+        PlaybackRecoveryPolicy.Decision offline = policy.decide(input(3, 3, true, false,
+                true, true, true, failure, 0, 0));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, online.action);
+        assertEquals(PlaybackRecoveryPolicy.Action.WAIT_FOR_NETWORK, offline.action);
+    }
+
+    @Test public void sourceAndDecoderFailuresRemainDistinctForRecoveryRouting() {
+        assertEquals(PlaybackRecoveryPolicy.Failure.SOURCE,
+                PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_IO_BAD_HTTP_STATUS", 403));
+        assertEquals(PlaybackRecoveryPolicy.Failure.DECODER,
+                PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_DECODER_INIT_FAILED", 0));
+    }
+
 }

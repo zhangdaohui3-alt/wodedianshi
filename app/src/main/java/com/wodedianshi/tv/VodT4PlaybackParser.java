@@ -51,9 +51,11 @@ public final class VodT4PlaybackParser {
         JSONObject root=new JSONObject(body),data=root.optJSONObject("data"),result=root.optJSONObject("result");
         if(requiresExternal(root)||requiresExternal(data)||requiresExternal(result))
             throw new IllegalArgumentException("T4 response requires an external parser; blocked for safety");
-        String url=firstUrl(root,data,result);
+        // Select one URL owner first, then use only that object's headers plus wrapper defaults.
+        JSONObject urlOwner=firstUrlOwner(data,result,root);
+        String url=urlOwner==null?"":urlFromValue(urlOwner.opt("url"));
         if(!isSafeHttpUrl(url))throw new IllegalArgumentException("T4 response did not contain a direct HTTP(S) media URL");
-        return new PlayResult(url,firstHeaders(root,data,result));
+        return new PlayResult(url,firstHeaders(root,urlOwner));
     }
     private static boolean requiresExternal(JSONObject o){
         return o!=null&&(truthy(o,"parse")||truthy(o,"parses")||truthy(o,"jx"));
@@ -64,9 +66,12 @@ public final class VodT4PlaybackParser {
         if(v instanceof String){String s=((String)v).trim();return "1".equals(s)||"true".equalsIgnoreCase(s);}
         return false;
     }
-    private static String firstUrl(JSONObject... objects){
-        for(JSONObject o:objects){if(o==null||!o.has("url"))continue;String s=urlFromValue(o.opt("url"));if(isSafeHttpUrl(s))return s;}
-        return "";
+    private static JSONObject firstUrlOwner(JSONObject... objects){
+        for(JSONObject o:objects){
+            if(o==null||!o.has("url"))continue;
+            if(isSafeHttpUrl(urlFromValue(o.opt("url"))))return o;
+        }
+        return null;
     }
     private static String urlFromValue(Object value){
         if(value instanceof String)return ((String)value).trim();
@@ -83,19 +88,32 @@ public final class VodT4PlaybackParser {
         return "";
     }
     private static Map<String,String> firstHeaders(JSONObject... objects){
+        LinkedHashMap<String,String> merged=new LinkedHashMap<>();
         for(JSONObject o:objects){
-            if(o==null)continue;Object raw=o.has("header")?o.opt("header"):o.opt("headers");
-            JSONObject json=raw instanceof JSONObject?(JSONObject)raw:null;
-            if(json==null&&raw instanceof String)try{json=new JSONObject((String)raw);}catch(Exception ignored){}
-            if(json==null)continue;
-            LinkedHashMap<String,String> out=new LinkedHashMap<>();JSONArray names=json.names();if(names==null)return out;
-            for(int i=0;i<names.length()&&out.size()<MAX_HEADERS;i++){
-                String name=names.optString(i,"").trim(),value=json.optString(name,"").trim();
-                if(validHeader(name,value))out.put(name,value);
-            }
-            return out;
+            if(o==null)continue;
+            mergeHeaderObject(merged,o.opt("header"));
+            mergeHeaderObject(merged,o.opt("headers"));
         }
-        return Collections.emptyMap();
+        return Collections.unmodifiableMap(merged);
+    }
+    /** Merge wrapper and nested playerContent headers; deeper response fields win. */
+    private static void mergeHeaderObject(LinkedHashMap<String,String> target,Object raw){
+        JSONObject json=raw instanceof JSONObject?(JSONObject)raw:null;
+        if(json==null&&raw instanceof String){
+            try{json=new JSONObject((String)raw);}catch(Exception ignored){}
+        }
+        if(json==null)return;
+        JSONArray names=json.names();if(names==null)return;
+        for(int i=0;i<names.length()&&target.size()<MAX_HEADERS;i++){
+            String name=names.optString(i,"").trim(),value=json.optString(name,"").trim();
+            if(!validHeader(name,value))continue;
+            String previous=null;
+            for(String existing:target.keySet()){
+                if(existing.equalsIgnoreCase(name)){previous=existing;break;}
+            }
+            if(previous!=null)target.remove(previous);
+            target.put(name,value);
+        }
     }
     private static boolean validHeader(String name,String value){
         if(name.isEmpty()||name.length()>128||value.length()>4096||containsControls(name)||containsControls(value))return false;
