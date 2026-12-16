@@ -221,6 +221,12 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                 + CATVOD_STATIC_PROXY + ".proxy(Map) not found");
     }
 
+    /** Typed Java-stream proxy result for the VOD playback bridge. */
+    public synchronized VodSpiderProxyResponse proxyResponse(Map<String, String> params)
+            throws Exception {
+        return VodSpiderProxyResponse.from(proxy(params));
+    }
+
     public synchronized boolean manualVideoCheck() throws Exception {
         Object result = invoke("manualVideoCheck");
         return result instanceof Boolean && (Boolean) result;
