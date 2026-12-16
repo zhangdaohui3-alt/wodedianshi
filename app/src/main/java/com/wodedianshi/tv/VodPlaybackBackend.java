@@ -15,6 +15,10 @@ public interface VodPlaybackBackend {
 
     void setListener(Listener listener);
     void play(String url);
+    /** Per-title request headers; backends may support a documented subset. */
+    default void play(String url, java.util.Map<String, String> requestHeaders) {
+        play(url);
+    }
     void pause();
     void resume();
     boolean isPlaying();
