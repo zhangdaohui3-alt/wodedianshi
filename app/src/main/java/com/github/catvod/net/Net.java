@@ -162,13 +162,23 @@ public final class Net implements AutoCloseable {
 
     /** One-shot CatVod WebSocket exchange: return the first complete message and close. */
     public Object[] wsParts(String url, String optionsJson) {
-        NetOptions actual = NetOptions.from(optionsJson);
-        return webSocketOnce(url, actual).parts(actual);
+        NetOptions actual = NetOptions.defaults();
+        try {
+            actual = NetOptions.from(optionsJson);
+            return webSocketOnce(url, actual).parts(actual);
+        } catch (Exception failure) {
+            return Result.failure(failure).parts(actual);
+        }
     }
 
     public String ws(String url, String optionsJson) {
-        NetOptions actual = NetOptions.from(optionsJson);
-        return webSocketOnce(url, actual).json(actual);
+        NetOptions actual = NetOptions.defaults();
+        try {
+            actual = NetOptions.from(optionsJson);
+            return webSocketOnce(url, actual).json(actual);
+        } catch (Exception failure) {
+            return Result.failure(failure).json(actual);
+        }
     }
 
     /** Persistent CatVod WebSocket connection. The callback may run on a background thread. */
@@ -184,7 +194,7 @@ public final class Net implements AutoCloseable {
         NetSocket socket = new NetSocket(client, webSocketUrl(url, options), headers, webSocketInitialData(options),
                 options.getIdle(), options.isReconnect(), callback,
                 response -> {
-                    if (options.isCookie() && cookies != null) {
+                    if (usesCookies(options) && cookies != null) {
                         for (String cookie : response.headers().values("Set-Cookie"))
                             cookies.setCookie(url, cookie);
                     }
@@ -444,7 +454,7 @@ public final class Net implements AutoCloseable {
             Object value = options.headers.opt(key);
             if (value != null && value != JSONObject.NULL) connection.setRequestProperty(key, String.valueOf(value));
         }
-        if (options.useCookies) {
+        if (usesCookies(options)) {
             String cookie = getCookie(address);
             if (!cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
         }
@@ -484,8 +494,10 @@ public final class Net implements AutoCloseable {
         }
     }
 
+    private boolean usesCookies(NetOptions options) { return parent != null || options.isCookie(); }
+
     private void updateCookies(HttpURLConnection connection, String url, NetOptions options) {
-        if (!options.useCookies || cookies == null) return;
+        if (!usesCookies(options) || cookies == null) return;
         for (Map.Entry<String, java.util.List<String>> entry : connection.getHeaderFields().entrySet()) {
             if (entry.getKey() == null || !"Set-Cookie".equalsIgnoreCase(entry.getKey())
                     || entry.getValue() == null) continue;
