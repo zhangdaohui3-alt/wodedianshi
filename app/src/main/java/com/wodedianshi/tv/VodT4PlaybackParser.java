@@ -62,11 +62,21 @@ public final class VodT4PlaybackParser {
         if(o==null)return false;
         if(truthy(o,"parse")||truthy(o,"parses"))return true;
         Object jx=o.opt("jx");
-        if(truthy(jx))return true;
+        if(truthyValue(jx))return true;
         if(jx instanceof String){
             String value=((String)jx).trim();
             return !value.isEmpty()&&!"0".equals(value)&&!"false".equalsIgnoreCase(value)
                     &&!"null".equalsIgnoreCase(value);
+        }
+        return false;
+    }
+    private static boolean truthyValue(Object value){
+        if(value instanceof Boolean)return (Boolean)value;
+        if(value instanceof Number)return ((Number)value).doubleValue()!=0d;
+        if(value instanceof String){
+            String s=((String)value).trim();
+            return !s.isEmpty()&&!"0".equals(s)&&!"false".equalsIgnoreCase(s)
+                    &&!"null".equalsIgnoreCase(s);
         }
         return false;
     }
