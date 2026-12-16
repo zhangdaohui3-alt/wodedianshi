@@ -20,8 +20,10 @@ public class PlaybackErrorPolicyTest {
     @Test public void definitiveEndpointErrorsSkipBothEngineRetries() {
         for (int status : new int[]{404,408,410,429,500,503,599})
             assertTrue(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry("ERROR_CODE_IO_BAD_HTTP_STATUS",status));
-        for (int status : new int[]{0,401,403})
+        for (int status : new int[]{0,400,600})
             assertFalse(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry("ERROR_CODE_IO_BAD_HTTP_STATUS",status));
+        for (int status : new int[]{401,403})
+            assertTrue(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry("ERROR_CODE_IO_BAD_HTTP_STATUS",status));
         assertTrue(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry("ERROR_CODE_IO_FILE_NOT_FOUND"));
         assertTrue(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry("ERROR_CODE_BEHIND_LIVE_WINDOW"));
         assertFalse(PlaybackErrorPolicy.shouldSkipSameUrlVlcRetry("ERROR_CODE_DECODER_INIT_FAILED"));
