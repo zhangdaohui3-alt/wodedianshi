@@ -150,6 +150,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                 + "#" + jar.lastModified();
         DexClassLoader dex = cachedDexLoader(jarKey, jar, optimized, context.getClassLoader());
         Object instance = null;
+        String registeredProxyUrl = null;
         try {
             String resolvedClassName = resolveCatVodClassName(className);
             Class<?> type = dex.loadClass(resolvedClassName);
@@ -170,7 +171,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             injectCatVodHost(instance, context.getClassLoader(), siteKey);
             VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance, siteKey);
             // Bind the source before init: Spider.proxyUrl() may be called during init.
-            runtime.registerLocalProxy(Collections.emptyMap());
+            registeredProxyUrl = runtime.registerLocalProxy(Collections.emptyMap());
             // CatVod Java contract: init(Context, String). Older TVBox classes may omit init.
             Method init = findMethod(type, "init", new Object[]{context.getApplicationContext(),
                     extend == null ? "" : extend}, false);
@@ -178,9 +179,10 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                     extend == null ? "" : extend);
             return runtime;
         } catch (Throwable failure) {
-            String registeredUrl = SITE_PROXY_URLS.remove(siteKey);
-            if (registeredUrl != null && LOCAL_PROXY_SERVER != null)
-                LOCAL_PROXY_SERVER.unregister(registeredUrl);
+            if (registeredProxyUrl != null) {
+                SITE_PROXY_URLS.remove(siteKey, registeredProxyUrl);
+                if (LOCAL_PROXY_SERVER != null) LOCAL_PROXY_SERVER.unregister(registeredProxyUrl);
+            }
             if (instance != null) {
                 // Match normal teardown ordering even when init fails after host
                 // injection: close network/JS resources before source cleanup.
