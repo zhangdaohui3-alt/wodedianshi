@@ -181,6 +181,12 @@ public final class Net implements AutoCloseable {
         NetSocket[] holder = new NetSocket[1];
         NetSocket socket = new NetSocket(client, webSocketUrl(url, options), headers, webSocketInitialData(options),
                 options.getIdle(), options.isReconnect(), callback,
+                response -> {
+                    if (options.isCookie() && cookies != null) {
+                        for (String cookie : response.headers().values("Set-Cookie"))
+                            cookies.setCookie(url, cookie);
+                    }
+                },
                 () -> {
                     NetSocket value = holder[0];
                     if (value != null) sockets.remove(value);
