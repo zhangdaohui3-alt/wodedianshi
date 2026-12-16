@@ -284,7 +284,7 @@ public final class Net implements AutoCloseable {
                 responseHeaders.put(name, String.join(", ", response.headers().values(name)));
             }
             if (usesCookies(options) && cookies != null) {
-                for (String cookie : response.headers("Set-Cookie")) cookies.setCookie(address, cookie);
+                for (String cookie : response.headers().values("Set-Cookie")) cookies.setCookie(address, cookie);
             }
             return Result.success(101, responseHeaders, body);
         } catch (InterruptedException interrupted) {
