@@ -148,4 +148,37 @@ public class VodSourceImportParserTest {
         assertTrue(result.sources.isEmpty());
         assertEquals(2, result.rejected.size());
     }
+
+    @Test public void extractsTypeThreeSpiderDescriptorsSeparatelyAndPreservesMetadata() throws Exception {
+        String json = "{\"sites\":["
+                + "{\"type\":3,\"key\":\"demo\",\"name\":\"Demo Spider\","
+                + "\"api\":\"csp_Demo\",\"jar\":\"https://example.org/spider.jar\","
+                + "\"ext\":\"token=abc\",\"timeout\":19,\"searchable\":1,"
+                + "\"quickSearch\":0,\"header\":{\"Referer\":\"https://example.org/\"}},"
+                + "{\"type\":1,\"name\":\"CMS\",\"api\":\"https://cms.example/api\"}"
+                + "]}";
+        java.util.List<VodSpiderSiteConfig> spiders = VodSourceImportParser.parseSpiderSites(json);
+        assertEquals(1, spiders.size());
+        VodSpiderSiteConfig spider = spiders.get(0);
+        assertEquals("demo", spider.key);
+        assertEquals("csp_Demo", spider.api);
+        assertEquals("https://example.org/spider.jar", spider.jar);
+        assertEquals(19, spider.timeoutSeconds);
+        assertEquals("https://example.org/", spider.headers.get("Referer"));
+        assertFalse(spider.quickSearch);
+        org.json.JSONObject persisted = spider.toJson(false);
+        assertEquals(3, persisted.getInt("type"));
+        assertFalse(persisted.getBoolean("enabled"));
+        VodSpiderSiteConfig restored = VodSpiderSiteConfig.parse(persisted);
+        assertEquals(spider.api, restored.api);
+        assertEquals(spider.ext, restored.ext);
+    }
+
+    @Test public void spiderDescriptorsAreNotMixedIntoCmsRegistryParser() {
+        String json = "{\"sites\":[{\"type\":3,\"key\":\"demo\","
+                + "\"name\":\"Spider\",\"api\":\"csp_Demo\"}]}";
+        VodSourceImportParser.Result cms = VodSourceImportParser.parse(json);
+        assertTrue(cms.sources.isEmpty());
+        assertEquals(1, VodSourceImportParser.parseSpiderSites(json).size());
+    }
 }

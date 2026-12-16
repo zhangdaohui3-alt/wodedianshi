@@ -1,0 +1,199 @@
+package com.wodedianshi.tv;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.URL;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Explicit, bounded HTTP capability for a future TVBox/CatVod Spider host.
+ *
+ * No process-wide CookieHandler, implicit cookie jar, proxy settings, file URLs,
+ * automatic redirects, or Android objects are exposed to remote JavaScript.
+ * Cookie/session values are only sent when the caller explicitly supplies a header.
+ */
+public final class VodSpiderHttpClient {
+    public static final int DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+    public static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+    public static final int MAX_HEADERS = 32;
+    public static final int MAX_HEADER_VALUE_CHARS = 4096;
+
+    public static final class Response {
+        public final int statusCode;
+        public final String finalUrl;
+        public final String contentType;
+        public final Map<String, String> headers;
+        public final byte[] body;
+
+        private Response(int statusCode, String finalUrl, String contentType,
+                         Map<String, String> headers, byte[] body) {
+            this.statusCode = statusCode;
+            this.finalUrl = finalUrl;
+            this.contentType = contentType;
+            this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+            this.body = body;
+        }
+
+        public String bodyUtf8() throws java.io.UnsupportedEncodingException {
+            return new String(body, "UTF-8");
+        }
+    }
+
+    private VodSpiderHttpClient() {}
+
+    /**
+     * Performs one HTTP(S) request. Redirects are returned to the Spider host as 3xx;
+     * the host must explicitly validate and request the next URL.
+     */
+    public static Response get(String address, Map<String, String> requestHeaders,
+                               int timeoutMs, int maxResponseBytes) throws Exception {
+        URI uri = validateHttpUrl(address);
+        validateTimeout(timeoutMs);
+        validateMaxBytes(maxResponseBytes);
+        Map<String, String> safeHeaders = validateHeaders(requestHeaders);
+
+        HttpURLConnection connection = null;
+        try {
+            URL url = uri.toURL();
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setConnectTimeout(timeoutMs);
+            connection.setReadTimeout(timeoutMs);
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            connection.setRequestProperty("User-Agent", "MyTV-VOD-SpiderHost/1");
+            for (Map.Entry<String, String> header : safeHeaders.entrySet()) {
+                // User-Agent is an explicit source header when supplied.
+                if ("User-Agent".equalsIgnoreCase(header.getKey())) {
+                    connection.setRequestProperty("User-Agent", header.getValue());
+                } else {
+                    connection.setRequestProperty(header.getKey(), header.getValue());
+                }
+            }
+
+            int status = connection.getResponseCode();
+            Map<String, String> responseHeaders = copyResponseHeaders(connection);
+            String contentType = connection.getContentType();
+            InputStream stream = status >= 400 ? connection.getErrorStream()
+                    : connection.getInputStream();
+            byte[] body = stream == null ? new byte[0] : readBounded(stream, maxResponseBytes);
+            return new Response(status, uri.toString(), contentType, responseHeaders, body);
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    /** URL policy is public for deterministic validation tests and redirect re-checks. */
+    static URI validateHttpUrl(String address) {
+        if (address == null || address.trim().isEmpty() || address.length() > 8192)
+            throw new IllegalArgumentException("Spider request URL is empty or too long");
+        final URI uri;
+        try {
+            uri = URI.create(address.trim()).normalize();
+        } catch (RuntimeException invalid) {
+            throw new IllegalArgumentException("invalid Spider request URL", invalid);
+        }
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (host == null || uri.getUserInfo() != null || uri.getFragment() != null
+                || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+            throw new IllegalArgumentException("Spider requests require credential-free HTTP(S) URLs");
+        }
+        if (isLocalHostName(host) || isPrivateLiteralAddress(host))
+            throw new IllegalArgumentException("local/private network destinations are blocked");
+        return uri;
+    }
+
+    private static boolean isLocalHostName(String host) {
+        String value = host.toLowerCase(Locale.ROOT);
+        return "localhost".equals(value) || value.endsWith(".localhost")
+                || value.endsWith(".local") || value.endsWith(".internal");
+    }
+
+    private static boolean isPrivateLiteralAddress(String host) {
+        // Only inspect literal IP addresses here. Hostname resolution is intentionally not
+        // performed on the caller/UI thread; a production proxy must enforce DNS/IP policy.
+        if (!(host.matches("[0-9.]+") || host.indexOf(':') >= 0)) return false;
+        try {
+            InetAddress address = InetAddress.getByName(host);
+            return address.isAnyLocalAddress() || address.isLoopbackAddress()
+                    || address.isLinkLocalAddress() || address.isSiteLocalAddress()
+                    || address.isMulticastAddress();
+        } catch (Exception invalid) {
+            return true;
+        }
+    }
+
+    private static void validateTimeout(int timeoutMs) {
+        if (timeoutMs < 500 || timeoutMs > 15000)
+            throw new IllegalArgumentException("Spider HTTP timeout must be 500..15000 ms");
+    }
+
+    private static void validateMaxBytes(int maxBytes) {
+        if (maxBytes < 1 || maxBytes > MAX_RESPONSE_BYTES)
+            throw new IllegalArgumentException("Spider response limit must be 1..8 MiB");
+    }
+
+    static Map<String, String> validateHeaders(Map<String, String> input) {
+        if (input == null || input.isEmpty()) return Collections.emptyMap();
+        if (input.size() > MAX_HEADERS)
+            throw new IllegalArgumentException("too many Spider request headers");
+        LinkedHashMap<String, String> result = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : input.entrySet()) {
+            String name = entry.getKey() == null ? "" : entry.getKey().trim();
+            String value = entry.getValue() == null ? "" : entry.getValue();
+            if (name.isEmpty() || name.length() > 128 || value.length() > MAX_HEADER_VALUE_CHARS
+                    || !name.matches("[-A-Za-z0-9!#$%&'*+.^_|~]+")
+                    || hasControl(name) || hasControl(value))
+                throw new IllegalArgumentException("invalid Spider request header");
+            String lower = name.toLowerCase(Locale.ROOT);
+            if ("host".equals(lower) || "connection".equals(lower)
+                    || "content-length".equals(lower) || "transfer-encoding".equals(lower)
+                    || "proxy-authorization".equals(lower))
+                throw new IllegalArgumentException("restricted Spider request header: " + name);
+            result.put(name, value);
+        }
+        return result;
+    }
+
+    private static Map<String, String> copyResponseHeaders(HttpURLConnection connection) {
+        LinkedHashMap<String, String> result = new LinkedHashMap<>();
+        for (Map.Entry<String, java.util.List<String>> entry : connection.getHeaderFields().entrySet()) {
+            String name = entry.getKey();
+            if (name == null || name.length() > 128 || result.size() >= 64
+                    || entry.getValue() == null || entry.getValue().isEmpty()) continue;
+            String value = entry.getValue().get(0);
+            if (value != null && value.length() <= MAX_HEADER_VALUE_CHARS
+                    && !hasControl(name) && !hasControl(value)) result.put(name, value);
+        }
+        return result;
+    }
+
+    private static byte[] readBounded(InputStream input, int maxBytes) throws Exception {
+        try (InputStream in = input; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                if (Thread.currentThread().isInterrupted())
+                    throw new java.io.InterruptedIOException("Spider HTTP request cancelled");
+                if (out.size() > maxBytes - count)
+                    throw new java.io.IOException("Spider HTTP response exceeds configured limit");
+                out.write(buffer, 0, count);
+            }
+            return out.toByteArray();
+        }
+    }
+
+    private static boolean hasControl(String value) {
+        for (int i = 0; i < value.length(); i++)
+            if (Character.isISOControl(value.charAt(i))) return true;
+        return false;
+    }
+}

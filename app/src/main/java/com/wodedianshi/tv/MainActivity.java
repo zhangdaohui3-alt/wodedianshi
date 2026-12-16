@@ -2732,7 +2732,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     wrap.setOrientation(1);
     wrap.setPadding(dp(18),dp(6),dp(18),dp(4));
     TextView note=new TextView(this);
-    note.setText("支持 CMS JSON API、TVBox sites 配置和 M3U/M3U8 目录搜索。远程 JAR/Spider/JS 不会执行；仅导入可访问的 HTTP(S) 播放列表地址。");
+    note.setText("支持 CMS JSON API、TVBox sites 配置和 M3U/M3U8。type=3 Spider 仅登记配置并默认停用；远程 JAR/JS 不会执行。");
     note.setTextColor(Color.LTGRAY);
     note.setTextSize(12);
     wrap.addView(note,new LinearLayout.LayoutParams(-1,-2));
@@ -2741,19 +2741,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setView(wrap).setNeutralButton("管理已有源",(d,w)->manageVodSources())
         .setNegativeButton("取消",null).setPositiveButton("导入",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-      VodSourceImportParser.Result parsed=VodSourceImportParser.parse(input.getText().toString());
-      if(parsed.sources.isEmpty()){
+      String pastedConfig=input.getText().toString();
+      VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
+      java.util.List<VodSpiderSiteConfig> pastedSpiders=
+          VodSourceImportParser.parseSpiderSites(pastedConfig);
+      if(parsed.sources.isEmpty()&&pastedSpiders.isEmpty()){
         String reason=parsed.rejected.isEmpty()?"没有识别到来源":parsed.rejected.get(0);
         toast("未导入："+reason);
         return;
       }
       final int rejected=parsed.rejected.size();
       dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-      // A raw GitHub JSON subscription is a config index, not a playable source.
-      // Expand its script-free CMS/M3U site entries before persisting the registry.
-      // No jar, Spider, JS, or other executable extension is downloaded or run.
+      // CMS/T4/M3U and Spider descriptors use separate registries.
+      // Spider entries are metadata only, persist disabled, and are never executed here.
       worker.execute(()->{
         ArrayList<VodSourceDefinition> expanded=new ArrayList<>();
+        ArrayList<VodSpiderSiteConfig> spiderExpanded=new ArrayList<>(pastedSpiders);
         int configFailures=0;
         for(VodSourceDefinition candidate:parsed.sources){
           if(candidate.kind!=VodSourceDefinition.Kind.GITHUB_RAW) {
@@ -2763,6 +2766,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           try{
             String remoteConfig=httpGetFast(candidate.url);
             VodSourceImportParser.Result remote=VodSourceImportParser.parse(remoteConfig);
+            spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(remoteConfig));
             for(VodSourceDefinition entry:remote.sources){
               if(entry.kind==VodSourceDefinition.Kind.CMS_JSON
                   ||entry.kind==VodSourceDefinition.Kind.CMS_XML
@@ -2773,17 +2777,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }catch(Exception configError){configFailures++;}
         }
         int added=VodSourceRegistryStore.merge(this,expanded);
+        int spiderAdded=VodSpiderRegistryStore.merge(this,spiderExpanded);
         final int recognized=expanded.size();
+        final int spiderRecognized=spiderExpanded.size();
         final int skipped=rejected+configFailures;
         uiHandler.post(()->{
           if(isFinishing()||isDestroyed())return;
           dialog.dismiss();
-          if(added<0){
-            toast("影视源配置无法读取或保存，本次导入已取消；原有来源未被覆盖");
+          if(added<0||spiderAdded<0){
+            toast("影视源配置无法完整保存，本次导入未确认成功；请检查后重试");
             return;
           }
-          String message="识别 "+recognized+" 条可用站点，新增 "+added+" 条";
-          if(skipped>0)message+="，跳过 "+skipped+" 条不支持或无法读取的项目";
+          String message="识别 "+recognized+" 条普通站点，新增 "+added+" 条";
+          if(spiderRecognized>0)message+="；Spider 配置 "+spiderRecognized+" 条，新增 "+spiderAdded+" 条（默认停用）";
+          if(skipped>0)message+="；跳过 "+skipped+" 条不支持或无法读取的项目";
           toast(message);
           if(added>0)refreshConfiguredVodCatalogueIfVisible();
         });
@@ -2809,6 +2816,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       VodSourceRegistryStore.RegistrySnapshot snapshot=
           VodSourceRegistryStore.readRegistry(getApplicationContext());
       ArrayList<VodSourceDefinition> sources=new ArrayList<>(snapshot.sources);
+      ArrayList<VodSpiderRegistryStore.Entry> spiderSites=
+          new ArrayList<>(VodSpiderRegistryStore.loadAll(getApplicationContext()));
       final java.util.HashMap<String,VodSourceRegistryStore.CatalogueStats> catalogueStats=new java.util.HashMap<>();
       if(snapshot.readable){
         VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources);
@@ -2824,7 +2833,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               .setPositiveButton("知道了",null).show();
           return;
         }
-        if(sources.isEmpty()){
+        if(sources.isEmpty()&&spiderSites.isEmpty()){
           String discoveryStatus=getSharedPreferences("mytv",0)
               .getString("vod_source_registry_status","尚未执行影视源搜索。");
           String autoStatus=getSharedPreferences("mytv",0)
@@ -2839,7 +2848,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               .show();
           return;
         }
-        String[] labels=new String[sources.size()];
+        String[] labels=new String[sources.size()+spiderSites.size()];
         int enabledCount=0;
         for(int i=0;i<sources.size();i++){
           VodSourceDefinition source=sources.get(i);
@@ -2855,14 +2864,50 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
           labels[i]=(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
         }
+        int spiderEnabled=0;
+        for(int i=0;i<spiderSites.size();i++){
+          VodSpiderRegistryStore.Entry entry=spiderSites.get(i);
+          if(entry.enabled)spiderEnabled++;
+          labels[sources.size()+i]=(entry.enabled?"[✓ Spider启用] ":"[○ Spider停用] ")
+              +entry.site.name+" · TVBox type=3";
+        }
         final int disabledCount=sources.size()-enabledCount;
-        new AlertDialog.Builder(this).setTitle("影视源管理（启用 "+enabledCount+" / 停用 "+disabledCount+"；点选来源切换）")
+        new AlertDialog.Builder(this).setTitle("影视源管理（普通源 "+enabledCount+"/"+sources.size()
+                +"；Spider "+spiderEnabled+"/"+spiderSites.size()+"）")
             .setItems(labels,(dialog,which)->{
-              if(which>=0&&which<sources.size())showVodSourceActions(sources.get(which));
-            }).setNeutralButton("立即搜索 GitHub",(dialog,which)->startManualVodGitHubSearch())
+              if(which<0)return;
+              if(which<sources.size())showVodSourceActions(sources.get(which));
+              else{
+                int spiderIndex=which-sources.size();
+                if(spiderIndex<spiderSites.size())showVodSpiderActions(spiderSites.get(spiderIndex));
+              }
+            }).setNeutralButton("立即搜索 GitHub", (dialog,which)->startManualVodGitHubSearch())
             .setNegativeButton("关闭",null).show();
       });
     });
+  }
+
+  private void showVodSpiderActions(VodSpiderRegistryStore.Entry entry){
+    if(entry==null||entry.site==null)return;
+    String[] actions={entry.enabled?"停用此 Spider":"启用此 Spider","删除此 Spider","取消"};
+    String warning=entry.enabled
+        ?"当前仅登记了 Spider 配置，执行运行时尚未接通；启用不会启动远程代码。"
+        :"启用表示授权未来兼容运行时使用此配置；当前尚不会执行远程代码。";
+    new AlertDialog.Builder(this).setTitle(entry.site.name)
+        .setMessage(warning)
+        .setItems(actions,(dialog,which)->{
+          if(which==2)return;
+          worker.execute(()->{
+            boolean changed=which==0
+                ?VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,!entry.enabled)
+                :VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api);
+            uiHandler.post(()->{
+              if(isFinishing()||isDestroyed())return;
+              toast(changed?(which==0?"Spider授权状态已更新":"Spider配置已删除"):"Spider操作未成功");
+              manageVodSources();
+            });
+          });
+        }).show();
   }
 
   private void startManualVodGitHubSearch(){

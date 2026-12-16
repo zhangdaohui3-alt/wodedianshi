@@ -1,0 +1,122 @@
+package com.wodedianshi.tv;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.net.URI;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Parsed, non-executable description of a TVBox type=3 Spider site.
+ *
+ * This is deliberately separate from VodSourceDefinition: a Spider site is not a CMS URL
+ * and must never be silently treated as one. The runtime adapter can consume this descriptor
+ * only after the source has passed the user's explicit execution policy.
+ */
+public final class VodSpiderSiteConfig {
+    public final String key;
+    public final String name;
+    public final String api;
+    public final String jar;
+    public final String ext;
+    public final int timeoutSeconds;
+    public final boolean searchable;
+    public final boolean quickSearch;
+    public final Map<String,String> headers;
+
+    private VodSpiderSiteConfig(String key, String name, String api, String jar, String ext,
+                                int timeoutSeconds, boolean searchable, boolean quickSearch,
+                                Map<String,String> headers) {
+        this.key=key; this.name=name; this.api=api; this.jar=jar; this.ext=ext;
+        this.timeoutSeconds=timeoutSeconds; this.searchable=searchable;
+        this.quickSearch=quickSearch;
+        this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+    }
+
+    public static VodSpiderSiteConfig parse(String json) throws JSONException {
+        if(json==null || json.trim().isEmpty()) throw new IllegalArgumentException("empty Spider site");
+        return parse(new JSONObject(json));
+    }
+
+    public static VodSpiderSiteConfig parse(JSONObject site) {
+        if(site==null) throw new IllegalArgumentException("Spider site is required");
+        if(site.optInt("type",-1)!=3)
+            throw new IllegalArgumentException("only TVBox type=3 Spider sites are accepted");
+        String key=clean(site.optString("key",""));
+        String name=clean(site.optString("name",key));
+        String api=clean(site.optString("api",""));
+        String jar=clean(site.optString("jar",""));
+        if(key.isEmpty() || key.length()>128 || !key.matches("[A-Za-z0-9_.-]+"))
+            throw new IllegalArgumentException("invalid Spider site key");
+        if(name.isEmpty() || name.length()>128) throw new IllegalArgumentException("invalid Spider site name");
+        if(api.isEmpty() || api.length()>2048) throw new IllegalArgumentException("invalid Spider api");
+        validateReference(api, "api");
+        if(!jar.isEmpty()) validateReference(jar, "jar");
+        Object rawExt=site.opt("ext");
+        String ext=rawExt==null || rawExt==JSONObject.NULL ? "" :
+                (rawExt instanceof JSONObject || rawExt instanceof org.json.JSONArray
+                        ? rawExt.toString() : String.valueOf(rawExt));
+        if(ext.length()>8192) throw new IllegalArgumentException("Spider ext exceeds 8 KiB");
+        int timeout=site.optInt("timeout",15);
+        timeout=Math.max(1,Math.min(30,timeout));
+        boolean searchable=site.optInt("searchable",1)!=0;
+        boolean quick=site.optInt("quickSearch",1)!=0;
+        return new VodSpiderSiteConfig(key,name,api,jar,ext,timeout,searchable,quick,
+                parseHeaders(site.opt("header")));
+    }
+
+    private static void validateReference(String value,String field) {
+        if(value.startsWith("./") || value.startsWith("../")) return;
+        if(value.matches("[A-Za-z_$][A-Za-z0-9_$]*")) return; // Java/JAR Spider class name
+        try {
+            URI uri=URI.create(value);
+            String scheme=uri.getScheme();
+            if(uri.getHost()==null || uri.getUserInfo()!=null
+                    || !("https".equalsIgnoreCase(scheme)||"http".equalsIgnoreCase(scheme)))
+                throw new IllegalArgumentException("Spider "+field+" must be a relative reference or HTTP(S)");
+        } catch(RuntimeException invalid) {
+            throw new IllegalArgumentException("invalid Spider "+field+" reference",invalid);
+        }
+    }
+
+    private static Map<String,String> parseHeaders(Object raw) {
+        JSONObject object=raw instanceof JSONObject?(JSONObject)raw:null;
+        if(object==null && raw instanceof String) {
+            try { object=new JSONObject((String)raw); } catch(JSONException ignored) { }
+        }
+        if(object==null) return Collections.emptyMap();
+        LinkedHashMap<String,String> result=new LinkedHashMap<>();
+        org.json.JSONArray names=object.names();
+        if(names==null) return result;
+        for(int i=0;i<names.length() && result.size()<32;i++) {
+            String name=clean(names.optString(i,""));
+            String value=clean(object.optString(name,""));
+            if(name.isEmpty() || name.length()>128 || value.length()>4096
+                    || !name.matches("[-A-Za-z0-9!#$%&'*+.^_|~]+")
+                    || hasControl(name) || hasControl(value)) continue;
+            result.put(name,value);
+        }
+        return result;
+    }
+
+    /** Stable, non-executable descriptor snapshot for the separate Spider registry. */
+    public JSONObject toJson(boolean enabled) throws JSONException {
+        JSONObject object = new JSONObject().put("type", 3).put("key", key).put("name", name)
+                .put("api", api).put("jar", jar).put("ext", ext)
+                .put("timeout", timeoutSeconds).put("searchable", searchable)
+                .put("quickSearch", quickSearch).put("enabled", enabled);
+        JSONObject headerObject = new JSONObject();
+        for (Map.Entry<String,String> entry : headers.entrySet())
+            headerObject.put(entry.getKey(), entry.getValue());
+        object.put("header", headerObject);
+        return object;
+    }
+
+    private static String clean(String value) { return value==null?"":value.trim(); }
+    private static boolean hasControl(String value) {
+        for(int i=0;i<value.length();i++) if(Character.isISOControl(value.charAt(i))) return true;
+        return false;
+    }
+}

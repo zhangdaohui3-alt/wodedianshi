@@ -68,6 +68,45 @@ public final class VodSourceImportParser {
         }
     }
 
+    /** Extracts TVBox type=3 descriptors without admitting them to the CMS source registry. */
+    public static List<VodSpiderSiteConfig> parseSpiderSites(String input) {
+        ArrayList<VodSpiderSiteConfig> result = new ArrayList<>();
+        if (input == null || input.trim().isEmpty()) return result;
+        try {
+            String value = input.trim();
+            if (value.startsWith("[")) collectSpiderSites(new JSONArray(value), result);
+            else if (value.startsWith("{")) {
+                JSONObject root = new JSONObject(value);
+                JSONArray sites = root.optJSONArray("sites");
+                if (sites == null) sites = root.optJSONArray("sources");
+                if (sites == null) sites = root.optJSONArray("records");
+                if (sites != null) collectSpiderSites(sites, result);
+                else if (root.optInt("type", -1) == 3) addSpiderSite(root, result);
+            }
+        } catch (Exception ignored) {
+            // Invalid or unsupported config is not executable and is not imported.
+        }
+        LinkedHashMap<String,VodSpiderSiteConfig> unique = new LinkedHashMap<>();
+        for (VodSpiderSiteConfig site : result) unique.putIfAbsent(site.key + "|" + site.api, site);
+        return new ArrayList<>(unique.values());
+    }
+
+    private static void collectSpiderSites(JSONArray records, List<VodSpiderSiteConfig> result) {
+        for (int i = 0; i < records.length(); i++) {
+            JSONObject record = records.optJSONObject(i);
+            if (record == null) continue;
+            JSONObject site = record.optJSONObject("site");
+            if (site != null) {
+                if (site.optInt("type", -1) == 3) addSpiderSite(site, result);
+            } else if (record.optInt("type", -1) == 3) addSpiderSite(record, result);
+        }
+    }
+
+    private static void addSpiderSite(JSONObject site, List<VodSpiderSiteConfig> result) {
+        try { result.add(VodSpiderSiteConfig.parse(site)); }
+        catch (RuntimeException invalid) { /* Reject malformed descriptors individually. */ }
+    }
+
     /** Imports metadata-wrapped CMS catalog records, including adult-tagged catalogues. */
     private static void addCatalogRecord(JSONObject record, JSONObject site,
                                          LinkedHashMap<String, VodSourceDefinition> unique,
