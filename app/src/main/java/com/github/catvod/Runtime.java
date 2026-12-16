@@ -1,5 +1,6 @@
 package com.github.catvod;
 
+import android.app.Activity;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,6 +15,8 @@ public final class Runtime {
     public static void setContext(Context context) {
         applicationContext = context == null ? null : context.getApplicationContext();
     }
+
+    public static Activity activity() { return null; }
 
     public static Context context() {
         Context value = applicationContext;
