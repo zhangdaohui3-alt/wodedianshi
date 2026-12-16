@@ -54,8 +54,11 @@ public final class VodSpiderParserResolver {
             if (candidate == null || !isHttpUrlTemplate(candidate.url)) continue;
             try {
                 String requestUrl = buildRequestUrl(candidate.url,pageUrl);
+                LinkedHashMap<String,String> parserHeaders=new LinkedHashMap<>();
+                if(requestHeaders!=null)parserHeaders.putAll(requestHeaders);
+                parserHeaders.putAll(candidate.headers);
                 VodSpiderHttpClient.Response response = VodSpiderHttpClient.getFollowingRedirects(
-                        requestUrl,requestHeaders,timeoutMs,2*1024*1024);
+                        requestUrl,parserHeaders,timeoutMs,2*1024*1024);
                 if (response.statusCode < 200 || response.statusCode >= 300) {
                     lastFailure = new IOException(candidate.name+" 返回HTTP "+response.statusCode);
                     continue;
@@ -86,8 +89,13 @@ public final class VodSpiderParserResolver {
         if(isHttpUrlTemplate(explicit)){
             candidates.add(new VodSpiderSiteConfig.ParserEndpoint("Spider JX",explicit,0));
         }else if(explicit.isEmpty()||"1".equals(explicit)||"true".equalsIgnoreCase(explicit)){
-            if(configuredParsers!=null)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers)
-                if(parser!=null&&isHttpUrlTemplate(parser.url))candidates.add(parser);
+            if(configuredParsers!=null)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers) {
+                // TVBox type 1 is the HTTP JSON contract handled here.
+                // type 0 needs WebView sniffing; types 2/3 need JAR extensions; type 4 aggregates.
+                if(parser==null||parser.type!=1||!isHttpUrlTemplate(parser.url))continue;
+                if(!parser.flags.isEmpty()&&!parser.flags.contains(play.flag))continue;
+                candidates.add(parser);
+            }
         }
         return candidates;
     }
