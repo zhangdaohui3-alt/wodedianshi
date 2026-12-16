@@ -4107,7 +4107,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return true;
     }
     if(item.spiderRouteCandidates!=null&&!item.spiderRouteCandidates.isEmpty()){
-      String[] spiderParts=item.identifier==null?new String[0]:item.identifier.split(\":\",-1);
+      String[] spiderParts=item.identifier==null?new String[0]:item.identifier.split(":",-1);
       if(spiderParts.length==5){
         String currentLine=decodeSpiderPart(spiderParts[3]);
         String currentEpisodeId=decodeSpiderPart(spiderParts[4]);
@@ -4117,14 +4117,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           VodSpiderRoutePolicy.Candidate candidate=item.spiderRouteCandidates.get(nextIndex);
           VodItem next=new VodItem(item.title,
               spiderEpisodeIdentifier(spiderParts[1],decodeSpiderPart(spiderParts[2]),
-                  candidate.lineName,candidate.episodeId),\"\",
-              \"Spider · \"+candidate.lineName,item.posterUrl);
+                  candidate.lineName,candidate.episodeId),"",
+              "Spider · "+candidate.lineName,item.posterUrl);
           next.playbackHeaders=item.playbackHeaders;
           next.spiderRouteCandidates.addAll(item.spiderRouteCandidates);
           next.spiderAutoRetry=true;
           vodRouteRetryPending=true;
-          saveLiveDiagnostic(\"VOD_SPIDER_ROUTE_RETRY\",\"same episode; nextLine=\"
-              +safeDiagnosticDetail(candidate.lineName)+\" resumeMs=\"+Math.max(0L,resumePosition));
+          saveLiveDiagnostic("VOD_SPIDER_ROUTE_RETRY","same episode; nextLine="
+              +safeDiagnosticDetail(candidate.lineName)+" resumeMs="+Math.max(0L,resumePosition));
           completePendingVodEngineRecovery(
               com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
           startVodPlayback(next,Math.max(0L,resumePosition));
