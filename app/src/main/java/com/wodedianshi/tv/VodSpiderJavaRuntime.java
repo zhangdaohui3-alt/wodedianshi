@@ -125,9 +125,13 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         final Class<?> spiderBase;
         try {
             spiderBase = context.getClassLoader().loadClass(CATVOD_BASE_CLASS);
+            validateCatVodHostApi(context.getClassLoader());
         } catch (ClassNotFoundException | NoClassDefFoundError missingHostApi) {
-            throw new IllegalStateException("CatVod host SDK is not packaged: missing "
-                    + CATVOD_BASE_CLASS, missingHostApi);
+            throw new IllegalStateException("CatVod host SDK is incomplete; missing "
+                    + missingHostApi.getMessage(), missingHostApi);
+        } catch (NoSuchMethodException incompatibleHostApi) {
+            throw new IllegalStateException("CatVod host SDK has incompatible Net/Local constructors",
+                    incompatibleHostApi);
         }
 
         DexClassLoader dex = new DexClassLoader(jar.getAbsolutePath(),
@@ -176,6 +180,28 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     }
 
     /**
+     * Verifies the complete parent-loaded Java Spider ABI before consuming
+     * one-time user consent or executing any JAR code. A Spider base class by
+     * itself is insufficient: Net(Cookies, siteKey) and Local(siteKey) are
+     * mandatory parts of the CatVod host contract.
+     */
+    static void validateCatVodHostApi(ClassLoader hostLoader)
+            throws ClassNotFoundException, NoSuchMethodException {
+        if (hostLoader == null) throw new IllegalArgumentException("host loader is required");
+        Class.forName(CATVOD_BASE_CLASS, false, hostLoader);
+        Class<?> net = Class.forName("com.github.catvod.net.Net", false, hostLoader);
+        Class<?> cookies = Class.forName(
+                "com.github.catvod.net.Net$Cookies", false, hostLoader);
+        Class<?> local = Class.forName(
+                "com.github.catvod.utils.Local", false, hostLoader);
+        if (!cookies.isInterface()) {
+            throw new NoSuchMethodException("CatVod Net.Cookies must be an interface");
+        }
+        net.getConstructor(cookies, String.class);
+        local.getConstructor(String.class);
+    }
+
+    /**
      * Injects the same three host fields that FongMi JarLoader supplies to
      * every Java Spider: siteKey, Net(Cookies, siteKey), and Local(siteKey).
      * The CatVod SDK remains parent-loaded so extension JARs share these exact
@@ -195,7 +221,8 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                 "com.github.catvod.net.Net$Cookies", true, hostLoader);
         Class<?> localType = Class.forName(
                 "com.github.catvod.utils.Local", true, hostLoader);
-        if (!netType.isAssignableFrom(netField.getType())
+        if (siteKeyField.getType() != String.class
+                || !netType.isAssignableFrom(netField.getType())
                 || !localType.isAssignableFrom(localField.getType())
                 || !cookiesType.isInterface()) {
             throw new IllegalStateException("Incompatible CatVod Net/Local host API");
