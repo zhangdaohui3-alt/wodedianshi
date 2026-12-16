@@ -10,6 +10,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
+import java.util.Map;
+
 /**
  * Centralizes player construction while keeping live and VOD network/buffer
  * policies intentionally separate. Playback listeners and lifecycle remain
@@ -59,8 +61,15 @@ public final class PlaybackPlayerFactory {
     }
 
     public static ExoPlayer createVodPlayer(Context context, boolean decoderFallback) {
+        return createVodPlayer(context, decoderFallback, null);
+    }
+
+    /** Creates an isolated VOD player whose HTTP headers belong to this title only. */
+    public static ExoPlayer createVodPlayer(Context context, boolean decoderFallback,
+                                            Map<String, String> requestHeaders) {
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
                 .setUserAgent("Mozilla/5.0 MyTV/1.17")
+                .setDefaultRequestProperties(VodRequestHeaders.sanitize(requestHeaders))
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(15000)
                 .setReadTimeoutMs(30000);
