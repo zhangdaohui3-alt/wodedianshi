@@ -59,6 +59,15 @@ public class VodSpiderProtocolTest {
         assertEquals("https://parser.example/?url=",result.parser);
     }
 
+    @Test public void jxUrlAloneRequiresExternalParserEvenWhenParseFlagIsZero() throws Exception {
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
+                "{\\"parse\\":0,\\"jx\\":\\"https://parser.example/?url=\\","
+                        + "\\"url\\":\\"https://vip.example/watch/123\\"}");
+        assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,result.kind);
+        assertTrue(result.url.isEmpty());
+        assertEquals("https://parser.example/?url=",result.parser);
+    }
+
     @Test public void rejectsMalformedAndNonHttpPlayerResults() throws Exception {
         assertEquals(VodSpiderProtocol.PlayKind.INVALID,
                 VodSpiderProtocol.parsePlayerContent("{\"url\":\"file:///sdcard/video.mp4\"}").kind);
