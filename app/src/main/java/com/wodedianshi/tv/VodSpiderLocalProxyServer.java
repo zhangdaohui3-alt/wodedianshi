@@ -83,7 +83,7 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         try {
             Map<String, String> requestHeaders = copyRequestHeaders(session.getHeaders());
             VodSpiderProxyResponse upstream = handler.open(requestHeaders);
-            if (upstream == null) return textResponse(Response.Status.BAD_GATEWAY, "empty Spider response");
+            if (upstream == null) return textResponse(Response.Status.INTERNAL_ERROR, "empty Spider response");
             return adapt(upstream, session.getMethod() == Method.HEAD);
         } catch (Exception failure) {
             return textResponse(Response.Status.BAD_GATEWAY, "Spider proxy request failed");
@@ -123,6 +123,24 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
             if (!isHopByHop(header.getKey())) response.addHeader(header.getKey(), header.getValue());
         }
         return response;
+    }
+
+    private static Response.IStatus statusFor(int code) {
+        Response.Status known = Response.Status.lookup(code);
+        if (known != null) return known;
+        // NanoHTTPD 2.3.1 omits several valid HTTP statuses such as 502/504.
+        if (code < 100 || code > 599) return null;
+        final String reason;
+        switch (code) {
+            case 502: reason = "Bad Gateway"; break;
+            case 504: reason = "Gateway Timeout"; break;
+            case 507: reason = "Insufficient Storage"; break;
+            default: reason = "Upstream Status";
+        }
+        return new Response.IStatus() {
+            @Override public String getDescription() { return code + " " + reason; }
+            @Override public int getRequestStatus() { return code; }
+        };
     }
 
     private static long parseContentLength(Map<String, String> headers) {
