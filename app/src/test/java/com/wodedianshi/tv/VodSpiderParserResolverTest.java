@@ -2,8 +2,6 @@ package com.wodedianshi.tv;
 
 import org.junit.Test;
 
-import java.util.Collections;
-
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -23,6 +21,9 @@ public class VodSpiderParserResolverTest {
         assertEquals("https://parser.example/api?token=x&url=https%3A%2F%2Fvip.example%2Fwatch",
                 VodSpiderParserResolver.buildRequestUrl(
                         "https://parser.example/api?token=x", "https://vip.example/watch"));
+        assertEquals("https://parser.example/resolve?u=https%3A%2F%2Fvip.example%2Fwatch",
+                VodSpiderParserResolver.buildRequestUrl(
+                        "https://parser.example/resolve?u=%s", "https://vip.example/watch"));
     }
 
     @Test public void acceptsPlainTextAndJsonMediaResponses() throws Exception {
