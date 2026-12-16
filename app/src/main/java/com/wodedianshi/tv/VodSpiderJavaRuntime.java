@@ -445,7 +445,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         final AutoCloseable[] ownedReference = new AutoCloseable[1];
         AutoCloseable owned = () -> {
             if (!stopped.compareAndSet(false, true)) return;
-            danmakuSubscriptions.removeIf(item -> item == null || item == ownedReference[0]);
+            danmakuSubscriptions.remove(ownedReference[0]);
             source.close();
         };
         ownedReference[0] = owned;
