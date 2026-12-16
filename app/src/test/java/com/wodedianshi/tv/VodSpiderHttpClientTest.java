@@ -60,6 +60,26 @@ public class VodSpiderHttpClientTest {
         } catch (IllegalArgumentException expected) { }
     }
 
+    @Test public void streamingTransportRejectsUnsafeDestinationsBeforeConnecting() throws Exception {
+        try {
+            VodSpiderHttpClient.openStream("http://127.0.0.1/video", null, null, 3000);
+            fail("private destinations must not be reachable through the Spider transport");
+        } catch (IllegalArgumentException expected) { }
+
+        try {
+            VodSpiderHttpClient.openStream("https://media.example/video", null, null, 30000);
+            fail("stream timeout must be validated before opening a connection");
+        } catch (IllegalArgumentException expected) { }
+    }
+
+    @Test public void streamingTransportAcceptsPlaybackHeadersIncludingRangeAndCookies() {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Referer", "https://site.example/detail");
+        headers.put("Cookie", "session=abc");
+        headers.put("Range", "bytes=0-");
+        assertEquals(3, VodSpiderHttpClient.validateHeaders(headers).size());
+    }
+
     private static void assertRejected(String url) {
         try {
             VodSpiderHttpClient.validateHttpUrl(url);
