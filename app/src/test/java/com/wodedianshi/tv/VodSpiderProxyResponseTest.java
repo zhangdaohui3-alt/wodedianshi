@@ -70,6 +70,10 @@ public class VodSpiderProxyResponseTest {
         response.close();
     }
 
+    @Test public void rejectsNanoHttpdLikeResponseWithoutPublicHeaderAccessor() {
+        expectInvalid(new HeaderlessNanoResponse());
+    }
+
     @Test public void rejectsStringBodyBecauseJavaContractRequiresStream() {
         expectInvalid(new Object[]{200, "video/mp4", "https://example.invalid/video.mp4"});
     }
@@ -93,6 +97,12 @@ public class VodSpiderProxyResponseTest {
         } catch (IllegalStateException expected) {
             assertTrue(closed[0]);
         }
+    }
+
+    public static final class HeaderlessNanoResponse {
+        public NanoHTTPD.Response.Status getStatus() { return NanoHTTPD.Response.Status.OK; }
+        public String getMimeType() { return "video/mp4"; }
+        public ByteArrayInputStream getData() { return new ByteArrayInputStream(new byte[0]); }
     }
 
     private static ByteArrayInputStream trackedBody(final boolean[] closed) {
