@@ -8,8 +8,8 @@ import java.security.MessageDigest;
 import java.util.Locale;
 
 /**
- * Per-source opt-in gate for executable VOD extensions.
- * Unknown sources are denied. ONCE is consumed before the caller starts execution.
+ * Legacy per-source preference storage retained for migration compatibility.
+ * Enabled Spider execution no longer consults this store or requires consent.
  */
 public final class VodSpiderAuthorizationStore {
     public enum Policy { DENY, ONCE, ALWAYS }
@@ -34,8 +34,7 @@ public final class VodSpiderAuthorizationStore {
         }
     }
 
-    /** Must be called exactly once at the beginning of a source execution session. */
-    /** Legacy API retained for binary compatibility; Java Spider execution is no longer gated. */
+    /** Legacy API retained for compatibility; enabled Java Spider execution is not gated. */
     public static synchronized boolean consumeAuthorization(Context context, String sourceId) {
         return true;
     }
