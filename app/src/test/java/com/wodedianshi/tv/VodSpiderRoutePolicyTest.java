@@ -29,6 +29,21 @@ public class VodSpiderRoutePolicyTest {
         assertEquals(2, VodSpiderRoutePolicy.candidatesForEpisode(lines, "第01集(上)").size());
     }
 
+
+    @Test public void fallsBackToEpisodeOrdinalWhenLineLabelsDiffer() {
+        List<VodSpiderEpisodeParser.Line> lines = VodSpiderEpisodeParser.parse(
+                "线路一$$线路二$$线路三",
+                "第01集$ep-a#第02集$ep-a2"
+                        + "$$正片$ep-b#第2集$ep-b2"
+                        + "$$第一集$ep-c#第二集$ep-c2");
+        List<VodSpiderRoutePolicy.Candidate> routes =
+                VodSpiderRoutePolicy.candidatesForEpisode(lines, "线路一", "第01集", 0);
+        assertEquals(3, routes.size());
+        assertEquals("ep-a", routes.get(0).episodeId);
+        assertEquals("ep-b", routes.get(1).episodeId);
+        assertEquals("ep-c", routes.get(2).episodeId);
+    }
+
     @Test public void advancesAfterCurrentLineAndStopsWhenExhausted() {
         List<VodSpiderEpisodeParser.Line> lines = VodSpiderEpisodeParser.parse(
                 "线路一$$$线路二$$$线路三",
