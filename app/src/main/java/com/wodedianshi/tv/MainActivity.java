@@ -2942,8 +2942,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               boolean alreadyRunning=vodSpiderSessions.find(entry.site)!=null;
               if(policy==VodSpiderAuthorizationStore.Policy.ALWAYS)
                 VodSpiderAuthorizationStore.setPolicy(this,sourceId,policy);
-              else if(!alreadyRunning)
-                VodSpiderAuthorizationStore.setPolicy(this,sourceId,policy);
+              else VodSpiderAuthorizationStore.setPolicy(this,sourceId,
+                  alreadyRunning?VodSpiderAuthorizationStore.Policy.DENY:policy);
               VodSpiderJavaRuntime runtime=vodSpiderSessions.open(entry.site);
               String home=runtime.homeContent(true);
               int categoryCount=VodSpiderCatalogueParser.parseCategories(home).size();
