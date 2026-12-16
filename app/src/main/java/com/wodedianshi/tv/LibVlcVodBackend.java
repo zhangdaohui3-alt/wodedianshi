@@ -79,7 +79,12 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                     if (count <= 0 || selected < 0) scheduleAudioTrackInspection();
                 });
             }
-            @Override public void onBuffering(float percent) { }
+            @Override public void onBuffering(float percent) {
+                Listener current = listener;
+                if (!revoked && !released && current != null) mainHandler.post(() -> {
+                    if (!revoked && !released && listener == current) current.onBuffering(percent);
+                });
+            }
             @Override public void onFailure(String reason) {
                 Listener current = listener;
                 String unsupported = unsupportedRequestHeaders;
