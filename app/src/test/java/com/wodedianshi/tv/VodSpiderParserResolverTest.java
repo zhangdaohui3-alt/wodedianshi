@@ -48,8 +48,8 @@ public class VodSpiderParserResolverTest {
     @Test public void resolvesExplicitJxEndpointOverLoopbackAndPreservesHeaders() throws Exception {
         try (MockWebServer server = new MockWebServer()) {
             server.enqueue(new MockResponse().setResponseCode(200).setBody(
-                    "{\\"code\\":0,\\"data\\":{\\"url\\":\\"https://cdn.example/movie.m3u8\\","
-                            + "\\"headers\\":{\\"Referer\\":\\"https://media.example/\\"}}}"));
+                    "{\"code\":0,\"data\":{\"url\":\"https://cdn.example/movie.m3u8\","
+                            + "\"headers\":{\"Referer\":\"https://media.example/\"}}}"));
             server.start();
             java.util.Map<String,String> requestHeaders=Collections.singletonMap(
                     "User-Agent","MyTV-Test");
