@@ -80,4 +80,47 @@ public class VodSpiderProtocolTest {
                 "{\"list\":[{\"vod_id\":\"1\",\"vod_play_from\":\"线路一\",\"vod_play_url\":\"第1集$abc\"}]}"));
         assertFalse(VodSpiderProtocol.hasEpisodeGroups("{\"list\":[{\"vod_id\":\"1\"}]}"));
     }
+
+    @Test public void parsesCatVodMultiQualityContractAndKeepsSelectedQualityAndMetadata() throws Exception {
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":0,\"url\":{\"values\":["
+                +"{\"n\":\"标清\",\"v\":\"https://cdn.example/480.m3u8\"},"
+                +"{\"n\":\"4K\",\"v\":\"https://cdn.example/4k.m3u8\"}],\"position\":1},"
+                +"\"header\":\"{\\\"Referer\\\":\\\"https://site.example/\\\",\\\"Cookie\\\":\\\"sid=1\\\"}\","
+                +"\"position\":12500,\"format\":\"hls\",\"desc\":\"测试影片 第1集\"}");
+        assertEquals(VodSpiderProtocol.PlayKind.DIRECT,result.kind);
+        assertEquals("https://cdn.example/4k.m3u8",result.url);
+        assertEquals(2,result.qualities.size());
+        assertEquals("标清",result.qualities.get(0).name);
+        assertEquals("4K",result.qualities.get(1).name);
+        assertEquals(1,result.selectedQuality);
+        assertEquals(12500L,result.startPositionMs);
+        assertEquals("hls",result.format);
+        assertEquals("测试影片 第1集",result.description);
+        assertEquals("sid=1",result.headers.get("Cookie"));
+        assertTrue(result.rawPayload.contains("\"url\""));
+    }
+
+    @Test public void parsesLegacyArrayQualityAndClampsInvalidSelectedIndex() throws Exception {
+        VodSpiderProtocol.PlayResult tuple=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":0,\"url\":[\"超清\",\"https://cdn.example/a.mp4\"]}");
+        assertEquals("https://cdn.example/a.mp4",tuple.url);
+        assertEquals("超清",tuple.qualities.get(0).name);
+
+        VodSpiderProtocol.PlayResult object=VodSpiderProtocol.parsePlayerContent(
+                "{\"url\":{\"values\":[{\"n\":\"A\",\"v\":\"https://cdn.example/a.mp4\"}],\"position\":99}}");
+        assertEquals(0,object.selectedQuality);
+        assertEquals("https://cdn.example/a.mp4",object.url);
+    }
+
+    @Test public void preservesCatVodParserRequiredStateWithoutTreatingPageAsMedia() throws Exception {
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"jx\":\"https://parser.example/?url=\","
+                +"\"url\":{\"values\":[{\"n\":\"原网页\",\"v\":\"https://vip.example/watch\"}]}}");
+        assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,result.kind);
+        assertEquals("https://parser.example/?url=",result.parser);
+        assertTrue(result.url.isEmpty());
+        assertEquals(1,result.qualities.size());
+    }
+
 }
