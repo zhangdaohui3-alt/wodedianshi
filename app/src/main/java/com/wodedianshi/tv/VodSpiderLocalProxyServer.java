@@ -89,15 +89,15 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
             if (upstream == null) return textResponse(Response.Status.INTERNAL_ERROR, "empty Spider response");
             return adapt(upstream, session.getMethod() == Method.HEAD);
         } catch (Exception failure) {
-            return textResponse(Response.Status.BAD_GATEWAY, "Spider proxy request failed");
+            return textResponse(Response.Status.INTERNAL_ERROR, "Spider proxy request failed");
         }
     }
 
     private static Response adapt(VodSpiderProxyResponse upstream, boolean head) throws IOException {
-        Response.IStatus status = Response.Status.lookup(upstream.getStatusCode());
+        Response.IStatus status = statusFor(upstream.getStatusCode());
         if (status == null) {
             upstream.close();
-            return textResponse(Response.Status.BAD_GATEWAY, "unsupported upstream HTTP status");
+            return textResponse(Response.Status.INTERNAL_ERROR, "unsupported upstream HTTP status");
         }
 
         InputStream body = upstream.getBody();
