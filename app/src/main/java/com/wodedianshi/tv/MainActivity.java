@@ -2939,7 +2939,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(!entry.enabled&&!VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,true))
                 throw new IOException("无法启用 Spider 配置");
               if(vodSpiderSessions==null)throw new IOException("Spider 运行时尚未初始化");
-              if(vodSpiderSessions.find(entry.site)==null)
+              boolean alreadyRunning=vodSpiderSessions.find(entry.site)!=null;
+              if(policy==VodSpiderAuthorizationStore.Policy.ALWAYS)
+                VodSpiderAuthorizationStore.setPolicy(this,sourceId,policy);
+              else if(!alreadyRunning)
                 VodSpiderAuthorizationStore.setPolicy(this,sourceId,policy);
               VodSpiderJavaRuntime runtime=vodSpiderSessions.open(entry.site);
               String home=runtime.homeContent(true);
@@ -2955,7 +2958,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             final String failed=failure;
             uiHandler.post(()->{
               if(isFinishing()||isDestroyed())return;
-              if(completed!=null)toast(completed);
+              if(completed!=null){toast(completed);refreshConfiguredVodCatalogueIfVisible();}
               else toast("Spider运行失败："+failed);
               manageVodSources();
             });
