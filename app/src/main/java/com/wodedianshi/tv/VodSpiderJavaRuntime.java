@@ -1,12 +1,14 @@
 package com.wodedianshi.tv;
 
 import android.content.Context;
+import android.webkit.CookieManager;
 
 import dalvik.system.DexClassLoader;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -134,6 +136,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             // after authorization and before any Spider instance is constructed.
             invokeOptionalInit(dex, context.getApplicationContext());
             instance = constructor.newInstance();
+            injectCatVodHost(instance, context.getClassLoader(), sourceId);
             VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance);
             // CatVod Java contract: init(Context, String). Older TVBox classes may omit init.
             Method init = findMethod(type, "init", new Object[]{context.getApplicationContext(),
@@ -150,6 +153,94 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             }
             if (failure instanceof Exception) throw (Exception) failure;
             throw new IllegalStateException("Spider class initialization failed", failure);
+        }
+    }
+
+    /**
+     * Injects the same three host fields that FongMi JarLoader supplies to
+     * every Java Spider: siteKey, Net(Cookies, siteKey), and Local(siteKey).
+     * The CatVod SDK remains parent-loaded so extension JARs share these exact
+     * host API class identities instead of packaging duplicate copies.
+     */
+    static void injectCatVodHost(Object spider, ClassLoader hostLoader,
+                                 String siteKey) throws Exception {
+        if (spider == null || hostLoader == null || siteKey == null
+                || siteKey.trim().isEmpty()) {
+            throw new IllegalArgumentException("Spider, host loader and site key are required");
+        }
+        Field siteKeyField = findField(spider.getClass(), "siteKey");
+        Field netField = findField(spider.getClass(), "net");
+        Field localField = findField(spider.getClass(), "local");
+        Class<?> netType = Class.forName("com.github.catvod.net.Net", true, hostLoader);
+        Class<?> cookiesType = Class.forName(
+                "com.github.catvod.net.Net$Cookies", true, hostLoader);
+        Class<?> localType = Class.forName(
+                "com.github.catvod.utils.Local", true, hostLoader);
+        if (!netType.isAssignableFrom(netField.getType())
+                || !localType.isAssignableFrom(localField.getType())
+                || !cookiesType.isInterface()) {
+            throw new IllegalStateException("Incompatible CatVod Net/Local host API");
+        }
+        Object cookies = java.lang.reflect.Proxy.newProxyInstance(
+                cookiesType.getClassLoader(), new Class<?>[]{cookiesType},
+                (proxy, method, args) -> {
+                    String name = method.getName();
+                    if ("getCookie".equals(name) && args != null && args.length == 1) {
+                        try {
+                            String value = CookieManager.getInstance().getCookie(
+                                    String.valueOf(args[0]));
+                            return value == null ? "" : value;
+                        } catch (RuntimeException unavailable) {
+                            return "";
+                        }
+                    }
+                    if ("setCookie".equals(name) && args != null && args.length == 2) {
+                        try {
+                            CookieManager manager = CookieManager.getInstance();
+                            manager.setCookie(String.valueOf(args[0]), String.valueOf(args[1]));
+                            manager.flush();
+                            return true;
+                        } catch (RuntimeException unavailable) {
+                            return false;
+                        }
+                    }
+                    if ("toString".equals(name)) return "MyTV-CatVod-CookieBridge";
+                    if ("hashCode".equals(name)) return System.identityHashCode(proxy);
+                    if ("equals".equals(name)) return proxy == (args == null ? null : args[0]);
+                    throw new UnsupportedOperationException("Unsupported CatVod cookie method: " + name);
+                });
+        Object net = netType.getConstructor(cookiesType, String.class)
+                .newInstance(cookies, siteKey);
+        Object local = localType.getConstructor(String.class).newInstance(siteKey);
+        try {
+            siteKeyField.set(spider, siteKey);
+            netField.set(spider, net);
+            localField.set(spider, local);
+        } catch (Exception failure) {
+            closeHostObject(net);
+            throw failure;
+        }
+    }
+
+    private static Field findField(Class<?> type, String name) throws NoSuchFieldException {
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            try {
+                Field field = current.getDeclaredField(name);
+                if (!field.isAccessible()) field.setAccessible(true);
+                return field;
+            } catch (NoSuchFieldException ignored) {
+                // Continue through the CatVod Spider base class hierarchy.
+            }
+        }
+        throw new NoSuchFieldException("CatVod Spider host field not found: " + name);
+    }
+
+    private static void closeHostObject(Object value) {
+        if (value == null) return;
+        try {
+            Method close = value.getClass().getMethod("close");
+            close.invoke(value);
+        } catch (Exception ignored) {
         }
     }
 
