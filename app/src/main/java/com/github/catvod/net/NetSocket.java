@@ -6,6 +6,7 @@ import okhttp3.Response;
 import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
 import okio.ByteString;
+import org.json.JSONObject;
 
 import java.io.IOException;
 import java.net.ProtocolException;
@@ -48,6 +49,21 @@ public final class NetSocket implements AutoCloseable {
             this.reason = reason;
             this.error = error;
         }
+
+        public Object[] parts() {
+            JSONObject metadata = new JSONObject();
+            try {
+                metadata.put("type", type);
+                if ("message".equals(type)) metadata.put("binary", binary);
+                if ("open".equals(type) || "close".equals(type) || "retry".equals(type))
+                    metadata.put("code", code);
+                if (reason != null) metadata.put("reason", reason);
+                if (error != null) metadata.put("error", error);
+            } catch (Exception impossible) {
+                throw new IllegalStateException(impossible);
+            }
+            return new Object[]{metadata.toString(), content};
+        }
     }
 
     private final OkHttpClient client;
@@ -55,6 +71,7 @@ public final class NetSocket implements AutoCloseable {
     private final Map<String, String> headers;
     private final String initialData;
     private final long idleMs;
+    private final long connectTimeoutMs;
     private final boolean reconnect;
     private final Listener listener;
     private final Consumer<Response> onHandshake;
@@ -71,12 +88,13 @@ public final class NetSocket implements AutoCloseable {
     private volatile int generation;
 
     NetSocket(OkHttpClient client, String url, Map<String, String> headers,
-              String initialData, long idleMs, boolean reconnect,
+              String initialData, long connectTimeoutMs, long idleMs, boolean reconnect,
               Listener listener, Consumer<Response> onHandshake, Runnable onClosed) {
         this.client = client;
         this.url = normalizeUrl(url);
         this.headers = headers;
         this.initialData = initialData;
+        this.connectTimeoutMs = Math.max(0L, connectTimeoutMs);
         this.idleMs = Math.max(0L, idleMs);
         this.reconnect = reconnect;
         this.listener = listener;
@@ -137,18 +155,16 @@ public final class NetSocket implements AutoCloseable {
                 String reason = response == null ? null : response.message();
                 boolean recoverable = isRecoverable(failure);
                 if (response != null) {
+                    try { onHandshake.accept(response); } catch (Throwable ignored) {}
                     recoverable = code == 408 || code == 425 || code == 429 || (code >= 500 && code <= 599);
                     response.close();
                 }
                 finishOrRetry(token, code, reason, message(failure), recoverable);
             }
         });
-        if (idleMs == 0 && client.connectTimeoutMillis() > 0) {
+        if (connectTimeoutMs > 0) {
             timeoutTask = TIMER.schedule(() -> expire(token, "WebSocket connection timeout"),
-                    client.connectTimeoutMillis(), TimeUnit.MILLISECONDS);
-        } else if (idleMs > 0 && client.connectTimeoutMillis() > 0) {
-            timeoutTask = TIMER.schedule(() -> expire(token, "WebSocket connection timeout"),
-                    client.connectTimeoutMillis(), TimeUnit.MILLISECONDS);
+                    connectTimeoutMs, TimeUnit.MILLISECONDS);
         }
     }
 
