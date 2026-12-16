@@ -62,15 +62,39 @@ public final class Net implements AutoCloseable {
 
     public String get(String url) throws Exception { return requestText(url, NetOptions.defaults()); }
 
+    public String get(String url, Map<String, String> headers) throws Exception {
+        return requestText(url, options("GET", null, headers, 15000));
+    }
+
+    public String get(String url, int timeoutMs) throws Exception {
+        return requestText(url, options("GET", null, null, timeoutMs));
+    }
+
     public String post(String url, String body) throws Exception {
-        JSONObject options = new JSONObject();
-        options.put("method", "POST");
-        options.put("body", body == null ? "" : body);
-        return requestText(url, NetOptions.from(options.toString()));
+        return post(url, body, null);
+    }
+
+    public String post(String url, String body, Map<String, String> headers) throws Exception {
+        return requestText(url, options("POST", body == null ? "" : body, headers, 15000));
     }
 
     public String json(String url, String optionsJson) throws Exception {
-        return requestText(url, NetOptions.from(optionsJson));
+        JSONObject response = new JSONObject(req(url, optionsJson));
+        int code = response.optInt("code", 0);
+        if (code < 200 || code >= 300)
+            throw new IllegalStateException("HTTP " + code + ": " + response.optString("content", ""));
+        return response.optString("content", "");
+    }
+
+    private static NetOptions options(String method, String body,
+                                      Map<String, String> headers, int timeoutMs) throws Exception {
+        JSONObject value = new JSONObject();
+        value.put("method", method);
+        value.put("timeout", Math.max(0, timeoutMs));
+        value.put("callTimeout", Math.max(0, timeoutMs));
+        if (body != null) value.put("body", body);
+        if (headers != null) value.put("headers", new JSONObject(headers));
+        return NetOptions.from(value.toString());
     }
 
     public String req(String url, String optionsJson) throws Exception {
