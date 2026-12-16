@@ -150,12 +150,12 @@ public class VodSourceImportParserTest {
     }
 
     @Test public void extractsTypeThreeSpiderDescriptorsSeparatelyAndPreservesMetadata() throws Exception {
-        String json = "{\\"sites\\":["
-                + "{\\"type\\":3,\\"key\\":\\"demo\\",\\"name\\":\\"Demo Spider\\","
-                + "\\"api\\":\\"csp_Demo\\",\\"jar\\":\\"https://example.org/spider.jar\\","
-                + "\\"ext\\":\\"token=abc\\",\\"timeout\\":19,\\"searchable\\":1,"
-                + "\\"quickSearch\\":0,\\"header\\":{\\"Referer\\":\\"https://example.org/\\"}},"
-                + "{\\"type\\":1,\\"name\\":\\"CMS\\",\\"api\\":\\"https://cms.example/api\\"}"
+        String json = "{\"sites\":["
+                + "{\"type\":3,\"key\":\"demo\",\"name\":\"Demo Spider\","
+                + "\"api\":\"csp_Demo\",\"jar\":\"https://example.org/spider.jar\","
+                + "\"ext\":\"token=abc\",\"timeout\":19,\"searchable\":1,"
+                + "\"quickSearch\":0,\"header\":{\"Referer\":\"https://example.org/\"}},"
+                + "{\"type\":1,\"name\":\"CMS\",\"api\":\"https://cms.example/api\"}"
                 + "]}";
         java.util.List<VodSpiderSiteConfig> spiders = VodSourceImportParser.parseSpiderSites(json);
         assertEquals(1, spiders.size());
@@ -175,8 +175,8 @@ public class VodSourceImportParserTest {
     }
 
     @Test public void spiderDescriptorsAreNotMixedIntoCmsRegistryParser() {
-        String json = "{\\"sites\\":[{\\"type\\":3,\\"key\\":\\"demo\\","
-                + "\\"name\\":\\"Spider\\",\\"api\\":\\"csp_Demo\\"}]}";
+        String json = "{\"sites\":[{\"type\":3,\"key\":\"demo\","
+                + "\"name\":\"Spider\",\"api\":\"csp_Demo\"}]}";
         VodSourceImportParser.Result cms = VodSourceImportParser.parse(json);
         assertTrue(cms.sources.isEmpty());
         assertEquals(1, VodSourceImportParser.parseSpiderSites(json).size());
