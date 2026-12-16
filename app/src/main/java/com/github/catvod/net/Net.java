@@ -191,6 +191,7 @@ public final class Net implements AutoCloseable {
         holder[0] = socket;
         sockets.add(socket);
         if (closed) socket.cancel();
+        else socket.start();
         return socket;
     }
 
