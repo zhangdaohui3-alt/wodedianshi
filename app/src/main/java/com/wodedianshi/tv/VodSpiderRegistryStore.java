@@ -39,15 +39,30 @@ public final class VodSpiderRegistryStore {
                 LinkedHashMap<String, JSONObject> indexed = indexRows(rows);
                 if (indexed == null) return -1;
                 int added = 0;
+                boolean modified = false;
                 for (VodSpiderSiteConfig site : incoming) {
                     if (site == null) continue;
                     String identity = identity(site.key, site.api);
-                    if (identity.equals("|") || indexed.containsKey(identity)) continue;
-                    // Explicit consent is required later; never auto-enable imported remote code.
-                    indexed.put(identity, site.toJson(false));
-                    added++;
+                    if (identity.equals("|")) continue;
+                    JSONObject previous = indexed.get(identity);
+                    if (previous == null) {
+                        // Explicit consent is required later; never auto-enable imported remote code.
+                        indexed.put(identity, site.toJson(false));
+                        added++;
+                        modified = true;
+                    } else {
+                        // Refresh changed JAR/ext/header metadata without silently
+                        // revoking the user's enable toggle. A changed JAR gets a
+                        // new authorization identity and must be explicitly approved again.
+                        boolean enabled = previous.optBoolean("enabled", false);
+                        JSONObject refreshed = site.toJson(enabled);
+                        if (!previous.toString().equals(refreshed.toString())) {
+                            indexed.put(identity, refreshed);
+                            modified = true;
+                        }
+                    }
                 }
-                if (added > 0) writeRows(context, indexed);
+                if (modified) writeRows(context, indexed);
                 return added;
             } catch (Exception failure) {
                 return -1;
