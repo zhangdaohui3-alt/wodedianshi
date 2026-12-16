@@ -5990,6 +5990,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(site==null)throw new IOException("Spider来源已停用或删除");
           if(vodSpiderSessions==null)throw new IOException("Spider运行时未初始化");
           VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
+          // CatVod playerContent may call Spider.proxyUrl() while resolving the
+          // episode. Register the loopback endpoint first so Proxy.getUrl(siteKey)
+          // resolves to a live handler before the JAR constructs that URL.
+          runtime.registerLocalProxy(java.util.Collections.emptyMap());
           String payload=runtime.playerContent(flag,episodeId,java.util.Collections.emptyList());
           play=VodSpiderProtocol.parsePlayerContent(payload);
           if(play.kind==VodSpiderProtocol.PlayKind.NEEDS_PARSER)
