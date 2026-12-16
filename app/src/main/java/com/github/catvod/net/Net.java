@@ -1,0 +1,237 @@
+package com.github.catvod.net;
+
+import com.github.catvod.Runtime;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Clean-room subset of the published CatVod Net contract. It provides ordinary
+ * HTTP requests and owned streaming responses without bundling upstream SDK code.
+ */
+public final class Net implements AutoCloseable {
+    public interface Cookies {
+        String getCookie(String url);
+        boolean setCookie(String url, String cookie);
+    }
+
+    private static final ExecutorService STREAM_EXECUTOR = Executors.newCachedThreadPool(r -> {
+        Thread thread = new Thread(r, "MyTV Spider HTTP");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final Cookies cookies;
+    private final Set<HttpURLConnection> active = ConcurrentHashMap.newKeySet();
+    private volatile boolean closed;
+
+    public Net() { this(null, null); }
+    public Net(Cookies cookies) { this(cookies, null); }
+    public Net(Cookies cookies, String siteKey) { this.cookies = cookies; }
+
+    public String getCookie(String url) {
+        ensureOpen();
+        String value = cookies == null ? null : cookies.getCookie(url);
+        return value == null ? "" : value;
+    }
+
+    public boolean setCookie(String url, String cookie) {
+        ensureOpen();
+        return cookies != null && cookies.setCookie(url, cookie);
+    }
+
+    public String getUserAgent() { return "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 MyTV"; }
+
+    public String get(String url) throws Exception { return requestText(url, NetOptions.defaults()); }
+
+    public String post(String url, String body) throws Exception {
+        JSONObject options = new JSONObject();
+        options.put("method", "POST");
+        options.put("body", body == null ? "" : body);
+        return requestText(url, NetOptions.from(options.toString()));
+    }
+
+    public String json(String url, String optionsJson) throws Exception {
+        return requestText(url, NetOptions.from(optionsJson));
+    }
+
+    public String req(String url, String optionsJson) throws Exception {
+        NetOptions options = NetOptions.from(optionsJson);
+        HttpURLConnection connection = open(url, options);
+        try {
+            int code = connection.getResponseCode();
+            Map<String, String> responseHeaders = responseHeaders(connection);
+            String content = readText(responseStream(connection, code));
+            JSONObject result = new JSONObject();
+            result.put("code", code);
+            result.put("headers", new JSONObject(responseHeaders));
+            result.put("content", content);
+            result.put("error", code >= 400 ? content : JSONObject.NULL);
+            return result.toString();
+        } finally {
+            release(connection);
+        }
+    }
+
+    public CompletableFuture<StreamResult> requestStreamAsync(String url, NetOptions options) {
+        ensureOpen();
+        NetOptions actual = options == null ? NetOptions.defaults() : options;
+        return CompletableFuture.supplyAsync(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = open(url, actual);
+                int code = connection.getResponseCode();
+                InputStream input = responseStream(connection, code);
+                return new StreamResult(this, connection, input, code,
+                        connection.getContentType(), responseHeaders(connection));
+            } catch (Exception failure) {
+                if (connection != null) release(connection);
+                throw new CompletionException(failure);
+            }
+        }, STREAM_EXECUTOR);
+    }
+
+    public Net session() {
+        ensureOpen();
+        // Session isolation is deliberately not emulated with the shared WebView
+        // CookieManager; callers needing isolated cookies should use their own jar.
+        return new Net(null, null);
+    }
+
+    public void sleep(long milliseconds) throws InterruptedException {
+        ensureOpen();
+        if (milliseconds < 0) throw new IllegalArgumentException("milliseconds must not be negative");
+        Thread.sleep(milliseconds);
+        ensureOpen();
+    }
+
+    private String requestText(String url, NetOptions options) throws Exception {
+        HttpURLConnection connection = open(url, options);
+        try {
+            int code = connection.getResponseCode();
+            return readText(responseStream(connection, code));
+        } finally {
+            release(connection);
+        }
+    }
+
+    private HttpURLConnection open(String address, NetOptions options) throws Exception {
+        ensureOpen();
+        if (address == null || !(address.startsWith("http://") || address.startsWith("https://")))
+            throw new IllegalArgumentException("Spider HTTP URL must use http or https");
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        active.add(connection);
+        connection.setInstanceFollowRedirects(true);
+        connection.setConnectTimeout(options.timeoutMs);
+        connection.setReadTimeout(options.callTimeoutMs);
+        connection.setRequestMethod(options.method);
+        connection.setRequestProperty("User-Agent", getUserAgent());
+        for (java.util.Iterator<String> keys = options.headers.keys(); keys.hasNext();) {
+            String key = keys.next();
+            Object value = options.headers.opt(key);
+            if (value != null && value != JSONObject.NULL) connection.setRequestProperty(key, String.valueOf(value));
+        }
+        if (options.useCookies) {
+            String cookie = getCookie(address);
+            if (!cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
+        }
+        if (options.body != null && allowsBody(options.method)) {
+            connection.setDoOutput(true);
+            byte[] bytes = options.body.getBytes(StandardCharsets.UTF_8);
+            try (OutputStream output = connection.getOutputStream()) { output.write(bytes); }
+        }
+        return connection;
+    }
+
+    private static boolean allowsBody(String method) {
+        return "POST".equals(method) || "PUT".equals(method) || "PATCH".equals(method);
+    }
+
+    private static InputStream responseStream(HttpURLConnection connection, int code) throws IOException {
+        InputStream stream = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
+        return stream == null ? new java.io.ByteArrayInputStream(new byte[0]) : stream;
+    }
+
+    private static String readText(InputStream input) throws IOException {
+        if (input == null) return "";
+        try (InputStream in = input; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) >= 0) output.write(buffer, 0, count);
+            return output.toString(StandardCharsets.UTF_8.name());
+        }
+    }
+
+    private static Map<String, String> responseHeaders(HttpURLConnection connection) {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (Map.Entry<String, java.util.List<String>> entry : connection.getHeaderFields().entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null || entry.getValue().isEmpty()) continue;
+            result.put(entry.getKey(), String.join(", ", entry.getValue()));
+            if ("Set-Cookie".equalsIgnoreCase(entry.getKey()) && entry.getValue().size() > 0) {
+                for (String cookie : entry.getValue()) {
+                    // Cookie updates are opt-in and applied by callers using setCookie.
+                }
+            }
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    private void release(HttpURLConnection connection) {
+        if (connection == null) return;
+        active.remove(connection);
+        connection.disconnect();
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("Spider Net is closed");
+    }
+
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        for (HttpURLConnection connection : active) release(connection);
+        active.clear();
+    }
+
+    public static final class StreamResult extends FilterInputStream {
+        public final int code;
+        public final String contentType;
+        public final Map<String, String> headers;
+        private final Net owner;
+        private final HttpURLConnection connection;
+        private boolean streamClosed;
+
+        private StreamResult(Net owner, HttpURLConnection connection, InputStream input,
+                             int code, String contentType, Map<String, String> headers) {
+            super(input);
+            this.owner = owner;
+            this.connection = connection;
+            this.code = code;
+            this.contentType = contentType == null ? "application/octet-stream" : contentType;
+            this.headers = headers;
+        }
+
+        @Override public synchronized void close() throws IOException {
+            if (streamClosed) return;
+            streamClosed = true;
+            try { super.close(); } finally { owner.release(connection); }
+        }
+    }
+}
