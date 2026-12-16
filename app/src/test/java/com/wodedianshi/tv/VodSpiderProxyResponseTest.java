@@ -9,13 +9,18 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public class VodSpiderProxyResponseTest {
     @Test public void parsesCatVodJavaProxyTupleAndHeaders() throws Exception {
-        ByteArrayInputStream body = new ByteArrayInputStream(new byte[]{1, 2, 3});
+        final boolean[] closed = {false};
+        ByteArrayInputStream body = new ByteArrayInputStream(new byte[]{1, 2, 3}) {
+            @Override public void close() throws IOException {
+                closed[0] = true;
+                super.close();
+            }
+        };
         Map<String, String> headers = new HashMap<>();
         headers.put("Cache-Control", "no-cache");
         VodSpiderProxyResponse response = VodSpiderProxyResponse.from(
@@ -26,7 +31,7 @@ public class VodSpiderProxyResponseTest {
         assertEquals("no-cache", response.getHeaders().get("Cache-Control"));
         assertEquals(1, response.getBody().read());
         response.close();
-        assertTrue(body.read() == -1);
+        assertTrue("proxy response must close its upstream stream", closed[0]);
     }
 
     @Test public void acceptsOptionalHeaders() throws Exception {
