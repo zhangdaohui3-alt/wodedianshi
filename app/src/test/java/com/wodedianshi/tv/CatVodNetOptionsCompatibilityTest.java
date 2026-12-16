@@ -1,0 +1,34 @@
+package com.wodedianshi.tv;
+
+import com.github.catvod.net.NetOptions;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class CatVodNetOptionsCompatibilityTest {
+    @Test public void parsesCommonCatVodRequestOptions() {
+        NetOptions options = NetOptions.from("{\"method\":\"post\",\"timeout\":7000,"
+                + "\"callTimeout\":9000,\"redirect\":0,\"buffer\":2,"
+                + "\"postType\":\"form\",\"cookie\":true,"
+                + "\"headers\":{\"Content-Type\":\"text/plain; charset=GBK\"},"
+                + "\"body\":\"a=1\",\"params\":{\"page\":2}}");
+        assertEquals("POST", options.method);
+        assertEquals(7000, options.getTimeout());
+        assertEquals(9000, options.getCallTimeout());
+        assertFalse(options.isRedirect());
+        assertEquals(2, options.getBuffer());
+        assertEquals("form", options.getPostType());
+        assertTrue(options.isCookie());
+        assertEquals("a=1", options.getBody());
+        assertEquals("GBK", options.getCharset());
+        assertTrue(options.getHeader().containsKey("Content-Type"));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsUnsupportedBufferModes() {
+        NetOptions.from("{\"buffer\":4}");
+    }
+}
