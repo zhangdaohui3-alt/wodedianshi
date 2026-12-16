@@ -363,7 +363,7 @@ public final class Net implements AutoCloseable {
     }
 
     private static String webSocketInitialData(NetOptions options) {
-        Object value = options.getData();
+        com.google.gson.JsonElement value = options.getData();
         if (value != null) return value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
                 ? value.getAsString() : value.toString();
         return options.getBody();
