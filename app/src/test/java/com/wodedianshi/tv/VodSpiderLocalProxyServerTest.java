@@ -71,6 +71,16 @@ public class VodSpiderLocalProxyServerTest {
         }
     }
 
+    @Test public void forwardsValid502StatusNotPresentInNanoHttpdEnum() throws Exception {
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(headers -> VodSpiderProxyResponse.from(
+                    new Object[]{502, "text/plain", new ByteArrayInputStream(new byte[]{1})}));
+            HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
+            assertEquals(502, connection.getResponseCode());
+            connection.disconnect();
+        }
+    }
+
     private static ByteArrayInputStream trackedBody(byte[] bytes, boolean[] closed) {
         return new ByteArrayInputStream(bytes) {
             @Override public void close() throws IOException {
