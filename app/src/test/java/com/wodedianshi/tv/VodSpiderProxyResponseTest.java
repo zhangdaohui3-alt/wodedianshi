@@ -63,7 +63,7 @@ public class VodSpiderProxyResponseTest {
 
     @Test public void adaptsRealNanoHttpdResponseWithoutOptionalHeaders() throws Exception {
         NanoHTTPD.Response raw = NanoHTTPD.newFixedLengthResponse(
-                NanoHTTPD.Response.Status.OK, "video/mp4", new ByteArrayInputStream(new byte[0]));
+                NanoHTTPD.Response.Status.OK, "video/mp4", "");
         VodSpiderProxyResponse response = VodSpiderProxyResponse.from(raw);
         assertEquals(200, response.getStatusCode());
         assertTrue(response.getHeaders().get("Content-Range") == null);
