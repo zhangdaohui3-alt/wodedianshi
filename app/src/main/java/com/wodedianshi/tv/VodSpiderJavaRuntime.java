@@ -142,7 +142,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         } catch (ClassNotFoundException | NoClassDefFoundError missingHostApi) {
             throw new IllegalStateException("CatVod host SDK is incomplete; missing "
                     + missingHostApi.getMessage(), missingHostApi);
-        } catch (NoSuchMethodException incompatibleHostApi) {
+        } catch (NoSuchMethodException | NoSuchFieldException incompatibleHostApi) {
             throw new IllegalStateException("CatVod host SDK has incompatible Net/Local constructors",
                     incompatibleHostApi);
         }
@@ -237,7 +237,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
      * mandatory parts of the CatVod host contract.
      */
     static void validateCatVodHostApi(ClassLoader hostLoader)
-            throws ClassNotFoundException, NoSuchMethodException {
+            throws ClassNotFoundException, NoSuchMethodException, NoSuchFieldException {
         if (hostLoader == null) throw new IllegalArgumentException("host loader is required");
         Class<?> spider = Class.forName(CATVOD_BASE_CLASS, false, hostLoader);
         Class<?> net = Class.forName("com.github.catvod.net.Net", false, hostLoader);
