@@ -99,27 +99,26 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                 || jar.length() > MAX_JAR_BYTES)
             throw new SecurityException("Spider JAR must be a valid file in app-private Spider storage");
 
-        if (!VodSpiderAuthorizationStore.consumeAuthorization(context, sourceId))
-            throw new SecurityException("remote Spider execution is not authorized for this source");
-
         File optimized = new File(context.getCodeCacheDir(), "vod_spider_dex");
         if (!optimized.exists() && !optimized.mkdirs())
             throw new IllegalStateException("cannot create Spider optimized directory");
+
+        // Complete all non-executing compatibility checks before consuming ONCE
+        // consent. Class loading and constructor lookup do not run the Spider's
+        // constructor or init hook; an absent SDK or incompatible JAR must not
+        // burn a user's one-time authorization.
+        final Class<?> spiderBase;
+        try {
+            spiderBase = context.getClassLoader().loadClass(CATVOD_BASE_CLASS);
+        } catch (ClassNotFoundException | NoClassDefFoundError missingHostApi) {
+            throw new IllegalStateException("CatVod host SDK is not packaged: missing "
+                    + CATVOD_BASE_CLASS, missingHostApi);
+        }
 
         DexClassLoader dex = new DexClassLoader(jar.getAbsolutePath(),
                 optimized.getAbsolutePath(), null, context.getClassLoader());
         Object instance = null;
         try {
-            final Class<?> spiderBase;
-            try {
-                // The base contract must come from the app's parent class loader,
-                // never from the plugin JAR itself. Otherwise a bundled duplicate
-                // Spider class could pass a false self-compatibility check.
-                spiderBase = context.getClassLoader().loadClass(CATVOD_BASE_CLASS);
-            } catch (ClassNotFoundException | NoClassDefFoundError missingHostApi) {
-                throw new IllegalStateException("CatVod host SDK is not packaged: missing "
-                        + CATVOD_BASE_CLASS, missingHostApi);
-            }
             String resolvedClassName = resolveCatVodClassName(className);
             Class<?> type = dex.loadClass(resolvedClassName);
             if (!spiderBase.isAssignableFrom(type))
@@ -127,6 +126,10 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                         + ": " + resolvedClassName);
             Constructor<?> constructor = type.getDeclaredConstructor();
             if (!Modifier.isPublic(constructor.getModifiers())) constructor.setAccessible(true);
+
+            // Consent is consumed immediately before executing untrusted plugin code.
+            if (!VodSpiderAuthorizationStore.consumeAuthorization(context, sourceId))
+                throw new SecurityException("remote Spider execution is not authorized for this source");
             instance = constructor.newInstance();
             VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance);
             // CatVod Java contract: init(Context, String). Older TVBox classes may omit init.
