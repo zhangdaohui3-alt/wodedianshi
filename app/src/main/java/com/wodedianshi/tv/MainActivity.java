@@ -6057,7 +6057,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }else startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition);
         });
       });
-    }catch(Exception rejected){toast("Spider播放任务暂时无法启动");}
+    }catch(Exception rejected){
+      // Executor rejection is a real route failure too (usually lifecycle/shutdown
+      // pressure). Release the retry gate and advance to the next same-episode line
+      // on the UI thread, but only while this exact playback request is still current.
+      final String reason=rejected.getClass().getSimpleName();
+      uiHandler.post(()->{
+        if(spiderGeneration!=vodSpiderPlaybackGeneration||isFinishing()||isDestroyed()
+            ||!activityStarted||currentVodPanel==null)return;
+        vodRouteRetryPending=false;
+        saveLiveDiagnostic("VOD_SPIDER_RESOLUTION_DISPATCH_ERROR",
+            "line="+safeDiagnosticDetail(flag)+" reason="+safeDiagnosticDetail(reason));
+        if(retryNextCmsVodRoute(item,startPosition))return;
+        toast("Spider播放任务暂时无法启动："+reason);
+      });
+    }
   }
   private void startResolvedSpiderPlayback(VodItem requested,String url,
                                            java.util.Map<String,String> headers,long startPosition){
