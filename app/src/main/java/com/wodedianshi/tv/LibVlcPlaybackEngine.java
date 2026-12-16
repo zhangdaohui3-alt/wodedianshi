@@ -179,11 +179,17 @@ public final class LibVlcPlaybackEngine {
     }
 
     public void play(String url) {
+        play(url, java.util.Collections.emptyMap());
+    }
+
+    /** LibVLC applies the documented per-media HTTP user-agent and referrer options. */
+    public void play(String url, java.util.Map<String, String> requestHeaders) {
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://")
                 || url.startsWith("rtsp://"))) {
             if (listener != null) listener.onFailure("不支持的播放地址");
             return;
         }
+        java.util.Map<String, String> headers = VodRequestHeaders.sanitize(requestHeaders);
         if (!isInitialized()) initialize();
         recordNativeStage("VLC_MEDIA_CONSTRUCTOR_BEGIN");
         Media media = new Media(libVlc, Uri.parse(url));
@@ -193,6 +199,11 @@ public final class LibVlcPlaybackEngine {
             media.setHWDecoderEnabled(true, false);
             media.addOption(":network-caching=1500");
             media.addOption(":live-caching=1500");
+            String userAgent = VodRequestHeaders.find(headers, "User-Agent");
+            String referer = VodRequestHeaders.find(headers, "Referer");
+            if (referer.isEmpty()) referer = VodRequestHeaders.find(headers, "Referrer");
+            if (!userAgent.isEmpty()) media.addOption(":http-user-agent=" + userAgent);
+            if (!referer.isEmpty()) media.addOption(":http-referrer=" + referer);
             recordNativeStage("VLC_SET_MEDIA_BEGIN");
             mediaPlayer.setMedia(media);
             recordNativeStage("VLC_SET_MEDIA_RETURNED");
