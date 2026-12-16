@@ -87,4 +87,27 @@ public class NetWebSocketCompatibilityTest {
             socket.cancel();
         }
     }
+    @Test public void closeCompletesHandshakeBeforeOwnerIsReleased() throws Exception {
+        try (MockWebServer server = new MockWebServer(); Net net = new Net()) {
+            CountDownLatch serverClosing = new CountDownLatch(1);
+            CountDownLatch clientClosed = new CountDownLatch(1);
+            server.enqueue(new MockResponse().withWebSocketUpgrade(new WebSocketListener() {
+                @Override public void onClosing(WebSocket webSocket, int code, String reason) {
+                    serverClosing.countDown();
+                    webSocket.close(code, reason);
+                }
+            }));
+            server.start();
+
+            String url = "ws://" + server.getHostName() + ":" + server.getPort() + "/socket";
+            net.connect(url, "{\"timeout\":3000}", (connection, event) -> {
+                if ("open".equals(event.type)) connection.close();
+                if ("close".equals(event.type)) clientClosed.countDown();
+            });
+
+            assertTrue("server should receive the close frame", serverClosing.await(3, TimeUnit.SECONDS));
+            assertTrue("client should finish the close handshake", clientClosed.await(3, TimeUnit.SECONDS));
+        }
+    }
+
 }
