@@ -86,12 +86,24 @@ public final class Net implements AutoCloseable {
         return requestText(url, options("POST", body == null ? "" : body, headers, 15000));
     }
 
-    public String json(String url, String optionsJson) throws Exception {
+    public String jsonText(String url, String optionsJson) throws Exception {
+        NetOptions options = NetOptions.from(optionsJson);
+        if (options.getBuffer() != 0)
+            throw new IllegalArgumentException("JSON requests require text content");
         JSONObject response = new JSONObject(req(url, optionsJson));
         int code = response.optInt("code", 0);
+        String content = response.optString("content", "");
         if (code < 200 || code >= 300)
-            throw new IllegalStateException("HTTP " + code + ": " + response.optString("content", ""));
-        return response.optString("content", "");
+            throw new IllegalStateException("HTTP " + code + ": " + content);
+        return content;
+    }
+
+    public String json(String url, String optionsJson) throws Exception {
+        String content = jsonText(url, optionsJson);
+        Object parsed = new org.json.JSONTokener(content).nextValue();
+        if (!(parsed instanceof JSONObject) && !(parsed instanceof JSONArray))
+            throw new IllegalArgumentException("HTTP response is not a JSON object or array");
+        return content;
     }
 
     private static NetOptions options(String method, String body,
@@ -183,7 +195,7 @@ public final class Net implements AutoCloseable {
             throw new IllegalArgumentException("Spider HTTP URL must use http or https");
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         active.add(connection);
-        connection.setInstanceFollowRedirects(true);
+        connection.setInstanceFollowRedirects(options.isRedirect());
         connection.setConnectTimeout(options.timeoutMs);
         connection.setReadTimeout(options.callTimeoutMs);
         connection.setRequestMethod(options.method);
