@@ -217,6 +217,7 @@ public final class Net implements AutoCloseable {
         if (options.getTimeout() <= 0)
             return Result.failure(new IllegalArgumentException("WebSocket requires a timeout"));
         final CountDownLatch completed = new CountDownLatch(1);
+        final CountDownLatch socketClosed = new CountDownLatch(1);
         final AtomicReference<Response> handshake = new AtomicReference<>();
         final AtomicReference<byte[]> payload = new AtomicReference<>();
         final AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -251,11 +252,13 @@ public final class Net implements AutoCloseable {
                 completed.countDown();
             }
             @Override public void onFailure(WebSocket webSocket, Throwable error, Response response) {
+                socketClosed.countDown();
                 if (response != null) handshake.set(response);
                 failure.set(error);
                 completed.countDown();
             }
             @Override public void onClosed(WebSocket webSocket, int code, String reason) {
+                socketClosed.countDown();
                 if (payload.get() == null && failure.get() == null)
                     failure.set(new IOException("WebSocket closed before receiving a message"));
                 completed.countDown();
@@ -301,8 +304,16 @@ public final class Net implements AutoCloseable {
             return Result.failure(interrupted);
         } finally {
             WebSocket current = socketRef.get();
-            if (current != null) current.close(1000, "one-shot complete");
-            if (current != null) oneShotSockets.remove(current);
+            if (current != null) {
+                current.close(1000, "one-shot complete");
+                try {
+                    if (!socketClosed.await(750, TimeUnit.MILLISECONDS)) current.cancel();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    current.cancel();
+                }
+                oneShotSockets.remove(current);
+            }
             client.dispatcher().executorService().shutdown();
             client.connectionPool().evictAll();
         }
