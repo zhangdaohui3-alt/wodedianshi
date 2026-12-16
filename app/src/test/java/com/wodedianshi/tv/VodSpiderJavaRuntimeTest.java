@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -20,6 +21,8 @@ public class VodSpiderJavaRuntimeTest {
             return page;
         }
         public void destroy() { }
+        public String liveContent(String url) { return url; }
+        public Object proxy(Map<String, String> params) { return params; }
     }
 
     @Test public void acceptsQualifiedAndDefaultPackageClassNames() {
@@ -44,6 +47,19 @@ public class VodSpiderJavaRuntimeTest {
                 new Object[]{"movie", true, "2"}, true);
         assertNotNull(method);
         assertEquals(3, method.getParameterTypes().length);
+    }
+
+    public static final class StaticProxyFixture {
+        public static Object proxy(Map<String, String> params) { return params; }
+        public Object proxy(String wrongType) { return wrongType; }
+    }
+
+    @Test public void findsOnlyCompatibleStaticProxyEntry() {
+        Method method = VodSpiderJavaRuntime.findStaticMethod(StaticProxyFixture.class,
+                "proxy", new Object[]{new HashMap<String, String>()});
+        assertNotNull(method);
+        assertTrue(java.lang.reflect.Modifier.isStatic(method.getModifiers()));
+        assertEquals(Map.class, method.getParameterTypes()[0]);
     }
 
     @Test public void resolvesCatVodCollectionInterfaces() throws Exception {
