@@ -12,6 +12,6 @@ public final class Proxy {
 
     /** Compatibility entry point for legacy extensions with a single active site. */
     public static String getUrl(boolean local) {
-        throw new IllegalStateException("A site key is required for an isolated Spider proxy endpoint");
+        return VodSpiderJavaRuntime.getDefaultProxyBaseUrl(local);
     }
 }
