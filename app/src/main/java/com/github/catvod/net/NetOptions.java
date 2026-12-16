@@ -10,15 +10,26 @@ public final class NetOptions {
     public final String body;
     public final JSONObject headers;
     public final boolean useCookies;
+    private final int buffer;
+    private final int redirect;
+    private final String postType;
+    private final Object data;
+    private final Object params;
 
     private NetOptions(int timeoutMs, int callTimeoutMs, String method,
-                       String body, JSONObject headers, boolean useCookies) {
+                       String body, JSONObject headers, boolean useCookies,
+                       int buffer, int redirect, String postType, Object data, Object params) {
         this.timeoutMs = timeoutMs;
         this.callTimeoutMs = callTimeoutMs;
         this.method = method;
         this.body = body;
         this.headers = headers;
         this.useCookies = useCookies;
+        this.buffer = buffer;
+        this.redirect = redirect;
+        this.postType = postType;
+        this.data = data;
+        this.params = params;
     }
 
     public static NetOptions from(String json) {
@@ -32,9 +43,49 @@ public final class NetOptions {
         Object rawBody = value.opt("body");
         String body = rawBody == null || rawBody == JSONObject.NULL ? null : String.valueOf(rawBody);
         JSONObject headers = value.optJSONObject("headers");
+        int buffer = value.optInt("buffer", 0);
+        if (buffer < 0 || buffer > 3) throw new IllegalArgumentException("buffer must be 0..3");
+        int redirect = value.optInt("redirect", 1);
+        if (redirect != 0 && redirect != 1) throw new IllegalArgumentException("redirect must be 0 or 1");
+        String postType = value.optString("postType", "json");
+        if (!"json".equalsIgnoreCase(postType) && !"form".equalsIgnoreCase(postType)
+                && !"text".equalsIgnoreCase(postType))
+            throw new IllegalArgumentException("unsupported postType");
         return new NetOptions(timeout, callTimeout, method, body,
-                headers == null ? new JSONObject() : headers, value.optBoolean("cookie", false));
+                headers == null ? new JSONObject() : headers, value.optBoolean("cookie", false),
+                buffer, redirect, postType, value.opt("data"), value.opt("params"));
     }
 
     public static NetOptions defaults() { return from("{}"); }
+
+    public int getBuffer() { return buffer; }
+    public int getRedirect() { return redirect; }
+    public boolean isRedirect() { return redirect == 1; }
+    public int getTimeout() { return timeoutMs; }
+    public int getCallTimeout() { return callTimeoutMs; }
+    public String getPostType() { return postType; }
+    public String getMethod() { return method.toLowerCase(java.util.Locale.ROOT); }
+    public String getBody() { return body; }
+    public boolean isCookie() { return useCookies; }
+    public Object getData() { return data; }
+    public Object getParams() { return params; }
+    public java.util.Map<String,String> getHeader() {
+        java.util.LinkedHashMap<String,String> result = new java.util.LinkedHashMap<>();
+        for (java.util.Iterator<String> keys=headers.keys();keys.hasNext();) {
+            String key=keys.next(); Object value=headers.opt(key);
+            if(value!=null&&value!=JSONObject.NULL)result.put(key,String.valueOf(value));
+        }
+        return java.util.Collections.unmodifiableMap(result);
+    }
+    public String getCharset() {
+        for(java.util.Map.Entry<String,String> entry:getHeader().entrySet()) {
+            if(!"content-type".equalsIgnoreCase(entry.getKey()))continue;
+            for(String part:entry.getValue().split(";")) {
+                String value=part.trim();
+                if(value.toLowerCase(java.util.Locale.ROOT).startsWith("charset="))
+                    return value.substring(8).replace("\\\"","").trim();
+            }
+        }
+        return "UTF-8";
+    }
 }
