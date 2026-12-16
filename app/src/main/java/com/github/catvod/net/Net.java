@@ -191,7 +191,7 @@ public final class Net implements AutoCloseable {
         Map<String, String> headers = webSocketHeaders(url, options);
         OkHttpClient client = webSocketClient(options);
         NetSocket[] holder = new NetSocket[1];
-        NetSocket socket = new NetSocket(client, webSocketUrl(url, options), headers, webSocketInitialData(options),
+        NetSocket socket = new NetSocket(client, webSocketUrl(url, options), () -> webSocketHeaders(url, options), webSocketInitialData(options),
                 options.getTimeout(), options.getIdle(), options.isReconnect(), callback,
                 response -> {
                     if (usesCookies(options) && cookies != null) {
