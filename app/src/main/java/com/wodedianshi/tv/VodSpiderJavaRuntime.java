@@ -248,6 +248,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         Class<?> local = Class.forName(
                 "com.github.catvod.utils.Local", false, hostLoader);
         Class<?> proxy = Class.forName("com.github.catvod.Proxy", false, hostLoader);
+        Class<?> js = Class.forName("com.github.catvod.utils.Js", false, hostLoader);
         if (!cookies.isInterface()) {
             throw new NoSuchMethodException("CatVod Net.Cookies must be an interface");
         }
@@ -256,6 +257,8 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         netOptions.getMethod("from", String.class);
         local.getConstructor(String.class);
         spider.getMethod("proxyUrl", Map.class, boolean.class);
+        spider.getField("js");
+        js.getMethod("eval", String.class);
         proxy.getMethod("getUrl", String.class, boolean.class);
     }
 
