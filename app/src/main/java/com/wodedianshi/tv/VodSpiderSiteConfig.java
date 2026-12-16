@@ -106,7 +106,9 @@ public final class VodSpiderSiteConfig {
         for(int i=0;i<raw.length()&&result.size()<32;i++){
             JSONObject item=raw.optJSONObject(i);if(item==null)continue;
             String url=clean(item.optString("url",""));
-            if(!isHttpUrl(url))continue;
+            // CatVod parser URLs may contain {url} or %s substitution templates.
+            // Validate the endpoint shape after replacing only those known placeholders.
+            if(!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder")))continue;
             String name=clean(item.optString("name","解析器 "+(i+1)));
             JSONObject ext=item.optJSONObject("ext");
             ArrayList<String> flags=new ArrayList<>();
