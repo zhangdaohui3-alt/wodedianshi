@@ -2604,6 +2604,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean spiderResolved=false;
     ArrayList<VodT4PlaybackParser.Episode> t4RouteCandidates=new ArrayList<>();
     ArrayList<VodEpisodeRoutePolicy.Candidate> cmsRouteCandidates=new ArrayList<>();
+    ArrayList<VodSpiderRoutePolicy.Candidate> spiderRouteCandidates=new ArrayList<>();
+    boolean spiderAutoRetry=false;
     // Preserve provider-specific IDs, headers and episode metadata for same-title sources.
     ArrayList<VodItem> sourceAlternatives=new ArrayList<>();
     VodItem(String t,String id,String u,String l){this(t,id,u,l,"");}
@@ -4103,6 +4105,32 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
       startVodPlayback(next,Math.max(0L,resumePosition));
       return true;
+    }
+    if(item.spiderRouteCandidates!=null&&!item.spiderRouteCandidates.isEmpty()){
+      String[] spiderParts=item.identifier==null?new String[0]:item.identifier.split(\":\",-1);
+      if(spiderParts.length==5){
+        String currentLine=decodeSpiderPart(spiderParts[3]);
+        String currentEpisodeId=decodeSpiderPart(spiderParts[4]);
+        int nextIndex=VodSpiderRoutePolicy.nextCandidateIndex(
+            item.spiderRouteCandidates,currentLine,currentEpisodeId);
+        if(nextIndex>=0&&nextIndex<item.spiderRouteCandidates.size()){
+          VodSpiderRoutePolicy.Candidate candidate=item.spiderRouteCandidates.get(nextIndex);
+          VodItem next=new VodItem(item.title,
+              spiderEpisodeIdentifier(spiderParts[1],decodeSpiderPart(spiderParts[2]),
+                  candidate.lineName,candidate.episodeId),\"\",
+              \"Spider · \"+candidate.lineName,item.posterUrl);
+          next.playbackHeaders=item.playbackHeaders;
+          next.spiderRouteCandidates.addAll(item.spiderRouteCandidates);
+          next.spiderAutoRetry=true;
+          vodRouteRetryPending=true;
+          saveLiveDiagnostic(\"VOD_SPIDER_ROUTE_RETRY\",\"same episode; nextLine=\"
+              +safeDiagnosticDetail(candidate.lineName)+\" resumeMs=\"+Math.max(0L,resumePosition));
+          completePendingVodEngineRecovery(
+              com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
+          startVodPlayback(next,Math.max(0L,resumePosition));
+          return true;
+        }
+      }
     }
     if(item.cmsRouteCandidates==null||item.cmsRouteCandidates.isEmpty())return false;
     int nextIndex=VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url);
@@ -5942,6 +5970,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             spiderEpisodeIdentifier(siteKey,vodId,line.name,episode.id),"",
             "Spider · "+item.cmsSourceName+" · "+line.name+" · "+episode.name,item.posterUrl);
         choice.playbackHeaders=item.playbackHeaders;
+        choice.spiderRouteCandidates.addAll(
+            VodSpiderRoutePolicy.candidatesForEpisode(lines,episode.name));
         episodes.add(choice);
       }
       if(episodes.size()>=200)break;
@@ -6003,7 +6033,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         uiHandler.post(()->{
           if(isFinishing()||isDestroyed()||!activityStarted||currentVodPanel==null)return;
           if(result==null){toast("Spider播放失败："+errorText);return;}
-          if(result.kind==VodSpiderProtocol.PlayKind.DIRECT&&result.qualities.size()>1){
+          if(result.kind==VodSpiderProtocol.PlayKind.DIRECT&&result.qualities.size()>1&&!item.spiderAutoRetry){
             String[] names=new String[result.qualities.size()];
             for(int i=0;i<names.length;i++)names[i]=result.qualities.get(i).name;
             new AlertDialog.Builder(this).setTitle("选择清晰度")
@@ -6025,6 +6055,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         requested.license,requested.posterUrl);
     resolved.playbackHeaders=VodRequestHeaders.merge(requested.playbackHeaders,headers);
     resolved.spiderResolved=true;
+    resolved.spiderAutoRetry=requested.spiderAutoRetry;
+    resolved.spiderRouteCandidates.addAll(requested.spiderRouteCandidates);
     startVodPlayback(resolved,startPosition);
   }
 
