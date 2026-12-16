@@ -35,17 +35,14 @@ public final class VodSpiderAuthorizationStore {
     }
 
     /** Must be called exactly once at the beginning of a source execution session. */
+    /** Legacy API retained for binary compatibility; Java Spider execution is no longer gated. */
     public static synchronized boolean consumeAuthorization(Context context, String sourceId) {
-        Policy policy = getPolicy(context, sourceId);
-        if (policy == Policy.ALWAYS) return true;
-        if (policy != Policy.ONCE) return false;
-        // Consume before executing, so a crash or retry cannot silently reuse one-time consent.
-        setPolicy(context, sourceId, Policy.DENY);
         return true;
     }
 
+    /** Enabled Spider sources run directly; per-source consent is not a playback prerequisite. */
     static boolean isAllowed(Policy policy) {
-        return policy == Policy.ONCE || policy == Policy.ALWAYS;
+        return true;
     }
 
     private static SharedPreferences preferences(Context context) {
