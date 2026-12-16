@@ -14,7 +14,8 @@ public class CatVodNetOptionsCompatibilityTest {
                 + "\"callTimeout\":9000,\"redirect\":0,\"buffer\":2,"
                 + "\"postType\":\"form\",\"cookie\":true,"
                 + "\"headers\":{\"Content-Type\":\"text/plain; charset=GBK\"},"
-                + "\"body\":\"a=1\",\"params\":{\"page\":2}}");
+                + "\"body\":\"a=1\",\"data\":{\"query\":\"abc\"},"
+                + "\"params\":{\"page\":2}}");
         assertEquals("POST", options.method);
         assertEquals(7000, options.getTimeout());
         assertEquals(9000, options.getCallTimeout());
@@ -23,6 +24,8 @@ public class CatVodNetOptionsCompatibilityTest {
         assertEquals("form", options.getPostType());
         assertTrue(options.isCookie());
         assertEquals("a=1", options.getBody());
+        assertEquals("abc", options.getData().getAsJsonObject().get("query").getAsString());
+        assertEquals(2, options.getParams().getAsJsonObject().get("page").getAsInt());
         assertEquals("GBK", options.getCharset());
         assertTrue(options.getHeader().containsKey("Content-Type"));
     }
