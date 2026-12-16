@@ -51,7 +51,8 @@ public final class VodT4PlaybackParser {
         JSONObject root=new JSONObject(body),data=root.optJSONObject("data"),result=root.optJSONObject("result");
         if(requiresExternal(root)||requiresExternal(data)||requiresExternal(result))
             throw new IllegalArgumentException("T4 response requires an external parser; blocked for safety");
-        String url=firstUrl(root,data,result);
+        // Prefer the deepest provider result so its URL stays paired with its headers; wrapper URL is fallback.
+        String url=firstUrl(data,result,root);
         if(!isSafeHttpUrl(url))throw new IllegalArgumentException("T4 response did not contain a direct HTTP(S) media URL");
         return new PlayResult(url,firstHeaders(root,data,result));
     }
