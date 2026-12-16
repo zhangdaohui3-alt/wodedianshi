@@ -2335,16 +2335,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
-    VodItem(String t,String id,String u,String l){this(t,id,u,l,"");}
-    VodItem(String t,String id,String u,String l,String poster){title=t;identifier=id;url=u;license=l;posterUrl=poster==null?"":poster;}
+    final java.util.Map<String,String> headers;
+    VodItem(String t,String id,String u,String l){this(t,id,u,l,"",null);}
+    VodItem(String t,String id,String u,String l,String poster){this(t,id,u,l,poster,null);}
+    VodItem(String t,String id,String u,String l,String poster,java.util.Map<String,String> requestHeaders){
+      title=t;identifier=id;url=u;license=l;posterUrl=poster==null?"":poster;
+      headers=VodRequestHeaders.sanitize(requestHeaders);
+    }
   }
   private static org.json.JSONObject vodItemJson(VodItem item)throws org.json.JSONException{
     return new org.json.JSONObject().put("title",item.title).put("id",item.identifier)
-        .put("url",item.url).put("license",item.license).put("poster",item.posterUrl);
+        .put("url",item.url).put("license",item.license).put("poster",item.posterUrl)
+        .put("headers",VodRequestHeaders.toJson(item.headers));
   }
   private static VodItem vodItemFromJson(org.json.JSONObject row){
     return new VodItem(row.optString("title",""),row.optString("id",""),
-        row.optString("url",""),row.optString("license",""),row.optString("poster",""));
+        row.optString("url",""),row.optString("license",""),row.optString("poster",""),
+        VodRequestHeaders.fromJson(row.optJSONObject("headers")));
   }
   private Dialog vodPlayerDialog;
   private Dialog vodCatalogueDialog;
@@ -3426,7 +3433,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       };
       uiHandler.postDelayed(vodFallbackStartupWatchdog,1000L);
-      backend.play(item.url);
+      backend.play(item.url,item.headers);
       backend.setVideoScaleMode(getSharedPreferences("mytv",0).getInt("vod_aspect_mode",0));
       if(vodHistoryPendingResumeMs>0L){
         final int[] attempts={0};
@@ -4537,7 +4544,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       recordDecoderInventoryOnce();
       if(!acquireDecoderOwnership())throw new IllegalStateException("旧播放器仍在使用资源");
-      vodPlayer=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled());
+      vodPlayer=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled(),item.headers);
       final ExoPlayer vodListenerOwner=vodPlayer;
       final boolean[] vodHasVideoTrack={false},vodRenderedFirstFrame={false};
       final long[] vodReadySince={0L},vodLastAdvanceAt={0L},vodLastPosition={0L};
