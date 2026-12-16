@@ -29,6 +29,8 @@ public final class Local {
 
     public void delete(String key) { preferences().edit().remove(requireKey(key)).apply(); }
 
+    public void clear() { preferences().edit().clear().apply(); }
+
     private SharedPreferences preferences() {
         Context context = Runtime.context();
         return context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE);
