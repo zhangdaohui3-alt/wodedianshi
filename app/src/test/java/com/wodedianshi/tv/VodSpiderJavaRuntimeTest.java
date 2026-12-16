@@ -7,6 +7,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+
+import org.json.JSONObject;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -14,7 +17,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class VodSpiderJavaRuntimeTest {
-    public static final class Fixture {
+    public static final class Fixture extends com.github.catvod.crawler.Spider {
         public String search(String key, boolean quick) { return "legacy"; }
         public String search(String key, boolean quick, String page) { return page; }
         public String category(String id, String page, boolean filter, HashMap<String, String> extend) {
@@ -23,6 +26,9 @@ public class VodSpiderJavaRuntimeTest {
         public void destroy() { }
         public String liveContent(String url) { return url; }
         public Object proxy(Map<String, String> params) { return params; }
+        @Override public AutoCloseable danmaku(String id, Consumer<JSONObject> emit) {
+            return () -> { };
+        }
     }
 
     @Test public void acceptsQualifiedAndDefaultPackageClassNames() {
@@ -74,6 +80,15 @@ public class VodSpiderJavaRuntimeTest {
             throw new AssertionError(impossible);
         }
         assertNotNull(live);
+    }
+
+    @Test public void exposesCatVodLiveDanmakuSignatureAndAutoCloseableResult() throws Exception {
+        Method method = VodSpiderJavaRuntime.findMethod(Fixture.class, "danmaku",
+                new Object[]{"episode-1", (Consumer<JSONObject>) item -> { }}, true);
+        assertNotNull(method);
+        assertEquals(AutoCloseable.class, method.getReturnType());
+        assertEquals(Consumer.class, method.getParameterTypes()[1]);
+        assertNotNull(new Fixture().danmaku("episode-1", item -> { }));
     }
 
     @Test public void resolvesCatVodCollectionInterfaces() throws Exception {
