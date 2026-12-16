@@ -1,6 +1,11 @@
 package com.wodedianshi.tv;
 
 import org.junit.Test;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
+
+import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -38,6 +43,27 @@ public class VodSpiderParserResolverTest {
         assertNotNull(json);
         assertEquals("https://media.example/video.m3u8", json.url);
         assertEquals("https://source.example/", json.headers.get("Referer"));
+    }
+
+    @Test public void resolvesExplicitJxEndpointOverLoopbackAndPreservesHeaders() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(200).setBody(
+                    "{\\"code\\":0,\\"data\\":{\\"url\\":\\"https://cdn.example/movie.m3u8\\","
+                            + "\\"headers\\":{\\"Referer\\":\\"https://media.example/\\"}}}"));
+            server.start();
+            java.util.Map<String,String> requestHeaders=Collections.singletonMap(
+                    "User-Agent","MyTV-Test");
+            VodSpiderParserResolver.Resolved result=VodSpiderParserResolver.resolveEndpoint(
+                    server.url("/jx?url=").toString(),"https://page.example/watch?id=7",
+                    requestHeaders,5);
+            assertEquals("https://cdn.example/movie.m3u8",result.url);
+            assertEquals("https://media.example/",result.headers.get("Referer"));
+            assertEquals("MyTV-Test",result.headers.get("User-Agent"));
+            RecordedRequest request=server.takeRequest();
+            assertEquals("https://page.example/watch?id=7",
+                    request.getRequestUrl().queryParameter("url"));
+            assertEquals("MyTV-Test",request.getHeader("User-Agent"));
+        }
     }
 
     @Test public void rejectsHtmlParserPagesThatNeedWebViewSniffing() throws Exception {
