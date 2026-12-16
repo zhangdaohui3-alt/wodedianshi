@@ -241,12 +241,28 @@ public class PlaybackRecoveryPolicyTest {
         }
     }
 
-    @Test public void keepsAuthenticationAndUnclassifiedHttpErrorsConservative() {
-        for (int status : new int[]{400, 401, 403, 600}) {
+    @Test public void classifiesAuthenticationAndAccessDeniedAsRouteFailures() {
+        for (int status : new int[]{401, 403}) {
+            assertEquals("HTTP " + status,
+                    PlaybackRecoveryPolicy.Failure.SOURCE,
+                    PlaybackRecoveryPolicy.classifyFailure(null, status));
+        }
+    }
+
+    @Test public void keepsOtherUnclassifiedHttpErrorsConservative() {
+        for (int status : new int[]{400, 600}) {
             assertEquals("HTTP " + status,
                     PlaybackRecoveryPolicy.Failure.UNKNOWN,
                     PlaybackRecoveryPolicy.classifyFailure(null, status));
         }
+    }
+
+    @Test public void accessDeniedPrefersEpisodeRouteOverAlternateEngine() {
+        PlaybackRecoveryPolicy.Failure failure =
+                PlaybackRecoveryPolicy.classifyFailure("ERROR_CODE_IO_BAD_HTTP_STATUS", 403);
+        PlaybackRecoveryPolicy.Decision decision = policy.decide(input(3, 3, true, true,
+                true, true, true, failure, 0, 0));
+        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, decision.action);
     }
 
     @Test public void normalizesExplicitMediaErrorNamesWithoutChangingFailureClass() {

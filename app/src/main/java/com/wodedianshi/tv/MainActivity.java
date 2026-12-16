@@ -9759,6 +9759,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String identity=activeVodItem==null?null:activeVodItem.identifier;
     return identity==null||identity.trim().isEmpty()?"vod-session-"+vodSessionGeneration:identity;
   }
+  private boolean hasNextVodEpisodeRoute(VodItem item){
+    if(item==null)return false;
+    if(item.t4RouteCandidates!=null&&!item.t4RouteCandidates.isEmpty())return true;
+    return item.cmsRouteCandidates!=null
+        &&VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url)>=0;
+  }
   private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot
       vodRecoverySnapshot(long generation,String mediaId){
     boolean decoderSafe=!decoderReleaseUnconfirmed&&!libVlcReleaseInProgress
@@ -9766,11 +9772,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean alternateEngineAvailable=!vodFallbackAttempted&&!vodUsingLibVlc
         &&vodVlcVideoLayout!=null&&decoderSafe
         &&DECODER_OWNERSHIP.availableTo(decoderOwnerToken);
+    boolean alternateSourceAvailable=hasNextVodEpisodeRoute(activeVodItem);
     boolean active=activityStarted&&!vodHistoryEnded&&vodPlayerDialog!=null
         &&vodPlayerDialog.isShowing()&&activeVodItem!=null&&!isAnyPlaybackLockActive();
     return new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
         generation,mediaId,active,playbackNetworkAvailable,decoderSafe,
-        alternateEngineAvailable,false,false,0,vodFallbackAttempted?1:0,false);
+        alternateEngineAvailable,alternateSourceAvailable,false,0,
+        vodFallbackAttempted?1:0,false);
   }
   private com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure
       classifyVodRecoveryFailure(String errorName,int httpStatus){
@@ -9874,8 +9882,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         completePendingVodEngineRecovery(
             com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
       return;
+    }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE){
+      // Route failover is a real VOD action, not a synonym for showing the
+      // terminal error panel. Keep the coordinator token pending until the next
+      // episode route has been prepared, then complete it before the new session starts.
+      pendingVodRecoveryDecision=decision;
+      long resume=vodUsingLibVlc
+          ?Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()))
+          :Math.max(vodHistoryPendingResumeMs,
+              vodPlayer==null?0L:Math.max(0L, vodPlayer.getCurrentPosition()));
+      if(retryNextCmsVodRoute(activeVodItem,resume))return;
+      pendingVodRecoveryDecision=null;
+      saveLiveDiagnostic("VOD_ROUTE_RETRY_UNAVAILABLE",
+          "coordinator selected SWITCH_SOURCE but no eligible next route could be started");
+      if(stopAction!=null){stopAction.run();status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;}
     }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.STOP
-        ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_SOURCE
         ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL){
       if(stopAction!=null){stopAction.run();status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;}
     }
