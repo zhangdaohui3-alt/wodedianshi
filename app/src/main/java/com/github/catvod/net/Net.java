@@ -22,7 +22,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 
-import okhttp3.Headers;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -206,8 +205,12 @@ public final class Net implements AutoCloseable {
         OkHttpClient client = webSocketClient(options);
         Request request;
         try {
-            request = new Request.Builder().url(webSocketUrl(address, options))
-                    .headers(Headers.of(webSocketHeaders(address, options))).build();
+            Request.Builder requestBuilder = new Request.Builder().url(webSocketUrl(address, options));
+            for (Map.Entry<String, String> header : webSocketHeaders(address, options).entrySet()) {
+                if (header.getKey() != null && header.getValue() != null)
+                    requestBuilder.header(header.getKey(), header.getValue());
+            }
+            request = requestBuilder.build();
         } catch (Exception invalid) {
             return Result.failure(invalid);
         }
