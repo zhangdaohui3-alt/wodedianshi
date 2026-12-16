@@ -22,7 +22,7 @@ import java.util.Map;
  */
 public final class VodSpiderHttpClient {
     public static final int DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
-    public static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+    public static final int MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
     public static final int MAX_HEADERS = 32;
     public static final int MAX_HEADER_VALUE_CHARS = 4096;
 
@@ -53,6 +53,31 @@ public final class VodSpiderHttpClient {
     public static Response get(String address, Map<String, String> requestHeaders,
                                int timeoutMs, int maxResponseBytes) throws Exception {
         return request(address, "GET", requestHeaders, null, null, timeoutMs, maxResponseBytes);
+    }
+
+    /** GET with bounded, manually validated HTTP redirects (for remote Spider JAR downloads). */
+    public static Response getFollowingRedirects(String address, Map<String, String> requestHeaders,
+                                                  int timeoutMs, int maxResponseBytes) throws Exception {
+        String current = address;
+        for (int hop = 0; hop <= 5; hop++) {
+            Response response = get(current, requestHeaders, timeoutMs, maxResponseBytes);
+            if (response.statusCode < 300 || response.statusCode >= 400) return response;
+            String location = null;
+            for (Map.Entry<String, String> header : response.headers.entrySet()) {
+                if ("location".equalsIgnoreCase(header.getKey())) {
+                    location = header.getValue();
+                    break;
+                }
+            }
+            if (location == null || location.trim().isEmpty())
+                throw new java.io.IOException("Spider JAR redirect omitted Location");
+            if (hop == 5) throw new java.io.IOException("Spider JAR redirect limit exceeded");
+            URI next = URI.create(current).resolve(location.trim()).normalize();
+            // Validate every hop before making the next request; never let redirects reach
+            // loopback, private, link-local or credential-bearing destinations.
+            current = validateHttpUrl(next.toString()).toString();
+        }
+        throw new java.io.IOException("Spider JAR redirect limit exceeded");
     }
 
     /**
