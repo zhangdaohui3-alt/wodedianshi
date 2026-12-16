@@ -8,7 +8,6 @@ import fi.iki.elonen.NanoHTTPD;
 import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
-import java.net.InetAddress;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertArrayEquals;
@@ -16,7 +15,7 @@ import static org.junit.Assert.assertEquals;
 
 public class CatVodNetCompatibilityTest {
     @Test public void streamsHttpRangeResponseWithStatusHeadersAndOwnedClose() throws Exception {
-        NanoHTTPD server = new NanoHTTPD(InetAddress.getLoopbackAddress(), 0) {
+        NanoHTTPD server = new NanoHTTPD("127.0.0.1", 0) {
             @Override public Response serve(IHTTPSession session) {
                 assertEquals("bytes=1-2", session.getHeaders().get("range"));
                 Response response = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT,
