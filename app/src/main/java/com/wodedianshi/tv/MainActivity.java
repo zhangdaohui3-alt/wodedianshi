@@ -2741,19 +2741,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setView(wrap).setNeutralButton("管理已有源",(d,w)->manageVodSources())
         .setNegativeButton("取消",null).setPositiveButton("导入",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-      VodSourceImportParser.Result parsed=VodSourceImportParser.parse(input.getText().toString());
-      if(parsed.sources.isEmpty()){
+      String pastedConfig=input.getText().toString();
+      VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
+      java.util.List<VodSpiderSiteConfig> pastedSpiders=
+          VodSourceImportParser.parseSpiderSites(pastedConfig);
+      if(parsed.sources.isEmpty()&&pastedSpiders.isEmpty()){
         String reason=parsed.rejected.isEmpty()?"没有识别到来源":parsed.rejected.get(0);
         toast("未导入："+reason);
         return;
       }
       final int rejected=parsed.rejected.size();
       dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-      // A raw GitHub JSON subscription is a config index, not a playable source.
-      // Expand its script-free CMS/M3U site entries before persisting the registry.
-      // No jar, Spider, JS, or other executable extension is downloaded or run.
+      // CMS/T4/M3U and Spider descriptors use separate registries.
+      // Spider entries are metadata only, persist disabled, and are never executed here.
       worker.execute(()->{
         ArrayList<VodSourceDefinition> expanded=new ArrayList<>();
+        ArrayList<VodSpiderSiteConfig> spiderExpanded=new ArrayList<>(pastedSpiders);
         int configFailures=0;
         for(VodSourceDefinition candidate:parsed.sources){
           if(candidate.kind!=VodSourceDefinition.Kind.GITHUB_RAW) {
@@ -2763,6 +2766,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           try{
             String remoteConfig=httpGetFast(candidate.url);
             VodSourceImportParser.Result remote=VodSourceImportParser.parse(remoteConfig);
+            spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(remoteConfig));
             for(VodSourceDefinition entry:remote.sources){
               if(entry.kind==VodSourceDefinition.Kind.CMS_JSON
                   ||entry.kind==VodSourceDefinition.Kind.CMS_XML
@@ -2773,17 +2777,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }catch(Exception configError){configFailures++;}
         }
         int added=VodSourceRegistryStore.merge(this,expanded);
+        int spiderAdded=VodSpiderRegistryStore.merge(this,spiderExpanded);
         final int recognized=expanded.size();
+        final int spiderRecognized=spiderExpanded.size();
         final int skipped=rejected+configFailures;
         uiHandler.post(()->{
           if(isFinishing()||isDestroyed())return;
           dialog.dismiss();
-          if(added<0){
-            toast("影视源配置无法读取或保存，本次导入已取消；原有来源未被覆盖");
+          if(added<0||spiderAdded<0){
+            toast("影视源配置无法完整保存，本次导入未确认成功；请检查后重试");
             return;
           }
-          String message="识别 "+recognized+" 条可用站点，新增 "+added+" 条";
-          if(skipped>0)message+="，跳过 "+skipped+" 条不支持或无法读取的项目";
+          String message="识别 "+recognized+" 条普通站点，新增 "+added+" 条";
+          if(spiderRecognized>0)message+="；Spider 配置 "+spiderRecognized+" 条，新增 "+spiderAdded+" 条（默认停用）";
+          if(skipped>0)message+="；跳过 "+skipped+" 条不支持或无法读取的项目";
           toast(message);
           if(added>0)refreshConfiguredVodCatalogueIfVisible();
         });
