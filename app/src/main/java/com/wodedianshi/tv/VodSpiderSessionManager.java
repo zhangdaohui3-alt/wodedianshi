@@ -1,0 +1,167 @@
+package com.wodedianshi.tv;
+
+import android.content.Context;
+
+import java.io.File;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Owns active, explicitly authorized Java Spider sessions for VOD catalogue
+ * and playback calls. JavaScript and remote HTTP extension APIs are not
+ * silently treated as Java JARs.
+ */
+public final class VodSpiderSessionManager implements AutoCloseable {
+    private static final int MAX_JAR_BYTES = 32 * 1024 * 1024;
+    private final Context appContext;
+    private final Map<String, VodSpiderJavaRuntime> sessions = new LinkedHashMap<>();
+    private final Map<String, String> siteKeysBySource = new LinkedHashMap<>();
+    private boolean closed;
+
+    public VodSpiderSessionManager(Context context) {
+        if (context == null) throw new IllegalArgumentException("context is required");
+        appContext = context.getApplicationContext();
+    }
+
+    public synchronized VodSpiderJavaRuntime open(VodSpiderSiteConfig site) throws Exception {
+        ensureOpen();
+        if (site == null) throw new IllegalArgumentException("Spider site is required");
+        String sourceId = sourceId(site);
+        VodSpiderJavaRuntime existing = sessions.get(sourceId);
+        if (existing != null) return existing;
+        // A CatVod siteKey is the namespace for Net/Local/proxyUrl. Never keep
+        // two different JAR revisions active under the same key at once.
+        java.util.Iterator<Map.Entry<String, String>> active = siteKeysBySource.entrySet().iterator();
+        while (active.hasNext()) {
+            Map.Entry<String, String> row = active.next();
+            if (site.key.equals(row.getValue()) && !sourceId.equals(row.getKey())) {
+                VodSpiderJavaRuntime previous = sessions.remove(row.getKey());
+                if (previous != null) previous.close();
+                active.remove();
+            }
+        }
+
+        VodSpiderAuthorizationStore.Policy policy =
+                VodSpiderAuthorizationStore.getPolicy(appContext, sourceId);
+        if (!VodSpiderAuthorizationStore.isAllowed(policy))
+            throw new SecurityException("此 Spider 尚未获得执行授权");
+        String className = site.api;
+        if (!VodSpiderJavaRuntime.isValidClassName(className)
+                || className.endsWith(".js") || className.endsWith(".py"))
+            throw new IllegalArgumentException("当前仅支持 Java/JAR Spider（api=csp_类名）");
+        if (site.jar == null || site.jar.trim().isEmpty())
+            throw new IllegalArgumentException("该 Spider 未配置共享或独立 JAR 地址");
+
+        JarReference reference = JarReference.parse(site.jar);
+        VodSpiderHttpClient.Response downloaded = VodSpiderHttpClient.getFollowingRedirects(
+                reference.url, site.headers, Math.min(15, Math.max(1, site.timeoutSeconds)) * 1000,
+                MAX_JAR_BYTES);
+        if (downloaded.statusCode != 200)
+            throw new java.io.IOException("Spider JAR 下载失败，HTTP " + downloaded.statusCode);
+        byte[] jarBytes = downloaded.body;
+        if (jarBytes == null || jarBytes.length < 4 || jarBytes.length > MAX_JAR_BYTES
+                || jarBytes[0] != 'P' || jarBytes[1] != 'K')
+            throw new java.io.IOException("下载内容不是有效的 JAR/ZIP 文件");
+        if (!reference.expectedMd5.isEmpty()) {
+            String actual = md5(jarBytes);
+            if (!actual.equalsIgnoreCase(reference.expectedMd5))
+                throw new SecurityException("Spider JAR MD5 校验失败");
+        }
+
+        File jar = VodSpiderJavaRuntime.installJar(appContext,
+                "spider-" + sha256(site.key).substring(0, 16) + ".jar", jarBytes);
+        VodSpiderJavaRuntime runtime = VodSpiderJavaRuntime.open(
+                appContext, sourceId, site.key, jar, className, site.ext);
+        sessions.put(sourceId, runtime);
+        siteKeysBySource.put(sourceId, site.key);
+        return runtime;
+    }
+
+    public synchronized VodSpiderJavaRuntime find(VodSpiderSiteConfig site) {
+        if (site == null || closed) return null;
+        return sessions.get(sourceId(site));
+    }
+
+    public synchronized void close(VodSpiderSiteConfig site) {
+        if (site == null) return;
+        String sourceId = sourceId(site);
+        VodSpiderJavaRuntime runtime = sessions.remove(sourceId);
+        siteKeysBySource.remove(sourceId);
+        if (runtime != null) runtime.close();
+    }
+
+    public synchronized void closeAll() {
+        for (VodSpiderJavaRuntime runtime : sessions.values()) {
+            try { runtime.close(); } catch (RuntimeException ignored) { }
+        }
+        sessions.clear();
+        siteKeysBySource.clear();
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("Spider session manager is closed");
+    }
+
+    @Override public synchronized void close() {
+        if (closed) return;
+        closeAll();
+        closed = true;
+    }
+
+    public static String sourceId(VodSpiderSiteConfig site) {
+        return "spider:" + sha256(site.key + "|" + site.api + "|" + site.jar);
+    }
+
+    private static String md5(byte[] bytes) throws Exception {
+        byte[] digest = MessageDigest.getInstance("MD5").digest(bytes);
+        StringBuilder result = new StringBuilder(digest.length * 2);
+        for (byte value : digest) result.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+        return result.toString();
+    }
+
+    private static String sha256(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder result = new StringBuilder(digest.length * 2);
+            for (byte item : digest) result.append(String.format(java.util.Locale.ROOT, "%02x", item & 0xff));
+            return result.toString();
+        } catch (Exception failure) {
+            throw new IllegalStateException("SHA-256 is unavailable", failure);
+        }
+    }
+
+    private static final class JarReference {
+        final String url;
+        final String expectedMd5;
+
+        private JarReference(String url, String expectedMd5) {
+            this.url = url;
+            this.expectedMd5 = expectedMd5;
+        }
+
+        static JarReference parse(String raw) throws Exception {
+            String value = raw.trim();
+            String md5 = "";
+            int marker = value.toLowerCase(java.util.Locale.ROOT).indexOf(";md5;");
+            if (marker >= 0) {
+                md5 = value.substring(marker + 5).trim();
+                value = value.substring(0, marker).trim();
+                if (md5.startsWith("http://") || md5.startsWith("https://")) {
+                    VodSpiderHttpClient.Response response =
+                            VodSpiderHttpClient.getFollowingRedirects(md5, null, 10000, 256);
+                    if (response.statusCode != 200)
+                        throw new java.io.IOException("Spider JAR MD5 下载失败，HTTP " + response.statusCode);
+                    md5 = response.bodyUtf8().trim();
+                }
+                if (!md5.matches("(?i)[0-9a-f]{32}"))
+                    throw new IllegalArgumentException("Spider JAR ;md5; 值无效");
+            }
+            URI uri = VodSpiderHttpClient.validateHttpUrl(value);
+            return new JarReference(uri.toString(), md5);
+        }
+    }
+}

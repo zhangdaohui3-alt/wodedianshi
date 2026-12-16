@@ -77,11 +77,16 @@ public final class VodSourceImportParser {
             if (value.startsWith("[")) collectSpiderSites(new JSONArray(value), result);
             else if (value.startsWith("{")) {
                 JSONObject root = new JSONObject(value);
+                // CatVod config.json supports one shared top-level spider JAR.
+                // Site-level jar takes precedence; preserve the inherited value
+                // for csp_ entries so they can actually resolve their bytecode.
+                String defaultJar = root.optString("spider", "");
+                if (defaultJar.trim().isEmpty()) defaultJar = root.optString("jar", "");
                 JSONArray sites = root.optJSONArray("sites");
                 if (sites == null) sites = root.optJSONArray("sources");
                 if (sites == null) sites = root.optJSONArray("records");
-                if (sites != null) collectSpiderSites(sites, result);
-                else if (root.optInt("type", -1) == 3) addSpiderSite(root, result);
+                if (sites != null) collectSpiderSites(sites, result, defaultJar);
+                else if (root.optInt("type", -1) == 3) addSpiderSite(root, result, defaultJar);
             }
         } catch (Exception ignored) {
             // Invalid or unsupported config is not executable and is not imported.
@@ -91,19 +96,55 @@ public final class VodSourceImportParser {
         return new ArrayList<>(unique.values());
     }
 
+    /** Resolves relative shared/site JAR references against the fetched config URL. */
+    public static List<VodSpiderSiteConfig> parseSpiderSites(String input, String configUrl) {
+        List<VodSpiderSiteConfig> parsed = parseSpiderSites(input);
+        if (configUrl == null || configUrl.trim().isEmpty()) return parsed;
+        ArrayList<VodSpiderSiteConfig> resolved = new ArrayList<>();
+        for (VodSpiderSiteConfig site : parsed) {
+            String jar = site.jar;
+            int marker = jar.toLowerCase(java.util.Locale.ROOT).indexOf(";md5;");
+            String suffix = marker < 0 ? "" : jar.substring(marker);
+            String reference = marker < 0 ? jar : jar.substring(0, marker);
+            if (reference.startsWith("./") || reference.startsWith("../")) {
+                try {
+                    java.net.URI base = java.net.URI.create(configUrl);
+                    java.net.URI target = base.resolve(reference).normalize();
+                    String scheme = target.getScheme();
+                    if (target.getHost() == null || target.getUserInfo() != null
+                            || !("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme)))
+                        continue;
+                    jar = target.toString() + suffix;
+                } catch (RuntimeException invalid) { continue; }
+            }
+            resolved.add(site.withJar(jar));
+        }
+        return resolved;
+    }
+
     private static void collectSpiderSites(JSONArray records, List<VodSpiderSiteConfig> result) {
+        collectSpiderSites(records, result, "");
+    }
+
+    private static void collectSpiderSites(JSONArray records, List<VodSpiderSiteConfig> result,
+                                           String defaultJar) {
         for (int i = 0; i < records.length(); i++) {
             JSONObject record = records.optJSONObject(i);
             if (record == null) continue;
             JSONObject site = record.optJSONObject("site");
             if (site != null) {
-                if (site.optInt("type", -1) == 3) addSpiderSite(site, result);
-            } else if (record.optInt("type", -1) == 3) addSpiderSite(record, result);
+                if (site.optInt("type", -1) == 3) addSpiderSite(site, result, defaultJar);
+            } else if (record.optInt("type", -1) == 3) addSpiderSite(record, result, defaultJar);
         }
     }
 
     private static void addSpiderSite(JSONObject site, List<VodSpiderSiteConfig> result) {
-        try { result.add(VodSpiderSiteConfig.parse(site)); }
+        addSpiderSite(site, result, "");
+    }
+
+    private static void addSpiderSite(JSONObject site, List<VodSpiderSiteConfig> result,
+                                      String defaultJar) {
+        try { result.add(VodSpiderSiteConfig.parse(site, defaultJar)); }
         catch (RuntimeException invalid) { /* Reject malformed descriptors individually. */ }
     }
 

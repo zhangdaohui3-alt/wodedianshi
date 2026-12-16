@@ -7,6 +7,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -20,6 +21,20 @@ import java.util.Map;
  * downstream player finishes or cancels the request.
  */
 public final class VodSpiderProxyResponse implements Closeable {
+    private static final String[] NANO_HTTPD_FORWARD_HEADERS = {
+            "Accept-Ranges",
+            "Content-Range",
+            "Content-Length",
+            "Content-Encoding",
+            "Cache-Control",
+            "ETag",
+            "Last-Modified",
+            "Location",
+            "Content-Disposition",
+            "Expires",
+            "Vary"
+    };
+
     private final int statusCode;
     private final String contentType;
     private final InputStream body;
@@ -36,6 +51,10 @@ public final class VodSpiderProxyResponse implements Closeable {
 
     public static VodSpiderProxyResponse from(Object raw) {
         if (raw instanceof Object[]) return fromTuple((Object[]) raw);
+        // Some legacy Java Spider implementations expose the same tuple as a
+        // List. The runtime already recognizes List-based 404 responses, so
+        // normalize both forms before validating status/MIME/stream ownership.
+        if (raw instanceof List) return fromTuple(((List<?>) raw).toArray());
         if (raw == null) throw new IllegalArgumentException("CatVod proxy response is null");
         return fromNanoHttpResponse(raw);
     }
@@ -55,9 +74,9 @@ public final class VodSpiderProxyResponse implements Closeable {
     }
 
     /**
-     * NanoHTTPD Response exposes getStatus(), getMimeType(), getData(), and
-     * getHeaders(). Status is normally an enum implementing IStatus, whose
-     * getRequestStatus() supplies the HTTP integer code.
+     * NanoHTTPD 2.3.1 Response exposes getHeader(String), not getHeaders().
+     * Read the media/transport headers through its public accessor rather than
+     * reflecting its private backing map. Tuple responses retain their full map.
      */
     private static VodSpiderProxyResponse fromNanoHttpResponse(Object response) {
         try {
@@ -68,8 +87,7 @@ public final class VodSpiderProxyResponse implements Closeable {
             if (!(data instanceof InputStream)) {
                 throw new IllegalArgumentException("NanoHTTPD.Response data must be an InputStream");
             }
-            Object rawHeaders = invokeOptionalNoArg(response, "getHeaders");
-            Map<String, String> headers = copyHeaders(rawHeaders, true);
+            Map<String, String> headers = readNanoHttpHeaders(response);
             return new VodSpiderProxyResponse(status, mime, (InputStream) data, headers);
         } catch (IllegalArgumentException failure) {
             throw failure;
@@ -80,6 +98,33 @@ public final class VodSpiderProxyResponse implements Closeable {
         }
     }
 
+    private static Map<String, String> readNanoHttpHeaders(Object response) throws Exception {
+        Map<String, String> headers = new LinkedHashMap<>();
+        Method getter;
+        try {
+            getter = response.getClass().getMethod("getHeader", String.class);
+        } catch (NoSuchMethodException unsupportedApi) {
+            // Never silently downgrade a streaming response by dropping Range
+            // and validator headers. Unsupported response APIs must fail closed.
+            throw new IllegalArgumentException(
+                    "NanoHTTPD.Response must expose getHeader(String)", unsupportedApi);
+        }
+        for (String name : NANO_HTTPD_FORWARD_HEADERS) {
+            Object value;
+            try {
+                value = getter.invoke(response, name);
+            } catch (InvocationTargetException failure) {
+                Throwable cause = failure.getCause();
+                if (cause instanceof Exception) throw (Exception) cause;
+                throw failure;
+            }
+            if (value instanceof String && !((String) value).isEmpty()) {
+                headers.put(name, (String) value);
+            }
+        }
+        return headers;
+    }
+
     private static Object invokeNoArg(Object target, String name) throws Exception {
         Method method = target.getClass().getMethod(name);
         try {
@@ -88,14 +133,6 @@ public final class VodSpiderProxyResponse implements Closeable {
             Throwable cause = failure.getCause();
             if (cause instanceof Exception) throw (Exception) cause;
             throw failure;
-        }
-    }
-
-    private static Object invokeOptionalNoArg(Object target, String name) throws Exception {
-        try {
-            return invokeNoArg(target, name);
-        } catch (NoSuchMethodException absent) {
-            return null;
         }
     }
 

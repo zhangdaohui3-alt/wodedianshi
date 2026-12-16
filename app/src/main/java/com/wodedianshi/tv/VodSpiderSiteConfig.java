@@ -41,6 +41,16 @@ public final class VodSpiderSiteConfig {
     }
 
     public static VodSpiderSiteConfig parse(JSONObject site) {
+        return parse(site, "");
+    }
+
+    /**
+     * CatVod config.json may declare one top-level spider JAR shared by every
+     * csp_ site. A site-level jar always wins; otherwise inherit that default.
+     * Keep the original reference (including optional ;md5; suffix) so the
+     * downloader can verify exactly the bytes the config intended.
+     */
+    public static VodSpiderSiteConfig parse(JSONObject site, String defaultJar) {
         if(site==null) throw new IllegalArgumentException("Spider site is required");
         if(site.optInt("type",-1)!=3)
             throw new IllegalArgumentException("only TVBox type=3 Spider sites are accepted");
@@ -48,6 +58,7 @@ public final class VodSpiderSiteConfig {
         String name=clean(site.optString("name",key));
         String api=clean(site.optString("api",""));
         String jar=clean(site.optString("jar",""));
+        if(jar.isEmpty()) jar=clean(defaultJar);
         if(key.isEmpty() || key.length()>128 || !key.matches("[A-Za-z0-9_.-]+"))
             throw new IllegalArgumentException("invalid Spider site key");
         if(name.isEmpty() || name.length()>128) throw new IllegalArgumentException("invalid Spider site name");
@@ -99,6 +110,12 @@ public final class VodSpiderSiteConfig {
             result.put(name,value);
         }
         return result;
+    }
+
+    /** Returns the same descriptor with a resolved shared/site JAR reference. */
+    public VodSpiderSiteConfig withJar(String resolvedJar) {
+        return new VodSpiderSiteConfig(key,name,api,resolvedJar,ext,timeoutSeconds,
+                searchable,quickSearch,headers);
     }
 
     /** Stable, non-executable descriptor snapshot for the separate Spider registry. */

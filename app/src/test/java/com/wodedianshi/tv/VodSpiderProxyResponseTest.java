@@ -1,11 +1,11 @@
 package com.wodedianshi.tv;
 
+import fi.iki.elonen.NanoHTTPD;
 import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -30,6 +30,22 @@ public class VodSpiderProxyResponseTest {
         assertTrue("proxy response must close its upstream stream", closed[0]);
     }
 
+    @Test public void acceptsListFormCatVodProxyTupleAndClosesStream() throws Exception {
+        final boolean[] closed = {false};
+        ByteArrayInputStream body = trackedBody(closed);
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Content-Range", "bytes 10-19/100");
+        VodSpiderProxyResponse response = VodSpiderProxyResponse.from(Arrays.asList(
+                206, "video/mp4", body, headers));
+
+        assertEquals(206, response.getStatusCode());
+        assertEquals("video/mp4", response.getContentType());
+        assertEquals("bytes 10-19/100", response.getHeaders().get("Content-Range"));
+        assertEquals(1, response.getBody().read());
+        response.close();
+        assertTrue("List-form proxy tuple must transfer stream ownership", closed[0]);
+    }
+
     @Test public void acceptsNullOptionalTupleHeaders() throws Exception {
         VodSpiderProxyResponse response = VodSpiderProxyResponse.from(
                 new Object[]{200, "application/octet-stream",
@@ -38,24 +54,41 @@ public class VodSpiderProxyResponseTest {
         response.close();
     }
 
-    @Test public void adaptsNanoHttpdResponseAndEnumStatus() throws Exception {
+    @Test public void adaptsRealNanoHttpd231ResponseAndPreservesRangeHeaders() throws Exception {
         final boolean[] closed = {false};
-        FakeNanoHttpResponse raw = new FakeNanoHttpResponse(trackedBody(closed));
+        NanoHTTPD.Response raw = NanoHTTPD.newFixedLengthResponse(
+                NanoHTTPD.Response.Status.PARTIAL_CONTENT,
+                "video/mp4",
+                trackedBody(closed),
+                3L);
+        raw.addHeader("Content-Range", "bytes 0-2/100");
+        raw.addHeader("Accept-Ranges", "bytes");
+        raw.addHeader("Content-Length", "3");
+        raw.addHeader("Cache-Control", "no-cache");
+
         VodSpiderProxyResponse response = VodSpiderProxyResponse.from(raw);
         assertEquals(206, response.getStatusCode());
         assertEquals("video/mp4", response.getContentType());
-        assertEquals("bytes 0-9/100", response.getHeaders().get("Content-Range"));
+        assertEquals("bytes 0-2/100", response.getHeaders().get("Content-Range"));
+        assertEquals("bytes", response.getHeaders().get("Accept-Ranges"));
+        assertEquals("3", response.getHeaders().get("Content-Length"));
+        assertEquals("no-cache", response.getHeaders().get("Cache-Control"));
         assertEquals(1, response.getBody().read());
         response.close();
-        assertTrue(closed[0]);
+        assertTrue("adapted NanoHTTPD stream must be closed by owner", closed[0]);
     }
 
-    @Test public void acceptsNanoHttpdResponseWithoutHeaders() throws Exception {
-        VodSpiderProxyResponse response = VodSpiderProxyResponse.from(
-                new FakeNanoHttpResponse(new ByteArrayInputStream(new byte[0]),
-                        Collections.emptyMap()));
-        assertTrue(response.getHeaders().isEmpty());
+    @Test public void adaptsRealNanoHttpdResponseWithoutOptionalHeaders() throws Exception {
+        NanoHTTPD.Response raw = NanoHTTPD.newFixedLengthResponse(
+                NanoHTTPD.Response.Status.OK, "video/mp4", "");
+        VodSpiderProxyResponse response = VodSpiderProxyResponse.from(raw);
+        assertEquals(200, response.getStatusCode());
+        assertTrue(response.getHeaders().get("Content-Range") == null);
         response.close();
+    }
+
+    @Test public void rejectsNanoHttpdLikeResponseWithoutPublicHeaderAccessor() {
+        expectInvalid(new HeaderlessNanoResponse());
     }
 
     @Test public void rejectsStringBodyBecauseJavaContractRequiresStream() {
@@ -83,6 +116,12 @@ public class VodSpiderProxyResponseTest {
         }
     }
 
+    public static final class HeaderlessNanoResponse {
+        public NanoHTTPD.Response.Status getStatus() { return NanoHTTPD.Response.Status.OK; }
+        public String getMimeType() { return "video/mp4"; }
+        public ByteArrayInputStream getData() { return new ByteArrayInputStream(new byte[0]); }
+    }
+
     private static ByteArrayInputStream trackedBody(final boolean[] closed) {
         return new ByteArrayInputStream(new byte[]{1, 2, 3}) {
             @Override public void close() throws IOException {
@@ -90,27 +129,6 @@ public class VodSpiderProxyResponseTest {
                 super.close();
             }
         };
-    }
-
-    public static final class FakeNanoHttpResponse {
-        private final InputStream body;
-        private final Map<String, String> headers;
-        FakeNanoHttpResponse(InputStream body) {
-            this(body, Collections.singletonMap("Content-Range", "bytes 0-9/100"));
-        }
-        FakeNanoHttpResponse(InputStream body, Map<String, String> headers) {
-            this.body = body;
-            this.headers = headers;
-        }
-        public FakeStatus getStatus() { return FakeStatus.PARTIAL_CONTENT; }
-        public String getMimeType() { return "video/mp4"; }
-        public InputStream getData() { return body; }
-        public Map<String, String> getHeaders() { return headers; }
-    }
-
-    public enum FakeStatus {
-        PARTIAL_CONTENT;
-        public int getRequestStatus() { return 206; }
     }
 
     private static void expectInvalid(Object raw) {

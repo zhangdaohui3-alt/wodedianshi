@@ -1,19 +1,25 @@
 package com.wodedianshi.tv;
 
 import android.content.Context;
+import android.webkit.CookieManager;
 
 import dalvik.system.DexClassLoader;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Native Java/JAR adapter for TVBox/CatVod type-3 Spider implementations.
@@ -30,14 +36,23 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private static final String PRIVATE_DIR = "vod_spider";
     private static final String CATVOD_BASE_CLASS = "com.github.catvod.crawler.Spider";
     private static final String CATVOD_STATIC_PROXY = "com.github.catvod.spider.Proxy";
+    private static final Map<String, DexClassLoader> JAR_LOADERS = new ConcurrentHashMap<>();
+    private static final Set<String> INITIALIZED_JARS = ConcurrentHashMap.newKeySet();
+    private static final Map<String, Object> JAR_LOCKS = new ConcurrentHashMap<>();
+    private static volatile VodSpiderLocalProxyServer LOCAL_PROXY_SERVER;
+    private static final Map<String, String> SITE_PROXY_URLS = new ConcurrentHashMap<>();
+    private static volatile String LAST_SITE_KEY;
 
     private final DexClassLoader loader;
+    private final String siteKey;
+    private String localProxyUrl;
     private final Object spider;
     private boolean closed;
 
-    private VodSpiderJavaRuntime(DexClassLoader loader, Object spider) {
+    private VodSpiderJavaRuntime(DexClassLoader loader, Object spider, String siteKey) {
         this.loader = loader;
         this.spider = spider;
+        this.siteKey = siteKey;
     }
 
     /**
@@ -86,9 +101,22 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     public static VodSpiderJavaRuntime open(Context context, String sourceId,
                                             File jarFile, String className,
                                             String extend) throws Exception {
+        return open(context, sourceId, sourceId, jarFile, className, extend);
+    }
+
+    /**
+     * Opens a Spider with separate authorization identity and CatVod site key.
+     * sourceId is the local consent/registry identity; siteKey is the TVBox
+     * site's key used by Net, Local and proxyUrl routing.
+     */
+    public static VodSpiderJavaRuntime open(Context context, String sourceId, String siteKey,
+                                            File jarFile, String className,
+                                            String extend) throws Exception {
         if (context == null) throw new IllegalArgumentException("context is required");
         if (sourceId == null || sourceId.trim().isEmpty())
             throw new IllegalArgumentException("sourceId is required");
+        if (siteKey == null || siteKey.trim().isEmpty())
+            throw new IllegalArgumentException("siteKey is required");
         if (!isValidClassName(className))
             throw new IllegalArgumentException("invalid Spider class name");
         if (jarFile == null) throw new IllegalArgumentException("Spider JAR is required");
@@ -110,14 +138,20 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         final Class<?> spiderBase;
         try {
             spiderBase = context.getClassLoader().loadClass(CATVOD_BASE_CLASS);
+            validateCatVodHostApi(context.getClassLoader());
         } catch (ClassNotFoundException | NoClassDefFoundError missingHostApi) {
-            throw new IllegalStateException("CatVod host SDK is not packaged: missing "
-                    + CATVOD_BASE_CLASS, missingHostApi);
+            throw new IllegalStateException("CatVod host SDK is incomplete; missing "
+                    + missingHostApi.getMessage(), missingHostApi);
+        } catch (NoSuchMethodException | NoSuchFieldException incompatibleHostApi) {
+            throw new IllegalStateException("CatVod host SDK has incompatible Net/Local constructors",
+                    incompatibleHostApi);
         }
 
-        DexClassLoader dex = new DexClassLoader(jar.getAbsolutePath(),
-                optimized.getAbsolutePath(), null, context.getClassLoader());
+        String jarKey = jar.getCanonicalPath() + "#" + jar.length()
+                + "#" + jar.lastModified();
+        DexClassLoader dex = cachedDexLoader(jarKey, jar, optimized, context.getClassLoader());
         Object instance = null;
+        String registeredProxyUrl = null;
         try {
             String resolvedClassName = resolveCatVodClassName(className);
             Class<?> type = dex.loadClass(resolvedClassName);
@@ -130,8 +164,15 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             // Consent is consumed immediately before executing untrusted plugin code.
             if (!VodSpiderAuthorizationStore.consumeAuthorization(context, sourceId))
                 throw new SecurityException("remote Spider execution is not authorized for this source");
+            com.github.catvod.Runtime.setContext(context.getApplicationContext());
+            // Match the published JarLoader lifecycle: optional JAR-wide Init runs
+            // once per cached JAR loader, after authorization and before instances.
+            initializeJarOnce(jarKey, dex, context.getApplicationContext());
             instance = constructor.newInstance();
-            VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance);
+            injectCatVodHost(instance, context.getClassLoader(), siteKey);
+            VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance, siteKey);
+            // Bind the source before init: Spider.proxyUrl() may be called during init.
+            registeredProxyUrl = runtime.registerLocalProxy(Collections.emptyMap());
             // CatVod Java contract: init(Context, String). Older TVBox classes may omit init.
             Method init = findMethod(type, "init", new Object[]{context.getApplicationContext(),
                     extend == null ? "" : extend}, false);
@@ -139,7 +180,18 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                     extend == null ? "" : extend);
             return runtime;
         } catch (Throwable failure) {
+            if (registeredProxyUrl != null) {
+                SITE_PROXY_URLS.remove(siteKey, registeredProxyUrl);
+                if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = SITE_PROXY_URLS.keySet().stream().findFirst().orElse(null);
+                if (LOCAL_PROXY_SERVER != null) LOCAL_PROXY_SERVER.unregister(registeredProxyUrl);
+            }
             if (instance != null) {
+                // Match normal teardown ordering even when init fails after host
+                // injection: close network/JS resources before source cleanup.
+                try {
+                    Method close = findMethod(instance.getClass(), "close", new Object[0], false);
+                    if (close != null) close.invoke(instance);
+                } catch (Throwable ignored) { }
                 try {
                     Method destroy = findMethod(instance.getClass(), "destroy", new Object[0], false);
                     if (destroy != null) destroy.invoke(instance);
@@ -147,6 +199,189 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             }
             if (failure instanceof Exception) throw (Exception) failure;
             throw new IllegalStateException("Spider class initialization failed", failure);
+        }
+    }
+
+    private static DexClassLoader cachedDexLoader(String jarKey, File jar,
+                                                    File optimized, ClassLoader parent) {
+        DexClassLoader existing = JAR_LOADERS.get(jarKey);
+        if (existing != null) return existing;
+        synchronized (JAR_LOADERS) {
+            existing = JAR_LOADERS.get(jarKey);
+            if (existing != null) return existing;
+            DexClassLoader created = new DexClassLoader(jar.getAbsolutePath(),
+                    optimized.getAbsolutePath(), null, parent);
+            JAR_LOADERS.put(jarKey, created);
+            return created;
+        }
+    }
+
+    /** Runs a JAR-wide CatVod Init hook exactly once for a cached JAR revision. */
+    static void initializeJarOnce(String jarKey, ClassLoader loader, Context context)
+            throws Exception {
+        if (jarKey == null || jarKey.trim().isEmpty()) {
+            throw new IllegalArgumentException("JAR cache key is required");
+        }
+        Object lock = JAR_LOCKS.computeIfAbsent(jarKey, ignored -> new Object());
+        synchronized (lock) {
+            if (INITIALIZED_JARS.contains(jarKey)) return;
+            invokeOptionalInit(loader, context);
+            INITIALIZED_JARS.add(jarKey);
+        }
+    }
+
+    /**
+     * Verifies the complete parent-loaded Java Spider ABI before consuming
+     * one-time user consent or executing any JAR code. A Spider base class by
+     * itself is insufficient: Net(Cookies, siteKey) and Local(siteKey) are
+     * mandatory parts of the CatVod host contract.
+     */
+    static void validateCatVodHostApi(ClassLoader hostLoader)
+            throws ClassNotFoundException, NoSuchMethodException, NoSuchFieldException {
+        if (hostLoader == null) throw new IllegalArgumentException("host loader is required");
+        Class<?> spider = Class.forName(CATVOD_BASE_CLASS, false, hostLoader);
+        Class<?> net = Class.forName("com.github.catvod.net.Net", false, hostLoader);
+        Class<?> cookies = Class.forName(
+                "com.github.catvod.net.Net$Cookies", false, hostLoader);
+        Class<?> netOptions = Class.forName(
+                "com.github.catvod.net.NetOptions", false, hostLoader);
+        Class<?> local = Class.forName(
+                "com.github.catvod.utils.Local", false, hostLoader);
+        Class<?> proxy = Class.forName("com.github.catvod.Proxy", false, hostLoader);
+        Class<?> js = Class.forName("com.github.catvod.utils.Js", false, hostLoader);
+        if (!cookies.isInterface()) {
+            throw new NoSuchMethodException("CatVod Net.Cookies must be an interface");
+        }
+        net.getConstructor(cookies, String.class);
+        net.getMethod("requestStreamAsync", String.class, netOptions);
+        netOptions.getMethod("from", String.class);
+        local.getConstructor(String.class);
+        spider.getMethod("proxyUrl", Map.class, boolean.class);
+        spider.getField("js");
+        js.getMethod("eval", String.class);
+        proxy.getMethod("getUrl", String.class, boolean.class);
+    }
+
+    /**
+     * Injects the same three host fields that FongMi JarLoader supplies to
+     * every Java Spider: siteKey, Net(Cookies, siteKey), and Local(siteKey).
+     * The CatVod SDK remains parent-loaded so extension JARs share these exact
+     * host API class identities instead of packaging duplicate copies.
+     */
+    static void injectCatVodHost(Object spider, ClassLoader hostLoader,
+                                 String siteKey) throws Exception {
+        if (spider == null || hostLoader == null || siteKey == null
+                || siteKey.trim().isEmpty()) {
+            throw new IllegalArgumentException("Spider, host loader and site key are required");
+        }
+        Field siteKeyField = findField(spider.getClass(), "siteKey");
+        Field netField = findField(spider.getClass(), "net");
+        Field localField = findField(spider.getClass(), "local");
+        Class<?> netType = Class.forName("com.github.catvod.net.Net", true, hostLoader);
+        Class<?> cookiesType = Class.forName(
+                "com.github.catvod.net.Net$Cookies", true, hostLoader);
+        Class<?> localType = Class.forName(
+                "com.github.catvod.utils.Local", true, hostLoader);
+        if (siteKeyField.getType() != String.class
+                || !netType.isAssignableFrom(netField.getType())
+                || !localType.isAssignableFrom(localField.getType())
+                || !cookiesType.isInterface()) {
+            throw new IllegalStateException("Incompatible CatVod Net/Local host API");
+        }
+        Object cookies = java.lang.reflect.Proxy.newProxyInstance(
+                cookiesType.getClassLoader(), new Class<?>[]{cookiesType},
+                (proxy, method, args) -> {
+                    String name = method.getName();
+                    if ("getCookie".equals(name) && args != null && args.length == 1) {
+                        try {
+                            String value = CookieManager.getInstance().getCookie(
+                                    String.valueOf(args[0]));
+                            return value == null ? "" : value;
+                        } catch (RuntimeException unavailable) {
+                            return "";
+                        }
+                    }
+                    if ("setCookie".equals(name) && args != null && args.length == 2) {
+                        try {
+                            CookieManager manager = CookieManager.getInstance();
+                            manager.setCookie(String.valueOf(args[0]), String.valueOf(args[1]));
+                            manager.flush();
+                            return true;
+                        } catch (RuntimeException unavailable) {
+                            return false;
+                        }
+                    }
+                    if ("toString".equals(name)) return "MyTV-CatVod-CookieBridge";
+                    if ("hashCode".equals(name)) return System.identityHashCode(proxy);
+                    if ("equals".equals(name)) return proxy == (args == null ? null : args[0]);
+                    throw new UnsupportedOperationException("Unsupported CatVod cookie method: " + name);
+                });
+        Object net = netType.getConstructor(cookiesType, String.class)
+                .newInstance(cookies, siteKey);
+        try {
+            Object local = localType.getConstructor(String.class).newInstance(siteKey);
+            siteKeyField.set(spider, siteKey);
+            netField.set(spider, net);
+            localField.set(spider, local);
+        } catch (Exception failure) {
+            closeHostObject(net);
+            throw failure;
+        }
+    }
+
+    private static Field findField(Class<?> type, String name) throws NoSuchFieldException {
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            try {
+                Field field = current.getDeclaredField(name);
+                if (!field.isAccessible()) field.setAccessible(true);
+                return field;
+            } catch (NoSuchFieldException ignored) {
+                // Continue through the CatVod Spider base class hierarchy.
+            }
+        }
+        throw new NoSuchFieldException("CatVod Spider host field not found: " + name);
+    }
+
+    private static void closeHostObject(Object value) {
+        if (value == null) return;
+        try {
+            Method close = value.getClass().getMethod("close");
+            close.invoke(value);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Runs the optional CatVod JAR bootstrap hook. Official CatVod JARs may
+     * provide com.github.catvod.spider.Init.init(Context) for shared setup.
+     * Absence is valid; a present hook that fails must fail the load rather
+     * than silently continue with a partially initialized extension.
+     */
+    static void invokeOptionalInit(ClassLoader loader, Context context) throws Exception {
+        final Class<?> initClass;
+        try {
+            initClass = Class.forName("com.github.catvod.spider.Init", true, loader);
+        } catch (ClassNotFoundException absent) {
+            return;
+        }
+        final Method init;
+        try {
+            init = initClass.getMethod("init", Context.class);
+        } catch (NoSuchMethodException invalidHook) {
+            throw new IllegalStateException(
+                    "CatVod Init class must expose public static init(Context)", invalidHook);
+        }
+        if (!Modifier.isStatic(init.getModifiers())) {
+            throw new IllegalStateException(
+                    "CatVod Init.init(Context) must be static");
+        }
+        try {
+            init.invoke(null, context);
+        } catch (InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw failure;
         }
     }
 
@@ -228,6 +463,65 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     public synchronized VodSpiderProxyResponse proxyResponse(Map<String, String> params)
             throws Exception {
         return VodSpiderProxyResponse.from(proxy(params));
+    }
+
+    /**
+     * Registers this Spider's proxy(Map) behind the process-wide loopback HTTP
+     * endpoint. The returned URL can be assigned to the Media3 MediaItem. Range
+     * and conditional headers from the player are merged into the flattened
+     * CatVod proxy parameter map, while do/siteKey remain host-owned.
+     */
+    public synchronized String registerLocalProxy(Map<String, String> params) throws IOException {
+        ensureOpen();
+        if (localProxyUrl != null) return localProxyUrl;
+        final Map<String, String> base = new HashMap<>(params == null
+                ? new HashMap<>() : params);
+        for (Map.Entry<String, String> entry : base.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null)
+                throw new IllegalArgumentException("CatVod proxy parameters must be non-null strings");
+        }
+        base.put("siteKey", siteKey);
+        VodSpiderLocalProxyServer server = localProxyServer();
+        localProxyUrl = server.register(requestParams -> {
+            Map<String, String> merged = new HashMap<>(base);
+            merged.putAll(requestParams);
+            merged.put("siteKey", siteKey);
+            if (base.containsKey("do")) merged.put("do", base.get("do"));
+            return proxyResponse(merged);
+        });
+        SITE_PROXY_URLS.put(siteKey, localProxyUrl);
+        LAST_SITE_KEY = siteKey;
+        return localProxyUrl;
+    }
+
+    /** Host endpoint lookup used by the clean-room CatVod Spider proxyUrl API. */
+    public static String getProxyBaseUrl(String siteKey, boolean local) {
+        // The TV's own Media3/LibVLC player is the consumer. Even when an
+        // extension requests a non-local URL, keep the endpoint loopback-only;
+        // LAN exposure is intentionally not enabled by this adapter.
+        String value = SITE_PROXY_URLS.get(siteKey);
+        if (value == null || value.isEmpty()) throw new IllegalStateException("Spider proxy endpoint is not registered");
+        return value;
+    }
+
+    public static String getDefaultProxyBaseUrl(boolean local) {
+        String key = LAST_SITE_KEY;
+        if (key == null) throw new IllegalStateException("No Spider proxy endpoint is registered");
+        return getProxyBaseUrl(key, local);
+    }
+
+    private static VodSpiderLocalProxyServer localProxyServer() throws IOException {
+        VodSpiderLocalProxyServer current = LOCAL_PROXY_SERVER;
+        if (current != null) return current;
+        synchronized (VodSpiderJavaRuntime.class) {
+            current = LOCAL_PROXY_SERVER;
+            if (current == null) {
+                current = new VodSpiderLocalProxyServer();
+                current.startServer();
+                LOCAL_PROXY_SERVER = current;
+            }
+        }
+        return current;
     }
 
     public synchronized boolean manualVideoCheck() throws Exception {
@@ -394,6 +688,12 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     @Override public synchronized void close() {
         if (closed) return;
         closed = true;
+        if (localProxyUrl != null && LOCAL_PROXY_SERVER != null) {
+            LOCAL_PROXY_SERVER.unregister(localProxyUrl);
+            SITE_PROXY_URLS.remove(siteKey, localProxyUrl);
+            if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = SITE_PROXY_URLS.keySet().stream().findFirst().orElse(null);
+            localProxyUrl = null;
+        }
         Throwable failure = null;
         // CatVod's host loader closes the Spider first (JS/network resources), then
         // invokes destroy() for source-specific cleanup. Keep that exact ordering.

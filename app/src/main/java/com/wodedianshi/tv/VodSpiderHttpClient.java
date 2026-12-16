@@ -22,7 +22,7 @@ import java.util.Map;
  */
 public final class VodSpiderHttpClient {
     public static final int DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
-    public static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+    public static final int MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
     public static final int MAX_HEADERS = 32;
     public static final int MAX_HEADER_VALUE_CHARS = 4096;
 
@@ -55,6 +55,45 @@ public final class VodSpiderHttpClient {
         return request(address, "GET", requestHeaders, null, null, timeoutMs, maxResponseBytes);
     }
 
+    /** GET with bounded, manually validated HTTP redirects (for remote Spider JAR downloads). */
+    public static Response getFollowingRedirects(String address, Map<String, String> requestHeaders,
+                                                  int timeoutMs, int maxResponseBytes) throws Exception {
+        String current = address;
+        Map<String, String> hopHeaders = requestHeaders == null
+                ? Collections.emptyMap() : new LinkedHashMap<>(requestHeaders);
+        for (int hop = 0; hop <= 5; hop++) {
+            Response response = get(current, hopHeaders, timeoutMs, maxResponseBytes);
+            if (response.statusCode < 300 || response.statusCode >= 400) return response;
+            String location = null;
+            for (Map.Entry<String, String> header : response.headers.entrySet()) {
+                if ("location".equalsIgnoreCase(header.getKey())) {
+                    location = header.getValue();
+                    break;
+                }
+            }
+            if (location == null || location.trim().isEmpty())
+                throw new java.io.IOException("Spider JAR redirect omitted Location");
+            if (hop == 5) throw new java.io.IOException("Spider JAR redirect limit exceeded");
+            URI previous = URI.create(current);
+            URI next = previous.resolve(location.trim()).normalize();
+            // Validate every hop before making the next request. Strip credentials
+            // when a public artifact host redirects to a different CDN origin.
+            current = validateHttpUrl(next.toString()).toString();
+            if (!sameOrigin(previous, next)) {
+                LinkedHashMap<String, String> safe = new LinkedHashMap<>();
+                for (Map.Entry<String, String> header : hopHeaders.entrySet()) {
+                    String name = header.getKey();
+                    if (!"authorization".equalsIgnoreCase(name)
+                            && !"cookie".equalsIgnoreCase(name)
+                            && !"proxy-authorization".equalsIgnoreCase(name))
+                        safe.put(name, header.getValue());
+                }
+                hopHeaders = safe;
+            }
+        }
+        throw new java.io.IOException("Spider JAR redirect limit exceeded");
+    }
+
     /**
      * Executes a bounded GET, POST, or HEAD request.
      *
@@ -75,7 +114,7 @@ public final class VodSpiderHttpClient {
         if (!"POST".equals(verb) && requestBody != null && requestBody.length != 0)
             throw new IllegalArgumentException("only POST may carry a Spider request body");
         if (requestBody != null && requestBody.length > MAX_RESPONSE_BYTES)
-            throw new IllegalArgumentException("Spider request body exceeds 8 MiB");
+            throw new IllegalArgumentException("Spider request body exceeds 32 MiB");
 
         HttpURLConnection connection = null;
         try {
@@ -244,7 +283,20 @@ public final class VodSpiderHttpClient {
 
     private static void validateMaxBytes(int maxBytes) {
         if (maxBytes < 1 || maxBytes > MAX_RESPONSE_BYTES)
-            throw new IllegalArgumentException("Spider response limit must be 1..8 MiB");
+            throw new IllegalArgumentException("Spider response limit must be 1..32 MiB");
+    }
+
+    private static boolean sameOrigin(URI left, URI right) {
+        if (left == null || right == null) return false;
+        String leftScheme = left.getScheme(), rightScheme = right.getScheme();
+        String leftHost = left.getHost(), rightHost = right.getHost();
+        int leftPort = left.getPort() >= 0 ? left.getPort()
+                : ("https".equalsIgnoreCase(leftScheme) ? 443 : 80);
+        int rightPort = right.getPort() >= 0 ? right.getPort()
+                : ("https".equalsIgnoreCase(rightScheme) ? 443 : 80);
+        return leftScheme != null && leftHost != null && rightScheme != null && rightHost != null
+                && leftScheme.equalsIgnoreCase(rightScheme)
+                && leftHost.equalsIgnoreCase(rightHost) && leftPort == rightPort;
     }
 
     static Map<String, String> validateHeaders(Map<String, String> input) {
