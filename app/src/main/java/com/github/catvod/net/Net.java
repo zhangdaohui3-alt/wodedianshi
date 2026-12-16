@@ -309,7 +309,10 @@ public final class Net implements AutoCloseable {
         OkHttpClient.Builder builder = new OkHttpClient.Builder()
                 .connectTimeout(options.getTimeout(), TimeUnit.MILLISECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
-                .writeTimeout(options.getTimeout(), TimeUnit.MILLISECONDS);
+                .writeTimeout(options.getTimeout(), TimeUnit.MILLISECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .retryOnConnectionFailure(false);
         if (options.getPing() > 0) builder.pingInterval(options.getPing(), TimeUnit.MILLISECONDS);
         return builder.build();
     }
