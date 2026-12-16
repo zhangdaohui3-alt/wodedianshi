@@ -7,6 +7,8 @@ import java.net.URI;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Parsed, non-executable description of a TVBox type=3 Spider site.
@@ -25,14 +27,33 @@ public final class VodSpiderSiteConfig {
     public final boolean searchable;
     public final boolean quickSearch;
     public final Map<String,String> headers;
+    /** Ordered TVBox top-level parses endpoints inherited by this Spider source. */
+    public final List<ParserEndpoint> parsers;
+
+    public static final class ParserEndpoint {
+        public final String name,url;
+        public final int type;
+        public final List<String> flags;
+        public final Map<String,String> headers;
+        public ParserEndpoint(String name,String url,int type){
+            this(name,url,type,Collections.emptyList(),Collections.emptyMap());
+        }
+        public ParserEndpoint(String name,String url,int type,List<String> flags,Map<String,String> headers){
+            this.name=name==null||name.trim().isEmpty()?"解析器":name.trim();
+            this.url=url==null?"":url.trim();this.type=type;
+            this.flags=Collections.unmodifiableList(new ArrayList<>(flags==null?Collections.emptyList():flags));
+            this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers==null?Collections.emptyMap():headers));
+        }
+    }
 
     private VodSpiderSiteConfig(String key, String name, String api, String jar, String ext,
                                 int timeoutSeconds, boolean searchable, boolean quickSearch,
-                                Map<String,String> headers) {
+                                Map<String,String> headers,List<ParserEndpoint> parsers) {
         this.key=key; this.name=name; this.api=api; this.jar=jar; this.ext=ext;
         this.timeoutSeconds=timeoutSeconds; this.searchable=searchable;
         this.quickSearch=quickSearch;
         this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+        this.parsers=Collections.unmodifiableList(new ArrayList<>(parsers));
     }
 
     public static VodSpiderSiteConfig parse(String json) throws JSONException {
@@ -75,7 +96,47 @@ public final class VodSpiderSiteConfig {
         boolean searchable=site.optInt("searchable",1)!=0;
         boolean quick=site.optInt("quickSearch",1)!=0;
         return new VodSpiderSiteConfig(key,name,api,jar,ext,timeout,searchable,quick,
-                parseHeaders(site.opt("header")));
+                parseHeaders(site.opt("header")),parseParsers(site.optJSONArray("parses")));
+    }
+
+    /** Ordered parser candidates from TVBox config.json; only HTTP(S) endpoints are retained. */
+    public static List<ParserEndpoint> parseParsers(org.json.JSONArray raw) {
+        ArrayList<ParserEndpoint> result=new ArrayList<>();
+        if(raw==null)return result;
+        for(int i=0;i<raw.length()&&result.size()<32;i++){
+            JSONObject item=raw.optJSONObject(i);if(item==null)continue;
+            String url=clean(item.optString("url",""));
+            // CatVod parser URLs may contain {url} or %s substitution templates.
+            // Validate the endpoint shape after replacing only those known placeholders.
+            if(!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder")))continue;
+            String name=clean(item.optString("name","解析器 "+(i+1)));
+            JSONObject ext=item.optJSONObject("ext");
+            ArrayList<String> flags=new ArrayList<>();
+            if(ext!=null){
+                org.json.JSONArray flagArray=ext.optJSONArray("flag");
+                if(flagArray!=null)for(int n=0;n<flagArray.length()&&flags.size()<64;n++){
+                    String flag=clean(flagArray.optString(n,""));
+                    if(!flag.isEmpty()&&!flags.contains(flag))flags.add(flag);
+                }
+            }
+            result.add(new ParserEndpoint(name,url,item.optInt("type",0),flags,
+                    parseHeaders(ext==null?null:ext.opt("header"))));
+        }
+        return result;
+    }
+
+    public VodSpiderSiteConfig withParsers(List<ParserEndpoint> candidates) {
+        return new VodSpiderSiteConfig(key,name,api,jar,ext,timeoutSeconds,
+                searchable,quickSearch,headers,candidates==null?Collections.emptyList():candidates);
+    }
+
+    private static boolean isHttpUrl(String value) {
+        try {
+            URI uri=URI.create(value);
+            String scheme=uri.getScheme();
+            return uri.getHost()!=null&&uri.getUserInfo()==null
+                    &&("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme));
+        } catch(RuntimeException invalid) { return false; }
     }
 
     private static void validateReference(String value,String field) {
@@ -115,7 +176,7 @@ public final class VodSpiderSiteConfig {
     /** Returns the same descriptor with a resolved shared/site JAR reference. */
     public VodSpiderSiteConfig withJar(String resolvedJar) {
         return new VodSpiderSiteConfig(key,name,api,resolvedJar,ext,timeoutSeconds,
-                searchable,quickSearch,headers);
+                searchable,quickSearch,headers,parsers);
     }
 
     /** Stable, non-executable descriptor snapshot for the separate Spider registry. */
@@ -128,6 +189,20 @@ public final class VodSpiderSiteConfig {
         for (Map.Entry<String,String> entry : headers.entrySet())
             headerObject.put(entry.getKey(), entry.getValue());
         object.put("header", headerObject);
+        org.json.JSONArray parserArray=new org.json.JSONArray();
+        for(ParserEndpoint parser:parsers) {
+            JSONObject ext=new JSONObject();
+            org.json.JSONArray flags=new org.json.JSONArray();
+            for(String flag:parser.flags)flags.put(flag);
+            ext.put("flag",flags);
+            JSONObject parserHeaders=new JSONObject();
+            for(Map.Entry<String,String> entry:parser.headers.entrySet())
+                parserHeaders.put(entry.getKey(),entry.getValue());
+            ext.put("header",parserHeaders);
+            parserArray.put(new JSONObject().put("name",parser.name).put("url",parser.url)
+                    .put("type",parser.type).put("ext",ext));
+        }
+        object.put("parses",parserArray);
         return object;
     }
 

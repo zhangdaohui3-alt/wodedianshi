@@ -20,7 +20,21 @@ public final class VodT4PlaybackParser {
     public static final class PlayResult {
         public final String url;
         public final Map<String,String> headers;
-        PlayResult(String url,Map<String,String> headers){this.url=url;this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));}
+        public final boolean requiresParser;
+        public final String parserUrl;
+        public final String pageUrl;
+        PlayResult(String url,Map<String,String> headers){this(url,headers,false,"","");}
+        private PlayResult(String url,Map<String,String> headers,boolean requiresParser,
+                           String parserUrl,String pageUrl){
+            this.url=url;this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+            this.requiresParser=requiresParser;this.parserUrl=parserUrl;this.pageUrl=pageUrl;
+        }
+        static PlayResult parser(String parserUrl,String pageUrl,Map<String,String> headers){
+            return new PlayResult("",headers,true,parserUrl,pageUrl);
+        }
+        static PlayResult resolved(String url,Map<String,String> headers){
+            return new PlayResult(url,headers,false,"","");
+        }
     }
     private VodT4PlaybackParser(){}
     public static List<Episode> parseEpisodes(String playFrom,String playUrl){
@@ -52,11 +66,33 @@ public final class VodT4PlaybackParser {
         // Resolve the media URL owner before inspecting parser markers. A sibling
         // result object must not veto a direct URL selected from data (or vice versa).
         JSONObject urlOwner=firstUrlOwner(data,result,root);
-        if(requiresExternal(root)||(urlOwner!=null&&requiresExternal(urlOwner)))
-            throw new IllegalArgumentException("T4 response requires an external parser; blocked for safety");
         String url=urlOwner==null?"":urlFromValue(urlOwner.opt("url"));
+        if(requiresExternal(root)||(urlOwner!=null&&requiresExternal(urlOwner))){
+            String parserUrl=firstParserEndpoint(urlOwner,root);
+            if(isHttpUrlTemplate(parserUrl)&&isSafeHttpUrl(url))
+                return PlayResult.parser(parserUrl,url,firstHeaders(root,urlOwner));
+            throw new IllegalArgumentException(
+                    "T4响应声明需要外部解析，但没有提供可执行的HTTP jx解析地址");
+        }
         if(!isSafeHttpUrl(url))throw new IllegalArgumentException("T4 response did not contain a direct HTTP(S) media URL");
         return new PlayResult(url,firstHeaders(root,urlOwner));
+    }
+    private static String firstParserEndpoint(JSONObject... objects){
+        for(JSONObject object:objects){
+            if(object==null)continue;
+            for(String key:new String[]{"jx","parses"}){
+                Object value=object.opt(key);
+                if(value instanceof String){
+                    String candidate=((String)value).trim();
+                    if(isHttpUrlTemplate(candidate))return candidate;
+                }
+            }
+        }
+        return "";
+    }
+    private static boolean isHttpUrlTemplate(String value){
+        if(value==null||value.trim().isEmpty())return false;
+        return isSafeHttpUrl(value.trim().replace("{url}","placeholder").replace("%s","placeholder"));
     }
     private static boolean requiresExternal(JSONObject o){
         if(o==null)return false;

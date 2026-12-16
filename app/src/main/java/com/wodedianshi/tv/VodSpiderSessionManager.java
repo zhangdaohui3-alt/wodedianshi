@@ -10,9 +10,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Owns active, explicitly authorized Java Spider sessions for VOD catalogue
- * and playback calls. JavaScript and remote HTTP extension APIs are not
- * silently treated as Java JARs.
+ * Owns active Java Spider sessions for VOD catalogue and playback calls.
+ * Enabled sources execute directly; the manager does not impose a second
+ * per-source authorization gate. JavaScript and HTTP extensions remain
+ * distinct runtimes and are never misidentified as Java JARs.
  */
 public final class VodSpiderSessionManager implements AutoCloseable {
     private static final int MAX_JAR_BYTES = 32 * 1024 * 1024;
@@ -44,10 +45,6 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             }
         }
 
-        VodSpiderAuthorizationStore.Policy policy =
-                VodSpiderAuthorizationStore.getPolicy(appContext, sourceId);
-        if (!VodSpiderAuthorizationStore.isAllowed(policy))
-            throw new SecurityException("此 Spider 尚未获得执行授权");
         String className = site.api;
         if (!VodSpiderJavaRuntime.isValidClassName(className)
                 || className.endsWith(".js") || className.endsWith(".py"))

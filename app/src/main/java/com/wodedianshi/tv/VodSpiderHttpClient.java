@@ -4,7 +4,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.URI;
 import java.net.URL;
@@ -253,27 +252,11 @@ public final class VodSpiderHttpClient {
                 || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
             throw new IllegalArgumentException("Spider requests require credential-free HTTP(S) URLs");
         }
-        if (isLocalHostName(host) || isPrivateLiteralAddress(host))
-            throw new IllegalArgumentException("local/private network destinations are blocked");
+        // Spider sources frequently expose APIs and media on a user's LAN,
+        // NAS or loopback proxy. Explicitly configured HTTP(S) destinations
+        // must remain reachable; do not silently impose a public-network-only
+        // policy on the playback transport.
         return uri;
-    }
-
-    private static boolean isLocalHostName(String host) {
-        String value = host.toLowerCase(Locale.ROOT);
-        return "localhost".equals(value) || value.endsWith(".localhost")
-                || value.endsWith(".local") || value.endsWith(".internal");
-    }
-
-    private static boolean isPrivateLiteralAddress(String host) {
-        if (!(host.matches("[0-9.]+") || host.indexOf(':') >= 0)) return false;
-        try {
-            InetAddress address = InetAddress.getByName(host);
-            return address.isAnyLocalAddress() || address.isLoopbackAddress()
-                    || address.isLinkLocalAddress() || address.isSiteLocalAddress()
-                    || address.isMulticastAddress();
-        } catch (Exception invalid) {
-            return true;
-        }
     }
 
     private static void validateTimeout(int timeoutMs) {

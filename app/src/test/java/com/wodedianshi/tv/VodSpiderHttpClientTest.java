@@ -15,12 +15,15 @@ public class VodSpiderHttpClientTest {
                 "http://media.example/api").getScheme());
     }
 
-    @Test public void rejectsFileCredentialsAndLocalDestinations() {
+    @Test public void rejectsFileAndCredentialUrlsButAllowsExplicitLanSources() {
         assertRejected("file:///sdcard/video.mp4");
         assertRejected("https://user:pass@media.example/video");
-        assertRejected("http://localhost/private");
-        assertRejected("http://127.0.0.1/private");
-        assertRejected("http://192.168.1.20/private");
+        assertEquals("localhost",VodSpiderHttpClient.validateHttpUrl(
+                "http://localhost/private").getHost());
+        assertEquals("127.0.0.1",VodSpiderHttpClient.validateHttpUrl(
+                "http://127.0.0.1/private").getHost());
+        assertEquals("192.168.1.20",VodSpiderHttpClient.validateHttpUrl(
+                "http://192.168.1.20/private").getHost());
     }
 
     @Test public void requestHeadersAreBoundedAndExplicit() {
@@ -60,12 +63,11 @@ public class VodSpiderHttpClientTest {
         } catch (IllegalArgumentException expected) { }
     }
 
-    @Test public void streamingTransportRejectsUnsafeDestinationsBeforeConnecting() throws Exception {
-        try {
-            VodSpiderHttpClient.openStream("http://127.0.0.1/video", null, null, 3000);
-            fail("private destinations must not be reachable through the Spider transport");
-        } catch (IllegalArgumentException expected) { }
-
+    @Test public void streamingTransportAllowsLanTargetsAndStillValidatesTimeout() throws Exception {
+        // Validation must permit configured LAN/loopback targets without opening
+        // a real socket during this unit test.
+        assertEquals("127.0.0.1",VodSpiderHttpClient.validateHttpUrl(
+                "http://127.0.0.1/video").getHost());
         try {
             VodSpiderHttpClient.openStream("https://media.example/video", null, null, 30000);
             fail("stream timeout must be validated before opening a connection");

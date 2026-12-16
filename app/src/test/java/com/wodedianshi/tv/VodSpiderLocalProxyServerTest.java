@@ -63,6 +63,21 @@ public class VodSpiderLocalProxyServerTest {
         }
     }
 
+    @Test public void rewritesRegisteredProxyUrlForCatVodLanMode() {
+        String lanUrl = VodSpiderLocalProxyServer.toLanUrl(
+                "http://127.0.0.1:43127/vod/abc123?token=x", "192.168.1.20");
+        assertEquals("http://192.168.1.20:43127/vod/abc123?token=x", lanUrl);
+    }
+
+    @Test public void rejectsInvalidRegisteredProxyUrlForLanMode() {
+        try {
+            VodSpiderLocalProxyServer.toLanUrl("file:///tmp/video", "192.168.1.20");
+            org.junit.Assert.fail("non-HTTP proxy URL must be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("invalid"));
+        }
+    }
+
     @Test public void expiredSessionReturnsNotFound() throws Exception {
         try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
             String localUrl = server.register(headers -> VodSpiderProxyResponse.from(

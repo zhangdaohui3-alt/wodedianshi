@@ -14,6 +14,9 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+
+import org.json.JSONObject;
 
 /**
  * Clean-room CatVod Java Spider ABI subset, implemented from the published
@@ -63,6 +66,11 @@ public abstract class Spider implements AutoCloseable {
 
     public String liveContent(String url) throws Exception {
         return "";
+    }
+
+    /** Optional live danmaku subscription; the host closes it on channel change or shutdown. */
+    public AutoCloseable danmaku(String id, Consumer<JSONObject> emit) throws Exception {
+        return null;
     }
 
     public boolean manualVideoCheck() throws Exception { return false; }

@@ -4,12 +4,12 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class VodSpiderAuthorizationStoreTest {
-    @Test public void denyIsTheDefaultAndCannotStartExecution() {
-        assertFalse(VodSpiderAuthorizationStore.isAllowed(
+    @Test public void enabledSpiderExecutionIsNotBlockedByLegacyDenyPolicy() {
+        assertTrue(VodSpiderAuthorizationStore.isAllowed(
                 VodSpiderAuthorizationStore.Policy.DENY));
     }
 
-    @Test public void onceAndAlwaysAreExplicitOptIns() {
+    @Test public void legacyPoliciesRemainBinaryCompatibleButDoNotGateExecution() {
         assertTrue(VodSpiderAuthorizationStore.isAllowed(
                 VodSpiderAuthorizationStore.Policy.ONCE));
         assertTrue(VodSpiderAuthorizationStore.isAllowed(
