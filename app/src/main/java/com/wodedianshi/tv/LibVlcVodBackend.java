@@ -11,6 +11,7 @@ import org.videolan.libvlc.util.VLCVideoLayout;
  * and VLCVideoLayout and must never share the live-TV LibVLC instance.
  */
 public final class LibVlcVodBackend implements VodPlaybackBackend {
+    private static final int VOD_NETWORK_CACHING_MS = 800;
     private final LibVlcPlaybackEngine engine;
     // VLC callbacks can race dialog dismissal; publish listener changes across threads.
     private volatile Listener listener;
@@ -79,7 +80,12 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                     if (count <= 0 || selected < 0) scheduleAudioTrackInspection();
                 });
             }
-            @Override public void onBuffering(float percent) { }
+            @Override public void onBuffering(float percent) {
+                Listener current = listener;
+                if (!revoked && !released && current != null) mainHandler.post(() -> {
+                    if (!revoked && !released && listener == current) current.onBuffering(percent);
+                });
+            }
             @Override public void onFailure(String reason) {
                 Listener current = listener;
                 String unsupported = unsupportedRequestHeaders;
@@ -111,7 +117,7 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                             submit(() -> {
                                 if (revoked || released) return;
                                 engine.stop();
-                                engine.play(currentPlaybackUrl, currentPlaybackHeaders, false);
+                                engine.play(currentPlaybackUrl, currentPlaybackHeaders, false, VOD_NETWORK_CACHING_MS);
                             });
                             return;
                         } catch (RuntimeException retrySubmitError) {
@@ -169,7 +175,7 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                 released = false;
             }
             if (revoked) return;
-            engine.play(url, headers, true);
+            engine.play(url, headers, true, VOD_NETWORK_CACHING_MS);
             schedulePoll(0L);
         });
     }

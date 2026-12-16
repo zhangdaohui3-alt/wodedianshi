@@ -7,6 +7,7 @@ package com.wodedianshi.tv;
 public interface VodPlaybackBackend {
     interface Listener {
         void onReady();
+        default void onBuffering(float percent) { }
         void onVideoOutput(boolean available);
         default void onAudioTrackState(int trackCount, int selectedTrackId) { }
         /** Reports an in-place decoder recovery without treating it as a route failure. */

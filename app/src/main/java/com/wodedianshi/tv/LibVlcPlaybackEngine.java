@@ -222,6 +222,15 @@ public final class LibVlcPlaybackEngine {
 
     /** One bounded software-decoder retry is available to the VOD backend. */
     void play(String url, java.util.Map<String, String> requestHeaders, boolean hardwareDecoder) {
+        play(url, requestHeaders, hardwareDecoder, 1500);
+    }
+
+    /**
+     * Per-media network cache override. VOD can start with a smaller initial
+     * cache without changing the live-TV engine's established 1500 ms policy.
+     */
+    void play(String url, java.util.Map<String, String> requestHeaders,
+              boolean hardwareDecoder, int networkCachingMs) {
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://")
                 || url.startsWith("rtsp://"))) {
             if (listener != null) listener.onFailure("不支持的播放地址");
@@ -234,7 +243,8 @@ public final class LibVlcPlaybackEngine {
         try {
             recordNativeStage(hardwareDecoder ? "VLC_MEDIA_CONFIGURE_HW_BEGIN" : "VLC_MEDIA_CONFIGURE_SW_BEGIN");
             media.setHWDecoderEnabled(hardwareDecoder, false);
-            media.addOption(":network-caching=1500");
+            int effectiveNetworkCachingMs = Math.max(300, Math.min(10000, networkCachingMs));
+            media.addOption(":network-caching=" + effectiveNetworkCachingMs);
             media.addOption(":live-caching=1500");
             if (requestHeaders != null) {
                 for (java.util.Map.Entry<String, String> entry : requestHeaders.entrySet()) {
