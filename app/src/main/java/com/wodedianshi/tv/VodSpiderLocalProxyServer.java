@@ -29,7 +29,9 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
 
     private static final String PATH_PREFIX = "/vod/";
     private static final String[] FORWARDED_REQUEST_HEADERS = {
-            "range", "if-range", "if-none-match", "if-modified-since", "user-agent"
+            "range", "if-range", "if-none-match", "if-modified-since", "user-agent",
+            "accept", "accept-encoding", "accept-language", "referer", "origin",
+            "cookie", "authorization", "x-requested-with"
     };
     private static final String[] HOP_BY_HOP_HEADERS = {
             "connection", "transfer-encoding", "keep-alive", "proxy-authenticate",
@@ -89,7 +91,7 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
             if (upstream == null) return textResponse(Response.Status.INTERNAL_ERROR, "empty Spider response");
             return adapt(upstream, session.getMethod() == Method.HEAD);
         } catch (Exception failure) {
-            return textResponse(Response.Status.INTERNAL_ERROR, "Spider proxy request failed");
+            return textResponse(statusFor(502), "Spider proxy request failed");
         }
     }
 
@@ -97,7 +99,7 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         Response.IStatus status = statusFor(upstream.getStatusCode());
         if (status == null) {
             upstream.close();
-            return textResponse(Response.Status.INTERNAL_ERROR, "unsupported upstream HTTP status");
+            return textResponse(statusFor(502), "unsupported upstream HTTP status");
         }
 
         InputStream body = upstream.getBody();
