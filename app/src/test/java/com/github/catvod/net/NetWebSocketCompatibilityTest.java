@@ -110,4 +110,19 @@ public class NetWebSocketCompatibilityTest {
         }
     }
 
+    @Test public void wsPreservesRejectedHandshakeStatusAndHeaders() throws Exception {
+        try (MockWebServer server = new MockWebServer(); Net net = new Net()) {
+            server.enqueue(new MockResponse().setResponseCode(403)
+                    .addHeader("X-Handshake-Denied", "policy"));
+            server.start();
+
+            String url = "ws://" + server.getHostName() + ":" + server.getPort() + "/socket";
+            JSONObject result = new JSONObject(net.ws(url, "{\"timeout\":3000}"));
+
+            assertEquals(403, result.getInt("code"));
+            assertEquals("policy", result.getJSONObject("headers").getString("X-Handshake-Denied"));
+            assertTrue(result.getString("error").contains("403"));
+        }
+    }
+
 }
