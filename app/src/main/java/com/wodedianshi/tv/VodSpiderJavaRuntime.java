@@ -202,7 +202,11 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                 ? new HashMap<>() : params);
         Method instanceProxy = findMethod(spider.getClass(), "proxy",
                 new Object[]{safeParams}, false);
-        if (instanceProxy != null) return invokeResolved(instanceProxy, safeParams);
+        Object instanceResult = null;
+        if (instanceProxy != null) {
+            instanceResult = invokeResolved(instanceProxy, safeParams);
+            if (!isProxyNotFound(instanceResult)) return instanceResult;
+        }
 
         try {
             Class<?> proxyType = loader.loadClass(CATVOD_STATIC_PROXY);
@@ -212,6 +216,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         } catch (ClassNotFoundException ignored) {
             // Older JARs may not provide the optional static proxy entry point.
         }
+        if (instanceProxy != null) return instanceResult;
         throw new NoSuchMethodException("Spider proxy(Map) or "
                 + CATVOD_STATIC_PROXY + ".proxy(Map) not found");
     }
@@ -252,6 +257,21 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     }
 
     
+
+    private static boolean isProxyNotFound(Object response) {
+        if (response instanceof Object[]) {
+            Object[] values = (Object[]) response;
+            return values.length > 0 && values[0] instanceof Number
+                    && ((Number) values[0]).intValue() == 404;
+        }
+        if (response instanceof List) {
+            List<?> values = (List<?>) response;
+            return !values.isEmpty() && values.get(0) instanceof Number
+                    && ((Number) values.get(0)).intValue() == 404;
+        }
+        return false;
+    }
+
     private static Object invokeStaticResolved(Method method, Object... args) throws Exception {
         try {
             if (!method.isAccessible()) method.setAccessible(true);
