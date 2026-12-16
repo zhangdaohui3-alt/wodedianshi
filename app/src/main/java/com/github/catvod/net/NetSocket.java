@@ -75,8 +75,9 @@ public final class NetSocket implements AutoCloseable {
         this.reconnect = reconnect;
         this.callback = callback;
         this.onClosed = onClosed;
-        connect();
     }
+
+    void start() { connect(); }
 
     private static String normalizeUrl(String value) {
         if (value == null) throw new IllegalArgumentException("WebSocket URL is required");
