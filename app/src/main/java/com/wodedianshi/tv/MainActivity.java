@@ -2891,21 +2891,71 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void showVodSpiderActions(VodSpiderRegistryStore.Entry entry){
     if(entry==null||entry.site==null)return;
-    String[] actions={entry.enabled?"停用此 Spider":"启用此 Spider","删除此 Spider","取消"};
-    String warning=entry.enabled
-        ?"当前仅登记了 Spider 配置，执行运行时尚未接通；启用不会启动远程代码。"
-        :"启用表示授权未来兼容运行时使用此配置；当前尚不会执行远程代码。";
+    String[] actions={entry.enabled?"停用此 Spider":"启用此 Spider",
+        "仅本次授权并运行","始终授权并运行","删除此 Spider","取消"};
+    String warning="Java/JAR Spider 会在本应用进程内执行，可能访问网络和本机数据。"
+        +"仅运行你信任的 JAR；JS/解析器暂未接入。启用配置本身不会执行代码。";
     new AlertDialog.Builder(this).setTitle(entry.site.name)
         .setMessage(warning)
         .setItems(actions,(dialog,which)->{
-          if(which==2)return;
+          if(which==4)return;
+          final String sourceId=VodSpiderSessionManager.sourceId(entry.site);
+          if(which==0){
+            worker.execute(()->{
+              boolean enable=!entry.enabled;
+              boolean changed=VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,enable);
+              if(!enable){
+                VodSpiderAuthorizationStore.setPolicy(this,sourceId,VodSpiderAuthorizationStore.Policy.DENY);
+                if(vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
+              }
+              uiHandler.post(()->{
+                if(isFinishing()||isDestroyed())return;
+                toast(changed?(enable?"Spider配置已启用；仍需明确授权后才会执行":"Spider已停用并撤销执行授权"):"Spider操作未成功");
+                manageVodSources();
+              });
+            });
+            return;
+          }
+          if(which==3){
+            worker.execute(()->{
+              VodSpiderAuthorizationStore.setPolicy(this,sourceId,VodSpiderAuthorizationStore.Policy.DENY);
+              if(vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
+              boolean removed=VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api);
+              uiHandler.post(()->{
+                if(isFinishing()||isDestroyed())return;
+                toast(removed?"Spider配置已删除":"Spider删除未成功");
+                manageVodSources();
+              });
+            });
+            return;
+          }
+          final VodSpiderAuthorizationStore.Policy policy=which==1
+              ?VodSpiderAuthorizationStore.Policy.ONCE:VodSpiderAuthorizationStore.Policy.ALWAYS;
           worker.execute(()->{
-            boolean changed=which==0
-                ?VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,!entry.enabled)
-                :VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api);
+            String resultText=null;
+            String failure=null;
+            try{
+              if(!entry.enabled&&!VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,true))
+                throw new IOException("无法启用 Spider 配置");
+              if(vodSpiderSessions==null)throw new IOException("Spider 运行时尚未初始化");
+              if(vodSpiderSessions.find(entry.site)==null)
+                VodSpiderAuthorizationStore.setPolicy(this,sourceId,policy);
+              VodSpiderJavaRuntime runtime=vodSpiderSessions.open(entry.site);
+              String home=runtime.homeContent(true);
+              int categoryCount=VodSpiderCatalogueParser.parseCategories(home).size();
+              int videoCount=0;
+              try{videoCount=VodSpiderCatalogueParser.parseItems(runtime.homeVideoContent()).size();}
+              catch(Exception ignored){}
+              resultText="Spider 已运行：分类 "+categoryCount+" 个，首页影片 "+videoCount+" 部。";
+            }catch(Exception error){
+              failure=error.getMessage()==null?error.getClass().getSimpleName():error.getMessage();
+            }
+            final String completed=resultText;
+            final String failed=failure;
             uiHandler.post(()->{
               if(isFinishing()||isDestroyed())return;
-              toast(changed?(which==0?"Spider授权状态已更新":"Spider配置已删除"):"Spider操作未成功");
+              if(completed!=null)toast(completed);
+              else toast("Spider运行失败："+failed);
               manageVodSources();
             });
           });
