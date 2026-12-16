@@ -20,6 +20,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+import org.json.JSONObject;
 
 /**
  * Native Java/JAR adapter for TVBox/CatVod type-3 Spider implementations.
@@ -48,6 +52,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private String localProxyUrl;
     private final Object spider;
     private boolean closed;
+    private final Set<AutoCloseable> danmakuSubscriptions = ConcurrentHashMap.newKeySet();
 
     private VodSpiderJavaRuntime(DexClassLoader loader, Object spider, String siteKey) {
         this.loader = loader;
@@ -422,6 +427,33 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         return invokeString("action", action);
     }
 
+    /** Starts the CatVod live-danmaku hook and owns its cancellation lifecycle. */
+    public synchronized AutoCloseable danmaku(String id, Consumer<JSONObject> emit)
+            throws Exception {
+        ensureOpen();
+        if (id == null || id.trim().isEmpty() || emit == null)
+            throw new IllegalArgumentException("Danmaku ID and emit callback are required");
+        Method method = findMethod(spider.getClass(), "danmaku",
+                new Object[]{id, emit}, false);
+        if (method == null) return null;
+        Object result = invokeResolved(method, id, emit);
+        if (result == null) return null;
+        if (!(result instanceof AutoCloseable))
+            throw new IllegalStateException("CatVod danmaku(id, emit) must return AutoCloseable");
+        AutoCloseable source = (AutoCloseable) result;
+        AtomicBoolean stopped = new AtomicBoolean();
+        final AutoCloseable[] ownedReference = new AutoCloseable[1];
+        AutoCloseable owned = () -> {
+            if (!stopped.compareAndSet(false, true)) return;
+            danmakuSubscriptions.removeIf(item -> item == null || item == ownedReference[0]);
+            source.close();
+        };
+        ownedReference[0] = owned;
+        danmakuSubscriptions.add(owned);
+        if (closed) owned.close();
+        return owned;
+    }
+
     /** CatVod Java Spider live-source entry point. */
     public synchronized String liveContent(String url) throws Exception {
         return invokeString("liveContent", url);
@@ -695,6 +727,15 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             localProxyUrl = null;
         }
         Throwable failure = null;
+        // Stop source-owned live subscriptions before closing the Spider's network runtime.
+        for (AutoCloseable subscription : new ArrayList<>(danmakuSubscriptions)) {
+            try { subscription.close(); }
+            catch (Throwable stopFailure) {
+                if (failure == null) failure = stopFailure;
+                else if (failure != stopFailure) failure.addSuppressed(stopFailure);
+            }
+        }
+        danmakuSubscriptions.clear();
         // CatVod's host loader closes the Spider first (JS/network resources), then
         // invokes destroy() for source-specific cleanup. Keep that exact ordering.
         failure = invokeShutdownHook("close", failure);
