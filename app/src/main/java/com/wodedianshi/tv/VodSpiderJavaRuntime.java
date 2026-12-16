@@ -291,8 +291,8 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                 });
         Object net = netType.getConstructor(cookiesType, String.class)
                 .newInstance(cookies, siteKey);
-        Object local = localType.getConstructor(String.class).newInstance(siteKey);
         try {
+            Object local = localType.getConstructor(String.class).newInstance(siteKey);
             siteKeyField.set(spider, siteKey);
             netField.set(spider, net);
             localField.set(spider, local);
