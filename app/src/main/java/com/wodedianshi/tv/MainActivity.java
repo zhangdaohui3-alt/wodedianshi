@@ -2894,33 +2894,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void showVodSpiderActions(VodSpiderRegistryStore.Entry entry){
     if(entry==null||entry.site==null)return;
     String[] actions={entry.enabled?"停用此 Spider":"启用此 Spider",
-        "仅本次授权并运行","始终授权并运行","删除此 Spider","取消"};
+        "立即运行并检查目录","删除此 Spider","取消"};
     String warning="Java/JAR Spider 会在本应用进程内执行，可能访问网络和本机数据。"
-        +"仅运行你信任的 JAR；JS/解析器暂未接入。启用配置本身不会执行代码。";
+        +"启用后直接运行，不再要求逐源授权；只导入你信任的 JAR。JS 运行时仍在接入中。";
     new AlertDialog.Builder(this).setTitle(entry.site.name)
         .setMessage(warning)
         .setItems(actions,(dialog,which)->{
-          if(which==4)return;
-          final String sourceId=VodSpiderSessionManager.sourceId(entry.site);
+          if(which==3)return;
           if(which==0){
             worker.execute(()->{
               boolean enable=!entry.enabled;
               boolean changed=VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,enable);
-              if(!enable){
-                VodSpiderAuthorizationStore.setPolicy(this,sourceId,VodSpiderAuthorizationStore.Policy.DENY);
-                if(vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
-              }
+              if(!enable&&vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
               uiHandler.post(()->{
                 if(isFinishing()||isDestroyed())return;
-                toast(changed?(enable?"Spider配置已启用；仍需明确授权后才会执行":"Spider已停用并撤销执行授权"):"Spider操作未成功");
+                toast(changed?(enable?"Spider配置已启用":"Spider已停用"):"Spider操作未成功");
                 manageVodSources();
               });
             });
             return;
           }
-          if(which==3){
+          if(which==2){
             worker.execute(()->{
-              VodSpiderAuthorizationStore.setPolicy(this,sourceId,VodSpiderAuthorizationStore.Policy.DENY);
               if(vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
               boolean removed=VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api);
               uiHandler.post(()->{
@@ -2931,8 +2926,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             });
             return;
           }
-          final VodSpiderAuthorizationStore.Policy policy=which==1
-              ?VodSpiderAuthorizationStore.Policy.ONCE:VodSpiderAuthorizationStore.Policy.ALWAYS;
           worker.execute(()->{
             String resultText=null;
             String failure=null;
@@ -2940,11 +2933,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(!entry.enabled&&!VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,true))
                 throw new IOException("无法启用 Spider 配置");
               if(vodSpiderSessions==null)throw new IOException("Spider 运行时尚未初始化");
-              boolean alreadyRunning=vodSpiderSessions.find(entry.site)!=null;
-              if(policy==VodSpiderAuthorizationStore.Policy.ALWAYS)
-                VodSpiderAuthorizationStore.setPolicy(this,sourceId,policy);
-              else VodSpiderAuthorizationStore.setPolicy(this,sourceId,
-                  alreadyRunning?VodSpiderAuthorizationStore.Policy.DENY:policy);
               VodSpiderJavaRuntime runtime=vodSpiderSessions.open(entry.site);
               String home=runtime.homeContent(true);
               int categoryCount=VodSpiderCatalogueParser.parseCategories(home).size();
@@ -4974,17 +4962,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 }
               }));
             }
-            // Java Spider sources are a separate registry and execute only after
-            // explicit per-source consent. An active ONCE session remains usable
-            // after its one-time policy has been consumed.
+            // Enabled Java Spider sources share the same VOD catalogue pipeline.
             if((titleSearch&&!searchTerm.isEmpty())||sourceBackedCatalogue){
               for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
                 if(spiderSite==null)continue;
-                String spiderSourceId=VodSpiderSessionManager.sourceId(spiderSite);
-                boolean alreadyOpen=vodSpiderSessions!=null&&vodSpiderSessions.find(spiderSite)!=null;
-                VodSpiderAuthorizationStore.Policy consent=
-                    VodSpiderAuthorizationStore.getPolicy(getApplicationContext(),spiderSourceId);
-                if(!alreadyOpen&&!VodSpiderAuthorizationStore.isAllowed(consent))continue;
+
                 enabledSpiderSources++;
                 if(enabledSpiderSources>4)continue;
                 final VodSpiderSiteConfig selectedSpider=spiderSite;
@@ -5159,14 +5141,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ArrayList<VodSpiderSiteConfig> eligibleSpiderSites=new ArrayList<>();
         for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
           if(spiderSite==null)continue;
-          String spiderSourceId=VodSpiderSessionManager.sourceId(spiderSite);
-          boolean alreadyOpen=vodSpiderSessions!=null&&vodSpiderSessions.find(spiderSite)!=null;
-          VodSpiderAuthorizationStore.Policy consent=
-              VodSpiderAuthorizationStore.getPolicy(getApplicationContext(),spiderSourceId);
-          if(alreadyOpen||VodSpiderAuthorizationStore.isAllowed(consent)){
-            eligibleSpiderSites.add(spiderSite);
-            if(eligibleSpiderSites.size()>=4)break;
-          }
+          eligibleSpiderSites.add(spiderSite);
+          if(eligibleSpiderSites.size()>=4)break;
         }
         hasEligibleSpiderSites[0]=!eligibleSpiderSites.isEmpty();
         ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
