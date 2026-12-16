@@ -111,7 +111,7 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                             submit(() -> {
                                 if (revoked || released) return;
                                 engine.stop();
-                                engine.play(currentPlaybackUrl, currentPlaybackHeaders, false);
+                                engine.play(currentPlaybackUrl, currentPlaybackHeaders, false, 800);
                             });
                             return;
                         } catch (RuntimeException retrySubmitError) {
@@ -169,7 +169,7 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
                 released = false;
             }
             if (revoked) return;
-            engine.play(url, headers, true);
+            engine.play(url, headers, true, 800);
             schedulePoll(0L);
         });
     }
