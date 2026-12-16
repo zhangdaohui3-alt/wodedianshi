@@ -5994,7 +5994,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }).setPositiveButton("播放第一集",(dialog,which)->startVodPlayback(episodes.get(0),0))
         .setNegativeButton("返回",null).show();
   }
+  private long vodSpiderPlaybackGeneration=0L;
   private void playSpiderVodEpisode(VodItem item,long startPosition){
+    final long spiderGeneration=++vodSpiderPlaybackGeneration;
     String[] parts=item.identifier.split(":",-1);
     if(parts.length!=5){toast("Spider剧集编号无效");return;}
     final String siteKey=parts[1],vodId=decodeSpiderPart(parts[2]);
@@ -6031,8 +6033,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final java.util.Map<String,String> mediaHeaders=resolvedHeaders;
         final String errorText=failure;
         uiHandler.post(()->{
-          if(isFinishing()||isDestroyed()||!activityStarted||currentVodPanel==null)return;
-          if(result==null){toast("Spider播放失败："+errorText);return;}
+          if(spiderGeneration!=vodSpiderPlaybackGeneration||isFinishing()||isDestroyed()||!activityStarted||currentVodPanel==null)return;
+          // The pending-route guard protects the asynchronous Spider resolution;
+          // release it only when this attempt has a definitive result.
+          vodRouteRetryPending=false;
+          if(result==null){
+            saveLiveDiagnostic("VOD_SPIDER_RESOLUTION_FAILURE","line="+safeDiagnosticDetail(flag)+" reason="+safeDiagnosticDetail(errorText));
+            if(retryNextCmsVodRoute(item,startPosition))return;
+            toast("Spider播放失败："+errorText);return;
+          }
           if(result.kind==VodSpiderProtocol.PlayKind.DIRECT&&result.qualities.size()>1&&!item.spiderAutoRetry){
             String[] names=new String[result.qualities.size()];
             for(int i=0;i<names.length;i++)names[i]=result.qualities.get(i).name;
@@ -6050,7 +6059,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void startResolvedSpiderPlayback(VodItem requested,String url,
                                            java.util.Map<String,String> headers,long startPosition){
-    if(!SourceSelectionPolicy.isHttpUrl(url)){toast("Spider返回的播放地址无效");return;}
+    if(!SourceSelectionPolicy.isHttpUrl(url)){
+      if(retryNextCmsVodRoute(requested,startPosition))return;
+      toast("Spider返回的播放地址无效");return;
+    }
     VodItem resolved=new VodItem(requested.title,requested.identifier,url,
         requested.license,requested.posterUrl);
     resolved.playbackHeaders=VodRequestHeaders.merge(requested.playbackHeaders,headers);
