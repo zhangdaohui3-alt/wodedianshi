@@ -24,25 +24,50 @@ public final class VodSpiderRoutePolicy {
     /** Returns every distinct line for the same normalized episode, preserving provider order. */
     public static List<Candidate> candidatesForEpisode(
             List<VodSpiderEpisodeParser.Line> lines, String episodeName) {
+        return candidatesForEpisode(lines, null, episodeName, -1);
+    }
+
+    /**
+     * Matches exact episode labels first. If a provider changes labels between lines,
+     * uses the selected episode's ordinal as a fallback so a valid alternate line
+     * is not silently discarded.
+     */
+    public static List<Candidate> candidatesForEpisode(
+            List<VodSpiderEpisodeParser.Line> lines, String currentLineName,
+            String episodeName, int episodeIndex) {
         if (lines == null || lines.isEmpty()) return Collections.emptyList();
         String target = normalize(episodeName);
         if (target.isEmpty()) return Collections.emptyList();
         ArrayList<Candidate> result = new ArrayList<>();
         for (VodSpiderEpisodeParser.Line line : lines) {
-            if (line == null || line.episodes == null) continue;
-            for (VodSpiderEpisodeParser.Episode episode : line.episodes) {
-                if (episode == null || !target.equals(normalize(episode.name))
-                        || episode.id == null || episode.id.trim().isEmpty()) continue;
-                boolean duplicate = false;
-                for (Candidate existing : result) {
-                    if (existing.lineName.equals(line.name)
-                            && existing.episodeId.equals(episode.id)) {
-                        duplicate = true;
+            if (line == null || line.episodes == null || line.episodes.isEmpty()) continue;
+            VodSpiderEpisodeParser.Episode selected = null;
+            if (line.name != null && line.name.equals(currentLineName)
+                    && episodeIndex >= 0 && episodeIndex < line.episodes.size()) {
+                VodSpiderEpisodeParser.Episode atIndex = line.episodes.get(episodeIndex);
+                if (atIndex != null && target.equals(normalize(atIndex.name))) selected = atIndex;
+            }
+            if (selected == null) {
+                for (VodSpiderEpisodeParser.Episode episode : line.episodes) {
+                    if (episode != null && target.equals(normalize(episode.name))) {
+                        selected = episode;
                         break;
                     }
                 }
-                if (!duplicate) result.add(new Candidate(line.name, episode.name, episode.id));
             }
+            if (selected == null && episodeIndex >= 0 && episodeIndex < line.episodes.size()) {
+                selected = line.episodes.get(episodeIndex);
+            }
+            if (selected == null || selected.id == null || selected.id.trim().isEmpty()) continue;
+            boolean duplicate = false;
+            for (Candidate existing : result) {
+                if (existing.lineName.equals(line.name)
+                        && existing.episodeId.equals(selected.id)) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) result.add(new Candidate(line.name, selected.name, selected.id));
         }
         return Collections.unmodifiableList(result);
     }
