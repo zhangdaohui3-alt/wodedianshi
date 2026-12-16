@@ -25,9 +25,18 @@ public class VodSpiderJavaRuntimeTest {
     @Test public void acceptsQualifiedAndDefaultPackageClassNames() {
         assertTrue(VodSpiderJavaRuntime.isValidClassName("csp_AppYsV2"));
         assertTrue(VodSpiderJavaRuntime.isValidClassName("com.example.spider.CatVod"));
+        assertEquals("com.github.catvod.spider.AppYsV2",
+                VodSpiderJavaRuntime.resolveCatVodClassName("csp_AppYsV2"));
+        assertEquals("com.example.spider.CatVod",
+                VodSpiderJavaRuntime.resolveCatVodClassName("com.example.spider.CatVod"));
         assertFalse(VodSpiderJavaRuntime.isValidClassName("https://host/spider.jar"));
         assertFalse(VodSpiderJavaRuntime.isValidClassName("com.example.Bad-Class"));
         assertFalse(VodSpiderJavaRuntime.isValidClassName("../escape"));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsEmptyCatVodClassSuffix() {
+        VodSpiderJavaRuntime.resolveCatVodClassName("csp_");
     }
 
     @Test public void choosesPagedSearchOverLegacyOverload() throws Exception {

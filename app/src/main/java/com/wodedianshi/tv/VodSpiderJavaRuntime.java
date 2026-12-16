@@ -28,6 +28,7 @@ import java.util.Map;
 public final class VodSpiderJavaRuntime implements AutoCloseable {
     private static final int MAX_JAR_BYTES = 32 * 1024 * 1024;
     private static final String PRIVATE_DIR = "vod_spider";
+    private static final String CATVOD_BASE_CLASS = "com.github.catvod.crawler.Spider";
 
     private final DexClassLoader loader;
     private final Object spider;
@@ -108,7 +109,18 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                 optimized.getAbsolutePath(), null, context.getClassLoader());
         Object instance = null;
         try {
-            Class<?> type = dex.loadClass(className);
+            final Class<?> spiderBase;
+            try {
+                spiderBase = dex.loadClass(CATVOD_BASE_CLASS);
+            } catch (ClassNotFoundException | NoClassDefFoundError missingHostApi) {
+                throw new IllegalStateException("CatVod host SDK is not packaged: missing "
+                        + CATVOD_BASE_CLASS, missingHostApi);
+            }
+            String resolvedClassName = resolveCatVodClassName(className);
+            Class<?> type = dex.loadClass(resolvedClassName);
+            if (!spiderBase.isAssignableFrom(type))
+                throw new IllegalArgumentException("Java Spider must extend " + CATVOD_BASE_CLASS
+                        + ": " + resolvedClassName);
             Constructor<?> constructor = type.getDeclaredConstructor();
             if (!Modifier.isPublic(constructor.getModifiers())) constructor.setAccessible(true);
             instance = constructor.newInstance();
@@ -268,6 +280,22 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     static boolean isValidClassName(String value) {
         return value != null && value.length() <= 256
                 && value.matches("[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*");
+    }
+
+    /**
+     * CatVod configs commonly use api="csp_Foo" while the JAR class is
+     * com.github.catvod.spider.Foo. Fully-qualified custom names remain intact.
+     */
+    static String resolveCatVodClassName(String configuredName) {
+        if (!isValidClassName(configuredName))
+            throw new IllegalArgumentException("invalid Spider class name");
+        if (configuredName.startsWith("csp_") && configuredName.indexOf('.') < 0) {
+            String simpleName = configuredName.substring(4);
+            if (simpleName.isEmpty())
+                throw new IllegalArgumentException("invalid CatVod csp_ class name");
+            return "com.github.catvod.spider." + simpleName;
+        }
+        return configuredName;
     }
 
     private void ensureOpen() {
