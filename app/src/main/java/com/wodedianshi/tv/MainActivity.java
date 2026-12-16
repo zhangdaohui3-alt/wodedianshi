@@ -4993,7 +4993,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             }
             if(sourceBackedCatalogue){
               configuredSourceBatchEnd[0]=Math.min(enabledSupportedSources,8);
-              configuredSourceEligibleCount[0]=enabledSupportedSources;
+              configuredSourceEligibleCount[0]=enabledSupportedSources+enabledSpiderSources;
             }
             if(sourceBackedCatalogue&&enabledSupportedSources==0&&enabledSpiderSources==0){
               error="还没有启用的 CMS JSON/XML、T4 HTTP 或 M3U/M3U8 影视源，请先打开“影视源”导入或启用来源。";
@@ -5154,6 +5154,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       try{
         VodSourceRegistryStore.RegistrySnapshot registry=VodSourceRegistryStore.readRegistry(this);
         if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
+        ArrayList<VodSpiderSiteConfig> eligibleSpiderSites=new ArrayList<>();
+        for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
+          if(spiderSite==null)continue;
+          String spiderSourceId=VodSpiderSessionManager.sourceId(spiderSite);
+          boolean alreadyOpen=vodSpiderSessions!=null&&vodSpiderSessions.find(spiderSite)!=null;
+          VodSpiderAuthorizationStore.Policy consent=
+              VodSpiderAuthorizationStore.getPolicy(getApplicationContext(),spiderSourceId);
+          if(alreadyOpen||VodSpiderAuthorizationStore.isAllowed(consent)){
+            eligibleSpiderSites.add(spiderSite);
+            if(eligibleSpiderSites.size()>=4)break;
+          }
+        }
         ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
         for(VodSourceDefinition source:registry.sources){
           if(source==null||!source.enabled
@@ -5202,7 +5214,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             }
           }));
         }
-        long deadline=android.os.SystemClock.elapsedRealtime()+6500L;
+        for(VodSpiderSiteConfig spiderSite:eligibleSpiderSites){
+          tasks.add(completion.submit(()->fetchSpiderVodCatalogue(
+              spiderSite,category,"",page)));
+        }
+        long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
         for(int i=0;i<tasks.size()&&!Thread.currentThread().isInterrupted();i++){
           long remaining=deadline-android.os.SystemClock.elapsedRealtime();
           if(remaining<=0L)break;
@@ -5229,7 +5245,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId||currentVodPanel==null)return;
         vodSourceCatalogueLoadingMore=false;
-        if(eligibleSourceIds.isEmpty()){
+        if(eligibleSourceIds.isEmpty()&&eligibleSpiderSites.isEmpty()){
           vodSourceCatalogueHasMore=false;
           renderVodItems(category,accumulated,status,results,false);
           status.setText("没有已启用的可检索影视源；请先导入或启用 CMS、T4 或 M3U 来源。");
@@ -5354,7 +5370,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(keyword!=null&&!keyword.trim().isEmpty()){
       payload=runtime.searchContent(keyword,site.quickSearch,String.valueOf(requestedPage));
     }else if("我的影视源".equals(category)){
-      payload=runtime.homeVideoContent();
+      if(requestedPage==1)payload=runtime.homeVideoContent();
+      else payload="{\"list\":[]}";
     }else{
       String home=runtime.homeContent(true);
       VodSpiderCatalogueParser.Category selected=VodSpiderCatalogueParser.matchCategory(
@@ -5363,14 +5380,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           :runtime.categoryContent(selected.id,String.valueOf(requestedPage),true,new java.util.HashMap<>());
     }
     List<VodSpiderCatalogueParser.Item> records=VodSpiderCatalogueParser.parseItems(payload);
-    if(records.isEmpty()&&"我的影视源".equals(category)){
+    if((records.isEmpty()||requestedPage>1)&&"我的影视源".equals(category)){
       List<VodSpiderCatalogueParser.Category> categories=
           VodSpiderCatalogueParser.parseCategories(runtime.homeContent(true));
       ArrayList<VodSpiderCatalogueParser.Item> combined=new ArrayList<>();
       java.util.HashSet<String> seen=new java.util.HashSet<>();
       for(int i=0;i<categories.size()&&i<4&&combined.size()<40;i++){
-        String page=runtime.categoryContent(categories.get(i).id,"1",true,new java.util.HashMap<>());
-        for(VodSpiderCatalogueParser.Item record:VodSpiderCatalogueParser.parseItems(page))
+        String pagePayload=runtime.categoryContent(categories.get(i).id,
+            String.valueOf(requestedPage),true,new java.util.HashMap<>());
+        for(VodSpiderCatalogueParser.Item record:VodSpiderCatalogueParser.parseItems(pagePayload))
           if(seen.add(record.id))combined.add(record);
       }
       records=combined;
