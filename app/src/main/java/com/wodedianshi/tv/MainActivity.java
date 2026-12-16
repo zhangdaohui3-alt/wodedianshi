@@ -4082,9 +4082,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String outputSourceId=vodSourceIdFromIdentifier(item.identifier);
     if(!outputSourceId.isEmpty()&&!VodSourceRegistryStore.canAttempt(this,outputSourceId,
         VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,System.currentTimeMillis())){
-      saveLiveDiagnostic("VOD_OUTPUT_CIRCUIT_OPEN","source="+safeDiagnosticDetail(outputSourceId)
-          +"; automatic same-source route retries suppressed until cooldown expires");
-      return false;
+      // The circuit protects the provider across sessions; it must not block
+      // alternate URLs already grouped for this exact episode. Try those routes
+      // first and let the circuit govern later fresh playback attempts.
+      saveLiveDiagnostic("VOD_OUTPUT_CIRCUIT_BYPASS_FOR_EPISODE_ROUTES",
+          "source="+safeDiagnosticDetail(outputSourceId)+"; trying remaining same-episode URLs");
     }
     // T4 route failover is episode-scoped: try remaining routes for this same
     // episode only after Media3 and LibVLC have both failed on the current route.
@@ -10269,6 +10271,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(stopAction!=null){stopAction.run();status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;}
     }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.STOP
         ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL){
+      // Permanent endpoint failures such as HTTP 404 are classified as STOP by
+      // the generic recovery policy. For VOD, STOP means "stop this URL", not
+      // "abandon the episode": exhaust same-episode routes before terminating.
+      pendingVodRecoveryDecision=decision;
+      long resume=vodUsingLibVlc
+          ?Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()))
+          :Math.max(vodHistoryPendingResumeMs,
+              vodPlayer==null?0L:Math.max(0L,vodPlayer.getCurrentPosition()));
+      if(retryNextCmsVodRoute(activeVodItem,resume)){
+        saveLiveDiagnostic("VOD_STOP_CONVERTED_TO_ROUTE_RETRY",
+            "policyAction="+action+"; same episode route selected");
+        return;
+      }
+      pendingVodRecoveryDecision=null;
       if(stopAction!=null){stopAction.run();status=com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED;}
     }
     boolean accepted=playbackIntelligence.onExecutionResult(
