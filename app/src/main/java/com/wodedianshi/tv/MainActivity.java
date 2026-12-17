@@ -4173,7 +4173,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 alternative.posterUrl);
             next.playbackHeaders=alternative.playbackHeaders;
             next.cmsRouteCandidates.addAll(group.candidates);
-            for(VodItem remaining:item.sourceAlternatives)
+            for(VodItem remaining:alternatives)
               if(remaining!=null&&!alternative.identifier.equals(remaining.identifier))
                 addVodSourceAlternative(next,remaining);
             break;
@@ -4194,7 +4194,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(selectedEpisode==null)continue;
             next=createT4EpisodeItem(alternative,selectedEpisode);
             next.t4RouteCandidates.addAll(sameEpisodeRoutes);
-            for(VodItem remaining:item.sourceAlternatives)
+            for(VodItem remaining:alternatives)
               if(remaining!=null&&!alternative.identifier.equals(remaining.identifier))
                 addVodSourceAlternative(next,remaining);
             break;
@@ -4221,7 +4221,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     "Spider · "+site.name+" · "+line.name+" · "+episode.name,
                     record.poster.isEmpty()?alternative.posterUrl:record.poster);
                 next.playbackHeaders=site.headers;
-                for(VodItem remaining:item.sourceAlternatives)
+                for(VodItem remaining:alternatives)
                   if(remaining!=null&&!alternative.identifier.equals(remaining.identifier))
                     addVodSourceAlternative(next,remaining);
                 break;
