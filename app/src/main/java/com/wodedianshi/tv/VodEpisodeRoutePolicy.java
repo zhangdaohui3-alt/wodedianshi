@@ -111,8 +111,14 @@ public final class VodEpisodeRoutePolicy {
     }
 
     private static String normalize(String value) {
+        return normalizeEpisodeName(value);
+    }
+
+    /** Shared strict episode identity normalization for every Spider provider. */
+    public static String normalizeEpisodeName(String value) {
         if (value == null) return "";
-        String normalized = value.trim().replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
-        return normalized.replace('：', ':').replace('（', '(').replace('）', ')');
+        return value.trim().replaceAll("[\\s·•._-]+", "")
+                .replace('：', ':').replace('（', '(').replace('）', ')')
+                .toLowerCase(Locale.ROOT);
     }
 }
