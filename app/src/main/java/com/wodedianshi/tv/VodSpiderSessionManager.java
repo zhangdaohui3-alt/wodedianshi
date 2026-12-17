@@ -34,24 +34,8 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         String sourceId = sourceId(site);
         String fingerprint = runtimeConfigFingerprint(site);
         VodSpiderJavaRuntime existing = sessions.get(sourceId);
-        if (existing != null) {
-            if (fingerprint.equals(sessionFingerprints.get(sourceId))) return existing;
-            sessions.remove(sourceId);
-            siteKeysBySource.remove(sourceId);
-            sessionFingerprints.remove(sourceId);
-            existing.close();
-        }
-        // A CatVod siteKey is the namespace for Net/Local/proxyUrl. Never keep
-        // two different JAR revisions active under the same key at once.
-        java.util.Iterator<Map.Entry<String, String>> active = siteKeysBySource.entrySet().iterator();
-        while (active.hasNext()) {
-            Map.Entry<String, String> row = active.next();
-            if (site.key.equals(row.getValue()) && !sourceId.equals(row.getKey())) {
-                VodSpiderJavaRuntime previous = sessions.remove(row.getKey());
-                if (previous != null) previous.close();
-                sessionFingerprints.remove(row.getKey());
-                active.remove();
-            }
+        if (existing != null && fingerprint.equals(sessionFingerprints.get(sourceId))) {
+            return existing;
         }
 
         String className = site.api;
@@ -82,6 +66,29 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         // a path still referenced by an older DexClassLoader.
         File jar = VodSpiderJavaRuntime.installJar(appContext,
                 jarFileName(jarBytes), jarBytes);
+
+        // Do not tear down a working Spider until the replacement has been
+        // downloaded, size-checked, signature-hash checked and installed.
+        // A transient network/CDN failure must leave the previous runtime usable.
+        if (existing != null) {
+            sessions.remove(sourceId);
+            siteKeysBySource.remove(sourceId);
+            sessionFingerprints.remove(sourceId);
+            existing.close();
+        }
+        // CatVod siteKey is a shared Net/Local/proxy namespace. Evict a prior
+        // identity only after the replacement JAR is safely available locally.
+        java.util.Iterator<Map.Entry<String, String>> active = siteKeysBySource.entrySet().iterator();
+        while (active.hasNext()) {
+            Map.Entry<String, String> row = active.next();
+            if (site.key.equals(row.getValue()) && !sourceId.equals(row.getKey())) {
+                VodSpiderJavaRuntime previous = sessions.remove(row.getKey());
+                if (previous != null) previous.close();
+                sessionFingerprints.remove(row.getKey());
+                active.remove();
+            }
+        }
+
         VodSpiderJavaRuntime runtime = VodSpiderJavaRuntime.open(
                 appContext, sourceId, site.key, jar, className, site.ext);
         sessions.put(sourceId, runtime);
