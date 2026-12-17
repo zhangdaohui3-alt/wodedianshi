@@ -560,12 +560,30 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     }
 
     public synchronized boolean manualVideoCheck() throws Exception {
-        Object result = invoke("manualVideoCheck");
-        return result instanceof Boolean && (Boolean) result;
+        ensureOpen();
+        return invokeOptionalBoolean(spider, "manualVideoCheck");
     }
 
     public synchronized boolean isVideoFormat(String url) throws Exception {
-        Object result = invoke("isVideoFormat", url);
+        ensureOpen();
+        return invokeOptionalBoolean(spider, "isVideoFormat", url);
+    }
+
+    /** Optional CatVod hooks must not make otherwise compatible legacy JARs fail. */
+    static boolean invokeOptionalBoolean(Object target, String methodName, Object... args)
+            throws Exception {
+        if (target == null) return false;
+        Method method = findMethod(target.getClass(), methodName, args, false);
+        if (method == null) return false;
+        Object result;
+        try {
+            if (!method.isAccessible()) method.setAccessible(true);
+            result = method.invoke(target, args);
+        } catch (InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            throw new IllegalStateException("Spider optional hook failed: " + methodName, cause);
+        }
         return result instanceof Boolean && (Boolean) result;
     }
 
