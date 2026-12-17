@@ -4123,6 +4123,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
         "CMS · "+candidate.sourceName,item.posterUrl);
     next.playbackHeaders=item.playbackHeaders;
+    next.spiderResolved=item.spiderResolved;
     for(int i=nextIndex+1;i<item.cmsRouteCandidates.size();i++)
       next.cmsRouteCandidates.add(item.cmsRouteCandidates.get(i));
     for(VodItem alternative:item.sourceAlternatives)
@@ -6204,21 +6205,43 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     (dialog,which)->{
                       dialog.dismiss();
                       startResolvedSpiderPlayback(item,result.qualities.get(which).url,
-                          result.headers,startPosition);
+                          result.headers,startPosition,result.qualities,which);
                     }).setNegativeButton("取消",null).show();
-          }else startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition);
+          }else startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition,
+              result.qualities,result.selectedQuality);
         });
       });
     }catch(Exception rejected){toast("Spider播放任务暂时无法启动");}
   }
   private void startResolvedSpiderPlayback(VodItem requested,String url,
                                            java.util.Map<String,String> headers,long startPosition){
+    startResolvedSpiderPlayback(requested,url,headers,startPosition,
+        java.util.Collections.emptyList(),-1);
+  }
+  private void startResolvedSpiderPlayback(VodItem requested,String url,
+                                           java.util.Map<String,String> headers,long startPosition,
+                                           java.util.List<VodSpiderProtocol.Quality> qualities,
+                                           int selectedQuality){
     if(!SourceSelectionPolicy.isHttpUrl(url)){toast("Spider返回的播放地址无效");return;}
     VodItem resolved=new VodItem(requested.title,requested.identifier,url,
         requested.license,requested.posterUrl);
     resolved.playbackHeaders=VodRequestHeaders.merge(requested.playbackHeaders,headers);
     resolved.sourceAlternatives.addAll(requested.sourceAlternatives);
     resolved.spiderResolved=true;
+    // Keep every later CatVod quality as an episode-scoped fallback. The
+    // normal Media3/LibVLC failure path advances this list after the selected URL.
+    if(qualities!=null){
+      java.util.HashSet<String> seen=new java.util.HashSet<>();
+      seen.add(SourceSelectionPolicy.endpointKey(url));
+      for(int i=Math.max(-1,selectedQuality)+1;i<qualities.size();i++){
+        VodSpiderProtocol.Quality quality=qualities.get(i);
+        if(quality==null||!SourceSelectionPolicy.isHttpUrl(quality.url))continue;
+        String key=SourceSelectionPolicy.endpointKey(quality.url);
+        if(!seen.add(key))continue;
+        resolved.cmsRouteCandidates.add(
+            VodEpisodeRoutePolicy.Candidate.spiderQuality(quality.name,quality.url,i));
+      }
+    }
     startVodPlayback(resolved,startPosition);
   }
 

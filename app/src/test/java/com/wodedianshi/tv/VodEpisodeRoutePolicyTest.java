@@ -143,6 +143,34 @@ public class VodEpisodeRoutePolicyTest {
                 candidates.get(127).url));
     }
 
+    @Test public void SpiderQualityCandidatesAdvanceInProviderOrderForAutomaticFailover() {
+        List<VodEpisodeRoutePolicy.Candidate> candidates = java.util.Arrays.asList(
+                VodEpisodeRoutePolicy.Candidate.spiderQuality("1080P",
+                        "https://a.example/1080.m3u8", 0),
+                VodEpisodeRoutePolicy.Candidate.spiderQuality("720P",
+                        "https://a.example/720.m3u8", 1),
+                VodEpisodeRoutePolicy.Candidate.spiderQuality("480P",
+                        "https://a.example/480.m3u8", 2));
+        assertEquals("Spider · 720P", candidates.get(1).sourceName);
+        assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                "https://a.example/1080.m3u8"));
+        assertEquals(2, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                "https://a.example/720.m3u8"));
+        assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                "https://a.example/480.m3u8"));
+    }
+
+    @Test public void SpiderQualityCandidateRejectsInvalidRouteAndIndex() {
+        try {
+            VodEpisodeRoutePolicy.Candidate.spiderQuality("bad", "javascript:alert(1)", 0);
+            fail("expected invalid URL rejection");
+        } catch (IllegalArgumentException expected) { }
+        try {
+            VodEpisodeRoutePolicy.Candidate.spiderQuality("bad", "https://a.example/v.m3u8", -1);
+            fail("expected invalid index rejection");
+        } catch (IllegalArgumentException expected) { }
+    }
+
     @Test public void crossSourceAlternativesOnlyAdvanceForwardAfterSelectedProvider() {
         List<String> providers = java.util.Arrays.asList("A", "B", "C", "D");
         assertEquals(java.util.Arrays.asList("C", "D"),
