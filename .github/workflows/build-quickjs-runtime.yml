@@ -87,6 +87,13 @@ jobs:
           if source.count(block) != 1:
               raise SystemExit('Unexpected CatVodSpider Foojay plugin block; refusing an unreviewed edit')
           path.write_text(source.replace(block, '', 1))
+          checker = Path('jar/checkJar.ps1')
+          check_source = checker.read_text()
+          old = "[IO.Path]::GetTempPath().TrimEnd('\\\\')"
+          new = "[IO.Path]::GetTempPath().TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)"
+          if check_source.count(old) != 1:
+              raise SystemExit('Unexpected CatVodSpider temp-path guard; refusing an unreviewed edit')
+          checker.write_text(check_source.replace(old, new, 1))
           PY
 
       - name: Build CatVod QuickJS Function JAR
