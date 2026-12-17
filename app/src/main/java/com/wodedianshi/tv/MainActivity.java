@@ -4221,7 +4221,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     record.poster.isEmpty()?alternative.posterUrl:record.poster);
                 next.playbackHeaders=site.headers;
                 for(VodItem remaining:VodSourceAlternativePolicy.after(alternatives,alternativeIndex))
-              addVodSourceAlternative(next,remaining);
+                  addVodSourceAlternative(next,remaining);
                 break;
               }
               if(next!=null)break;
