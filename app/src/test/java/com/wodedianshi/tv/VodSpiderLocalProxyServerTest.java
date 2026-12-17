@@ -47,7 +47,7 @@ public class VodSpiderLocalProxyServerTest {
     }
 
     @Test public void headPreservesGetRepresentationLengthWithoutBody() throws Exception {
-        final boolean[] closed = {false};
+        final CountDownLatch closed = new CountDownLatch(1);
         try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
             String localUrl = server.register(headers -> {
                 Map<String, String> responseHeaders = new HashMap<>();
