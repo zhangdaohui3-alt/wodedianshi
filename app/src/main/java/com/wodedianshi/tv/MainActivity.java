@@ -4260,10 +4260,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return marker>=0&&marker+3<title.length()?title.substring(marker+3).trim():"";
   }
   private static String normalizeSpiderEpisodeName(String value){
-    if(value==null)return "";
-    return value.trim().replaceAll("[\\s·•._-]+","")
-        .replace('：',':').replace('（','(').replace('）',')')
-        .toLowerCase(java.util.Locale.ROOT);
+    return VodEpisodeRoutePolicy.normalizeEpisodeName(value);
   }
 
   private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,long resumePosition,Runnable onEnded,Runnable onFailure){
