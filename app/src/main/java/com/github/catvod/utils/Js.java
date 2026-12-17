@@ -14,6 +14,8 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * CatVod's short-script helper backed by the paired QuickJS-NG runtime.
@@ -52,12 +54,15 @@ public final class Js implements AutoCloseable {
             String wrapped = wrap(source, parsed.globalsJson);
             Object pending = evaluateTimed.invoke(engine, parsed.timeoutMs, wrapped, "<catvod-js>");
             Object value = pending instanceof Future
-                    ? ((Future<?>) pending).get() : pending;
+                    ? ((Future<?>) pending).get(parsed.timeoutMs + 1000L, TimeUnit.MILLISECONDS) : pending;
             if (!(value instanceof String))
                 throw new IllegalStateException("QuickJS eval did not return a JSON string");
             return (String) value;
         } catch (InvocationTargetException failure) {
             throw asException(failure.getCause());
+        } catch (TimeoutException timeout) {
+            if (pending instanceof Future) ((Future<?>) pending).cancel(true);
+            throw timeout;
         } catch (ExecutionException failure) {
             throw asException(failure.getCause());
         } catch (InterruptedException interrupted) {
