@@ -63,6 +63,16 @@ public class VodEpisodeRoutePolicyTest {
                 "https://media.example/Film.m3u8"));
     }
 
+    @Test public void findsOnlyExactEpisodeAcrossProviderLines() {
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "线路A$$线路B",
+                "第 01 集$https://a.example/1.m3u8"
+                        + "$$第02集$https://b.example/2.m3u8");
+        assertNotNull(VodEpisodeRoutePolicy.findExactEpisode(parsed, "第01集"));
+        assertNull(VodEpisodeRoutePolicy.findExactEpisode(parsed, "第03集"));
+        assertNull(VodEpisodeRoutePolicy.findExactEpisode(parsed, ""));
+    }
+
     @Test public void nullOrEmptyInputReturnsNoGroups() {
         assertTrue(VodEpisodeRoutePolicy.group(null).isEmpty());
         assertTrue(VodEpisodeRoutePolicy.group(
