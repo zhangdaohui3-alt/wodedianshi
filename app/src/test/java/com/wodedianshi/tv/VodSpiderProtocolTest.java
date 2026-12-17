@@ -191,8 +191,7 @@ public class VodSpiderProtocolTest {
     }
 
     @Test public void runtimeFingerprintTracksExecutionConfigButNotDisplayMetadata() throws Exception {
-        String prefix = "{\"type\":3,\"key\":\"demo\",\"api\":\"csp_Demo\",
-                +"\"jar\":\"https://cdn.example/spider.jar\",";
+        String prefix = "{\"type\":3,\"key\":\"demo\",\"api\":\"csp_Demo\",\"jar\":\"https://cdn.example/spider.jar\",";
         VodSpiderSiteConfig original = VodSpiderSiteConfig.parse(prefix
                 +"\"name\":\"Demo\",\"ext\":\"{\\\"token\\\":1}\",\"timeout\":15,"
                 +"\"header\":{\"User-Agent\":\"MyTV\",\"Referer\":\"https://site.example/\"}}");
