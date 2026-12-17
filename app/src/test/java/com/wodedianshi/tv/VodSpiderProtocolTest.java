@@ -190,6 +190,14 @@ public class VodSpiderProtocolTest {
         assertEquals(1,result.qualities.size());
     }
 
+    @Test public void sameUrlSpiderJarRevalidationIsThrottledButEventuallyRuns() {
+        assertTrue(VodSpiderSessionManager.shouldRevalidateJar(null, 1000L));
+        assertTrue(VodSpiderSessionManager.shouldRevalidateJar(0L, 1000L));
+        assertFalse(VodSpiderSessionManager.shouldRevalidateJar(1000L, 1001L));
+        assertTrue(VodSpiderSessionManager.shouldRevalidateJar(1000L, 901001L));
+        assertTrue(VodSpiderSessionManager.shouldRevalidateJar(5000L, 4000L));
+    }
+
     @Test public void runtimeFingerprintTracksExecutionConfigButNotDisplayMetadata() throws Exception {
         String prefix = "{\"type\":3,\"key\":\"demo\",\"api\":\"csp_Demo\",\"jar\":\"https://cdn.example/spider.jar\",";
         VodSpiderSiteConfig original = VodSpiderSiteConfig.parse(prefix
