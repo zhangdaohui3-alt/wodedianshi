@@ -1,0 +1,60 @@
+package com.github.catvod.utils;
+
+import com.fongmi.quickjs.QuickJS;
+import org.junit.After;
+import org.junit.Test;
+
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.Assert.*;
+
+public class JsTest {
+    @After public void resetRuntimeFixture() {
+        QuickJS.reset();
+    }
+
+    @Test public void evalUsesGlobalsAndConfiguredTimeoutAndClosesEngine() throws Exception {
+        QuickJS.reset();
+        Js js = new Js();
+        assertEquals("42", js.eval("answer + 1", "{\"timeout\":1234,\"globals\":{\"answer\":41}}"));
+        assertEquals(1234L, QuickJS.lastTimeoutMs);
+        assertTrue(QuickJS.lastSource.contains("answer"));
+        assertTrue(QuickJS.lastSource.contains("answer + 1"));
+        assertEquals(1, QuickJS.closeCount.get());
+        js.close();
+        assertEquals(1, QuickJS.closeCount.get());
+    }
+
+    @Test public void evalUsesDefaultTimeoutAndAsyncEntryPoint() throws Exception {
+        QuickJS.reset();
+        Js js = new Js();
+        assertEquals("42", js.evalAsync("6 * 7", "{}").get(3, TimeUnit.SECONDS));
+        assertEquals(5000L, QuickJS.lastTimeoutMs);
+        assertEquals(1, QuickJS.closeCount.get());
+        js.close();
+    }
+
+    @Test public void closeRejectsSubsequentEvaluations() throws Exception {
+        Js js = new Js();
+        js.close();
+        try {
+            js.eval("1");
+            fail("closed Spider JS helper must reject evaluation");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("closed"));
+        }
+    }
+
+    @Test public void malformedOptionsAreRejectedBeforeRuntimeCreation() throws Exception {
+        QuickJS.reset();
+        Js js = new Js();
+        try {
+            js.eval("1", "not-json");
+            fail("malformed options must be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("JSON object"));
+        }
+        assertEquals(0, QuickJS.closeCount.get());
+        js.close();
+    }
+}

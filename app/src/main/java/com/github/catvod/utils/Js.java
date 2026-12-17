@@ -1,28 +1,32 @@
 package com.github.catvod.utils;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 
 /**
- * CatVod JavaScript helper backed by the upstream QuickJS-NG wrapper when that
- * runtime is packaged by the host application.
+ * CatVod's short-script helper backed by the paired QuickJS-NG runtime.
  *
- * Reflection deliberately keeps the main APK buildable on API 23 without
- * forcing the QuickJS AAR's API-24 manifest requirement onto the application.
- * This class supplies the evaluation primitive only; Spider module loading and
- * CatVod host bindings must be installed by the runtime integration layer.
+ * A fresh engine is used for every evaluation to keep globals and side effects
+ * isolated. Reflection keeps the main APK's API-23 manifest independent from
+ * the optional QuickJS native package (whose upstream AAR requires API 24).
  */
 public final class Js implements AutoCloseable {
     private static final String QUICK_JS_CLASS = "com.fongmi.quickjs.QuickJS";
+    private static final long DEFAULT_TIMEOUT_MS = 5000L;
+    private static final long MAX_TIMEOUT_MS = 60000L;
 
+    private final Set<Object> activeEngines = Collections.newSetFromMap(new ConcurrentHashMap<Object, Boolean>());
     private volatile boolean closed;
-    private Object engine;
-    private Method evaluateMethod;
-    private Method closeMethod;
 
     public Js() { }
 
@@ -30,20 +34,38 @@ public final class Js implements AutoCloseable {
         return eval(source, "{}");
     }
 
-    public synchronized String eval(String source, String options) throws Exception {
+    public String eval(String source, String options) throws Exception {
         ensureOpen();
         if (source == null) throw new IllegalArgumentException("JavaScript source is null");
-        ensureEngine();
+        EvalOptions parsed = EvalOptions.parse(options);
+        Object engine = createEngine();
+        activeEngines.add(engine);
+        if (closed) {
+            if (activeEngines.remove(engine)) closeEngine(engine);
+            throw new IllegalStateException("Spider JS helper is closed");
+        }
         try {
-            Object pending = evaluateMethod.invoke(engine, source);
+            Method evaluateTimed = engine.getClass().getMethod(
+                    "evaluateTimed", long.class, String.class, String.class);
+            String wrapped = wrap(source, parsed.globalsJson);
+            Object pending = evaluateTimed.invoke(engine, parsed.timeoutMs, wrapped, "<catvod-js>");
             Object value = pending instanceof Future
-                    ? ((Future<?>) pending).get()
-                    : pending;
-            return value == null ? "" : String.valueOf(value);
+                    ? ((Future<?>) pending).get() : pending;
+            if (!(value instanceof String))
+                throw new IllegalStateException("QuickJS eval did not return a JSON string");
+            return (String) value;
         } catch (InvocationTargetException failure) {
             throw asException(failure.getCause());
         } catch (ExecutionException failure) {
             throw asException(failure.getCause());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw interrupted;
+        } catch (NoSuchMethodException incompatible) {
+            throw new IllegalStateException(
+                    "Packaged QuickJS runtime lacks the timed evaluation API", incompatible);
+        } finally {
+            if (activeEngines.remove(engine)) closeEngine(engine);
         }
     }
 
@@ -58,8 +80,7 @@ public final class Js implements AutoCloseable {
         });
     }
 
-    private void ensureEngine() throws Exception {
-        if (engine != null) return;
+    private static Object createEngine() throws Exception {
         final Class<?> type;
         try {
             type = Class.forName(QUICK_JS_CLASS);
@@ -69,15 +90,29 @@ public final class Js implements AutoCloseable {
                     missing);
         }
         try {
-            engine = type.getConstructor().newInstance();
-            evaluateMethod = type.getMethod("evaluate", String.class);
-            closeMethod = type.getMethod("close");
+            return type.getConstructor().newInstance();
         } catch (ReflectiveOperationException incompatible) {
-            engine = null;
-            throw new IllegalStateException(
-                    "Packaged QuickJS runtime does not expose the supported CatVod API",
-                    incompatible);
+            throw new IllegalStateException("Cannot construct the packaged QuickJS runtime", incompatible);
         }
+    }
+
+    private static String wrap(String source, String globalsJson) {
+        // Both payloads are encoded as JS string literals; provider text is never
+        // concatenated as executable JavaScript outside the explicit eval call.
+        StringBuilder script = new StringBuilder(256 + source.length());
+        script.append("(function(){")
+                .append("var __g=JSON.parse(").append(JSONObject.quote(globalsJson)).append(");")
+                .append("Object.keys(__g).forEach(function(k){if(k!=='md5X')globalThis[k]=__g[k];});")
+                .append("var __v=eval(").append(JSONObject.quote(source)).append(");")
+                .append("if(__v===undefined||typeof __v==='function'||typeof __v==='bigint')")
+                .append("throw new TypeError('Spider eval result is not JSON serializable');")
+                .append("if(__v!==null&&typeof __v.then==='function')")
+                .append("throw new TypeError('Spider eval does not accept Promise results');")
+                .append("var __s=JSON.stringify(__v,function(k,v){")
+                .append("return typeof v==='number'&&!isFinite(v)?null:v;});")
+                .append("if(typeof __s!=='string')throw new TypeError('Spider eval result is not JSON serializable');")
+                .append("return __s;})()");
+        return script.toString();
     }
 
     private static Exception asException(Throwable failure) {
@@ -89,18 +124,48 @@ public final class Js implements AutoCloseable {
         if (closed) throw new IllegalStateException("Spider JS helper is closed");
     }
 
-    @Override public synchronized void close() {
+    private static void closeEngine(Object engine) {
+        try {
+            engine.getClass().getMethod("close").invoke(engine);
+        } catch (ReflectiveOperationException ignored) {
+            // Engine cleanup is best-effort after a completed or cancelled evaluation.
+        }
+    }
+
+    @Override public void close() {
         if (closed) return;
         closed = true;
-        if (engine == null || closeMethod == null) return;
-        try {
-            closeMethod.invoke(engine);
-        } catch (ReflectiveOperationException ignored) {
-            // Closing is best-effort; the helper is permanently closed either way.
-        } finally {
-            engine = null;
-            evaluateMethod = null;
-            closeMethod = null;
+        for (Object engine : activeEngines) {
+            try {
+                engine.getClass().getMethod("cancelPending").invoke(engine);
+            } catch (ReflectiveOperationException ignored) {
+                // Older paired runtimes may not expose cancellation.
+            }
+            closeEngine(engine);
+        }
+        activeEngines.clear();
+    }
+
+    private static final class EvalOptions {
+        final long timeoutMs;
+        final String globalsJson;
+
+        private EvalOptions(long timeoutMs, String globalsJson) {
+            this.timeoutMs = timeoutMs;
+            this.globalsJson = globalsJson;
+        }
+
+        static EvalOptions parse(String raw) {
+            try {
+                JSONObject options = new JSONObject(raw == null || raw.trim().isEmpty() ? "{}" : raw);
+                long timeout = options.optLong("timeout", DEFAULT_TIMEOUT_MS);
+                if (timeout <= 0L) timeout = DEFAULT_TIMEOUT_MS;
+                timeout = Math.min(timeout, MAX_TIMEOUT_MS);
+                JSONObject globals = options.optJSONObject("globals");
+                return new EvalOptions(timeout, globals == null ? "{}" : globals.toString());
+            } catch (JSONException invalid) {
+                throw new IllegalArgumentException("Spider eval options must be a JSON object", invalid);
+            }
         }
     }
 }
