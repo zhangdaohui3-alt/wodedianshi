@@ -4249,6 +4249,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(selected==null){
             saveLiveDiagnostic("VOD_SPIDER_CROSS_SOURCE_EXHAUSTED",
                 "no exact episode match; automatic title-only fallback refused");
+            // This async lookup was accepted as the coordinator's SWITCH_SOURCE
+            // action. If every provider fails the exact-episode check, report
+            // FAILED to the same decision token so the coordinator can exhaust
+            // recovery or stop; otherwise the dead session remains pending forever.
+            if(pendingVodRecoveryDecision!=null){
+              completePendingVodEngineRecovery(
+                  com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
+            }
             return;
           }
           saveLiveDiagnostic("VOD_SPIDER_CROSS_SOURCE_SELECTED",
