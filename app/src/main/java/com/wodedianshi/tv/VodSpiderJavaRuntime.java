@@ -699,7 +699,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                     || candidate.getParameterTypes().length != args.length
                     || !Modifier.isStatic(candidate.getModifiers())) continue;
             int score = compatibilityScore(candidate.getParameterTypes(), args);
-            if (score > bestScore) {
+            if (isBetterOverload(candidate, best, args, score, bestScore)) {
                 best = candidate;
                 bestScore = score;
             }
@@ -718,10 +718,10 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
                         || candidate.getParameterTypes().length != args.length
                         || Modifier.isStatic(candidate.getModifiers())) continue;
                 int score = compatibilityScore(candidate.getParameterTypes(), args);
-                if (score > bestScore) {
-                    best = candidate;
-                    bestScore = score;
-                }
+                if (isBetterOverload(candidate, best, args, score, bestScore)) {
+                best = candidate;
+                bestScore = score;
+            }
             }
         }
         if (best == null || bestScore < 0) {
@@ -729,6 +729,39 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             return null;
         }
         return best;
+    }
+
+
+    /**
+     * Reflection does not guarantee declaration order. CatVod JARs frequently
+     * overload methods with Collection/List or legacy/new signatures, so ties
+     * must prefer the narrowest compatible parameter types rather than whichever
+     * method the Dex runtime happens to enumerate first.
+     */
+    private static boolean isBetterOverload(Method candidate, Method current, Object[] args,
+                                            int candidateScore, int currentScore) {
+        if (current == null || candidateScore > currentScore) return true;
+        if (candidateScore < currentScore) return false;
+        Class<?>[] candidateTypes = candidate.getParameterTypes();
+        Class<?>[] currentTypes = current.getParameterTypes();
+        boolean candidateNarrower = false;
+        boolean currentNarrower = false;
+        for (int i = 0; i < candidateTypes.length; i++) {
+            Class<?> next = wrap(candidateTypes[i]);
+            Class<?> previous = wrap(currentTypes[i]);
+            if (next.equals(previous)) continue;
+            if (previous.isAssignableFrom(next)) candidateNarrower = true;
+            else if (next.isAssignableFrom(previous)) currentNarrower = true;
+            else if (args[i] == null) continue;
+        }
+        if (candidateNarrower != currentNarrower) return candidateNarrower;
+        Class<?> candidateOwner = candidate.getDeclaringClass();
+        Class<?> currentOwner = current.getDeclaringClass();
+        if (currentOwner.isAssignableFrom(candidateOwner)
+                && !candidateOwner.equals(currentOwner)) return true;
+        if (candidateOwner.isAssignableFrom(currentOwner)
+                && !candidateOwner.equals(currentOwner)) return false;
+        return candidate.toGenericString().compareTo(current.toGenericString()) < 0;
     }
 
     private static int compatibilityScore(Class<?>[] types, Object[] args) {
