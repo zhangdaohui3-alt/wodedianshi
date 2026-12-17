@@ -2598,6 +2598,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   // Keep a larger bounded same-title pool so playback can exhaust providers before stopping.
   private static final int MAX_VOD_SOURCE_ALTERNATIVES = 256;
+  // Keep Spider providers in the first and subsequent catalogue pages consistent.
+  private static final int MAX_VOD_SPIDER_CATALOGUE_SOURCES = 32;
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
@@ -5123,7 +5125,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
                 enabledSpiderSources++;
                 // Expand the enabled Java Spider provider pool; the shared source worker still caps active calls at 8.
-                if(enabledSpiderSources>32)continue;
+                if(enabledSpiderSources>MAX_VOD_SPIDER_CATALOGUE_SOURCES)continue;
                 final VodSpiderSiteConfig selectedSpider=spiderSite;
                 sourceFutures.add(sourceCompletion.submit(()->fetchSpiderVodCatalogue(
                     selectedSpider,category,titleSearch?searchTerm:"")));
@@ -5199,8 +5201,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           renderVodItems(category,result,status,results,false);
           status.setText(sourceBackedCatalogue
               ?("我的影视源".equals(category)
-                  ?"我的影视源 · 已加载 "+result.size()+" 部（最多32路CMS + 16路Spider来源、最多8路并发；每路最多40部）"
-                  :"中国影视源 · "+category+" · 已加载 "+result.size()+" 部（最多32路CMS + 16路Spider来源、最多8路并发；每路最多40部）")
+                  ?"我的影视源 · 已加载 "+result.size()+" 部（最多32路CMS + 32路Spider来源、最多8路并发；每路最多40部）"
+                  :"中国影视源 · "+category+" · 已加载 "+result.size()+" 部（最多32路CMS + 32路Spider来源、最多8路并发；每路最多40部）")
               :"「"+category+"」 · 暂无可用影视目录");
           // Continue after publishing the first batch so its usable results
           // appear immediately while the remaining enabled sources are scanned.
@@ -5297,7 +5299,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
           if(spiderSite==null)continue;
           eligibleSpiderSites.add(spiderSite);
-          if(eligibleSpiderSites.size()>=16)break;
+          if(eligibleSpiderSites.size()>=MAX_VOD_SPIDER_CATALOGUE_SOURCES)break;
         }
         hasEligibleSpiderSites[0]=!eligibleSpiderSites.isEmpty();
         ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
