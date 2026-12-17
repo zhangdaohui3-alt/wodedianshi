@@ -5,19 +5,86 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Deterministic, side-effect-free grouping of alternate URLs for one VOD episode. */
 public final class VodEpisodeRoutePolicy {
     public static final class Candidate {
         public final String sourceName, episodeName, url;
+        /** Stable provider and episode identities survive engine and route handoff. */
+        public final String sourceId, episodeId;
+        /** HTTP headers emitted by Spider playerContent; immutable and case-preserving. */
+        public final Map<String, String> requestHeaders;
         public final int sourceIndex, episodeIndex;
         private Candidate(String sourceName, String episodeName, String url,
                           int sourceIndex, int episodeIndex) {
+            this(sourceName, episodeName, url, sourceIndex, episodeIndex, "", "",
+                    Collections.<String, String>emptyMap());
+        }
+        private Candidate(String sourceName, String episodeName, String url,
+                          int sourceIndex, int episodeIndex, String sourceId, String episodeId,
+                          Map<String, String> requestHeaders) {
             this.sourceName = sourceName;
             this.episodeName = episodeName;
             this.url = url;
             this.sourceIndex = sourceIndex;
             this.episodeIndex = episodeIndex;
+            this.sourceId = sourceId == null ? "" : sourceId;
+            this.episodeId = episodeId == null ? "" : episodeId;
+            this.requestHeaders = Collections.unmodifiableMap(
+                    new LinkedHashMap<>(requestHeaders == null
+                            ? Collections.<String, String>emptyMap() : requestHeaders));
+        }
+
+        /**
+         * Adapts every direct CatVod quality into the shared episode route group.
+         * Parser-required results are deliberately rejected: a webpage is not a playable route.
+         * This is the common handoff shape for Java/JAR, QuickJS and CPython runtimes.
+         */
+        public static RouteGroup spiderPlayResult(String sourceId, String episodeId,
+                                                   String episodeName,
+                                                   VodSpiderProtocol.PlayResult play) {
+            if (sourceId == null || sourceId.trim().isEmpty()
+                    || episodeId == null || episodeId.trim().isEmpty()
+                    || episodeName == null || episodeName.trim().isEmpty()
+                    || play == null || play.kind != VodSpiderProtocol.PlayKind.DIRECT
+                    || play.qualities.isEmpty()) {
+                throw new IllegalArgumentException("Spider direct playback identity and routes are required");
+            }
+            ArrayList<Candidate> routes = new ArrayList<>();
+            for (int i = 0; i < play.qualities.size() && routes.size() < 128; i++) {
+                VodSpiderProtocol.Quality quality = play.qualities.get(i);
+                if (quality == null || !SourceSelectionPolicy.isHttpUrl(quality.url)) continue;
+                boolean duplicate = false;
+                String endpoint = SourceSelectionPolicy.endpointKey(quality.url);
+                for (Candidate current : routes) {
+                    if (endpoint.equals(SourceSelectionPolicy.endpointKey(current.url))) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (!duplicate) {
+                    String name = quality.name == null || quality.name.trim().isEmpty()
+                            ? "线路 " + (i + 1) : quality.name.trim();
+                    routes.add(new Candidate("Spider · " + name, episodeName, quality.url,
+                            0, i, sourceId.trim(), episodeId.trim(), play.headers));
+                }
+            }
+            if (routes.isEmpty()) throw new IllegalArgumentException("Spider returned no valid direct routes");
+            return new RouteGroup(episodeName.trim(), routes);
+        }
+
+        /** Wraps a registered Spider proxy URL while retaining provider/episode identity. */
+        public static Candidate spiderProxy(String sourceId, String episodeId, String episodeName,
+                                            String proxyUrl, Map<String, String> headers) {
+            if (sourceId == null || sourceId.trim().isEmpty()
+                    || episodeId == null || episodeId.trim().isEmpty()
+                    || episodeName == null || episodeName.trim().isEmpty()
+                    || !SourceSelectionPolicy.isHttpUrl(proxyUrl)) {
+                throw new IllegalArgumentException("Spider proxy route identity and HTTP URL are required");
+            }
+            return new Candidate("Spider · 代理流", episodeName.trim(), proxyUrl.trim(),
+                    0, 0, sourceId.trim(), episodeId.trim(), headers);
         }
 
         /** Creates a same-episode fallback candidate from a CatVod quality entry. */
