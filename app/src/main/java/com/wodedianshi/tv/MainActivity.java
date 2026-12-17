@@ -4107,7 +4107,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(item.cmsRouteCandidates==null||item.cmsRouteCandidates.isEmpty())
       return retryNextSpiderSourceAlternative(item,resumePosition);
     int nextIndex=VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url);
-    if(nextIndex<0||nextIndex>=item.cmsRouteCandidates.size())return false;
+    if(nextIndex<0||nextIndex>=item.cmsRouteCandidates.size())
+      return retryNextSpiderSourceAlternative(item,resumePosition);
     VodEpisodeRoutePolicy.Candidate candidate=item.cmsRouteCandidates.get(nextIndex);
     if(candidate==null||!SourceSelectionPolicy.isHttpUrl(candidate.url))return false;
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
