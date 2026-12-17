@@ -40,6 +40,14 @@ public class VodSpiderJavaRuntimeTest {
         public boolean isVideoFormat(String url) { return url != null && url.endsWith(".m3u8"); }
     }
 
+    public static final class OverloadedCompatibilityFixture {
+        public String choose(Object value) { return "object"; }
+        public String choose(CharSequence value) { return "sequence"; }
+        public String choose(String value) { return "string"; }
+        public String collection(java.util.Collection<String> value) { return "collection"; }
+        public String collection(List<String> value) { return "list"; }
+    }
+
     public static final class MinimalLegacySpiderFixture { }
 
     @Test public void absentOptionalVideoHooksUseSafeDefaults() throws Exception {
@@ -73,6 +81,21 @@ public class VodSpiderJavaRuntimeTest {
     @Test(expected = IllegalArgumentException.class)
     public void rejectsEmptyCatVodClassSuffix() {
         VodSpiderJavaRuntime.resolveCatVodClassName("csp_");
+    }
+
+
+    @Test public void choosesMostSpecificOverloadEvenForNullArguments() throws Exception {
+        Method method = VodSpiderJavaRuntime.findMethod(OverloadedCompatibilityFixture.class,
+                "choose", new Object[]{null}, true);
+        assertNotNull(method);
+        assertEquals(String.class, method.getParameterTypes()[0]);
+    }
+
+    @Test public void choosesNarrowestAssignableCollectionOverload() throws Exception {
+        Method method = VodSpiderJavaRuntime.findMethod(OverloadedCompatibilityFixture.class,
+                "collection", new Object[]{new ArrayList<String>()}, true);
+        assertNotNull(method);
+        assertEquals(List.class, method.getParameterTypes()[0]);
     }
 
     @Test public void choosesPagedSearchOverLegacyOverload() throws Exception {
