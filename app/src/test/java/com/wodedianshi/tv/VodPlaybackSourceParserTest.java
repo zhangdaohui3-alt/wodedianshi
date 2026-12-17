@@ -69,7 +69,7 @@ public class VodPlaybackSourceParserTest {
         StringBuilder names = new StringBuilder();
         StringBuilder urls = new StringBuilder();
         for (int i = 0; i < 140; i++) {
-            if (i > 0) { names.append("$$"); urls.append("$$"); }
+            if (i > 0) { names.append("$$$"); urls.append("$$$"); }
             names.append("L").append(i);
             urls.append("E$https://media.example/").append(i).append(".mp4");
         }
