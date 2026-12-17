@@ -4097,6 +4097,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=1;i<item.t4RouteCandidates.size();i++)
         next.t4RouteCandidates.add(item.t4RouteCandidates.get(i));
       next.cmsRouteCandidates.addAll(item.cmsRouteCandidates);
+      for(VodItem alternative:item.sourceAlternatives)
+        addVodSourceAlternative(next,alternative);
       vodRouteRetryPending=true;
       saveLiveDiagnostic("VOD_T4_ROUTE_RETRY","same episode; nextFlag="
           +safeDiagnosticDetail(nextEpisode.lineName)+" resumeMs="+Math.max(0L,resumePosition));
@@ -4117,6 +4119,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     next.playbackHeaders=item.playbackHeaders;
     for(int i=nextIndex+1;i<item.cmsRouteCandidates.size();i++)
       next.cmsRouteCandidates.add(item.cmsRouteCandidates.get(i));
+    for(VodItem alternative:item.sourceAlternatives)
+      addVodSourceAlternative(next,alternative);
     vodRouteRetryPending=true;
     saveLiveDiagnostic("VOD_ROUTE_RETRY","same episode; nextSource="+safeDiagnosticDetail(candidate.sourceName)
         +" sourceIndex="+candidate.sourceIndex+" resumeMs="+Math.max(0L,resumePosition));
