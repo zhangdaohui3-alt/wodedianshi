@@ -84,6 +84,13 @@ public class VodEpisodeRoutePolicyTest {
         assertEquals(2, group.candidates.size());
     }
 
+    @Test public void sharedEpisodeIdentityNormalizationCollapsesEquivalentPunctuation() {
+        assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第 01 集（上）"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第01集(上)"));
+        assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第01集·上"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第01集_上"));
+    }
+
     @Test public void nullOrEmptyInputReturnsNoGroups() {
         assertTrue(VodEpisodeRoutePolicy.group(null).isEmpty());
         assertTrue(VodEpisodeRoutePolicy.group(
