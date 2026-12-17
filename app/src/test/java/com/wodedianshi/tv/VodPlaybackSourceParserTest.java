@@ -68,13 +68,13 @@ public class VodPlaybackSourceParserTest {
     @Test public void capsUntrustedLineAndEpisodeCounts() {
         StringBuilder names = new StringBuilder();
         StringBuilder urls = new StringBuilder();
-        for (int i = 0; i < 40; i++) {
+        for (int i = 0; i < 70; i++) {
             if (i > 0) { names.append("$$$"); urls.append("$$$"); }
             names.append("L").append(i);
             urls.append("E$https://media.example/").append(i).append(".mp4");
         }
         VodPlaybackSourceParser.Result result = VodPlaybackSourceParser.parse(
                 names.toString(), urls.toString());
-        assertEquals(32, result.sources.size());
+        assertEquals(64, result.sources.size());
     }
 }
