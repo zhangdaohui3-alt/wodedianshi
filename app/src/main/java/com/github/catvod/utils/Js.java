@@ -9,11 +9,16 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -29,7 +34,20 @@ public final class Js implements AutoCloseable {
     private static final long DEFAULT_TIMEOUT_MS = 5000L;
     private static final long MAX_TIMEOUT_MS = 60000L;
 
+    private static final ThreadPoolExecutor EVAL_EXECUTOR = new ThreadPoolExecutor(
+            2, 2, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<Runnable>(64),
+            new ThreadFactory() {
+                private final java.util.concurrent.atomic.AtomicInteger next =
+                        new java.util.concurrent.atomic.AtomicInteger();
+                @Override public Thread newThread(Runnable task) {
+                    Thread thread = new Thread(task, "MyTV-Spider-JS-" + next.incrementAndGet());
+                    thread.setDaemon(true);
+                    return thread;
+                }
+            }, new ThreadPoolExecutor.AbortPolicy());
+
     private final Set<Object> activeEngines = Collections.newSetFromMap(new ConcurrentHashMap<Object, Boolean>());
+    private final Set<Future<?>> activeEvaluations = Collections.newSetFromMap(new ConcurrentHashMap<Future<?>, Boolean>());
     private volatile boolean closed;
 
     public Js() { }
@@ -67,6 +85,7 @@ public final class Js implements AutoCloseable {
         } catch (ExecutionException failure) {
             throw asException(failure.getCause());
         } catch (InterruptedException interrupted) {
+            if (pending instanceof Future) ((Future<?>) pending).cancel(true);
             Thread.currentThread().interrupt();
             throw interrupted;
         } catch (NoSuchMethodException incompatible) {
@@ -79,13 +98,36 @@ public final class Js implements AutoCloseable {
 
     public CompletableFuture<String> evalAsync(String source, String options) {
         ensureOpen();
-        return CompletableFuture.supplyAsync(() -> {
+        final CompletableFuture<String> result = new CompletableFuture<>();
+        FutureTask<Void> task = new FutureTask<Void>(() -> {
             try {
-                return eval(source, options);
-            } catch (Exception failure) {
-                throw new CompletionException(failure);
+                result.complete(eval(source, options));
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
             }
+            return null;
+        }) {
+            @Override protected void done() {
+                activeEvaluations.remove(this);
+                if (isCancelled()) result.cancel(false);
+            }
+        };
+        activeEvaluations.add(task);
+        result.whenComplete((value, failure) -> {
+            if (result.isCancelled()) task.cancel(true);
         });
+        if (closed) {
+            task.cancel(true);
+            result.completeExceptionally(new IllegalStateException("Spider JS helper is closed"));
+            return result;
+        }
+        try {
+            EVAL_EXECUTOR.execute(task);
+        } catch (RejectedExecutionException overloaded) {
+            activeEvaluations.remove(task);
+            result.completeExceptionally(overloaded);
+        }
+        return result;
     }
 
     static boolean isSupportedApi(int apiLevel) {
@@ -152,6 +194,8 @@ public final class Js implements AutoCloseable {
     @Override public void close() {
         if (closed) return;
         closed = true;
+        for (Future<?> evaluation : activeEvaluations) evaluation.cancel(true);
+        activeEvaluations.clear();
         for (Object engine : activeEngines) {
             try {
                 engine.getClass().getMethod("cancelPending").invoke(engine);
