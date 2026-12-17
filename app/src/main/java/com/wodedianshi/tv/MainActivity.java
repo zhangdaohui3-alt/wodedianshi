@@ -4261,7 +4261,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private static String normalizeSpiderEpisodeName(String value){
     if(value==null)return "";
-    return value.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\\\s·•._-]+","").trim();
+    return value.trim().replaceAll("[\\s·•._-]+","")
+        .replace('：',':').replace('（','(').replace('）',')')
+        .toLowerCase(java.util.Locale.ROOT);
   }
 
   private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,long resumePosition,Runnable onEnded,Runnable onFailure){
