@@ -7,6 +7,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Map;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -190,6 +191,31 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         return runtime;
     }
 
+    /**
+     * Executes the Java/JAR CatVod playerContent entrypoint and hands every direct
+     * quality route to the same episode route group used by other Spider runtimes.
+     * Parser-required responses are deliberately not exposed as playable media.
+     */
+    public VodEpisodeRoutePolicy.RouteGroup playerContentRoutes(
+            VodSpiderSiteConfig site, String flag, String episodeId, String episodeName,
+            List<String> vipFlags) throws Exception {
+        if (site == null) throw new IllegalArgumentException("Spider site is required");
+        if (episodeId == null || episodeId.trim().isEmpty()
+                || episodeName == null || episodeName.trim().isEmpty()) {
+            throw new IllegalArgumentException("episode identity is required");
+        }
+        VodSpiderJavaRuntime runtime = open(site);
+        String payload = runtime.playerContent(flag, episodeId, vipFlags);
+        VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(payload);
+        if (play.kind != VodSpiderProtocol.PlayKind.DIRECT) {
+            throw new IllegalStateException(play.kind == VodSpiderProtocol.PlayKind.NEEDS_PARSER
+                    ? "Spider playerContent requires parser resolution before playback"
+                    : "Spider playerContent returned no valid playable route");
+        }
+        return VodEpisodeRoutePolicy.Candidate.spiderPlayResult(
+                sourceId(site), episodeId, episodeName, play);
+    }
+
     public synchronized VodSpiderJavaRuntime find(VodSpiderSiteConfig site) {
         if (site == null || closed) return null;
         String id = sourceId(site);
@@ -202,7 +228,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     public void close(VodSpiderSiteConfig site) {
         if (site == null) return;
         String sourceId = sourceId(site);
-        Object sourceLock = sourceLocks.computeIfAbsent(sourceId, ignored -> new Object());
+        Object sourceLock = sourceLock(sourceId);
         // Keep lock order consistent with open(): source lock, then manager
         // monitor. Holding the manager monitor while waiting for sourceLock
         // would deadlock against an opening source publishing its new session.

@@ -4120,9 +4120,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return retryNextSpiderSourceAlternative(item,resumePosition);
     VodEpisodeRoutePolicy.Candidate candidate=item.cmsRouteCandidates.get(nextIndex);
     if(candidate==null||!SourceSelectionPolicy.isHttpUrl(candidate.url))return false;
+    String routeLicense=candidate.sourceId.isEmpty()
+        ?"CMS · "+candidate.sourceName:candidate.sourceName;
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
-        "CMS · "+candidate.sourceName,item.posterUrl);
-    next.playbackHeaders=item.playbackHeaders;
+        routeLicense,item.posterUrl);
+    next.playbackHeaders=VodRequestHeaders.merge(item.playbackHeaders,candidate.requestHeaders);
     next.spiderResolved=item.spiderResolved;
     for(int i=nextIndex+1;i<item.cmsRouteCandidates.size();i++)
       next.cmsRouteCandidates.add(item.cmsRouteCandidates.get(i));
@@ -6164,6 +6166,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       vodSourceWorker.execute(()->{
         VodSpiderProtocol.PlayResult play=null;String resolvedUrl="";String failure=null;
+        String spiderSourceId="";
         java.util.Map<String,String> resolvedHeaders=java.util.Collections.emptyMap();
         try{
           VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
@@ -6171,6 +6174,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(vodSpiderSessions==null)throw new IOException("Spider运行时未初始化");
           // open() registers the per-site loopback proxy before Spider.init(),
           // so playerContent/proxyUrl and subsequent proxy(Map) requests share one live route.
+          spiderSourceId=VodSpiderSessionManager.sourceId(site);
           VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
           String payload=runtime.playerContent(flag,episodeId,java.util.Collections.emptyList());
           play=VodSpiderProtocol.parsePlayerContent(payload);
@@ -6181,7 +6185,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             resolvedHeaders=parsed.headers;
           }else if(play.kind==VodSpiderProtocol.PlayKind.DIRECT&&!play.url.isEmpty()){
             resolvedUrl=play.url;
-            resolvedHeaders=play.headers;
+            resolvedHeaders=VodRequestHeaders.merge(site.headers,play.headers);
           }else throw new IOException("Spider未返回有效HTTP(S)播放地址");
         }catch(Exception error){
           play=null;
@@ -6189,6 +6193,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         final VodSpiderProtocol.PlayResult result=play;
         final String mediaUrl=resolvedUrl;
+        final String mediaSourceId=spiderSourceId;
         final java.util.Map<String,String> mediaHeaders=resolvedHeaders;
         final String errorText=failure;
         uiHandler.post(()->{
@@ -6205,10 +6210,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     (dialog,which)->{
                       dialog.dismiss();
                       startResolvedSpiderPlayback(item,result.qualities.get(which).url,
-                          result.headers,startPosition,result.qualities,which);
+                          mediaHeaders,startPosition,result.qualities,which,mediaSourceId,episodeId);
                     }).setNegativeButton("取消",null).show();
           }else startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition,
-              result.qualities,result.selectedQuality);
+              result.qualities,result.selectedQuality,mediaSourceId,episodeId);
         });
       });
     }catch(Exception rejected){toast("Spider播放任务暂时无法启动");}
@@ -6216,12 +6221,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void startResolvedSpiderPlayback(VodItem requested,String url,
                                            java.util.Map<String,String> headers,long startPosition){
     startResolvedSpiderPlayback(requested,url,headers,startPosition,
-        java.util.Collections.emptyList(),-1);
+        java.util.Collections.emptyList(),-1,"","");
   }
   private void startResolvedSpiderPlayback(VodItem requested,String url,
                                            java.util.Map<String,String> headers,long startPosition,
                                            java.util.List<VodSpiderProtocol.Quality> qualities,
-                                           int selectedQuality){
+                                           int selectedQuality,String spiderSourceId,String spiderEpisodeId){
     if(!SourceSelectionPolicy.isHttpUrl(url)){toast("Spider返回的播放地址无效");return;}
     VodItem resolved=new VodItem(requested.title,requested.identifier,url,
         requested.license,requested.posterUrl);
@@ -6239,7 +6244,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         String key=SourceSelectionPolicy.endpointKey(quality.url);
         if(!seen.add(key))continue;
         resolved.cmsRouteCandidates.add(
-            VodEpisodeRoutePolicy.Candidate.spiderQuality(quality.name,quality.url,i));
+            VodEpisodeRoutePolicy.Candidate.spiderQuality(spiderSourceId,spiderEpisodeId,
+                requested.title,quality.name,quality.url,i,headers));
       }
     }
     startVodPlayback(resolved,startPosition);
