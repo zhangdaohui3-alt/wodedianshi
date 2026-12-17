@@ -39,11 +39,25 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         appContext = context.getApplicationContext();
     }
 
+    /** API-23-safe per-source lock creation without ConcurrentHashMap.computeIfAbsent(). */
+    private Object sourceLock(String sourceId) {
+        Object lock = sourceLocks.get(sourceId);
+        if (lock != null) return lock;
+        synchronized (sourceLocks) {
+            lock = sourceLocks.get(sourceId);
+            if (lock == null) {
+                lock = new Object();
+                sourceLocks.put(sourceId, lock);
+            }
+            return lock;
+        }
+    }
+
     public VodSpiderJavaRuntime open(VodSpiderSiteConfig site) throws Exception {
         ensureOpen();
         if (site == null) throw new IllegalArgumentException("Spider site is required");
         String sourceId = sourceId(site);
-        Object sourceLock = sourceLocks.computeIfAbsent(sourceId, ignored -> new Object());
+        Object sourceLock = sourceLock(sourceId);
         synchronized (sourceLock) {
             ensureOpen();
             return openLocked(site, sourceId);
