@@ -160,6 +160,50 @@ public class VodEpisodeRoutePolicyTest {
                 "https://a.example/480.m3u8"));
     }
 
+
+    @Test public void spiderPlayerContentHandoffRetainsIdentityHeadersAndAllQualityRoutes() throws Exception {
+        VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
+                "{\"url\":{\"position\":1,\"values\":["
+                        + "{\"n\":\"1080P\",\"v\":\"https://a.example/1080.m3u8\"},"
+                        + "{\"n\":\"720P\",\"v\":\"https://a.example/720.m3u8\"}]},"
+                        + "\"header\":{\"User-Agent\":\"MyTV\",\"Referer\":\"https://site.example/\"}}");
+        VodEpisodeRoutePolicy.RouteGroup group =
+                VodEpisodeRoutePolicy.Candidate.spiderPlayResult(
+                        "provider:catvod:one", "episode:movie:123:1", "第1集", play);
+        assertEquals(2, group.candidates.size());
+        assertEquals("provider:catvod:one", group.candidates.get(0).sourceId);
+        assertEquals("episode:movie:123:1", group.candidates.get(1).episodeId);
+        assertEquals("MyTV", group.candidates.get(0).requestHeaders.get("User-Agent"));
+        assertEquals("https://site.example/",
+                group.candidates.get(0).requestHeaders.get("Referer"));
+        assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(group.candidates,
+                "https://a.example/1080.m3u8"));
+    }
+
+    @Test public void spiderParserPageIsNotMistakenForPlayableRoute() throws Exception {
+        VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"jx\":\"https://parser.example/?url=\","
+                        + "\"url\":\"https://vip.example/watch/1\"}");
+        assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER, play.kind);
+        try {
+            VodEpisodeRoutePolicy.Candidate.spiderPlayResult(
+                    "provider", "episode", "第1集", play);
+            fail("parser page must not enter playable route pool");
+        } catch (IllegalArgumentException expected) { }
+    }
+
+    @Test public void spiderProxyHandoffKeepsEpisodeIdentityAndHeaders() {
+        java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+        headers.put("Cookie", "session=abc");
+        VodEpisodeRoutePolicy.Candidate route =
+                VodEpisodeRoutePolicy.Candidate.spiderProxy("provider", "episode-9", "第9集",
+                        "http://127.0.0.1:19090/vod/opaque", headers);
+        headers.put("Cookie", "mutated");
+        assertEquals("provider", route.sourceId);
+        assertEquals("episode-9", route.episodeId);
+        assertEquals("session=abc", route.requestHeaders.get("Cookie"));
+    }
+
     @Test public void SpiderQualityCandidateRejectsInvalidRouteAndIndex() {
         try {
             VodEpisodeRoutePolicy.Candidate.spiderQuality("bad", "javascript:alert(1)", 0);
