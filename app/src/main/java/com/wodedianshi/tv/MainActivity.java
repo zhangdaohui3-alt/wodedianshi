@@ -10370,6 +10370,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!hasControl)return true;
       }
     }
+    // The recovery coordinator must see cross-provider alternatives too.
+    // retryNextSpiderSourceAlternative() resolves them against the exact episode;
+    // hiding them here prevents the coordinator from ever requesting that retry.
+    if(item.sourceAlternatives!=null){
+      for(VodItem alternative:item.sourceAlternatives){
+        if(alternative!=null&&alternative.identifier!=null
+            &&!alternative.identifier.trim().isEmpty())return true;
+      }
+    }
     return item.cmsRouteCandidates!=null
         &&VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url)>=0;
   }
