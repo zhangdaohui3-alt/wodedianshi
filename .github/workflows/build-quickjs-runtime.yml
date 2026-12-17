@@ -72,6 +72,23 @@ jobs:
           path: catvod-spider
           persist-credentials: false
 
+      - name: Remove unnecessary Foojay toolchain resolver
+        working-directory: catvod-spider
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('settings.gradle')
+          source = path.read_text()
+          block = """plugins {
+              id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+          }
+
+          """
+          if source.count(block) != 1:
+              raise SystemExit('Unexpected CatVodSpider Foojay plugin block; refusing an unreviewed edit')
+          path.write_text(source.replace(block, '', 1))
+          PY
+
       - name: Build CatVod QuickJS Function JAR
         run: |
           mkdir -p quickjs-artifacts
