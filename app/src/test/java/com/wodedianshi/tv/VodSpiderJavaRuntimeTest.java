@@ -129,6 +129,14 @@ public class VodSpiderJavaRuntimeTest {
         assertEquals(HashMap.class, category.getParameterTypes()[3]);
     }
 
+
+    @Test public void jarLockIsStablePerKeyWithoutApi24MapHelpers() {
+        Object first = VodSpiderJavaRuntime.jarLock("jar-a");
+        assertNotNull(first);
+        assertTrue(first == VodSpiderJavaRuntime.jarLock("jar-a"));
+        assertFalse(first == VodSpiderJavaRuntime.jarLock("jar-b"));
+    }
+
     @Test public void sameJarBytesReuseStableContentAddress() {
         byte[] jar = new byte[]{'P', 'K', 3, 4, 1, 2, 3};
         assertEquals(VodSpiderSessionManager.jarFileName(jar),
