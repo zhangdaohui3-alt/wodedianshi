@@ -4120,9 +4120,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return retryNextSpiderSourceAlternative(item,resumePosition);
     VodEpisodeRoutePolicy.Candidate candidate=item.cmsRouteCandidates.get(nextIndex);
     if(candidate==null||!SourceSelectionPolicy.isHttpUrl(candidate.url))return false;
+    String routeLicense=candidate.sourceId.isEmpty()
+        ?"CMS · "+candidate.sourceName:candidate.sourceName;
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
-        "CMS · "+candidate.sourceName,item.posterUrl);
-    next.playbackHeaders=item.playbackHeaders;
+        routeLicense,item.posterUrl);
+    next.playbackHeaders=VodRequestHeaders.merge(item.playbackHeaders,candidate.requestHeaders);
     next.spiderResolved=item.spiderResolved;
     for(int i=nextIndex+1;i<item.cmsRouteCandidates.size();i++)
       next.cmsRouteCandidates.add(item.cmsRouteCandidates.get(i));
