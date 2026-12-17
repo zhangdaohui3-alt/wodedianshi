@@ -66,6 +66,50 @@ public class VodSpiderParserResolverTest {
         }
     }
 
+    @Test public void explicitSpiderJxKeepsConfiguredHttpParsersAsFallbacks() throws Exception {
+        VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"jx\":\"https://spider.example/jx?url=\","
+                        + "\"flag\":\"m3u8\",\"url\":\"https://vip.example/watch\"}");
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured = java.util.Arrays.asList(
+                new VodSpiderSiteConfig.ParserEndpoint("wrong type", "https://ignore.example/?url=", 0),
+                new VodSpiderSiteConfig.ParserEndpoint("wrong flag", "https://ignore-flag.example/?url=", 1,
+                        Collections.singletonList("mp4"), Collections.emptyMap()),
+                new VodSpiderSiteConfig.ParserEndpoint("fallback one", "https://fallback.example/one?url=", 1),
+                new VodSpiderSiteConfig.ParserEndpoint("fallback two", "https://fallback.example/two?url=", 1));
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected =
+                VodSpiderParserResolver.selectCandidates(play, configured);
+        assertEquals(3, selected.size());
+        assertEquals("Spider JX", selected.get(0).name);
+        assertEquals("fallback one", selected.get(1).name);
+        assertEquals("fallback two", selected.get(2).name);
+    }
+
+    @Test public void failedSpiderJxFallsThroughToConfiguredHttpParser() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(503).setBody("temporarily unavailable"));
+            server.enqueue(new MockResponse().setResponseCode(200).setBody(
+                    "{\"code\":0,\"data\":{\"url\":\"https://cdn.example/fallback.m3u8\"}}"));
+            server.start();
+
+            String base = server.url("/").toString();
+            VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
+                    "{\"parse\":1,\"jx\":\""+base+"jx?url=\","
+                            + "\"flag\":\"m3u8\",\"url\":\"https://vip.example/watch\"}");
+            java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured = Collections.singletonList(
+                    new VodSpiderSiteConfig.ParserEndpoint("configured fallback",base+"fallback?url=",1));
+
+            VodSpiderParserResolver.Resolved result = VodSpiderParserResolver.resolve(
+                    play,Collections.emptyMap(),5,configured);
+
+            assertEquals("https://cdn.example/fallback.m3u8",result.url);
+            RecordedRequest first = server.takeRequest();
+            RecordedRequest second = server.takeRequest();
+            assertEquals("/jx",first.getRequestUrl().encodedPath());
+            assertEquals("/fallback",second.getRequestUrl().encodedPath());
+            assertEquals("https://vip.example/watch",second.getRequestUrl().queryParameter("url"));
+        }
+    }
+
     @Test public void rejectsHtmlParserPagesThatNeedWebViewSniffing() throws Exception {
         assertNull(VodSpiderParserResolver.parseResponse(
                 "<html><script>player('https://media.example/video.m3u8')</script></html>"));

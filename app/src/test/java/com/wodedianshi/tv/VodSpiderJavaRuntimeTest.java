@@ -3,6 +3,8 @@ package com.wodedianshi.tv;
 import org.junit.Test;
 
 import java.lang.reflect.Method;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,6 +33,29 @@ public class VodSpiderJavaRuntimeTest {
         @Override public AutoCloseable danmaku(String id, Consumer<JSONObject> emit) {
             return () -> { };
         }
+    }
+
+    public static final class LegacyOptionalHookFixture {
+        public boolean manualVideoCheck() { return true; }
+        public boolean isVideoFormat(String url) { return url != null && url.endsWith(".m3u8"); }
+    }
+
+    public static final class MinimalLegacySpiderFixture { }
+
+    @Test public void absentOptionalVideoHooksUseSafeDefaults() throws Exception {
+        MinimalLegacySpiderFixture fixture = new MinimalLegacySpiderFixture();
+        assertFalse(VodSpiderJavaRuntime.invokeOptionalBoolean(fixture, "manualVideoCheck"));
+        assertFalse(VodSpiderJavaRuntime.invokeOptionalBoolean(fixture,
+                "isVideoFormat", "https://example.invalid/video.m3u8"));
+    }
+
+    @Test public void implementedOptionalVideoHooksAreInvoked() throws Exception {
+        LegacyOptionalHookFixture fixture = new LegacyOptionalHookFixture();
+        assertTrue(VodSpiderJavaRuntime.invokeOptionalBoolean(fixture, "manualVideoCheck"));
+        assertTrue(VodSpiderJavaRuntime.invokeOptionalBoolean(fixture,
+                "isVideoFormat", "https://example.invalid/video.m3u8"));
+        assertFalse(VodSpiderJavaRuntime.invokeOptionalBoolean(fixture,
+                "isVideoFormat", "https://example.invalid/page.html"));
     }
 
     @Test public void acceptsQualifiedAndDefaultPackageClassNames() {
@@ -102,5 +127,41 @@ public class VodSpiderJavaRuntimeTest {
         assertNotNull(detail);
         assertNotNull(category);
         assertEquals(HashMap.class, category.getParameterTypes()[3]);
+    }
+
+    @Test public void sameJarBytesReuseStableContentAddress() {
+        byte[] jar = new byte[]{'P', 'K', 3, 4, 1, 2, 3};
+        assertEquals(VodSpiderSessionManager.jarFileName(jar),
+                VodSpiderSessionManager.jarFileName(jar.clone()));
+    }
+
+    @Test public void changedJarBytesGetDifferentInstallPath() {
+        byte[] first = new byte[]{'P', 'K', 3, 4, 1, 2, 3};
+        byte[] updated = new byte[]{'P', 'K', 3, 4, 1, 2, 4};
+        assertFalse(VodSpiderSessionManager.jarFileName(first).equals(
+                VodSpiderSessionManager.jarFileName(updated)));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsNonJarContentAddressInput() {
+        VodSpiderSessionManager.jarFileName(new byte[]{1, 2, 3, 4});
+    }
+
+    @Test public void contentAddressedJarFileIsReusedOnlyForExactBytes() throws Exception {
+        File file = File.createTempFile("spider-immutable-", ".jar");
+        byte[] original = new byte[]{'P', 'K', 3, 4, 1, 2, 3};
+        try {
+            try (FileOutputStream output = new FileOutputStream(file)) {
+                output.write(original);
+            }
+            assertTrue(VodSpiderJavaRuntime.fileMatches(file, original));
+            assertFalse(VodSpiderJavaRuntime.fileMatches(file,
+                    new byte[]{'P', 'K', 3, 4, 1, 2, 4}));
+            assertFalse(VodSpiderJavaRuntime.fileMatches(file,
+                    new byte[]{'P', 'K'}));
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+        }
     }
 }

@@ -87,13 +87,18 @@ public final class VodSpiderParserResolver {
         java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> candidates=new java.util.ArrayList<>();
         String explicit=play==null||play.parser==null?"":play.parser.trim();
         if(isHttpUrlTemplate(explicit)){
-            candidates.add(new VodSpiderSiteConfig.ParserEndpoint("Spider JX",explicit,0));
-        }else if(explicit.isEmpty()||"1".equals(explicit)||"true".equalsIgnoreCase(explicit)){
+            // Try the Spider's own JX endpoint first, then compatible configured
+            // HTTP parsers as recovery alternatives if that endpoint is down.
+            candidates.add(new VodSpiderSiteConfig.ParserEndpoint("Spider JX",explicit,1));
+        }
+        if(explicit.isEmpty()||"1".equals(explicit)||"true".equalsIgnoreCase(explicit)
+                ||isHttpUrlTemplate(explicit)){
             if(configuredParsers!=null)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers) {
                 // TVBox type 1 is the HTTP JSON contract handled here.
                 // type 0 needs WebView sniffing; types 2/3 need JAR extensions; type 4 aggregates.
                 if(parser==null||parser.type!=1||!isHttpUrlTemplate(parser.url))continue;
                 if(!parser.flags.isEmpty()&&!parser.flags.contains(play.flag))continue;
+                if(isHttpUrlTemplate(explicit)&&explicit.equals(parser.url))continue;
                 candidates.add(parser);
             }
         }
