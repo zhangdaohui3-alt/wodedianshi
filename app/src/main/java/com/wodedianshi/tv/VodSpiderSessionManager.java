@@ -20,6 +20,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     private final Context appContext;
     private final Map<String, VodSpiderJavaRuntime> sessions = new LinkedHashMap<>();
     private final Map<String, String> siteKeysBySource = new LinkedHashMap<>();
+    private final Map<String, String> sessionFingerprints = new LinkedHashMap<>();
     private boolean closed;
 
     public VodSpiderSessionManager(Context context) {
@@ -31,8 +32,15 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         ensureOpen();
         if (site == null) throw new IllegalArgumentException("Spider site is required");
         String sourceId = sourceId(site);
+        String fingerprint = runtimeConfigFingerprint(site);
         VodSpiderJavaRuntime existing = sessions.get(sourceId);
-        if (existing != null) return existing;
+        if (existing != null) {
+            if (fingerprint.equals(sessionFingerprints.get(sourceId))) return existing;
+            sessions.remove(sourceId);
+            siteKeysBySource.remove(sourceId);
+            sessionFingerprints.remove(sourceId);
+            existing.close();
+        }
         // A CatVod siteKey is the namespace for Net/Local/proxyUrl. Never keep
         // two different JAR revisions active under the same key at once.
         java.util.Iterator<Map.Entry<String, String>> active = siteKeysBySource.entrySet().iterator();
@@ -41,6 +49,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             if (site.key.equals(row.getValue()) && !sourceId.equals(row.getKey())) {
                 VodSpiderJavaRuntime previous = sessions.remove(row.getKey());
                 if (previous != null) previous.close();
+                sessionFingerprints.remove(row.getKey());
                 active.remove();
             }
         }
@@ -77,6 +86,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 appContext, sourceId, site.key, jar, className, site.ext);
         sessions.put(sourceId, runtime);
         siteKeysBySource.put(sourceId, site.key);
+        sessionFingerprints.put(sourceId, fingerprint);
         return runtime;
     }
 
@@ -90,6 +100,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         String sourceId = sourceId(site);
         VodSpiderJavaRuntime runtime = sessions.remove(sourceId);
         siteKeysBySource.remove(sourceId);
+        sessionFingerprints.remove(sourceId);
         if (runtime != null) runtime.close();
     }
 
@@ -99,6 +110,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
         sessions.clear();
         siteKeysBySource.clear();
+        sessionFingerprints.clear();
     }
 
     private void ensureOpen() {
