@@ -388,6 +388,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Cursor is a stable source ID, not a mutable list index. Reordering the registry
   // cannot silently skip or repeat providers between pagination batches.
   private String vodSourceCatalogueNextSourceId="";
+  // Spider providers use their own stable-key cursor; otherwise registries above 32
+  // entries would keep querying only the first page of Spider descriptors.
+  private String vodSpiderCatalogueNextSourceKey="";
   private int vodSourceCataloguePageStartCount=0;
   private boolean vodSourceCataloguePageInProgress=false;
   private boolean vodSourceCataloguePageHadIncompleteBatch=false;
@@ -4775,7 +4778,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // or its remote-focus restoration attached to a view that has been replaced.
     clearVodPaginationPendingUiState();
     if(!"我的影视源".equals(category)||forceRefresh){
-      vodSourceCataloguePage=1;vodSourceCatalogueNextSourceId="";vodSourceCataloguePageInProgress=false;vodSourceCataloguePageHadIncompleteBatch=false;
+      vodSourceCataloguePage=1;vodSourceCatalogueNextSourceId="";vodSpiderCatalogueNextSourceKey="";vodSourceCataloguePageInProgress=false;vodSourceCataloguePageHadIncompleteBatch=false;
       vodSourceCatalogueLoadingMore=false;vodSourceCatalogueHasMore=false;
       currentVodSourceCatalogueItems=new ArrayList<>();
     }
@@ -4824,6 +4827,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean sourceBackedCatalogue=isChinaSourceBackedCategory(category);
       final int[] configuredSourceBatchEnd={0},configuredSourceEligibleCount={0};
       final String[] configuredSourceFirstId={""},configuredSourceNextId={""};
+      final String[] configuredSpiderFirstKey={""},configuredSpiderNextKey={""};
+      final int[] configuredSpiderEligibleCount={0};
       final boolean[] configuredSourceBatchComplete={true};
       final int[] configuredSourceCooldownSkipped={0};
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
@@ -5122,9 +5127,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if((titleSearch&&!searchTerm.isEmpty())||sourceBackedCatalogue){
               for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
                 if(spiderSite==null)continue;
-
                 enabledSpiderSources++;
-                // Expand the enabled Java Spider provider pool; the shared source worker still caps active calls at 8.
+                if(sourceBackedCatalogue&&enabledSpiderSources==1)
+                  configuredSpiderFirstKey[0]=spiderSite.key;
+                if(sourceBackedCatalogue&&enabledSpiderSources==MAX_VOD_SPIDER_CATALOGUE_SOURCES+1)
+                  configuredSpiderNextKey[0]=spiderSite.key;
+                if(sourceBackedCatalogue)configuredSpiderEligibleCount[0]=enabledSpiderSources;
+                // Initial discovery is bounded; later pages rotate by stable Spider key.
                 if(enabledSpiderSources>MAX_VOD_SPIDER_CATALOGUE_SOURCES)continue;
                 final VodSpiderSiteConfig selectedSpider=spiderSite;
                 sourceFutures.add(sourceCompletion.submit(()->fetchSpiderVodCatalogue(
@@ -5190,6 +5199,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
                 :configuredSourceFirstId[0];
+            vodSpiderCatalogueNextSourceKey=initialBatchComplete
+                ?(configuredSpiderEligibleCount[0]>MAX_VOD_SPIDER_CATALOGUE_SOURCES
+                    ?configuredSpiderNextKey[0]:configuredSpiderFirstKey[0])
+                :configuredSpiderFirstKey[0];
+            vodSpiderCatalogueNextSourceKey=initialBatchComplete
+                ?(configuredSpiderEligibleCount[0]>MAX_VOD_SPIDER_CATALOGUE_SOURCES
+                    ?configuredSpiderNextKey[0]:configuredSpiderFirstKey[0])
+                :configuredSpiderFirstKey[0];
             // Retry an incomplete first batch before advancing the stable source cursor.
             vodSourceCataloguePage=initialBatchComplete?(moreInitialSources?0:1):0;
             vodSourceCataloguePageStartCount=result.size();
@@ -5295,12 +5312,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       try{
         VodSourceRegistryStore.RegistrySnapshot registry=VodSourceRegistryStore.readRegistry(this);
         if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
-        ArrayList<VodSpiderSiteConfig> eligibleSpiderSites=new ArrayList<>();
+        ArrayList<VodSpiderSiteConfig> allEligibleSpiderSites=new ArrayList<>();
+        ArrayList<String> eligibleSpiderKeys=new ArrayList<>();
         for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
           if(spiderSite==null)continue;
-          eligibleSpiderSites.add(spiderSite);
-          if(eligibleSpiderSites.size()>=MAX_VOD_SPIDER_CATALOGUE_SOURCES)break;
+          allEligibleSpiderSites.add(spiderSite);
+          eligibleSpiderKeys.add(spiderSite.key);
         }
+        int spiderStart=VodSourceCursorPolicy.startIndex(
+            eligibleSpiderKeys,vodSpiderCatalogueNextSourceKey);
+        int spiderEnd=Math.min(allEligibleSpiderSites.size(),
+            spiderStart+MAX_VOD_SPIDER_CATALOGUE_SOURCES);
+        ArrayList<VodSpiderSiteConfig> eligibleSpiderSites=new ArrayList<>(
+            allEligibleSpiderSites.subList(spiderStart,spiderEnd));
         hasEligibleSpiderSites[0]=!eligibleSpiderSites.isEmpty();
         ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
         for(VodSourceDefinition source:registry.sources){
@@ -5315,10 +5339,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         int sourceStart=VodSourceCursorPolicy.startIndex(
             eligibleSourceIds,vodSourceCatalogueNextSourceId);
+        // Once the CMS cursor has wrapped but Spider still has unseen providers,
+        // don't waste another batch re-fetching the already-covered CMS page.
+        boolean spiderBatchInProgress=spiderStart>0;
+        if(spiderBatchInProgress&&!eligibleSourceIds.isEmpty()
+            &&sourceStart==0&&eligibleSourceIds.size()<=32)
+          sourceStart=eligibleSources.size();
         sourceStartHolder[0]=sourceStart;
         int sourceEnd=Math.min(eligibleSources.size(),sourceStart+32);
         sourceEndHolder[0]=sourceEnd;
-        lastSourceBatchHolder[0]=sourceEnd>=eligibleSources.size();
+        lastSourceBatchHolder[0]=sourceEnd>=eligibleSources.size()
+            &&spiderEnd>=allEligibleSpiderSites.size();
         for(int sourceIndex=sourceStart;sourceIndex<sourceEnd;sourceIndex++){
           final VodSourceDefinition selectedSource=eligibleSources.get(sourceIndex);
           if(!VodSourceRegistryStore.canAttempt(this,selectedSource.id,System.currentTimeMillis())){
@@ -5388,10 +5419,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           return;
         }
         boolean pageCycleComplete=pageComplete;
-        if(sourceCursorMayAdvance[0]&&!eligibleSourceIds.isEmpty()){
-          if(sourceStartHolder[0]==0)vodSourceCataloguePageHadIncompleteBatch=false;
-          vodSourceCatalogueNextSourceId=VodSourceCursorPolicy.nextCursor(
-              eligibleSourceIds,sourceEndHolder[0]);
+        if(sourceCursorMayAdvance[0]){
+          if(!eligibleSourceIds.isEmpty()){
+            if(sourceStartHolder[0]==0)vodSourceCataloguePageHadIncompleteBatch=false;
+            vodSourceCatalogueNextSourceId=VodSourceCursorPolicy.nextCursor(
+                eligibleSourceIds,sourceEndHolder[0]);
+          }
+          if(!eligibleSpiderKeys.isEmpty())
+            vodSpiderCatalogueNextSourceKey=VodSourceCursorPolicy.nextCursor(
+                eligibleSpiderKeys,spiderEnd);
           if(!pageComplete)vodSourceCataloguePageHadIncompleteBatch=true;
           pageCycleComplete=pageComplete&&!vodSourceCataloguePageHadIncompleteBatch;
         }
@@ -5452,7 +5488,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Automatically continue through the remaining enabled providers in
         // bounded batches. Keep each batch short and publish its results before
         // starting the next one, instead of silently stopping after source #8.
-        if(!lastSourceBatchHolder[0]&&!eligibleSourceIds.isEmpty()
+        if(!lastSourceBatchHolder[0]
+            &&(!eligibleSourceIds.isEmpty()||spiderEnd<allEligibleSpiderSites.size())
             &&request==vodRequestId&&currentVodPanel!=null){
           loadMoreVodSourceCatalogue(category,status,results);
         }
