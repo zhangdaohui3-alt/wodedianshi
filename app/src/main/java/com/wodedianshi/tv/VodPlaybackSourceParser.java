@@ -10,7 +10,7 @@ import java.util.List;
  * source lines and episodes. It never resolves, executes, or rewrites URLs.
  */
 public final class VodPlaybackSourceParser {
-    private static final int MAX_LINES = 32;
+    private static final int MAX_LINES = 64;
     private static final int MAX_EPISODES_PER_LINE = 500;
 
     public static final class Episode {
