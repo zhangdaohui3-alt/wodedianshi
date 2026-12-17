@@ -5,6 +5,7 @@ import org.junit.After;
 import org.junit.Test;
 
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.Assert.*;
 
@@ -50,6 +51,21 @@ public class JsTest {
         assertFalse(QuickJS.lastSource.contains("Spider eval does not accept Promise results"));
         assertEquals(1, QuickJS.closeCount.get());
         js.close();
+    }
+
+    @Test public void pendingPromiseCannotBlockSpiderCallerForever() throws Exception {
+        QuickJS.reset();
+        QuickJS.neverComplete = true;
+        Js js = new Js();
+        try {
+            js.eval("new Promise(function(){})", "{\"timeout\":10}");
+            fail("a never-settling Promise must time out");
+        } catch (TimeoutException expected) {
+            assertTrue(QuickJS.lastFuture.isCancelled());
+        } finally {
+            js.close();
+        }
+        assertEquals(1, QuickJS.closeCount.get());
     }
 
     @Test public void closeRejectsSubsequentEvaluations() throws Exception {
