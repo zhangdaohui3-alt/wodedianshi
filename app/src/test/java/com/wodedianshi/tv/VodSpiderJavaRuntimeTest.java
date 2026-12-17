@@ -126,4 +126,22 @@ public class VodSpiderJavaRuntimeTest {
         assertNotNull(category);
         assertEquals(HashMap.class, category.getParameterTypes()[3]);
     }
+
+    @Test public void sameJarBytesReuseStableContentAddress() {
+        byte[] jar = new byte[]{'P', 'K', 3, 4, 1, 2, 3};
+        assertEquals(VodSpiderSessionManager.jarFileName(jar),
+                VodSpiderSessionManager.jarFileName(jar.clone()));
+    }
+
+    @Test public void changedJarBytesGetDifferentInstallPath() {
+        byte[] first = new byte[]{'P', 'K', 3, 4, 1, 2, 3};
+        byte[] updated = new byte[]{'P', 'K', 3, 4, 1, 2, 4};
+        assertFalse(VodSpiderSessionManager.jarFileName(first).equals(
+                VodSpiderSessionManager.jarFileName(updated)));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsNonJarContentAddressInput() {
+        VodSpiderSessionManager.jarFileName(new byte[]{1, 2, 3, 4});
+    }
 }
