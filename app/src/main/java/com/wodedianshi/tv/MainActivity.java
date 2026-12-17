@@ -5342,8 +5342,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Once the CMS cursor has wrapped but Spider still has unseen providers,
         // don't waste another batch re-fetching the already-covered CMS page.
         boolean spiderBatchInProgress=spiderStart>0;
-        if(spiderBatchInProgress&&!eligibleSourceIds.isEmpty()
-            &&sourceStart==0&&eligibleSourceIds.size()<=32)
+        if(spiderBatchInProgress&&!eligibleSourceIds.isEmpty()&&sourceStart==0)
           sourceStart=eligibleSources.size();
         sourceStartHolder[0]=sourceStart;
         int sourceEnd=Math.min(eligibleSources.size(),sourceStart+32);
