@@ -5195,7 +5195,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!result.isEmpty()){
           if(sourceBackedCatalogue){
             boolean initialBatchComplete=configuredSourceBatchComplete[0];
-            boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
+            boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0]
+                ||configuredSpiderEligibleCount[0]>MAX_VOD_SPIDER_CATALOGUE_SOURCES;
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
                 :configuredSourceFirstId[0];
@@ -5226,7 +5227,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }else if(cached.isEmpty()){
           if(sourceBackedCatalogue){
             boolean initialBatchComplete=configuredSourceBatchComplete[0];
-            boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0];
+            boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0]
+                ||configuredSpiderEligibleCount[0]>MAX_VOD_SPIDER_CATALOGUE_SOURCES;
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
                 :configuredSourceFirstId[0];
@@ -5316,7 +5318,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         VodSourceRegistryStore.RegistrySnapshot registry=VodSourceRegistryStore.readRegistry(this);
         if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
         ArrayList<VodSpiderSiteConfig> allEligibleSpiderSites=new ArrayList<>();
-        
         for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
           if(spiderSite==null)continue;
           allEligibleSpiderSites.add(spiderSite);
