@@ -377,7 +377,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Keep catalogue orchestration separate from metadata I/O: nested tasks on one pool can starve each other.
   private final ExecutorService vodWorker = newLatestRequestWorker();
   private final ExecutorService vodMetadataWorker = Executors.newFixedThreadPool(5);
-  private final ExecutorService vodSourceWorker = Executors.newFixedThreadPool(4);
+  private final ExecutorService vodSourceWorker = Executors.newFixedThreadPool(6);
   private VodSpiderSessionManager vodSpiderSessions;
   // Serialize LibVLC JNI startup/teardown away from the UI thread.
   private static final ExecutorService libVlcWorker = Executors.newSingleThreadExecutor();
@@ -2596,6 +2596,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static String vodSourceIdFromIdentifier(String identifier) {
     return VodSourceIdentityPolicy.sourceIdFromIdentifier(identifier);
   }
+  private static final int MAX_VOD_SOURCE_ALTERNATIVES = 64;
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
@@ -2669,7 +2670,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     org.json.JSONArray alternatives=row.optJSONArray("sourceAlternatives");
     if(alternatives!=null){
-      for(int i=0;i<alternatives.length()&&item.sourceAlternatives.size()<12;i++){
+      for(int i=0;i<alternatives.length()&&item.sourceAlternatives.size()<MAX_VOD_SOURCE_ALTERNATIVES;i++){
         org.json.JSONObject alternative=alternatives.optJSONObject(i);
         if(alternative==null)continue;
         VodItem restoredAlternative=vodItemFromJson(alternative);
@@ -3398,7 +3399,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return true;
   }
   private void addVodSourceAlternative(VodItem owner,VodItem alternative){
-    if(owner==null||alternative==null||owner.sourceAlternatives.size()>=12
+    if(owner==null||alternative==null||owner.sourceAlternatives.size()>=MAX_VOD_SOURCE_ALTERNATIVES
         ||owner.identifier.equals(alternative.identifier))return;
     for(VodItem existing:owner.sourceAlternatives)
       if(existing!=null&&alternative.identifier.equals(existing.identifier))return;
@@ -4096,6 +4097,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       for(int i=1;i<item.t4RouteCandidates.size();i++)
         next.t4RouteCandidates.add(item.t4RouteCandidates.get(i));
       next.cmsRouteCandidates.addAll(item.cmsRouteCandidates);
+      for(VodItem alternative:item.sourceAlternatives)
+        addVodSourceAlternative(next,alternative);
       vodRouteRetryPending=true;
       saveLiveDiagnostic("VOD_T4_ROUTE_RETRY","same episode; nextFlag="
           +safeDiagnosticDetail(nextEpisode.lineName)+" resumeMs="+Math.max(0L,resumePosition));
@@ -4104,9 +4107,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       startVodPlayback(next,Math.max(0L,resumePosition));
       return true;
     }
-    if(item.cmsRouteCandidates==null||item.cmsRouteCandidates.isEmpty())return false;
+    if(item.cmsRouteCandidates==null||item.cmsRouteCandidates.isEmpty())
+      return retryNextSpiderSourceAlternative(item,resumePosition);
     int nextIndex=VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url);
-    if(nextIndex<0||nextIndex>=item.cmsRouteCandidates.size())return false;
+    if(nextIndex<0||nextIndex>=item.cmsRouteCandidates.size())
+      return retryNextSpiderSourceAlternative(item,resumePosition);
     VodEpisodeRoutePolicy.Candidate candidate=item.cmsRouteCandidates.get(nextIndex);
     if(candidate==null||!SourceSelectionPolicy.isHttpUrl(candidate.url))return false;
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
@@ -4114,6 +4119,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     next.playbackHeaders=item.playbackHeaders;
     for(int i=nextIndex+1;i<item.cmsRouteCandidates.size();i++)
       next.cmsRouteCandidates.add(item.cmsRouteCandidates.get(i));
+    for(VodItem alternative:item.sourceAlternatives)
+      addVodSourceAlternative(next,alternative);
     vodRouteRetryPending=true;
     saveLiveDiagnostic("VOD_ROUTE_RETRY","same episode; nextSource="+safeDiagnosticDetail(candidate.sourceName)
         +" sourceIndex="+candidate.sourceIndex+" resumeMs="+Math.max(0L,resumePosition));
@@ -4122,6 +4129,138 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
     startVodPlayback(next,Math.max(0L,resumePosition));
     return true;
+  }
+
+  /**
+   * Advances to another enabled Java Spider provider only when it exposes the
+   * exact same episode label. Similar titles alone are never treated as the
+   * same episode; this avoids silently jumping to a different cut or series.
+   */
+  private boolean retryNextSpiderSourceAlternative(VodItem item,long resumePosition){
+    if(item==null||item.sourceAlternatives==null||item.sourceAlternatives.isEmpty()
+        ||vodRouteRetryPending)return false;
+    String episodeName=spiderEpisodeName(item);
+    if(episodeName.isEmpty())return false;
+    final String wanted=normalizeSpiderEpisodeName(episodeName);
+    if(wanted.isEmpty())return false;
+    vodRouteRetryPending=true;
+    saveLiveDiagnostic("VOD_SPIDER_CROSS_SOURCE_RETRY",
+        "sameEpisode="+safeDiagnosticDetail(episodeName)+" alternatives="+item.sourceAlternatives.size());
+    try{
+      vodSourceWorker.execute(()->{
+        VodItem next=null;
+        for(VodItem alternative:item.sourceAlternatives){
+          if(Thread.currentThread().isInterrupted())break;
+          if(alternative==null||alternative.identifier==null)continue;
+          // A same-title catalogue pool can contain CMS, T4 and Spider cards.
+          // Resolve CMS/T4 alternatives against the exact episode label before
+          // falling through to the Java/JAR Spider path.
+          if(alternative.identifier.startsWith("cms:")){
+            VodPlaybackSourceParser.Result parsed=VodPlaybackSourceParser.parse(
+                alternative.cmsPlayFrom,alternative.cmsPlayUrl);
+            VodEpisodeRoutePolicy.RouteGroup group=
+                VodEpisodeRoutePolicy.findExactEpisode(parsed,episodeName);
+            if(group==null||group.candidates.isEmpty())continue;
+            VodEpisodeRoutePolicy.Candidate first=group.candidates.get(0);
+            String episodeId=VodCmsEpisodeIdentityPolicy.buildIdentifier(
+                alternative.identifier,group.episodeName);
+            if(episodeId.isEmpty()||!SourceSelectionPolicy.isHttpUrl(first.url))continue;
+            next=new VodItem(alternative.title+" · "+group.episodeName,episodeId,first.url,
+                "CMS · "+alternative.cmsSourceName+" · "+first.sourceName,
+                alternative.posterUrl);
+            next.playbackHeaders=alternative.playbackHeaders;
+            next.cmsRouteCandidates.addAll(group.candidates);
+            for(VodItem remaining:item.sourceAlternatives)
+              if(remaining!=null&&!alternative.identifier.equals(remaining.identifier))
+                addVodSourceAlternative(next,remaining);
+            break;
+          }
+          if(alternative.identifier.startsWith("t4:")){
+            List<VodT4PlaybackParser.Episode> episodes=
+                VodT4PlaybackParser.parseEpisodes(alternative.cmsPlayFrom,alternative.cmsPlayUrl);
+            VodT4PlaybackParser.Episode selectedEpisode=null;
+            ArrayList<VodT4PlaybackParser.Episode> sameEpisodeRoutes=new ArrayList<>();
+            for(VodT4PlaybackParser.Episode episode:episodes){
+              if(episode!=null&&wanted.equals(normalizeSpiderEpisodeName(episode.name))){
+                if(selectedEpisode==null)selectedEpisode=episode;
+                else if(!selectedEpisode.lineName.equals(episode.lineName)
+                    ||!selectedEpisode.playId.equals(episode.playId))
+                  sameEpisodeRoutes.add(episode);
+              }
+            }
+            if(selectedEpisode==null)continue;
+            next=createT4EpisodeItem(alternative,selectedEpisode);
+            next.t4RouteCandidates.addAll(sameEpisodeRoutes);
+            for(VodItem remaining:item.sourceAlternatives)
+              if(remaining!=null&&!alternative.identifier.equals(remaining.identifier))
+                addVodSourceAlternative(next,remaining);
+            break;
+          }
+          String[] parts=alternative.identifier.split(":",-1);
+          if(parts.length!=3||!parts[0].equals("spider"))continue;
+          String siteKey=parts[1],vodId=decodeSpiderPart(parts[2]);
+          if(vodId.isEmpty())continue;
+          try{
+            VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
+            if(site==null||vodSpiderSessions==null)continue;
+            VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
+            String payload=runtime.detailContent(java.util.Collections.singletonList(vodId));
+            List<VodSpiderCatalogueParser.Item> records=VodSpiderCatalogueParser.parseItems(payload);
+            VodSpiderCatalogueParser.Item record=null;
+            for(VodSpiderCatalogueParser.Item candidate:records)
+              if(candidate!=null&&(vodId.equals(candidate.id)||records.size()==1)){record=candidate;break;}
+            if(record==null)continue;
+            for(VodSpiderEpisodeParser.Line line:VodSpiderEpisodeParser.parse(record.playFrom,record.playUrl)){
+              for(VodSpiderEpisodeParser.Episode episode:line.episodes){
+                if(!wanted.equals(normalizeSpiderEpisodeName(episode.name)))continue;
+                next=new VodItem((record.title.isEmpty()?item.title:record.title)+" · "+episode.name,
+                    spiderEpisodeIdentifier(siteKey,vodId,line.name,episode.id),"",
+                    "Spider · "+site.name+" · "+line.name+" · "+episode.name,
+                    record.poster.isEmpty()?alternative.posterUrl:record.poster);
+                next.playbackHeaders=site.headers;
+                for(VodItem remaining:item.sourceAlternatives)
+                  if(remaining!=null&&!alternative.identifier.equals(remaining.identifier))
+                    addVodSourceAlternative(next,remaining);
+                break;
+              }
+              if(next!=null)break;
+            }
+            if(next!=null)break;
+          }catch(Exception ignored){
+            // One provider must not prevent trying the next exact-episode candidate.
+          }
+        }
+        final VodItem selected=next;
+        uiHandler.post(()->{
+          vodRouteRetryPending=false;
+          if(isFinishing()||isDestroyed()||!activityStarted||currentVodPanel==null)return;
+          if(selected==null){
+            saveLiveDiagnostic("VOD_SPIDER_CROSS_SOURCE_EXHAUSTED",
+                "no exact episode match; automatic title-only fallback refused");
+            return;
+          }
+          saveLiveDiagnostic("VOD_SPIDER_CROSS_SOURCE_SELECTED",
+              safeDiagnosticDetail(selected.license)+" resumeMs="+Math.max(0L,resumePosition));
+          startVodPlayback(selected,Math.max(0L,resumePosition));
+        });
+      });
+      return true;
+    }catch(RejectedExecutionException rejected){
+      vodRouteRetryPending=false;
+      return false;
+    }
+  }
+  private static String spiderEpisodeName(VodItem item){
+    if(item==null)return "";
+    String value=item.license==null?"":item.license.trim();
+    int marker=value.lastIndexOf(" · ");
+    if(marker>=0&&marker+3<value.length())return value.substring(marker+3).trim();
+    String title=item.title==null?"":item.title.trim();
+    marker=title.lastIndexOf(" · ");
+    return marker>=0&&marker+3<title.length()?title.substring(marker+3).trim():"";
+  }
+  private static String normalizeSpiderEpisodeName(String value){
+    return VodEpisodeRoutePolicy.normalizeEpisodeName(value);
   }
 
   private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,long resumePosition,Runnable onEnded,Runnable onFailure){
@@ -4931,18 +5070,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               enabledSupportedSources++;
               if(sourceBackedCatalogue&&enabledSupportedSources==1)
                 configuredSourceFirstId[0]=configuredSource.id;
-              if(sourceBackedCatalogue&&enabledSupportedSources==9)
+              if(sourceBackedCatalogue&&enabledSupportedSources==17)
                 configuredSourceNextId[0]=configuredSource.id;
               // Keep pagination offsets based on the configured source order,
               // not on transient health/cooldown state.
-              if(sourceBackedCatalogue&&enabledSupportedSources>8)continue;
+              if(sourceBackedCatalogue&&enabledSupportedSources>16)continue;
               if(!VodSourceRegistryStore.canAttempt(this,configuredSource.id,
                   System.currentTimeMillis())){
                 if(sourceBackedCatalogue)configuredSourceCooldownSkipped[0]++;
                 continue;
               }
               eligibleSources++;
-              if(cmsSourceCount>=8)break;
+              if(cmsSourceCount>=16)break;
               cmsSourceCount++;
               final VodSourceDefinition cmsSource=configuredSource;
               sourceFutures.add(sourceCompletion.submit(()->{
@@ -4979,14 +5118,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 if(spiderSite==null)continue;
 
                 enabledSpiderSources++;
-                if(enabledSpiderSources>4)continue;
+                if(enabledSpiderSources>8)continue;
                 final VodSpiderSiteConfig selectedSpider=spiderSite;
                 sourceFutures.add(sourceCompletion.submit(()->fetchSpiderVodCatalogue(
                     selectedSpider,category,titleSearch?searchTerm:"")));
               }
             }
             if(sourceBackedCatalogue){
-              configuredSourceBatchEnd[0]=Math.min(enabledSupportedSources,8);
+              configuredSourceBatchEnd[0]=Math.min(enabledSupportedSources,16);
               configuredSourceEligibleCount[0]=enabledSupportedSources+enabledSpiderSources;
             }
             if(sourceBackedCatalogue&&enabledSupportedSources==0&&enabledSpiderSources==0){
@@ -5055,8 +5194,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           renderVodItems(category,result,status,results,false);
           status.setText(sourceBackedCatalogue
               ?("我的影视源".equals(category)
-                  ?"我的影视源 · 已加载 "+result.size()+" 部（最多8路来源、最多4路并发；每路最多40部）"
-                  :"中国影视源 · "+category+" · 已加载 "+result.size()+" 部（最多8路来源、最多4路并发；每路最多40部）")
+                  ?"我的影视源 · 已加载 "+result.size()+" 部（最多16路CMS + 8路Spider来源、最多6路并发；每路最多40部）"
+                  :"中国影视源 · "+category+" · 已加载 "+result.size()+" 部（最多16路CMS + 8路Spider来源、最多6路并发；每路最多40部）")
               :"「"+category+"」 · 暂无可用影视目录");
           // Continue after publishing the first batch so its usable results
           // appear immediately while the remaining enabled sources are scanned.
@@ -5153,7 +5292,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
           if(spiderSite==null)continue;
           eligibleSpiderSites.add(spiderSite);
-          if(eligibleSpiderSites.size()>=4)break;
+          if(eligibleSpiderSites.size()>=8)break;
         }
         hasEligibleSpiderSites[0]=!eligibleSpiderSites.isEmpty();
         ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
@@ -5170,7 +5309,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         int sourceStart=VodSourceCursorPolicy.startIndex(
             eligibleSourceIds,vodSourceCatalogueNextSourceId);
         sourceStartHolder[0]=sourceStart;
-        int sourceEnd=Math.min(eligibleSources.size(),sourceStart+8);
+        int sourceEnd=Math.min(eligibleSources.size(),sourceStart+16);
         sourceEndHolder[0]=sourceEnd;
         lastSourceBatchHolder[0]=sourceEnd>=eligibleSources.size();
         for(int sourceIndex=sourceStart;sourceIndex<sourceEnd;sourceIndex++){
@@ -5832,7 +5971,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ArrayList<VodItem> choices=new ArrayList<>();
     choices.add(item);
     for(VodItem alternative:item.sourceAlternatives)
-      if(alternative!=null&&choices.size()<13)choices.add(alternative);
+      if(alternative!=null&&choices.size()<MAX_VOD_SOURCE_ALTERNATIVES+1)choices.add(alternative);
     if(choices.size()==1){openVodItemFromSource(item);return;}
     ArrayList<String> labels=new ArrayList<>();
     for(int i=0;i<choices.size();i++){
@@ -5917,6 +6056,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               record.poster.isEmpty()?item.posterUrl:record.poster,record.playFrom,record.playUrl,
               record.synopsis,record.year,record.remarks,site.name);
           resolved.playbackHeaders=site.headers;
+          resolved.sourceAlternatives.addAll(item.sourceAlternatives);
         }catch(Exception error){failure=error.getMessage()==null?"Spider详情读取失败":error.getMessage();}
         final VodItem result=resolved;final String errorText=failure;
         uiHandler.post(()->{
@@ -5942,6 +6082,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             spiderEpisodeIdentifier(siteKey,vodId,line.name,episode.id),"",
             "Spider · "+item.cmsSourceName+" · "+line.name+" · "+episode.name,item.posterUrl);
         choice.playbackHeaders=item.playbackHeaders;
+        choice.sourceAlternatives.addAll(item.sourceAlternatives);
         episodes.add(choice);
       }
       if(episodes.size()>=200)break;
@@ -6002,7 +6143,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final String errorText=failure;
         uiHandler.post(()->{
           if(isFinishing()||isDestroyed()||!activityStarted||currentVodPanel==null)return;
-          if(result==null){toast("Spider播放失败："+errorText);return;}
+          if(result==null){
+            if(retryNextCmsVodRoute(item,startPosition))return;
+            toast("Spider播放失败："+errorText);return;
+          }
           if(result.kind==VodSpiderProtocol.PlayKind.DIRECT&&result.qualities.size()>1){
             String[] names=new String[result.qualities.size()];
             for(int i=0;i<names.length;i++)names[i]=result.qualities.get(i).name;
@@ -6024,6 +6168,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     VodItem resolved=new VodItem(requested.title,requested.identifier,url,
         requested.license,requested.posterUrl);
     resolved.playbackHeaders=VodRequestHeaders.merge(requested.playbackHeaders,headers);
+    resolved.sourceAlternatives.addAll(requested.sourceAlternatives);
     resolved.spiderResolved=true;
     startVodPlayback(resolved,startPosition);
   }
@@ -6202,6 +6347,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           "CMS · "+item.cmsSourceName+" · "+first.sourceName+" · "+group.episodeName,item.posterUrl);
       episodeItem.playbackHeaders=item.playbackHeaders;
       episodeItem.cmsRouteCandidates.addAll(group.candidates);
+      for(VodItem alternative:item.sourceAlternatives)
+        addVodSourceAlternative(episodeItem,alternative);
       episodes.add(episodeItem);
     }
     if(episodes.isEmpty()){
@@ -6237,8 +6384,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           VodItem selected=new VodItem(episode.title,episode.identifier,candidate.url,
               "CMS · "+candidate.sourceName,episode.posterUrl);
           selected.playbackHeaders=episode.playbackHeaders;
+          int marker=episode.title==null?-1:episode.title.lastIndexOf(" · ");
+          String episodeLabel=marker>=0?episode.title.substring(marker+3):"";
+          selected.license="CMS · "+candidate.sourceName+" · "+episodeLabel;
           for(int i=which+1;i<episode.cmsRouteCandidates.size();i++)
             selected.cmsRouteCandidates.add(episode.cmsRouteCandidates.get(i));
+          for(VodItem alternative:episode.sourceAlternatives)
+            addVodSourceAlternative(selected,alternative);
           playVodInside(selected);
         }).setNegativeButton("返回",null).show();
   }
@@ -6308,9 +6460,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private VodItem createT4EpisodeItem(VodItem parent,VodT4PlaybackParser.Episode episode){
     String id=VodT4EpisodeIdentityPolicy.buildIdentifier(parent.identifier,episode.name);
     VodItem choice=new VodItem(parent.title+" · "+episode.name,id,
-        episode.isDirect()?episode.playId:"","T4 HTTP · "+parent.cmsSourceName+" · "+episode.lineName,
-        parent.posterUrl);
+        episode.isDirect()?episode.playId:"","T4 HTTP · "+parent.cmsSourceName+" · "+episode.lineName
+            +" · "+episode.name,parent.posterUrl);
     choice.t4Api=parent.t4Api;choice.t4Extension=parent.t4Extension;
+    for(VodItem alternative:parent.sourceAlternatives)
+      addVodSourceAlternative(choice,alternative);
     choice.playbackHeaders=parent.playbackHeaders;
     choice.t4PlayFlag=episode.lineName;
     choice.t4PlayId=episode.isDirect()?"":episode.playId;

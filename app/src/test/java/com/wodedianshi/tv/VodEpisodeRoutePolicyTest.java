@@ -63,6 +63,34 @@ public class VodEpisodeRoutePolicyTest {
                 "https://media.example/Film.m3u8"));
     }
 
+    @Test public void findsOnlyExactEpisodeAcrossProviderLines() {
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "线路A$$线路B",
+                "第 01 集$https://a.example/1.m3u8"
+                        + "$$第02集$https://b.example/2.m3u8");
+        assertNotNull(VodEpisodeRoutePolicy.findExactEpisode(parsed, "第01集"));
+        assertNull(VodEpisodeRoutePolicy.findExactEpisode(parsed, "第03集"));
+        assertNull(VodEpisodeRoutePolicy.findExactEpisode(parsed, ""));
+    }
+
+    @Test public void spiderAndCmsEpisodeNormalizationTreatsWhitespaceAndPunctuationConsistently() {
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "线路A$$线路B",
+                "第 01 集（上）$https://a.example/1.m3u8"
+                        + "$$第01集(上)$https://b.example/1.m3u8");
+        VodEpisodeRoutePolicy.RouteGroup group =
+                VodEpisodeRoutePolicy.findExactEpisode(parsed, "第01集（上）");
+        assertNotNull(group);
+        assertEquals(2, group.candidates.size());
+    }
+
+    @Test public void sharedEpisodeIdentityNormalizationCollapsesEquivalentPunctuation() {
+        assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第 01 集（上）"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第01集(上)"));
+        assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第01集·上"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第01集_上"));
+    }
+
     @Test public void nullOrEmptyInputReturnsNoGroups() {
         assertTrue(VodEpisodeRoutePolicy.group(null).isEmpty());
         assertTrue(VodEpisodeRoutePolicy.group(

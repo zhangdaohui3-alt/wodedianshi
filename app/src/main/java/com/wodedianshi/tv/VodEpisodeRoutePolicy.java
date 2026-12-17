@@ -70,6 +70,16 @@ public final class VodEpisodeRoutePolicy {
         return Collections.unmodifiableList(result);
     }
 
+    /** Finds one exact episode group across a provider's playback lines. */
+    public static RouteGroup findExactEpisode(VodPlaybackSourceParser.Result parsed, String requestedName) {
+        String wanted = normalizeEpisodeName(requestedName);
+        if (wanted.isEmpty()) return null;
+        for (RouteGroup group : group(parsed)) {
+            if (wanted.equals(normalizeEpisodeName(group.episodeName))) return group;
+        }
+        return null;
+    }
+
     /** Returns the next candidate after the active URL, or -1 when exhausted. */
     public static int nextCandidateIndex(List<Candidate> candidates, String currentUrl) {
         if (candidates == null || candidates.isEmpty()) return -1;
@@ -94,8 +104,14 @@ public final class VodEpisodeRoutePolicy {
     }
 
     private static String normalize(String value) {
+        return normalizeEpisodeName(value);
+    }
+
+    /** Shared strict episode identity normalization for every Spider provider. */
+    public static String normalizeEpisodeName(String value) {
         if (value == null) return "";
-        String normalized = value.trim().replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
-        return normalized.replace('：', ':').replace('（', '(').replace('）', ')');
+        return value.trim().replaceAll("[\\s·•._-]+", "")
+                .replace('：', ':').replace('（', '(').replace('）', ')')
+                .toLowerCase(Locale.ROOT);
     }
 }
