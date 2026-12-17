@@ -62,8 +62,7 @@ public final class Js implements AutoCloseable {
             throw new IllegalStateException(
                     "Packaged QuickJS runtime lacks the timed evaluation API", incompatible);
         } finally {
-            activeEngines.remove(engine);
-            closeEngine(engine);
+            if (activeEngines.remove(engine)) closeEngine(engine);
         }
     }
 
