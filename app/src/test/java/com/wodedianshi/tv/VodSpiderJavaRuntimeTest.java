@@ -3,6 +3,8 @@ package com.wodedianshi.tv;
 import org.junit.Test;
 
 import java.lang.reflect.Method;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -143,5 +145,23 @@ public class VodSpiderJavaRuntimeTest {
     @Test(expected = IllegalArgumentException.class)
     public void rejectsNonJarContentAddressInput() {
         VodSpiderSessionManager.jarFileName(new byte[]{1, 2, 3, 4});
+    }
+
+    @Test public void contentAddressedJarFileIsReusedOnlyForExactBytes() throws Exception {
+        File file = File.createTempFile("spider-immutable-", ".jar");
+        byte[] original = new byte[]{'P', 'K', 3, 4, 1, 2, 3};
+        try {
+            try (FileOutputStream output = new FileOutputStream(file)) {
+                output.write(original);
+            }
+            assertTrue(VodSpiderJavaRuntime.fileMatches(file, original));
+            assertFalse(VodSpiderJavaRuntime.fileMatches(file,
+                    new byte[]{'P', 'K', 3, 4, 1, 2, 4}));
+            assertFalse(VodSpiderJavaRuntime.fileMatches(file,
+                    new byte[]{'P', 'K'}));
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+        }
     }
 }
