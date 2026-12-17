@@ -180,6 +180,23 @@ public class VodEpisodeRoutePolicyTest {
                 "https://a.example/1080.m3u8"));
     }
 
+    @Test public void spiderQualityFallbackRetainsProviderEpisodeAndImmutableHeaders() {
+        java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+        headers.put("Referer", "https://provider.example/");
+        VodEpisodeRoutePolicy.Candidate route =
+                VodEpisodeRoutePolicy.Candidate.spiderQuality("provider:one", "episode:42",
+                        "第42集", "720P", "https://media.example/720.m3u8", 1, headers);
+        headers.put("Referer", "https://mutated.example/");
+        assertEquals("provider:one", route.sourceId);
+        assertEquals("episode:42", route.episodeId);
+        assertEquals("第42集", route.episodeName);
+        assertEquals("https://provider.example/", route.requestHeaders.get("Referer"));
+        try {
+            route.requestHeaders.put("Cookie", "not-allowed");
+            fail("request headers must be immutable");
+        } catch (UnsupportedOperationException expected) { }
+    }
+
     @Test public void spiderParserPageIsNotMistakenForPlayableRoute() throws Exception {
         VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
                 "{\"parse\":1,\"jx\":\"https://parser.example/?url=\","
