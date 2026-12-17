@@ -88,13 +88,13 @@ public class VodSpiderParserResolverTest {
         try (MockWebServer server = new MockWebServer()) {
             server.enqueue(new MockResponse().setResponseCode(503).setBody("temporarily unavailable"));
             server.enqueue(new MockResponse().setResponseCode(200).setBody(
-                    "{\\"code\\":0,\\"data\\":{\\"url\\":\\"https://cdn.example/fallback.m3u8\\"}}"));
+                    "{\"code\":0,\"data\":{\"url\":\"https://cdn.example/fallback.m3u8\"}}"));
             server.start();
 
             String base = server.url("/").toString();
             VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
-                    "{\\"parse\\":1,\\"jx\\":\\""+base+"jx?url=\\","
-                            + "\\"flag\\":\\"m3u8\\",\\"url\\":\\"https://vip.example/watch\\"}");
+                    "{\"parse\":1,\"jx\":\""+base+"jx?url=\","
+                            + "\"flag\":\"m3u8\",\"url\":\"https://vip.example/watch\"}");
             java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured = Collections.singletonList(
                     new VodSpiderSiteConfig.ParserEndpoint("configured fallback",base+"fallback?url=",1));
 
