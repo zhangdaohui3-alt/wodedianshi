@@ -126,7 +126,7 @@ public class VodEpisodeRoutePolicyTest {
         StringBuilder names = new StringBuilder();
         StringBuilder urls = new StringBuilder();
         for (int i = 0; i < 70; i++) {
-            if (i > 0) { names.append("$$"); urls.append("$$"); }
+            if (i > 0) { names.append("$$$"); urls.append("$$$"); }
             names.append("线路").append(i);
             urls.append("第01集$https://route").append(i).append(".example/video.m3u8");
         }
