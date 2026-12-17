@@ -68,6 +68,41 @@ public class JsTest {
         assertEquals(1, QuickJS.closeCount.get());
     }
 
+
+    @Test public void cancelingAsyncEvaluationCancelsPromiseAndClosesEngine() throws Exception {
+        QuickJS.reset();
+        QuickJS.neverComplete = true;
+        Js js = new Js();
+        java.util.concurrent.CompletableFuture<String> pending =
+                js.evalAsync("new Promise(function(){})", "{\\"timeout\\":30000}");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (QuickJS.lastFuture == null && System.nanoTime() < deadline) Thread.yield();
+        assertNotNull(QuickJS.lastFuture);
+        assertTrue(pending.cancel(true));
+        long closeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (QuickJS.closeCount.get() == 0 && System.nanoTime() < closeDeadline) Thread.yield();
+        assertTrue("underlying Promise must be cancelled", QuickJS.lastFuture.isCancelled());
+        assertEquals(1, QuickJS.closeCount.get());
+        js.close();
+    }
+
+    @Test public void closingHelperCancelsQueuedAndRunningAsyncEvaluations() throws Exception {
+        QuickJS.reset();
+        QuickJS.neverComplete = true;
+        Js js = new Js();
+        java.util.concurrent.CompletableFuture<String> pending =
+                js.evalAsync("new Promise(function(){})", "{\\"timeout\\":30000}");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (QuickJS.lastFuture == null && System.nanoTime() < deadline) Thread.yield();
+        assertNotNull(QuickJS.lastFuture);
+        js.close();
+        long closeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (!pending.isDone() && System.nanoTime() < closeDeadline) Thread.yield();
+        assertTrue(pending.isCancelled() || pending.isCompletedExceptionally());
+        assertTrue(QuickJS.lastFuture.isCancelled());
+        assertEquals(1, QuickJS.closeCount.get());
+    }
+
     @Test public void closeRejectsSubsequentEvaluations() throws Exception {
         Js js = new Js();
         js.close();
