@@ -7,6 +7,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class QuickJS {
     public static volatile long lastTimeoutMs;
     public static volatile String lastSource;
+    public static volatile boolean neverComplete;
+    public static volatile CompletableFuture<Object> lastFuture;
     public static final AtomicInteger closeCount = new AtomicInteger();
     public static final AtomicInteger cancelCount = new AtomicInteger();
 
@@ -15,7 +17,8 @@ public final class QuickJS {
     public CompletableFuture<Object> evaluateTimed(long timeoutMs, String source, String name) {
         lastTimeoutMs = timeoutMs;
         lastSource = source;
-        return CompletableFuture.completedFuture("42");
+        lastFuture = neverComplete ? new CompletableFuture<>() : CompletableFuture.completedFuture("42");
+        return lastFuture;
     }
 
     public void cancelPending() {
@@ -29,6 +32,8 @@ public final class QuickJS {
     public static void reset() {
         lastTimeoutMs = 0L;
         lastSource = null;
+        neverComplete = false;
+        lastFuture = null;
         closeCount.set(0);
         cancelCount.set(0);
     }
