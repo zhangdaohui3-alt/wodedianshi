@@ -95,6 +95,23 @@ public final class VodEpisodeRoutePolicy {
                 throw new IllegalArgumentException("valid Spider quality URL and index are required");
             return new Candidate("Spider · " + name, name, url.trim(), 0, qualityIndex);
         }
+
+        /** Creates a Spider quality fallback without dropping its provider, episode or headers. */
+        public static Candidate spiderQuality(String sourceId, String episodeId,
+                                              String episodeName, String qualityName,
+                                              String url, int qualityIndex,
+                                              Map<String, String> requestHeaders) {
+            String name = qualityName == null || qualityName.trim().isEmpty()
+                    ? "线路 " + (qualityIndex + 1) : qualityName.trim();
+            if (sourceId == null || sourceId.trim().isEmpty()
+                    || episodeId == null || episodeId.trim().isEmpty()
+                    || episodeName == null || episodeName.trim().isEmpty()
+                    || qualityIndex < 0 || !SourceSelectionPolicy.isHttpUrl(url)) {
+                throw new IllegalArgumentException("Spider quality identity and HTTP route are required");
+            }
+            return new Candidate("Spider · " + name, episodeName.trim(), url.trim(),
+                    0, qualityIndex, sourceId.trim(), episodeId.trim(), requestHeaders);
+        }
     }
 
     public static final class RouteGroup {
