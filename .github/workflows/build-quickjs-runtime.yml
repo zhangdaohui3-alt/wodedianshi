@@ -72,7 +72,17 @@ jobs:
           path: catvod-spider
           persist-credentials: false
 
-      - name: Build CatVod QuickJS Function JAR\n        run: |\n          mkdir -p quickjs-artifacts\n          cp quickjs-wrapper/build/libs/wrapper-java-0.1.0-SNAPSHOT.jar catvod-spider/app/libs/quickjs-api.jar\n          sudo ln -sf \"$(command -v pwsh)\" /usr/local/bin/powershell\n          cd catvod-spider\n          chmod +x ./gradlew\n          ./gradlew --no-daemon spiderJar -PspiderOutput=../quickjs-artifacts/custom_spider.jar\n          test -s ../quickjs-artifacts/custom_spider.jar\n\n      - name: Verify ABI, JNI symbols and 16 KB ELF alignment
+      - name: Build CatVod QuickJS Function JAR
+        run: |
+          mkdir -p quickjs-artifacts
+          cp quickjs-wrapper/build/libs/wrapper-java-0.1.0-SNAPSHOT.jar catvod-spider/app/libs/quickjs-api.jar
+          sudo ln -sf "$(command -v pwsh)" /usr/local/bin/powershell
+          cd catvod-spider
+          chmod +x ./gradlew
+          ./gradlew --no-daemon spiderJar -PspiderOutput=../quickjs-artifacts/custom_spider.jar
+          test -s ../quickjs-artifacts/custom_spider.jar
+
+      - name: Verify ABI, JNI symbols and 16 KB ELF alignment
         working-directory: quickjs-wrapper
         shell: pwsh
         run: ./scripts/verify-artifacts.ps1 -NdkVersion 29.0.14206865
@@ -81,17 +91,20 @@ jobs:
         working-directory: quickjs-wrapper
         run: |
           mkdir -p ../quickjs-artifacts
+          cp build/libs/wrapper-java-0.1.0-SNAPSHOT.jar ../quickjs-artifacts/quickjs-api.jar
           cp build/libs/wrapper-java-0.1.0-SNAPSHOT.jar ../quickjs-artifacts/
           cp runtime/build/outputs/aar/runtime-release.aar ../quickjs-artifacts/
           python3 - <<'PY'
           import hashlib, json, pathlib, subprocess
           root = pathlib.Path('.')
           info = {
-              'wrapperCommit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),\n              'catVodSpiderCommit': subprocess.check_output(['git', '-C', '../catvod-spider', 'rev-parse', 'HEAD'], text=True).strip(),
+              'wrapperCommit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
+              'catVodSpiderCommit': subprocess.check_output(['git', '-C', '../catvod-spider', 'rev-parse', 'HEAD'], text=True).strip(),
               'quickjsCommit': subprocess.check_output(['git', '-C', 'vendor/quickjs', 'rev-parse', 'HEAD'], text=True).strip(),
               'chicoryCommit': subprocess.check_output(['git', '-C', 'vendor/chicory', 'rev-parse', 'HEAD'], text=True).strip(),
               'javaJarSha256': hashlib.sha256((root / 'build/libs/wrapper-java-0.1.0-SNAPSHOT.jar').read_bytes()).hexdigest(),
-              'runtimeAarSha256': hashlib.sha256((root / 'runtime/build/outputs/aar/runtime-release.aar').read_bytes()).hexdigest(),\n              'functionJarSha256': hashlib.sha256(pathlib.Path('../quickjs-artifacts/custom_spider.jar').read_bytes()).hexdigest(),
+              'runtimeAarSha256': hashlib.sha256((root / 'runtime/build/outputs/aar/runtime-release.aar').read_bytes()).hexdigest(),
+              'functionJarSha256': hashlib.sha256(pathlib.Path('../quickjs-artifacts/custom_spider.jar').read_bytes()).hexdigest(),
               'sourceRepository': 'FongMi/quickjs-wrapper'
           }
           pathlib.Path('../quickjs-artifacts/BUILD_INFO.json').write_text(json.dumps(info, indent=2) + '\n')
@@ -103,7 +116,7 @@ jobs:
       - name: Upload paired QuickJS runtime artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: MyTV-QuickJS-NG-pinned-1588702811
+          name: MyTV-QuickJS-NG-matched-7989cee
           path: quickjs-artifacts/
           if-no-files-found: error
           retention-days: 14
