@@ -239,13 +239,5 @@ public class VodSpiderProtocolTest {
         assertEquals("线路127", result.qualities.get(127).name);
         assertEquals("https://cdn.example/127.m3u8", result.url);
     }
-        values.append("],\\"position\\":127}}");
-        VodSpiderProtocol.PlayResult result =
-                VodSpiderProtocol.parsePlayerContent(values.toString());
-        assertEquals(128, result.qualities.size());
-        assertEquals(127, result.selectedQuality);
-        assertEquals("线路127", result.qualities.get(127).name);
-        assertEquals("https://cdn.example/127.m3u8", result.url);
-    }
 
 }
