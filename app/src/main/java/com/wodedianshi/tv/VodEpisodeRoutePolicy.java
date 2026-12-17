@@ -82,7 +82,7 @@ public final class VodEpisodeRoutePolicy {
 
     private static String normalizeEpisodeName(String value) {
         if (value == null) return "";
-        return value.trim().replaceAll("[\\\\s·•._-]+", "")
+        return value.trim().replaceAll("[\\s·•._-]+", "")
                 .replace('：', ':').replace('（', '(').replace('）', ')')
                 .toLowerCase(Locale.ROOT);
     }
