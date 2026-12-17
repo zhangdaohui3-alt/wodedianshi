@@ -6,6 +6,8 @@ import java.util.List;
 
 /** Parses Spider vod_play_from/vod_play_url while preserving opaque episode IDs. */
 public final class VodSpiderEpisodeParser {
+    /** Keep Spider play lines aligned with the shared 64-route VOD pool limit. */
+    static final int MAX_LINES = 64;
     public static final class Episode {
         public final String name;
         public final String id;
@@ -24,7 +26,7 @@ public final class VodSpiderEpisodeParser {
         String[] urls = split(playUrl, "\\$\\$\\$");
         String[] names = split(playFrom, "\\$\\$\\$");
         ArrayList<Line> result = new ArrayList<>();
-        for (int line=0; line<urls.length && line<32; line++) {
+        for (int line=0; line<urls.length && line<MAX_LINES; line++) {
             String raw = urls[line].trim();
             if (raw.isEmpty()) continue;
             String name = line<names.length && !names[line].trim().isEmpty()
