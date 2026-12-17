@@ -163,10 +163,10 @@ public class VodEpisodeRoutePolicyTest {
 
     @Test public void spiderPlayerContentHandoffRetainsIdentityHeadersAndAllQualityRoutes() throws Exception {
         VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
-                "{\\"url\\":{\\"position\\":1,\\"values\\":["
-                        + "{\\"n\\":\\"1080P\\",\\"v\\":\\"https://a.example/1080.m3u8\\"},"
-                        + "{\\"n\\":\\"720P\\",\\"v\\":\\"https://a.example/720.m3u8\\"}]},"
-                        + "\\"header\\":{\\"User-Agent\\":\\"MyTV\\",\\"Referer\\":\\"https://site.example/\\"}}");
+                "{\"url\":{\"position\":1,\"values\":["
+                        + "{\"n\":\"1080P\",\"v\":\"https://a.example/1080.m3u8\"},"
+                        + "{\"n\":\"720P\",\"v\":\"https://a.example/720.m3u8\"}]},"
+                        + "\"header\":{\"User-Agent\":\"MyTV\",\"Referer\":\"https://site.example/\"}}");
         VodEpisodeRoutePolicy.RouteGroup group =
                 VodEpisodeRoutePolicy.Candidate.spiderPlayResult(
                         "provider:catvod:one", "episode:movie:123:1", "第1集", play);
@@ -182,8 +182,8 @@ public class VodEpisodeRoutePolicyTest {
 
     @Test public void spiderParserPageIsNotMistakenForPlayableRoute() throws Exception {
         VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
-                "{\\"parse\\":1,\\"jx\\":\\"https://parser.example/?url=\\","
-                        + "\\"url\\":\\"https://vip.example/watch/1\\"}");
+                "{\"parse\":1,\"jx\":\"https://parser.example/?url=\","
+                        + "\"url\":\"https://vip.example/watch/1\"}");
         assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER, play.kind);
         try {
             VodEpisodeRoutePolicy.Candidate.spiderPlayResult(
