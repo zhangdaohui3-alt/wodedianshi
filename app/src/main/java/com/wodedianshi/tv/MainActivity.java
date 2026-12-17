@@ -5122,7 +5122,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 if(spiderSite==null)continue;
 
                 enabledSpiderSources++;
-                if(enabledSpiderSources>16)continue;
+                // Expand the enabled Java Spider provider pool; the shared source worker still caps active calls at 8.
+                if(enabledSpiderSources>32)continue;
                 final VodSpiderSiteConfig selectedSpider=spiderSite;
                 sourceFutures.add(sourceCompletion.submit(()->fetchSpiderVodCatalogue(
                     selectedSpider,category,titleSearch?searchTerm:"")));
