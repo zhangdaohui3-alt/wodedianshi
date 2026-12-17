@@ -191,35 +191,28 @@ public class VodSpiderProtocolTest {
     }
 
     @Test public void runtimeFingerprintTracksExecutionConfigButNotDisplayMetadata() throws Exception {
-        VodSpiderSiteConfig original = VodSpiderSiteConfig.parse(
-                "{\"type\":3,\"key\":\"demo\",\"name\":\"Demo\",\"api\":\"csp_Demo\",
-                +"\"jar\":\"https://cdn.example/spider.jar\",\"ext\":\"{\\\"token\\\":1}\",
-                +"\"timeout\":15,\"header\":{\"User-Agent\":\"MyTV\",\"Referer\":\"https://site.example/\"}}");
-        VodSpiderSiteConfig renamed = VodSpiderSiteConfig.parse(
-                "{\"type\":3,\"key\":\"demo\",\"name\":\"New display name\",\"api\":\"csp_Demo\",
-                +"\"jar\":\"https://cdn.example/spider.jar\",\"ext\":\"{\\\"token\\\":1}\",
-                +"\"timeout\":15,\"header\":{\"Referer\":\"https://site.example/\",\"User-Agent\":\"MyTV\"}}");
+        String prefix = "{\"type\":3,\"key\":\"demo\",\"api\":\"csp_Demo\",
+                +"\"jar\":\"https://cdn.example/spider.jar\",";
+        VodSpiderSiteConfig original = VodSpiderSiteConfig.parse(prefix
+                +"\"name\":\"Demo\",\"ext\":\"{\\\"token\\\":1}\",\"timeout\":15,"
+                +"\"header\":{\"User-Agent\":\"MyTV\",\"Referer\":\"https://site.example/\"}}");
+        VodSpiderSiteConfig renamed = VodSpiderSiteConfig.parse(prefix
+                +"\"name\":\"New display name\",\"ext\":\"{\\\"token\\\":1}\",\"timeout\":15,"
+                +"\"header\":{\"Referer\":\"https://site.example/\",\"User-Agent\":\"MyTV\"}}");
         assertEquals(VodSpiderSessionManager.runtimeConfigFingerprint(original),
                 VodSpiderSessionManager.runtimeConfigFingerprint(renamed));
         assertEquals(VodSpiderSessionManager.sourceId(original),
                 VodSpiderSessionManager.sourceId(renamed));
-
-        VodSpiderSiteConfig changedExt = VodSpiderSiteConfig.parse(
-                "{\"type\":3,\"key\":\"demo\",\"api\":\"csp_Demo\",
-                +"\"jar\":\"https://cdn.example/spider.jar\",\"ext\":\"{\\\"token\\\":2}\",
-                +"\"timeout\":15,\"header\":{\"User-Agent\":\"MyTV\",\"Referer\":\"https://site.example/\"}}");
-        VodSpiderSiteConfig changedHeaders = VodSpiderSiteConfig.parse(
-                "{\"type\":3,\"key\":\"demo\",\"api\":\"csp_Demo\",
-                +"\"jar\":\"https://cdn.example/spider.jar\",\"ext\":\"{\\\"token\\\":1}\",
-                +"\"timeout\":15,\"header\":{\"User-Agent\":\"OtherTV\"}}");
-        VodSpiderSiteConfig changedTimeout = VodSpiderSiteConfig.parse(
-                "{\"type\":3,\"key\":\"demo\",\"api\":\"csp_Demo\",
-                +"\"jar\":\"https://cdn.example/spider.jar\",\"ext\":\"{\\\"token\\\":1}\",
-                +"\"timeout\":25,\"header\":{\"User-Agent\":\"MyTV\",\"Referer\":\"https://site.example/\"}}");
+        VodSpiderSiteConfig changedExt = VodSpiderSiteConfig.parse(prefix
+                +"\"ext\":\"{\\\"token\\\":2}\",\"timeout\":15,\"header\":{\"User-Agent\":\"MyTV\"}}");
+        VodSpiderSiteConfig changedHeaders = VodSpiderSiteConfig.parse(prefix
+                +"\"ext\":\"{\\\"token\\\":1}\",\"timeout\":15,\"header\":{\"User-Agent\":\"OtherTV\"}}");
+        VodSpiderSiteConfig changedTimeout = VodSpiderSiteConfig.parse(prefix
+                +"\"ext\":\"{\\\"token\\\":1}\",\"timeout\":25,\"header\":{\"User-Agent\":\"MyTV\"}}");
         String baseline = VodSpiderSessionManager.runtimeConfigFingerprint(original);
-        assertNotEquals(baseline,VodSpiderSessionManager.runtimeConfigFingerprint(changedExt));
-        assertNotEquals(baseline,VodSpiderSessionManager.runtimeConfigFingerprint(changedHeaders));
-        assertNotEquals(baseline,VodSpiderSessionManager.runtimeConfigFingerprint(changedTimeout));
+        assertFalse(baseline.equals(VodSpiderSessionManager.runtimeConfigFingerprint(changedExt)));
+        assertFalse(baseline.equals(VodSpiderSessionManager.runtimeConfigFingerprint(changedHeaders)));
+        assertFalse(baseline.equals(VodSpiderSessionManager.runtimeConfigFingerprint(changedTimeout)));
         assertEquals(VodSpiderSessionManager.sourceId(original),
                 VodSpiderSessionManager.sourceId(changedExt));
     }
