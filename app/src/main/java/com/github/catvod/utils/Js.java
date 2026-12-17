@@ -11,7 +11,6 @@ import java.util.Collections;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -109,7 +108,10 @@ public final class Js implements AutoCloseable {
         }) {
             @Override protected void done() {
                 activeEvaluations.remove(this);
-                if (isCancelled()) result.cancel(false);
+                if (isCancelled()) {
+                    EVAL_EXECUTOR.remove(this);
+                    result.cancel(false);
+                }
             }
         };
         activeEvaluations.add(task);
@@ -197,6 +199,7 @@ public final class Js implements AutoCloseable {
         for (Future<?> evaluation : activeEvaluations) evaluation.cancel(true);
         activeEvaluations.clear();
         for (Object engine : activeEngines) {
+            if (!activeEngines.remove(engine)) continue;
             try {
                 engine.getClass().getMethod("cancelPending").invoke(engine);
             } catch (ReflectiveOperationException ignored) {
