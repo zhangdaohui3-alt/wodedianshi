@@ -109,7 +109,6 @@ jobs:
         run: |
           mkdir -p ../quickjs-artifacts
           cp build/libs/wrapper-java-0.1.0-SNAPSHOT.jar ../quickjs-artifacts/quickjs-api.jar
-          cp build/libs/wrapper-java-0.1.0-SNAPSHOT.jar ../quickjs-artifacts/
           cp runtime/build/outputs/aar/runtime-release.aar ../quickjs-artifacts/
           python3 - <<'PY'
           import hashlib, json, pathlib, subprocess
