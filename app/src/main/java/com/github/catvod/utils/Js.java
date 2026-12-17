@@ -116,14 +116,13 @@ public final class Js implements AutoCloseable {
                 .append("var __g=JSON.parse(").append(JSONObject.quote(globalsJson)).append(");")
                 .append("Object.keys(__g).forEach(function(k){if(k!=='md5X')globalThis[k]=__g[k];});")
                 .append("var __v=eval(").append(JSONObject.quote(source)).append(");")
-                .append("if(__v===undefined||typeof __v==='function'||typeof __v==='bigint')")
+                .append("return Promise.resolve(__v).then(function(__resolved){")
+                .append("if(__resolved===undefined||typeof __resolved==='function'||typeof __resolved==='bigint')")
                 .append("throw new TypeError('Spider eval result is not JSON serializable');")
-                .append("if(__v!==null&&typeof __v.then==='function')")
-                .append("throw new TypeError('Spider eval does not accept Promise results');")
-                .append("var __s=JSON.stringify(__v,function(k,v){")
+                .append("var __s=JSON.stringify(__resolved,function(k,v){")
                 .append("return typeof v==='number'&&!isFinite(v)?null:v;});")
                 .append("if(typeof __s!=='string')throw new TypeError('Spider eval result is not JSON serializable');")
-                .append("return __s;})()");
+                .append("return __s;});})()");
         return script.toString();
     }
 
