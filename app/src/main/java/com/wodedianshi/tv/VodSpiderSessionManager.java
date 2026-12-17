@@ -68,8 +68,11 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 throw new SecurityException("Spider JAR MD5 校验失败");
         }
 
+        // A site key identifies the provider namespace, not a JAR revision.
+        // Content-address the installed file so a refreshed JAR never overwrites
+        // a path still referenced by an older DexClassLoader.
         File jar = VodSpiderJavaRuntime.installJar(appContext,
-                "spider-" + sha256(site.key).substring(0, 16) + ".jar", jarBytes);
+                jarFileName(jarBytes), jarBytes);
         VodSpiderJavaRuntime runtime = VodSpiderJavaRuntime.open(
                 appContext, sourceId, site.key, jar, className, site.ext);
         sessions.put(sourceId, runtime);
@@ -110,6 +113,26 @@ public final class VodSpiderSessionManager implements AutoCloseable {
 
     public static String sourceId(VodSpiderSiteConfig site) {
         return "spider:" + sha256(site.key + "|" + site.api + "|" + site.jar);
+    }
+
+    static String jarFileName(byte[] bytes) {
+        if (bytes == null || bytes.length < 4 || bytes.length > MAX_JAR_BYTES
+                || bytes[0] != 'P' || bytes[1] != 'K') {
+            throw new IllegalArgumentException("valid JAR bytes are required");
+        }
+        return "spider-" + sha256(bytes) + ".jar";
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder result = new StringBuilder(digest.length * 2);
+            for (byte item : digest) result.append(String.format(java.util.Locale.ROOT,
+                    "%02x", item & 0xff));
+            return result.toString();
+        } catch (Exception failure) {
+            throw new IllegalStateException("SHA-256 is unavailable", failure);
+        }
     }
 
     private static String md5(byte[] bytes) throws Exception {
