@@ -33,6 +33,29 @@ public class VodSpiderJavaRuntimeTest {
         }
     }
 
+    public static final class LegacyOptionalHookFixture {
+        public boolean manualVideoCheck() { return true; }
+        public boolean isVideoFormat(String url) { return url != null && url.endsWith(".m3u8"); }
+    }
+
+    public static final class MinimalLegacySpiderFixture { }
+
+    @Test public void absentOptionalVideoHooksUseSafeDefaults() throws Exception {
+        MinimalLegacySpiderFixture fixture = new MinimalLegacySpiderFixture();
+        assertFalse(VodSpiderJavaRuntime.invokeOptionalBoolean(fixture, "manualVideoCheck"));
+        assertFalse(VodSpiderJavaRuntime.invokeOptionalBoolean(fixture,
+                "isVideoFormat", "https://example.invalid/video.m3u8"));
+    }
+
+    @Test public void implementedOptionalVideoHooksAreInvoked() throws Exception {
+        LegacyOptionalHookFixture fixture = new LegacyOptionalHookFixture();
+        assertTrue(VodSpiderJavaRuntime.invokeOptionalBoolean(fixture, "manualVideoCheck"));
+        assertTrue(VodSpiderJavaRuntime.invokeOptionalBoolean(fixture,
+                "isVideoFormat", "https://example.invalid/video.m3u8"));
+        assertFalse(VodSpiderJavaRuntime.invokeOptionalBoolean(fixture,
+                "isVideoFormat", "https://example.invalid/page.html"));
+    }
+
     @Test public void acceptsQualifiedAndDefaultPackageClassNames() {
         assertTrue(VodSpiderJavaRuntime.isValidClassName("csp_AppYsV2"));
         assertTrue(VodSpiderJavaRuntime.isValidClassName("com.example.spider.CatVod"));
