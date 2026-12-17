@@ -87,6 +87,11 @@ dependencies {
 // Surface only numerical detection benchmark results in ordinary CI logs.
 // Do not enable all test stdout (which could include URLs or diagnostics).
 tasks.withType(Test).configureEach {
+    // Robolectric fetches Android SDK images at test runtime, outside Gradle's
+    // dependency resolver. Use the same read-only Maven Central mirror as CI's
+    // QuickJS build to avoid transient direct-central fetch failures.
+    systemProperty "robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2"
+    systemProperty "robolectric.dependency.repo.id", "google-maven-central-mirror"
     onOutput { descriptor, event ->
         String line = event.message.trim()
         if (line ==~ /room_route_scale channels=\d+ routes=\d+ full_read_ms=\d+ route_scan_ms=\d+ early_exit_ms=\d+ cancelled_after=\d+/ ||
