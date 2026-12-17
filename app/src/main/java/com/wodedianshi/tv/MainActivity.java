@@ -6219,7 +6219,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void startResolvedSpiderPlayback(VodItem requested,String url,
                                            java.util.Map<String,String> headers,long startPosition){
     startResolvedSpiderPlayback(requested,url,headers,startPosition,
-        java.util.Collections.emptyList(),-1);
+        java.util.Collections.emptyList(),-1,"","");
   }
   private void startResolvedSpiderPlayback(VodItem requested,String url,
                                            java.util.Map<String,String> headers,long startPosition,
