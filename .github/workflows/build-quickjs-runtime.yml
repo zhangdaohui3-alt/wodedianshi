@@ -44,6 +44,20 @@ jobs:
         run: |
           sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;29.0.14206865' 'cmake;3.22.1'
 
+      - name: Add read-only Maven Central mirror for hosted CI
+        working-directory: quickjs-wrapper
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('settings.gradle')
+          source = path.read_text()
+          old = "        google()\n        mavenCentral()"
+          new = "        google()\n        maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }\n        mavenCentral()"
+          if source.count(old) != 2:
+              raise SystemExit('Unexpected upstream repository layout; refusing an unreviewed build-settings patch')
+          path.write_text(source.replace(old, new))
+          PY
+
       - name: Build Java API and Android native runtime
         working-directory: quickjs-wrapper
         run: |
