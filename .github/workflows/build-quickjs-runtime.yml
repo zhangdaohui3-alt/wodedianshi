@@ -1,0 +1,146 @@
+name: Build optional QuickJS runtime artifacts
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/quickjs-runtime-artifacts
+    paths:
+      - .github/workflows/build-quickjs-runtime.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quickjs-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout pinned QuickJS wrapper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: FongMi/quickjs-wrapper
+          ref: 7989cee603cb08cd8d32af405c60bc99632c4c91
+          submodules: recursive
+          path: quickjs-wrapper
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: quickjs-wrapper/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Install pinned Android toolchain
+        run: |
+          sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;29.0.14206865' 'cmake;3.22.1'
+
+      - name: Add read-only Maven Central mirror for hosted CI
+        working-directory: quickjs-wrapper
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('settings.gradle')
+          source = path.read_text()
+          old = "        google()\n        mavenCentral()"
+          new = "        google()\n        maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }\n        mavenCentral()"
+          if source.count(old) != 2:
+              raise SystemExit('Unexpected upstream repository layout; refusing an unreviewed build-settings patch')
+          path.write_text(source.replace(old, new))
+          PY
+
+      - name: Build Java API and Android native runtime
+        working-directory: quickjs-wrapper
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon -PandroidRuntime=true -PndkVersion=29.0.14206865 jar :runtime:assembleRelease
+
+      - name: Checkout matching CatVodSpider Function JAR sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: FongMi/CatVodSpider
+          ref: fc5c71e6853c92c399bd3655937d8b15924f5cf0
+          path: catvod-spider
+          persist-credentials: false
+
+      - name: Remove unnecessary Foojay toolchain resolver
+        working-directory: catvod-spider
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('settings.gradle')
+          source = path.read_text()
+          block = """plugins {
+              id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+          }
+
+          """
+          if source.count(block) != 1:
+              raise SystemExit('Unexpected CatVodSpider Foojay plugin block; refusing an unreviewed edit')
+          path.write_text(source.replace(block, '', 1))
+          checker = Path('jar/checkJar.ps1')
+          check_source = checker.read_text()
+          lines = check_source.splitlines()
+          matches = [i for i, line in enumerate(lines) if '[IO.Path]::GetTempPath()' in line and '.TrimEnd(' in line]
+          if len(matches) != 1:
+              raise SystemExit('Unexpected CatVodSpider temp-path guard; refusing an unreviewed edit')
+          lines[matches[0]] = '        if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($work)) -ne ([IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)))) { throw "Unexpected temporary directory: $work" }'
+          checker.write_text('\n'.join(lines) + '\n')
+          PY
+
+      - name: Build CatVod QuickJS Function JAR
+        run: |
+          mkdir -p quickjs-artifacts
+          cp quickjs-wrapper/build/libs/wrapper-java-0.1.0-SNAPSHOT.jar catvod-spider/app/libs/quickjs-api.jar
+          sudo ln -sf "$(command -v pwsh)" /usr/local/bin/powershell
+          cd catvod-spider
+          chmod +x ./gradlew
+          ./gradlew --no-daemon spiderJar -PspiderOutput=../quickjs-artifacts/custom_spider.jar
+          test -s ../quickjs-artifacts/custom_spider.jar
+
+      - name: Verify ABI, JNI symbols and 16 KB ELF alignment
+        working-directory: quickjs-wrapper
+        shell: pwsh
+        run: ./scripts/verify-artifacts.ps1 -NdkVersion 29.0.14206865
+
+      - name: Prepare matched artifacts and checksums
+        working-directory: quickjs-wrapper
+        run: |
+          mkdir -p ../quickjs-artifacts
+          cp build/libs/wrapper-java-0.1.0-SNAPSHOT.jar ../quickjs-artifacts/quickjs-api.jar
+          cp runtime/build/outputs/aar/runtime-release.aar ../quickjs-artifacts/
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess
+          root = pathlib.Path('.')
+          info = {
+              'wrapperCommit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
+              'catVodSpiderCommit': subprocess.check_output(['git', '-C', '../catvod-spider', 'rev-parse', 'HEAD'], text=True).strip(),
+              'quickjsCommit': subprocess.check_output(['git', '-C', 'vendor/quickjs', 'rev-parse', 'HEAD'], text=True).strip(),
+              'chicoryCommit': subprocess.check_output(['git', '-C', 'vendor/chicory', 'rev-parse', 'HEAD'], text=True).strip(),
+              'javaJarSha256': hashlib.sha256((root / 'build/libs/wrapper-java-0.1.0-SNAPSHOT.jar').read_bytes()).hexdigest(),
+              'runtimeAarSha256': hashlib.sha256((root / 'runtime/build/outputs/aar/runtime-release.aar').read_bytes()).hexdigest(),
+              'functionJarSha256': hashlib.sha256(pathlib.Path('../quickjs-artifacts/custom_spider.jar').read_bytes()).hexdigest(),
+              'sourceRepository': 'FongMi/quickjs-wrapper'
+          }
+          pathlib.Path('../quickjs-artifacts/BUILD_INFO.json').write_text(json.dumps(info, indent=2) + '\n')
+          PY
+          cd ../quickjs-artifacts
+          sha256sum *.jar *.aar BUILD_INFO.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - name: Upload paired QuickJS runtime artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: MyTV-QuickJS-NG-matched-7989cee
+          path: quickjs-artifacts/
+          if-no-files-found: error
+          retention-days: 14
