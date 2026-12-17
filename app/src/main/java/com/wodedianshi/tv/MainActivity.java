@@ -5126,7 +5126,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               }
             }
             if(sourceBackedCatalogue){
-              configuredSourceBatchEnd[0]=Math.min(enabledSupportedSources,16);
+              configuredSourceBatchEnd[0]=Math.min(enabledSupportedSources,32);
               configuredSourceEligibleCount[0]=enabledSupportedSources+enabledSpiderSources;
             }
             if(sourceBackedCatalogue&&enabledSupportedSources==0&&enabledSpiderSources==0){
