@@ -5203,10 +5203,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 ?(configuredSpiderEligibleCount[0]>MAX_VOD_SPIDER_CATALOGUE_SOURCES
                     ?configuredSpiderNextKey[0]:configuredSpiderFirstKey[0])
                 :configuredSpiderFirstKey[0];
-            vodSpiderCatalogueNextSourceKey=initialBatchComplete
-                ?(configuredSpiderEligibleCount[0]>MAX_VOD_SPIDER_CATALOGUE_SOURCES
-                    ?configuredSpiderNextKey[0]:configuredSpiderFirstKey[0])
-                :configuredSpiderFirstKey[0];
             // Retry an incomplete first batch before advancing the stable source cursor.
             vodSourceCataloguePage=initialBatchComplete?(moreInitialSources?0:1):0;
             vodSourceCataloguePageStartCount=result.size();
