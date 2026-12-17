@@ -53,7 +53,7 @@ public final class VodSpiderProtocol {
         }
     }
 
-    private static final int MAX_QUALITIES = 32;
+    private static final int MAX_QUALITIES = 128;
     private VodSpiderProtocol() {}
 
     /**

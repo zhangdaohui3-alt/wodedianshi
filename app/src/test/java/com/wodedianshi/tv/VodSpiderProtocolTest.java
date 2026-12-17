@@ -224,4 +224,20 @@ public class VodSpiderProtocolTest {
                 VodSpiderSessionManager.sourceId(changedExt));
     }
 
+    @Test public void retainsUpTo128CatVodQualityCandidatesAndSelectedIndex() throws Exception {
+        StringBuilder values = new StringBuilder("{\"parse\":0,\"url\":{\"values\":[");
+        for (int i = 0; i < 140; i++) {
+            if (i > 0) values.append(',');
+            values.append("{\"n\":\"线路").append(i)
+                    .append("\",\"v\":\"https://cdn.example/").append(i).append(".m3u8\"}");
+        }
+        values.append("],\"position\":127}}");
+        VodSpiderProtocol.PlayResult result =
+                VodSpiderProtocol.parsePlayerContent(values.toString());
+        assertEquals(128, result.qualities.size());
+        assertEquals(127, result.selectedQuality);
+        assertEquals("线路127", result.qualities.get(127).name);
+        assertEquals("https://cdn.example/127.m3u8", result.url);
+    }
+
 }

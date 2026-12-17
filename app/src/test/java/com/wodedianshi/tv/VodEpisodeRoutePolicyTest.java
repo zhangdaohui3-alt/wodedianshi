@@ -122,10 +122,10 @@ public class VodEpisodeRoutePolicyTest {
                 "https://unknown.example/1.m3u8"));
     }
 
-    @Test public void retainsAndAdvancesAll64SameEpisodeRoutes() {
+    @Test public void retainsAndAdvancesAll128SameEpisodeRoutes() {
         StringBuilder names = new StringBuilder();
         StringBuilder urls = new StringBuilder();
-        for (int i = 0; i < 70; i++) {
+        for (int i = 0; i < 140; i++) {
             if (i > 0) { names.append("$$$"); urls.append("$$$"); }
             names.append("线路").append(i);
             urls.append("第01集$https://route").append(i).append(".example/video.m3u8");
@@ -134,13 +134,13 @@ public class VodEpisodeRoutePolicyTest {
                 names.toString(), urls.toString());
         List<VodEpisodeRoutePolicy.Candidate> candidates =
                 VodEpisodeRoutePolicy.findExactEpisode(parsed, "第 01 集").candidates;
-        assertEquals(64, candidates.size());
+        assertEquals(128, candidates.size());
         assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
                 candidates.get(0).url));
-        assertEquals(63, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
-                candidates.get(62).url));
+        assertEquals(127, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                candidates.get(126).url));
         assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
-                candidates.get(63).url));
+                candidates.get(127).url));
     }
 
     @Test public void crossSourceAlternativesOnlyAdvanceForwardAfterSelectedProvider() {
