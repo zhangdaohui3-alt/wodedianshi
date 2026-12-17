@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Parses the public TVBox/CatVod home/category/search JSON shapes. */
+/** Parses public TVBox/CatVod catalogue JSON, including common CMS wrapper envelopes. */
 public final class VodSpiderCatalogueParser {
     public static final class Category {
         public final String id;
@@ -31,8 +31,7 @@ public final class VodSpiderCatalogueParser {
 
     public static List<Category> parseCategories(String payload) throws JSONException {
         JSONObject root = new JSONObject(payload == null ? "{}" : payload);
-        JSONArray rows = root.optJSONArray("class");
-        if (rows == null) rows = root.optJSONArray("classes");
+        JSONArray rows = findRows(root, "class", "classes", "categories");
         if (rows == null) return Collections.emptyList();
         ArrayList<Category> result = new ArrayList<>();
         for (int i=0; i<rows.length() && result.size()<128; i++) {
@@ -47,8 +46,7 @@ public final class VodSpiderCatalogueParser {
 
     public static List<Item> parseItems(String payload) throws JSONException {
         JSONObject root = new JSONObject(payload == null ? "{}" : payload);
-        JSONArray rows = root.optJSONArray("list");
-        if (rows == null) rows = root.optJSONArray("videos");
+        JSONArray rows = findRows(root, "list", "videos", "vod_list", "items");
         if (rows == null) return Collections.emptyList();
         ArrayList<Item> result = new ArrayList<>();
         for (int i=0; i<rows.length() && result.size()<200; i++) {
@@ -68,6 +66,33 @@ public final class VodSpiderCatalogueParser {
                     bounded(first(row, "vod_play_url", "play_url"), 32768)));
         }
         return Collections.unmodifiableList(result);
+    }
+
+    /**
+     * TVBox-derived providers commonly wrap the familiar arrays in data/result,
+     * and some return the item array directly as data. Limit envelope traversal
+     * to three levels so malformed/cyclic-looking payload structures stay cheap.
+     */
+    private static JSONArray findRows(Object node, String... keys) {
+        return findRows(node, keys, 0);
+    }
+
+    private static JSONArray findRows(Object node, String[] keys, int depth) {
+        if (node instanceof JSONArray) return (JSONArray) node;
+        if (!(node instanceof JSONObject) || depth > 3) return null;
+        JSONObject object = (JSONObject) node;
+        for (String key : keys) {
+            JSONArray rows = object.optJSONArray(key);
+            if (rows != null) return rows;
+        }
+        for (String envelope : new String[]{"data", "result", "payload"}) {
+            Object nested = object.opt(envelope);
+            if (nested instanceof JSONObject || nested instanceof JSONArray) {
+                JSONArray rows = findRows(nested, keys, depth + 1);
+                if (rows != null) return rows;
+            }
+        }
+        return null;
     }
 
     public static Category matchCategory(List<Category> categories, String requested) {
