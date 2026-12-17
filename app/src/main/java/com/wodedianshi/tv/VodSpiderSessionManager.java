@@ -17,10 +17,13 @@ import java.util.Map;
  */
 public final class VodSpiderSessionManager implements AutoCloseable {
     private static final int MAX_JAR_BYTES = 32 * 1024 * 1024;
+    private static final long JAR_REVALIDATE_INTERVAL_MS = 15L * 60L * 1000L;
     private final Context appContext;
     private final Map<String, VodSpiderJavaRuntime> sessions = new LinkedHashMap<>();
     private final Map<String, String> siteKeysBySource = new LinkedHashMap<>();
     private final Map<String, String> sessionFingerprints = new LinkedHashMap<>();
+    private final Map<String, String> sessionJarDigests = new LinkedHashMap<>();
+    private final Map<String, Long> sessionJarCheckedAtMs = new LinkedHashMap<>();
     private boolean closed;
 
     public VodSpiderSessionManager(Context context) {
@@ -34,7 +37,10 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         String sourceId = sourceId(site);
         String fingerprint = runtimeConfigFingerprint(site);
         VodSpiderJavaRuntime existing = sessions.get(sourceId);
-        if (existing != null && fingerprint.equals(sessionFingerprints.get(sourceId))) {
+        long now = System.currentTimeMillis();
+        boolean sameConfig = existing != null
+                && fingerprint.equals(sessionFingerprints.get(sourceId));
+        if (sameConfig && !shouldRevalidateJar(sessionJarCheckedAtMs.get(sourceId), now)) {
             return existing;
         }
 
@@ -61,6 +67,14 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 throw new SecurityException("Spider JAR MD5 校验失败");
         }
 
+        String downloadedJarDigest = sha256(jarBytes);
+        if (sameConfig && downloadedJarDigest.equals(sessionJarDigests.get(sourceId))) {
+            // A remote source may publish a new JAR at the same URL. Revalidate
+            // periodically, but keep the live classloader when its bytes are unchanged.
+            sessionJarCheckedAtMs.put(sourceId, now);
+            return existing;
+        }
+
         // A site key identifies the provider namespace, not a JAR revision.
         // Content-address the installed file so a refreshed JAR never overwrites
         // a path still referenced by an older DexClassLoader.
@@ -85,6 +99,8 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 VodSpiderJavaRuntime previous = sessions.remove(row.getKey());
                 if (previous != null) previous.close();
                 sessionFingerprints.remove(row.getKey());
+                sessionJarDigests.remove(row.getKey());
+                sessionJarCheckedAtMs.remove(row.getKey());
                 active.remove();
             }
         }
@@ -94,6 +110,8 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         sessions.put(sourceId, runtime);
         siteKeysBySource.put(sourceId, site.key);
         sessionFingerprints.put(sourceId, fingerprint);
+        sessionJarDigests.put(sourceId, downloadedJarDigest);
+        sessionJarCheckedAtMs.put(sourceId, now);
         return runtime;
     }
 
@@ -112,6 +130,8 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         VodSpiderJavaRuntime runtime = sessions.remove(sourceId);
         siteKeysBySource.remove(sourceId);
         sessionFingerprints.remove(sourceId);
+        sessionJarDigests.remove(sourceId);
+        sessionJarCheckedAtMs.remove(sourceId);
         if (runtime != null) runtime.close();
     }
 
@@ -122,6 +142,8 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         sessions.clear();
         siteKeysBySource.clear();
         sessionFingerprints.clear();
+        sessionJarDigests.clear();
+        sessionJarCheckedAtMs.clear();
     }
 
     private void ensureOpen() {
@@ -132,6 +154,12 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         if (closed) return;
         closeAll();
         closed = true;
+    }
+
+    /** Revalidate same-URL JARs periodically without downloading on every Spider call. */
+    static boolean shouldRevalidateJar(Long lastCheckedAtMs, long nowMs) {
+        return lastCheckedAtMs == null || lastCheckedAtMs <= 0L || nowMs < lastCheckedAtMs
+                || nowMs - lastCheckedAtMs >= JAR_REVALIDATE_INTERVAL_MS;
     }
 
     /** Stable fingerprint of fields that affect a live Java Spider runtime. */
