@@ -130,7 +130,12 @@ public class VodSpiderJavaRuntimeTest {
     }
 
 
-    @Test public void closeProxyKeyFallbackUsesApi23CompatibleCollectionIteration() {\n        String key = VodSpiderJavaRuntime.firstRegisteredSiteKey();\n        assertTrue(key == null || !key.trim().isEmpty());\n    }\n\n    @Test public void jarLockIsStablePerKeyWithoutApi24MapHelpers() {
+    @Test public void closeProxyKeyFallbackUsesApi23CompatibleCollectionIteration() {
+        String key = VodSpiderJavaRuntime.firstRegisteredSiteKey();
+        assertTrue(key == null || !key.trim().isEmpty());
+    }
+
+    @Test public void jarLockIsStablePerKeyWithoutApi24MapHelpers() {
         Object first = VodSpiderJavaRuntime.jarLock("jar-a");
         assertNotNull(first);
         assertTrue(first == VodSpiderJavaRuntime.jarLock("jar-a"));
