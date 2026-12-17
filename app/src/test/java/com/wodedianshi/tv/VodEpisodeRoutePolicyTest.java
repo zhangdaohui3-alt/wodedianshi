@@ -122,4 +122,22 @@ public class VodEpisodeRoutePolicyTest {
                 "https://unknown.example/1.m3u8"));
     }
 
+    @Test public void crossSourceAlternativesOnlyAdvanceForwardAfterSelectedProvider() {
+        List<String> providers = java.util.Arrays.asList("A", "B", "C", "D");
+        assertEquals(java.util.Arrays.asList("C", "D"),
+                VodSourceAlternativePolicy.after(providers, 1));
+        assertEquals(java.util.Collections.singletonList("D"),
+                VodSourceAlternativePolicy.after(providers, 2));
+        assertTrue(VodSourceAlternativePolicy.after(providers, 3).isEmpty());
+    }
+
+    @Test public void crossSourceAlternativePolicyHandlesInvalidSelectionAndNullEntries() {
+        List<String> providers = java.util.Arrays.asList("A", null, "C");
+        assertEquals(java.util.Collections.singletonList("C"),
+                VodSourceAlternativePolicy.after(providers, 0));
+        assertTrue(VodSourceAlternativePolicy.after(providers, -1).isEmpty());
+        assertTrue(VodSourceAlternativePolicy.after(providers, 3).isEmpty());
+        assertTrue(VodSourceAlternativePolicy.after(null, 0).isEmpty());
+    }
+
 }
