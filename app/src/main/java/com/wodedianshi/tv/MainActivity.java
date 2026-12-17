@@ -6348,6 +6348,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           "CMS · "+item.cmsSourceName+" · "+first.sourceName+" · "+group.episodeName,item.posterUrl);
       episodeItem.playbackHeaders=item.playbackHeaders;
       episodeItem.cmsRouteCandidates.addAll(group.candidates);
+      for(VodItem alternative:item.sourceAlternatives)
+        addVodSourceAlternative(episodeItem,alternative);
       episodes.add(episodeItem);
     }
     if(episodes.isEmpty()){
@@ -6383,8 +6385,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           VodItem selected=new VodItem(episode.title,episode.identifier,candidate.url,
               "CMS · "+candidate.sourceName,episode.posterUrl);
           selected.playbackHeaders=episode.playbackHeaders;
+          int marker=episode.title==null?-1:episode.title.lastIndexOf(" · ");
+          String episodeLabel=marker>=0?episode.title.substring(marker+3):"";
+          selected.license="CMS · "+candidate.sourceName+" · "+episodeLabel;
           for(int i=which+1;i<episode.cmsRouteCandidates.size();i++)
             selected.cmsRouteCandidates.add(episode.cmsRouteCandidates.get(i));
+          for(VodItem alternative:episode.sourceAlternatives)
+            addVodSourceAlternative(selected,alternative);
           playVodInside(selected);
         }).setNegativeButton("返回",null).show();
   }
@@ -6454,9 +6461,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private VodItem createT4EpisodeItem(VodItem parent,VodT4PlaybackParser.Episode episode){
     String id=VodT4EpisodeIdentityPolicy.buildIdentifier(parent.identifier,episode.name);
     VodItem choice=new VodItem(parent.title+" · "+episode.name,id,
-        episode.isDirect()?episode.playId:"","T4 HTTP · "+parent.cmsSourceName+" · "+episode.lineName,
-        parent.posterUrl);
+        episode.isDirect()?episode.playId:"","T4 HTTP · "+parent.cmsSourceName+" · "+episode.lineName
+            +" · "+episode.name,parent.posterUrl);
     choice.t4Api=parent.t4Api;choice.t4Extension=parent.t4Extension;
+    for(VodItem alternative:parent.sourceAlternatives)
+      addVodSourceAlternative(choice,alternative);
     choice.playbackHeaders=parent.playbackHeaders;
     choice.t4PlayFlag=episode.lineName;
     choice.t4PlayId=episode.isDirect()?"":episode.playId;
