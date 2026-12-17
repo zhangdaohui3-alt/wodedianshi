@@ -68,8 +68,8 @@ public class VodSpiderParserResolverTest {
 
     @Test public void explicitSpiderJxKeepsConfiguredHttpParsersAsFallbacks() throws Exception {
         VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
-                "{\\"parse\\":1,\\"jx\\":\\"https://spider.example/jx?url=\\","
-                        + "\\"flag\\":\\"m3u8\\",\\"url\\":\\"https://vip.example/watch\\"}");
+                "{\"parse\":1,\"jx\":\"https://spider.example/jx?url=\","
+                        + "\"flag\":\"m3u8\",\"url\":\"https://vip.example/watch\"}");
         java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured = java.util.Arrays.asList(
                 new VodSpiderSiteConfig.ParserEndpoint("wrong type", "https://ignore.example/?url=", 0),
                 new VodSpiderSiteConfig.ParserEndpoint("wrong flag", "https://ignore-flag.example/?url=", 1,
