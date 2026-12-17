@@ -22,6 +22,29 @@ public class VodSourceCursorPolicyTest {
         assertEquals("source-a", VodSourceCursorPolicy.nextCursor(ids, 3));
     }
 
+    @Test public void spiderPoolUsesEndMarkerInsteadOfWrappingIntoDuplicateBatches() {
+        java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+        for (int i = 0; i < 65; i++) ids.add("spider-" + i);
+        int firstEnd = 32;
+        assertEquals("spider-32", VodSourceCursorPolicy.nextCursorOrEnd(ids, firstEnd));
+        int secondStart = VodSourceCursorPolicy.startIndex(ids,
+                VodSourceCursorPolicy.nextCursorOrEnd(ids, firstEnd));
+        int secondEnd = Math.min(ids.size(), secondStart + 32);
+        assertEquals("spider-64", VodSourceCursorPolicy.nextCursorOrEnd(ids, secondEnd));
+        int finalStart = VodSourceCursorPolicy.startIndex(ids,
+                VodSourceCursorPolicy.nextCursorOrEnd(ids, secondEnd));
+        assertEquals(64, finalStart);
+        assertEquals(VodSourceCursorPolicy.END_CURSOR,
+                VodSourceCursorPolicy.nextCursorOrEnd(ids, ids.size()));
+        assertEquals(ids.size(), VodSourceCursorPolicy.startIndex(ids,
+                VodSourceCursorPolicy.END_CURSOR));
+    }
+
+    @Test public void emptySpiderPoolIsMarkedComplete() {
+        assertEquals(VodSourceCursorPolicy.END_CURSOR,
+                VodSourceCursorPolicy.nextCursorOrEnd(null, 0));
+    }
+
     @Test public void cooldownOnlyBatchCanAdvanceToLaterProviders() {
         assertTrue(VodSourceCursorPolicy.shouldAdvanceAfterBatch(false, false));
     }

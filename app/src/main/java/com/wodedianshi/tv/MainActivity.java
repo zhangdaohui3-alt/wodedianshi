@@ -5202,7 +5202,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 :configuredSourceFirstId[0];
             vodSpiderCatalogueNextSourceKey=initialBatchComplete
                 ?(configuredSpiderEligibleCount[0]>MAX_VOD_SPIDER_CATALOGUE_SOURCES
-                    ?configuredSpiderNextKey[0]:configuredSpiderFirstKey[0])
+                    ?configuredSpiderNextKey[0]:VodSourceCursorPolicy.END_CURSOR)
                 :configuredSpiderFirstKey[0];
             // Retry an incomplete first batch before advancing the stable source cursor.
             vodSourceCataloguePage=initialBatchComplete?(moreInitialSources?0:1):0;
@@ -5234,7 +5234,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 :configuredSourceFirstId[0];
             vodSpiderCatalogueNextSourceKey=initialBatchComplete
                 ?(configuredSpiderEligibleCount[0]>MAX_VOD_SPIDER_CATALOGUE_SOURCES
-                    ?configuredSpiderNextKey[0]:configuredSpiderFirstKey[0])
+                    ?configuredSpiderNextKey[0]:VodSourceCursorPolicy.END_CURSOR)
                 :configuredSpiderFirstKey[0];
             vodSourceCataloguePage=initialBatchComplete?(moreInitialSources?0:1):0;
             vodSourceCataloguePageStartCount=0;
@@ -5431,7 +5431,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 eligibleSourceIds,sourceEndHolder[0]);
           }
           if(!eligibleSpiderKeys.isEmpty())
-            vodSpiderCatalogueNextSourceKey=VodSourceCursorPolicy.nextCursor(
+            vodSpiderCatalogueNextSourceKey=VodSourceCursorPolicy.nextCursorOrEnd(
                 eligibleSpiderKeys,spiderEndHolder[0]);
           if(!pageComplete)vodSourceCataloguePageHadIncompleteBatch=true;
           pageCycleComplete=pageComplete&&!vodSourceCataloguePageHadIncompleteBatch;

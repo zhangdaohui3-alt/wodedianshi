@@ -6,9 +6,13 @@ import java.util.List;
 public final class VodSourceCursorPolicy {
     private VodSourceCursorPolicy() {}
 
+    /** Explicit end-of-pool marker; unlike a wrapped cursor it prevents duplicate batches. */
+    public static final String END_CURSOR = "\\u0000<END>";
+
     /** Resolve the next provider by identity; a removed cursor safely restarts at the first. */
     public static int startIndex(List<String> orderedSourceIds, String cursorSourceId) {
         if (orderedSourceIds == null || orderedSourceIds.isEmpty()) return 0;
+        if (END_CURSOR.equals(cursorSourceId)) return orderedSourceIds.size();
         if (cursorSourceId == null || cursorSourceId.isEmpty()) return 0;
         for (int i = 0; i < orderedSourceIds.size(); i++) {
             String id = orderedSourceIds.get(i);
@@ -24,6 +28,14 @@ public final class VodSourceCursorPolicy {
         return endExclusive < orderedSourceIds.size()
                 ? safe(orderedSourceIds.get(endExclusive))
                 : safe(orderedSourceIds.get(0));
+    }
+
+    /** Advance without wrapping so independent provider pools can finish at different times. */
+    public static String nextCursorOrEnd(List<String> orderedSourceIds, int endExclusive) {
+        if (orderedSourceIds == null || orderedSourceIds.isEmpty()) return END_CURSOR;
+        if (endExclusive < 0 || endExclusive > orderedSourceIds.size()) return END_CURSOR;
+        return endExclusive < orderedSourceIds.size()
+                ? safe(orderedSourceIds.get(endExclusive)) : END_CURSOR;
     }
 
     /** Advance the source cursor after an attempted batch, even when a provider fails. */
