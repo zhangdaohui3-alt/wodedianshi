@@ -19,6 +19,15 @@ public final class VodEpisodeRoutePolicy {
             this.sourceIndex = sourceIndex;
             this.episodeIndex = episodeIndex;
         }
+
+        /** Creates a same-episode fallback candidate from a CatVod quality entry. */
+        public static Candidate spiderQuality(String qualityName, String url, int qualityIndex) {
+            String name = qualityName == null || qualityName.trim().isEmpty()
+                    ? "线路 " + (qualityIndex + 1) : qualityName.trim();
+            if (qualityIndex < 0 || !SourceSelectionPolicy.isHttpUrl(url))
+                throw new IllegalArgumentException("valid Spider quality URL and index are required");
+            return new Candidate("Spider · " + name, name, url.trim(), 0, qualityIndex);
+        }
     }
 
     public static final class RouteGroup {
