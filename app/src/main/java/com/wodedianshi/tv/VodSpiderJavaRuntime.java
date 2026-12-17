@@ -79,7 +79,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         if (context == null) throw new IllegalArgumentException("context is required");
         if (bytes == null || bytes.length == 0 || bytes.length > MAX_JAR_BYTES)
             throw new IllegalArgumentException("Spider JAR must be 1 byte..32 MiB");
-        if (fileName == null || !fileName.matches("[A-Za-z0-9_.-]{1,96}\\\\.jar"))
+        if (fileName == null || !fileName.matches("[A-Za-z0-9_.-]{1,96}\\.jar"))
             throw new IllegalArgumentException("invalid Spider JAR filename");
 
         File root = context.getDir(PRIVATE_DIR, Context.MODE_PRIVATE).getCanonicalFile();
