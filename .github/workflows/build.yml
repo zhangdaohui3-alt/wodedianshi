@@ -1,5 +1,9 @@
 name: Build My TV APK
 
+permissions:
+  contents: read
+  actions: read
+
 on:
   workflow_dispatch:
   push:
@@ -38,6 +42,29 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Restore matched optional QuickJS-NG runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARTIFACT_DIR="$RUNNER_TEMP/mytv-quickjs"
+          mkdir -p "$ARTIFACT_DIR"
+          gh run download 50013711394 --repo "$GITHUB_REPOSITORY" --name MyTV-QuickJS-NG-matched-7989cee --dir "$ARTIFACT_DIR"
+          cd "$ARTIFACT_DIR"
+          sha256sum -c SHA256SUMS
+          grep -F '"wrapperCommit": "7989cee603cb08cd8d32af405c60bc99632c4c91"' BUILD_INFO.json
+          grep -F '"quickjsCommit": "939dc12e8fa69e18bd56d3865262412e1ccf0fa7"' BUILD_INFO.json
+          mkdir -p "$GITHUB_WORKSPACE/app/libs" \\
+            "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a" \\
+            "$GITHUB_WORKSPACE/app/src/main/jniLibs/armeabi-v7a"
+          cp quickjs-api.jar "$GITHUB_WORKSPACE/app/libs/quickjs-api.jar"
+          unzip -p runtime-release.aar jni/arm64-v8a/libquickjs-wrapper.so > "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libquickjs-wrapper.so"
+          unzip -p runtime-release.aar jni/armeabi-v7a/libquickjs-wrapper.so > "$GITHUB_WORKSPACE/app/src/main/jniLibs/armeabi-v7a/libquickjs-wrapper.so"
+          test -s "$GITHUB_WORKSPACE/app/libs/quickjs-api.jar"
+          test -s "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libquickjs-wrapper.so"
+          test -s "$GITHUB_WORKSPACE/app/src/main/jniLibs/armeabi-v7a/libquickjs-wrapper.so"
+          echo "Matched QuickJS-NG Java API and both Android ABIs restored."
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
