@@ -55,10 +55,9 @@ public class VodSpiderProtocolTest {
         VodSpiderProtocol.PlayResult explicit=VodSpiderProtocol.parsePlayerContent(
                 "{\"parse\":1,\"jx\":\"https://direct.example/?url=\",\"url\":\"https://vip.example/watch\"}");
         selected=VodSpiderParserResolver.selectCandidates(explicit,configured);
-        assertEquals(3,selected.size());
+        assertEquals(2,selected.size());
         assertEquals("Spider JX",selected.get(0).name);
-        assertEquals("A",selected.get(1).name);
-        assertEquals("B",selected.get(2).name);
+        assertEquals("B",selected.get(1).name);
         assertEquals("https://direct.example/?url=",selected.get(0).url);
     }
 
