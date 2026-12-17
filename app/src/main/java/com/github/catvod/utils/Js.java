@@ -14,6 +14,8 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * CatVod's short-script helper backed by the paired QuickJS-NG runtime.
@@ -46,18 +48,22 @@ public final class Js implements AutoCloseable {
             if (activeEngines.remove(engine)) closeEngine(engine);
             throw new IllegalStateException("Spider JS helper is closed");
         }
+        Object pending = null;
         try {
             Method evaluateTimed = engine.getClass().getMethod(
                     "evaluateTimed", long.class, String.class, String.class);
             String wrapped = wrap(source, parsed.globalsJson);
-            Object pending = evaluateTimed.invoke(engine, parsed.timeoutMs, wrapped, "<catvod-js>");
+            pending = evaluateTimed.invoke(engine, parsed.timeoutMs, wrapped, "<catvod-js>");
             Object value = pending instanceof Future
-                    ? ((Future<?>) pending).get() : pending;
+                    ? ((Future<?>) pending).get(parsed.timeoutMs + 1000L, TimeUnit.MILLISECONDS) : pending;
             if (!(value instanceof String))
                 throw new IllegalStateException("QuickJS eval did not return a JSON string");
             return (String) value;
         } catch (InvocationTargetException failure) {
             throw asException(failure.getCause());
+        } catch (TimeoutException timeout) {
+            if (pending instanceof Future) ((Future<?>) pending).cancel(true);
+            throw timeout;
         } catch (ExecutionException failure) {
             throw asException(failure.getCause());
         } catch (InterruptedException interrupted) {
@@ -116,14 +122,13 @@ public final class Js implements AutoCloseable {
                 .append("var __g=JSON.parse(").append(JSONObject.quote(globalsJson)).append(");")
                 .append("Object.keys(__g).forEach(function(k){if(k!=='md5X')globalThis[k]=__g[k];});")
                 .append("var __v=eval(").append(JSONObject.quote(source)).append(");")
-                .append("if(__v===undefined||typeof __v==='function'||typeof __v==='bigint')")
+                .append("return Promise.resolve(__v).then(function(__resolved){")
+                .append("if(__resolved===undefined||typeof __resolved==='function'||typeof __resolved==='bigint')")
                 .append("throw new TypeError('Spider eval result is not JSON serializable');")
-                .append("if(__v!==null&&typeof __v.then==='function')")
-                .append("throw new TypeError('Spider eval does not accept Promise results');")
-                .append("var __s=JSON.stringify(__v,function(k,v){")
+                .append("var __s=JSON.stringify(__resolved,function(k,v){")
                 .append("return typeof v==='number'&&!isFinite(v)?null:v;});")
                 .append("if(typeof __s!=='string')throw new TypeError('Spider eval result is not JSON serializable');")
-                .append("return __s;})()");
+                .append("return __s;});})()");
         return script.toString();
     }
 
