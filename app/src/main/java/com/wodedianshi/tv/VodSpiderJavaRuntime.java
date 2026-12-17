@@ -248,7 +248,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     }
 
     /** API-23-safe replacement for ConcurrentHashMap.computeIfAbsent(). */
-    private static Object jarLock(String jarKey) {
+    static Object jarLock(String jarKey) {
         Object lock = JAR_LOCKS.get(jarKey);
         if (lock != null) return lock;
         synchronized (JAR_LOCKS) {
