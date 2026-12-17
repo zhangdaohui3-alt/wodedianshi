@@ -4152,7 +4152,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       vodSourceWorker.execute(()->{
         VodItem next=null;
-        for(VodItem alternative:alternatives){
+        for(int alternativeIndex=0;alternativeIndex<alternatives.size();alternativeIndex++){
+          VodItem alternative=alternatives.get(alternativeIndex);
           if(Thread.currentThread().isInterrupted())break;
           if(alternative==null||alternative.identifier==null)continue;
           // A same-title catalogue pool can contain CMS, T4 and Spider cards.
@@ -4173,9 +4174,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 alternative.posterUrl);
             next.playbackHeaders=alternative.playbackHeaders;
             next.cmsRouteCandidates.addAll(group.candidates);
-            for(VodItem remaining:alternatives)
-              if(remaining!=null&&!alternative.identifier.equals(remaining.identifier))
-                addVodSourceAlternative(next,remaining);
+            for(VodItem remaining:VodSourceAlternativePolicy.after(alternatives,alternativeIndex))
+              addVodSourceAlternative(next,remaining);
             break;
           }
           if(alternative.identifier.startsWith("t4:")){
@@ -4194,9 +4194,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(selectedEpisode==null)continue;
             next=createT4EpisodeItem(alternative,selectedEpisode);
             next.t4RouteCandidates.addAll(sameEpisodeRoutes);
-            for(VodItem remaining:alternatives)
-              if(remaining!=null&&!alternative.identifier.equals(remaining.identifier))
-                addVodSourceAlternative(next,remaining);
+            for(VodItem remaining:VodSourceAlternativePolicy.after(alternatives,alternativeIndex))
+              addVodSourceAlternative(next,remaining);
             break;
           }
           String[] parts=alternative.identifier.split(":",-1);
@@ -4221,9 +4220,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     "Spider · "+site.name+" · "+line.name+" · "+episode.name,
                     record.poster.isEmpty()?alternative.posterUrl:record.poster);
                 next.playbackHeaders=site.headers;
-                for(VodItem remaining:alternatives)
-                  if(remaining!=null&&!alternative.identifier.equals(remaining.identifier))
-                    addVodSourceAlternative(next,remaining);
+                for(VodItem remaining:VodSourceAlternativePolicy.after(alternatives,alternativeIndex))
+              addVodSourceAlternative(next,remaining);
                 break;
               }
               if(next!=null)break;
