@@ -1,5 +1,7 @@
 package com.github.catvod.utils;
 
+import android.os.Build;
+
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -80,7 +82,17 @@ public final class Js implements AutoCloseable {
         });
     }
 
+    static boolean isSupportedApi(int apiLevel) {
+        return apiLevel >= 24;
+    }
+
     private static Object createEngine() throws Exception {
+        // The matched upstream native AAR declares API 24. Keep the host APK at
+        // API 23, but never attempt to load that native runtime on API 23.
+        if (Build.VERSION.SDK_INT > 0 && !isSupportedApi(Build.VERSION.SDK_INT)) {
+            throw new IllegalStateException(
+                    "QuickJS-NG Spider runtime requires Android API 24 or newer; Java/CMS sources remain available");
+        }
         final Class<?> type;
         try {
             type = Class.forName(QUICK_JS_CLASS);
