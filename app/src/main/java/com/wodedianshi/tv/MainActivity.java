@@ -5230,6 +5230,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
                 :configuredSourceFirstId[0];
+            vodSpiderCatalogueNextSourceKey=initialBatchComplete
+                ?(configuredSpiderEligibleCount[0]>MAX_VOD_SPIDER_CATALOGUE_SOURCES
+                    ?configuredSpiderNextKey[0]:configuredSpiderFirstKey[0])
+                :configuredSpiderFirstKey[0];
             vodSourceCataloguePage=initialBatchComplete?(moreInitialSources?0:1):0;
             vodSourceCataloguePageStartCount=0;
             vodSourceCataloguePageInProgress=false;
