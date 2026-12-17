@@ -10,8 +10,8 @@ android {
         applicationId 'com.wodedianshi.tv'
         minSdk 23
         targetSdk 28
-        versionCode 353
-        versionName '5.85'
+        versionCode 354
+        versionName '5.86'
         // Android TV boxes use ARM; retain both 32-bit and 64-bit ARM for older Dangbei models.
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
@@ -56,6 +56,8 @@ android {
 }
 
 dependencies {
+    // Installed by the matched QuickJS-NG runtime restore step; absent on API-23-only local builds.
+    implementation files('libs/quickjs-api.jar')
     implementation project(':domain-core')
     implementation "androidx.media3:media3-exoplayer:1.11.1"
     implementation "androidx.media3:media3-exoplayer-hls:1.11.1"
