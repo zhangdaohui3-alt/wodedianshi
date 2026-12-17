@@ -89,11 +89,12 @@ jobs:
           path.write_text(source.replace(block, '', 1))
           checker = Path('jar/checkJar.ps1')
           check_source = checker.read_text()
-          old = "[IO.Path]::GetTempPath().TrimEnd('\\\\')"
-          new = "[IO.Path]::GetTempPath().TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)"
-          if check_source.count(old) != 1:
+          lines = check_source.splitlines()
+          matches = [i for i, line in enumerate(lines) if '[IO.Path]::GetTempPath()' in line and '.TrimEnd(' in line]
+          if len(matches) != 1:
               raise SystemExit('Unexpected CatVodSpider temp-path guard; refusing an unreviewed edit')
-          checker.write_text(check_source.replace(old, new, 1))
+          lines[matches[0]] = '        if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($work)) -ne ([IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)))) { throw "Unexpected temporary directory: $work" }'
+          checker.write_text('\\n'.join(lines) + '\\n')
           PY
 
       - name: Build CatVod QuickJS Function JAR
