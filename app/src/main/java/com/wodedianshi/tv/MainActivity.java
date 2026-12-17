@@ -4144,13 +4144,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(episodeName.isEmpty())return false;
     final String wanted=normalizeSpiderEpisodeName(episodeName);
     if(wanted.isEmpty())return false;
+    final long expectedSession=vodSessionGeneration;
+    final ArrayList<VodItem> alternatives=new ArrayList<>(item.sourceAlternatives);
     vodRouteRetryPending=true;
     saveLiveDiagnostic("VOD_SPIDER_CROSS_SOURCE_RETRY",
-        "sameEpisode="+safeDiagnosticDetail(episodeName)+" alternatives="+item.sourceAlternatives.size());
+        "sameEpisode="+safeDiagnosticDetail(episodeName)+" alternatives="+alternatives.size());
     try{
       vodSourceWorker.execute(()->{
         VodItem next=null;
-        for(VodItem alternative:item.sourceAlternatives){
+        for(VodItem alternative:alternatives){
           if(Thread.currentThread().isInterrupted())break;
           if(alternative==null||alternative.identifier==null)continue;
           // A same-title catalogue pool can contain CMS, T4 and Spider cards.
@@ -4233,6 +4235,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         final VodItem selected=next;
         uiHandler.post(()->{
+          // A late provider lookup must never steal focus from a newer user-selected item.
+          // Do not clear the shared retry flag for a newer session either.
+          if(vodSessionGeneration!=expectedSession)return;
           vodRouteRetryPending=false;
           if(isFinishing()||isDestroyed()||!activityStarted||currentVodPanel==null)return;
           if(selected==null){
