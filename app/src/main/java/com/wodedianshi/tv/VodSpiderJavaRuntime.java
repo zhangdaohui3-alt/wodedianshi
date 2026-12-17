@@ -7,6 +7,7 @@ import dalvik.system.DexClassLoader;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -78,7 +79,16 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         File target = new File(root, fileName).getCanonicalFile();
         if (!target.getParentFile().equals(root)) throw new SecurityException("Spider JAR path escaped private directory");
 
-        File temp = new File(root, fileName + ".part");
+        // Content-addressed JAR paths are immutable. Never delete a path that
+        // an active DexClassLoader may still reference; reuse exact bytes or fail
+        // closed on a filename/content collision.
+        if (target.exists()) {
+            if (!fileMatches(target, bytes))
+                throw new SecurityException("Spider JAR content-address collision");
+            return target;
+        }
+
+        File temp = File.createTempFile(fileName, ".part", root);
         try (FileOutputStream output = new FileOutputStream(temp, false)) {
             output.write(bytes);
             output.getFD().sync();
@@ -87,12 +97,13 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             temp.delete();
             throw failure;
         }
-        if (target.exists() && !target.delete()) {
-            //noinspection ResultOfMethodCallIgnored
-            temp.delete();
-            throw new IllegalStateException("cannot replace previous Spider JAR");
-        }
         if (!temp.renameTo(target)) {
+            // Another source may have installed the same content concurrently.
+            if (target.isFile() && fileMatches(target, bytes)) {
+                //noinspection ResultOfMethodCallIgnored
+                temp.delete();
+                return target;
+            }
             //noinspection ResultOfMethodCallIgnored
             temp.delete();
             throw new IllegalStateException("cannot install Spider JAR");
@@ -104,6 +115,19 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
      * Loads one Java Spider session. sourceId is retained as the stable local
      * source identity for session ownership and diagnostics.
      */
+    /** Exact byte comparison for immutable content-addressed JAR reuse. */
+    static boolean fileMatches(File file, byte[] expected) throws IOException {
+        if (file == null || expected == null || !file.isFile()
+                || file.length() != expected.length) return false;
+        try (FileInputStream input = new FileInputStream(file)) {
+            for (byte value : expected) {
+                int actual = input.read();
+                if (actual < 0 || actual != (value & 0xff)) return false;
+            }
+            return input.read() == -1;
+        }
+    }
+
     public static VodSpiderJavaRuntime open(Context context, String sourceId,
                                             File jarFile, String className,
                                             String extend) throws Exception {
