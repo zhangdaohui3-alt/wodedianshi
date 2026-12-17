@@ -40,6 +40,18 @@ public class JsTest {
         js.close();
     }
 
+
+    @Test public void evalSerializesPromiseResultsForAsyncSpiderMethods() throws Exception {
+        QuickJS.reset();
+        Js js = new Js();
+        assertEquals("42", js.evalAsync("Promise.resolve(6 * 7)", "{}")
+                .get(3, TimeUnit.SECONDS));
+        assertTrue(QuickJS.lastSource.contains("Promise.resolve(__v).then"));
+        assertFalse(QuickJS.lastSource.contains("Spider eval does not accept Promise results"));
+        assertEquals(1, QuickJS.closeCount.get());
+        js.close();
+    }
+
     @Test public void closeRejectsSubsequentEvaluations() throws Exception {
         Js js = new Js();
         js.close();
