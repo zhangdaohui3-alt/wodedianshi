@@ -24,6 +24,10 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     private final Map<String, String> sessionFingerprints = new LinkedHashMap<>();
     private final Map<String, String> sessionJarDigests = new LinkedHashMap<>();
     private final Map<String, Long> sessionJarCheckedAtMs = new LinkedHashMap<>();
+    // Keep the last known-good descriptor and immutable JAR path for rollback
+    // if a newly downloaded Spider fails during class loading or init().
+    private final Map<String, VodSpiderSiteConfig> sessionSites = new LinkedHashMap<>();
+    private final Map<String, File> sessionJarFiles = new LinkedHashMap<>();
     private boolean closed;
 
     public VodSpiderSessionManager(Context context) {
@@ -81,9 +85,12 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         File jar = VodSpiderJavaRuntime.installJar(appContext,
                 jarFileName(jarBytes), jarBytes);
 
-        // Do not tear down a working Spider until the replacement has been
-        // downloaded, size-checked, signature-hash checked and installed.
-        // A transient network/CDN failure must leave the previous runtime usable.
+        // Keep enough information to restore the previous working runtime if
+        // the replacement passes download checks but fails class loading/init.
+        VodSpiderSiteConfig previousSite = sessionSites.get(sourceId);
+        File previousJarFile = sessionJarFiles.get(sourceId);
+        String previousJarDigest = sessionJarDigests.get(sourceId);
+        Long previousCheckedAt = sessionJarCheckedAtMs.get(sourceId);
         if (existing != null) {
             sessions.remove(sourceId);
             siteKeysBySource.remove(sourceId);
@@ -105,13 +112,40 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             }
         }
 
-        VodSpiderJavaRuntime runtime = VodSpiderJavaRuntime.open(
-                appContext, sourceId, site.key, jar, className, site.ext);
+        final VodSpiderJavaRuntime runtime;
+        try {
+            runtime = VodSpiderJavaRuntime.open(
+                    appContext, sourceId, site.key, jar, className, site.ext);
+        } catch (Exception replacementFailure) {
+            // A syntactically valid JAR can still contain an incompatible Spider
+            // class or throw from init(). Restore the last known-good revision
+            // instead of leaving this provider unavailable after a refresh.
+            if (existing != null && previousSite != null
+                    && previousJarFile != null && previousJarFile.isFile()) {
+                try {
+                    VodSpiderJavaRuntime restored = VodSpiderJavaRuntime.open(
+                            appContext, sourceId, previousSite.key, previousJarFile,
+                            previousSite.api, previousSite.ext);
+                    sessions.put(sourceId, restored);
+                    siteKeysBySource.put(sourceId, previousSite.key);
+                    sessionFingerprints.put(sourceId, runtimeConfigFingerprint(previousSite));
+                    if (previousJarDigest != null) sessionJarDigests.put(sourceId, previousJarDigest);
+                    if (previousCheckedAt != null) sessionJarCheckedAtMs.put(sourceId, previousCheckedAt);
+                    sessionSites.put(sourceId, previousSite);
+                    sessionJarFiles.put(sourceId, previousJarFile);
+                } catch (Exception restoreFailure) {
+                    replacementFailure.addSuppressed(restoreFailure);
+                }
+            }
+            throw replacementFailure;
+        }
         sessions.put(sourceId, runtime);
         siteKeysBySource.put(sourceId, site.key);
         sessionFingerprints.put(sourceId, fingerprint);
         sessionJarDigests.put(sourceId, downloadedJarDigest);
         sessionJarCheckedAtMs.put(sourceId, now);
+        sessionSites.put(sourceId, site);
+        sessionJarFiles.put(sourceId, jar);
         return runtime;
     }
 
@@ -132,6 +166,8 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         sessionFingerprints.remove(sourceId);
         sessionJarDigests.remove(sourceId);
         sessionJarCheckedAtMs.remove(sourceId);
+        sessionSites.remove(sourceId);
+        sessionJarFiles.remove(sourceId);
         if (runtime != null) runtime.close();
     }
 
@@ -144,6 +180,8 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         sessionFingerprints.clear();
         sessionJarDigests.clear();
         sessionJarCheckedAtMs.clear();
+        sessionSites.clear();
+        sessionJarFiles.clear();
     }
 
     private void ensureOpen() {
