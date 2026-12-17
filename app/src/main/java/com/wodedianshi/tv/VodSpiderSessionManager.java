@@ -39,15 +39,20 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         appContext = context.getApplicationContext();
     }
 
-    /** API-23-safe per-source lock creation without ConcurrentHashMap.computeIfAbsent(). */
+    /** API-23-safe per-source lock creation shared by open() and close(). */
     private Object sourceLock(String sourceId) {
-        Object lock = sourceLocks.get(sourceId);
-        if (lock != null) return lock;
-        synchronized (sourceLocks) {
-            lock = sourceLocks.get(sourceId);
+        return getOrCreateSourceLock(sourceLocks, sourceId);
+    }
+
+    static Object getOrCreateSourceLock(Map<String, Object> locks, String sourceId) {
+        if (locks == null || sourceId == null || sourceId.trim().isEmpty()) {
+            throw new IllegalArgumentException("source lock map and source id are required");
+        }
+        synchronized (locks) {
+            Object lock = locks.get(sourceId);
             if (lock == null) {
                 lock = new Object();
-                sourceLocks.put(sourceId, lock);
+                locks.put(sourceId, lock);
             }
             return lock;
         }
@@ -202,7 +207,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     public void close(VodSpiderSiteConfig site) {
         if (site == null) return;
         String sourceId = sourceId(site);
-        Object sourceLock = sourceLocks.computeIfAbsent(sourceId, ignored -> new Object());
+        Object sourceLock = sourceLock(sourceId);
         // Keep lock order consistent with open(): source lock, then manager
         // monitor. Holding the manager monitor while waiting for sourceLock
         // would deadlock against an opening source publishing its new session.
