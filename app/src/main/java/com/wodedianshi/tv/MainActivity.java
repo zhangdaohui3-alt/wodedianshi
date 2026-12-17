@@ -2596,7 +2596,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static String vodSourceIdFromIdentifier(String identifier) {
     return VodSourceIdentityPolicy.sourceIdFromIdentifier(identifier);
   }
-  private static final int MAX_VOD_SOURCE_ALTERNATIVES = 32;
+  private static final int MAX_VOD_SOURCE_ALTERNATIVES = 64;
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
