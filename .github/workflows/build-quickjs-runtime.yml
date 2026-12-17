@@ -94,7 +94,7 @@ jobs:
           if len(matches) != 1:
               raise SystemExit('Unexpected CatVodSpider temp-path guard; refusing an unreviewed edit')
           lines[matches[0]] = '        if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($work)) -ne ([IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)))) { throw "Unexpected temporary directory: $work" }'
-          checker.write_text('\\n'.join(lines) + '\\n')
+          checker.write_text('\n'.join(lines) + '\n')
           PY
 
       - name: Build CatVod QuickJS Function JAR
