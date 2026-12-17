@@ -45,6 +45,8 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private static final Map<String, DexClassLoader> JAR_LOADERS = new ConcurrentHashMap<>();
     private static final Set<String> INITIALIZED_JARS = ConcurrentHashMap.newKeySet();
     private static final Map<String, Object> JAR_LOCKS = new ConcurrentHashMap<>();
+    // Serialize installation within this process: File.renameTo may replace an existing target.
+    private static final Object JAR_INSTALL_LOCK = new Object();
     private static volatile VodSpiderLocalProxyServer LOCAL_PROXY_SERVER;
     private static final Map<String, String> SITE_PROXY_URLS = new ConcurrentHashMap<>();
     private static volatile String LAST_SITE_KEY;
@@ -68,10 +70,16 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
      * publisher checksum/signature before calling this method.
      */
     public static File installJar(Context context, String fileName, byte[] bytes) throws Exception {
+        synchronized (JAR_INSTALL_LOCK) {
+            return installJarLocked(context, fileName, bytes);
+        }
+    }
+
+    private static File installJarLocked(Context context, String fileName, byte[] bytes) throws Exception {
         if (context == null) throw new IllegalArgumentException("context is required");
         if (bytes == null || bytes.length == 0 || bytes.length > MAX_JAR_BYTES)
             throw new IllegalArgumentException("Spider JAR must be 1 byte..32 MiB");
-        if (fileName == null || !fileName.matches("[A-Za-z0-9_.-]{1,96}\\.jar"))
+        if (fileName == null || !fileName.matches("[A-Za-z0-9_.-]{1,96}\\\\.jar"))
             throw new IllegalArgumentException("invalid Spider JAR filename");
 
         File root = context.getDir(PRIVATE_DIR, Context.MODE_PRIVATE).getCanonicalFile();
@@ -79,9 +87,8 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         File target = new File(root, fileName).getCanonicalFile();
         if (!target.getParentFile().equals(root)) throw new SecurityException("Spider JAR path escaped private directory");
 
-        // Content-addressed JAR paths are immutable. Never delete a path that
-        // an active DexClassLoader may still reference; reuse exact bytes or fail
-        // closed on a filename/content collision.
+        // The process-wide lock closes the check/rename race. Never replace a
+        // path that a DexClassLoader may already have mapped.
         if (target.exists()) {
             if (!fileMatches(target, bytes))
                 throw new SecurityException("Spider JAR content-address collision");
@@ -98,7 +105,6 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             throw failure;
         }
         if (!temp.renameTo(target)) {
-            // Another source may have installed the same content concurrently.
             if (target.isFile() && fileMatches(target, bytes)) {
                 //noinspection ResultOfMethodCallIgnored
                 temp.delete();
