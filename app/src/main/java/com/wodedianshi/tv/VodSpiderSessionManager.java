@@ -138,30 +138,41 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                     VodSpiderJavaRuntime restored = VodSpiderJavaRuntime.open(
                             appContext, sourceId, previousSite.key, previousJarFile,
                             previousSite.api, previousSite.ext);
-                    sessions.put(sourceId, restored);
-                    siteKeysBySource.put(sourceId, previousSite.key);
-                    sessionFingerprints.put(sourceId, runtimeConfigFingerprint(previousSite));
-                    if (previousJarDigest != null) sessionJarDigests.put(sourceId, previousJarDigest);
-                    if (previousCheckedAt != null) sessionJarCheckedAtMs.put(sourceId, previousCheckedAt);
-                    sessionSites.put(sourceId, previousSite);
-                    sessionJarFiles.put(sourceId, previousJarFile);
+                    synchronized (this) {
+                        if (closed || openGeneration != lifecycleGeneration) {
+                            restored.close();
+                        } else {
+                            sessions.put(sourceId, restored);
+                            siteKeysBySource.put(sourceId, previousSite.key);
+                            sessionFingerprints.put(sourceId, runtimeConfigFingerprint(previousSite));
+                            if (previousJarDigest != null) sessionJarDigests.put(sourceId, previousJarDigest);
+                            if (previousCheckedAt != null) sessionJarCheckedAtMs.put(sourceId, previousCheckedAt);
+                            sessionSites.put(sourceId, previousSite);
+                            sessionJarFiles.put(sourceId, previousJarFile);
+                        }
+                    }
                 } catch (Exception restoreFailure) {
                     replacementFailure.addSuppressed(restoreFailure);
                 }
             }
             throw replacementFailure;
         }
-        if (closed || openGeneration != lifecycleGeneration) {
-            runtime.close();
-            throw new IllegalStateException("Spider sessions changed while this source was opening");
+        synchronized (this) {
+            // Publish atomically with closeAll(): a generation check outside this
+            // monitor can race with closeAll clearing the maps and resurrect a
+            // session after the caller has explicitly closed every Spider.
+            if (closed || openGeneration != lifecycleGeneration) {
+                runtime.close();
+                throw new IllegalStateException("Spider sessions changed while this source was opening");
+            }
+            sessions.put(sourceId, runtime);
+            siteKeysBySource.put(sourceId, site.key);
+            sessionFingerprints.put(sourceId, fingerprint);
+            sessionJarDigests.put(sourceId, downloadedJarDigest);
+            sessionJarCheckedAtMs.put(sourceId, now);
+            sessionSites.put(sourceId, site);
+            sessionJarFiles.put(sourceId, jar);
         }
-        sessions.put(sourceId, runtime);
-        siteKeysBySource.put(sourceId, site.key);
-        sessionFingerprints.put(sourceId, fingerprint);
-        sessionJarDigests.put(sourceId, downloadedJarDigest);
-        sessionJarCheckedAtMs.put(sourceId, now);
-        sessionSites.put(sourceId, site);
-        sessionJarFiles.put(sourceId, jar);
         return runtime;
     }
 
@@ -174,19 +185,24 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 ? runtime : null;
     }
 
-    public synchronized void close(VodSpiderSiteConfig site) {
+    public void close(VodSpiderSiteConfig site) {
         if (site == null) return;
         String sourceId = sourceId(site);
         Object sourceLock = sourceLocks.computeIfAbsent(sourceId, ignored -> new Object());
+        // Keep lock order consistent with open(): source lock, then manager
+        // monitor. Holding the manager monitor while waiting for sourceLock
+        // would deadlock against an opening source publishing its new session.
         synchronized (sourceLock) {
-            VodSpiderJavaRuntime runtime = sessions.remove(sourceId);
-            siteKeysBySource.remove(sourceId);
-            sessionFingerprints.remove(sourceId);
-            sessionJarDigests.remove(sourceId);
-            sessionJarCheckedAtMs.remove(sourceId);
-            sessionSites.remove(sourceId);
-            sessionJarFiles.remove(sourceId);
-            if (runtime != null) runtime.close();
+            synchronized (this) {
+                VodSpiderJavaRuntime runtime = sessions.remove(sourceId);
+                siteKeysBySource.remove(sourceId);
+                sessionFingerprints.remove(sourceId);
+                sessionJarDigests.remove(sourceId);
+                sessionJarCheckedAtMs.remove(sourceId);
+                sessionSites.remove(sourceId);
+                sessionJarFiles.remove(sourceId);
+                if (runtime != null) runtime.close();
+            }
         }
     }
 
