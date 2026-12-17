@@ -92,7 +92,11 @@ public final class VodSpiderSessionManager implements AutoCloseable {
 
     public synchronized VodSpiderJavaRuntime find(VodSpiderSiteConfig site) {
         if (site == null || closed) return null;
-        return sessions.get(sourceId(site));
+        String id = sourceId(site);
+        VodSpiderJavaRuntime runtime = sessions.get(id);
+        if (runtime == null) return null;
+        return runtimeConfigFingerprint(site).equals(sessionFingerprints.get(id))
+                ? runtime : null;
     }
 
     public synchronized void close(VodSpiderSiteConfig site) {
