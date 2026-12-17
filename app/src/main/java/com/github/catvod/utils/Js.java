@@ -58,6 +58,9 @@ public final class Js implements AutoCloseable {
             throw asException(failure.getCause());
         } catch (ExecutionException failure) {
             throw asException(failure.getCause());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw interrupted;
         } catch (NoSuchMethodException incompatible) {
             throw new IllegalStateException(
                     "Packaged QuickJS runtime lacks the timed evaluation API", incompatible);
