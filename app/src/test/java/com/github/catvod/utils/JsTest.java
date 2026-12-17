@@ -13,6 +13,12 @@ public class JsTest {
         QuickJS.reset();
     }
 
+    @Test public void optionalNativeRuntimeKeepsApi23InstallableButRequiresApi24ForJs() {
+        assertFalse(Js.isSupportedApi(23));
+        assertTrue(Js.isSupportedApi(24));
+        assertTrue(Js.isSupportedApi(28));
+    }
+
     @Test public void evalUsesGlobalsAndConfiguredTimeoutAndClosesEngine() throws Exception {
         QuickJS.reset();
         Js js = new Js();
