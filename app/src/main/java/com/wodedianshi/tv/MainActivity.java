@@ -2596,6 +2596,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static String vodSourceIdFromIdentifier(String identifier) {
     return VodSourceIdentityPolicy.sourceIdFromIdentifier(identifier);
   }
+  private static final int MAX_VOD_SOURCE_ALTERNATIVES = 32;
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
@@ -2669,7 +2670,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     org.json.JSONArray alternatives=row.optJSONArray("sourceAlternatives");
     if(alternatives!=null){
-      for(int i=0;i<alternatives.length()&&item.sourceAlternatives.size()<12;i++){
+      for(int i=0;i<alternatives.length()&&item.sourceAlternatives.size()<MAX_VOD_SOURCE_ALTERNATIVES;i++){
         org.json.JSONObject alternative=alternatives.optJSONObject(i);
         if(alternative==null)continue;
         VodItem restoredAlternative=vodItemFromJson(alternative);
@@ -3398,7 +3399,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return true;
   }
   private void addVodSourceAlternative(VodItem owner,VodItem alternative){
-    if(owner==null||alternative==null||owner.sourceAlternatives.size()>=12
+    if(owner==null||alternative==null||owner.sourceAlternatives.size()>=MAX_VOD_SOURCE_ALTERNATIVES
         ||owner.identifier.equals(alternative.identifier))return;
     for(VodItem existing:owner.sourceAlternatives)
       if(existing!=null&&alternative.identifier.equals(existing.identifier))return;
@@ -5923,7 +5924,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ArrayList<VodItem> choices=new ArrayList<>();
     choices.add(item);
     for(VodItem alternative:item.sourceAlternatives)
-      if(alternative!=null&&choices.size()<13)choices.add(alternative);
+      if(alternative!=null&&choices.size()<MAX_VOD_SOURCE_ALTERNATIVES+1)choices.add(alternative);
     if(choices.size()==1){openVodItemFromSource(item);return;}
     ArrayList<String> labels=new ArrayList<>();
     for(int i=0;i<choices.size();i++){
