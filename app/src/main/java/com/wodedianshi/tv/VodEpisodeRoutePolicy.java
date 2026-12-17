@@ -70,6 +70,23 @@ public final class VodEpisodeRoutePolicy {
         return Collections.unmodifiableList(result);
     }
 
+    /** Finds one exact episode group across a provider's playback lines. */
+    public static RouteGroup findExactEpisode(Result parsed, String requestedName) {
+        String wanted = normalizeEpisodeName(requestedName);
+        if (wanted.isEmpty()) return null;
+        for (RouteGroup group : group(parsed)) {
+            if (wanted.equals(normalizeEpisodeName(group.episodeName))) return group;
+        }
+        return null;
+    }
+
+    private static String normalizeEpisodeName(String value) {
+        if (value == null) return "";
+        return value.trim().replaceAll("[\\\\s·•._-]+", "")
+                .replace('：', ':').replace('（', '(').replace('）', ')')
+                .toLowerCase(Locale.ROOT);
+    }
+
     /** Returns the next candidate after the active URL, or -1 when exhausted. */
     public static int nextCandidateIndex(List<Candidate> candidates, String currentUrl) {
         if (candidates == null || candidates.isEmpty()) return -1;
