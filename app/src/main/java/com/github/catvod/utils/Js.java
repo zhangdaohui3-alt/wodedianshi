@@ -5,6 +5,7 @@ import org.json.JSONObject;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Collections;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -24,7 +25,7 @@ public final class Js implements AutoCloseable {
     private static final long DEFAULT_TIMEOUT_MS = 5000L;
     private static final long MAX_TIMEOUT_MS = 60000L;
 
-    private final Set<Object> activeEngines = ConcurrentHashMap.newKeySet();
+    private final Set<Object> activeEngines = Collections.newSetFromMap(new ConcurrentHashMap<Object, Boolean>());
     private volatile boolean closed;
 
     public Js() { }
@@ -40,8 +41,7 @@ public final class Js implements AutoCloseable {
         Object engine = createEngine();
         activeEngines.add(engine);
         if (closed) {
-            activeEngines.remove(engine);
-            closeEngine(engine);
+            if (activeEngines.remove(engine)) closeEngine(engine);
             throw new IllegalStateException("Spider JS helper is closed");
         }
         try {
