@@ -71,7 +71,7 @@ public final class VodEpisodeRoutePolicy {
     }
 
     /** Finds one exact episode group across a provider's playback lines. */
-    public static RouteGroup findExactEpisode(Result parsed, String requestedName) {
+    public static RouteGroup findExactEpisode(VodPlaybackSourceParser.Result parsed, String requestedName) {
         String wanted = normalizeEpisodeName(requestedName);
         if (wanted.isEmpty()) return null;
         for (RouteGroup group : group(parsed)) {
