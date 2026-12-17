@@ -10,8 +10,8 @@ android {
         applicationId 'com.wodedianshi.tv'
         minSdk 23
         targetSdk 28
-        versionCode 357
-        versionName '5.89'
+        versionCode 358
+        versionName '5.90'
         // Android TV boxes use ARM; retain both 32-bit and 64-bit ARM for older Dangbei models.
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
@@ -52,10 +52,13 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+        // Backport Java 8 library APIs (not just language syntax) to minSdk 23.
+        coreLibraryDesugaringEnabled true
     }
 }
 
 dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     // Installed by the matched QuickJS-NG runtime restore step; absent on API-23-only local builds.
     implementation files('libs/quickjs-api.jar')
     implementation project(':domain-core')
