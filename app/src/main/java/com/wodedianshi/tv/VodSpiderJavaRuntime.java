@@ -262,7 +262,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     }
 
     /** Avoid Java 8 Stream APIs that are not present on Android 6.0 (API 23). */
-    private static String firstRegisteredSiteKey() {
+    static String firstRegisteredSiteKey() {
         for (String key : SITE_PROXY_URLS.keySet()) return key;
         return null;
     }
@@ -794,7 +794,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         if (localProxyUrl != null && LOCAL_PROXY_SERVER != null) {
             LOCAL_PROXY_SERVER.unregister(localProxyUrl);
             SITE_PROXY_URLS.remove(siteKey, localProxyUrl);
-            if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = SITE_PROXY_URLS.keySet().stream().findFirst().orElse(null);
+            if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = firstRegisteredSiteKey();
             localProxyUrl = null;
         }
         Throwable failure = null;
