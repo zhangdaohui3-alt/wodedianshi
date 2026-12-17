@@ -48,11 +48,12 @@ public final class Js implements AutoCloseable {
             if (activeEngines.remove(engine)) closeEngine(engine);
             throw new IllegalStateException("Spider JS helper is closed");
         }
+        Object pending = null;
         try {
             Method evaluateTimed = engine.getClass().getMethod(
                     "evaluateTimed", long.class, String.class, String.class);
             String wrapped = wrap(source, parsed.globalsJson);
-            Object pending = evaluateTimed.invoke(engine, parsed.timeoutMs, wrapped, "<catvod-js>");
+            pending = evaluateTimed.invoke(engine, parsed.timeoutMs, wrapped, "<catvod-js>");
             Object value = pending instanceof Future
                     ? ((Future<?>) pending).get(parsed.timeoutMs + 1000L, TimeUnit.MILLISECONDS) : pending;
             if (!(value instanceof String))
