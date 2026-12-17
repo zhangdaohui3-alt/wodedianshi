@@ -6,8 +6,8 @@ import java.io.File;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Owns active Java Spider sessions for VOD catalogue and playback calls.
@@ -19,26 +19,40 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     private static final int MAX_JAR_BYTES = 32 * 1024 * 1024;
     private static final long JAR_REVALIDATE_INTERVAL_MS = 15L * 60L * 1000L;
     private final Context appContext;
-    private final Map<String, VodSpiderJavaRuntime> sessions = new LinkedHashMap<>();
-    private final Map<String, String> siteKeysBySource = new LinkedHashMap<>();
-    private final Map<String, String> sessionFingerprints = new LinkedHashMap<>();
-    private final Map<String, String> sessionJarDigests = new LinkedHashMap<>();
-    private final Map<String, Long> sessionJarCheckedAtMs = new LinkedHashMap<>();
+    private final Map<String, VodSpiderJavaRuntime> sessions = new ConcurrentHashMap<>();
+    private final Map<String, String> siteKeysBySource = new ConcurrentHashMap<>();
+    private final Map<String, String> sessionFingerprints = new ConcurrentHashMap<>();
+    private final Map<String, String> sessionJarDigests = new ConcurrentHashMap<>();
+    private final Map<String, Long> sessionJarCheckedAtMs = new ConcurrentHashMap<>();
     // Keep the last known-good descriptor and immutable JAR path for rollback
     // if a newly downloaded Spider fails during class loading or init().
-    private final Map<String, VodSpiderSiteConfig> sessionSites = new LinkedHashMap<>();
-    private final Map<String, File> sessionJarFiles = new LinkedHashMap<>();
-    private boolean closed;
+    private final Map<String, VodSpiderSiteConfig> sessionSites = new ConcurrentHashMap<>();
+    private final Map<String, File> sessionJarFiles = new ConcurrentHashMap<>();
+    // A slow JAR download must serialize only its own source, never every Spider.
+    private final Map<String, Object> sourceLocks = new ConcurrentHashMap<>();
+    // Invalidates in-flight opens when closeAll/close tears down the session set.
+    private volatile long lifecycleGeneration;
+    private volatile boolean closed;
 
     public VodSpiderSessionManager(Context context) {
         if (context == null) throw new IllegalArgumentException("context is required");
         appContext = context.getApplicationContext();
     }
 
-    public synchronized VodSpiderJavaRuntime open(VodSpiderSiteConfig site) throws Exception {
+    public VodSpiderJavaRuntime open(VodSpiderSiteConfig site) throws Exception {
         ensureOpen();
         if (site == null) throw new IllegalArgumentException("Spider site is required");
         String sourceId = sourceId(site);
+        Object sourceLock = sourceLocks.computeIfAbsent(sourceId, ignored -> new Object());
+        synchronized (sourceLock) {
+            ensureOpen();
+            return openLocked(site, sourceId);
+        }
+    }
+
+    private VodSpiderJavaRuntime openLocked(VodSpiderSiteConfig site, String sourceId)
+            throws Exception {
+        final long openGeneration = lifecycleGeneration;
         String fingerprint = runtimeConfigFingerprint(site);
         VodSpiderJavaRuntime existing = sessions.get(sourceId);
         long now = System.currentTimeMillis();
@@ -99,16 +113,14 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
         // CatVod siteKey is a shared Net/Local/proxy namespace. Evict a prior
         // identity only after the replacement JAR is safely available locally.
-        java.util.Iterator<Map.Entry<String, String>> active = siteKeysBySource.entrySet().iterator();
-        while (active.hasNext()) {
-            Map.Entry<String, String> row = active.next();
+        for (Map.Entry<String, String> row : siteKeysBySource.entrySet()) {
             if (site.key.equals(row.getValue()) && !sourceId.equals(row.getKey())) {
                 VodSpiderJavaRuntime previous = sessions.remove(row.getKey());
                 if (previous != null) previous.close();
                 sessionFingerprints.remove(row.getKey());
                 sessionJarDigests.remove(row.getKey());
                 sessionJarCheckedAtMs.remove(row.getKey());
-                active.remove();
+                siteKeysBySource.remove(row.getKey(), row.getValue());
             }
         }
 
@@ -139,6 +151,10 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             }
             throw replacementFailure;
         }
+        if (closed || openGeneration != lifecycleGeneration) {
+            runtime.close();
+            throw new IllegalStateException("Spider sessions changed while this source was opening");
+        }
         sessions.put(sourceId, runtime);
         siteKeysBySource.put(sourceId, site.key);
         sessionFingerprints.put(sourceId, fingerprint);
@@ -161,17 +177,21 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     public synchronized void close(VodSpiderSiteConfig site) {
         if (site == null) return;
         String sourceId = sourceId(site);
-        VodSpiderJavaRuntime runtime = sessions.remove(sourceId);
-        siteKeysBySource.remove(sourceId);
-        sessionFingerprints.remove(sourceId);
-        sessionJarDigests.remove(sourceId);
-        sessionJarCheckedAtMs.remove(sourceId);
-        sessionSites.remove(sourceId);
-        sessionJarFiles.remove(sourceId);
-        if (runtime != null) runtime.close();
+        Object sourceLock = sourceLocks.computeIfAbsent(sourceId, ignored -> new Object());
+        synchronized (sourceLock) {
+            VodSpiderJavaRuntime runtime = sessions.remove(sourceId);
+            siteKeysBySource.remove(sourceId);
+            sessionFingerprints.remove(sourceId);
+            sessionJarDigests.remove(sourceId);
+            sessionJarCheckedAtMs.remove(sourceId);
+            sessionSites.remove(sourceId);
+            sessionJarFiles.remove(sourceId);
+            if (runtime != null) runtime.close();
+        }
     }
 
     public synchronized void closeAll() {
+        lifecycleGeneration++;
         for (VodSpiderJavaRuntime runtime : sessions.values()) {
             try { runtime.close(); } catch (RuntimeException ignored) { }
         }
