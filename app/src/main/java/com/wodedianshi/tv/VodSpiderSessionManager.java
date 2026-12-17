@@ -111,6 +111,39 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         closed = true;
     }
 
+    /** Stable fingerprint of fields that affect a live Java Spider runtime. */
+    static String runtimeConfigFingerprint(VodSpiderSiteConfig site) {
+        if (site == null) throw new IllegalArgumentException("Spider site is required");
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            updateFingerprint(digest, site.key);
+            updateFingerprint(digest, site.api);
+            updateFingerprint(digest, site.jar);
+            updateFingerprint(digest, site.ext);
+            updateFingerprint(digest, String.valueOf(site.timeoutSeconds));
+            java.util.TreeMap<String, String> headers = new java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
+            headers.putAll(site.headers);
+            for (Map.Entry<String, String> header : headers.entrySet()) {
+                updateFingerprint(digest, header.getKey());
+                updateFingerprint(digest, header.getValue());
+            }
+            byte[] hash = digest.digest();
+            StringBuilder result = new StringBuilder(hash.length * 2);
+            for (byte value : hash) result.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+            return result.toString();
+        } catch (Exception failure) {
+            throw new IllegalStateException("Spider runtime fingerprint unavailable", failure);
+        }
+    }
+
+    private static void updateFingerprint(MessageDigest digest, String value) {
+        byte[] bytes = (value == null ? "" : value).getBytes(StandardCharsets.UTF_8);
+        digest.update((byte) (bytes.length >>> 24));
+        digest.update((byte) (bytes.length >>> 16));
+        digest.update((byte) (bytes.length >>> 8));
+        digest.update((byte) bytes.length);
+        digest.update(bytes);
+    }
     public static String sourceId(VodSpiderSiteConfig site) {
         return "spider:" + sha256(site.key + "|" + site.api + "|" + site.jar);
     }
