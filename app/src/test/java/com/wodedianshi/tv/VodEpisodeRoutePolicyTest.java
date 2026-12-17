@@ -122,6 +122,27 @@ public class VodEpisodeRoutePolicyTest {
                 "https://unknown.example/1.m3u8"));
     }
 
+    @Test public void retainsAndAdvancesAll64SameEpisodeRoutes() {
+        StringBuilder names = new StringBuilder();
+        StringBuilder urls = new StringBuilder();
+        for (int i = 0; i < 70; i++) {
+            if (i > 0) { names.append("$$"); urls.append("$$"); }
+            names.append("线路").append(i);
+            urls.append("第01集$https://route").append(i).append(".example/video.m3u8");
+        }
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                names.toString(), urls.toString());
+        List<VodEpisodeRoutePolicy.Candidate> candidates =
+                VodEpisodeRoutePolicy.findExactEpisode(parsed, "第 01 集").candidates;
+        assertEquals(64, candidates.size());
+        assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                candidates.get(0).url));
+        assertEquals(63, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                candidates.get(62).url));
+        assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                candidates.get(63).url));
+    }
+
     @Test public void crossSourceAlternativesOnlyAdvanceForwardAfterSelectedProvider() {
         List<String> providers = java.util.Arrays.asList("A", "B", "C", "D");
         assertEquals(java.util.Arrays.asList("C", "D"),
