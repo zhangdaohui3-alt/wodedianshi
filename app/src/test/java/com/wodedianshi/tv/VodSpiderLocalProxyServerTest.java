@@ -8,6 +8,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertArrayEquals;
@@ -18,7 +20,7 @@ public class VodSpiderLocalProxyServerTest {
     @Test public void forwardsRangeAndStreamsPartialContentToLocalPlayer() throws Exception {
         final AtomicReference<String> forwardedRange = new AtomicReference<>();
         final AtomicReference<String> forwardedEpisode = new AtomicReference<>();
-        final boolean[] closed = {false};
+        final CountDownLatch closed = new CountDownLatch(1);
         try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
             String localUrl = server.register(requestHeaders -> {
                 forwardedRange.set(requestHeaders.get("range"));
@@ -40,7 +42,7 @@ public class VodSpiderLocalProxyServerTest {
             assertEquals("bytes", connection.getHeaderField("Accept-Ranges"));
             assertArrayEquals(new byte[]{2, 3}, connection.getInputStream().readAllBytes());
             connection.disconnect();
-            assertTrue("upstream stream must close after downstream consumption", closed[0]);
+            assertTrue("upstream stream must close after downstream consumption", closed.await(2, TimeUnit.SECONDS));
         }
     }
 
@@ -58,7 +60,7 @@ public class VodSpiderLocalProxyServerTest {
             connection.setRequestMethod("HEAD");
             assertEquals(200, connection.getResponseCode());
             assertEquals("4", connection.getHeaderField("Content-Length"));
-            assertTrue("HEAD must close the unused upstream body", closed[0]);
+            assertTrue("HEAD must close the unused upstream body", closed.await(2, TimeUnit.SECONDS));
             connection.disconnect();
         }
     }
@@ -114,10 +116,10 @@ public class VodSpiderLocalProxyServerTest {
         }
     }
 
-    private static ByteArrayInputStream trackedBody(byte[] bytes, boolean[] closed) {
+    private static ByteArrayInputStream trackedBody(byte[] bytes, CountDownLatch closed) {
         return new ByteArrayInputStream(bytes) {
             @Override public void close() throws IOException {
-                closed[0] = true;
+                closed.countDown();
                 super.close();
             }
         };
