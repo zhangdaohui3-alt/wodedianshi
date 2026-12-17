@@ -43,7 +43,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private static final String CATVOD_BASE_CLASS = "com.github.catvod.crawler.Spider";
     private static final String CATVOD_STATIC_PROXY = "com.github.catvod.spider.Proxy";
     private static final Map<String, DexClassLoader> JAR_LOADERS = new ConcurrentHashMap<>();
-    private static final Set<String> INITIALIZED_JARS = ConcurrentHashMap.newKeySet();
+    private static final Set<String> INITIALIZED_JARS = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
     private static final Map<String, Object> JAR_LOCKS = new ConcurrentHashMap<>();
     // Serialize installation within this process: File.renameTo may replace an existing target.
     private static final Object JAR_INSTALL_LOCK = new Object();
@@ -56,7 +56,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private String localProxyUrl;
     private final Object spider;
     private boolean closed;
-    private final Set<AutoCloseable> danmakuSubscriptions = ConcurrentHashMap.newKeySet();
+    private final Set<AutoCloseable> danmakuSubscriptions = Collections.newSetFromMap(new ConcurrentHashMap<AutoCloseable, Boolean>());
 
     private VodSpiderJavaRuntime(DexClassLoader loader, Object spider, String siteKey) {
         this.loader = loader;
@@ -213,7 +213,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         } catch (Throwable failure) {
             if (registeredProxyUrl != null) {
                 SITE_PROXY_URLS.remove(siteKey, registeredProxyUrl);
-                if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = SITE_PROXY_URLS.keySet().stream().findFirst().orElse(null);
+                if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = firstRegisteredSiteKey();
                 if (LOCAL_PROXY_SERVER != null) LOCAL_PROXY_SERVER.unregister(registeredProxyUrl);
             }
             if (instance != null) {
@@ -247,13 +247,33 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         }
     }
 
+    /** API-23-safe replacement for ConcurrentHashMap.computeIfAbsent(). */
+    private static Object jarLock(String jarKey) {
+        Object lock = JAR_LOCKS.get(jarKey);
+        if (lock != null) return lock;
+        synchronized (JAR_LOCKS) {
+            lock = JAR_LOCKS.get(jarKey);
+            if (lock == null) {
+                lock = new Object();
+                JAR_LOCKS.put(jarKey, lock);
+            }
+            return lock;
+        }
+    }
+
+    /** Avoid Java 8 Stream APIs that are not present on Android 6.0 (API 23). */
+    private static String firstRegisteredSiteKey() {
+        for (String key : SITE_PROXY_URLS.keySet()) return key;
+        return null;
+    }
+
     /** Runs a JAR-wide CatVod Init hook exactly once for a cached JAR revision. */
     static void initializeJarOnce(String jarKey, ClassLoader loader, Context context)
             throws Exception {
         if (jarKey == null || jarKey.trim().isEmpty()) {
             throw new IllegalArgumentException("JAR cache key is required");
         }
-        Object lock = JAR_LOCKS.computeIfAbsent(jarKey, ignored -> new Object());
+        Object lock = jarLock(jarKey);
         synchronized (lock) {
             if (INITIALIZED_JARS.contains(jarKey)) return;
             invokeOptionalInit(loader, context);
