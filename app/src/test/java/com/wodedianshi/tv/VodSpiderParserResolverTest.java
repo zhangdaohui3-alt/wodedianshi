@@ -136,6 +136,8 @@ public class VodSpiderParserResolverTest {
                     play, Collections.singletonMap("Accept", "application/json"), 5,
                     Collections.emptyList());
             assertEquals("https://cdn.example/resolved.m3u8", result.url);
+            assertEquals("application/json", result.headers.get("Accept"));
+            assertEquals("Spider-UA", result.headers.get("User-Agent"));
             RecordedRequest request = server.takeRequest();
             assertEquals("Spider-UA", request.getHeader("User-Agent"));
             assertEquals("https://provider.example/", request.getHeader("Referer"));
