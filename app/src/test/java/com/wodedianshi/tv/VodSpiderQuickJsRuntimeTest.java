@@ -29,6 +29,13 @@ public class VodSpiderQuickJsRuntimeTest {
                 VodSpiderQuickJsRuntime.requestBodyBytes(base64));
     }
 
+    @Test public void decodesBase64BodyWithWhitespace() throws Exception {
+        Map<String, Object> base64 = new HashMap<>();
+        base64.put("base64", "A P8=\\n");
+        assertArrayEquals(new byte[]{0, (byte)255},
+                VodSpiderQuickJsRuntime.requestBodyBytes(base64));
+    }
+
     @Test public void rejectsInvalidBinaryValuesAndOversizedBodies() {
         assertThrows(IllegalArgumentException.class, () ->
                 VodSpiderQuickJsRuntime.requestBodyBytes(new JSONArray("[0,256]")));
