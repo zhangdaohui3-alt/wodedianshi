@@ -10,13 +10,60 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Bounded URL module loader for CatVod QuickJS Spider entrypoints.
  *
- * <p>The loader deliberately does not synthesize the CatVod SDK: the matching
- * host module must be installed by the runtime before a Spider can execute.
- * Relative imports are resolved against the importing module URL and fetched
- * with the site's headers, preserving authenticated provider modules.</p>
+ * <p>Provides the small, stable CatVod Spider base module locally. The host
+ * module is deliberately a separate import so the runtime must inject its
+ * per-session capabilities before evaluating an untrusted Spider module.</p>
  */
 public final class VodSpiderQuickJsModuleLoader implements QuickJS.ModuleLoader {
     public static final int MAX_MODULE_BYTES = 2 * 1024 * 1024;
+    static final String CATVOD_HOST_MODULE = "catvod:host";
+
+    private static final String CATVOD_HOST_SOURCE =
+            "const host = globalThis.__mytvCatVodHost;\n" +
+            "if (!host || typeof host !== 'object') throw new Error('CatVod host was not injected before Spider startup');\n" +
+            "export default host;\n";
+
+    private static final String CATVOD_SDK_SOURCE =
+            "import host from 'catvod:host';\n" +
+            "export const net = host.net || {};\n" +
+            "export const local = host.local || {};\n" +
+            "export const js = host.js || {};\n" +
+            "export const dialog = host.dialog || (async () => null);\n" +
+            "export const wasm = host.wasm || {};\n" +
+            "export const proxyUrl = (...args) => host.proxyUrl(...args);\n" +
+            "export const danmakuUrl = (...args) => host.danmakuUrl(...args);\n" +
+            "export const openWeb = (...args) => host.openWeb(...args);\n" +
+            "export const htmlQuery = (...args) => host.htmlQuery(...args);\n" +
+            "export const link = (name, target) => ({name, target});\n" +
+            "export const page = (items, pg = '1', limit = 20, total = items.length) => {\n" +
+            "  const size = Math.max(1, Number(limit) || 20);\n" +
+            "  const current = Math.max(1, Number(pg) || 1);\n" +
+            "  return {page: current, pagecount: Math.max(1, Math.ceil(Number(total) / size)), limit: size, total: Number(total), list: items.slice((current - 1) * size, current * size)};\n" +
+            "};\n" +
+            "export class Spider {\n" +
+            "  constructor() { this.siteKey = host.siteKey || ''; this.net = net; this.local = local; this.js = js; this.dialog = dialog; this.wasm = wasm; }\n" +
+            "  init(extend) {}\n" +
+            "  homeContent(filter) { return {class: []}; }\n" +
+            "  homeVideoContent() { return {list: []}; }\n" +
+            "  categoryContent(tid, pg, filter, extend) { return {list: []}; }\n" +
+            "  detailContent(ids) { return {list: []}; }\n" +
+            "  searchContent(key, quick, pg = '1') { return {list: []}; }\n" +
+            "  playerContent(flag, id, vipFlags) { return {}; }\n" +
+            "  liveContent(url) { return ''; }\n" +
+            "  manualVideoCheck() { return false; }\n" +
+            "  isVideoFormat(url) { return false; }\n" +
+            "  proxy(params) { return [404, 'text/plain', '']; }\n" +
+            "  action(action) { return {}; }\n" +
+            "  danmaku(id, emit) { throw new Error('Spider does not support live danmaku'); }\n" +
+            "  destroy() {}\n" +
+            "  proxyUrl(params = {}, localOnly = true) { return proxyUrl(params, localOnly); }\n" +
+            "  danmakuUrl(id) { return danmakuUrl(id); }\n" +
+            "  link(name, target) { return link(name, target); }\n" +
+            "  page(items, pg, limit, total) { return page(items, pg, limit, total); }\n" +
+            "  log(message) { if (host.log) host.log(String(message)); }\n" +
+            "}\n" +
+            "export default Spider;\n";
+
     private final String entryUrl;
     private final Map<String, String> headers;
     private final int timeoutMs;
@@ -38,7 +85,8 @@ public final class VodSpiderQuickJsModuleLoader implements QuickJS.ModuleLoader 
         if (name == null || name.trim().isEmpty())
             throw new IllegalArgumentException("QuickJS module name is empty");
         String specifier = name.trim();
-        if ("catvod".equals(specifier) || specifier.startsWith("catvod/"))
+        if ("catvod".equals(specifier) || specifier.startsWith("catvod/")
+                || CATVOD_HOST_MODULE.equals(specifier))
             return specifier;
         try {
             URI target;
@@ -57,9 +105,10 @@ public final class VodSpiderQuickJsModuleLoader implements QuickJS.ModuleLoader 
     @Override public String load(String name) {
         if (name == null || name.trim().isEmpty())
             throw new IllegalArgumentException("QuickJS module name is empty");
-        if ("catvod".equals(name) || name.startsWith("catvod/")) {
-            throw new IllegalStateException("CatVod JavaScript SDK module is not installed: " + name);
-        }
+        if ("catvod".equals(name)) return CATVOD_SDK_SOURCE;
+        if (CATVOD_HOST_MODULE.equals(name)) return CATVOD_HOST_SOURCE;
+        if (name.startsWith("catvod/"))
+            throw new IllegalStateException("Unsupported bundled CatVod SDK submodule: " + name);
         String cached = sourceCache.get(name);
         if (cached != null) return cached;
         try {
@@ -92,5 +141,13 @@ public final class VodSpiderQuickJsModuleLoader implements QuickJS.ModuleLoader 
 
     int cachedModuleCount() {
         return sourceCache.size();
+    }
+
+    static String bundledCatVodSdkSource() {
+        return CATVOD_SDK_SOURCE;
+    }
+
+    static String bundledCatVodHostSource() {
+        return CATVOD_HOST_SOURCE;
     }
 }
