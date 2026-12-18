@@ -4149,7 +4149,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   /**
-   * Advances to another enabled Java Spider provider only when it exposes the
+   * Advances to another enabled Spider provider only when it exposes the
    * exact same episode label. Similar titles alone are never treated as the
    * same episode; this avoids silently jumping to a different cut or series.
    */
@@ -4221,8 +4221,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           try{
             VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
             if(site==null||vodSpiderSessions==null)continue;
-            VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
-            String payload=runtime.detailContent(java.util.Collections.singletonList(vodId));
+            // Dispatch through the session owner so Java/JAR and QuickJS use
+            // their matching runtimes; never force a .js source through DexClassLoader.
+            String payload=vodSpiderSessions.detailContent(
+                site,java.util.Collections.singletonList(vodId));
             List<VodSpiderCatalogueParser.Item> records=VodSpiderCatalogueParser.parseItems(payload);
             VodSpiderCatalogueParser.Item record=null;
             for(VodSpiderCatalogueParser.Item candidate:records)
