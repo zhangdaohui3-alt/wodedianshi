@@ -1,6 +1,7 @@
 package com.wodedianshi.tv;
 
 import android.util.Log;
+import android.webkit.CookieManager;
 import java.io.InputStream;
 import com.fongmi.quickjs.QuickJS;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +51,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         engine.bindAsync("mytvNetStreamOpen", args -> CompletableFuture.supplyAsync(() -> openStream(args), HTTP)).join();
         engine.bindAsync("mytvNetStreamRead", args -> CompletableFuture.supplyAsync(() -> readStream(args), HTTP)).join();
         engine.bind("mytvNetStreamClose", args -> closeStream(arg(args,0))).join();
+        engine.bind("mytvCookieGet", args -> getWebCookie(arg(args,0))).join();
+        engine.bind("mytvCookieSet", args -> setWebCookie(arg(args,0), arg(args,1))).join();
         engine.bind("mytvLocalGet", args -> { synchronized(local) { return local.get(arg(args,0)); } }).join();
         engine.bind("mytvLocalSet", args -> {
             String k=arg(args,0), v=arg(args,1);
@@ -77,7 +80,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         engine.bind("mytvSpiderLog", args -> { Log.d("MyTVSpider","Spider log event"); return null; }).join();
         String host = "globalThis.__mytvCatVodStreams=new Map();globalThis.__mytvCatVodGeneratorReaders=new Map();globalThis.__mytvCatVodStreamSeq=0;globalThis.__mytvCatVodActiveGenerator=null;globalThis.__mytvCatVodNextQueue=Promise.resolve();globalThis.__mytvCatVodHost={" +
             "siteKey:"+js(site.key)+","+
-            "net:{req:async(url,opt={})=>{const r=await mytvNetReq(url,opt);const mode=Number(opt.buffer)||0;if(mode>=1&&mode<=3){const encoded=r.contentBase64||'';const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const out=[];let value=0,bits=0;for(const ch of encoded){if(ch==='=')break;const n=alphabet.indexOf(ch);if(n<0)continue;value=(value<<6)|n;bits+=6;if(bits>=8){bits-=8;out.push((value>>bits)&255)}}const bytes=new Uint8Array(out);r.content=mode===1?bytes:(mode===2?encoded:bytes.buffer);delete r.contentBase64;}return r},json:async(url,opt={})=>{const r=await mytvNetReq(url,opt);const code=Number(r.code)||0;if(code<200||code>=300)throw new Error('HTTP '+code+' '+String(r.content||'').slice(0,512));try{return JSON.parse(r.content)}catch(e){throw new Error('Invalid JSON response: '+e.message)}},batch:async(requests,limit=4)=>{if(!Array.isArray(requests))throw new TypeError('net.batch expects an array');const count=Math.max(1,Math.min(16,Math.floor(Number(limit)||4)));const results=new Array(requests.length);let cursor=0;const workers=Array.from({length:Math.min(count,requests.length)},async()=>{while(true){const index=cursor++;if(index>=requests.length)return;const item=requests[index]||{};try{results[index]=await globalThis.__mytvCatVodHost.net.req(item.url,item.options||{})}catch(e){results[index]={error:String(e&&e.message||e),code:0,content:'',headers:{}}}}});await Promise.all(workers);return results},map:async(items,mapper,limit=4)=>{if(!Array.isArray(items)||typeof mapper!=='function')throw new TypeError('net.map expects an array and mapper');const count=Math.max(1,Math.min(16,Math.floor(Number(limit)||4)));const results=new Array(items.length);let cursor=0,failed=false,failure=null;const workers=Array.from({length:Math.min(count,items.length)},async()=>{while(!failed){const index=cursor++;if(index>=items.length)return;try{results[index]=await mapper(items[index],index)}catch(e){if(!failed){failed=true;failure=e}return}}});await Promise.all(workers);if(failed)throw failure;return results},stream:async(source,opt={})=>{if(typeof source==='string'){const r=await mytvNetStreamOpen(source,opt);return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,stream:r.body}}const iterator=source&&typeof source[Symbol.asyncIterator]==='function'?source[Symbol.asyncIterator]():source&&typeof source[Symbol.iterator]==='function'?source[Symbol.iterator]():null;if(!iterator)throw new TypeError('net.stream expects a URL, iterable or async iterable');const id=String(++globalThis.__mytvCatVodStreamSeq);globalThis.__mytvCatVodStreams.set(id,iterator);globalThis.__mytvCatVodGeneratorReaders.set(id,new Set());return {contentType:'application/octet-stream',stream:{__mytvGeneratorToken:id}}},openStream:async(url,opt={})=>{const owner=globalThis.__mytvCatVodActiveGenerator;const r=await mytvNetStreamOpen(url,opt);const token=r.body.__mytvStreamToken;if(owner){const readers=globalThis.__mytvCatVodGeneratorReaders.get(owner);if(readers)readers.add(token);}const decode64=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out=[],v=0,b=0;for(const ch of s){if(ch==='=')break;const n=a.indexOf(ch);if(n<0)continue;v=(v<<6)|n;b+=6;if(b>=8){b-=8;out.push((v>>b)&255)}}return new Uint8Array(out).buffer};return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetStreamRead(token,size);return chunk==null?null:decode64(chunk)},close:()=>{if(owner){const readers=globalThis.__mytvCatVodGeneratorReaders.get(owner);if(readers)readers.delete(token);}return mytvNetStreamClose(token)},toJSON:()=>({__mytvStreamToken:token})}}},"+
+            "net:{getCookie:url=>mytvCookieGet(url),setCookie:(url,cookie)=>mytvCookieSet(url,cookie),req:async(url,opt={})=>{const r=await mytvNetReq(url,opt);const mode=Number(opt.buffer)||0;if(mode>=1&&mode<=3){const encoded=r.contentBase64||'';const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const out=[];let value=0,bits=0;for(const ch of encoded){if(ch==='=')break;const n=alphabet.indexOf(ch);if(n<0)continue;value=(value<<6)|n;bits+=6;if(bits>=8){bits-=8;out.push((value>>bits)&255)}}const bytes=new Uint8Array(out);r.content=mode===1?bytes:(mode===2?encoded:bytes.buffer);delete r.contentBase64;}return r},json:async(url,opt={})=>{const r=await mytvNetReq(url,opt);const code=Number(r.code)||0;if(code<200||code>=300)throw new Error('HTTP '+code+' '+String(r.content||'').slice(0,512));try{return JSON.parse(r.content)}catch(e){throw new Error('Invalid JSON response: '+e.message)}},batch:async(requests,limit=4)=>{if(!Array.isArray(requests))throw new TypeError('net.batch expects an array');const count=Math.max(1,Math.min(16,Math.floor(Number(limit)||4)));const results=new Array(requests.length);let cursor=0;const workers=Array.from({length:Math.min(count,requests.length)},async()=>{while(true){const index=cursor++;if(index>=requests.length)return;const item=requests[index]||{};try{results[index]=await globalThis.__mytvCatVodHost.net.req(item.url,item.options||{})}catch(e){results[index]={error:String(e&&e.message||e),code:0,content:'',headers:{}}}}});await Promise.all(workers);return results},map:async(items,mapper,limit=4)=>{if(!Array.isArray(items)||typeof mapper!=='function')throw new TypeError('net.map expects an array and mapper');const count=Math.max(1,Math.min(16,Math.floor(Number(limit)||4)));const results=new Array(items.length);let cursor=0,failed=false,failure=null;const workers=Array.from({length:Math.min(count,items.length)},async()=>{while(!failed){const index=cursor++;if(index>=items.length)return;try{results[index]=await mapper(items[index],index)}catch(e){if(!failed){failed=true;failure=e}return}}});await Promise.all(workers);if(failed)throw failure;return results},stream:async(source,opt={})=>{if(typeof source==='string'){const r=await mytvNetStreamOpen(source,opt);return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,stream:r.body}}const iterator=source&&typeof source[Symbol.asyncIterator]==='function'?source[Symbol.asyncIterator]():source&&typeof source[Symbol.iterator]==='function'?source[Symbol.iterator]():null;if(!iterator)throw new TypeError('net.stream expects a URL, iterable or async iterable');const id=String(++globalThis.__mytvCatVodStreamSeq);globalThis.__mytvCatVodStreams.set(id,iterator);globalThis.__mytvCatVodGeneratorReaders.set(id,new Set());return {contentType:'application/octet-stream',stream:{__mytvGeneratorToken:id}}},openStream:async(url,opt={})=>{const owner=globalThis.__mytvCatVodActiveGenerator;const r=await mytvNetStreamOpen(url,opt);const token=r.body.__mytvStreamToken;if(owner){const readers=globalThis.__mytvCatVodGeneratorReaders.get(owner);if(readers)readers.add(token);}const decode64=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out=[],v=0,b=0;for(const ch of s){if(ch==='=')break;const n=a.indexOf(ch);if(n<0)continue;v=(v<<6)|n;b+=6;if(b>=8){b-=8;out.push((v>>b)&255)}}return new Uint8Array(out).buffer};return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetStreamRead(token,size);return chunk==null?null:decode64(chunk)},close:()=>{if(owner){const readers=globalThis.__mytvCatVodGeneratorReaders.get(owner);if(readers)readers.delete(token);}return mytvNetStreamClose(token)},toJSON:()=>({__mytvStreamToken:token})}}},"+
             "local:{get:k=>{const v=mytvLocalGet(k);return v==null?null:JSON.parse(v)},set:(k,v)=>mytvLocalSet(k,JSON.stringify(v)),delete:k=>mytvLocalDelete(k)},"+
             "md5X:s=>mytvMd5(String(s??'')),sha256X:s=>mytvSha256(String(s??'')),randomX:n=>mytvRandom(Number(n)||0)," +
             "aesX:(...a)=>mytvAes(...a),desX:(...a)=>mytvDes(...a),rsaX:(...a)=>mytvRsa(...a),joinUrl:(a,b)=>mytvJoinUrl(a,b)," +
@@ -469,10 +472,15 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             for(Map.Entry<?,?> e:rawHeaders.entrySet())
                 if(e.getKey()!=null&&e.getValue()!=null)headers.put(String.valueOf(e.getKey()),String.valueOf(e.getValue()));
             headers=VodSpiderHttpClient.headersForOrigin(site.api,url,headers);
+            if(Boolean.TRUE.equals(opts.get("cookie")) && !hasHeader(headers,"Cookie")) {
+                String cookie=getWebCookie(url);
+                if(cookie!=null&&!cookie.isEmpty()) headers.put("Cookie",cookie);
+            }
             Object rawBody=opts.get("body");
             byte[] body="POST".equalsIgnoreCase(method)?requestBodyBytes(rawBody):null;
             VodSpiderHttpClient.Response response=VodSpiderHttpClient.request(url,method,headers,body,null,
                 (int)Math.min(15000,Math.max(500,opts.get("timeout") instanceof Number?((Number)opts.get("timeout")).intValue():site.timeoutSeconds*1000)),4*1024*1024);
+            applyResponseCookies(response.finalUrl,response.headers);
             Map<String,Object> result=new LinkedHashMap<>();
             result.put("code",response.statusCode);result.put("url",response.finalUrl);
             int bufferMode=opts.get("buffer") instanceof Number?((Number)opts.get("buffer")).intValue():0;
@@ -483,6 +491,52 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             result.put("contentType",response.contentType==null?"":response.contentType);
             return result;
         }catch(Exception e){throw new CompletionException(e);}
+    }
+
+    static boolean hasHeader(Map<String,String> headers,String name) {
+        if(headers==null||name==null)return false;
+        for(String key:headers.keySet())if(key!=null&&name.equalsIgnoreCase(key))return true;
+        return false;
+    }
+
+    static String validateCookieValue(String cookie) {
+        if(cookie==null)throw new IllegalArgumentException("Cookie value is required");
+        String value=cookie.trim();
+        if(value.isEmpty()||value.length()>4096)
+            throw new IllegalArgumentException("Cookie value must contain 1..4096 characters");
+        for(int i=0;i<value.length();i++)if(Character.isISOControl(value.charAt(i)))
+            throw new IllegalArgumentException("Cookie value contains a control character");
+        return value;
+    }
+
+    private static String getWebCookie(String url) {
+        VodSpiderHttpClient.validateHttpUrl(url);
+        String value=CookieManager.getInstance().getCookie(url);
+        return value==null?"":value;
+    }
+
+    private static boolean setWebCookie(String url,String cookie) {
+        VodSpiderHttpClient.validateHttpUrl(url);
+        CookieManager manager=CookieManager.getInstance();
+        manager.setCookie(url,validateCookieValue(cookie));
+        manager.flush();
+        return true;
+    }
+
+    private static void applyResponseCookies(String url,Map<String,String> headers) {
+        if(url==null||headers==null)return;
+        String values=null;
+        for(Map.Entry<String,String> entry:headers.entrySet())
+            if(entry.getKey()!=null&&"set-cookie".equalsIgnoreCase(entry.getKey())) {
+                values=entry.getValue();break;
+            }
+        if(values==null||values.isEmpty())return;
+        CookieManager manager=CookieManager.getInstance();
+        for(String value:values.split("\\n")) {
+            String cookie=value.trim();
+            if(!cookie.isEmpty())manager.setCookie(url,cookie);
+        }
+        manager.flush();
     }
 
     /** Small API-23-safe Base64 decoder; avoids Android framework calls in host unit tests. */
