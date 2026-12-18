@@ -385,7 +385,10 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
         sockets.clear();
         cancelWaits("root");
         for (String token : streams.keySet()) closeStream(token);
-        for (Net session : sessions.values()) session.close();
+        for (Map.Entry<String, Net> entry : sessions.entrySet()) {
+            cancelWaits(entry.getKey());
+            entry.getValue().close();
+        }
         sessions.clear();
         root.close();
     }
