@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Bounded HTTP capability for TVBox/CatVod Spider hosts.
@@ -155,7 +156,7 @@ public final class VodSpiderHttpClient {
         public final Map<String, String> headers;
         private final HttpURLConnection connection;
         private final InputStream body;
-        private boolean closed;
+        private final AtomicBoolean closed = new AtomicBoolean(false);
 
         private StreamResponse(int statusCode, String finalUrl, String contentType,
                                Map<String, String> headers, HttpURLConnection connection,
@@ -170,7 +171,7 @@ public final class VodSpiderHttpClient {
 
         /** Returns the live body; closing it also releases the upstream connection. */
         public synchronized InputStream body() {
-            if (closed) throw new IllegalStateException("Spider stream is closed");
+            if (closed.get()) throw new IllegalStateException("Spider stream is closed");
             return new java.io.FilterInputStream(body) {
                 private boolean streamClosed;
                 @Override public void close() throws java.io.IOException {
@@ -181,11 +182,12 @@ public final class VodSpiderHttpClient {
             };
         }
 
-        @Override public synchronized void close() {
-            if (closed) return;
-            closed = true;
-            try { body.close(); } catch (Exception ignored) { }
+        @Override public void close() {
+            if (!closed.compareAndSet(false, true)) return;
+            // Disconnect first: this method must be callable from a cancellation thread
+            // while another thread is blocked in InputStream.read().
             connection.disconnect();
+            try { body.close(); } catch (Exception ignored) { }
         }
     }
 
