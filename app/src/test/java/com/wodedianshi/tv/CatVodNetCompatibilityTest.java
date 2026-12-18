@@ -16,6 +16,12 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertThrows;
 
 public class CatVodNetCompatibilityTest {
+    @Test public void spiderNetExposesAUsableUserAgent() throws Exception {
+        try (Net net = new Net(null, "user-agent-test")) {
+            assertTrue(net.getUserAgent() != null && !net.getUserAgent().trim().isEmpty());
+        }
+    }
+
     @Test public void downloadLimitsDefaultToUnboundedAndRejectInvalidByteCounts() throws Exception {
         org.json.JSONObject defaults = new org.json.JSONObject();
         assertEquals(Long.MAX_VALUE,
