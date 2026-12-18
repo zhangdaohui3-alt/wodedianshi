@@ -289,6 +289,9 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         if (site == null) throw new IllegalArgumentException("Spider site is required");
         if (episodeId == null || episodeId.trim().isEmpty() || emit == null)
             throw new IllegalArgumentException("danmaku episode id and callback are required");
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) {
+            return openQuickJs(site).danmaku(episodeId, emit);
+        }
         return open(site).danmaku(episodeId, emit);
     }
 
