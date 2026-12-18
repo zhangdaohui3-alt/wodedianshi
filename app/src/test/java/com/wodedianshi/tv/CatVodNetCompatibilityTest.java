@@ -14,6 +14,19 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 
 public class CatVodNetCompatibilityTest {
+    @Test public void isolatedSessionCookieFollowsHostAndPathButNotRootNet() throws Exception {
+        try (Net root = new Net(null, "session-cookie-test")) {
+            Net session = root.session();
+            String login = "https://media.example.test/login";
+            String playback = "https://media.example.test/api/playback";
+            assertTrue(session.setCookie(login, "sid=abc123; Path=/; HttpOnly; Secure"));
+            assertEquals("sid=abc123", session.getCookie(playback));
+            assertEquals("", root.getCookie(playback));
+            session.close();
+            assertThrows(IllegalStateException.class, () -> session.getCookie(playback));
+        }
+    }
+
     @Test public void streamsHttpRangeResponseWithStatusHeadersAndOwnedClose() throws Exception {
         NanoHTTPD server = new NanoHTTPD("127.0.0.1", 0) {
             @Override public Response serve(IHTTPSession session) {
