@@ -84,7 +84,7 @@ public final class VodSpiderSiteConfig {
             throw new IllegalArgumentException("invalid Spider site key");
         if(name.isEmpty() || name.length()>128) throw new IllegalArgumentException("invalid Spider site name");
         if(api.isEmpty() || api.length()>2048) throw new IllegalArgumentException("invalid Spider api");
-        validateReference(api, "api");
+        validateApiReference(api);
         if(!jar.isEmpty()) validateReference(jar, "jar");
         Object rawExt=site.opt("ext");
         String ext=rawExt==null || rawExt==JSONObject.NULL ? "" :
@@ -137,6 +137,29 @@ public final class VodSpiderSiteConfig {
             return uri.getHost()!=null&&uri.getUserInfo()==null
                     &&("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme));
         } catch(RuntimeException invalid) { return false; }
+    }
+
+    /**
+     * Script-based CatVod sources commonly use bare relative paths such as
+     * "demo.js" or "python/site.py". Accept those without weakening JAR
+     * references or allowing absolute filesystem paths.
+     */
+    private static void validateApiReference(String value) {
+        if (isRelativeScriptReference(value)) return;
+        validateReference(value, "api");
+    }
+
+    private static boolean isRelativeScriptReference(String value) {
+        if (value == null || value.isEmpty() || value.indexOf('\\\\') >= 0) return false;
+        try {
+            URI uri = URI.create(value);
+            if (uri.isAbsolute() || uri.getRawAuthority() != null
+                    || uri.getRawPath() == null || uri.getRawPath().startsWith("/")) return false;
+            String path = uri.getRawPath().toLowerCase(java.util.Locale.ROOT);
+            return path.endsWith(".js") || path.endsWith(".mjs") || path.endsWith(".py");
+        } catch (RuntimeException invalid) {
+            return false;
+        }
     }
 
     private static void validateReference(String value,String field) {
