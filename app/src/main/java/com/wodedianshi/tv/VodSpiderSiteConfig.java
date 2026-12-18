@@ -150,7 +150,7 @@ public final class VodSpiderSiteConfig {
     }
 
     private static boolean isRelativeScriptReference(String value) {
-        if (value == null || value.isEmpty() || value.indexOf('\\\\') >= 0) return false;
+        if (value == null || value.isEmpty() || value.indexOf('\\') >= 0) return false;
         try {
             URI uri = URI.create(value);
             if (uri.isAbsolute() || uri.getRawAuthority() != null
