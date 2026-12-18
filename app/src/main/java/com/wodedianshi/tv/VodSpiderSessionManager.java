@@ -63,9 +63,15 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
 
         String className = site.api;
-        if (!VodSpiderJavaRuntime.isValidClassName(className)
-                || className.endsWith(".js") || className.endsWith(".py"))
-            throw new IllegalArgumentException("当前仅支持 Java/JAR Spider（api=csp_类名）");
+        VodSpiderRuntimeKind runtimeKind = VodSpiderRuntimeKind.fromApi(className);
+        if (runtimeKind != VodSpiderRuntimeKind.JAVA_JAR
+                || !VodSpiderJavaRuntime.isValidClassName(className)) {
+            if (runtimeKind == VodSpiderRuntimeKind.QUICKJS)
+                throw new IllegalStateException("该来源需要 QuickJS Spider 运行时；当前构建尚未接通该运行时");
+            if (runtimeKind == VodSpiderRuntimeKind.PYTHON)
+                throw new IllegalStateException("该来源需要 Python Spider 运行时；当前构建尚未接通该运行时");
+            throw new IllegalArgumentException("未知或无效的 Spider api 声明");
+        }
         if (site.jar == null || site.jar.trim().isEmpty())
             throw new IllegalArgumentException("该 Spider 未配置共享或独立 JAR 地址");
 
