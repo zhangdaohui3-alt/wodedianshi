@@ -97,7 +97,13 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
 
     private String request(String id, String url, String options) {
         try {
-            return net(id).req(url, options == null || options.isEmpty() ? "{}" : options);
+            Object[] parts = net(id).reqParts(url, options == null || options.isEmpty() ? "{}" : options);
+            org.json.JSONObject result = new org.json.JSONObject(String.valueOf(parts[0]));
+            Object content = parts[1];
+            if (content instanceof byte[])
+                content = android.util.Base64.encodeToString((byte[]) content, android.util.Base64.NO_WRAP);
+            result.put("content", content == null ? "" : content);
+            return result.toString();
         } catch (Exception failure) {
             throw new IllegalStateException("Spider HTTP request failed", failure);
         }
