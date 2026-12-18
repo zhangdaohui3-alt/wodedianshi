@@ -574,6 +574,9 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     /** Decode CatVod proxy Base64 bodies without Android framework dependencies in host tests. */
     static byte[] decodeProxyBase64Body(String input) {
         if (input == null) throw new IllegalArgumentException("QuickJS proxy Base64 body is required");
+        long maxEncoded = ((long) MAX_PROXY_BODY_BYTES + 2L) / 3L * 4L + 4L;
+        if (input.length() > maxEncoded + 7L)
+            throw new IllegalArgumentException("QuickJS proxy Base64 body exceeds 8 MiB");
         String value = input.startsWith("base64,") ? input.substring(7) : input;
         return decodeBase64Body(value, MAX_PROXY_BODY_BYTES);
     }
