@@ -49,6 +49,42 @@ public class VodSpiderHttpClientTest {
         } catch (IllegalArgumentException expected) { }
     }
 
+    @Test public void keepsSpiderCredentialsForSameOriginModuleImports() throws Exception {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Authorization", "Bearer private");
+        headers.put("Cookie", "session=private");
+        headers.put("X-Api-Key", "private-key");
+        headers.put("Referer", "https://spider.example/detail");
+        Map<String, String> actual = VodSpiderHttpClient.headersForOrigin(
+                "https://spider.example/modules/main.js",
+                "https://spider.example/modules/lib.js", headers);
+        assertEquals(headers, actual);
+    }
+
+    @Test public void stripsStandardAndCustomCredentialsForCrossOriginModules() throws Exception {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Authorization", "Bearer private");
+        headers.put("Cookie", "session=private");
+        headers.put("X-Auth-Token", "private-token");
+        headers.put("X-Api-Key", "private-key");
+        headers.put("X-Client-Secret", "private-secret");
+        headers.put("X-Signature", "private-signature");
+        headers.put("Referer", "https://spider.example/detail");
+        headers.put("User-Agent", "MyTV-Test");
+        Map<String, String> actual = VodSpiderHttpClient.headersForOrigin(
+                "https://spider.example/modules/main.js",
+                "https://cdn.example/shared.js", headers);
+        assertEquals(2, actual.size());
+        assertEquals("https://spider.example/detail", actual.get("Referer"));
+        assertEquals("MyTV-Test", actual.get("User-Agent"));
+        assertFalse(actual.containsKey("Authorization"));
+        assertFalse(actual.containsKey("Cookie"));
+        assertFalse(actual.containsKey("X-Auth-Token"));
+        assertFalse(actual.containsKey("X-Api-Key"));
+        assertFalse(actual.containsKey("X-Client-Secret"));
+        assertFalse(actual.containsKey("X-Signature"));
+    }
+
     @Test public void enforcesTimeoutAndResponseSizeBounds() throws Exception {
         try {
             VodSpiderHttpClient.get("https://media.example/", null, 30000,

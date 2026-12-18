@@ -79,15 +79,7 @@ public final class VodSpiderHttpClient {
             // when a public artifact host redirects to a different CDN origin.
             current = validateHttpUrl(next.toString()).toString();
             if (!sameOrigin(previous, next)) {
-                LinkedHashMap<String, String> safe = new LinkedHashMap<>();
-                for (Map.Entry<String, String> header : hopHeaders.entrySet()) {
-                    String name = header.getKey();
-                    if (!"authorization".equalsIgnoreCase(name)
-                            && !"cookie".equalsIgnoreCase(name)
-                            && !"proxy-authorization".equalsIgnoreCase(name))
-                        safe.put(name, header.getValue());
-                }
-                hopHeaders = safe;
+                hopHeaders = withoutCredentials(hopHeaders);
             }
         }
         throw new java.io.IOException("Spider JAR redirect limit exceeded");
@@ -280,6 +272,32 @@ public final class VodSpiderHttpClient {
         return leftScheme != null && leftHost != null && rightScheme != null && rightHost != null
                 && leftScheme.equalsIgnoreCase(rightScheme)
                 && leftHost.equalsIgnoreCase(rightHost) && leftPort == rightPort;
+    }
+
+    /** Removes authentication material before a request crosses an origin boundary. */
+    static Map<String, String> headersForOrigin(String sourceUrl, String targetUrl,
+                                                Map<String, String> headers) throws Exception {
+        URI source = validateHttpUrl(sourceUrl);
+        URI target = validateHttpUrl(targetUrl);
+        Map<String, String> safe = validateHeaders(headers);
+        return sameOrigin(source, target) ? safe : withoutCredentials(safe);
+    }
+
+    private static Map<String, String> withoutCredentials(Map<String, String> headers) {
+        if (headers == null || headers.isEmpty()) return Collections.emptyMap();
+        LinkedHashMap<String, String> safe = new LinkedHashMap<>();
+        for (Map.Entry<String, String> header : headers.entrySet()) {
+            String name = header.getKey() == null ? "" : header.getKey().toLowerCase(Locale.ROOT);
+            // Include common custom token/key headers, not just the standard HTTP
+            // Authorization and Cookie fields used by generic redirect handlers.
+            if (name.contains("authorization") || name.contains("cookie")
+                    || name.contains("token") || name.contains("secret")
+                    || name.contains("api-key") || name.contains("apikey")
+                    || name.endsWith("-key") || name.equals("key")
+                    || name.contains("signature")) continue;
+            safe.put(header.getKey(), header.getValue());
+        }
+        return safe.isEmpty() ? Collections.<String, String>emptyMap() : safe;
     }
 
     static Map<String, String> validateHeaders(Map<String, String> input) {
