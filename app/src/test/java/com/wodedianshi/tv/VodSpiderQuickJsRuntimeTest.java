@@ -43,7 +43,7 @@ public class VodSpiderQuickJsRuntimeTest {
         assertFalse(VodSpiderQuickJsRuntime.hasHeader(
                 java.util.Collections.singletonMap("Referer","https://example.com"),"Cookie"));
         assertThrows(IllegalArgumentException.class, () ->
-                VodSpiderQuickJsRuntime.validateCookieValue("sid=abc\\r\\nInjected: yes"));
+                VodSpiderQuickJsRuntime.validateCookieValue("sid=abc\r\nInjected: yes"));
         assertThrows(IllegalArgumentException.class, () ->
                 VodSpiderQuickJsRuntime.validateCookieValue(" "));
     }
