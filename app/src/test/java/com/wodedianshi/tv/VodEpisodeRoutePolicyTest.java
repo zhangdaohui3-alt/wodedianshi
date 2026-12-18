@@ -179,7 +179,7 @@ public class VodEpisodeRoutePolicyTest {
         assertEquals("https://site.example/",
                 group.candidates.get(0).requestHeaders.get("Referer"));
         assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(group.candidates,
-                "https://a.example/1080.m3u8"));
+                "https://a.example/720.m3u8"));
     }
 
     @Test public void spiderQualityFallbackRetainsProviderEpisodeAndImmutableHeaders() {
