@@ -75,9 +75,9 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         engine.bind("mytvProxyUrl", args -> proxyUrl(args)).join();
         engine.bind("mytvProxyStreamTake", args -> takeProxyStream(arg(args,0))).join();
         engine.bind("mytvSpiderLog", args -> { Log.d("MyTVSpider","Spider log event"); return null; }).join();
-        String host = "globalThis.__mytvCatVodStreams=new Map();globalThis.__mytvCatVodStreamSeq=0;globalThis.__mytvCatVodHost={" +
+        String host = "globalThis.__mytvCatVodStreams=new Map();globalThis.__mytvCatVodGeneratorReaders=new Map();globalThis.__mytvCatVodStreamSeq=0;globalThis.__mytvCatVodActiveGenerator=null;globalThis.__mytvCatVodNextQueue=Promise.resolve();globalThis.__mytvCatVodHost={" +
             "siteKey:"+js(site.key)+","+
-            "net:{req:(url,opt={})=>mytvNetReq(url,opt),stream:async(source,opt={})=>{if(typeof source==='string'){const r=await mytvNetStreamOpen(source,opt);return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,stream:r.body}}const iterator=source&&typeof source[Symbol.asyncIterator]==='function'?source[Symbol.asyncIterator]():source&&typeof source[Symbol.iterator]==='function'?source[Symbol.iterator]():null;if(!iterator)throw new TypeError('net.stream expects a URL, iterable or async iterable');const id=String(++globalThis.__mytvCatVodStreamSeq);globalThis.__mytvCatVodStreams.set(id,iterator);return {contentType:'application/octet-stream',stream:{__mytvGeneratorToken:id}}},openStream:async(url,opt={})=>{const r=await mytvNetStreamOpen(url,opt);const token=r.body.__mytvStreamToken;const decode64=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out=[],v=0,b=0;for(const ch of s){if(ch==='=')break;const n=a.indexOf(ch);if(n<0)continue;v=(v<<6)|n;b+=6;if(b>=8){b-=8;out.push((v>>b)&255)}}return new Uint8Array(out).buffer};return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetStreamRead(token,size);return chunk==null?null:decode64(chunk)},close:()=>mytvNetStreamClose(token),toJSON:()=>({__mytvStreamToken:token})}}},"+
+            "net:{req:async(url,opt={})=>{const r=await mytvNetReq(url,opt);const mode=Number(opt.buffer)||0;if(mode>=1&&mode<=3){const encoded=r.contentBase64||'';const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const out=[];let value=0,bits=0;for(const ch of encoded){if(ch==='=')break;const n=alphabet.indexOf(ch);if(n<0)continue;value=(value<<6)|n;bits+=6;if(bits>=8){bits-=8;out.push((value>>bits)&255)}}const bytes=new Uint8Array(out);r.content=mode===1?bytes:(mode===2?encoded:bytes.buffer);delete r.contentBase64;}return r},json:async(url,opt={})=>{const r=await mytvNetReq(url,opt);const code=Number(r.code)||0;if(code<200||code>=300)throw new Error('HTTP '+code+' '+String(r.content||'').slice(0,512));try{return JSON.parse(r.content)}catch(e){throw new Error('Invalid JSON response: '+e.message)}},batch:async(requests,limit=4)=>{if(!Array.isArray(requests))throw new TypeError('net.batch expects an array');const count=Math.max(1,Math.min(16,Math.floor(Number(limit)||4)));const results=new Array(requests.length);let cursor=0;const workers=Array.from({length:Math.min(count,requests.length)},async()=>{while(true){const index=cursor++;if(index>=requests.length)return;const item=requests[index]||{};try{results[index]=await globalThis.__mytvCatVodHost.net.req(item.url,item.options||{})}catch(e){results[index]={error:String(e&&e.message||e),code:0,content:'',headers:{}}}}});await Promise.all(workers);return results},map:async(items,mapper,limit=4)=>{if(!Array.isArray(items)||typeof mapper!=='function')throw new TypeError('net.map expects an array and mapper');const count=Math.max(1,Math.min(16,Math.floor(Number(limit)||4)));const results=new Array(items.length);let cursor=0,failed=false,failure=null;const workers=Array.from({length:Math.min(count,items.length)},async()=>{while(!failed){const index=cursor++;if(index>=items.length)return;try{results[index]=await mapper(items[index],index)}catch(e){if(!failed){failed=true;failure=e}return}}});await Promise.all(workers);if(failed)throw failure;return results},stream:async(source,opt={})=>{if(typeof source==='string'){const r=await mytvNetStreamOpen(source,opt);return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,stream:r.body}}const iterator=source&&typeof source[Symbol.asyncIterator]==='function'?source[Symbol.asyncIterator]():source&&typeof source[Symbol.iterator]==='function'?source[Symbol.iterator]():null;if(!iterator)throw new TypeError('net.stream expects a URL, iterable or async iterable');const id=String(++globalThis.__mytvCatVodStreamSeq);globalThis.__mytvCatVodStreams.set(id,iterator);globalThis.__mytvCatVodGeneratorReaders.set(id,new Set());return {contentType:'application/octet-stream',stream:{__mytvGeneratorToken:id}}},openStream:async(url,opt={})=>{const owner=globalThis.__mytvCatVodActiveGenerator;const r=await mytvNetStreamOpen(url,opt);const token=r.body.__mytvStreamToken;if(owner){const readers=globalThis.__mytvCatVodGeneratorReaders.get(owner);if(readers)readers.add(token);}const decode64=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out=[],v=0,b=0;for(const ch of s){if(ch==='=')break;const n=a.indexOf(ch);if(n<0)continue;v=(v<<6)|n;b+=6;if(b>=8){b-=8;out.push((v>>b)&255)}}return new Uint8Array(out).buffer};return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetStreamRead(token,size);return chunk==null?null:decode64(chunk)},close:()=>{if(owner){const readers=globalThis.__mytvCatVodGeneratorReaders.get(owner);if(readers)readers.delete(token);}return mytvNetStreamClose(token)},toJSON:()=>({__mytvStreamToken:token})}}},"+
             "local:{get:k=>{const v=mytvLocalGet(k);return v==null?null:JSON.parse(v)},set:(k,v)=>mytvLocalSet(k,JSON.stringify(v)),delete:k=>mytvLocalDelete(k)},"+
             "md5X:s=>mytvMd5(String(s??'')),sha256X:s=>mytvSha256(String(s??'')),randomX:n=>mytvRandom(Number(n)||0)," +
             "aesX:(...a)=>mytvAes(...a),desX:(...a)=>mytvDes(...a),rsaX:(...a)=>mytvRsa(...a),joinUrl:(a,b)=>mytvJoinUrl(a,b)," +
@@ -96,9 +96,9 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             "globalThis.__mytvBridge={call:async(m,a)=>{const f=s[m];"+
             "if(typeof f!=='function')throw new Error('Spider entrypoint unavailable: '+m);"+
             "const v=await f.apply(s,a||[]);return typeof v==='string'?v:JSON.stringify(v==null?{}:v)},"+
-            "streamNext:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const key=String(id);const it=streams.get(key);if(!it)return JSON.stringify({done:true});const step=await it.next();if(step.done){streams.delete(key);return JSON.stringify({done:true})};const value=step.value;const bytes=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):null;if(!bytes)throw new TypeError('Spider stream chunks must be ArrayBuffer or TypedArray');if(bytes.byteLength>1048576)throw new RangeError('Spider stream chunk exceeds 1 MiB');const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let encoded='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],hasB=i+1<bytes.length,hasC=i+2<bytes.length,b=hasB?bytes[i+1]:0,c=hasC?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;encoded+=chars[(n>>18)&63]+chars[(n>>12)&63]+(hasB?chars[(n>>6)&63]:'=')+(hasC?chars[n&63]:'=')}return JSON.stringify({done:false,base64:encoded})},"+
-            "streamClose:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const key=String(id);const it=streams.get(key);streams.delete(key);if(it&&typeof it.return==='function')await it.return();return true},"+
-            "streamCloseAll:async()=>{const streams=globalThis.__mytvCatVodStreams;const pending=Array.from(streams.values());streams.clear();await Promise.all(pending.map(it=>typeof it.return==='function'?Promise.resolve(it.return()).catch(()=>{}):Promise.resolve()));return true}};"+
+            "streamNext:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const key=String(id);const run=async()=>{const it=streams.get(key);if(!it)return JSON.stringify({done:true});const previous=globalThis.__mytvCatVodActiveGenerator;globalThis.__mytvCatVodActiveGenerator=key;try{const step=await it.next();if(step.done){streams.delete(key);globalThis.__mytvCatVodGeneratorReaders.delete(key);return JSON.stringify({done:true})};const value=step.value;const bytes=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):null;if(!bytes)throw new TypeError('Spider stream chunks must be ArrayBuffer or TypedArray');if(bytes.byteLength>1048576)throw new RangeError('Spider stream chunk exceeds 1 MiB');const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let encoded='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],hasB=i+1<bytes.length,hasC=i+2<bytes.length,b=hasB?bytes[i+1]:0,c=hasC?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;encoded+=chars[(n>>18)&63]+chars[(n>>12)&63]+(hasB?chars[(n>>6)&63]:'=')+(hasC?chars[n&63]:'=')}return JSON.stringify({done:false,base64:encoded})}finally{globalThis.__mytvCatVodActiveGenerator=previous}};const pending=globalThis.__mytvCatVodNextQueue.then(run,run);globalThis.__mytvCatVodNextQueue=pending.then(()=>{},()=>{});return pending},"+
+            "streamClose:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const readers=globalThis.__mytvCatVodGeneratorReaders;const key=String(id);const it=streams.get(key);streams.delete(key);const active=readers.get(key);readers.delete(key);if(active){for(const token of active)mytvNetStreamClose(token);active.clear();}if(it&&typeof it.return==='function')await it.return();return true},"+
+            "streamCloseAll:async()=>{const streams=globalThis.__mytvCatVodStreams;const readers=globalThis.__mytvCatVodGeneratorReaders;for(const active of readers.values()){for(const token of active)mytvNetStreamClose(token);active.clear();}readers.clear();const pending=Array.from(streams.values());streams.clear();await Promise.all(pending.map(it=>typeof it.return==='function'?Promise.resolve(it.return()).catch(()=>{}):Promise.resolve()));return true}};"+
             "if(typeof s.init==='function')await s.init("+js(site.ext==null?"":site.ext)+");";
         engine.evaluateModule(code,site.api+"#mytv-bootstrap").get(timeout(),TimeUnit.MILLISECONDS);
     }
@@ -470,16 +470,125 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
                 if(e.getKey()!=null&&e.getValue()!=null)headers.put(String.valueOf(e.getKey()),String.valueOf(e.getValue()));
             headers=VodSpiderHttpClient.headersForOrigin(site.api,url,headers);
             Object rawBody=opts.get("body");
-            byte[] body=rawBody==null||!"POST".equalsIgnoreCase(method)?null:String.valueOf(rawBody).getBytes(StandardCharsets.UTF_8);
-            if(body!=null&&body.length>4*1024*1024)throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+            byte[] body="POST".equalsIgnoreCase(method)?requestBodyBytes(rawBody):null;
             VodSpiderHttpClient.Response response=VodSpiderHttpClient.request(url,method,headers,body,null,
-                (int)Math.min(15000,Math.max(500,site.timeoutSeconds*1000)),4*1024*1024);
+                (int)Math.min(15000,Math.max(500,opts.get("timeout") instanceof Number?((Number)opts.get("timeout")).intValue():site.timeoutSeconds*1000)),4*1024*1024);
             Map<String,Object> result=new LinkedHashMap<>();
             result.put("code",response.statusCode);result.put("url",response.finalUrl);
-            result.put("content",response.bodyUtf8());result.put("headers",response.headers);
+            int bufferMode=opts.get("buffer") instanceof Number?((Number)opts.get("buffer")).intValue():0;
+            if(bufferMode<0||bufferMode>3)throw new IllegalArgumentException("Spider response buffer mode must be 0..3");
+            if(bufferMode==0)result.put("content",response.bodyUtf8());
+            else result.put("contentBase64",android.util.Base64.encodeToString(response.body,android.util.Base64.NO_WRAP));
+            result.put("headers",response.headers);
             result.put("contentType",response.contentType==null?"":response.contentType);
             return result;
         }catch(Exception e){throw new CompletionException(e);}
+    }
+
+    /** Small API-23-safe Base64 decoder; avoids Android framework calls in host unit tests. */
+    private static byte[] decodeBase64Body(String input) {
+        StringBuilder clean = new StringBuilder(input.length());
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c == ' ' || c == '\n' || c == '\r' || c == '\t') continue;
+            clean.append(c);
+        }
+        String value = clean.toString();
+        if ((value.length() & 3) != 0) throw new IllegalArgumentException("Invalid Base64 request body");
+        int padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
+        long outputLength = ((long) value.length() / 4) * 3 - padding;
+        if (outputLength < 0 || outputLength > 4L * 1024 * 1024)
+            throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+        byte[] output = new byte[(int) outputLength];
+        int out = 0;
+        for (int i = 0; i < value.length(); i += 4) {
+            int a = base64Digit(value.charAt(i));
+            int b = base64Digit(value.charAt(i + 1));
+            boolean last = i + 4 == value.length();
+            char c2 = value.charAt(i + 2), c3 = value.charAt(i + 3);
+            int c = c2 == '=' ? 0 : base64Digit(c2);
+            int d = c3 == '=' ? 0 : base64Digit(c3);
+            if (a < 0 || b < 0 || c < 0 || d < 0
+                    || (!last && (c2 == '=' || c3 == '=')) || (c2 == '=' && c3 != '=')) {
+                throw new IllegalArgumentException("Invalid Base64 request body");
+            }
+            int bits = (a << 18) | (b << 12) | (c << 6) | d;
+            if (out < output.length) output[out++] = (byte) (bits >>> 16);
+            if (out < output.length) output[out++] = (byte) (bits >>> 8);
+            if (out < output.length) output[out++] = (byte) bits;
+        }
+        return output;
+    }
+
+    private static int base64Digit(char value) {
+        if (value >= 'A' && value <= 'Z') return value - 'A';
+        if (value >= 'a' && value <= 'z') return value - 'a' + 26;
+        if (value >= '0' && value <= '9') return value - '0' + 52;
+        if (value == '+') return 62;
+        if (value == '/') return 63;
+        return -1;
+    }
+
+    /** Converts CatVod binary POST values without String.valueOf(array) corruption. */
+    static byte[] requestBodyBytes(Object value) throws Exception {
+        if (value == null) return null;
+        if (value instanceof byte[]) {
+            byte[] bytes = ((byte[]) value).clone();
+            if (bytes.length > 4 * 1024 * 1024) throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+            return bytes;
+        }
+        if (value instanceof String) {
+            byte[] bytes = ((String) value).getBytes(StandardCharsets.UTF_8);
+            if (bytes.length > 4 * 1024 * 1024) throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+            return bytes;
+        }
+        if (value instanceof Map) {
+            Map<?,?> object = (Map<?,?>) value;
+            Object encodedValue = object.get("base64");
+            if (encodedValue == null) throw new IllegalArgumentException("Spider binary body object requires base64");
+            String encoded = String.valueOf(encodedValue);
+            if (encoded.length() > ((4 * 1024 * 1024 + 2) / 3) * 4 + 4)
+                throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+            byte[] bytes = decodeBase64Body(encoded);
+            if (bytes.length > 4 * 1024 * 1024) throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+            return bytes;
+        }
+        if (value instanceof QuickJS.Json) {
+            String json = ((QuickJS.Json) value).text().trim();
+            if (json.startsWith("[")) value = new org.json.JSONArray(json);
+            else if (json.startsWith("{")) {
+                org.json.JSONObject object = new org.json.JSONObject(json);
+                if (!object.has("base64")) throw new IllegalArgumentException("Spider binary body object requires base64");
+                String encoded = object.getString("base64");
+                if (encoded.length() > ((4 * 1024 * 1024 + 2) / 3) * 4 + 4)
+                    throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+                byte[] bytes = decodeBase64Body(encoded);
+                if (bytes.length > 4 * 1024 * 1024) throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+                return bytes;
+            } else if (json.startsWith("\"")) {
+                value = new org.json.JSONTokener(json).nextValue();
+                if (value instanceof String) return requestBodyBytes(value);
+                throw new IllegalArgumentException("Spider request body JSON string is invalid");
+            } else {
+                throw new IllegalArgumentException("Spider request body must be text, bytes or byte array");
+            }
+        }
+        final int size;
+        if (value instanceof org.json.JSONArray) size = ((org.json.JSONArray) value).length();
+        else if (value instanceof java.util.List) size = ((java.util.List<?>) value).size();
+        else throw new IllegalArgumentException("Spider request body must be text, bytes or byte array");
+        if (size > 4 * 1024 * 1024) throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+        byte[] bytes = new byte[size];
+        for (int i = 0; i < size; i++) {
+            Object item = value instanceof org.json.JSONArray
+                    ? ((org.json.JSONArray) value).get(i) : ((java.util.List<?>) value).get(i);
+            if (!(item instanceof Number)) throw new IllegalArgumentException("Spider binary body entries must be integers");
+            double number = ((Number) item).doubleValue();
+            if (number < 0 || number > 255 || number != Math.rint(number))
+                throw new IllegalArgumentException("Spider binary body byte is outside 0..255");
+            bytes[i] = (byte) ((int) number);
+        }
+        return bytes;
     }
 
     private static Map<?,?> objectMap(Object value) throws Exception {
