@@ -490,7 +490,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         StringBuilder clean = new StringBuilder(input.length());
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
-            if (c == ' ' || c == '\\n' || c == '\\r' || c == '\\t') continue;
+            if (c == ' ' || c == '\n' || c == '\r' || c == '\t') continue;
             clean.append(c);
         }
         String value = clean.toString();
