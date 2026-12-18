@@ -30,7 +30,7 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
             "getCookie:url=>mytvNetBridgeCookieGet(id,url),setCookie:(url,cookie)=>mytvNetBridgeCookieSet(id,url,cookie),"+
             "req:async(url,opt={})=>{const r=JSON.parse(await mytvNetBridgeReq(id,url,JSON.stringify(opt||{})));const mode=Number(opt.buffer)||0;if((mode===1||mode===3)&&typeof r.content==='string'){const bytes=decode(r.content);r.content=mode===1?bytes:bytes.buffer}return r},"+
             "json:async(url,opt={})=>{const r=await api.req(url,opt);if(Number(r.code)<200||Number(r.code)>=300)throw new Error('HTTP '+r.code+' '+String(r.content||'').slice(0,512));return JSON.parse(r.content)},"+
-            "openStream:async(url,opt={})=>{const r=JSON.parse(await mytvNetStreamOpen(id,url,JSON.stringify(opt||{})));return {code:r.code,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetStreamRead(r.token,size);return chunk==='EOF'?null:decode(chunk)},close:()=>mytvNetStreamClose(r.token)}},"+
+            "openStream:async(url,opt={})=>{const r=JSON.parse(await mytvNetSessionStreamOpen(id,url,JSON.stringify(opt||{})));return {code:r.code,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetSessionStreamRead(r.token,size);return chunk==='EOF'?null:decode(chunk).buffer},close:()=>mytvNetSessionStreamClose(r.token)}},"+
             "ws:async(url,opt={})=>{const r=JSON.parse(await mytvNetBridgeWs(id,url,JSON.stringify(opt||{})));const mode=Number(opt.buffer)||0;if((mode===1||mode===3)&&typeof r.content==='string'){const bytes=decode(r.content);r.content=mode===1?bytes:bytes.buffer}return r},"+
             "connect:(url,opt,callback)=>{if(typeof callback!=='function')throw new TypeError('net.connect callback is required');const token=mytvNetSocketCreate(id,url,JSON.stringify(opt||{}));const socket={send:value=>{if(typeof value==='string')return mytvNetSocketSend(token,value);const view=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):value;return mytvNetSocketSend(token,Array.from(view))},close:()=>mytvNetSocketClose(token),cancel:()=>mytvNetSocketCancel(token)};(async()=>{try{while(true){const raw=await mytvNetSocketNext(token,20000);if(!raw)continue;const event=JSON.parse(raw);if(event.type==='message'&&event.binary)event.content=decode(event.base64);try{callback(socket,event)}catch(e){socket.cancel();break}if(event.type==='close')break}}catch(e){try{callback(socket,{type:'error',error:String(e&&e.message||e)})}catch(ignore){}socket.cancel()}})();return socket},"+
             "session:()=>make(mytvNetSessionCreate(),true),"+
@@ -78,11 +78,11 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
                 () -> request(arg(args, 0), arg(args, 1), arg(args, 2)), IO)).join();
         engine.bindAsync("mytvNetBridgeWs", args -> CompletableFuture.supplyAsync(
                 () -> webSocket(arg(args, 0), arg(args, 1), arg(args, 2)), IO)).join();
-        engine.bindAsync("mytvNetStreamOpen", args -> CompletableFuture.supplyAsync(
+        engine.bindAsync("mytvNetSessionStreamOpen", args -> CompletableFuture.supplyAsync(
                 () -> openStream(arg(args, 0), arg(args, 1), arg(args, 2)), IO)).join();
-        engine.bindAsync("mytvNetStreamRead", args -> CompletableFuture.supplyAsync(
+        engine.bindAsync("mytvNetSessionStreamRead", args -> CompletableFuture.supplyAsync(
                 () -> readStream(arg(args, 0), numberArg(args, 1, 65536)), IO)).join();
-        engine.bind("mytvNetStreamClose", args -> closeStream(arg(args, 0))).join();
+        engine.bind("mytvNetSessionStreamClose", args -> closeStream(arg(args, 0))).join();
         engine.bind("mytvNetBridgeCookieGet", args -> cookieGet(arg(args, 0), arg(args, 1))).join();
         engine.bind("mytvNetBridgeCookieSet", args -> cookieSet(arg(args, 0), arg(args, 1), arg(args, 2))).join();
         engine.bind("mytvNetSocketCreate", args -> connect(arg(args, 0), arg(args, 1), arg(args, 2))).join();
