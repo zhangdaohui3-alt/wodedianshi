@@ -191,8 +191,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
                         throw new IllegalArgumentException("QuickJS proxy headers must be string pairs");
                     String name = ((String) entry.getKey()).trim();
                     String value = (String) entry.getValue();
-                    if (name.isEmpty() || name.indexOf('\\r') >= 0 || name.indexOf('\\n') >= 0
-                            || value.indexOf('\\r') >= 0 || value.indexOf('\\n') >= 0)
+                    if (name.isEmpty() || name.indexOf('\r') >= 0 || name.indexOf('\n') >= 0
+                            || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0)
                         throw new IllegalArgumentException("QuickJS proxy header contains invalid characters");
                     streamHeaders.put(name, value);
                 }
