@@ -126,6 +126,15 @@ public final class VodEpisodeRoutePolicy {
             return new RouteGroup(episodeName.trim(), routes);
         }
 
+        /** Backward-compatible single parser result adapter; multi-parser callers use spiderResolvedPlayResults. */
+        public static RouteGroup spiderResolvedPlayResult(String sourceId, String episodeId,
+                                                          String episodeName, String mediaUrl,
+                                                          Map<String, String> headers) {
+            Candidate route = spiderQuality(sourceId, episodeId, episodeName,
+                    "解析线路", mediaUrl, 0, headers);
+            return new RouteGroup(episodeName.trim(), Collections.singletonList(route));
+        }
+
         /** Wraps a registered Spider proxy URL while retaining provider/episode identity. */
         public static Candidate spiderProxy(String sourceId, String episodeId, String episodeName,
                                             String proxyUrl, Map<String, String> headers) {
