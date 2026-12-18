@@ -73,6 +73,7 @@ public final class VodSpiderParserResolver {
                     continue;
                 }
                 LinkedHashMap<String,String> headers = new LinkedHashMap<>();
+                if (requestHeaders != null) headers.putAll(requestHeaders);
                 if (play.headers != null) headers.putAll(play.headers);
                 headers.putAll(resolved.headers);
                 return new Resolved(resolved.url,headers);
