@@ -293,10 +293,12 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     }
 
     public boolean manualVideoCheck(VodSpiderSiteConfig site) throws Exception {
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) return openQuickJs(site).manualVideoCheck();
         return open(site).manualVideoCheck();
     }
 
     public boolean isVideoFormat(VodSpiderSiteConfig site, String url) throws Exception {
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) return openQuickJs(site).isVideoFormat(url);
         return open(site).isVideoFormat(url);
     }
 
