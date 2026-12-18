@@ -6,8 +6,6 @@ import com.fongmi.quickjs.QuickJS;
 import com.github.catvod.net.Net;
 import com.github.catvod.net.NetSocket;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -137,7 +135,7 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
             if ("message".equals(event.type)) {
                 value.put("binary", event.binary);
                 if (event.content instanceof byte[]) {
-                    value.put("base64", Base64.getEncoder().encodeToString((byte[]) event.content));
+                    value.put("base64", android.util.Base64.encodeToString((byte[]) event.content, android.util.Base64.NO_WRAP));
                 } else {
                     value.put("content", event.content == null ? "" : String.valueOf(event.content));
                 }
@@ -206,7 +204,6 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
     private boolean closeSocket(String token, boolean cancel) {
         SocketState state = sockets.get(token);
         if (state == null || state.socket == null) return false;
-        state.closed = cancel;
         if (cancel) state.socket.cancel();
         else state.socket.close();
         return true;
