@@ -6241,12 +6241,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     resolved.playbackHeaders=VodRequestHeaders.merge(requested.playbackHeaders,headers);
     resolved.sourceAlternatives.addAll(requested.sourceAlternatives);
     resolved.spiderResolved=true;
-    // Keep every later CatVod quality as an episode-scoped fallback. The
-    // normal Media3/LibVLC failure path advances this list after the selected URL.
+    // Retain every CatVod quality except the URL already selected for playback.
+    // Provider order is preserved for fallbacks, including entries before the selected
+    // quality; the former selectedQuality+1 loop silently discarded those routes.
     if(qualities!=null){
       java.util.HashSet<String> seen=new java.util.HashSet<>();
       seen.add(SourceSelectionPolicy.endpointKey(url));
-      for(int i=Math.max(-1,selectedQuality)+1;i<qualities.size();i++){
+      for(int i=0;i<qualities.size();i++){
         VodSpiderProtocol.Quality quality=qualities.get(i);
         if(quality==null||!SourceSelectionPolicy.isHttpUrl(quality.url))continue;
         String key=SourceSelectionPolicy.endpointKey(quality.url);
