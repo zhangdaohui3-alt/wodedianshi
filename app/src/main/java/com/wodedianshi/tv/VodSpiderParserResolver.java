@@ -14,13 +14,24 @@ import java.util.Map;
 
 /** Resolves URL-valued CatVod jx endpoints that return a media URL as text or JSON. */
 public final class VodSpiderParserResolver {
+    // Avoid turning a single playback request into an unbounded parser crawl.
+    private static final int MAX_PARSER_ATTEMPTS = 4;
+    private static final int MAX_PARSER_TIMEOUT_MS = 8000;
+
     public static final class Resolved {
         public final String url;
         public final Map<String, String> headers;
+        public final String parserName;
 
         private Resolved(String url, Map<String, String> headers) {
+            this(url, headers, "解析线路");
+        }
+
+        private Resolved(String url, Map<String, String> headers, String parserName) {
             this.url = url;
             this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+            this.parserName = parserName == null || parserName.trim().isEmpty()
+                    ? "解析线路" : parserName.trim();
         }
     }
 
@@ -29,11 +40,11 @@ public final class VodSpiderParserResolver {
     public static Resolved resolve(VodSpiderProtocol.PlayResult play,
                                    Map<String, String> requestHeaders,
                                    int timeoutSeconds) throws Exception {
-        return resolve(play,requestHeaders,timeoutSeconds,Collections.emptyList());
+        return resolve(play, requestHeaders, timeoutSeconds, Collections.emptyList());
     }
 
-    /** Uses the Spider's explicit jx endpoint first, then its imported TVBox parses list. */
-    public static Resolved resolve(VodSpiderProtocol.PlayResult play,
+    /** Returns every distinct playable result from the Spider JX and configured parser pool. */
+    public static java.util.List<Resolved> resolveAll(VodSpiderProtocol.PlayResult play,
                                    Map<String, String> requestHeaders,
                                    int timeoutSeconds,
                                    java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers)
@@ -45,40 +56,62 @@ public final class VodSpiderParserResolver {
         String pageUrl = play.qualities.get(Math.max(0, Math.min(play.selectedQuality,
                 play.qualities.size() - 1))).url;
         java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> candidates =
-                selectCandidates(play,configuredParsers);
+                selectCandidates(play, configuredParsers);
         if (candidates.isEmpty())
             throw new IOException("Spider要求TVBox解析器列表；当前来源没有可用的HTTP解析地址");
-        int timeoutMs = Math.min(15000, Math.max(500, timeoutSeconds * 1000));
+        int timeoutMs = Math.min(MAX_PARSER_TIMEOUT_MS, Math.max(500, timeoutSeconds * 1000));
         IOException lastFailure = null;
+        java.util.ArrayList<Resolved> routes = new java.util.ArrayList<>();
+        java.util.HashSet<String> seenEndpoints = new java.util.HashSet<>();
+        int attempts = 0;
         for (VodSpiderSiteConfig.ParserEndpoint candidate : candidates) {
+            if (attempts >= MAX_PARSER_ATTEMPTS) break;
             if (candidate == null || !isHttpUrlTemplate(candidate.url)) continue;
+            attempts++;
             try {
-                String requestUrl = buildRequestUrl(candidate.url,pageUrl);
-                LinkedHashMap<String,String> parserHeaders=new LinkedHashMap<>();
-                if(requestHeaders!=null)parserHeaders.putAll(requestHeaders);
+                String requestUrl = buildRequestUrl(candidate.url, pageUrl);
+                LinkedHashMap<String,String> parserHeaders = new LinkedHashMap<>();
+                if (requestHeaders != null) parserHeaders.putAll(requestHeaders);
+                // playerContent headers can be required to open the VIP page and must
+                // accompany the parser request, not merely the final media playback.
+                if (play.headers != null) parserHeaders.putAll(play.headers);
+                // Endpoint-specific credentials and Referer take precedence for this hop.
                 parserHeaders.putAll(candidate.headers);
                 VodSpiderHttpClient.Response response = VodSpiderHttpClient.getFollowingRedirects(
-                        requestUrl,parserHeaders,timeoutMs,2*1024*1024);
+                        requestUrl, parserHeaders, timeoutMs, 2 * 1024 * 1024);
                 if (response.statusCode < 200 || response.statusCode >= 300) {
-                    lastFailure = new IOException(candidate.name+" 返回HTTP "+response.statusCode);
+                    lastFailure = new IOException(candidate.name + " 返回HTTP " + response.statusCode);
                     continue;
                 }
-                Resolved resolved = parseResponse(response.bodyUtf8());
-                if (resolved == null) {
-                    lastFailure = new IOException(candidate.name+" 返回网页内容，未提取到媒体地址");
+                Resolved parsed = parseResponse(response.bodyUtf8());
+                if (parsed == null) {
+                    lastFailure = new IOException(candidate.name + " 返回网页内容，未提取到媒体地址");
                     continue;
                 }
+                String endpoint = SourceSelectionPolicy.endpointKey(parsed.url);
+                if (!seenEndpoints.add(endpoint)) continue;
                 LinkedHashMap<String,String> headers = new LinkedHashMap<>();
+                if (requestHeaders != null) headers.putAll(requestHeaders);
                 if (play.headers != null) headers.putAll(play.headers);
-                headers.putAll(resolved.headers);
-                return new Resolved(resolved.url,headers);
+                headers.putAll(parsed.headers);
+                routes.add(new Resolved(parsed.url, headers, candidate.name));
             } catch (Exception failure) {
                 lastFailure = failure instanceof IOException
-                        ? (IOException)failure : new IOException(candidate.name+" 解析失败",failure);
+                        ? (IOException) failure : new IOException(candidate.name + " 解析失败", failure);
             }
         }
-        if (lastFailure != null) throw new IOException("TVBox解析器列表均未返回可播放地址："+lastFailure.getMessage(),lastFailure);
+        if (!routes.isEmpty()) return Collections.unmodifiableList(routes);
+        if (lastFailure != null)
+            throw new IOException("TVBox解析器列表均未返回可播放地址：" + lastFailure.getMessage(), lastFailure);
         throw new IOException("TVBox解析器列表没有有效的HTTP(S)解析地址");
+    }
+
+    public static Resolved resolve(VodSpiderProtocol.PlayResult play,
+                                   Map<String, String> requestHeaders,
+                                   int timeoutSeconds,
+                                   java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers)
+            throws Exception {
+        return resolveAll(play, requestHeaders, timeoutSeconds, configuredParsers).get(0);
     }
 
     static java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> selectCandidates(

@@ -44,6 +44,15 @@ public final class VodEpisodeRoutePolicy {
         public static RouteGroup spiderPlayResult(String sourceId, String episodeId,
                                                    String episodeName,
                                                    VodSpiderProtocol.PlayResult play) {
+            return spiderPlayResult(sourceId, episodeId, episodeName, play,
+                    Collections.<String, String>emptyMap());
+        }
+
+        /** Merges site defaults with playerContent overrides before building direct routes. */
+        public static RouteGroup spiderPlayResult(String sourceId, String episodeId,
+                                                   String episodeName,
+                                                   VodSpiderProtocol.PlayResult play,
+                                                   Map<String, String> baseHeaders) {
             if (sourceId == null || sourceId.trim().isEmpty()
                     || episodeId == null || episodeId.trim().isEmpty()
                     || episodeName == null || episodeName.trim().isEmpty()
@@ -51,6 +60,9 @@ public final class VodEpisodeRoutePolicy {
                     || play.qualities.isEmpty()) {
                 throw new IllegalArgumentException("Spider direct playback identity and routes are required");
             }
+            LinkedHashMap<String, String> mergedHeaders = new LinkedHashMap<>();
+            if (baseHeaders != null) mergedHeaders.putAll(baseHeaders);
+            if (play.headers != null) mergedHeaders.putAll(play.headers);
             ArrayList<Candidate> routes = new ArrayList<>();
             // Start with CatVod's explicitly selected quality, then retain every
             // other valid quality in provider order as automatic same-episode fallbacks.
@@ -73,11 +85,54 @@ public final class VodEpisodeRoutePolicy {
                     String name = quality.name == null || quality.name.trim().isEmpty()
                             ? "线路 " + (i + 1) : quality.name.trim();
                     routes.add(new Candidate("Spider · " + name, episodeName, quality.url,
-                            0, i, sourceId.trim(), episodeId.trim(), play.headers));
+                            0, i, sourceId.trim(), episodeId.trim(), mergedHeaders));
                 }
             }
             if (routes.isEmpty()) throw new IllegalArgumentException("Spider returned no valid direct routes");
             return new RouteGroup(episodeName.trim(), routes);
+        }
+
+        /**
+         * Adapts an externally resolved CatVod parser result into the shared same-episode route pool.
+         * The parser page itself is never exposed as a playable URL.
+         */
+        /** Builds an ordered same-episode route group from all successful HTTP parser results. */
+        public static RouteGroup spiderResolvedPlayResults(String sourceId, String episodeId,
+                                                           String episodeName,
+                                                           List<VodSpiderParserResolver.Resolved> resolvedRoutes) {
+            if (sourceId == null || sourceId.trim().isEmpty()
+                    || episodeId == null || episodeId.trim().isEmpty()
+                    || episodeName == null || episodeName.trim().isEmpty()
+                    || resolvedRoutes == null || resolvedRoutes.isEmpty()) {
+                throw new IllegalArgumentException("Spider resolved routes require provider and episode identity");
+            }
+            ArrayList<Candidate> routes = new ArrayList<>();
+            for (VodSpiderParserResolver.Resolved resolved : resolvedRoutes) {
+                if (resolved == null || !SourceSelectionPolicy.isHttpUrl(resolved.url)) continue;
+                boolean duplicate = false;
+                String endpoint = SourceSelectionPolicy.endpointKey(resolved.url);
+                for (Candidate current : routes) {
+                    if (endpoint.equals(SourceSelectionPolicy.endpointKey(current.url))) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (!duplicate && routes.size() < 128) {
+                    routes.add(spiderQuality(sourceId, episodeId, episodeName,
+                            resolved.parserName, resolved.url, routes.size(), resolved.headers));
+                }
+            }
+            if (routes.isEmpty()) throw new IllegalArgumentException("Spider parsers returned no valid media routes");
+            return new RouteGroup(episodeName.trim(), routes);
+        }
+
+        /** Backward-compatible single parser result adapter; multi-parser callers use spiderResolvedPlayResults. */
+        public static RouteGroup spiderResolvedPlayResult(String sourceId, String episodeId,
+                                                          String episodeName, String mediaUrl,
+                                                          Map<String, String> headers) {
+            Candidate route = spiderQuality(sourceId, episodeId, episodeName,
+                    "解析线路", mediaUrl, 0, headers);
+            return new RouteGroup(episodeName.trim(), Collections.singletonList(route));
         }
 
         /** Wraps a registered Spider proxy URL while retaining provider/episode identity. */

@@ -121,4 +121,70 @@ public class VodSpiderParserResolverTest {
             throw new AssertionError("non HTTP parser endpoint must be rejected");
         } catch (IllegalArgumentException expected) { }
     }
+
+    @Test public void spiderPlayerContentHeadersAreForwardedToParserRequest() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(200)
+                    .setBody("https://cdn.example/resolved.m3u8"));
+            server.start();
+            VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
+                    "{\"parse\":1,\"jx\":\""+server.url("/jx?url=").toString()+"\","
+                            + "\"url\":\"https://vip.example/watch\","
+                            + "\"header\":{\"User-Agent\":\"Spider-UA\","
+                            + "\"Referer\":\"https://provider.example/\"}}");
+            VodSpiderParserResolver.Resolved result = VodSpiderParserResolver.resolve(
+                    play, Collections.singletonMap("Accept", "application/json"), 5,
+                    Collections.emptyList());
+            assertEquals("https://cdn.example/resolved.m3u8", result.url);
+            assertEquals("application/json", result.headers.get("Accept"));
+            assertEquals("Spider-UA", result.headers.get("User-Agent"));
+            RecordedRequest request = server.takeRequest();
+            assertEquals("Spider-UA", request.getHeader("User-Agent"));
+            assertEquals("https://provider.example/", request.getHeader("Referer"));
+            assertEquals("application/json", request.getHeader("Accept"));
+        }
+    }
+
+
+    @Test public void collectsEverySuccessfulParserAsSameEpisodeFallbackRoute() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(503).setBody("jx unavailable"));
+            server.enqueue(new MockResponse().setResponseCode(200)
+                    .setBody("https://cdn-a.example/episode-1.m3u8"));
+            server.enqueue(new MockResponse().setResponseCode(200)
+                    .setBody("{\"data\":{\"url\":\"https://cdn-b.example/episode-1.m3u8\","
+                            + "\"headers\":{\"Referer\":\"https://cdn-b.example/\"}}}"));
+            server.start();
+            String base = server.url("/").toString();
+            VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
+                    "{\"parse\":1,\"jx\":\""+base+"jx?url=\","
+                            + "\"flag\":\"hls\","
+                            + "\"url\":\"https://vip.example/watch/episode-1\","
+                            + "\"header\":{\"User-Agent\":\"Spider-UA\"}}");
+            java.util.List<VodSpiderSiteConfig.ParserEndpoint> parsers = java.util.Arrays.asList(
+                    new VodSpiderSiteConfig.ParserEndpoint("备用解析A", base+"a?url=", 1),
+                    new VodSpiderSiteConfig.ParserEndpoint("备用解析B", base+"b?url=", 1));
+            java.util.List<VodSpiderParserResolver.Resolved> resolved =
+                    VodSpiderParserResolver.resolveAll(play,
+                            Collections.singletonMap("Accept", "application/json"), 5, parsers);
+            assertEquals(2, resolved.size());
+            assertEquals("备用解析A", resolved.get(0).parserName);
+            assertEquals("备用解析B", resolved.get(1).parserName);
+            assertEquals("application/json", resolved.get(0).headers.get("Accept"));
+            assertEquals("Spider-UA", resolved.get(1).headers.get("User-Agent"));
+            VodEpisodeRoutePolicy.RouteGroup group =
+                    VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResults(
+                            "provider:catvod:series", "episode:series:1:1", "第1集", resolved);
+            assertEquals(2, group.candidates.size());
+            assertEquals("https://cdn-a.example/episode-1.m3u8", group.candidates.get(0).url);
+            assertEquals("https://cdn-b.example/episode-1.m3u8", group.candidates.get(1).url);
+            assertEquals("provider:catvod:series", group.candidates.get(1).sourceId);
+            assertEquals("episode:series:1:1", group.candidates.get(1).episodeId);
+            assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(group.candidates,
+                    group.candidates.get(0).url));
+            assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(group.candidates,
+                    group.candidates.get(1).url));
+        }
+    }
+
 }
