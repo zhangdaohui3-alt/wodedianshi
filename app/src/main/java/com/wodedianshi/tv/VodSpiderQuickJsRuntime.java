@@ -177,8 +177,18 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         if (encoded == null || encoded.length() > MAX_PROXY_JSON_CHARS)
             throw new IllegalArgumentException("QuickJS proxy JSON exceeds the 12 MiB transport limit");
         org.json.JSONArray tuple = new org.json.JSONArray(encoded);
-        if (tuple.length() < 3 || tuple.length() > 4)
-            throw new IllegalArgumentException("QuickJS proxy must return [status, mime, body, headers?]");
+        if (tuple.length() < 3 || tuple.length() > 5)
+            throw new IllegalArgumentException("QuickJS proxy must return [status, mime, body, headers?, base64?]");
+        boolean base64Body = false;
+        if (tuple.length() > 4 && !tuple.isNull(4)) {
+            Object marker = tuple.get(4);
+            if (!(marker instanceof Number)
+                    || (((Number) marker).doubleValue() != 0d
+                    && ((Number) marker).doubleValue() != 1d)) {
+                throw new IllegalArgumentException("QuickJS proxy Base64 marker must be 0 or 1");
+            }
+            base64Body = ((Number) marker).intValue() == 1;
+        }
         int status = tuple.getInt(0);
         if (status < 100 || status > 599)
             throw new IllegalArgumentException("QuickJS proxy status is outside HTTP range");
@@ -229,9 +239,15 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         byte[] body;
         if (bodyValue instanceof String) {
             String text = (String) bodyValue;
-            if (text.length() > MAX_PROXY_BODY_BYTES)
-                throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
-            body = text.getBytes(StandardCharsets.UTF_8);
+            if (base64Body || text.startsWith("base64,")) {
+                body = decodeProxyBase64Body(text);
+            } else {
+                if (text.length() > MAX_PROXY_BODY_BYTES)
+                    throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
+                body = text.getBytes(StandardCharsets.UTF_8);
+            }
+        } else if (base64Body) {
+            throw new IllegalArgumentException("QuickJS proxy Base64 marker requires a string body");
         } else if (bodyValue instanceof org.json.JSONArray) {
             org.json.JSONArray bytes = (org.json.JSONArray) bodyValue;
             if (bytes.length() > MAX_PROXY_BODY_BYTES)
@@ -555,8 +571,19 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         manager.flush();
     }
 
+    /** Decode CatVod proxy Base64 bodies without Android framework dependencies in host tests. */
+    static byte[] decodeProxyBase64Body(String input) {
+        if (input == null) throw new IllegalArgumentException("QuickJS proxy Base64 body is required");
+        String value = input.startsWith("base64,") ? input.substring(7) : input;
+        return decodeBase64Body(value, MAX_PROXY_BODY_BYTES);
+    }
+
     /** Small API-23-safe Base64 decoder; avoids Android framework calls in host unit tests. */
     private static byte[] decodeBase64Body(String input) {
+        return decodeBase64Body(input, 4 * 1024 * 1024);
+    }
+
+    private static byte[] decodeBase64Body(String input, int maxBytes) {
         StringBuilder clean = new StringBuilder(input.length());
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
@@ -567,8 +594,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         if ((value.length() & 3) != 0) throw new IllegalArgumentException("Invalid Base64 request body");
         int padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
         long outputLength = ((long) value.length() / 4) * 3 - padding;
-        if (outputLength < 0 || outputLength > 4L * 1024 * 1024)
-            throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+        if (outputLength < 0 || outputLength > maxBytes)
+            throw new IllegalArgumentException("Spider Base64 body exceeds configured limit");
         byte[] output = new byte[(int) outputLength];
         int out = 0;
         for (int i = 0; i < value.length(); i += 4) {
