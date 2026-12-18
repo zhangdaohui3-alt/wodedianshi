@@ -126,7 +126,7 @@ public class VodSpiderHttpClientTest {
         Thread serverThread = new Thread(() -> {
             try (java.net.Socket socket = server.accept()) {
                 java.io.OutputStream out = socket.getOutputStream();
-                out.write(("HTTP/1.1 200 OK\\r\\nContent-Type: video/mp2t\\r\\nContent-Length: 2\\r\\nConnection: keep-alive\\r\\n\\r\\n").getBytes("US-ASCII"));
+                out.write(("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\n").getBytes("US-ASCII"));
                 out.write(1);
                 out.flush();
                 sentFirstByte.countDown();
