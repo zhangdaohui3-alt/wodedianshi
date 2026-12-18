@@ -22,6 +22,21 @@ import java.util.concurrent.TimeUnit;
  */
 final class VodSpiderQuickJsNetBridge implements AutoCloseable {
     private static final int MAX_EVENTS = 256;
+
+    private static final String BRIDGE_JS =
+            "(function(){const root=globalThis.__mytvCatVodHost.net;"+
+            "const decode=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out=[],v=0,b=0;for(const ch of String(s||'')){if(ch==='=')break;const n=a.indexOf(ch);if(n<0)continue;v=(v<<6)|n;b+=6;if(b>=8){b-=8;out.push((v>>b)&255)}}return new Uint8Array(out)};"+
+            "const make=(id,owned)=>{const api={"+
+            "getCookie:url=>mytvNetBridgeCookieGet(id,url),setCookie:(url,cookie)=>mytvNetBridgeCookieSet(id,url,cookie),"+
+            "req:async(url,opt={})=>{const r=JSON.parse(await mytvNetBridgeReq(id,url,JSON.stringify(opt||{})));const mode=Number(opt.buffer)||0;if((mode===1||mode===3)&&typeof r.content==='string'){const bytes=decode(r.content);r.content=mode===1?bytes:bytes.buffer}return r},"+
+            "json:async(url,opt={})=>{const r=await api.req(url,opt);if(Number(r.code)<200||Number(r.code)>=300)throw new Error('HTTP '+r.code+' '+String(r.content||'').slice(0,512));return JSON.parse(r.content)},"+
+            "ws:async(url,opt={})=>{const r=JSON.parse(await mytvNetBridgeWs(id,url,JSON.stringify(opt||{})));const mode=Number(opt.buffer)||0;if((mode===1||mode===3)&&typeof r.content==='string'){const bytes=decode(r.content);r.content=mode===1?bytes:bytes.buffer}return r},"+
+            "connect:(url,opt,callback)=>{if(typeof callback!=='function')throw new TypeError('net.connect callback is required');const token=mytvNetSocketCreate(id,url,JSON.stringify(opt||{}));const socket={send:value=>{if(typeof value==='string')return mytvNetSocketSend(token,value);const view=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):value;return mytvNetSocketSend(token,Array.from(view))},close:()=>mytvNetSocketClose(token),cancel:()=>mytvNetSocketCancel(token)};(async()=>{try{while(true){const raw=await mytvNetSocketNext(token,20000);if(!raw)continue;const event=JSON.parse(raw);if(event.type==='message'&&event.binary)event.content=decode(event.base64);try{callback(socket,event)}catch(e){socket.cancel();break}if(event.type==='close')break}}catch(e){try{callback(socket,{type:'error',error:String(e&&e.message||e)})}catch(ignore){}socket.cancel()}})();return socket},"+
+            "session:()=>make(mytvNetSessionCreate(),true),"+
+            "batch:async(items,limit=4)=>{const n=Math.max(1,Math.min(16,Number(limit)||4)),out=new Array(items.length);let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++,item=items[k]||{};try{out[k]=await api.req(item.url,item.options||{})}catch(e){out[k]={code:0,content:'',headers:{},error:String(e&&e.message||e)}}}}));return out},"+
+            "map:async(items,mapper,limit=4)=>{const n=Math.max(1,Math.min(16,Number(limit)||4)),out=new Array(items.length);let i=0,failure=null;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(!failure&&i<items.length){const k=i++;try{out[k]=await mapper(items[k],k)}catch(e){failure=e}}}));if(failure)throw failure;return out},"+
+            "close:()=>{if(owned)mytvNetSessionClose(id);return true}};return api};"+
+            "root.ws=make('root',false).ws;root.connect=make('root',false).connect;root.session=()=>make(mytvNetSessionCreate(),true);})();";
     private static final ExecutorService IO = Executors.newCachedThreadPool(r -> {
         Thread thread = new Thread(r, "MyTV-QuickJS-Net");
         thread.setDaemon(true);
@@ -64,6 +79,7 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
         engine.bind("mytvNetSocketSend", args -> send(arg(args, 0), args.length > 1 ? args[1] : null)).join();
         engine.bind("mytvNetSocketClose", args -> closeSocket(arg(args, 0), false)).join();
         engine.bind("mytvNetSocketCancel", args -> closeSocket(arg(args, 0), true)).join();
+        engine.evaluate(BRIDGE_JS, "<mytv-net-bridge>").join();
     }
 
     private String createSession() {
