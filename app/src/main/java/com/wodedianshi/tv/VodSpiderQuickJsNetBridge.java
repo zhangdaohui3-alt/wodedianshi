@@ -165,6 +165,9 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
 
             Net.StreamResult response = net(id).requestStreamAsync(url,
                     com.github.catvod.net.NetOptions.from(optionsFor(url, optionsJson))).join();
+            String streamToken = UUID.randomUUID().toString();
+            StreamState streamState = new StreamState(id, response);
+            streams.put(streamToken, streamState);
             File temporary = File.createTempFile("mytv-spider-", ".part", parent);
             boolean committed = false;
             try (Net.StreamResult owned = response;
@@ -186,6 +189,8 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
                 Os.rename(temporary.getAbsolutePath(), target.getAbsolutePath());
                 committed = true;
             } finally {
+                streams.remove(streamToken, streamState);
+                try { response.close(); } catch (Exception ignored) { }
                 if (!committed) {
                     //noinspection ResultOfMethodCallIgnored
                     temporary.delete();
