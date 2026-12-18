@@ -189,9 +189,15 @@ public final class VodSpiderParserResolver {
         Object value;
         try { value = new JSONTokener(body).nextValue(); }
         catch (JSONException invalid) { return Collections.emptyList(); }
-        java.util.ArrayList<Resolved> routes = new java.util.ArrayList<>();
-        collectPlayable(value, 0, Collections.<String,String>emptyMap(), routes);
-        return Collections.unmodifiableList(routes);
+        java.util.ArrayList<Resolved> extracted = new java.util.ArrayList<>();
+        collectPlayable(value, 0, Collections.<String,String>emptyMap(), extracted);
+        // Parser payloads often repeat the same URL at root and inside data/list.
+        // Keep the first occurrence so its nearest, most-specific headers win.
+        java.util.LinkedHashMap<String,Resolved> distinct = new java.util.LinkedHashMap<>();
+        for (Resolved route : extracted) {
+            if (route != null && isHttpUrl(route.url)) distinct.putIfAbsent(route.url, route);
+        }
+        return Collections.unmodifiableList(new java.util.ArrayList<>(distinct.values()));
     }
 
     private static void collectPlayable(Object value, int depth,
