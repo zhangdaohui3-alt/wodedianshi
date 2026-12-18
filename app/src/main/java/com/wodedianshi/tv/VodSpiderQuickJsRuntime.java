@@ -256,7 +256,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
                 if (entry.getKey() != null && entry.getValue() != null)
                     headers.put(String.valueOf(entry.getKey()), String.valueOf(entry.getValue()));
             headers = VodSpiderHttpClient.headersForOrigin(site.api, url, headers);
-            VodSpiderHttpClient.StreamResponse response = VodSpiderHttpClient.openStream(url, headers, null,
+            VodSpiderHttpClient.StreamResponse response = openStreamFollowingRedirects(url, headers,
                     (int)Math.min(15000, Math.max(500, site.timeoutSeconds * 1000)));
             String token = UUID.randomUUID().toString();
             proxyStreams.put(token, response);
@@ -280,22 +280,68 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         if (size < 1 || size > 1048576) throw new IllegalArgumentException("Spider stream read size must be 1..1048576 bytes");
         VodSpiderHttpClient.StreamResponse response = proxyStreams.get(token);
         if (response == null) throw new IllegalStateException("QuickJS stream token is expired or already consumed");
-        try {
-            byte[] buffer = new byte[size];
-            int count = response.body().read(buffer);
-            if (count < 0) return null;
-            return android.util.Base64.encodeToString(java.util.Arrays.copyOf(buffer, count), android.util.Base64.NO_WRAP);
-        } catch (Exception failure) {
-            throw new CompletionException(failure);
+        synchronized (response) {
+            if (proxyStreams.get(token) != response)
+                throw new IllegalStateException("QuickJS stream token is expired or already consumed");
+            try {
+                byte[] buffer = new byte[size];
+                int count = response.body().read(buffer);
+                if (count < 0) {
+                    proxyStreams.remove(token, response);
+                    response.close();
+                    return null;
+                }
+                if (count == 0) return android.util.Base64.encodeToString(new byte[0], android.util.Base64.NO_WRAP);
+                return android.util.Base64.encodeToString(java.util.Arrays.copyOf(buffer, count), android.util.Base64.NO_WRAP);
+            } catch (Exception failure) {
+                proxyStreams.remove(token, response);
+                response.close();
+                throw new CompletionException(failure);
+            }
         }
     }
 
     /** Closes a reader unless its one-shot token has already transferred to the player proxy. */
     private boolean closeStream(String token) {
-        VodSpiderHttpClient.StreamResponse response = proxyStreams.remove(token);
+        VodSpiderHttpClient.StreamResponse response = proxyStreams.get(token);
         if (response == null) return false;
-        response.close();
-        return true;
+        synchronized (response) {
+            if (!proxyStreams.remove(token, response)) return false;
+            response.close();
+            return true;
+        }
+    }
+
+    /** Follows only bounded HTTP redirects and revalidates credentials at every origin boundary. */
+    private VodSpiderHttpClient.StreamResponse openStreamFollowingRedirects(
+            String address, Map<String,String> requestHeaders, int timeoutMs) throws Exception {
+        String current = address;
+        Map<String,String> headers = VodSpiderHttpClient.headersForOrigin(site.api, current, requestHeaders);
+        for (int hop = 0; hop <= 5; hop++) {
+            VodSpiderHttpClient.StreamResponse response =
+                    VodSpiderHttpClient.openStream(current, headers, null, timeoutMs);
+            int status = response.statusCode;
+            if (status < 300 || status > 399 || status == 304) return response;
+            String location = null;
+            for (Map.Entry<String,String> entry : response.headers.entrySet()) {
+                if ("location".equalsIgnoreCase(entry.getKey())) {
+                    location = entry.getValue();
+                    break;
+                }
+            }
+            if (location == null || location.trim().isEmpty()) return response;
+            if (hop == 5) {
+                response.close();
+                throw new java.io.IOException("Spider media redirect limit exceeded");
+            }
+            String next = java.net.URI.create(current).resolve(location.trim()).toString();
+            VodSpiderHttpClient.validateHttpUrl(next);
+            Map<String,String> nextHeaders = VodSpiderHttpClient.headersForOrigin(current, next, headers);
+            response.close();
+            current = next;
+            headers = nextHeaders;
+        }
+        throw new java.io.IOException("Spider media redirect limit exceeded");
     }
 
     /** Transfers stream ownership exactly once from the JS token to the player proxy. */
