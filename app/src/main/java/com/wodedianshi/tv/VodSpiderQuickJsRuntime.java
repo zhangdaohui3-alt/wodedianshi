@@ -14,6 +14,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private final QuickJS engine;
     private final VodSpiderQuickJsModuleLoader modules;
     private final Map<String,String> local = new LinkedHashMap<>();
+    // One registered local proxy endpoint per QuickJS Spider session.
+    private volatile String localProxyUrl;
     private volatile boolean closed;
 
     private VodSpiderQuickJsRuntime(VodSpiderSiteConfig site) throws Exception {
