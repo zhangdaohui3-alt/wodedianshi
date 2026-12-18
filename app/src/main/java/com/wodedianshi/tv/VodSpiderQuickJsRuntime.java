@@ -485,6 +485,50 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         }catch(Exception e){throw new CompletionException(e);}
     }
 
+    /** Small API-23-safe Base64 decoder; avoids Android framework calls in host unit tests. */
+    private static byte[] decodeBase64Body(String input) {
+        StringBuilder clean = new StringBuilder(input.length());
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c == ' ' || c == '\\n' || c == '\\r' || c == '\\t') continue;
+            clean.append(c);
+        }
+        String value = clean.toString();
+        if ((value.length() & 3) != 0) throw new IllegalArgumentException("Invalid Base64 request body");
+        int padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
+        long outputLength = ((long) value.length() / 4) * 3 - padding;
+        if (outputLength < 0 || outputLength > 4L * 1024 * 1024)
+            throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+        byte[] output = new byte[(int) outputLength];
+        int out = 0;
+        for (int i = 0; i < value.length(); i += 4) {
+            int a = base64Digit(value.charAt(i));
+            int b = base64Digit(value.charAt(i + 1));
+            boolean last = i + 4 == value.length();
+            char c2 = value.charAt(i + 2), c3 = value.charAt(i + 3);
+            int c = c2 == '=' ? 0 : base64Digit(c2);
+            int d = c3 == '=' ? 0 : base64Digit(c3);
+            if (a < 0 || b < 0 || c < 0 || d < 0
+                    || (!last && (c2 == '=' || c3 == '=')) || (c2 == '=' && c3 != '=')) {
+                throw new IllegalArgumentException("Invalid Base64 request body");
+            }
+            int bits = (a << 18) | (b << 12) | (c << 6) | d;
+            if (out < output.length) output[out++] = (byte) (bits >>> 16);
+            if (out < output.length) output[out++] = (byte) (bits >>> 8);
+            if (out < output.length) output[out++] = (byte) bits;
+        }
+        return output;
+    }
+
+    private static int base64Digit(char value) {
+        if (value >= 'A' && value <= 'Z') return value - 'A';
+        if (value >= 'a' && value <= 'z') return value - 'a' + 26;
+        if (value >= '0' && value <= '9') return value - '0' + 52;
+        if (value == '+') return 62;
+        if (value == '/') return 63;
+        return -1;
+    }
+
     /** Converts CatVod binary POST values without String.valueOf(array) corruption. */
     static byte[] requestBodyBytes(Object value) throws Exception {
         if (value == null) return null;
@@ -505,7 +549,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             String encoded = String.valueOf(encodedValue);
             if (encoded.length() > ((4 * 1024 * 1024 + 2) / 3) * 4 + 4)
                 throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
-            byte[] bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
+            byte[] bytes = decodeBase64Body(encoded);
             if (bytes.length > 4 * 1024 * 1024) throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
             return bytes;
         }
