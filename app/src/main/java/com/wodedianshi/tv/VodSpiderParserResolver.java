@@ -14,6 +14,10 @@ import java.util.Map;
 
 /** Resolves URL-valued CatVod jx endpoints that return a media URL as text or JSON. */
 public final class VodSpiderParserResolver {
+    // Avoid turning a single playback request into an unbounded parser crawl.
+    private static final int MAX_PARSER_ATTEMPTS = 4;
+    private static final int MAX_PARSER_TIMEOUT_MS = 8000;
+
     public static final class Resolved {
         public final String url;
         public final Map<String, String> headers;
@@ -55,12 +59,15 @@ public final class VodSpiderParserResolver {
                 selectCandidates(play, configuredParsers);
         if (candidates.isEmpty())
             throw new IOException("Spider要求TVBox解析器列表；当前来源没有可用的HTTP解析地址");
-        int timeoutMs = Math.min(15000, Math.max(500, timeoutSeconds * 1000));
+        int timeoutMs = Math.min(MAX_PARSER_TIMEOUT_MS, Math.max(500, timeoutSeconds * 1000));
         IOException lastFailure = null;
         java.util.ArrayList<Resolved> routes = new java.util.ArrayList<>();
         java.util.HashSet<String> seenEndpoints = new java.util.HashSet<>();
+        int attempts = 0;
         for (VodSpiderSiteConfig.ParserEndpoint candidate : candidates) {
+            if (attempts >= MAX_PARSER_ATTEMPTS) break;
             if (candidate == null || !isHttpUrlTemplate(candidate.url)) continue;
+            attempts++;
             try {
                 String requestUrl = buildRequestUrl(candidate.url, pageUrl);
                 LinkedHashMap<String,String> parserHeaders = new LinkedHashMap<>();
