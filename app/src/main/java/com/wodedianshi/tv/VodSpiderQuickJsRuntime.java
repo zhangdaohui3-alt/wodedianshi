@@ -471,7 +471,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             Map<?,?> rawHeaders=objectMap(opts.get("headers"));
             for(Map.Entry<?,?> e:rawHeaders.entrySet())
                 if(e.getKey()!=null&&e.getValue()!=null)headers.put(String.valueOf(e.getKey()),String.valueOf(e.getValue()));
-            headers=VodSpiderHttpClient.headersForOrigin(site.api,url,headers);
+            headers=new LinkedHashMap<>(VodSpiderHttpClient.headersForOrigin(site.api,url,headers));
             if(Boolean.TRUE.equals(opts.get("cookie")) && !hasHeader(headers,"Cookie")) {
                 String cookie=getWebCookie(url);
                 if(cookie!=null&&!cookie.isEmpty()) headers.put("Cookie",cookie);
