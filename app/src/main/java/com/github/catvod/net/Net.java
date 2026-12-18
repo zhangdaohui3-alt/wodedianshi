@@ -432,18 +432,44 @@ public final class Net implements AutoCloseable {
 
     public Net session() {
         ensureOpen();
-        Map<String, String> jar = new ConcurrentHashMap<>();
-        Cookies isolated = new Cookies() {
-            @Override public String getCookie(String url) { return jar.get(url); }
-            @Override public boolean setCookie(String url, String cookie) {
-                if (url == null || cookie == null) return false;
-                jar.put(url, cookie);
-                return true;
-            }
-        };
-        Net child = new Net(isolated, siteKey, this);
+        Net child = new Net(new SessionCookieJar(), siteKey, this);
         children.add(child);
         return child;
+    }
+
+    /** RFC-aware per-session cookie storage; unlike a URL-keyed map it follows
+     * domain, path, secure and expiry rules across requests within one site. */
+    private static final class SessionCookieJar implements Cookies {
+        private final java.util.List<okhttp3.Cookie> values = new java.util.ArrayList<>();
+
+        @Override public synchronized String getCookie(String address) {
+            okhttp3.HttpUrl url = okhttp3.HttpUrl.parse(address);
+            if (url == null) return "";
+            long now = System.currentTimeMillis();
+            java.util.Iterator<okhttp3.Cookie> iterator = values.iterator();
+            java.util.List<String> matches = new java.util.ArrayList<>();
+            while (iterator.hasNext()) {
+                okhttp3.Cookie cookie = iterator.next();
+                if (cookie.expiresAt() <= now) {
+                    iterator.remove();
+                } else if (cookie.matches(url)) {
+                    matches.add(cookie.name() + "=" + cookie.value());
+                }
+            }
+            return String.join("; ", matches);
+        }
+
+        @Override public synchronized boolean setCookie(String address, String header) {
+            okhttp3.HttpUrl url = okhttp3.HttpUrl.parse(address);
+            if (url == null || header == null || header.isEmpty()) return false;
+            okhttp3.Cookie parsed = okhttp3.Cookie.parse(url, header);
+            if (parsed == null) return false;
+            values.removeIf(cookie -> cookie.name().equals(parsed.name())
+                    && cookie.domain().equals(parsed.domain())
+                    && cookie.path().equals(parsed.path()));
+            if (parsed.expiresAt() > System.currentTimeMillis()) values.add(parsed);
+            return true;
+        }
     }
 
     public void sleep(long milliseconds) throws InterruptedException {

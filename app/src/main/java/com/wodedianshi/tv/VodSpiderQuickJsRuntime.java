@@ -17,6 +17,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private final VodSpiderSiteConfig site;
     private final QuickJS engine;
     private final VodSpiderQuickJsModuleLoader modules;
+    private final VodSpiderQuickJsNetBridge netBridge;
     private final Map<String,String> local = new LinkedHashMap<>();
     // Each CatVod proxyUrl(params) gets its own immutable parameter-bound endpoint.
     private final Map<String,String> localProxyUrls = new ConcurrentHashMap<>();
@@ -31,6 +32,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         this.site = site;
         modules = new VodSpiderQuickJsModuleLoader(site.api, site.headers, site.timeoutSeconds);
         engine = new QuickJS(32);
+        netBridge = new VodSpiderQuickJsNetBridge(site.key, site.api, site.headers);
         boolean ok = false;
         try {
             engine.setModuleLoader(modules).join();
@@ -38,7 +40,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             start();
             ok = true;
         } finally {
-            if (!ok) { modules.clear(); engine.close(); }
+            if (!ok) { netBridge.close(); modules.clear(); engine.close(); }
         }
     }
 
@@ -89,6 +91,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             "htmlQuery:(html,plan)=>JSON.parse(mytvHtmlQuery(html,plan)),"+
             "log:m=>mytvSpiderLog(String(m))};";
         engine.evaluate(host,"<mytv-host>").join();
+        netBridge.install(engine);
     }
 
     private void start() throws Exception {
@@ -100,8 +103,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             "if(typeof f!=='function')throw new Error('Spider entrypoint unavailable: '+m);"+
             "const v=await f.apply(s,a||[]);return typeof v==='string'?v:JSON.stringify(v==null?{}:v)},"+
             "streamNext:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const key=String(id);const run=async()=>{const it=streams.get(key);if(!it)return JSON.stringify({done:true});const previous=globalThis.__mytvCatVodActiveGenerator;globalThis.__mytvCatVodActiveGenerator=key;try{const step=await it.next();if(step.done){streams.delete(key);globalThis.__mytvCatVodGeneratorReaders.delete(key);return JSON.stringify({done:true})};const value=step.value;const bytes=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):null;if(!bytes)throw new TypeError('Spider stream chunks must be ArrayBuffer or TypedArray');if(bytes.byteLength>1048576)throw new RangeError('Spider stream chunk exceeds 1 MiB');const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let encoded='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],hasB=i+1<bytes.length,hasC=i+2<bytes.length,b=hasB?bytes[i+1]:0,c=hasC?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;encoded+=chars[(n>>18)&63]+chars[(n>>12)&63]+(hasB?chars[(n>>6)&63]:'=')+(hasC?chars[n&63]:'=')}return JSON.stringify({done:false,base64:encoded})}finally{globalThis.__mytvCatVodActiveGenerator=previous}};const pending=globalThis.__mytvCatVodNextQueue.then(run,run);globalThis.__mytvCatVodNextQueue=pending.then(()=>{},()=>{});return pending},"+
-            "streamClose:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const readers=globalThis.__mytvCatVodGeneratorReaders;const key=String(id);const it=streams.get(key);streams.delete(key);const active=readers.get(key);readers.delete(key);if(active){for(const token of active)mytvNetStreamClose(token);active.clear();}if(it&&typeof it.return==='function')await it.return();return true},"+
-            "streamCloseAll:async()=>{const streams=globalThis.__mytvCatVodStreams;const readers=globalThis.__mytvCatVodGeneratorReaders;for(const active of readers.values()){for(const token of active)mytvNetStreamClose(token);active.clear();}readers.clear();const pending=Array.from(streams.values());streams.clear();await Promise.all(pending.map(it=>typeof it.return==='function'?Promise.resolve(it.return()).catch(()=>{}):Promise.resolve()));return true}};"+
+            "streamClose:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const readers=globalThis.__mytvCatVodGeneratorReaders;const key=String(id);const it=streams.get(key);streams.delete(key);const active=readers.get(key);readers.delete(key);if(active){for(const token of active){try{mytvNetSessionStreamClose(token)}catch(ignore){}try{mytvNetStreamClose(token)}catch(ignore){}}active.clear();}if(it&&typeof it.return==='function')await it.return();return true},"+
+            "streamCloseAll:async()=>{const streams=globalThis.__mytvCatVodStreams;const readers=globalThis.__mytvCatVodGeneratorReaders;for(const active of readers.values()){for(const token of active){try{mytvNetSessionStreamClose(token)}catch(ignore){}try{mytvNetStreamClose(token)}catch(ignore){}}active.clear();}readers.clear();const pending=Array.from(streams.values());streams.clear();await Promise.all(pending.map(it=>typeof it.return==='function'?Promise.resolve(it.return()).catch(()=>{}):Promise.resolve()));return true}};"+
             "if(typeof s.init==='function')await s.init("+js(site.ext==null?"":site.ext)+");";
         engine.evaluateModule(code,site.api+"#mytv-bootstrap").get(timeout(),TimeUnit.MILLISECONDS);
     }
@@ -692,6 +695,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
                 VodSpiderJavaRuntime.unregisterProxyEndpoint(site.key, endpoint);
             localProxyUrls.clear();
         }
+        netBridge.close();
         for (VodSpiderHttpClient.StreamResponse stream : proxyStreams.values()) stream.close();
         proxyStreams.clear();
         synchronized(local){local.clear();}modules.clear();engine.close();
