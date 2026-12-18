@@ -44,6 +44,15 @@ public final class VodEpisodeRoutePolicy {
         public static RouteGroup spiderPlayResult(String sourceId, String episodeId,
                                                    String episodeName,
                                                    VodSpiderProtocol.PlayResult play) {
+            return spiderPlayResult(sourceId, episodeId, episodeName, play,
+                    Collections.<String, String>emptyMap());
+        }
+
+        /** Merges site defaults with playerContent overrides before building direct routes. */
+        public static RouteGroup spiderPlayResult(String sourceId, String episodeId,
+                                                   String episodeName,
+                                                   VodSpiderProtocol.PlayResult play,
+                                                   Map<String, String> baseHeaders) {
             if (sourceId == null || sourceId.trim().isEmpty()
                     || episodeId == null || episodeId.trim().isEmpty()
                     || episodeName == null || episodeName.trim().isEmpty()
@@ -51,6 +60,9 @@ public final class VodEpisodeRoutePolicy {
                     || play.qualities.isEmpty()) {
                 throw new IllegalArgumentException("Spider direct playback identity and routes are required");
             }
+            LinkedHashMap<String, String> mergedHeaders = new LinkedHashMap<>();
+            if (baseHeaders != null) mergedHeaders.putAll(baseHeaders);
+            if (play.headers != null) mergedHeaders.putAll(play.headers);
             ArrayList<Candidate> routes = new ArrayList<>();
             // Start with CatVod's explicitly selected quality, then retain every
             // other valid quality in provider order as automatic same-episode fallbacks.
@@ -73,7 +85,7 @@ public final class VodEpisodeRoutePolicy {
                     String name = quality.name == null || quality.name.trim().isEmpty()
                             ? "线路 " + (i + 1) : quality.name.trim();
                     routes.add(new Candidate("Spider · " + name, episodeName, quality.url,
-                            0, i, sourceId.trim(), episodeId.trim(), play.headers));
+                            0, i, sourceId.trim(), episodeId.trim(), mergedHeaders));
                 }
             }
             if (routes.isEmpty()) throw new IllegalArgumentException("Spider returned no valid direct routes");
