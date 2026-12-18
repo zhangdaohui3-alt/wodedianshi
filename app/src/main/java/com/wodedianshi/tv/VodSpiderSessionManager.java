@@ -239,23 +239,23 @@ public final class VodSpiderSessionManager implements AutoCloseable {
 
     /** Full CatVod Java Spider catalogue entrypoints exposed through one session owner. */
     public String homeContent(VodSpiderSiteConfig site, boolean filter) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) return openQuickJs(site).homeContent(filter);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).homeContent(filter);
         return open(site).homeContent(filter);
     }
 
     public String homeVideoContent(VodSpiderSiteConfig site) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) return openQuickJs(site).homeVideoContent();
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).homeVideoContent();
         return open(site).homeVideoContent();
     }
 
     public String categoryContent(VodSpiderSiteConfig site, String tid, String page,
                                   boolean filter, Map<String, String> extend) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) return openQuickJs(site).categoryContent(tid, page, filter, extend);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).categoryContent(tid, page, filter, extend);
         return open(site).categoryContent(tid, page, filter, extend);
     }
 
     public String detailContent(VodSpiderSiteConfig site, List<String> ids) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) return openQuickJs(site).detailContent(ids);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).detailContent(ids);
         return open(site).detailContent(ids);
     }
 
@@ -263,17 +263,17 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                                 String page) throws Exception {
         if (site == null) throw new IllegalArgumentException("Spider site is required");
         if (!site.searchable) throw new IllegalStateException("该 Spider 来源未启用搜索");
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) return openQuickJs(site).searchContent(key, quick, page);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).searchContent(key, quick, page);
         return open(site).searchContent(key, quick && site.quickSearch, page);
     }
 
     public String action(VodSpiderSiteConfig site, String action) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) return openQuickJs(site).action(action);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).action(action);
         return open(site).action(action);
     }
 
     public String liveContent(VodSpiderSiteConfig site, String url) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) return openQuickJs(site).liveContent(url);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).liveContent(url);
         return open(site).liveContent(url);
     }
 
@@ -293,12 +293,12 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     }
 
     public boolean manualVideoCheck(VodSpiderSiteConfig site) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) return openQuickJs(site).manualVideoCheck();
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).manualVideoCheck();
         return open(site).manualVideoCheck();
     }
 
     public boolean isVideoFormat(VodSpiderSiteConfig site, String url) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) return openQuickJs(site).isVideoFormat(url);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).isVideoFormat(url);
         return open(site).isVideoFormat(url);
     }
 
@@ -316,7 +316,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             throw new IllegalArgumentException("episode identity is required");
         }
         String payload;
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICK_JS) payload = openQuickJs(site).playerContent(flag, episodeId, vipFlags);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) payload = openQuickJs(site).playerContent(flag, episodeId, vipFlags);
         else payload = open(site).playerContent(flag, episodeId, vipFlags);
         VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(payload);
         if (play.kind == VodSpiderProtocol.PlayKind.NEEDS_PARSER) {
