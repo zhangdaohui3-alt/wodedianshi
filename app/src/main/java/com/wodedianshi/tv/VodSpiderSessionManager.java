@@ -284,10 +284,11 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         if (play.kind == VodSpiderProtocol.PlayKind.NEEDS_PARSER) {
             // Resolve Spider JX first, then the source's compatible TVBox type-1
             // parsers. Only a validated HTTP media URL enters the route pool.
-            VodSpiderParserResolver.Resolved resolved = VodSpiderParserResolver.resolve(
-                    play, site.headers, site.timeoutSeconds, site.parsers);
-            return VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResult(
-                    sourceId(site), episodeId, episodeName, resolved.url, resolved.headers);
+            List<VodSpiderParserResolver.Resolved> resolvedRoutes =
+                    VodSpiderParserResolver.resolveAll(
+                            play, site.headers, site.timeoutSeconds, site.parsers);
+            return VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResults(
+                    sourceId(site), episodeId, episodeName, resolvedRoutes);
         }
         if (play.kind != VodSpiderProtocol.PlayKind.DIRECT) {
             throw new IllegalStateException("Spider playerContent returned no valid playable route");
