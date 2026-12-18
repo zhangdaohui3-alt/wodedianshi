@@ -84,6 +84,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         return call("playerContent",flag,id,vip==null?Collections.emptyList():vip);
     }
     public String liveContent(String url)throws Exception{return call("liveContent",url);}
+    public boolean manualVideoCheck() throws Exception { return Boolean.parseBoolean(call("manualVideoCheck")); }
+    public boolean isVideoFormat(String url) throws Exception { return Boolean.parseBoolean(call("isVideoFormat",url)); }
     public String action(String action)throws Exception{return call("action",action);}
 
     private String call(String method,Object... args)throws Exception{
