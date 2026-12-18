@@ -293,7 +293,19 @@ public final class VodEpisodeRoutePolicy {
                         onlyMatch = i;
                     }
                 }
-                if (currentHeaders == null || endpointMatches == 1) {
+                if (currentHeaders == null) {
+                    // Preserve the legacy URL-only contract: when credentials are
+                    // unavailable, advance from the first matching route so the
+                    // remaining same-endpoint variants are still tried in order.
+                    for (int i = 0; i < candidates.size(); i++) {
+                        Candidate candidate = candidates.get(i);
+                        if (candidate != null && endpoint.equals(
+                                SourceSelectionPolicy.endpointKey(candidate.url))) {
+                            current = i;
+                            break;
+                        }
+                    }
+                } else if (endpointMatches == 1) {
                     current = onlyMatch;
                 } else if (endpointMatches > 1) {
                     return -1;
