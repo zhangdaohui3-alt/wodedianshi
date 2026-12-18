@@ -89,7 +89,7 @@ public final class VodSpiderParserResolver {
                     continue;
                 }
                 for (Resolved parsed : parsedRoutes) {
-                    String endpoint = SourceSelectionPolicy.endpointKey(parsed.url);
+                    String endpoint = routeIdentity(parsed);
                     if (!seenEndpoints.add(endpoint)) continue;
                     LinkedHashMap<String,String> headers = new LinkedHashMap<>();
                     if (requestHeaders != null) headers.putAll(requestHeaders);
@@ -195,9 +195,18 @@ public final class VodSpiderParserResolver {
         // Keep the first occurrence so its nearest, most-specific headers win.
         java.util.LinkedHashMap<String,Resolved> distinct = new java.util.LinkedHashMap<>();
         for (Resolved route : extracted) {
-            if (route != null && isHttpUrl(route.url)) distinct.putIfAbsent(route.url, route);
+            if (route != null && isHttpUrl(route.url)) distinct.putIfAbsent(routeIdentity(route), route);
         }
         return Collections.unmodifiableList(new java.util.ArrayList<>(distinct.values()));
+    }
+
+    /** URL alone is not a sufficient identity: the same CDN URL may require different auth headers. */
+    private static String routeIdentity(Resolved route) {
+        java.util.TreeMap<String, String> normalized = new java.util.TreeMap<>();
+        for (Map.Entry<String, String> entry : route.headers.entrySet()) {
+            normalized.put(entry.getKey().toLowerCase(java.util.Locale.ROOT), entry.getValue());
+        }
+        return SourceSelectionPolicy.endpointKey(route.url) + "\\n" + normalized.toString();
     }
 
     private static void collectPlayable(Object value, int depth,
