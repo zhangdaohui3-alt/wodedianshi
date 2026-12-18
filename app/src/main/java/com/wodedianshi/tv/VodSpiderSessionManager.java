@@ -247,6 +247,16 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         return open(site).proxyResponse(params);
     }
 
+    /** Owns a live Spider danmaku subscription until the caller closes it or the session ends. */
+    public AutoCloseable danmaku(VodSpiderSiteConfig site, String episodeId,
+                                 java.util.function.Consumer<org.json.JSONObject> emit)
+            throws Exception {
+        if (site == null) throw new IllegalArgumentException("Spider site is required");
+        if (episodeId == null || episodeId.trim().isEmpty() || emit == null)
+            throw new IllegalArgumentException("danmaku episode id and callback are required");
+        return open(site).danmaku(episodeId, emit);
+    }
+
     public boolean manualVideoCheck(VodSpiderSiteConfig site) throws Exception {
         return open(site).manualVideoCheck();
     }
