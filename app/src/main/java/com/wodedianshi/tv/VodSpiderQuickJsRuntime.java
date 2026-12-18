@@ -107,11 +107,11 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private Object request(Object[] args){
         try{
             String url=arg(args,0);
-            Map<?,?> opts=args.length>1&&args[1] instanceof Map?(Map<?,?>)args[1]:Collections.emptyMap();
+            Map<?,?> opts=objectMap(args.length>1?args[1]:null);
             String method=String.valueOf(opts.containsKey("method")?opts.get("method"):"GET");
             Map<String,String> headers=new LinkedHashMap<>(site.headers);
-            Object raw=opts.get("headers");
-            if(raw instanceof Map)for(Map.Entry<?,?> e:((Map<?,?>)raw).entrySet())
+            Map<?,?> rawHeaders=objectMap(opts.get("headers"));
+            for(Map.Entry<?,?> e:rawHeaders.entrySet())
                 if(e.getKey()!=null&&e.getValue()!=null)headers.put(String.valueOf(e.getKey()),String.valueOf(e.getValue()));
             headers=VodSpiderHttpClient.headersForOrigin(site.api,url,headers);
             Object rawBody=opts.get("body");
@@ -127,6 +127,16 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         }catch(Exception e){throw new CompletionException(e);}
     }
 
+    private static Map<?,?> objectMap(Object value) throws Exception {
+        if(value instanceof Map)return (Map<?,?>)value;
+        org.json.JSONObject object=null;
+        if(value instanceof QuickJS.Json)object=new org.json.JSONObject(((QuickJS.Json)value).text());
+        else if(value instanceof org.json.JSONObject)object=(org.json.JSONObject)value;
+        if(object==null)return Collections.emptyMap();
+        Map<String,Object> result=new LinkedHashMap<>();
+        for(java.util.Iterator<String> it=object.keys();it.hasNext();){String key=it.next();result.put(key,object.get(key));}
+        return result;
+    }
     private static String arg(Object[] a,int i){return a!=null&&i<a.length&&a[i]!=null?String.valueOf(a[i]):"";}
     private static String js(String s){
         StringBuilder b=new StringBuilder("\"");
