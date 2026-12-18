@@ -90,11 +90,24 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             throw new IllegalArgumentException("该 Spider 未配置共享或独立 JAR 地址");
 
         JarReference reference = JarReference.parse(site.jar);
-        VodSpiderHttpClient.Response downloaded = VodSpiderHttpClient.getFollowingRedirects(
-                reference.url, site.headers, Math.min(15, Math.max(1, site.timeoutSeconds)) * 1000,
-                MAX_JAR_BYTES);
-        if (downloaded.statusCode != 200)
-            throw new java.io.IOException("Spider JAR 下载失败，HTTP " + downloaded.statusCode);
+        final VodSpiderHttpClient.Response downloaded;
+        try {
+            downloaded = VodSpiderHttpClient.getFollowingRedirects(
+                    reference.url, site.headers,
+                    Math.min(15, Math.max(1, site.timeoutSeconds)) * 1000,
+                    MAX_JAR_BYTES);
+            if (downloaded.statusCode != 200)
+                throw new java.io.IOException("Spider JAR 下载失败，HTTP " + downloaded.statusCode);
+        } catch (java.io.IOException refreshFailure) {
+            // A periodic refresh must never take a known-good Spider offline.
+            // Keep the current classloader and back off the next network check;
+            // a changed descriptor still fails closed because sameConfig is false.
+            if (sameConfig) {
+                sessionJarCheckedAtMs.put(sourceId, now);
+                return existing;
+            }
+            throw refreshFailure;
+        }
         byte[] jarBytes = downloaded.body;
         if (jarBytes == null || jarBytes.length < 4 || jarBytes.length > MAX_JAR_BYTES
                 || jarBytes[0] != 'P' || jarBytes[1] != 'K')
@@ -194,6 +207,52 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             sessionJarFiles.put(sourceId, jar);
         }
         return runtime;
+    }
+
+    /** Full CatVod Java Spider catalogue entrypoints exposed through one session owner. */
+    public String homeContent(VodSpiderSiteConfig site, boolean filter) throws Exception {
+        return open(site).homeContent(filter);
+    }
+
+    public String homeVideoContent(VodSpiderSiteConfig site) throws Exception {
+        return open(site).homeVideoContent();
+    }
+
+    public String categoryContent(VodSpiderSiteConfig site, String tid, String page,
+                                  boolean filter, Map<String, String> extend) throws Exception {
+        return open(site).categoryContent(tid, page, filter, extend);
+    }
+
+    public String detailContent(VodSpiderSiteConfig site, List<String> ids) throws Exception {
+        return open(site).detailContent(ids);
+    }
+
+    public String searchContent(VodSpiderSiteConfig site, String key, boolean quick,
+                                String page) throws Exception {
+        if (site == null) throw new IllegalArgumentException("Spider site is required");
+        if (!site.searchable) throw new IllegalStateException("该 Spider 来源未启用搜索");
+        return open(site).searchContent(key, quick && site.quickSearch, page);
+    }
+
+    public String action(VodSpiderSiteConfig site, String action) throws Exception {
+        return open(site).action(action);
+    }
+
+    public String liveContent(VodSpiderSiteConfig site, String url) throws Exception {
+        return open(site).liveContent(url);
+    }
+
+    public VodSpiderProxyResponse proxyResponse(VodSpiderSiteConfig site,
+                                                 Map<String, String> params) throws Exception {
+        return open(site).proxyResponse(params);
+    }
+
+    public boolean manualVideoCheck(VodSpiderSiteConfig site) throws Exception {
+        return open(site).manualVideoCheck();
+    }
+
+    public boolean isVideoFormat(VodSpiderSiteConfig site, String url) throws Exception {
+        return open(site).isVideoFormat(url);
     }
 
     /**
