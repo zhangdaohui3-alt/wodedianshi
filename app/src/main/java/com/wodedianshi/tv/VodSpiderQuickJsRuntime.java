@@ -2,6 +2,7 @@ package com.wodedianshi.tv;
 
 import android.util.Log;
 import android.webkit.CookieManager;
+import android.net.Uri;
 import java.io.InputStream;
 import com.fongmi.quickjs.QuickJS;
 import java.nio.charset.StandardCharsets;
@@ -83,6 +84,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         engine.bind("mytvProxyUrl", args -> proxyUrl(args)).join();
         engine.bind("mytvProxyStreamTake", args -> takeProxyStream(arg(args,0))).join();
         engine.bind("mytvSpiderLog", args -> { Log.d("MyTVSpider","Spider log event"); return null; }).join();
+        engine.bind("mytvDanmakuUrl", args -> danmakuUrl(arg(args, 0))).join();
         engine.bind("mytvDanmakuEmit", args -> {
             String token = arg(args, 0);
             Consumer<org.json.JSONObject> callback = danmakuCallbacks.get(token);
@@ -102,7 +104,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             "md5X:s=>mytvMd5(String(s??'')),sha256X:s=>mytvSha256(String(s??'')),randomX:n=>mytvRandom(Number(n)||0)," +
             "aesX:(...a)=>mytvAes(...a),desX:(...a)=>mytvDes(...a),rsaX:(...a)=>mytvRsa(...a),joinUrl:(a,b)=>mytvJoinUrl(a,b)," +
             "js:{},dialog:async()=>null,wasm:{},"+
-            "proxyUrl:(params={},localOnly=true)=>mytvProxyUrl(params,localOnly),danmakuUrl:()=>'',openWeb:(url,opt={})=>mytvNetReq(url,opt),"+
+            "proxyUrl:(params={},localOnly=true)=>mytvProxyUrl(params,localOnly),danmakuUrl:id=>mytvDanmakuUrl(id),openWeb:(url,opt={})=>mytvNetReq(url,opt),"+
             "htmlQuery:(html,plan)=>JSON.parse(mytvHtmlQuery(html,plan)),"+
             "log:m=>mytvSpiderLog(String(m))};";
         engine.evaluate(host,"<mytv-host>").join();
@@ -148,6 +150,12 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     public boolean manualVideoCheck() throws Exception { return Boolean.parseBoolean(call("manualVideoCheck")); }
     public boolean isVideoFormat(String url) throws Exception { return Boolean.parseBoolean(call("isVideoFormat",url)); }
     public String action(String action)throws Exception{return call("action",action);}
+
+    private String danmakuUrl(String id) {
+        if (id == null || id.trim().isEmpty())
+            throw new IllegalArgumentException("Danmaku ID is required");
+        return new Uri.Builder().scheme("spider").authority(site.key).appendPath(id).build().toString();
+    }
 
     /** Starts CatVod QuickJS danmaku and owns its returned stop function. */
     public synchronized AutoCloseable danmaku(String id, Consumer<org.json.JSONObject> emit) throws Exception {
