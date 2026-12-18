@@ -32,7 +32,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         this.site = site;
         modules = new VodSpiderQuickJsModuleLoader(site.api, site.headers, site.timeoutSeconds);
         engine = new QuickJS(32);
-        netBridge = new VodSpiderQuickJsNetBridge(site.key);
+        netBridge = new VodSpiderQuickJsNetBridge(site.key, site.api, site.headers);
         boolean ok = false;
         try {
             engine.setModuleLoader(modules).join();
