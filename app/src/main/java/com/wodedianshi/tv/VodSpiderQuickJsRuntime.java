@@ -321,7 +321,9 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             VodSpiderHttpClient.StreamResponse response =
                     VodSpiderHttpClient.openStream(current, headers, null, timeoutMs);
             int status = response.statusCode;
-            if (status < 300 || status > 399 || status == 304) return response;
+            boolean redirect = status == 301 || status == 302 || status == 303
+                    || status == 307 || status == 308;
+            if (!redirect) return response;
             String location = null;
             for (Map.Entry<String,String> entry : response.headers.entrySet()) {
                 if ("location".equalsIgnoreCase(entry.getKey())) {
@@ -334,9 +336,16 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
                 response.close();
                 throw new java.io.IOException("Spider media redirect limit exceeded");
             }
-            String next = java.net.URI.create(current).resolve(location.trim()).toString();
-            VodSpiderHttpClient.validateHttpUrl(next);
-            Map<String,String> nextHeaders = VodSpiderHttpClient.headersForOrigin(current, next, headers);
+            final String next;
+            final Map<String,String> nextHeaders;
+            try {
+                next = java.net.URI.create(current).resolve(location.trim()).toString();
+                VodSpiderHttpClient.validateHttpUrl(next);
+                nextHeaders = VodSpiderHttpClient.headersForOrigin(current, next, headers);
+            } catch (Exception invalidRedirect) {
+                response.close();
+                throw invalidRedirect;
+            }
             response.close();
             current = next;
             headers = nextHeaders;
