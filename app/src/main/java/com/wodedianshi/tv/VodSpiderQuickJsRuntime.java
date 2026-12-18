@@ -101,7 +101,11 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             "const s=new C();globalThis.__mytvSpider=s;"+
             "globalThis.__mytvBridge={call:async(m,a)=>{const f=s[m];"+
             "if(typeof f!=='function')throw new Error('Spider entrypoint unavailable: '+m);"+
-            "const v=await f.apply(s,a||[]);return typeof v==='string'?v:JSON.stringify(v==null?{}:v)},"+
+            "let v=await f.apply(s,a||[]);"+
+            "if(m==='proxy'&&Array.isArray(v)&&v.length>=3){const body=v[2];const bytes=body instanceof ArrayBuffer?new Uint8Array(body):ArrayBuffer.isView(body)?new Uint8Array(body.buffer,body.byteOffset,body.byteLength):null;"+
+            "if(bytes){if(bytes.byteLength>8388608)throw new RangeError('QuickJS proxy binary body exceeds 8 MiB');const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let encoded='';"+
+            "for(let i=0;i<bytes.length;i+=3){const a=bytes[i],hasB=i+1<bytes.length,hasC=i+2<bytes.length,b=hasB?bytes[i+1]:0,c=hasC?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;encoded+=alphabet[(n>>18)&63]+alphabet[(n>>12)&63]+(hasB?alphabet[(n>>6)&63]:'=')+(hasC?alphabet[n&63]:'=')}v=v.slice();v[2]={__mytvProxyBinaryBase64:encoded};}}"+
+            "return typeof v==='string'?v:JSON.stringify(v==null?{}:v)},"+
             "streamNext:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const key=String(id);const run=async()=>{const it=streams.get(key);if(!it)return JSON.stringify({done:true});const previous=globalThis.__mytvCatVodActiveGenerator;globalThis.__mytvCatVodActiveGenerator=key;try{const step=await it.next();if(step.done){streams.delete(key);globalThis.__mytvCatVodGeneratorReaders.delete(key);return JSON.stringify({done:true})};const value=step.value;const bytes=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):null;if(!bytes)throw new TypeError('Spider stream chunks must be ArrayBuffer or TypedArray');if(bytes.byteLength>1048576)throw new RangeError('Spider stream chunk exceeds 1 MiB');const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let encoded='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],hasB=i+1<bytes.length,hasC=i+2<bytes.length,b=hasB?bytes[i+1]:0,c=hasC?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;encoded+=chars[(n>>18)&63]+chars[(n>>12)&63]+(hasB?chars[(n>>6)&63]:'=')+(hasC?chars[n&63]:'=')}return JSON.stringify({done:false,base64:encoded})}finally{globalThis.__mytvCatVodActiveGenerator=previous}};const pending=globalThis.__mytvCatVodNextQueue.then(run,run);globalThis.__mytvCatVodNextQueue=pending.then(()=>{},()=>{});return pending},"+
             "streamClose:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const readers=globalThis.__mytvCatVodGeneratorReaders;const key=String(id);const it=streams.get(key);streams.delete(key);const active=readers.get(key);readers.delete(key);if(active){for(const token of active){try{mytvNetSessionStreamClose(token)}catch(ignore){}try{mytvNetStreamClose(token)}catch(ignore){}}active.clear();}if(it&&typeof it.return==='function')await it.return();return true},"+
             "streamCloseAll:async()=>{const streams=globalThis.__mytvCatVodStreams;const readers=globalThis.__mytvCatVodGeneratorReaders;for(const active of readers.values()){for(const token of active){try{mytvNetSessionStreamClose(token)}catch(ignore){}try{mytvNetStreamClose(token)}catch(ignore){}}active.clear();}readers.clear();const pending=Array.from(streams.values());streams.clear();await Promise.all(pending.map(it=>typeof it.return==='function'?Promise.resolve(it.return()).catch(()=>{}):Promise.resolve()));return true}};"+
@@ -244,14 +248,15 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
                 body[i] = (byte) value;
             }
         } else if (bodyValue instanceof org.json.JSONObject
+                && ((org.json.JSONObject) bodyValue).has("__mytvProxyBinaryBase64")) {
+            body = decodeProxyBase64Body(
+                    ((org.json.JSONObject) bodyValue).getString("__mytvProxyBinaryBase64"));
+        } else if (bodyValue instanceof org.json.JSONObject
                 && ((org.json.JSONObject) bodyValue).has("base64")) {
             String base64 = ((org.json.JSONObject) bodyValue).getString("base64");
-            // Reject before Base64.decode allocates its output buffer.
-            if (base64.length() > ((MAX_PROXY_BODY_BYTES + 2) / 3) * 4 + 4)
-                throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
-            body = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+            body = decodeProxyBase64Body(base64);
         } else {
-            throw new IllegalArgumentException("QuickJS proxy body must be text, byte array or {base64}");
+            throw new IllegalArgumentException("QuickJS proxy body must be text, byte array, ArrayBuffer or TypedArray");
         }
         if (body.length > MAX_PROXY_BODY_BYTES)
             throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
@@ -555,8 +560,22 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         manager.flush();
     }
 
+    /** Decode CatVod proxy Base64 bodies without Android framework dependencies in host tests. */
+    static byte[] decodeProxyBase64Body(String input) {
+        if (input == null) throw new IllegalArgumentException("QuickJS proxy Base64 body is required");
+        long maxEncoded = ((long) MAX_PROXY_BODY_BYTES + 2L) / 3L * 4L + 4L;
+        if (input.length() > maxEncoded + 7L)
+            throw new IllegalArgumentException("QuickJS proxy Base64 body exceeds 8 MiB");
+        String value = input.startsWith("base64,") ? input.substring(7) : input;
+        return decodeBase64Body(value, MAX_PROXY_BODY_BYTES);
+    }
+
     /** Small API-23-safe Base64 decoder; avoids Android framework calls in host unit tests. */
     private static byte[] decodeBase64Body(String input) {
+        return decodeBase64Body(input, 4 * 1024 * 1024);
+    }
+
+    private static byte[] decodeBase64Body(String input, int maxBytes) {
         StringBuilder clean = new StringBuilder(input.length());
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
@@ -567,8 +586,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         if ((value.length() & 3) != 0) throw new IllegalArgumentException("Invalid Base64 request body");
         int padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
         long outputLength = ((long) value.length() / 4) * 3 - padding;
-        if (outputLength < 0 || outputLength > 4L * 1024 * 1024)
-            throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+        if (outputLength < 0 || outputLength > maxBytes)
+            throw new IllegalArgumentException("Spider Base64 body exceeds configured limit");
         byte[] output = new byte[(int) outputLength];
         int out = 0;
         for (int i = 0; i < value.length(); i += 4) {
