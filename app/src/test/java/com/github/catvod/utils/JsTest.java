@@ -74,7 +74,7 @@ public class JsTest {
         QuickJS.neverComplete = true;
         Js js = new Js();
         java.util.concurrent.CompletableFuture<String> pending =
-                js.evalAsync("new Promise(function(){})", "{\\"timeout\\":30000}");
+                js.evalAsync("new Promise(function(){})", "{\"timeout\":30000}");
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
         while (QuickJS.lastFuture == null && System.nanoTime() < deadline) Thread.yield();
         assertNotNull(QuickJS.lastFuture);
@@ -91,7 +91,7 @@ public class JsTest {
         QuickJS.neverComplete = true;
         Js js = new Js();
         java.util.concurrent.CompletableFuture<String> pending =
-                js.evalAsync("new Promise(function(){})", "{\\"timeout\\":30000}");
+                js.evalAsync("new Promise(function(){})", "{\"timeout\":30000}");
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
         while (QuickJS.lastFuture == null && System.nanoTime() < deadline) Thread.yield();
         assertNotNull(QuickJS.lastFuture);
