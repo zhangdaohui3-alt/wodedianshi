@@ -46,14 +46,23 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             if(k.length()>512 || v.length()>65536) throw new IllegalArgumentException("local storage limit exceeded");
             synchronized(local) { local.put(k,v); } return true;
         }).join();
+        engine.bind("mytvLocalDelete", args -> {
+            synchronized(local) { local.remove(arg(args,0)); } return true;
+        }).join();
+        engine.bind("mytvHtmlQuery", args -> {
+            String html=arg(args,0);
+            Object raw=args.length>1?args[1]:null;
+            String plan=raw instanceof QuickJS.Json?((QuickJS.Json)raw).text():String.valueOf(raw);
+            return VodSpiderHtmlQuery.query(html,plan);
+        }).join();
         engine.bind("mytvSpiderLog", args -> { Log.d("MyTVSpider","Spider log event"); return null; }).join();
         String host = "globalThis.__mytvCatVodHost={" +
             "siteKey:"+js(site.key)+","+
             "net:{req:(url,opt={})=>mytvNetReq(url,opt)},"+
-            "local:{get:k=>mytvLocalGet(k),set:(k,v)=>mytvLocalSet(k,v)},"+
+            "local:{get:k=>{const v=mytvLocalGet(k);return v==null?null:JSON.parse(v)},set:(k,v)=>mytvLocalSet(k,JSON.stringify(v)),delete:k=>mytvLocalDelete(k)},"+
             "js:{},dialog:async()=>null,wasm:{},"+
             "proxyUrl:()=>'',danmakuUrl:()=>'',openWeb:(url,opt={})=>mytvNetReq(url,opt),"+
-            "htmlQuery:()=>{throw new Error('htmlQuery capability is not installed')},"+
+            "htmlQuery:(html,plan)=>JSON.parse(mytvHtmlQuery(html,plan)),"+
             "log:m=>mytvSpiderLog(String(m))};";
         engine.evaluate(host,"<mytv-host>").join();
     }
