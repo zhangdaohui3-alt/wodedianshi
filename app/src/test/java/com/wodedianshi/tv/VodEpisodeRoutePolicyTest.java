@@ -252,4 +252,24 @@ public class VodEpisodeRoutePolicyTest {
         assertTrue(VodSourceAlternativePolicy.after(null, 0).isEmpty());
     }
 
+
+    @Test public void resolvedSpiderParserRouteEntersSharedPoolWithExactEpisodeIdentity() {
+        java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+        headers.put("User-Agent", "Spider-UA");
+        headers.put("Referer", "https://provider.example/watch");
+        VodEpisodeRoutePolicy.RouteGroup group =
+                VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResult(
+                        "provider:catvod:demo", "episode:film:9:2", "第2集",
+                        "https://cdn.example/film-2.m3u8", headers);
+        assertEquals("第2集", group.episodeName);
+        assertEquals(1, group.candidates.size());
+        VodEpisodeRoutePolicy.Candidate route = group.candidates.get(0);
+        assertEquals("provider:catvod:demo", route.sourceId);
+        assertEquals("episode:film:9:2", route.episodeId);
+        assertEquals("https://cdn.example/film-2.m3u8", route.url);
+        assertEquals("Spider-UA", route.requestHeaders.get("User-Agent"));
+        assertEquals("https://provider.example/watch", route.requestHeaders.get("Referer"));
+        assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(group.candidates, route.url));
+    }
+
 }
