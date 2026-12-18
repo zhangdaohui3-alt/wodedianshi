@@ -403,11 +403,11 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private boolean closeStream(String token) {
         VodSpiderHttpClient.StreamResponse response = proxyStreams.get(token);
         if (response == null) return false;
-        synchronized (response) {
-            if (!proxyStreams.remove(token, response)) return false;
-            response.close();
-            return true;
-        }
+        // Do not acquire the readStream monitor here. A network read may be blocked
+        // while holding it; StreamResponse.close() disconnects the socket concurrently.
+        if (!proxyStreams.remove(token, response)) return false;
+        response.close();
+        return true;
     }
 
     /** Follows only bounded HTTP redirects and revalidates credentials at every origin boundary. */
