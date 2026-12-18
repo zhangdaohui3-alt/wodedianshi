@@ -156,12 +156,17 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
 
             org.json.JSONObject options = optionsJson == null || optionsJson.isEmpty()
                     ? new org.json.JSONObject() : new org.json.JSONObject(optionsJson);
-            long maxBytes = options.optLong("maxBytes", 256L * 1024L * 1024L);
+            // CatVod's contract leaves the transfer unbounded unless maxBytes is supplied.
+            // Keep the limit long-sized so large VOD assets are not silently truncated at 256 MiB.
+            long maxBytes = options.has("maxBytes")
+                    ? options.getLong("maxBytes") : Long.MAX_VALUE;
             long expectedSize = options.optLong("size", 0L);
-            if (maxBytes <= 0 || maxBytes > 512L * 1024L * 1024L)
-                throw new IllegalArgumentException("Spider download maxBytes must be 1..536870912");
-            if (expectedSize < 0 || expectedSize > maxBytes)
-                throw new IllegalArgumentException("Spider download size is outside maxBytes");
+            if (maxBytes <= 0)
+                throw new IllegalArgumentException("Spider download maxBytes must be positive");
+            if (options.has("size") && expectedSize <= 0)
+                throw new IllegalArgumentException("Spider download size must be positive");
+            if (expectedSize > maxBytes)
+                throw new IllegalArgumentException("Spider download size exceeds maxBytes");
 
             Net.StreamResult response = net(id).requestStreamAsync(url,
                     com.github.catvod.net.NetOptions.from(optionsFor(url, optionsJson))).join();
