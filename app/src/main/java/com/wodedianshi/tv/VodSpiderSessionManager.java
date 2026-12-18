@@ -293,7 +293,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             throw new IllegalStateException("Spider playerContent returned no valid playable route");
         }
         return VodEpisodeRoutePolicy.Candidate.spiderPlayResult(
-                sourceId(site), episodeId, episodeName, play);
+                sourceId(site), episodeId, episodeName, play, site.headers);
     }
 
     public synchronized VodSpiderJavaRuntime find(VodSpiderSiteConfig site) {
