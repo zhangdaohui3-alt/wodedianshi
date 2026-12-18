@@ -118,6 +118,51 @@ public class VodSpiderHttpClientTest {
         assertEquals(3, VodSpiderHttpClient.validateHeaders(headers).size());
     }
 
+
+    @Test public void streamResponseCloseCanRaceWithAnInFlightRead() throws Exception {
+        java.net.ServerSocket server = new java.net.ServerSocket(0);
+        java.util.concurrent.CountDownLatch sentFirstByte = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch releaseServer = new java.util.concurrent.CountDownLatch(1);
+        Thread serverThread = new Thread(() -> {
+            try (java.net.Socket socket = server.accept()) {
+                java.io.OutputStream out = socket.getOutputStream();
+                out.write(("HTTP/1.1 200 OK\\r\\nContent-Type: video/mp2t\\r\\nContent-Length: 2\\r\\nConnection: keep-alive\\r\\n\\r\\n").getBytes("US-ASCII"));
+                out.write(1);
+                out.flush();
+                sentFirstByte.countDown();
+                releaseServer.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Exception ignored) { }
+        }, "spider-stream-cancel-test-server");
+        serverThread.setDaemon(true);
+        serverThread.start();
+        VodSpiderHttpClient.StreamResponse response = null;
+        java.util.concurrent.ExecutorService reader = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            response = VodSpiderHttpClient.openStream(
+                    "http://127.0.0.1:" + server.getLocalPort() + "/stream",
+                    null, null, 5000);
+            assertTrue(sentFirstByte.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1, response.body().read());
+            final VodSpiderHttpClient.StreamResponse active = response;
+            java.util.concurrent.Future<Integer> blockedRead = reader.submit(() -> active.body().read());
+            // Give the second read time to enter the socket read before cancelling.
+            Thread.sleep(100);
+            active.close();
+            try {
+                blockedRead.get(2, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (java.util.concurrent.ExecutionException expected) {
+                // Socket close may surface as EOF or IOException depending on the JDK.
+            }
+            assertTrue("blocked read must finish after stream close",
+                    blockedRead.isDone());
+        } finally {
+            if (response != null) response.close();
+            releaseServer.countDown();
+            reader.shutdownNow();
+            server.close();
+        }
+    }
+
     private static void assertRejected(String url) {
         try {
             VodSpiderHttpClient.validateHttpUrl(url);
