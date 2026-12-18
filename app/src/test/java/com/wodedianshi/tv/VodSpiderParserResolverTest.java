@@ -128,10 +128,10 @@ public class VodSpiderParserResolverTest {
                     .setBody("https://cdn.example/resolved.m3u8"));
             server.start();
             VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
-                    "{\\"parse\\":1,\\"jx\\":\\""+server.url("/jx?url=").toString()+"\\","
-                            + "\\"url\\":\\"https://vip.example/watch\\","
-                            + "\\"header\\":{\\"User-Agent\\":\\"Spider-UA\\","
-                            + "\\"Referer\\":\\"https://provider.example/\\"}}");
+                    "{\"parse\":1,\"jx\":\""+server.url("/jx?url=").toString()+"\","
+                            + "\"url\":\"https://vip.example/watch\","
+                            + "\"header\":{\"User-Agent\":\"Spider-UA\","
+                            + "\"Referer\":\"https://provider.example/\"}}");
             VodSpiderParserResolver.Resolved result = VodSpiderParserResolver.resolve(
                     play, Collections.singletonMap("Accept", "application/json"), 5,
                     Collections.emptyList());
@@ -152,15 +152,15 @@ public class VodSpiderParserResolverTest {
             server.enqueue(new MockResponse().setResponseCode(200)
                     .setBody("https://cdn-a.example/episode-1.m3u8"));
             server.enqueue(new MockResponse().setResponseCode(200)
-                    .setBody("{\\"data\\":{\\"url\\":\\"https://cdn-b.example/episode-1.m3u8\\","
-                            + "\\"headers\\":{\\"Referer\\":\\"https://cdn-b.example/\\"}}}"));
+                    .setBody("{\"data\":{\"url\":\"https://cdn-b.example/episode-1.m3u8\","
+                            + "\"headers\":{\"Referer\":\"https://cdn-b.example/\"}}}"));
             server.start();
             String base = server.url("/").toString();
             VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
-                    "{\\"parse\\":1,\\"jx\\":\\""+base+"jx?url=\\","
-                            + "\\"flag\\":\\"hls\\","
-                            + "\\"url\\":\\"https://vip.example/watch/episode-1\\","
-                            + "\\"header\\":{\\"User-Agent\\":\\"Spider-UA\\"}}");
+                    "{\"parse\":1,\"jx\":\""+base+"jx?url=\","
+                            + "\"flag\":\"hls\","
+                            + "\"url\":\"https://vip.example/watch/episode-1\","
+                            + "\"header\":{\"User-Agent\":\"Spider-UA\"}}");
             java.util.List<VodSpiderSiteConfig.ParserEndpoint> parsers = java.util.Arrays.asList(
                     new VodSpiderSiteConfig.ParserEndpoint("备用解析A", base+"a?url=", 1),
                     new VodSpiderSiteConfig.ParserEndpoint("备用解析B", base+"b?url=", 1));
