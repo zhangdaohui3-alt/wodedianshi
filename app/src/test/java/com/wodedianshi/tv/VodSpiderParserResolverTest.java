@@ -204,13 +204,13 @@ public class VodSpiderParserResolverTest {
     @Test public void keepsSameMediaUrlWhenAuthenticationHeadersDiffer() throws Exception {
         java.util.List<VodSpiderParserResolver.Resolved> routes =
                 VodSpiderParserResolver.parseResponses(
-                        "{\\"data\\":["
-                                + "{\\"url\\":\\"https://cdn.example/shared.m3u8\\","
-                                + "\\"headers\\":{\\"Authorization\\":\\"Bearer A\\"}},"
-                                + "{\\"url\\":\\"https://cdn.example/shared.m3u8\\","
-                                + "\\"headers\\":{\\"Authorization\\":\\"Bearer B\\"}},"
-                                + "{\\"url\\":\\"https://cdn.example/shared.m3u8\\","
-                                + "\\"headers\\":{\\"Authorization\\":\\"Bearer A\\"}}]}");
+                        "{\"data\":["
+                                + "{\"url\":\"https://cdn.example/shared.m3u8\","
+                                + "\"headers\":{\"Authorization\":\"Bearer A\"}},"
+                                + "{\"url\":\"https://cdn.example/shared.m3u8\","
+                                + "\"headers\":{\"Authorization\":\"Bearer B\"}},"
+                                + "{\"url\":\"https://cdn.example/shared.m3u8\","
+                                + "\"headers\":{\"Authorization\":\"Bearer A\"}}]}");
         assertEquals(2, routes.size());
         assertEquals("Bearer A", routes.get(0).headers.get("Authorization"));
         assertEquals("Bearer B", routes.get(1).headers.get("Authorization"));
