@@ -1,10 +1,12 @@
 package com.wodedianshi.tv;
 
-import com.fongmi.quickjs.QuickJS;
+
 import org.json.JSONArray;
 import org.junit.Test;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import static org.junit.Assert.*;
 
 public class VodSpiderQuickJsRuntimeTest {
@@ -21,8 +23,10 @@ public class VodSpiderQuickJsRuntimeTest {
     @Test public void convertsJavaListAndBase64Body() throws Exception {
         assertArrayEquals(new byte[]{1, 2, (byte)255},
                 VodSpiderQuickJsRuntime.requestBodyBytes(Arrays.asList(1, 2, 255)));
+        Map<String, Object> base64 = new HashMap<>();
+        base64.put("base64", "AP8=");
         assertArrayEquals(new byte[]{0, (byte)255},
-                VodSpiderQuickJsRuntime.requestBodyBytes(new QuickJS.Json("{\"base64\":\"AP8=\"}")));
+                VodSpiderQuickJsRuntime.requestBodyBytes(base64));
     }
 
     @Test public void rejectsInvalidBinaryValuesAndOversizedBodies() {
