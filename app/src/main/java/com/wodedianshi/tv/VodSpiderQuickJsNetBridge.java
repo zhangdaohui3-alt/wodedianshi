@@ -114,11 +114,23 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
         Net session = sessions.remove(id);
         if (session != null) {
             cancelWaits(id);
+            cancelSessionSockets(id);
             for (Map.Entry<String, StreamState> entry : streams.entrySet())
                 if (id.equals(entry.getValue().ownerId)) closeStream(entry.getKey());
             session.close();
         }
         return session != null;
+    }
+
+    private void cancelSessionSockets(String ownerId) {
+        for (Map.Entry<String, SocketState> entry : sockets.entrySet()) {
+            SocketState state = entry.getValue();
+            if (!ownerId.equals(state.ownerId)) continue;
+            state.closed = true;
+            if (state.socket != null) state.socket.cancel();
+            state.events.clear();
+            state.events.offerLast("{\\"type\\":\\"close\\",\\"code\\":1000,\\"reason\\":\\"session closed\\"}");
+        }
     }
 
     private boolean sleep(String ownerId, int millis) {
@@ -223,7 +235,7 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
     private String connect(String id, String url, String options) {
         Net owner = net(id);
         String token = UUID.randomUUID().toString();
-        SocketState state = new SocketState();
+        SocketState state = new SocketState(id);
         sockets.put(token, state);
         try {
             state.socket = owner.connect(url, optionsFor(url, options),
@@ -411,8 +423,10 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
     }
 
     private static final class SocketState {
+        final String ownerId;
         final LinkedBlockingDeque<String> events = new LinkedBlockingDeque<>(MAX_EVENTS);
         volatile NetSocket socket;
         volatile boolean closed;
+        SocketState(String ownerId) { this.ownerId = ownerId; }
     }
 }
