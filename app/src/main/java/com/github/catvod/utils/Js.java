@@ -198,16 +198,16 @@ public final class Js implements AutoCloseable {
         closed = true;
         for (Future<?> evaluation : activeEvaluations) evaluation.cancel(true);
         activeEvaluations.clear();
+        // QuickJS owns a dedicated runtime thread. Cancellation may be requested
+        // cross-thread, but close() must run on the evaluation owner in eval()'s
+        // finally block; closing here races native execution and can corrupt teardown.
         for (Object engine : activeEngines) {
-            if (!activeEngines.remove(engine)) continue;
             try {
                 engine.getClass().getMethod("cancelPending").invoke(engine);
             } catch (ReflectiveOperationException ignored) {
-                // Older paired runtimes may not expose cancellation.
+                // The interrupted FutureTask still releases the engine in eval()'s finally.
             }
-            closeEngine(engine);
         }
-        activeEngines.clear();
     }
 
     private static final class EvalOptions {
