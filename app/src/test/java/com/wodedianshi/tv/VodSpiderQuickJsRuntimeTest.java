@@ -60,6 +60,20 @@ public class VodSpiderQuickJsRuntimeTest {
                 VodSpiderQuickJsRuntime.decodeProxyBase64Body("not-base64"));
     }
 
+    @Test public void parsesQuickJsLiveDanmakuEventsAsJsonObjects() throws Exception {
+        org.json.JSONObject item = VodSpiderQuickJsRuntime.parseDanmakuItem(
+                "{\"text\":\"live message\",\"color\":6737151}");
+        assertEquals("live message", item.getString("text"));
+        assertEquals(6737151, item.getInt("color"));
+    }
+
+    @Test public void rejectsMalformedQuickJsLiveDanmakuEvents() {
+        assertThrows(org.json.JSONException.class, () ->
+                VodSpiderQuickJsRuntime.parseDanmakuItem("not-json"));
+        assertThrows(org.json.JSONException.class, () ->
+                VodSpiderQuickJsRuntime.parseDanmakuItem(" "));
+    }
+
     @Test public void rejectsInvalidBinaryValuesAndOversizedBodies() {
         assertThrows(IllegalArgumentException.class, () ->
                 VodSpiderQuickJsRuntime.requestBodyBytes(new JSONArray("[0,256]")));

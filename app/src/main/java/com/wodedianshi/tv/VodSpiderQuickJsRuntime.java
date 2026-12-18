@@ -2,11 +2,13 @@ package com.wodedianshi.tv;
 
 import android.util.Log;
 import android.webkit.CookieManager;
+import android.net.Uri;
 import java.io.InputStream;
 import com.fongmi.quickjs.QuickJS;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Consumer;
 
 public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private static final int MAX_PROXY_BODY_BYTES = 8 * 1024 * 1024;
@@ -23,6 +25,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private final Map<String,String> localProxyUrls = new ConcurrentHashMap<>();
     // Stream responses opened by QuickJS are transferred once into the local player proxy.
     private final Map<String,VodSpiderHttpClient.StreamResponse> proxyStreams = new ConcurrentHashMap<>();
+    // Java owns callbacks; QuickJS only retains stop functions keyed by opaque tokens.
+    private final Map<String,Consumer<org.json.JSONObject>> danmakuCallbacks = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
     private VodSpiderQuickJsRuntime(VodSpiderSiteConfig site) throws Exception {
@@ -80,14 +84,27 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         engine.bind("mytvProxyUrl", args -> proxyUrl(args)).join();
         engine.bind("mytvProxyStreamTake", args -> takeProxyStream(arg(args,0))).join();
         engine.bind("mytvSpiderLog", args -> { Log.d("MyTVSpider","Spider log event"); return null; }).join();
-        String host = "globalThis.__mytvCatVodStreams=new Map();globalThis.__mytvCatVodGeneratorReaders=new Map();globalThis.__mytvCatVodStreamSeq=0;globalThis.__mytvCatVodActiveGenerator=null;globalThis.__mytvCatVodNextQueue=Promise.resolve();globalThis.__mytvCatVodHost={" +
+        engine.bind("mytvDanmakuUrl", args -> danmakuUrl(arg(args, 0))).join();
+        engine.bind("mytvDanmakuEmit", args -> {
+            String token = arg(args, 0);
+            Consumer<org.json.JSONObject> callback = danmakuCallbacks.get(token);
+            if (callback == null || args == null || args.length < 2) return false;
+            try {
+                callback.accept(parseDanmakuItem(arg(args, 1)));
+                return true;
+            } catch (Exception failure) {
+                Log.w("MyTVSpider", "Ignoring invalid QuickJS danmaku event", failure);
+                return false;
+            }
+        }).join();
+        String host = "globalThis.__mytvCatVodDanmakuStops=new Map();globalThis.__mytvCatVodStreams=new Map();globalThis.__mytvCatVodGeneratorReaders=new Map();globalThis.__mytvCatVodStreamSeq=0;globalThis.__mytvCatVodActiveGenerator=null;globalThis.__mytvCatVodNextQueue=Promise.resolve();globalThis.__mytvCatVodHost={" +
             "siteKey:"+js(site.key)+","+
             "net:{getCookie:url=>mytvCookieGet(url),setCookie:(url,cookie)=>mytvCookieSet(url,cookie),req:async(url,opt={})=>{const r=await mytvNetReq(url,opt);const mode=Number(opt.buffer)||0;if(mode>=1&&mode<=3){const encoded=r.contentBase64||'';const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const out=[];let value=0,bits=0;for(const ch of encoded){if(ch==='=')break;const n=alphabet.indexOf(ch);if(n<0)continue;value=(value<<6)|n;bits+=6;if(bits>=8){bits-=8;out.push((value>>bits)&255)}}const bytes=new Uint8Array(out);r.content=mode===1?bytes:(mode===2?encoded:bytes.buffer);delete r.contentBase64;}return r},json:async(url,opt={})=>{const r=await globalThis.__mytvCatVodHost.net.req(url,opt);const code=Number(r.code)||0;if(code<200||code>=300)throw new Error('HTTP '+code+' '+String(r.content||'').slice(0,512));try{return JSON.parse(r.content)}catch(e){throw new Error('Invalid JSON response: '+e.message)}},batch:async(requests,limit=4)=>{if(!Array.isArray(requests))throw new TypeError('net.batch expects an array');const count=Math.max(1,Math.min(16,Math.floor(Number(limit)||4)));const results=new Array(requests.length);let cursor=0;const workers=Array.from({length:Math.min(count,requests.length)},async()=>{while(true){const index=cursor++;if(index>=requests.length)return;const item=requests[index]||{};try{results[index]=await globalThis.__mytvCatVodHost.net.req(item.url,item.options||{})}catch(e){results[index]={error:String(e&&e.message||e),code:0,content:'',headers:{}}}}});await Promise.all(workers);return results},map:async(items,mapper,limit=4)=>{if(!Array.isArray(items)||typeof mapper!=='function')throw new TypeError('net.map expects an array and mapper');const count=Math.max(1,Math.min(16,Math.floor(Number(limit)||4)));const results=new Array(items.length);let cursor=0,failed=false,failure=null;const workers=Array.from({length:Math.min(count,items.length)},async()=>{while(!failed){const index=cursor++;if(index>=items.length)return;try{results[index]=await mapper(items[index],index)}catch(e){if(!failed){failed=true;failure=e}return}}});await Promise.all(workers);if(failed)throw failure;return results},stream:async(source,opt={})=>{if(typeof source==='string'){const r=await mytvNetStreamOpen(source,opt);return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,stream:r.body}}const iterator=source&&typeof source[Symbol.asyncIterator]==='function'?source[Symbol.asyncIterator]():source&&typeof source[Symbol.iterator]==='function'?source[Symbol.iterator]():null;if(!iterator)throw new TypeError('net.stream expects a URL, iterable or async iterable');const id=String(++globalThis.__mytvCatVodStreamSeq);globalThis.__mytvCatVodStreams.set(id,iterator);globalThis.__mytvCatVodGeneratorReaders.set(id,new Set());return {contentType:'application/octet-stream',stream:{__mytvGeneratorToken:id}}},openStream:async(url,opt={})=>{const owner=globalThis.__mytvCatVodActiveGenerator;const r=await mytvNetStreamOpen(url,opt);const token=r.body.__mytvStreamToken;if(owner){const readers=globalThis.__mytvCatVodGeneratorReaders.get(owner);if(readers)readers.add(token);}const decode64=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out=[],v=0,b=0;for(const ch of s){if(ch==='=')break;const n=a.indexOf(ch);if(n<0)continue;v=(v<<6)|n;b+=6;if(b>=8){b-=8;out.push((v>>b)&255)}}return new Uint8Array(out).buffer};return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetStreamRead(token,size);return chunk==null?null:decode64(chunk)},close:()=>{if(owner){const readers=globalThis.__mytvCatVodGeneratorReaders.get(owner);if(readers)readers.delete(token);}return mytvNetStreamClose(token)},toJSON:()=>({__mytvStreamToken:token})}}},"+
             "local:{get:k=>{const v=mytvLocalGet(k);return v==null?null:JSON.parse(v)},set:(k,v)=>mytvLocalSet(k,JSON.stringify(v)),delete:k=>mytvLocalDelete(k)},"+
             "md5X:s=>mytvMd5(String(s??'')),sha256X:s=>mytvSha256(String(s??'')),randomX:n=>mytvRandom(Number(n)||0)," +
             "aesX:(...a)=>mytvAes(...a),desX:(...a)=>mytvDes(...a),rsaX:(...a)=>mytvRsa(...a),joinUrl:(a,b)=>mytvJoinUrl(a,b)," +
             "js:{},dialog:async()=>null,wasm:{},"+
-            "proxyUrl:(params={},localOnly=true)=>mytvProxyUrl(params,localOnly),danmakuUrl:()=>'',openWeb:(url,opt={})=>mytvNetReq(url,opt),"+
+            "proxyUrl:(params={},localOnly=true)=>mytvProxyUrl(params,localOnly),danmakuUrl:id=>mytvDanmakuUrl(id),openWeb:(url,opt={})=>mytvNetReq(url,opt),"+
             "htmlQuery:(html,plan)=>JSON.parse(mytvHtmlQuery(html,plan)),"+
             "log:m=>mytvSpiderLog(String(m))};";
         engine.evaluate(host,"<mytv-host>").join();
@@ -106,6 +123,9 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             "if(bytes){if(bytes.byteLength>8388608)throw new RangeError('QuickJS proxy binary body exceeds 8 MiB');const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let encoded='';"+
             "for(let i=0;i<bytes.length;i+=3){const a=bytes[i],hasB=i+1<bytes.length,hasC=i+2<bytes.length,b=hasB?bytes[i+1]:0,c=hasC?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;encoded+=alphabet[(n>>18)&63]+alphabet[(n>>12)&63]+(hasB?alphabet[(n>>6)&63]:'=')+(hasC?alphabet[n&63]:'=')}v=v.slice();v[2]={__mytvProxyBinaryBase64:encoded};}}"+
             "return typeof v==='string'?v:JSON.stringify(v==null?{}:v)},"+
+            "danmakuStart:async(id,token)=>{if(typeof s.danmaku!=='function')return false;const stop=await s.danmaku(id,item=>{if(item!=null)mytvDanmakuEmit(String(token),JSON.stringify(item))});if(typeof stop!=='function')throw new TypeError('CatVod danmaku(id, emit) must return a stop function');globalThis.__mytvCatVodDanmakuStops.set(String(token),stop);return true},"+
+            "danmakuStop:async(token)=>{const key=String(token);const stops=globalThis.__mytvCatVodDanmakuStops;const stop=stops.get(key);stops.delete(key);if(typeof stop==='function')await stop();return !!stop},"+
+            "danmakuStopAll:async()=>{const stops=globalThis.__mytvCatVodDanmakuStops;const pending=Array.from(stops.values());stops.clear();await Promise.all(pending.map(stop=>Promise.resolve().then(stop).catch(()=>{})));return true},"+
             "streamNext:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const key=String(id);const run=async()=>{const it=streams.get(key);if(!it)return JSON.stringify({done:true});const previous=globalThis.__mytvCatVodActiveGenerator;globalThis.__mytvCatVodActiveGenerator=key;try{const step=await it.next();if(step.done){streams.delete(key);globalThis.__mytvCatVodGeneratorReaders.delete(key);return JSON.stringify({done:true})};const value=step.value;const bytes=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):null;if(!bytes)throw new TypeError('Spider stream chunks must be ArrayBuffer or TypedArray');if(bytes.byteLength>1048576)throw new RangeError('Spider stream chunk exceeds 1 MiB');const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let encoded='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],hasB=i+1<bytes.length,hasC=i+2<bytes.length,b=hasB?bytes[i+1]:0,c=hasC?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;encoded+=chars[(n>>18)&63]+chars[(n>>12)&63]+(hasB?chars[(n>>6)&63]:'=')+(hasC?chars[n&63]:'=')}return JSON.stringify({done:false,base64:encoded})}finally{globalThis.__mytvCatVodActiveGenerator=previous}};const pending=globalThis.__mytvCatVodNextQueue.then(run,run);globalThis.__mytvCatVodNextQueue=pending.then(()=>{},()=>{});return pending},"+
             "streamClose:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const readers=globalThis.__mytvCatVodGeneratorReaders;const key=String(id);const it=streams.get(key);streams.delete(key);const active=readers.get(key);readers.delete(key);if(active){for(const token of active){try{mytvNetSessionStreamClose(token)}catch(ignore){}try{mytvNetStreamClose(token)}catch(ignore){}}active.clear();}if(it&&typeof it.return==='function')await it.return();return true},"+
             "streamCloseAll:async()=>{const streams=globalThis.__mytvCatVodStreams;const readers=globalThis.__mytvCatVodGeneratorReaders;for(const active of readers.values()){for(const token of active){try{mytvNetSessionStreamClose(token)}catch(ignore){}try{mytvNetStreamClose(token)}catch(ignore){}}active.clear();}readers.clear();const pending=Array.from(streams.values());streams.clear();await Promise.all(pending.map(it=>typeof it.return==='function'?Promise.resolve(it.return()).catch(()=>{}):Promise.resolve()));return true}};"+
@@ -130,6 +150,52 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     public boolean manualVideoCheck() throws Exception { return Boolean.parseBoolean(call("manualVideoCheck")); }
     public boolean isVideoFormat(String url) throws Exception { return Boolean.parseBoolean(call("isVideoFormat",url)); }
     public String action(String action)throws Exception{return call("action",action);}
+
+    private String danmakuUrl(String id) {
+        if (id == null || id.trim().isEmpty())
+            throw new IllegalArgumentException("Danmaku ID is required");
+        return new Uri.Builder().scheme("spider").authority(site.key).appendPath(id).build().toString();
+    }
+
+    /** Starts CatVod QuickJS danmaku and owns its returned stop function. */
+    public synchronized AutoCloseable danmaku(String id, Consumer<org.json.JSONObject> emit) throws Exception {
+        ensureOpen();
+        if (id == null || id.trim().isEmpty() || emit == null)
+            throw new IllegalArgumentException("Danmaku ID and emit callback are required");
+        String token = java.util.UUID.randomUUID().toString();
+        danmakuCallbacks.put(token, emit);
+        try {
+            Object started = engine.invokeTimed(timeout(), "__mytvBridge", "danmakuStart",
+                    f -> {}, () -> {}, id, token).get(timeout() + 1000, TimeUnit.MILLISECONDS);
+            if (!Boolean.TRUE.equals(started)) {
+                danmakuCallbacks.remove(token);
+                return null;
+            }
+        } catch (Exception failure) {
+            danmakuCallbacks.remove(token);
+            try { engine.invokeTimed(1000, "__mytvBridge", "danmakuStop", f -> {}, () -> {}, token)
+                    .get(1500, TimeUnit.MILLISECONDS); } catch (Exception ignored) { }
+            throw failure;
+        }
+        final java.util.concurrent.atomic.AtomicBoolean stopped = new java.util.concurrent.atomic.AtomicBoolean();
+        return () -> {
+            if (!stopped.compareAndSet(false, true)) return;
+            stopDanmaku(token);
+        };
+    }
+
+    private synchronized void stopDanmaku(String token) throws Exception {
+        danmakuCallbacks.remove(token);
+        if (closed) return;
+        engine.invokeTimed(Math.min(5000L, timeout()), "__mytvBridge", "danmakuStop",
+                f -> {}, () -> {}, token).get(Math.min(6000L, timeout() + 1000L), TimeUnit.MILLISECONDS);
+    }
+
+    static org.json.JSONObject parseDanmakuItem(String payload) throws org.json.JSONException {
+        if (payload == null || payload.trim().isEmpty())
+            throw new org.json.JSONException("Danmaku event must be a JSON object");
+        return new org.json.JSONObject(payload);
+    }
 
     private String call(String method,Object... args)throws Exception{
         ensureOpen();
@@ -705,6 +771,9 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private void ensureOpen(){if(closed)throw new IllegalStateException("QuickJS Spider session is closed");}
     @Override public synchronized void close(){
         if(closed)return;closed=true;
+        try{engine.invokeTimed(5000,"__mytvBridge","danmakuStopAll",f->{},()->{}).get(5500,TimeUnit.MILLISECONDS);}
+        catch(Exception ignored){}
+        danmakuCallbacks.clear();
         try{engine.invokeTimed(2000,"__mytvBridge","streamCloseAll",f->{},()->{}).get(2500,TimeUnit.MILLISECONDS);}
         catch(Exception ignored){}
         try{engine.invokeTimed(2000,"__mytvBridge","call",f->{},()->{},"destroy",(Object)new Object[0]).get(2500,TimeUnit.MILLISECONDS);}
