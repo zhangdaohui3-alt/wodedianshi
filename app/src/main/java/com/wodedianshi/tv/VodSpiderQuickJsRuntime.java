@@ -1,6 +1,7 @@
 package com.wodedianshi.tv;
 
 import android.util.Log;
+import java.io.InputStream;
 import com.fongmi.quickjs.QuickJS;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -177,7 +178,6 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         if (bodyValue instanceof org.json.JSONObject
                 && ((org.json.JSONObject) bodyValue).has("__mytvStreamToken")) {
             String token = ((org.json.JSONObject) bodyValue).getString("__mytvStreamToken");
-            InputStream stream = takeProxyStream(token);
             Map<String,String> streamHeaders = new LinkedHashMap<>();
             if (tuple.length() > 3 && !tuple.isNull(3)) {
                 Map<?,?> rawHeaders = objectMap(tuple.get(3));
@@ -186,12 +186,13 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
                         throw new IllegalArgumentException("QuickJS proxy headers must be string pairs");
                     String name = ((String) entry.getKey()).trim();
                     String value = (String) entry.getValue();
-                    if (name.isEmpty() || name.indexOf('\\r') >= 0 || name.indexOf('\\n') >= 0
-                            || value.indexOf('\\r') >= 0 || value.indexOf('\\n') >= 0)
+                    if (name.isEmpty() || name.indexOf('\r') >= 0 || name.indexOf('\n') >= 0
+                            || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0)
                         throw new IllegalArgumentException("QuickJS proxy header contains invalid characters");
                     streamHeaders.put(name, value);
                 }
             }
+            InputStream stream = takeProxyStream(token);
             return VodSpiderProxyResponse.from(new Object[]{status, mime, stream, streamHeaders});
         }
         byte[] body;
