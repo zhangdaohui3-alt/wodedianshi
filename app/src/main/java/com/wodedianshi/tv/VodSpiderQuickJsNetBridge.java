@@ -9,6 +9,9 @@ import com.github.catvod.net.NetSocket;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -36,10 +39,11 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
             "session:()=>make(mytvNetSessionCreate(),true),"+
             "batch:async(items,limit=4)=>{const n=Math.max(1,Math.min(16,Number(limit)||4)),out=new Array(items.length);let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++,item=items[k]||{};try{out[k]=await api.req(item.url,item.options||{})}catch(e){out[k]={code:0,content:'',headers:{},error:String(e&&e.message||e)}}}}));return out},"+
             "map:async(items,mapper,limit=4)=>{const n=Math.max(1,Math.min(16,Number(limit)||4)),out=new Array(items.length);let i=0,failure=null;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(!failure&&i<items.length){const k=i++;try{out[k]=await mapper(items[k],k)}catch(e){failure=e}}}));if(failure)throw failure;return out},"+
-            "cached:(key,opt,loader)=>load(String(key),opt||{},loader),peek:key=>{const item=cache.get(String(key));return item?clone(item.value):null},refresh:(key,opt,loader)=>{load(String(key),opt||{},loader).catch(()=>{});return undefined},clearCache:key=>{if(key==null){for(const k of new Set([...cache.keys(),...pending.keys()]))generations.set(k,(generations.get(k)||0)+1);cache.clear();pending.clear()}else{const k=String(key);generations.set(k,(generations.get(k)||0)+1);cache.delete(k);pending.delete(k)}return true},"+
+            "cached:(key,opt,loader)=>load(String(key),opt||{},loader),peek:key=>{const item=cache.get(String(key));return item?clone(item.value):null},refresh:(key,opt,loader)=>{load(String(key),opt||{},loader).catch(()=>{});return undefined},clearCache:key=>{if(key==null){for(const k of new Set([...cache.keys(),...pending.keys()]))generations.set(k,(generations.get(k)||0)+1);cache.clear();pending.clear()}else{const k=String(key);generations.set(k,(generations.get(k)||0)+1);cache.delete(k);pending.delete(k)}return true},"sleep:ms=>mytvNetBridgeSleep(id,Math.max(0,Math.min(86400000,Number(ms)||0))),"+
             "stream:async(source,opt={})=>{if(typeof source==='string'){const r=await api.openStream(source,opt);return {code:r.code,contentType:r.contentType,headers:r.headers,stream:r}}const iterator=source&&typeof source[Symbol.asyncIterator]==='function'?source[Symbol.asyncIterator]():source&&typeof source[Symbol.iterator]==='function'?source[Symbol.iterator]():null;if(!iterator)throw new TypeError('net.stream expects a URL, iterable or async iterable');const streamId=String(++globalThis.__mytvCatVodStreamSeq);globalThis.__mytvCatVodStreams.set(streamId,iterator);globalThis.__mytvCatVodGeneratorReaders.set(streamId,new Set());return {contentType:'application/octet-stream',stream:{__mytvGeneratorToken:streamId}}},"+
             "close:()=>{if(owned){cacheClosed=true;cache.clear();pending.clear();mytvNetSessionClose(id)}return true}};return api};"+
             "const rootApi=make('root',false);root.ws=rootApi.ws;root.connect=rootApi.connect;root.cached=rootApi.cached;root.peek=rootApi.peek;root.refresh=rootApi.refresh;root.clearCache=rootApi.clearCache;root.session=()=>make(mytvNetSessionCreate(),true);})();";
+    private static final ScheduledExecutorService TIMER = Executors.newScheduledThreadPool(1, r -> { Thread t = new Thread(r, "MyTV-QuickJS-Net-Timer"); t.setDaemon(true); return t; });
     private static final ExecutorService IO = Executors.newCachedThreadPool(r -> {
         Thread thread = new Thread(r, "MyTV-QuickJS-Net");
         thread.setDaemon(true);
@@ -52,6 +56,7 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
     private final Map<String, Net> sessions = new ConcurrentHashMap<>();
     private final Map<String, SocketState> sockets = new ConcurrentHashMap<>();
     private final Map<String, StreamState> streams = new ConcurrentHashMap<>();
+    private final Map<String, WaitState> waits = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
     VodSpiderQuickJsNetBridge(String siteKey, String entryUrl, Map<String, String> siteHeaders) {
@@ -80,6 +85,8 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
                 () -> request(arg(args, 0), arg(args, 1), arg(args, 2)), IO)).join();
         engine.bindAsync("mytvNetBridgeWs", args -> CompletableFuture.supplyAsync(
                 () -> webSocket(arg(args, 0), arg(args, 1), arg(args, 2)), IO)).join();
+        engine.bindAsync("mytvNetBridgeSleep", args -> CompletableFuture.supplyAsync(
+                () -> sleep(arg(args, 0), numberArg(args, 1, 0)), IO)).join();
         engine.bindAsync("mytvNetSessionStreamOpen", args -> CompletableFuture.supplyAsync(
                 () -> openStream(arg(args, 0), arg(args, 1), arg(args, 2)), IO)).join();
         engine.bindAsync("mytvNetSessionStreamRead", args -> CompletableFuture.supplyAsync(
@@ -106,11 +113,42 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
     private boolean closeSession(String id) {
         Net session = sessions.remove(id);
         if (session != null) {
+            cancelWaits(id);
             for (Map.Entry<String, StreamState> entry : streams.entrySet())
                 if (id.equals(entry.getValue().ownerId)) closeStream(entry.getKey());
             session.close();
         }
         return session != null;
+    }
+
+    private boolean sleep(String ownerId, int millis) {
+        ensureOpen();
+        if (millis < 0 || millis > 86400000) throw new IllegalArgumentException("Spider sleep must be 0..86400000 ms");
+        String token = UUID.randomUUID().toString();
+        WaitState state = new WaitState(ownerId);
+        waits.put(token, state);
+        state.future = TIMER.schedule(state.latch::countDown, millis, TimeUnit.MILLISECONDS);
+        try {
+            state.latch.await();
+            if (state.cancelled || closed) throw new java.util.concurrent.CancellationException("Spider sleep cancelled");
+            return true;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new java.util.concurrent.CancellationException("Spider sleep interrupted");
+        } finally {
+            waits.remove(token, state);
+        }
+    }
+
+    private void cancelWaits(String ownerId) {
+        for (Map.Entry<String, WaitState> entry : waits.entrySet()) {
+            WaitState state = entry.getValue();
+            if (ownerId.equals(state.ownerId) && waits.remove(entry.getKey(), state)) {
+                state.cancelled = true;
+                if (state.future != null) state.future.cancel(false);
+                state.latch.countDown();
+            }
+        }
     }
 
     private String openStream(String id, String url, String options) {
@@ -345,10 +383,19 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
             if (state.socket != null) state.socket.cancel();
         }
         sockets.clear();
+        cancelWaits("root");
         for (String token : streams.keySet()) closeStream(token);
         for (Net session : sessions.values()) session.close();
         sessions.clear();
         root.close();
+    }
+
+    private static final class WaitState {
+        final String ownerId;
+        final CountDownLatch latch = new CountDownLatch(1);
+        volatile ScheduledFuture<?> future;
+        volatile boolean cancelled;
+        WaitState(String ownerId) { this.ownerId = ownerId; }
     }
 
     private static final class StreamState {
