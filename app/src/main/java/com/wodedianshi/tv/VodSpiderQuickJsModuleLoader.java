@@ -63,8 +63,10 @@ public final class VodSpiderQuickJsModuleLoader implements QuickJS.ModuleLoader 
         String cached = sourceCache.get(name);
         if (cached != null) return cached;
         try {
+            Map<String, String> requestHeaders = VodSpiderHttpClient.headersForOrigin(
+                    entryUrl, name, headers);
             VodSpiderHttpClient.Response response = VodSpiderHttpClient.getFollowingRedirects(
-                    name, headers, timeoutMs, MAX_MODULE_BYTES);
+                    name, requestHeaders, timeoutMs, MAX_MODULE_BYTES);
             if (response.statusCode != 200)
                 throw new java.io.IOException("Spider module download failed, HTTP " + response.statusCode);
             if (response.body == null || response.body.length == 0
