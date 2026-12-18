@@ -188,6 +188,19 @@ public class VodSpiderParserResolverTest {
     }
 
 
+    @Test public void parserResponseDeduplicatesRepeatedMediaUrlsAndKeepsFirstHeaders() throws Exception {
+        java.util.List<VodSpiderParserResolver.Resolved> routes =
+                VodSpiderParserResolver.parseResponses(
+                        "{\\"url\\":\\"https://cdn.example/a.m3u8\\","
+                                + "\\"headers\\":{\\"Referer\\":\\"https://first.example/\\"},"
+                                + "\\"data\\":[{\\"url\\":\\"https://cdn.example/a.m3u8\\","
+                                + "\\"headers\\":{\\"Referer\\":\\"https://second.example/\\"}},"
+                                + "{\\"url\\":\\"https://cdn.example/b.m3u8\\"}]}");
+        assertEquals(2, routes.size());
+        assertEquals("https://first.example/", routes.get(0).headers.get("Referer"));
+        assertEquals("https://cdn.example/b.m3u8", routes.get(1).url);
+    }
+
     @Test public void extractsEveryMediaUrlFromParserJsonArraysAndInheritsHeaders() throws Exception {
         java.util.List<VodSpiderParserResolver.Resolved> routes =
                 VodSpiderParserResolver.parseResponses(
