@@ -1,0 +1,137 @@
+package com.wodedianshi.tv;
+
+import android.util.Log;
+import com.fongmi.quickjs.QuickJS;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+
+public final class VodSpiderQuickJsRuntime implements AutoCloseable {
+    private static final ExecutorService HTTP = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "MyTV-Spider-HTTP"); t.setDaemon(true); return t;
+    });
+    private final VodSpiderSiteConfig site;
+    private final QuickJS engine;
+    private final VodSpiderQuickJsModuleLoader modules;
+    private final Map<String,String> local = new LinkedHashMap<>();
+    private volatile boolean closed;
+
+    private VodSpiderQuickJsRuntime(VodSpiderSiteConfig site) throws Exception {
+        if (site == null || site.api == null ||
+                !(site.api.startsWith("http://") || site.api.startsWith("https://")))
+            throw new IllegalArgumentException("QuickJS Spider api must be an HTTP(S) module URL");
+        this.site = site;
+        modules = new VodSpiderQuickJsModuleLoader(site.api, site.headers, site.timeoutSeconds);
+        engine = new QuickJS(32);
+        boolean ok = false;
+        try {
+            engine.setModuleLoader(modules).join();
+            installHost();
+            start();
+            ok = true;
+        } finally {
+            if (!ok) { modules.clear(); engine.close(); }
+        }
+    }
+
+    public static VodSpiderQuickJsRuntime open(VodSpiderSiteConfig site) throws Exception {
+        return new VodSpiderQuickJsRuntime(site);
+    }
+
+    private void installHost() {
+        engine.bindAsync("mytvNetReq", args -> CompletableFuture.supplyAsync(() -> request(args), HTTP)).join();
+        engine.bind("mytvLocalGet", args -> { synchronized(local) { return local.get(arg(args,0)); } }).join();
+        engine.bind("mytvLocalSet", args -> {
+            String k=arg(args,0), v=arg(args,1);
+            if(k.length()>512 || v.length()>65536) throw new IllegalArgumentException("local storage limit exceeded");
+            synchronized(local) { local.put(k,v); } return true;
+        }).join();
+        engine.bind("mytvSpiderLog", args -> { Log.d("MyTVSpider","Spider log event"); return null; }).join();
+        String host = "globalThis.__mytvCatVodHost={" +
+            "siteKey:"+js(site.key)+","+
+            "net:{req:(url,opt={})=>mytvNetReq(url,opt)},"+
+            "local:{get:k=>mytvLocalGet(k),set:(k,v)=>mytvLocalSet(k,v)},"+
+            "js:{},dialog:async()=>null,wasm:{},"+
+            "proxyUrl:()=>'',danmakuUrl:()=>'',openWeb:(url,opt={})=>mytvNetReq(url,opt),"+
+            "htmlQuery:()=>{throw new Error('htmlQuery capability is not installed')},"+
+            "log:m=>mytvSpiderLog(String(m))};";
+        engine.evaluate(host,"<mytv-host>").join();
+    }
+
+    private void start() throws Exception {
+        String code = "import * as entry from "+js(site.api)+"; import SpiderBase from 'catvod';"+
+            "const C=entry.default||entry.Spider;"+
+            "if(typeof C!=='function')throw new Error('Spider module must export default class or named Spider');"+
+            "const s=new C();globalThis.__mytvSpider=s;"+
+            "globalThis.__mytvBridge={call:async(m,a)=>{const f=s[m];"+
+            "if(typeof f!=='function')throw new Error('Spider entrypoint unavailable: '+m);"+
+            "const v=await f.apply(s,a||[]);return typeof v==='string'?v:JSON.stringify(v==null?{}:v)}};"+
+            "if(typeof s.init==='function')await s.init("+js(site.ext==null?"":site.ext)+");";
+        engine.evaluateModule(code,site.api+"#mytv-bootstrap").get(timeout(),TimeUnit.MILLISECONDS);
+    }
+
+    public String homeContent(boolean filter)throws Exception{return call("homeContent",filter);}
+    public String homeVideoContent()throws Exception{return call("homeVideoContent");}
+    public String categoryContent(String tid,String page,boolean filter,Map<String,String> ext)throws Exception{
+        return call("categoryContent",tid,page,filter,ext==null?Collections.emptyMap():ext);
+    }
+    public String detailContent(List<String> ids)throws Exception{return call("detailContent",ids==null?Collections.emptyList():ids);}
+    public String searchContent(String key,boolean quick,String page)throws Exception{
+        if(!site.searchable)throw new IllegalStateException("该 Spider 来源未启用搜索");
+        return call("searchContent",key,quick&&site.quickSearch,page);
+    }
+    public String playerContent(String flag,String id,List<String> vip)throws Exception{
+        return call("playerContent",flag,id,vip==null?Collections.emptyList():vip);
+    }
+    public String liveContent(String url)throws Exception{return call("liveContent",url);}
+    public String action(String action)throws Exception{return call("action",action);}
+
+    private String call(String method,Object... args)throws Exception{
+        ensureOpen();
+        Object value=engine.invokeTimed(timeout(),"__mytvBridge","call",f->{},()->{},method,(Object)args)
+            .get(timeout()+1000,TimeUnit.MILLISECONDS);
+        return value==null?"{}":String.valueOf(value);
+    }
+
+    private Object request(Object[] args){
+        try{
+            String url=arg(args,0);
+            Map<?,?> opts=args.length>1&&args[1] instanceof Map?(Map<?,?>)args[1]:Collections.emptyMap();
+            String method=String.valueOf(opts.containsKey("method")?opts.get("method"):"GET");
+            Map<String,String> headers=new LinkedHashMap<>(site.headers);
+            Object raw=opts.get("headers");
+            if(raw instanceof Map)for(Map.Entry<?,?> e:((Map<?,?>)raw).entrySet())
+                if(e.getKey()!=null&&e.getValue()!=null)headers.put(String.valueOf(e.getKey()),String.valueOf(e.getValue()));
+            headers=VodSpiderHttpClient.headersForOrigin(site.api,url,headers);
+            Object rawBody=opts.get("body");
+            byte[] body=rawBody==null||!"POST".equalsIgnoreCase(method)?null:String.valueOf(rawBody).getBytes(StandardCharsets.UTF_8);
+            if(body!=null&&body.length>4*1024*1024)throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+            VodSpiderHttpClient.Response response=VodSpiderHttpClient.request(url,method,headers,body,null,
+                (int)Math.min(15000,Math.max(500,site.timeoutSeconds*1000)),4*1024*1024);
+            Map<String,Object> result=new LinkedHashMap<>();
+            result.put("code",response.statusCode);result.put("url",response.finalUrl);
+            result.put("content",response.bodyUtf8());result.put("headers",response.headers);
+            result.put("contentType",response.contentType==null?"":response.contentType);
+            return result;
+        }catch(Exception e){throw new CompletionException(e);}
+    }
+
+    private static String arg(Object[] a,int i){return a!=null&&i<a.length&&a[i]!=null?String.valueOf(a[i]):"";}
+    private static String js(String s){
+        StringBuilder b=new StringBuilder("\"");
+        for(int i=0;i<s.length();i++){char c=s.charAt(i);
+            if(c=='\\'||c=='"')b.append('\\').append(c);
+            else if(c=='\n')b.append("\\n");else if(c=='\r')b.append("\\r");
+            else if(c=='\t')b.append("\\t");else if(c<32)b.append(String.format("\\u%04x",(int)c));
+            else b.append(c);}
+        return b.append('"').toString();
+    }
+    private long timeout(){return Math.min(30000L,Math.max(1000L,site.timeoutSeconds*1000L));}
+    private void ensureOpen(){if(closed)throw new IllegalStateException("QuickJS Spider session is closed");}
+    @Override public synchronized void close(){
+        if(closed)return;closed=true;
+        try{engine.invokeTimed(2000,"__mytvBridge","call",f->{},()->{},"destroy",(Object)new Object[0]).get(2500,TimeUnit.MILLISECONDS);}
+        catch(Exception ignored){}
+        synchronized(local){local.clear();}modules.clear();engine.close();
+    }
+}
