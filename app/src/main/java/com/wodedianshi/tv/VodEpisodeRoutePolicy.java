@@ -74,9 +74,9 @@ public final class VodEpisodeRoutePolicy {
                 VodSpiderProtocol.Quality quality = play.qualities.get(i);
                 if (quality == null || !SourceSelectionPolicy.isHttpUrl(quality.url)) continue;
                 boolean duplicate = false;
-                String endpoint = SourceSelectionPolicy.endpointKey(quality.url);
+                String identity = routeIdentity(quality.url, mergedHeaders);
                 for (Candidate current : routes) {
-                    if (endpoint.equals(SourceSelectionPolicy.endpointKey(current.url))) {
+                    if (identity.equals(routeIdentity(current.url, current.requestHeaders))) {
                         duplicate = true;
                         break;
                     }
@@ -110,9 +110,9 @@ public final class VodEpisodeRoutePolicy {
             for (VodSpiderParserResolver.Resolved resolved : resolvedRoutes) {
                 if (resolved == null || !SourceSelectionPolicy.isHttpUrl(resolved.url)) continue;
                 boolean duplicate = false;
-                String endpoint = SourceSelectionPolicy.endpointKey(resolved.url);
+                String identity = routeIdentity(resolved.url, resolved.headers);
                 for (Candidate current : routes) {
-                    if (endpoint.equals(SourceSelectionPolicy.endpointKey(current.url))) {
+                    if (identity.equals(routeIdentity(current.url, current.requestHeaders))) {
                         duplicate = true;
                         break;
                     }
@@ -182,6 +182,23 @@ public final class VodEpisodeRoutePolicy {
             this.episodeName = episodeName;
             this.candidates = Collections.unmodifiableList(new ArrayList<>(candidates));
         }
+    }
+
+    /**
+     * A media endpoint may serve different accounts or origins depending on request headers.
+     * Keep those as separate fallback routes; normalize header names but preserve values.
+     */
+    private static String routeIdentity(String url, Map<String, String> headers) {
+        java.util.TreeMap<String, String> normalized = new java.util.TreeMap<>();
+        if (headers != null) {
+            for (Map.Entry<String, String> entry : headers.entrySet()) {
+                if (entry.getKey() != null) {
+                    normalized.put(entry.getKey().toLowerCase(Locale.ROOT),
+                            entry.getValue() == null ? "" : entry.getValue());
+                }
+            }
+        }
+        return SourceSelectionPolicy.endpointKey(url) + "\n" + normalized.toString();
     }
 
     private VodEpisodeRoutePolicy() {}
