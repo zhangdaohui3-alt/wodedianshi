@@ -56,6 +56,10 @@ public final class VodSpiderParserResolver {
                 String requestUrl = buildRequestUrl(candidate.url,pageUrl);
                 LinkedHashMap<String,String> parserHeaders=new LinkedHashMap<>();
                 if(requestHeaders!=null)parserHeaders.putAll(requestHeaders);
+                // playerContent headers can be required to open the VIP page and must
+                // accompany the parser request, not merely the final media playback.
+                if(play.headers!=null)parserHeaders.putAll(play.headers);
+                // Endpoint-specific credentials and Referer take precedence for this hop.
                 parserHeaders.putAll(candidate.headers);
                 VodSpiderHttpClient.Response response = VodSpiderHttpClient.getFollowingRedirects(
                         requestUrl,parserHeaders,timeoutMs,2*1024*1024);
