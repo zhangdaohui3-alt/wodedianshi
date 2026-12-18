@@ -1,11 +1,15 @@
 package com.wodedianshi.tv;
 
 import android.webkit.CookieManager;
+import android.system.Os;
 
 import com.fongmi.quickjs.QuickJS;
 import com.github.catvod.net.Net;
 import com.github.catvod.net.NetSocket;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -40,10 +44,10 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
             "batch:async(items,limit=4)=>{const n=Math.max(1,Math.min(16,Number(limit)||4)),out=new Array(items.length);let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++,item=items[k]||{};try{out[k]=await api.req(item.url,item.options||{})}catch(e){out[k]={code:0,content:'',headers:{},error:String(e&&e.message||e)}}}}));return out},"+
             "map:async(items,mapper,limit=4)=>{const n=Math.max(1,Math.min(16,Number(limit)||4)),out=new Array(items.length);let i=0,failure=null;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(!failure&&i<items.length){const k=i++;try{out[k]=await mapper(items[k],k)}catch(e){failure=e}}}));if(failure)throw failure;return out},"+
             "cached:(key,opt,loader)=>load(String(key),opt||{},loader),peek:key=>{const k=String(key);let item=cache.get(k);if(!item)item=persistedGet(k);if(item)cache.set(k,item);return item?clone(item.value):null},refresh:(key,opt,loader)=>{const k=String(key);cache.delete(k);pending.delete(k);if(opt&&opt.persist===true&&!owned)persistedDelete(k);generations.set(k,(generations.get(k)||0)+1);load(k,opt||{},loader).catch(()=>{});return undefined},clearCache:key=>{if(key==null){try{const stored=globalThis.__mytvCatVodHost.local.get(indexKey);if(Array.isArray(stored))for(const k of stored)persistedKeys.add(String(k))}catch(ignore){}for(const k of new Set([...cache.keys(),...pending.keys(),...persistedKeys])){generations.set(k,(generations.get(k)||0)+1);persistedDelete(k)}cache.clear();pending.clear();try{globalThis.__mytvCatVodHost.local.delete(indexKey)}catch(ignore){}}else{const k=String(key);generations.set(k,(generations.get(k)||0)+1);cache.delete(k);pending.delete(k);persistedDelete(k)}return true},"+
-            "sleep:ms=>mytvNetBridgeSleep(id,Math.max(0,Math.min(86400000,Number(ms)||0))),"+
+            "sleep:ms=>mytvNetBridgeSleep(id,Math.max(0,Math.min(86400000,Number(ms)||0))),download:(url,path,opt={})=>mytvNetBridgeDownload(id,url,path,JSON.stringify(opt||{})),"+
             "stream:async(source,opt={})=>{if(typeof source==='string'){const r=await api.openStream(source,opt);return {code:r.code,contentType:r.contentType,headers:r.headers,stream:r}}const iterator=source&&typeof source[Symbol.asyncIterator]==='function'?source[Symbol.asyncIterator]():source&&typeof source[Symbol.iterator]==='function'?source[Symbol.iterator]():null;if(!iterator)throw new TypeError('net.stream expects a URL, iterable or async iterable');const streamId=String(++globalThis.__mytvCatVodStreamSeq);globalThis.__mytvCatVodStreams.set(streamId,iterator);globalThis.__mytvCatVodGeneratorReaders.set(streamId,new Set());return {contentType:'application/octet-stream',stream:{__mytvGeneratorToken:streamId}}},"+
             "close:()=>{if(owned){cacheClosed=true;cache.clear();pending.clear();mytvNetSessionClose(id)}return true}};return api};"+
-            "const rootApi=make('root',false);root.ws=rootApi.ws;root.connect=rootApi.connect;root.cached=rootApi.cached;root.peek=rootApi.peek;root.refresh=rootApi.refresh;root.clearCache=rootApi.clearCache;root.session=()=>make(mytvNetSessionCreate(),true);})();";
+            "const rootApi=make('root',false);root.ws=rootApi.ws;root.connect=rootApi.connect;root.cached=rootApi.cached;root.peek=rootApi.peek;root.refresh=rootApi.refresh;root.clearCache=rootApi.clearCache;root.download=rootApi.download;root.session=()=>make(mytvNetSessionCreate(),true);})();";
     private static final ScheduledExecutorService TIMER = Executors.newScheduledThreadPool(1, r -> { Thread t = new Thread(r, "MyTV-QuickJS-Net-Timer"); t.setDaemon(true); return t; });
     private static final ExecutorService IO = Executors.newCachedThreadPool(r -> {
         Thread thread = new Thread(r, "MyTV-QuickJS-Net");
@@ -86,6 +90,8 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
                 () -> request(arg(args, 0), arg(args, 1), arg(args, 2)), IO)).join();
         engine.bindAsync("mytvNetBridgeWs", args -> CompletableFuture.supplyAsync(
                 () -> webSocket(arg(args, 0), arg(args, 1), arg(args, 2)), IO)).join();
+        engine.bindAsync("mytvNetBridgeDownload", args -> CompletableFuture.supplyAsync(
+                () -> download(arg(args, 0), arg(args, 1), arg(args, 2), arg(args, 3)), IO)).join();
         engine.bindAsync("mytvNetBridgeSleep", args -> CompletableFuture.supplyAsync(
                 () -> sleep(arg(args, 0), numberArg(args, 1, 0)), IO)).join();
         engine.bindAsync("mytvNetSessionStreamOpen", args -> CompletableFuture.supplyAsync(
@@ -131,6 +137,63 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
             if (state.socket != null) state.socket.cancel();
             state.events.clear();
             state.events.offerLast("{\"type\":\"close\",\"code\":1000,\"reason\":\"session closed\"}");
+        }
+    }
+
+    private String download(String id, String url, String relativePath, String optionsJson) {
+        ensureOpen();
+        if (relativePath == null || relativePath.trim().isEmpty())
+            throw new IllegalArgumentException("Spider download path is required");
+        try {
+            File rootDir = com.github.catvod.Runtime.context().getCacheDir().getCanonicalFile();
+            File target = new File(rootDir, relativePath).getCanonicalFile();
+            String rootPath = rootDir.getPath() + File.separator;
+            if (!target.getPath().startsWith(rootPath))
+                throw new SecurityException("Spider download path escaped app cache");
+            File parent = target.getParentFile();
+            if (parent == null || !parent.isDirectory())
+                throw new IllegalArgumentException("Spider download parent directory must exist");
+
+            org.json.JSONObject options = optionsJson == null || optionsJson.isEmpty()
+                    ? new org.json.JSONObject() : new org.json.JSONObject(optionsJson);
+            long maxBytes = options.optLong("maxBytes", 256L * 1024L * 1024L);
+            long expectedSize = options.optLong("size", 0L);
+            if (maxBytes <= 0 || maxBytes > 512L * 1024L * 1024L)
+                throw new IllegalArgumentException("Spider download maxBytes must be 1..536870912");
+            if (expectedSize < 0 || expectedSize > maxBytes)
+                throw new IllegalArgumentException("Spider download size is outside maxBytes");
+
+            Net.StreamResult response = net(id).requestStreamAsync(url,
+                    com.github.catvod.net.NetOptions.from(optionsFor(url, optionsJson))).join();
+            File temporary = File.createTempFile("mytv-spider-", ".part", parent);
+            boolean committed = false;
+            try (Net.StreamResult owned = response;
+                 InputStream input = owned;
+                 FileOutputStream output = new FileOutputStream(temporary, false)) {
+                byte[] buffer = new byte[32768];
+                long written = 0;
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    written += count;
+                    if (written > maxBytes)
+                        throw new IllegalStateException("Spider download exceeded maxBytes");
+                    output.write(buffer, 0, count);
+                }
+                if (expectedSize > 0 && written != expectedSize)
+                    throw new IllegalStateException("Spider download size mismatch: expected "
+                            + expectedSize + ", received " + written);
+                output.getFD().sync();
+                Os.rename(temporary.getAbsolutePath(), target.getAbsolutePath());
+                committed = true;
+            } finally {
+                if (!committed) {
+                    //noinspection ResultOfMethodCallIgnored
+                    temporary.delete();
+                }
+            }
+            return target.getAbsolutePath();
+        } catch (Exception failure) {
+            throw new IllegalStateException("Spider download failed", failure);
         }
     }
 
