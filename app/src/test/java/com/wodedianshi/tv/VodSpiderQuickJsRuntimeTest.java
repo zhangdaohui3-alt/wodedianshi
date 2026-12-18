@@ -31,7 +31,7 @@ public class VodSpiderQuickJsRuntimeTest {
 
     @Test public void decodesBase64BodyWithWhitespace() throws Exception {
         Map<String, Object> base64 = new HashMap<>();
-        base64.put("base64", "A P8=\\n");
+        base64.put("base64", "A P8= ");
         assertArrayEquals(new byte[]{0, (byte)255},
                 VodSpiderQuickJsRuntime.requestBodyBytes(base64));
     }
