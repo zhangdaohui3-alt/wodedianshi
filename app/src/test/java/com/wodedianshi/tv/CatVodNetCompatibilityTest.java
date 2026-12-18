@@ -12,6 +12,8 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
 
 public class CatVodNetCompatibilityTest {
     @Test public void isolatedSessionCookieFollowsHostAndPathButNotRootNet() throws Exception {
