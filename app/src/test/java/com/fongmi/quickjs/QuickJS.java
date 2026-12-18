@@ -11,6 +11,7 @@ public final class QuickJS {
     public static volatile CompletableFuture<Object> lastFuture;
     public static final AtomicInteger closeCount = new AtomicInteger();
     public static final AtomicInteger cancelCount = new AtomicInteger();
+    public static volatile String closeThreadName;
 
     public QuickJS() { }
 
@@ -26,6 +27,7 @@ public final class QuickJS {
     }
 
     public void close() {
+        closeThreadName = Thread.currentThread().getName();
         closeCount.incrementAndGet();
     }
 
@@ -36,5 +38,6 @@ public final class QuickJS {
         lastFuture = null;
         closeCount.set(0);
         cancelCount.set(0);
+        closeThreadName = null;
     }
 }

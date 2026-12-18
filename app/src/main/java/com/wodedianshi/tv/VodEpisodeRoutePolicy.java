@@ -52,7 +52,13 @@ public final class VodEpisodeRoutePolicy {
                 throw new IllegalArgumentException("Spider direct playback identity and routes are required");
             }
             ArrayList<Candidate> routes = new ArrayList<>();
-            for (int i = 0; i < play.qualities.size() && routes.size() < 128; i++) {
+            // Start with CatVod's explicitly selected quality, then retain every
+            // other valid quality in provider order as automatic same-episode fallbacks.
+            // This keeps the user's chosen quality first without losing alternate routes.
+            int selected = play.selectedQuality >= 0 && play.selectedQuality < play.qualities.size()
+                    ? play.selectedQuality : 0;
+            for (int offset = 0; offset < play.qualities.size() && routes.size() < 128; offset++) {
+                int i = offset == 0 ? selected : (offset <= selected ? offset - 1 : offset);
                 VodSpiderProtocol.Quality quality = play.qualities.get(i);
                 if (quality == null || !SourceSelectionPolicy.isHttpUrl(quality.url)) continue;
                 boolean duplicate = false;
