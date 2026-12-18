@@ -47,6 +47,9 @@ public final class Js implements AutoCloseable {
 
     private final Set<Object> activeEngines = Collections.newSetFromMap(new ConcurrentHashMap<Object, Boolean>());
     private final Set<Future<?>> activeEvaluations = Collections.newSetFromMap(new ConcurrentHashMap<Future<?>, Boolean>());
+    // Track native Promise futures separately: cancelling the executor task can race
+    // with evaluateTimed() returning, before Future.get() starts waiting on the Promise.
+    private final Set<Future<?>> activePending = Collections.newSetFromMap(new ConcurrentHashMap<Future<?>, Boolean>());
     private volatile boolean closed;
 
     public Js() { }
@@ -71,6 +74,12 @@ public final class Js implements AutoCloseable {
                     "evaluateTimed", long.class, String.class, String.class);
             String wrapped = wrap(source, parsed.globalsJson);
             pending = evaluateTimed.invoke(engine, parsed.timeoutMs, wrapped, "<catvod-js>");
+            if (pending instanceof Future) {
+                Future<?> pendingFuture = (Future<?>) pending;
+                activePending.add(pendingFuture);
+                // close() may have run while the native evaluate call was returning.
+                if (closed) pendingFuture.cancel(true);
+            }
             Object value = pending instanceof Future
                     ? ((Future<?>) pending).get(parsed.timeoutMs + 1000L, TimeUnit.MILLISECONDS) : pending;
             if (!(value instanceof String))
@@ -91,6 +100,7 @@ public final class Js implements AutoCloseable {
             throw new IllegalStateException(
                     "Packaged QuickJS runtime lacks the timed evaluation API", incompatible);
         } finally {
+            if (pending instanceof Future) activePending.remove((Future<?>) pending);
             if (activeEngines.remove(engine)) closeEngine(engine);
         }
     }
@@ -198,6 +208,9 @@ public final class Js implements AutoCloseable {
         closed = true;
         for (Future<?> evaluation : activeEvaluations) evaluation.cancel(true);
         activeEvaluations.clear();
+        // Cancel the native Promise itself as well as its executor wrapper. This
+        // closes the race where close() interrupts before evaluateTimed returns.
+        for (Future<?> pending : activePending) pending.cancel(true);
         // QuickJS owns a dedicated runtime thread. Cancellation may be requested
         // cross-thread, but close() must run on the evaluation owner in eval()'s
         // finally block; closing here races native execution and can corrupt teardown.
