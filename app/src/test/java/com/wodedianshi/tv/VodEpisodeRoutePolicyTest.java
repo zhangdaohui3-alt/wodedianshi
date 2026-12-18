@@ -171,6 +171,8 @@ public class VodEpisodeRoutePolicyTest {
                 VodEpisodeRoutePolicy.Candidate.spiderPlayResult(
                         "provider:catvod:one", "episode:movie:123:1", "第1集", play);
         assertEquals(2, group.candidates.size());
+        assertEquals("https://a.example/720.m3u8", group.candidates.get(0).url);
+        assertEquals("https://a.example/1080.m3u8", group.candidates.get(1).url);
         assertEquals("provider:catvod:one", group.candidates.get(0).sourceId);
         assertEquals("episode:movie:123:1", group.candidates.get(1).episodeId);
         assertEquals("MyTV", group.candidates.get(0).requestHeaders.get("User-Agent"));
