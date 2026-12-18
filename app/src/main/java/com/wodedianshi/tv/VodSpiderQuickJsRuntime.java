@@ -17,6 +17,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private final VodSpiderSiteConfig site;
     private final QuickJS engine;
     private final VodSpiderQuickJsModuleLoader modules;
+    private final VodSpiderQuickJsNetBridge netBridge;
     private final Map<String,String> local = new LinkedHashMap<>();
     // Each CatVod proxyUrl(params) gets its own immutable parameter-bound endpoint.
     private final Map<String,String> localProxyUrls = new ConcurrentHashMap<>();
@@ -31,6 +32,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         this.site = site;
         modules = new VodSpiderQuickJsModuleLoader(site.api, site.headers, site.timeoutSeconds);
         engine = new QuickJS(32);
+        netBridge = new VodSpiderQuickJsNetBridge(site.key);
         boolean ok = false;
         try {
             engine.setModuleLoader(modules).join();
@@ -47,6 +49,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     }
 
     private void installHost() {
+        netBridge.install(engine);
         engine.bindAsync("mytvNetReq", args -> CompletableFuture.supplyAsync(() -> request(args), HTTP)).join();
         engine.bindAsync("mytvNetStreamOpen", args -> CompletableFuture.supplyAsync(() -> openStream(args), HTTP)).join();
         engine.bindAsync("mytvNetStreamRead", args -> CompletableFuture.supplyAsync(() -> readStream(args), HTTP)).join();
@@ -692,6 +695,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
                 VodSpiderJavaRuntime.unregisterProxyEndpoint(site.key, endpoint);
             localProxyUrls.clear();
         }
+        netBridge.close();
         for (VodSpiderHttpClient.StreamResponse stream : proxyStreams.values()) stream.close();
         proxyStreams.clear();
         synchronized(local){local.clear();}modules.clear();engine.close();
