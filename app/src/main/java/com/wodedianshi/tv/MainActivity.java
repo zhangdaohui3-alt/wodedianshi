@@ -4115,7 +4115,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(item.cmsRouteCandidates==null||item.cmsRouteCandidates.isEmpty())
       return retryNextSpiderSourceAlternative(item,resumePosition);
-    int nextIndex=VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url);
+    int nextIndex=VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url,item.playbackHeaders);
     if(nextIndex<0||nextIndex>=item.cmsRouteCandidates.size())
       return retryNextSpiderSourceAlternative(item,resumePosition);
     VodEpisodeRoutePolicy.Candidate candidate=item.cmsRouteCandidates.get(nextIndex);
@@ -10435,7 +10435,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     }
     return item.cmsRouteCandidates!=null
-        &&VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url)>=0;
+        &&VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url,item.playbackHeaders)>=0;
   }
   private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot
       vodRecoverySnapshot(long generation,String mediaId){

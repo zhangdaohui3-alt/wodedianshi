@@ -83,18 +83,20 @@ public final class VodSpiderParserResolver {
                     lastFailure = new IOException(candidate.name + " 返回HTTP " + response.statusCode);
                     continue;
                 }
-                Resolved parsed = parseResponse(response.bodyUtf8());
-                if (parsed == null) {
+                java.util.List<Resolved> parsedRoutes = parseResponses(response.bodyUtf8());
+                if (parsedRoutes.isEmpty()) {
                     lastFailure = new IOException(candidate.name + " 返回网页内容，未提取到媒体地址");
                     continue;
                 }
-                String endpoint = SourceSelectionPolicy.endpointKey(parsed.url);
-                if (!seenEndpoints.add(endpoint)) continue;
-                LinkedHashMap<String,String> headers = new LinkedHashMap<>();
-                if (requestHeaders != null) headers.putAll(requestHeaders);
-                if (play.headers != null) headers.putAll(play.headers);
-                headers.putAll(parsed.headers);
-                routes.add(new Resolved(parsed.url, headers, candidate.name));
+                for (Resolved parsed : parsedRoutes) {
+                    String endpoint = routeIdentity(parsed);
+                    if (!seenEndpoints.add(endpoint)) continue;
+                    LinkedHashMap<String,String> headers = new LinkedHashMap<>();
+                    if (requestHeaders != null) headers.putAll(requestHeaders);
+                    if (play.headers != null) headers.putAll(play.headers);
+                    headers.putAll(parsed.headers);
+                    routes.add(new Resolved(parsed.url, headers, candidate.name));
+                }
             } catch (Exception failure) {
                 lastFailure = failure instanceof IOException
                         ? (IOException) failure : new IOException(candidate.name + " 解析失败", failure);
@@ -174,48 +176,72 @@ public final class VodSpiderParserResolver {
     }
 
     static Resolved parseResponse(String raw) throws Exception {
-        if (raw == null) return null;
-        String body = raw.trim();
-        if (isHttpUrl(body)) return new Resolved(body, Collections.emptyMap());
-        Object value;
-        try { value = new JSONTokener(body).nextValue(); }
-        catch (JSONException invalid) { return null; }
-        return findPlayable(value, 0);
+        java.util.List<Resolved> routes = parseResponses(raw);
+        return routes.isEmpty() ? null : routes.get(0);
     }
 
-    private static Resolved findPlayable(Object value, int depth) throws Exception {
-        if (depth > 5 || value == null) return null;
+    /** Extracts every distinct HTTP media URL from common parser JSON envelopes. */
+    static java.util.List<Resolved> parseResponses(String raw) throws Exception {
+        if (raw == null) return Collections.emptyList();
+        String body = raw.trim();
+        if (isHttpUrl(body))
+            return Collections.singletonList(new Resolved(body, Collections.emptyMap()));
+        Object value;
+        try { value = new JSONTokener(body).nextValue(); }
+        catch (JSONException invalid) { return Collections.emptyList(); }
+        java.util.ArrayList<Resolved> extracted = new java.util.ArrayList<>();
+        collectPlayable(value, 0, Collections.<String,String>emptyMap(), extracted);
+        // Parser payloads often repeat the same URL at root and inside data/list.
+        // Keep the first occurrence so its nearest, most-specific headers win.
+        java.util.LinkedHashMap<String,Resolved> distinct = new java.util.LinkedHashMap<>();
+        for (Resolved route : extracted) {
+            if (route != null && isHttpUrl(route.url)) distinct.putIfAbsent(routeIdentity(route), route);
+        }
+        return Collections.unmodifiableList(new java.util.ArrayList<>(distinct.values()));
+    }
+
+    /** URL alone is not a sufficient identity: the same CDN URL may require different auth headers. */
+    private static String routeIdentity(Resolved route) {
+        java.util.TreeMap<String, String> normalized = new java.util.TreeMap<>();
+        for (Map.Entry<String, String> entry : route.headers.entrySet()) {
+            normalized.put(entry.getKey().toLowerCase(java.util.Locale.ROOT), entry.getValue());
+        }
+        return SourceSelectionPolicy.endpointKey(route.url) + "\\n" + normalized.toString();
+    }
+
+    private static void collectPlayable(Object value, int depth,
+                                         Map<String,String> inheritedHeaders,
+                                         java.util.List<Resolved> routes) throws Exception {
+        if (depth > 5 || value == null || routes.size() >= 16) return;
         if (value instanceof String) {
             String text = ((String) value).trim();
-            if (isHttpUrl(text)) return new Resolved(text, Collections.emptyMap());
-            if (text.startsWith("{") || text.startsWith("[")) {
-                try { return findPlayable(new JSONTokener(text).nextValue(), depth + 1); }
-                catch (JSONException ignored) { return null; }
+            if (isHttpUrl(text)) {
+                routes.add(new Resolved(text, inheritedHeaders));
+            } else if (text.startsWith("{") || text.startsWith("[")) {
+                try { collectPlayable(new JSONTokener(text).nextValue(), depth + 1,
+                        inheritedHeaders, routes); }
+                catch (JSONException ignored) { }
             }
-            return null;
+            return;
         }
         if (value instanceof JSONArray) {
             JSONArray array = (JSONArray) value;
-            for (int i = 0; i < array.length(); i++) {
-                Resolved found = findPlayable(array.opt(i), depth + 1);
-                if (found != null) return found;
-            }
-            return null;
+            for (int i = 0; i < array.length() && routes.size() < 16; i++)
+                collectPlayable(array.opt(i), depth + 1, inheritedHeaders, routes);
+            return;
         }
-        if (!(value instanceof JSONObject)) return null;
+        if (!(value instanceof JSONObject)) return;
         JSONObject object = (JSONObject) value;
+        LinkedHashMap<String,String> headers = new LinkedHashMap<>(inheritedHeaders);
+        headers.putAll(parseHeaders(object));
         String url = firstUrl(object, "url", "playUrl", "play_url", "src");
-        if (isHttpUrl(url)) return new Resolved(url, parseHeaders(object));
-        for (String key : new String[]{"data", "result", "info", "response"}) {
+        if (isHttpUrl(url)) routes.add(new Resolved(url, headers));
+        for (String key : new String[]{"data", "result", "info", "response", "list", "urls"}) {
+            if (routes.size() >= 16) break;
             Object nested = object.opt(key);
-            Resolved found = findPlayable(nested, depth + 1);
-            if (found != null) {
-                LinkedHashMap<String, String> headers = new LinkedHashMap<>(found.headers);
-                headers.putAll(parseHeaders(object));
-                return new Resolved(found.url, headers);
-            }
+            if (nested != null)
+                collectPlayable(nested, depth + 1, headers, routes);
         }
-        return null;
     }
 
     private static String firstUrl(JSONObject object, String... keys) {

@@ -74,9 +74,9 @@ public final class VodEpisodeRoutePolicy {
                 VodSpiderProtocol.Quality quality = play.qualities.get(i);
                 if (quality == null || !SourceSelectionPolicy.isHttpUrl(quality.url)) continue;
                 boolean duplicate = false;
-                String endpoint = SourceSelectionPolicy.endpointKey(quality.url);
+                String identity = routeIdentity(quality.url, mergedHeaders);
                 for (Candidate current : routes) {
-                    if (endpoint.equals(SourceSelectionPolicy.endpointKey(current.url))) {
+                    if (identity.equals(routeIdentity(current.url, current.requestHeaders))) {
                         duplicate = true;
                         break;
                     }
@@ -110,9 +110,9 @@ public final class VodEpisodeRoutePolicy {
             for (VodSpiderParserResolver.Resolved resolved : resolvedRoutes) {
                 if (resolved == null || !SourceSelectionPolicy.isHttpUrl(resolved.url)) continue;
                 boolean duplicate = false;
-                String endpoint = SourceSelectionPolicy.endpointKey(resolved.url);
+                String identity = routeIdentity(resolved.url, resolved.headers);
                 for (Candidate current : routes) {
-                    if (endpoint.equals(SourceSelectionPolicy.endpointKey(current.url))) {
+                    if (identity.equals(routeIdentity(current.url, current.requestHeaders))) {
                         duplicate = true;
                         break;
                     }
@@ -184,6 +184,23 @@ public final class VodEpisodeRoutePolicy {
         }
     }
 
+    /**
+     * A media endpoint may serve different accounts or origins depending on request headers.
+     * Keep those as separate fallback routes; normalize header names but preserve values.
+     */
+    private static String routeIdentity(String url, Map<String, String> headers) {
+        java.util.TreeMap<String, String> normalized = new java.util.TreeMap<>();
+        if (headers != null) {
+            for (Map.Entry<String, String> entry : headers.entrySet()) {
+                if (entry.getKey() != null) {
+                    normalized.put(entry.getKey().toLowerCase(Locale.ROOT),
+                            entry.getValue() == null ? "" : entry.getValue());
+                }
+            }
+        }
+        return SourceSelectionPolicy.endpointKey(url) + "\n" + normalized.toString();
+    }
+
     private VodEpisodeRoutePolicy() {}
 
     /** Preserves source order, groups normalized episode titles, and removes duplicate URLs. */
@@ -236,15 +253,40 @@ public final class VodEpisodeRoutePolicy {
 
     /** Returns the next candidate after the active URL, or -1 when exhausted. */
     public static int nextCandidateIndex(List<Candidate> candidates, String currentUrl) {
+        return nextCandidateIndex(candidates, currentUrl, null);
+    }
+
+    /**
+     * Header-aware advancement is required when one endpoint serves multiple accounts.
+     * Current playback headers may include provider defaults in addition to the candidate's
+     * own overrides, so candidate headers are matched as a case-insensitive subset.
+     */
+    public static int nextCandidateIndex(List<Candidate> candidates, String currentUrl,
+                                         Map<String, String> currentHeaders) {
         if (candidates == null || candidates.isEmpty()) return -1;
         int current = -1;
         if (currentUrl != null) {
-            for (int i = 0; i < candidates.size(); i++) {
-                Candidate candidate = candidates.get(i);
-                if (candidate != null && SourceSelectionPolicy.endpointKey(candidate.url)
-                        .equals(SourceSelectionPolicy.endpointKey(currentUrl))) {
-                    current = i;
-                    break;
+            String endpoint = SourceSelectionPolicy.endpointKey(currentUrl);
+            if (currentHeaders != null) {
+                for (int i = 0; i < candidates.size(); i++) {
+                    Candidate candidate = candidates.get(i);
+                    if (candidate != null && endpoint.equals(
+                            SourceSelectionPolicy.endpointKey(candidate.url))
+                            && headersMatch(candidate.requestHeaders, currentHeaders)) {
+                        current = i;
+                        break;
+                    }
+                }
+            }
+            // Preserve legacy behavior for route groups without a header identity match.
+            if (current < 0) {
+                for (int i = 0; i < candidates.size(); i++) {
+                    Candidate candidate = candidates.get(i);
+                    if (candidate != null && endpoint.equals(
+                            SourceSelectionPolicy.endpointKey(candidate.url))) {
+                        current = i;
+                        break;
+                    }
                 }
             }
         }
@@ -255,6 +297,27 @@ public final class VodEpisodeRoutePolicy {
             next++;
         }
         return -1;
+    }
+
+    private static boolean headersMatch(Map<String, String> candidateHeaders,
+                                        Map<String, String> currentHeaders) {
+        if (candidateHeaders == null || candidateHeaders.isEmpty()) return true;
+        if (currentHeaders == null || currentHeaders.isEmpty()) return false;
+        for (Map.Entry<String, String> expected : candidateHeaders.entrySet()) {
+            String expectedName = expected.getKey();
+            if (expectedName == null) continue;
+            boolean found = false;
+            for (Map.Entry<String, String> actual : currentHeaders.entrySet()) {
+                if (actual.getKey() != null
+                        && expectedName.equalsIgnoreCase(actual.getKey())
+                        && java.util.Objects.equals(expected.getValue(), actual.getValue())) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return false;
+        }
+        return true;
     }
 
     private static String normalize(String value) {

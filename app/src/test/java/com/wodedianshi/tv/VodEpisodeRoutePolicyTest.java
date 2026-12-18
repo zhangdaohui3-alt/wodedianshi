@@ -274,4 +274,46 @@ public class VodEpisodeRoutePolicyTest {
         assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(group.candidates, route.url));
     }
 
+
+
+    @Test public void sameUrlAuthenticationFallbackAdvancesByActiveHeaderIdentity() throws Exception {
+        String payload = "{\"data\":["
+                + "{\"url\":\"https://cdn.example/shared.m3u8\",\"header\":{\"Authorization\":\"Bearer A\"}},"
+                + "{\"url\":\"https://cdn.example/shared.m3u8\",\"header\":{\"Authorization\":\"Bearer B\"}}]}";
+        List<VodSpiderParserResolver.Resolved> parsed =
+                VodSpiderParserResolver.parseResponses(payload);
+        VodEpisodeRoutePolicy.RouteGroup group =
+                VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResults(
+                        "provider:auth", "episode:1", "第1集", parsed);
+        java.util.Map<String, String> first = java.util.Collections.singletonMap(
+                "Authorization", "Bearer A");
+        java.util.Map<String, String> second = java.util.Collections.singletonMap(
+                "Authorization", "Bearer B");
+        assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(
+                group.candidates, group.candidates.get(0).url, first));
+        assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(
+                group.candidates, group.candidates.get(1).url, second));
+    }
+
+    @Test public void resolvedSpiderRoutesKeepSameUrlWhenAuthenticationHeadersDiffer() throws Exception {
+        String payload = "{\"data\":["
+                + "{\"url\":\"https://cdn.example/shared.m3u8\",\"header\":{\"Authorization\":\"Bearer A\"}},"
+                + "{\"url\":\"https://cdn.example/shared.m3u8\",\"header\":{\"Authorization\":\"Bearer B\"}},"
+                + "{\"url\":\"https://cdn.example/shared.m3u8\",\"header\":{\"authorization\":\"Bearer A\"}}]}";
+        List<VodSpiderParserResolver.Resolved> parsed =
+                VodSpiderParserResolver.parseResponses(payload);
+        assertEquals(2, parsed.size());
+
+        VodEpisodeRoutePolicy.RouteGroup group =
+                VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResults(
+                        "provider:catvod:auth", "episode:film:8:1", "第1集", parsed);
+        assertEquals(2, group.candidates.size());
+        assertEquals("Bearer A",
+                group.candidates.get(0).requestHeaders.get("Authorization"));
+        assertEquals("Bearer B",
+                group.candidates.get(1).requestHeaders.get("Authorization"));
+        assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(group.candidates,
+                "https://cdn.example/shared.m3u8"));
+    }
+
 }

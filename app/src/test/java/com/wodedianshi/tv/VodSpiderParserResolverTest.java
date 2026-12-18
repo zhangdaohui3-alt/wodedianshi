@@ -187,4 +187,50 @@ public class VodSpiderParserResolverTest {
         }
     }
 
+
+    @Test public void parserResponseKeepsHeaderDistinctRoutesAndDeduplicatesExactDuplicates() throws Exception {
+        java.util.List<VodSpiderParserResolver.Resolved> routes =
+                VodSpiderParserResolver.parseResponses(
+                        "{\"url\":\"https://cdn.example/a.m3u8\","
+                                + "\"headers\":{\"Referer\":\"https://first.example/\"},"
+                                + "\"data\":[{\"url\":\"https://cdn.example/a.m3u8\","
+                                + "\"headers\":{\"Referer\":\"https://second.example/\"}},"
+                                + "{\"url\":\"https://cdn.example/a.m3u8\","
+                                + "\"headers\":{\"Referer\":\"https://first.example/\"}},"
+                                + "{\"url\":\"https://cdn.example/b.m3u8\"}]}");
+        assertEquals(3, routes.size());
+        assertEquals("https://first.example/", routes.get(0).headers.get("Referer"));
+        assertEquals("https://second.example/", routes.get(1).headers.get("Referer"));
+        assertEquals("https://cdn.example/b.m3u8", routes.get(2).url);
+    }
+
+    @Test public void keepsSameMediaUrlWhenAuthenticationHeadersDiffer() throws Exception {
+        java.util.List<VodSpiderParserResolver.Resolved> routes =
+                VodSpiderParserResolver.parseResponses(
+                        "{\"data\":["
+                                + "{\"url\":\"https://cdn.example/shared.m3u8\","
+                                + "\"headers\":{\"Authorization\":\"Bearer A\"}},"
+                                + "{\"url\":\"https://cdn.example/shared.m3u8\","
+                                + "\"headers\":{\"Authorization\":\"Bearer B\"}},"
+                                + "{\"url\":\"https://cdn.example/shared.m3u8\","
+                                + "\"headers\":{\"Authorization\":\"Bearer A\"}}]}");
+        assertEquals(2, routes.size());
+        assertEquals("Bearer A", routes.get(0).headers.get("Authorization"));
+        assertEquals("Bearer B", routes.get(1).headers.get("Authorization"));
+    }
+
+    @Test public void extractsEveryMediaUrlFromParserJsonArraysAndInheritsHeaders() throws Exception {
+        java.util.List<VodSpiderParserResolver.Resolved> routes =
+                VodSpiderParserResolver.parseResponses(
+                        "{\"headers\":{\"Referer\":\"https://parent.example/\"},"
+                                + "\"data\":[{\"url\":\"https://cdn.example/a.m3u8\"},"
+                                + "{\"playUrl\":\"https://cdn.example/b.m3u8\","
+                                + "\"header\":{\"User-Agent\":\"MyTV-Test\"}}]}");
+        assertEquals(2, routes.size());
+        assertEquals("https://cdn.example/a.m3u8", routes.get(0).url);
+        assertEquals("https://parent.example/", routes.get(0).headers.get("Referer"));
+        assertEquals("https://cdn.example/b.m3u8", routes.get(1).url);
+        assertEquals("https://parent.example/", routes.get(1).headers.get("Referer"));
+        assertEquals("MyTV-Test", routes.get(1).headers.get("User-Agent"));
+    }
 }
