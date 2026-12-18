@@ -341,7 +341,7 @@ public final class VodSpiderHttpClient {
                 value=joined.toString();
             } else value=entry.getValue().get(0);
             if (value != null && value.length() <= MAX_HEADER_VALUE_CHARS
-                    && !hasControl(name) && !hasControl(value)) result.put(name, value);
+                    && !hasControl(name) && (!hasControl(value) || "set-cookie".equalsIgnoreCase(name))) result.put(name, value);
         }
         return result;
     }
