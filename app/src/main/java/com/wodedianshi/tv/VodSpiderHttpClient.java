@@ -335,7 +335,7 @@ public final class VodSpiderHttpClient {
                 StringBuilder joined=new StringBuilder();
                 for(String part:entry.getValue()) {
                     if(part==null||part.length()>MAX_HEADER_VALUE_CHARS||hasControl(part))continue;
-                    if(joined.length()>0)joined.append("\\n");
+                    if(joined.length()>0)joined.append('\n');
                     joined.append(part);
                 }
                 value=joined.toString();
