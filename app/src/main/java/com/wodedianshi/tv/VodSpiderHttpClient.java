@@ -330,7 +330,16 @@ public final class VodSpiderHttpClient {
             String name = entry.getKey();
             if (name == null || name.length() > 128 || result.size() >= 64
                     || entry.getValue() == null || entry.getValue().isEmpty()) continue;
-            String value = entry.getValue().get(0);
+            String value;
+            if ("set-cookie".equalsIgnoreCase(name)) {
+                StringBuilder joined=new StringBuilder();
+                for(String part:entry.getValue()) {
+                    if(part==null||part.length()>MAX_HEADER_VALUE_CHARS||hasControl(part))continue;
+                    if(joined.length()>0)joined.append("\\n");
+                    joined.append(part);
+                }
+                value=joined.toString();
+            } else value=entry.getValue().get(0);
             if (value != null && value.length() <= MAX_HEADER_VALUE_CHARS
                     && !hasControl(name) && !hasControl(value)) result.put(name, value);
         }
