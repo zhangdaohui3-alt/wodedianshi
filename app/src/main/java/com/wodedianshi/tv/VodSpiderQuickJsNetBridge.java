@@ -140,6 +140,22 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
         }
     }
 
+    /** Parse CatVod byte limits without silently truncating fractional or string values. */
+    static long positiveLongOption(org.json.JSONObject options, String key, long fallback) {
+        if (options == null || !options.has(key)) return fallback;
+        Object raw = options.opt(key);
+        if (!(raw instanceof Number))
+            throw new IllegalArgumentException("Spider download " + key + " must be an integer");
+        try {
+            long value = new java.math.BigDecimal(raw.toString()).longValueExact();
+            if (value <= 0)
+                throw new IllegalArgumentException("Spider download " + key + " must be positive");
+            return value;
+        } catch (NumberFormatException | ArithmeticException invalid) {
+            throw new IllegalArgumentException("Spider download " + key + " must be a positive integer", invalid);
+        }
+    }
+
     private String download(String id, String url, String relativePath, String optionsJson) {
         ensureOpen();
         if (relativePath == null || relativePath.trim().isEmpty())
@@ -158,13 +174,8 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
                     ? new org.json.JSONObject() : new org.json.JSONObject(optionsJson);
             // CatVod's contract leaves the transfer unbounded unless maxBytes is supplied.
             // Keep the limit long-sized so large VOD assets are not silently truncated at 256 MiB.
-            long maxBytes = options.has("maxBytes")
-                    ? options.getLong("maxBytes") : Long.MAX_VALUE;
-            long expectedSize = options.optLong("size", 0L);
-            if (maxBytes <= 0)
-                throw new IllegalArgumentException("Spider download maxBytes must be positive");
-            if (options.has("size") && expectedSize <= 0)
-                throw new IllegalArgumentException("Spider download size must be positive");
+            long maxBytes = positiveLongOption(options, "maxBytes", Long.MAX_VALUE);
+            long expectedSize = positiveLongOption(options, "size", 0L);
             if (expectedSize > maxBytes)
                 throw new IllegalArgumentException("Spider download size exceeds maxBytes");
 
@@ -188,9 +199,9 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
                 long written = 0;
                 int count;
                 while ((count = input.read(buffer)) != -1) {
-                    written += count;
-                    if (written > maxBytes)
+                    if (count > maxBytes - written)
                         throw new IllegalStateException("Spider download exceeded maxBytes");
+                    written += count;
                     output.write(buffer, 0, count);
                 }
                 if (expectedSize > 0 && written != expectedSize)
