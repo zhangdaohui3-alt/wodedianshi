@@ -470,8 +470,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
                 if(e.getKey()!=null&&e.getValue()!=null)headers.put(String.valueOf(e.getKey()),String.valueOf(e.getValue()));
             headers=VodSpiderHttpClient.headersForOrigin(site.api,url,headers);
             Object rawBody=opts.get("body");
-            byte[] body=rawBody==null||!"POST".equalsIgnoreCase(method)?null:String.valueOf(rawBody).getBytes(StandardCharsets.UTF_8);
-            if(body!=null&&body.length>4*1024*1024)throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+            byte[] body="POST".equalsIgnoreCase(method)?requestBodyBytes(rawBody):null;
             VodSpiderHttpClient.Response response=VodSpiderHttpClient.request(url,method,headers,body,null,
                 (int)Math.min(15000,Math.max(500,site.timeoutSeconds*1000)),4*1024*1024);
             Map<String,Object> result=new LinkedHashMap<>();
@@ -480,6 +479,57 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             result.put("contentType",response.contentType==null?"":response.contentType);
             return result;
         }catch(Exception e){throw new CompletionException(e);}
+    }
+
+    /** Converts CatVod binary POST values without String.valueOf(array) corruption. */
+    static byte[] requestBodyBytes(Object value) throws Exception {
+        if (value == null) return null;
+        if (value instanceof byte[]) {
+            byte[] bytes = ((byte[]) value).clone();
+            if (bytes.length > 4 * 1024 * 1024) throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+            return bytes;
+        }
+        if (value instanceof String) {
+            byte[] bytes = ((String) value).getBytes(StandardCharsets.UTF_8);
+            if (bytes.length > 4 * 1024 * 1024) throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+            return bytes;
+        }
+        if (value instanceof QuickJS.Json) {
+            String json = ((QuickJS.Json) value).text().trim();
+            if (json.startsWith("[")) value = new org.json.JSONArray(json);
+            else if (json.startsWith("{")) {
+                org.json.JSONObject object = new org.json.JSONObject(json);
+                if (!object.has("base64")) throw new IllegalArgumentException("Spider binary body object requires base64");
+                String encoded = object.getString("base64");
+                if (encoded.length() > ((4 * 1024 * 1024 + 2) / 3) * 4 + 4)
+                    throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+                byte[] bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
+                if (bytes.length > 4 * 1024 * 1024) throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+                return bytes;
+            } else if (json.startsWith("\"")) {
+                value = new org.json.JSONTokener(json).nextValue();
+                if (value instanceof String) return requestBodyBytes(value);
+                throw new IllegalArgumentException("Spider request body JSON string is invalid");
+            } else {
+                throw new IllegalArgumentException("Spider request body must be text, bytes or byte array");
+            }
+        }
+        final int size;
+        if (value instanceof org.json.JSONArray) size = ((org.json.JSONArray) value).length();
+        else if (value instanceof java.util.List) size = ((java.util.List<?>) value).size();
+        else throw new IllegalArgumentException("Spider request body must be text, bytes or byte array");
+        if (size > 4 * 1024 * 1024) throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
+        byte[] bytes = new byte[size];
+        for (int i = 0; i < size; i++) {
+            Object item = value instanceof org.json.JSONArray
+                    ? ((org.json.JSONArray) value).get(i) : ((java.util.List<?>) value).get(i);
+            if (!(item instanceof Number)) throw new IllegalArgumentException("Spider binary body entries must be integers");
+            double number = ((Number) item).doubleValue();
+            if (number < 0 || number > 255 || number != Math.rint(number))
+                throw new IllegalArgumentException("Spider binary body byte is outside 0..255");
+            bytes[i] = (byte) ((int) number);
+        }
+        return bytes;
     }
 
     private static Map<?,?> objectMap(Object value) throws Exception {
