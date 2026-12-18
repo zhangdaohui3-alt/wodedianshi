@@ -572,6 +572,28 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         return localProxyUrl;
     }
 
+    /** Shared endpoint registration for non-Java Spider runtimes. */
+    public static String registerProxyEndpoint(String siteKey,
+            VodSpiderLocalProxyServer.ProxyHandler handler) throws IOException {
+        if (siteKey == null || siteKey.trim().isEmpty())
+            throw new IllegalArgumentException("siteKey is required");
+        String url = localProxyServer().register(handler);
+        SITE_PROXY_URLS.put(siteKey, url);
+        LAST_SITE_KEY = siteKey;
+        return url;
+    }
+
+    public static void unregisterProxyEndpoint(String siteKey, String url) {
+        if (url == null) return;
+        VodSpiderLocalProxyServer current = LOCAL_PROXY_SERVER;
+        if (current != null) current.unregister(url);
+        if (siteKey != null) SITE_PROXY_URLS.remove(siteKey, url);
+    }
+
+    public static String toLanProxyUrl(String localUrl) throws IOException {
+        return VodSpiderLocalProxyServer.toLanUrl(localUrl, VodSpiderLocalProxyServer.getLanAddress());
+    }
+
     /** Host endpoint lookup used by the clean-room CatVod Spider proxyUrl API. */
     public static String getProxyBaseUrl(String siteKey, boolean local) {
         String value = SITE_PROXY_URLS.get(siteKey);

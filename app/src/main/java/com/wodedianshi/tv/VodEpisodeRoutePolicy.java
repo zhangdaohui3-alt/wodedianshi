@@ -278,15 +278,37 @@ public final class VodEpisodeRoutePolicy {
                     }
                 }
             }
-            // Preserve legacy behavior for route groups without a header identity match.
+            // A URL can represent multiple credential variants. If headers were supplied
+            // but none identifies the active variant, never silently rewind to the first
+            // credential: that can replay a failed account forever. Keep the legacy URL-only
+            // fallback only when this endpoint has exactly one candidate.
             if (current < 0) {
+                int endpointMatches = 0;
+                int onlyMatch = -1;
                 for (int i = 0; i < candidates.size(); i++) {
                     Candidate candidate = candidates.get(i);
                     if (candidate != null && endpoint.equals(
                             SourceSelectionPolicy.endpointKey(candidate.url))) {
-                        current = i;
-                        break;
+                        endpointMatches++;
+                        onlyMatch = i;
                     }
+                }
+                if (currentHeaders == null) {
+                    // Preserve the legacy URL-only contract: when credentials are
+                    // unavailable, advance from the first matching route so the
+                    // remaining same-endpoint variants are still tried in order.
+                    for (int i = 0; i < candidates.size(); i++) {
+                        Candidate candidate = candidates.get(i);
+                        if (candidate != null && endpoint.equals(
+                                SourceSelectionPolicy.endpointKey(candidate.url))) {
+                            current = i;
+                            break;
+                        }
+                    }
+                } else if (endpointMatches == 1) {
+                    current = onlyMatch;
+                } else if (endpointMatches > 1) {
+                    return -1;
                 }
             }
         }
