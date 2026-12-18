@@ -107,6 +107,36 @@ public final class VodEpisodeRoutePolicy {
             return new RouteGroup(episodeName.trim(), Collections.singletonList(resolved));
         }
 
+        /** Builds an ordered same-episode route group from all successful HTTP parser results. */
+        public static RouteGroup spiderResolvedPlayResults(String sourceId, String episodeId,
+                                                           String episodeName,
+                                                           List<VodSpiderParserResolver.Resolved> resolvedRoutes) {
+            if (sourceId == null || sourceId.trim().isEmpty()
+                    || episodeId == null || episodeId.trim().isEmpty()
+                    || episodeName == null || episodeName.trim().isEmpty()
+                    || resolvedRoutes == null || resolvedRoutes.isEmpty()) {
+                throw new IllegalArgumentException("Spider resolved routes require provider and episode identity");
+            }
+            ArrayList<Candidate> routes = new ArrayList<>();
+            for (VodSpiderParserResolver.Resolved resolved : resolvedRoutes) {
+                if (resolved == null || !SourceSelectionPolicy.isHttpUrl(resolved.url)) continue;
+                boolean duplicate = false;
+                String endpoint = SourceSelectionPolicy.endpointKey(resolved.url);
+                for (Candidate current : routes) {
+                    if (endpoint.equals(SourceSelectionPolicy.endpointKey(current.url))) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (!duplicate && routes.size() < 128) {
+                    routes.add(spiderQuality(sourceId, episodeId, episodeName,
+                            resolved.parserName, resolved.url, routes.size(), resolved.headers));
+                }
+            }
+            if (routes.isEmpty()) throw new IllegalArgumentException("Spider parsers returned no valid media routes");
+            return new RouteGroup(episodeName.trim(), routes);
+        }
+
         /** Wraps a registered Spider proxy URL while retaining provider/episode identity. */
         public static Candidate spiderProxy(String sourceId, String episodeId, String episodeName,
                                             String proxyUrl, Map<String, String> headers) {
