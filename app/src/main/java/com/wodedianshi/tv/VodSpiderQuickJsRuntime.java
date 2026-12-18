@@ -75,9 +75,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         engine.bind("mytvProxyUrl", args -> proxyUrl(args)).join();
         engine.bind("mytvProxyStreamTake", args -> takeProxyStream(arg(args,0))).join();
         engine.bind("mytvSpiderLog", args -> { Log.d("MyTVSpider","Spider log event"); return null; }).join();
-        String host = "globalThis.__mytvCatVodHost={" +
+        String host = "globalThis.__mytvCatVodStreams=new Map();globalThis.__mytvCatVodStreamSeq=0;globalThis.__mytvCatVodHost={" +
             "siteKey:"+js(site.key)+","+
-            "globalThis.__mytvCatVodStreams=new Map();globalThis.__mytvCatVodStreamSeq=0;"+
             "net:{req:(url,opt={})=>mytvNetReq(url,opt),stream:async(source)=>{const iterator=source&&typeof source[Symbol.asyncIterator]==='function'?source[Symbol.asyncIterator]():source&&typeof source[Symbol.iterator]==='function'?source[Symbol.iterator]():null;if(!iterator)throw new TypeError('net.stream expects an iterable or async iterable');const id=String(++globalThis.__mytvCatVodStreamSeq);globalThis.__mytvCatVodStreams.set(id,iterator);return {contentType:'application/octet-stream',stream:{__mytvGeneratorToken:id}}},openStream:async(url,opt={})=>{const r=await mytvNetStreamOpen(url,opt);const token=r.body.__mytvStreamToken;const decode64=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out=[],v=0,b=0;for(const ch of s){if(ch==='=')break;const n=a.indexOf(ch);if(n<0)continue;v=(v<<6)|n;b+=6;if(b>=8){b-=8;out.push((v>>b)&255)}}return new Uint8Array(out).buffer};return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetStreamRead(token,size);return chunk==null?null:decode64(chunk)},close:()=>mytvNetStreamClose(token),toJSON:()=>({__mytvStreamToken:token})}}},"+
             "local:{get:k=>{const v=mytvLocalGet(k);return v==null?null:JSON.parse(v)},set:(k,v)=>mytvLocalSet(k,JSON.stringify(v)),delete:k=>mytvLocalDelete(k)},"+
             "md5X:s=>mytvMd5(String(s??'')),sha256X:s=>mytvSha256(String(s??'')),randomX:n=>mytvRandom(Number(n)||0)," +
