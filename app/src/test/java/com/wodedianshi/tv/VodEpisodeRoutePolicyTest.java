@@ -293,6 +293,11 @@ public class VodEpisodeRoutePolicyTest {
                 group.candidates, group.candidates.get(0).url, first));
         assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(
                 group.candidates, group.candidates.get(1).url, second));
+        // A stale/unknown credential must not fall back to the first URL variant.
+        java.util.Map<String, String> unknown = java.util.Collections.singletonMap(
+                "Authorization", "Bearer EXPIRED");
+        assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(
+                group.candidates, group.candidates.get(0).url, unknown));
     }
 
     @Test public void resolvedSpiderRoutesKeepSameUrlWhenAuthenticationHeadersDiffer() throws Exception {
