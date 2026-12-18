@@ -77,7 +77,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         engine.bind("mytvSpiderLog", args -> { Log.d("MyTVSpider","Spider log event"); return null; }).join();
         String host = "globalThis.__mytvCatVodHost={" +
             "siteKey:"+js(site.key)+","+
-            "net:{req:(url,opt={})=>mytvNetReq(url,opt),stream:async(url,opt={})=>{const r=await mytvNetStreamOpen(url,opt);return {code:r.code,contentType:r.contentType,headers:r.headers,stream:r.body}},openStream:async(url,opt={})=>{const r=await mytvNetStreamOpen(url,opt);const token=r.body.__mytvStreamToken;const decode64=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out=[],v=0,b=0;for(const ch of s){if(ch==='=')break;const n=a.indexOf(ch);if(n<0)continue;v=(v<<6)|n;b+=6;if(b>=8){b-=8;out.push((v>>b)&255)}}return new Uint8Array(out).buffer};return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetStreamRead(token,size);return chunk==null?null:decode64(chunk)},close:()=>mytvNetStreamClose(token),toJSON:()=>({__mytvStreamToken:token})}}},"+
+            "globalThis.__mytvCatVodStreams=new Map();globalThis.__mytvCatVodStreamSeq=0;"+
+            "net:{req:(url,opt={})=>mytvNetReq(url,opt),stream:async(source)=>{const iterator=source&&typeof source[Symbol.asyncIterator]==='function'?source[Symbol.asyncIterator]():source&&typeof source[Symbol.iterator]==='function'?source[Symbol.iterator]():null;if(!iterator)throw new TypeError('net.stream expects an iterable or async iterable');const id=String(++globalThis.__mytvCatVodStreamSeq);globalThis.__mytvCatVodStreams.set(id,iterator);return {contentType:'application/octet-stream',stream:{__mytvGeneratorToken:id}}},openStream:async(url,opt={})=>{const r=await mytvNetStreamOpen(url,opt);const token=r.body.__mytvStreamToken;const decode64=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out=[],v=0,b=0;for(const ch of s){if(ch==='=')break;const n=a.indexOf(ch);if(n<0)continue;v=(v<<6)|n;b+=6;if(b>=8){b-=8;out.push((v>>b)&255)}}return new Uint8Array(out).buffer};return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetStreamRead(token,size);return chunk==null?null:decode64(chunk)},close:()=>mytvNetStreamClose(token),toJSON:()=>({__mytvStreamToken:token})}}},"+
             "local:{get:k=>{const v=mytvLocalGet(k);return v==null?null:JSON.parse(v)},set:(k,v)=>mytvLocalSet(k,JSON.stringify(v)),delete:k=>mytvLocalDelete(k)},"+
             "md5X:s=>mytvMd5(String(s??'')),sha256X:s=>mytvSha256(String(s??'')),randomX:n=>mytvRandom(Number(n)||0)," +
             "aesX:(...a)=>mytvAes(...a),desX:(...a)=>mytvDes(...a),rsaX:(...a)=>mytvRsa(...a),joinUrl:(a,b)=>mytvJoinUrl(a,b)," +
@@ -95,7 +96,10 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             "const s=new C();globalThis.__mytvSpider=s;"+
             "globalThis.__mytvBridge={call:async(m,a)=>{const f=s[m];"+
             "if(typeof f!=='function')throw new Error('Spider entrypoint unavailable: '+m);"+
-            "const v=await f.apply(s,a||[]);return typeof v==='string'?v:JSON.stringify(v==null?{}:v)}};"+
+            "const v=await f.apply(s,a||[]);return typeof v==='string'?v:JSON.stringify(v==null?{}:v)},"+
+            "streamNext:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const key=String(id);const it=streams.get(key);if(!it)return JSON.stringify({done:true});const step=await it.next();if(step.done){streams.delete(key);return JSON.stringify({done:true})};const value=step.value;const bytes=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):null;if(!bytes)throw new TypeError('Spider stream chunks must be ArrayBuffer or TypedArray');if(bytes.byteLength>1048576)throw new RangeError('Spider stream chunk exceeds 1 MiB');const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let encoded='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],hasB=i+1<bytes.length,hasC=i+2<bytes.length,b=hasB?bytes[i+1]:0,c=hasC?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;encoded+=chars[(n>>18)&63]+chars[(n>>12)&63]+(hasB?chars[(n>>6)&63]:'=')+(hasC?chars[n&63]:'=')}return JSON.stringify({done:false,base64:encoded})},"+
+            "streamClose:async(id)=>{const streams=globalThis.__mytvCatVodStreams;const key=String(id);const it=streams.get(key);streams.delete(key);if(it&&typeof it.return==='function')await it.return();return true},"+
+            "streamCloseAll:async()=>{const streams=globalThis.__mytvCatVodStreams;const pending=Array.from(streams.values());streams.clear();await Promise.all(pending.map(it=>typeof it.return==='function'?Promise.resolve(it.return()).catch(()=>{}):Promise.resolve()));return true}};"+
             "if(typeof s.init==='function')await s.init("+js(site.ext==null?"":site.ext)+");";
         engine.evaluateModule(code,site.api+"#mytv-bootstrap").get(timeout(),TimeUnit.MILLISECONDS);
     }
@@ -178,6 +182,26 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             throw new IllegalArgumentException("QuickJS proxy MIME type is required");
         Object bodyValue = tuple.get(2);
         if (bodyValue instanceof org.json.JSONObject
+                && ((org.json.JSONObject) bodyValue).has("__mytvGeneratorToken")) {
+            String token = ((org.json.JSONObject) bodyValue).getString("__mytvGeneratorToken");
+            Map<String,String> streamHeaders = new LinkedHashMap<>();
+            if (tuple.length() > 3 && !tuple.isNull(3)) {
+                Map<?,?> rawHeaders = objectMap(tuple.get(3));
+                for (Map.Entry<?,?> entry : rawHeaders.entrySet()) {
+                    if (!(entry.getKey() instanceof String) || !(entry.getValue() instanceof String))
+                        throw new IllegalArgumentException("QuickJS proxy headers must be string pairs");
+                    String name = ((String) entry.getKey()).trim();
+                    String value = (String) entry.getValue();
+                    if (name.isEmpty() || name.indexOf('\\r') >= 0 || name.indexOf('\\n') >= 0
+                            || value.indexOf('\\r') >= 0 || value.indexOf('\\n') >= 0)
+                        throw new IllegalArgumentException("QuickJS proxy header contains invalid characters");
+                    streamHeaders.put(name, value);
+                }
+            }
+            return VodSpiderProxyResponse.from(new Object[]{status, mime,
+                    new QuickJsGeneratorInputStream(token), streamHeaders});
+        }
+        if (bodyValue instanceof org.json.JSONObject
                 && ((org.json.JSONObject) bodyValue).has("__mytvStreamToken")) {
             String token = ((org.json.JSONObject) bodyValue).getString("__mytvStreamToken");
             Map<String,String> streamHeaders = new LinkedHashMap<>();
@@ -242,6 +266,81 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         }
         return VodSpiderProxyResponse.from(new Object[]{status, mime,
                 new java.io.ByteArrayInputStream(body), headers});
+    }
+
+    private String invokeStreamBridge(String method, String token) throws Exception {
+        Object value = engine.invokeTimed(timeout(), "__mytvBridge", method,
+                f -> {}, () -> {}, token).get(timeout() + 1000, TimeUnit.MILLISECONDS);
+        return value == null ? "{}" : String.valueOf(value);
+    }
+
+    /** Pulls one generator chunk at a time on the QuickJS executor; the HTTP thread never touches JS values. */
+    private final class QuickJsGeneratorInputStream extends InputStream {
+        private final String token;
+        private final java.util.concurrent.atomic.AtomicBoolean streamClosed =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        private byte[] current = new byte[0];
+        private int offset;
+        private boolean eof;
+
+        QuickJsGeneratorInputStream(String token) {
+            if (token == null || token.isEmpty()) throw new IllegalArgumentException("QuickJS generator token is empty");
+            this.token = token;
+        }
+
+        @Override public int read() throws java.io.IOException {
+            byte[] one = new byte[1];
+            int count = read(one, 0, 1);
+            return count < 0 ? -1 : one[0] & 0xff;
+        }
+
+        @Override public int read(byte[] target, int start, int length) throws java.io.IOException {
+            if (target == null) throw new NullPointerException("target");
+            if (start < 0 || length < 0 || length > target.length - start)
+                throw new IndexOutOfBoundsException();
+            if (length == 0) return 0;
+            if (streamClosed.get()) return -1;
+            int emptyChunks = 0;
+            while (offset >= current.length) {
+                if (eof || streamClosed.get()) return -1;
+                try {
+                    String encoded = invokeStreamBridge("streamNext", token);
+                    org.json.JSONObject result = new org.json.JSONObject(encoded);
+                    if (result.optBoolean("done", false)) {
+                        eof = true;
+                        return -1;
+                    }
+                    String base64 = result.optString("base64", "");
+                    byte[] next = android.util.Base64.decode(base64, android.util.Base64.NO_WRAP);
+                    if (next.length == 0) {
+                        if (++emptyChunks > 32) throw new java.io.IOException("QuickJS Spider generator emitted too many empty chunks");
+                        continue;
+                    }
+                    current = next;
+                    offset = 0;
+                } catch (Exception failure) {
+                    close();
+                    throw new java.io.IOException("QuickJS Spider stream generator failed", failure);
+                }
+            }
+            int count = Math.min(length, current.length - offset);
+            System.arraycopy(current, offset, target, start, count);
+            offset += count;
+            return count;
+        }
+
+        @Override public void close() {
+            if (!streamClosed.compareAndSet(false, true)) return;
+            try {
+                engine.invokeTimed(Math.min(5000L, timeout()), "__mytvBridge", "streamClose",
+                        f -> {}, () -> {}, token).get(Math.min(5500L, timeout() + 500L), TimeUnit.MILLISECONDS);
+            } catch (Exception ignored) {
+                // The owning Spider session still clears all generator handles on close().
+            }
+            current = new byte[0];
+            offset = 0;
+            eof = true;
+        }
     }
 
     /** Opens an authenticated, unbuffered upstream media response for a JS Spider. */
@@ -409,6 +508,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private void ensureOpen(){if(closed)throw new IllegalStateException("QuickJS Spider session is closed");}
     @Override public synchronized void close(){
         if(closed)return;closed=true;
+        try{engine.invokeTimed(2000,"__mytvBridge","streamCloseAll",f->{},()->{}).get(2500,TimeUnit.MILLISECONDS);}
+        catch(Exception ignored){}
         try{engine.invokeTimed(2000,"__mytvBridge","call",f->{},()->{},"destroy",(Object)new Object[0]).get(2500,TimeUnit.MILLISECONDS);}
         catch(Exception ignored){}
         synchronized (this) {
