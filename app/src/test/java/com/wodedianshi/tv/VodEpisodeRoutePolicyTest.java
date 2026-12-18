@@ -276,6 +276,25 @@ public class VodEpisodeRoutePolicyTest {
 
 
 
+    @Test public void sameUrlAuthenticationFallbackAdvancesByActiveHeaderIdentity() throws Exception {
+        String payload = "{\"data\":["
+                + "{\"url\":\"https://cdn.example/shared.m3u8\",\"header\":{\"Authorization\":\"Bearer A\"}},"
+                + "{\"url\":\"https://cdn.example/shared.m3u8\",\"header\":{\"Authorization\":\"Bearer B\"}}]}";
+        List<VodSpiderParserResolver.Resolved> parsed =
+                VodSpiderParserResolver.parseResponses(payload);
+        VodEpisodeRoutePolicy.RouteGroup group =
+                VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResults(
+                        "provider:auth", "episode:1", "第1集", parsed);
+        java.util.Map<String, String> first = java.util.Collections.singletonMap(
+                "Authorization", "Bearer A");
+        java.util.Map<String, String> second = java.util.Collections.singletonMap(
+                "Authorization", "Bearer B");
+        assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(
+                group.candidates, group.candidates.get(0).url, first));
+        assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(
+                group.candidates, group.candidates.get(1).url, second));
+    }
+
     @Test public void resolvedSpiderRoutesKeepSameUrlWhenAuthenticationHeadersDiffer() throws Exception {
         String payload = "{\"data\":["
                 + "{\"url\":\"https://cdn.example/shared.m3u8\",\"header\":{\"Authorization\":\"Bearer A\"}},"
