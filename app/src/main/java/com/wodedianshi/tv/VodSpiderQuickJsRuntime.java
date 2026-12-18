@@ -7,6 +7,8 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public final class VodSpiderQuickJsRuntime implements AutoCloseable {
+    private static final int MAX_PROXY_BODY_BYTES = 8 * 1024 * 1024;
+    private static final int MAX_PROXY_JSON_CHARS = 12 * 1024 * 1024;
     private static final ExecutorService HTTP = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "MyTV-Spider-HTTP"); t.setDaemon(true); return t;
     });
@@ -153,43 +155,66 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         }
     }
 
-    /** CatVod tuple proxy adapter. Bodies are bounded; JS streaming bodies need the stream bridge. */
+    /** CatVod tuple adapter. This is bounded buffering, not a JS streaming bridge. */
     private VodSpiderProxyResponse proxyResponse(Map<String,String> params) throws Exception {
         String encoded = call("proxy", params == null ? Collections.emptyMap() : params);
+        if (encoded == null || encoded.length() > MAX_PROXY_JSON_CHARS)
+            throw new IllegalArgumentException("QuickJS proxy JSON exceeds the 12 MiB transport limit");
         org.json.JSONArray tuple = new org.json.JSONArray(encoded);
         if (tuple.length() < 3 || tuple.length() > 4)
             throw new IllegalArgumentException("QuickJS proxy must return [status, mime, body, headers?]");
         int status = tuple.getInt(0);
+        if (status < 100 || status > 599)
+            throw new IllegalArgumentException("QuickJS proxy status is outside HTTP range");
         String mime = tuple.getString(1);
+        if (mime == null || mime.trim().isEmpty())
+            throw new IllegalArgumentException("QuickJS proxy MIME type is required");
         Object bodyValue = tuple.get(2);
         byte[] body;
         if (bodyValue instanceof String) {
-            body = ((String) bodyValue).getBytes(StandardCharsets.UTF_8);
+            String text = (String) bodyValue;
+            if (text.length() > MAX_PROXY_BODY_BYTES)
+                throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
+            body = text.getBytes(StandardCharsets.UTF_8);
         } else if (bodyValue instanceof org.json.JSONArray) {
             org.json.JSONArray bytes = (org.json.JSONArray) bodyValue;
-            if (bytes.length() > 8 * 1024 * 1024) throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
+            if (bytes.length() > MAX_PROXY_BODY_BYTES)
+                throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
             body = new byte[bytes.length()];
             for (int i = 0; i < bytes.length(); i++) {
                 int value = bytes.getInt(i);
-                if (value < 0 || value > 255) throw new IllegalArgumentException("QuickJS proxy byte is outside 0..255");
+                if (value < 0 || value > 255)
+                    throw new IllegalArgumentException("QuickJS proxy byte is outside 0..255");
                 body[i] = (byte) value;
             }
-        } else if (bodyValue instanceof org.json.JSONObject && ((org.json.JSONObject) bodyValue).has("base64")) {
-            body = android.util.Base64.decode(((org.json.JSONObject) bodyValue).getString("base64"), android.util.Base64.DEFAULT);
+        } else if (bodyValue instanceof org.json.JSONObject
+                && ((org.json.JSONObject) bodyValue).has("base64")) {
+            String base64 = ((org.json.JSONObject) bodyValue).getString("base64");
+            // Reject before Base64.decode allocates its output buffer.
+            if (base64.length() > ((MAX_PROXY_BODY_BYTES + 2) / 3) * 4 + 4)
+                throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
+            body = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
         } else {
             throw new IllegalArgumentException("QuickJS proxy body must be text, byte array or {base64}");
         }
-        if (body.length > 8 * 1024 * 1024) throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
+        if (body.length > MAX_PROXY_BODY_BYTES)
+            throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
         Map<String,String> headers = new LinkedHashMap<>();
         if (tuple.length() > 3 && !tuple.isNull(3)) {
             Map<?,?> rawHeaders = objectMap(tuple.get(3));
             for (Map.Entry<?,?> entry : rawHeaders.entrySet()) {
                 if (!(entry.getKey() instanceof String) || !(entry.getValue() instanceof String))
                     throw new IllegalArgumentException("QuickJS proxy headers must be string pairs");
-                headers.put((String) entry.getKey(), (String) entry.getValue());
+                String name = ((String) entry.getKey()).trim();
+                if (name.isEmpty() || name.indexOf('\\r') >= 0 || name.indexOf('\\n') >= 0
+                        || ((String) entry.getValue()).indexOf('\\r') >= 0
+                        || ((String) entry.getValue()).indexOf('\\n') >= 0)
+                    throw new IllegalArgumentException("QuickJS proxy header contains invalid characters");
+                headers.put(name, (String) entry.getValue());
             }
         }
-        return VodSpiderProxyResponse.from(new Object[]{status, mime, new java.io.ByteArrayInputStream(body), headers});
+        return VodSpiderProxyResponse.from(new Object[]{status, mime,
+                new java.io.ByteArrayInputStream(body), headers});
     }
 
     private Object request(Object[] args){
