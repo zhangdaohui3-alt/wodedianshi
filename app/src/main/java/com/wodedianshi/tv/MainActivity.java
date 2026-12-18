@@ -4120,8 +4120,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return retryNextSpiderSourceAlternative(item,resumePosition);
     VodEpisodeRoutePolicy.Candidate candidate=item.cmsRouteCandidates.get(nextIndex);
     if(candidate==null||!SourceSelectionPolicy.isHttpUrl(candidate.url))return false;
-    String routeLicense=candidate.sourceId.isEmpty()
-        ?"CMS · "+candidate.sourceName:candidate.sourceName;
+    String routeLicense;
+    if(candidate.sourceId.isEmpty()){
+      routeLicense="CMS · "+candidate.sourceName;
+    }else{
+      // Spider episode identity is encoded in the item's license/title metadata.
+      // Do not replace it with a parser/quality label: cross-provider recovery
+      // needs the exact episode name after this same-provider route is exhausted.
+      String spiderEpisode=spiderEpisodeName(item);
+      routeLicense=spiderEpisode.isEmpty()?item.license:"Spider · "+spiderEpisode;
+    }
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
         routeLicense,item.posterUrl);
     next.playbackHeaders=VodRequestHeaders.merge(item.playbackHeaders,candidate.requestHeaders);
