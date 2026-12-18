@@ -55,11 +55,20 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             String plan=raw instanceof QuickJS.Json?((QuickJS.Json)raw).text():String.valueOf(raw);
             return VodSpiderHtmlQuery.query(html,plan);
         }).join();
+        engine.bind("mytvMd5", args -> VodSpiderCrypto.md5(arg(args,0))).join();
+        engine.bind("mytvSha256", args -> VodSpiderCrypto.sha256(arg(args,0))).join();
+        engine.bind("mytvRandom", args -> VodSpiderCrypto.randomUrlSafe(args.length>0 && args[0] instanceof Number ? ((Number)args[0]).intValue() : 0)).join();
+        engine.bind("mytvAes", args -> VodSpiderCrypto.aes(arg(args,0), boolArg(args,1), arg(args,2), boolArg(args,3), arg(args,4), arg(args,5), boolArg(args,6))).join();
+        engine.bind("mytvDes", args -> VodSpiderCrypto.des(arg(args,0), boolArg(args,1), arg(args,2), boolArg(args,3), arg(args,4), arg(args,5), boolArg(args,6))).join();
+        engine.bind("mytvRsa", args -> VodSpiderCrypto.rsa(arg(args,0), boolArg(args,1), boolArg(args,2), arg(args,3), boolArg(args,4), arg(args,5), boolArg(args,6))).join();
+        engine.bind("mytvJoinUrl", args -> java.net.URI.create(arg(args,0)).resolve(arg(args,1)).toString()).join();
         engine.bind("mytvSpiderLog", args -> { Log.d("MyTVSpider","Spider log event"); return null; }).join();
         String host = "globalThis.__mytvCatVodHost={" +
             "siteKey:"+js(site.key)+","+
             "net:{req:(url,opt={})=>mytvNetReq(url,opt)},"+
             "local:{get:k=>{const v=mytvLocalGet(k);return v==null?null:JSON.parse(v)},set:(k,v)=>mytvLocalSet(k,JSON.stringify(v)),delete:k=>mytvLocalDelete(k)},"+
+            "md5X:s=>mytvMd5(String(s??'')),sha256X:s=>mytvSha256(String(s??'')),randomX:n=>mytvRandom(Number(n)||0)," +
+            "aesX:(...a)=>mytvAes(...a),desX:(...a)=>mytvDes(...a),rsaX:(...a)=>mytvRsa(...a),joinUrl:(a,b)=>mytvJoinUrl(a,b)," +
             "js:{},dialog:async()=>null,wasm:{},"+
             "proxyUrl:()=>'',danmakuUrl:()=>'',openWeb:(url,opt={})=>mytvNetReq(url,opt),"+
             "htmlQuery:(html,plan)=>JSON.parse(mytvHtmlQuery(html,plan)),"+
@@ -138,6 +147,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         return result;
     }
     private static String arg(Object[] a,int i){return a!=null&&i<a.length&&a[i]!=null?String.valueOf(a[i]):"";}
+    private static boolean boolArg(Object[] a,int i){return a!=null&&i<a.length&&Boolean.TRUE.equals(a[i]);}
     private static String js(String s){
         StringBuilder b=new StringBuilder("\"");
         for(int i=0;i<s.length();i++){char c=s.charAt(i);

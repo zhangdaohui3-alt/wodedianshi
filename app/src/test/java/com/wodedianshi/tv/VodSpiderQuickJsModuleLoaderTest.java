@@ -38,6 +38,9 @@ public class VodSpiderQuickJsModuleLoaderTest {
         assertTrue(sdk.contains("playerContent(flag, id, vipFlags)"));
         assertTrue(sdk.contains("searchContent(key, quick, pg"));
         assertTrue(sdk.contains("export default Spider"));
+        assertTrue(sdk.contains("export const md5X"));
+        assertTrue(sdk.contains("export const aesX"));
+        assertTrue(sdk.contains("export const joinUrl"));
     }
 
     @Test public void hostModuleRequiresRuntimeInjection() {
