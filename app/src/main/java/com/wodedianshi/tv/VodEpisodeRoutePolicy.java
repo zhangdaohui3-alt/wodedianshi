@@ -96,17 +96,6 @@ public final class VodEpisodeRoutePolicy {
          * Adapts an externally resolved CatVod parser result into the shared same-episode route pool.
          * The parser page itself is never exposed as a playable URL.
          */
-        public static RouteGroup spiderResolvedPlayResult(String sourceId, String episodeId,
-                                                          String episodeName, String mediaUrl,
-                                                          Map<String, String> requestHeaders) {
-            if (episodeName == null || episodeName.trim().isEmpty()) {
-                throw new IllegalArgumentException("Spider resolved episode name is required");
-            }
-            Candidate resolved = spiderQuality(sourceId, episodeId, episodeName,
-                    "解析线路", mediaUrl, 0, requestHeaders);
-            return new RouteGroup(episodeName.trim(), Collections.singletonList(resolved));
-        }
-
         /** Builds an ordered same-episode route group from all successful HTTP parser results. */
         public static RouteGroup spiderResolvedPlayResults(String sourceId, String episodeId,
                                                            String episodeName,
