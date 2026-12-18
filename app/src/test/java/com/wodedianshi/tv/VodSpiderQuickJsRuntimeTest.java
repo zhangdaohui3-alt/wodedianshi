@@ -48,6 +48,18 @@ public class VodSpiderQuickJsRuntimeTest {
                 VodSpiderQuickJsRuntime.validateCookieValue(" "));
     }
 
+    @Test public void decodesCatVodProxyBase64TupleBodyAndOptionalPrefix() {
+        assertArrayEquals(new byte[]{0, (byte) 255},
+                VodSpiderQuickJsRuntime.decodeProxyBase64Body("AP8="));
+        assertArrayEquals(new byte[]{0, (byte) 255},
+                VodSpiderQuickJsRuntime.decodeProxyBase64Body("base64,AP8="));
+    }
+
+    @Test public void rejectsInvalidCatVodProxyBase64Body() {
+        assertThrows(IllegalArgumentException.class, () ->
+                VodSpiderQuickJsRuntime.decodeProxyBase64Body("not-base64"));
+    }
+
     @Test public void rejectsInvalidBinaryValuesAndOversizedBodies() {
         assertThrows(IllegalArgumentException.class, () ->
                 VodSpiderQuickJsRuntime.requestBodyBytes(new JSONArray("[0,256]")));
