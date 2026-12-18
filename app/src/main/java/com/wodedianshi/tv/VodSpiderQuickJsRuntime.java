@@ -49,7 +49,6 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     }
 
     private void installHost() {
-        netBridge.install(engine);
         engine.bindAsync("mytvNetReq", args -> CompletableFuture.supplyAsync(() -> request(args), HTTP)).join();
         engine.bindAsync("mytvNetStreamOpen", args -> CompletableFuture.supplyAsync(() -> openStream(args), HTTP)).join();
         engine.bindAsync("mytvNetStreamRead", args -> CompletableFuture.supplyAsync(() -> readStream(args), HTTP)).join();
@@ -92,6 +91,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             "htmlQuery:(html,plan)=>JSON.parse(mytvHtmlQuery(html,plan)),"+
             "log:m=>mytvSpiderLog(String(m))};";
         engine.evaluate(host,"<mytv-host>").join();
+        netBridge.install(engine);
     }
 
     private void start() throws Exception {
