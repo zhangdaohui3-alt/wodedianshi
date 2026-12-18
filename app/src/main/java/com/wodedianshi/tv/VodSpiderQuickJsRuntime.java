@@ -62,6 +62,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         engine.bind("mytvDes", args -> VodSpiderCrypto.des(arg(args,0), boolArg(args,1), arg(args,2), boolArg(args,3), arg(args,4), arg(args,5), boolArg(args,6))).join();
         engine.bind("mytvRsa", args -> VodSpiderCrypto.rsa(arg(args,0), boolArg(args,1), boolArg(args,2), arg(args,3), boolArg(args,4), arg(args,5), boolArg(args,6))).join();
         engine.bind("mytvJoinUrl", args -> java.net.URI.create(arg(args,0)).resolve(arg(args,1)).toString()).join();
+        engine.bind("mytvProxyUrl", args -> proxyUrl(args)).join();
         engine.bind("mytvSpiderLog", args -> { Log.d("MyTVSpider","Spider log event"); return null; }).join();
         String host = "globalThis.__mytvCatVodHost={" +
             "siteKey:"+js(site.key)+","+
@@ -70,7 +71,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             "md5X:s=>mytvMd5(String(s??'')),sha256X:s=>mytvSha256(String(s??'')),randomX:n=>mytvRandom(Number(n)||0)," +
             "aesX:(...a)=>mytvAes(...a),desX:(...a)=>mytvDes(...a),rsaX:(...a)=>mytvRsa(...a),joinUrl:(a,b)=>mytvJoinUrl(a,b)," +
             "js:{},dialog:async()=>null,wasm:{},"+
-            "proxyUrl:()=>'',danmakuUrl:()=>'',openWeb:(url,opt={})=>mytvNetReq(url,opt),"+
+            "proxyUrl:(params={},localOnly=true)=>mytvProxyUrl(params,localOnly),danmakuUrl:()=>'',openWeb:(url,opt={})=>mytvNetReq(url,opt),"+
             "htmlQuery:(html,plan)=>JSON.parse(mytvHtmlQuery(html,plan)),"+
             "log:m=>mytvSpiderLog(String(m))};";
         engine.evaluate(host,"<mytv-host>").join();
@@ -111,6 +112,77 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         Object value=engine.invokeTimed(timeout(),"__mytvBridge","call",f->{},()->{},method,(Object)args)
             .get(timeout()+1000,TimeUnit.MILLISECONDS);
         return value==null?"{}":String.valueOf(value);
+    }
+
+    private String proxyUrl(Object[] args) {
+        ensureOpen();
+        try {
+            Map<?,?> raw = objectMap(args != null && args.length > 0 ? args[0] : null);
+            Map<String,String> base = new LinkedHashMap<>();
+            for (Map.Entry<?,?> entry : raw.entrySet()) {
+                if (!(entry.getKey() instanceof String) || !(entry.getValue() instanceof String))
+                    throw new IllegalArgumentException("CatVod proxy parameters must be string pairs");
+                String key = (String) entry.getKey();
+                if (!"siteKey".equals(key)) base.put(key, (String) entry.getValue());
+            }
+            base.put("siteKey", site.key);
+            if (localProxyUrl == null) {
+                synchronized (this) {
+                    if (localProxyUrl == null) {
+                        localProxyUrl = VodSpiderJavaRuntime.registerProxyEndpoint(site.key, requestParams -> {
+                            Map<String,String> merged = new LinkedHashMap<>(base);
+                            if (requestParams != null) merged.putAll(requestParams);
+                            merged.put("siteKey", site.key);
+                            if (base.containsKey("do")) merged.put("do", base.get("do"));
+                            return proxyResponse(merged);
+                        });
+                    }
+                }
+            }
+            boolean localOnly = args == null || args.length < 2 || !Boolean.FALSE.equals(args[1]);
+            return localOnly ? localProxyUrl : VodSpiderJavaRuntime.toLanProxyUrl(localProxyUrl);
+        } catch (Exception failure) {
+            throw new IllegalStateException("Cannot register CatVod QuickJS proxy endpoint", failure);
+        }
+    }
+
+    /** CatVod tuple proxy adapter. Bodies are bounded; JS streaming bodies need the stream bridge. */
+    private VodSpiderProxyResponse proxyResponse(Map<String,String> params) throws Exception {
+        String encoded = call("proxy", params == null ? Collections.emptyMap() : params);
+        org.json.JSONArray tuple = new org.json.JSONArray(encoded);
+        if (tuple.length() < 3 || tuple.length() > 4)
+            throw new IllegalArgumentException("QuickJS proxy must return [status, mime, body, headers?]");
+        int status = tuple.getInt(0);
+        String mime = tuple.getString(1);
+        Object bodyValue = tuple.get(2);
+        byte[] body;
+        if (bodyValue instanceof String) {
+            body = ((String) bodyValue).getBytes(StandardCharsets.UTF_8);
+        } else if (bodyValue instanceof org.json.JSONArray) {
+            org.json.JSONArray bytes = (org.json.JSONArray) bodyValue;
+            if (bytes.length() > 8 * 1024 * 1024) throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
+            body = new byte[bytes.length()];
+            for (int i = 0; i < bytes.length(); i++) {
+                int value = bytes.getInt(i);
+                if (value < 0 || value > 255) throw new IllegalArgumentException("QuickJS proxy byte is outside 0..255");
+                body[i] = (byte) value;
+            }
+        } else if (bodyValue instanceof org.json.JSONObject && ((org.json.JSONObject) bodyValue).has("base64")) {
+            body = android.util.Base64.decode(((org.json.JSONObject) bodyValue).getString("base64"), android.util.Base64.DEFAULT);
+        } else {
+            throw new IllegalArgumentException("QuickJS proxy body must be text, byte array or {base64}");
+        }
+        if (body.length > 8 * 1024 * 1024) throw new IllegalArgumentException("QuickJS proxy body exceeds 8 MiB");
+        Map<String,String> headers = new LinkedHashMap<>();
+        if (tuple.length() > 3 && !tuple.isNull(3)) {
+            Map<?,?> rawHeaders = objectMap(tuple.get(3));
+            for (Map.Entry<?,?> entry : rawHeaders.entrySet()) {
+                if (!(entry.getKey() instanceof String) || !(entry.getValue() instanceof String))
+                    throw new IllegalArgumentException("QuickJS proxy headers must be string pairs");
+                headers.put((String) entry.getKey(), (String) entry.getValue());
+            }
+        }
+        return VodSpiderProxyResponse.from(new Object[]{status, mime, new java.io.ByteArrayInputStream(body), headers});
     }
 
     private Object request(Object[] args){
@@ -163,6 +235,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         if(closed)return;closed=true;
         try{engine.invokeTimed(2000,"__mytvBridge","call",f->{},()->{},"destroy",(Object)new Object[0]).get(2500,TimeUnit.MILLISECONDS);}
         catch(Exception ignored){}
+        if (localProxyUrl != null) { VodSpiderJavaRuntime.unregisterProxyEndpoint(site.key, localProxyUrl); localProxyUrl = null; }
         synchronized(local){local.clear();}modules.clear();engine.close();
     }
 }

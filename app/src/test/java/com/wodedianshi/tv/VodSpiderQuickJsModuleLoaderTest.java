@@ -41,6 +41,7 @@ public class VodSpiderQuickJsModuleLoaderTest {
         assertTrue(sdk.contains("export const md5X"));
         assertTrue(sdk.contains("export const aesX"));
         assertTrue(sdk.contains("export const joinUrl"));
+        assertTrue(sdk.contains("proxyUrl(params = {}, localOnly = true)"));
     }
 
     @Test public void hostModuleRequiresRuntimeInjection() {

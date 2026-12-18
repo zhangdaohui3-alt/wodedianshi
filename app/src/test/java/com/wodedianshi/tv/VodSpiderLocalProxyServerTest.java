@@ -95,6 +95,21 @@ public class VodSpiderLocalProxyServerTest {
         }
     }
 
+    @Test public void sharedRuntimeProxyRegistrationPublishesAndRemovesSiteEndpoint() throws Exception {
+        String siteKey = "quickjs-proxy-test";
+        String localUrl = VodSpiderJavaRuntime.registerProxyEndpoint(siteKey, headers ->
+                VodSpiderProxyResponse.from(new Object[]{200, "text/plain",
+                        new ByteArrayInputStream("ok".getBytes(java.nio.charset.StandardCharsets.UTF_8))}));
+        assertEquals(localUrl, VodSpiderJavaRuntime.getProxyBaseUrl(siteKey, true));
+        VodSpiderJavaRuntime.unregisterProxyEndpoint(siteKey, localUrl);
+        try {
+            VodSpiderJavaRuntime.getProxyBaseUrl(siteKey, true);
+            org.junit.Assert.fail("unregistered proxy endpoint must not remain addressable");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("not registered"));
+        }
+    }
+
     @Test public void expiredSessionReturnsNotFound() throws Exception {
         try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
             String localUrl = server.register(headers -> VodSpiderProxyResponse.from(
