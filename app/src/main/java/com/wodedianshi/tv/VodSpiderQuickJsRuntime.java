@@ -562,7 +562,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
                 String encoded = object.getString("base64");
                 if (encoded.length() > ((4 * 1024 * 1024 + 2) / 3) * 4 + 4)
                     throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
-                byte[] bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
+                byte[] bytes = decodeBase64Body(encoded);
                 if (bytes.length > 4 * 1024 * 1024) throw new IllegalArgumentException("Spider request body exceeds 4 MiB");
                 return bytes;
             } else if (json.startsWith("\"")) {
