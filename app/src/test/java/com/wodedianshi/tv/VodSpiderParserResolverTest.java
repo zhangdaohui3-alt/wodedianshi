@@ -121,4 +121,26 @@ public class VodSpiderParserResolverTest {
             throw new AssertionError("non HTTP parser endpoint must be rejected");
         } catch (IllegalArgumentException expected) { }
     }
+
+    @Test public void spiderPlayerContentHeadersAreForwardedToParserRequest() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(200)
+                    .setBody("https://cdn.example/resolved.m3u8"));
+            server.start();
+            VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
+                    "{\\"parse\\":1,\\"jx\\":\\""+server.url("/jx?url=").toString()+"\\","
+                            + "\\"url\\":\\"https://vip.example/watch\\","
+                            + "\\"header\\":{\\"User-Agent\\":\\"Spider-UA\\","
+                            + "\\"Referer\\":\\"https://provider.example/\\"}}");
+            VodSpiderParserResolver.Resolved result = VodSpiderParserResolver.resolve(
+                    play, Collections.singletonMap("Accept", "application/json"), 5,
+                    Collections.emptyList());
+            assertEquals("https://cdn.example/resolved.m3u8", result.url);
+            RecordedRequest request = server.takeRequest();
+            assertEquals("Spider-UA", request.getHeader("User-Agent"));
+            assertEquals("https://provider.example/", request.getHeader("Referer"));
+            assertEquals("application/json", request.getHeader("Accept"));
+        }
+    }
+
 }
