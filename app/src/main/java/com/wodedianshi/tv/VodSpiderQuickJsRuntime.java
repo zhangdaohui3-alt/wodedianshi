@@ -14,8 +14,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private final QuickJS engine;
     private final VodSpiderQuickJsModuleLoader modules;
     private final Map<String,String> local = new LinkedHashMap<>();
-    // One registered local proxy endpoint per QuickJS Spider session.
-    private volatile String localProxyUrl;
+    // Each CatVod proxyUrl(params) gets its own immutable parameter-bound endpoint.
+    private final Map<String,String> localProxyUrls = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
     private VodSpiderQuickJsRuntime(VodSpiderSiteConfig site) throws Exception {
@@ -128,21 +128,26 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
                 if (!"siteKey".equals(key)) base.put(key, (String) entry.getValue());
             }
             base.put("siteKey", site.key);
-            if (localProxyUrl == null) {
-                synchronized (this) {
-                    if (localProxyUrl == null) {
-                        localProxyUrl = VodSpiderJavaRuntime.registerProxyEndpoint(site.key, requestParams -> {
-                            Map<String,String> merged = new LinkedHashMap<>(base);
-                            if (requestParams != null) merged.putAll(requestParams);
-                            merged.put("siteKey", site.key);
-                            if (base.containsKey("do")) merged.put("do", base.get("do"));
-                            return proxyResponse(merged);
-                        });
-                    }
+            // CatVod may call proxyUrl repeatedly with different do/id/header parameters.
+            // Reusing the first URL silently routes later videos through stale parameters.
+            String parameterKey = new org.json.JSONObject(new java.util.TreeMap<>(base)).toString();
+            String endpoint;
+            synchronized (this) {
+                endpoint = localProxyUrls.get(parameterKey);
+                if (endpoint == null) {
+                    final Map<String,String> bound = new LinkedHashMap<>(base);
+                    endpoint = VodSpiderJavaRuntime.registerProxyEndpoint(site.key, requestParams -> {
+                        Map<String,String> merged = new LinkedHashMap<>(bound);
+                        if (requestParams != null) merged.putAll(requestParams);
+                        merged.put("siteKey", site.key);
+                        if (bound.containsKey("do")) merged.put("do", bound.get("do"));
+                        return proxyResponse(merged);
+                    });
+                    localProxyUrls.put(parameterKey, endpoint);
                 }
             }
             boolean localOnly = args == null || args.length < 2 || !Boolean.FALSE.equals(args[1]);
-            return localOnly ? localProxyUrl : VodSpiderJavaRuntime.toLanProxyUrl(localProxyUrl);
+            return localOnly ? endpoint : VodSpiderJavaRuntime.toLanProxyUrl(endpoint);
         } catch (Exception failure) {
             throw new IllegalStateException("Cannot register CatVod QuickJS proxy endpoint", failure);
         }
@@ -237,7 +242,11 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         if(closed)return;closed=true;
         try{engine.invokeTimed(2000,"__mytvBridge","call",f->{},()->{},"destroy",(Object)new Object[0]).get(2500,TimeUnit.MILLISECONDS);}
         catch(Exception ignored){}
-        if (localProxyUrl != null) { VodSpiderJavaRuntime.unregisterProxyEndpoint(site.key, localProxyUrl); localProxyUrl = null; }
+        synchronized (this) {
+            for (String endpoint : localProxyUrls.values())
+                VodSpiderJavaRuntime.unregisterProxyEndpoint(site.key, endpoint);
+            localProxyUrls.clear();
+        }
         synchronized(local){local.clear();}modules.clear();engine.close();
     }
 }
