@@ -40,7 +40,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             start();
             ok = true;
         } finally {
-            if (!ok) { modules.clear(); engine.close(); }
+            if (!ok) { netBridge.close(); modules.clear(); engine.close(); }
         }
     }
 
