@@ -36,6 +36,18 @@ public class VodSpiderQuickJsRuntimeTest {
                 VodSpiderQuickJsRuntime.requestBodyBytes(base64));
     }
 
+    @Test public void validatesCookieValuesAndHeaderNamesCaseInsensitively() {
+        assertEquals("sid=abc; Path=/",VodSpiderQuickJsRuntime.validateCookieValue(" sid=abc; Path=/ "));
+        assertTrue(VodSpiderQuickJsRuntime.hasHeader(
+                java.util.Collections.singletonMap("cOoKiE","sid=abc"),"Cookie"));
+        assertFalse(VodSpiderQuickJsRuntime.hasHeader(
+                java.util.Collections.singletonMap("Referer","https://example.com"),"Cookie"));
+        assertThrows(IllegalArgumentException.class, () ->
+                VodSpiderQuickJsRuntime.validateCookieValue("sid=abc\\r\\nInjected: yes"));
+        assertThrows(IllegalArgumentException.class, () ->
+                VodSpiderQuickJsRuntime.validateCookieValue(" "));
+    }
+
     @Test public void rejectsInvalidBinaryValuesAndOversizedBodies() {
         assertThrows(IllegalArgumentException.class, () ->
                 VodSpiderQuickJsRuntime.requestBodyBytes(new JSONArray("[0,256]")));
