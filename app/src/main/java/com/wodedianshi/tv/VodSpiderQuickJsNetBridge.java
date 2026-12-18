@@ -30,6 +30,7 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
             "getCookie:url=>mytvNetBridgeCookieGet(id,url),setCookie:(url,cookie)=>mytvNetBridgeCookieSet(id,url,cookie),"+
             "req:async(url,opt={})=>{const r=JSON.parse(await mytvNetBridgeReq(id,url,JSON.stringify(opt||{})));const mode=Number(opt.buffer)||0;if((mode===1||mode===3)&&typeof r.content==='string'){const bytes=decode(r.content);r.content=mode===1?bytes:bytes.buffer}return r},"+
             "json:async(url,opt={})=>{const r=await api.req(url,opt);if(Number(r.code)<200||Number(r.code)>=300)throw new Error('HTTP '+r.code+' '+String(r.content||'').slice(0,512));return JSON.parse(r.content)},"+
+            "openStream:async(url,opt={})=>{const r=JSON.parse(await mytvNetStreamOpen(id,url,JSON.stringify(opt||{})));return {code:r.code,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetStreamRead(r.token,size);return chunk==='EOF'?null:decode(chunk)},close:()=>mytvNetStreamClose(r.token)}},"+
             "ws:async(url,opt={})=>{const r=JSON.parse(await mytvNetBridgeWs(id,url,JSON.stringify(opt||{})));const mode=Number(opt.buffer)||0;if((mode===1||mode===3)&&typeof r.content==='string'){const bytes=decode(r.content);r.content=mode===1?bytes:bytes.buffer}return r},"+
             "connect:(url,opt,callback)=>{if(typeof callback!=='function')throw new TypeError('net.connect callback is required');const token=mytvNetSocketCreate(id,url,JSON.stringify(opt||{}));const socket={send:value=>{if(typeof value==='string')return mytvNetSocketSend(token,value);const view=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):value;return mytvNetSocketSend(token,Array.from(view))},close:()=>mytvNetSocketClose(token),cancel:()=>mytvNetSocketCancel(token)};(async()=>{try{while(true){const raw=await mytvNetSocketNext(token,20000);if(!raw)continue;const event=JSON.parse(raw);if(event.type==='message'&&event.binary)event.content=decode(event.base64);try{callback(socket,event)}catch(e){socket.cancel();break}if(event.type==='close')break}}catch(e){try{callback(socket,{type:'error',error:String(e&&e.message||e)})}catch(ignore){}socket.cancel()}})();return socket},"+
             "session:()=>make(mytvNetSessionCreate(),true),"+
@@ -48,6 +49,7 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
     private final Map<String, String> siteHeaders;
     private final Map<String, Net> sessions = new ConcurrentHashMap<>();
     private final Map<String, SocketState> sockets = new ConcurrentHashMap<>();
+    private final Map<String, StreamState> streams = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
     VodSpiderQuickJsNetBridge(String siteKey, String entryUrl, Map<String, String> siteHeaders) {
@@ -76,6 +78,11 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
                 () -> request(arg(args, 0), arg(args, 1), arg(args, 2)), IO)).join();
         engine.bindAsync("mytvNetBridgeWs", args -> CompletableFuture.supplyAsync(
                 () -> webSocket(arg(args, 0), arg(args, 1), arg(args, 2)), IO)).join();
+        engine.bindAsync("mytvNetStreamOpen", args -> CompletableFuture.supplyAsync(
+                () -> openStream(arg(args, 0), arg(args, 1), arg(args, 2)), IO)).join();
+        engine.bindAsync("mytvNetStreamRead", args -> CompletableFuture.supplyAsync(
+                () -> readStream(arg(args, 0), numberArg(args, 1, 65536)), IO)).join();
+        engine.bind("mytvNetStreamClose", args -> closeStream(arg(args, 0))).join();
         engine.bind("mytvNetBridgeCookieGet", args -> cookieGet(arg(args, 0), arg(args, 1))).join();
         engine.bind("mytvNetBridgeCookieSet", args -> cookieSet(arg(args, 0), arg(args, 1), arg(args, 2))).join();
         engine.bind("mytvNetSocketCreate", args -> connect(arg(args, 0), arg(args, 1), arg(args, 2))).join();
@@ -96,8 +103,55 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
 
     private boolean closeSession(String id) {
         Net session = sessions.remove(id);
-        if (session != null) session.close();
+        if (session != null) {
+            for (Map.Entry<String, StreamState> entry : streams.entrySet())
+                if (id.equals(entry.getValue().ownerId)) closeStream(entry.getKey());
+            session.close();
+        }
         return session != null;
+    }
+
+    private String openStream(String id, String url, String options) {
+        try {
+            Net owner = net(id);
+            Net.StreamResult response = owner.requestStreamAsync(url,
+                    com.github.catvod.net.NetOptions.from(optionsFor(url, options))).join();
+            String token = UUID.randomUUID().toString();
+            streams.put(token, new StreamState(id, response));
+            org.json.JSONObject result = new org.json.JSONObject();
+            result.put("token", token);
+            result.put("code", response.code);
+            result.put("contentType", response.contentType);
+            result.put("headers", new org.json.JSONObject(response.headers));
+            return result.toString();
+        } catch (Exception failure) {
+            throw new IllegalStateException("Spider stream open failed", failure);
+        }
+    }
+
+    private String readStream(String token, int size) {
+        if (size < 1 || size > 1048576) throw new IllegalArgumentException("Spider stream read size must be 1..1048576 bytes");
+        StreamState state = streams.get(token);
+        if (state == null) throw new IllegalStateException("Spider stream is closed or unknown");
+        synchronized (state) {
+            if (streams.get(token) != state) throw new IllegalStateException("Spider stream is closed or unknown");
+            try {
+                byte[] buffer = new byte[size];
+                int count = state.response.read(buffer);
+                if (count < 0) { closeStream(token); return "EOF"; }
+                return android.util.Base64.encodeToString(java.util.Arrays.copyOf(buffer, count), android.util.Base64.NO_WRAP);
+            } catch (Exception failure) {
+                closeStream(token);
+                throw new IllegalStateException("Spider stream read failed", failure);
+            }
+        }
+    }
+
+    private boolean closeStream(String token) {
+        StreamState state = streams.remove(token);
+        if (state == null) return false;
+        try { state.response.close(); } catch (Exception ignored) {}
+        return true;
     }
 
     private String request(String id, String url, String options) {
@@ -289,9 +343,19 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
             if (state.socket != null) state.socket.cancel();
         }
         sockets.clear();
+        for (String token : streams.keySet()) closeStream(token);
         for (Net session : sessions.values()) session.close();
         sessions.clear();
         root.close();
+    }
+
+    private static final class StreamState {
+        final String ownerId;
+        final Net.StreamResult response;
+        StreamState(String ownerId, Net.StreamResult response) {
+            this.ownerId = ownerId;
+            this.response = response;
+        }
     }
 
     private static final class SocketState {
