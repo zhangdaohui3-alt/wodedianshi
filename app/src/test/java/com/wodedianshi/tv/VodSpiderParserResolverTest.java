@@ -191,10 +191,10 @@ public class VodSpiderParserResolverTest {
     @Test public void extractsEveryMediaUrlFromParserJsonArraysAndInheritsHeaders() throws Exception {
         java.util.List<VodSpiderParserResolver.Resolved> routes =
                 VodSpiderParserResolver.parseResponses(
-                        "{\\"headers\\":{\\"Referer\\":\\"https://parent.example/\\"},"
-                                + "\\"data\\":[{\\"url\\":\\"https://cdn.example/a.m3u8\\"},"
-                                + "{\\"playUrl\\":\\"https://cdn.example/b.m3u8\\","
-                                + "\\"header\\":{\\"User-Agent\\":\\"MyTV-Test\\"}}]}");
+                        "{\"headers\":{\"Referer\":\"https://parent.example/\"},"
+                                + "\"data\":[{\"url\":\"https://cdn.example/a.m3u8\"},"
+                                + "{\"playUrl\":\"https://cdn.example/b.m3u8\","
+                                + "\"header\":{\"User-Agent\":\"MyTV-Test\"}}]}");
         assertEquals(2, routes.size());
         assertEquals("https://cdn.example/a.m3u8", routes.get(0).url);
         assertEquals("https://parent.example/", routes.get(0).headers.get("Referer"));
