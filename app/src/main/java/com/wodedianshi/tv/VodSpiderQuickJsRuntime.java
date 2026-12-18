@@ -48,6 +48,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private void installHost() {
         engine.bindAsync("mytvNetReq", args -> CompletableFuture.supplyAsync(() -> request(args), HTTP)).join();
         engine.bindAsync("mytvNetStreamOpen", args -> CompletableFuture.supplyAsync(() -> openStream(args), HTTP)).join();
+        engine.bindAsync("mytvNetStreamRead", args -> CompletableFuture.supplyAsync(() -> readStream(args), HTTP)).join();
+        engine.bind("mytvNetStreamClose", args -> closeStream(arg(args,0))).join();
         engine.bind("mytvLocalGet", args -> { synchronized(local) { return local.get(arg(args,0)); } }).join();
         engine.bind("mytvLocalSet", args -> {
             String k=arg(args,0), v=arg(args,1);
@@ -75,7 +77,7 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         engine.bind("mytvSpiderLog", args -> { Log.d("MyTVSpider","Spider log event"); return null; }).join();
         String host = "globalThis.__mytvCatVodHost={" +
             "siteKey:"+js(site.key)+","+
-            "net:{req:(url,opt={})=>mytvNetReq(url,opt),openStream:(url,opt={})=>mytvNetStreamOpen(url,opt)},"+
+            "net:{req:(url,opt={})=>mytvNetReq(url,opt),openStream:async(url,opt={})=>{const r=await mytvNetStreamOpen(url,opt);const token=r.body.__mytvStreamToken;const decode64=s=>{const a="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";let out=[],v=0,b=0;for(const ch of s){if(ch==="=")break;const n=a.indexOf(ch);if(n<0)continue;v=(v<<6)|n;b+=6;if(b>=8){b-=8;out.push((v>>b)&255)}}return new Uint8Array(out).buffer};return {code:r.code,url:r.url,contentType:r.contentType,headers:r.headers,read:async(size=65536)=>{const chunk=await mytvNetStreamRead(token,size);return chunk==null?null:decode64(chunk)},close:()=>mytvNetStreamClose(token),toJSON:()=>({__mytvStreamToken:token})}}},"+
             "local:{get:k=>{const v=mytvLocalGet(k);return v==null?null:JSON.parse(v)},set:(k,v)=>mytvLocalSet(k,JSON.stringify(v)),delete:k=>mytvLocalDelete(k)},"+
             "md5X:s=>mytvMd5(String(s??'')),sha256X:s=>mytvSha256(String(s??'')),randomX:n=>mytvRandom(Number(n)||0)," +
             "aesX:(...a)=>mytvAes(...a),desX:(...a)=>mytvDes(...a),rsaX:(...a)=>mytvRsa(...a),joinUrl:(a,b)=>mytvJoinUrl(a,b)," +
@@ -268,6 +270,32 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
         } catch (Exception failure) {
             throw new CompletionException(failure);
         }
+    }
+
+    /** Reads one bounded chunk for the CatVod net.openStream reader contract. */
+    private String readStream(Object[] args) {
+        String token = arg(args,0);
+        int size = args != null && args.length > 1 && args[1] instanceof Number
+                ? ((Number) args[1]).intValue() : 65536;
+        if (size < 1 || size > 1048576) throw new IllegalArgumentException("Spider stream read size must be 1..1048576 bytes");
+        VodSpiderHttpClient.StreamResponse response = proxyStreams.get(token);
+        if (response == null) throw new IllegalStateException("QuickJS stream token is expired or already consumed");
+        try {
+            byte[] buffer = new byte[size];
+            int count = response.body().read(buffer);
+            if (count < 0) return null;
+            return android.util.Base64.encodeToString(java.util.Arrays.copyOf(buffer, count), android.util.Base64.NO_WRAP);
+        } catch (Exception failure) {
+            throw new CompletionException(failure);
+        }
+    }
+
+    /** Closes a reader unless its one-shot token has already transferred to the player proxy. */
+    private boolean closeStream(String token) {
+        VodSpiderHttpClient.StreamResponse response = proxyStreams.remove(token);
+        if (response == null) return false;
+        response.close();
+        return true;
     }
 
     /** Transfers stream ownership exactly once from the JS token to the player proxy. */
