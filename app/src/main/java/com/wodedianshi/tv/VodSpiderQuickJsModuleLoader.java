@@ -34,13 +34,13 @@ public final class VodSpiderQuickJsModuleLoader implements QuickJS.ModuleLoader 
             "export const danmakuUrl = (...args) => host.danmakuUrl(...args);\n" +
             "export const openWeb = (...args) => host.openWeb(...args);\n" +
             "export const htmlQuery = (...args) => host.htmlQuery(...args);\n" +
-            "export const md5X = (...args) => host.md5X(...args);\\n" +
-            "export const sha256X = (...args) => host.sha256X(...args);\\n" +
-            "export const randomX = (...args) => host.randomX(...args);\\n" +
-            "export const aesX = (...args) => host.aesX(...args);\\n" +
-            "export const desX = (...args) => host.desX(...args);\\n" +
-            "export const rsaX = (...args) => host.rsaX(...args);\\n" +
-            "export const joinUrl = (...args) => host.joinUrl(...args);\\n" +
+            "export const md5X = (...args) => host.md5X(...args);\n" +
+            "export const sha256X = (...args) => host.sha256X(...args);\n" +
+            "export const randomX = (...args) => host.randomX(...args);\n" +
+            "export const aesX = (...args) => host.aesX(...args);\n" +
+            "export const desX = (...args) => host.desX(...args);\n" +
+            "export const rsaX = (...args) => host.rsaX(...args);\n" +
+            "export const joinUrl = (...args) => host.joinUrl(...args);\n" +
             "export const link = (name, target) => ({name, target});\n" +
             "export const page = (items, pg = '1', limit = 20, total = items.length) => {\n" +
             "  const size = Math.max(1, Number(limit) || 20);\n" +
@@ -48,7 +48,7 @@ public final class VodSpiderQuickJsModuleLoader implements QuickJS.ModuleLoader 
             "  return {page: current, pagecount: Math.max(1, Math.ceil(Number(total) / size)), limit: size, total: Number(total), list: items.slice((current - 1) * size, current * size)};\n" +
             "};\n" +
             "export class Spider {\n" +
-            "  constructor() { this.siteKey = host.siteKey || ''; this.net = net; this.local = local; this.js = js; this.dialog = dialog; this.wasm = wasm; this.md5X = md5X; this.sha256X = sha256X; this.randomX = randomX; this.aesX = aesX; this.desX = desX; this.rsaX = rsaX; this.joinUrl = joinUrl; }\\n" +
+            "  constructor() { this.siteKey = host.siteKey || ''; this.net = net; this.local = local; this.js = js; this.dialog = dialog; this.wasm = wasm; this.md5X = md5X; this.sha256X = sha256X; this.randomX = randomX; this.aesX = aesX; this.desX = desX; this.rsaX = rsaX; this.joinUrl = joinUrl; }\n" +
             "  init(extend) {}\n" +
             "  homeContent(filter) { return {class: []}; }\n" +
             "  homeVideoContent() { return {list: []}; }\n" +

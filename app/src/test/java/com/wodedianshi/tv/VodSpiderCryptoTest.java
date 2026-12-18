@@ -1,5 +1,8 @@
 package com.wodedianshi.tv;
-import org.junit.Test;import static org.junit.Assert.*;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;import static org.junit.Assert.*;
+@RunWith(RobolectricTestRunner.class)
 public class VodSpiderCryptoTest {
  @Test public void hashesMatchKnownVectors(){assertEquals("900150983cd24fb0d6963f7d28e17f72",VodSpiderCrypto.md5("abc"));assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",VodSpiderCrypto.sha256("abc"));}
  @Test public void randomUrlSafeIsBounded(){assertEquals("",VodSpiderCrypto.randomUrlSafe(0));assertEquals("",VodSpiderCrypto.randomUrlSafe(1025));assertTrue(VodSpiderCrypto.randomUrlSafe(24).matches("[A-Za-z0-9_-]+"));}
