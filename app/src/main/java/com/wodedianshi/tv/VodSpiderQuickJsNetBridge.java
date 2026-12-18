@@ -44,11 +44,16 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
     });
 
     private final Net root;
+    private final String entryUrl;
+    private final Map<String, String> siteHeaders;
     private final Map<String, Net> sessions = new ConcurrentHashMap<>();
     private final Map<String, SocketState> sockets = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
-    VodSpiderQuickJsNetBridge(String siteKey) {
+    VodSpiderQuickJsNetBridge(String siteKey, String entryUrl, Map<String, String> siteHeaders) {
+        this.entryUrl = entryUrl;
+        this.siteHeaders = siteHeaders == null ? java.util.Collections.emptyMap()
+                : new java.util.LinkedHashMap<>(siteHeaders);
         CookieManager manager = CookieManager.getInstance();
         root = new Net(new Net.Cookies() {
             @Override public String getCookie(String url) {
@@ -110,7 +115,7 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
     }
 
     private String webSocket(String id, String url, String options) {
-        return net(id).ws(url, options == null || options.isEmpty() ? "{}" : options);
+        return net(id).ws(url, optionsFor(url, options));
     }
 
     private String cookieGet(String id, String url) {
@@ -127,7 +132,7 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
         SocketState state = new SocketState();
         sockets.put(token, state);
         try {
-            state.socket = owner.connect(url, options == null || options.isEmpty() ? "{}" : options,
+            state.socket = owner.connect(url, optionsFor(url, options),
                     (socket, event) -> {
                         if (state.closed) return;
                         String encoded = encodeEvent(event);
@@ -229,6 +234,29 @@ final class VodSpiderQuickJsNetBridge implements AutoCloseable {
         if (cancel) state.socket.cancel();
         else state.socket.close();
         return true;
+    }
+
+    private String optionsFor(String url, String raw) {
+        try {
+            org.json.JSONObject options = new org.json.JSONObject(
+                    raw == null || raw.isEmpty() ? "{}" : raw);
+            org.json.JSONObject headers = new org.json.JSONObject();
+            Map<String, String> safeDefaults = VodSpiderHttpClient.headersForOrigin(
+                    entryUrl, url, siteHeaders);
+            for (Map.Entry<String, String> entry : safeDefaults.entrySet())
+                headers.put(entry.getKey(), entry.getValue());
+            org.json.JSONObject supplied = options.optJSONObject("headers");
+            if (supplied != null) {
+                for (java.util.Iterator<String> it = supplied.keys(); it.hasNext();) {
+                    String key = it.next();
+                    headers.put(key, supplied.get(key));
+                }
+            }
+            options.put("headers", headers);
+            return options.toString();
+        } catch (Exception failure) {
+            throw new IllegalArgumentException("Invalid Spider network options", failure);
+        }
     }
 
     private Net net(String id) {
