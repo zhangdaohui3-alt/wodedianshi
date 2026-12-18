@@ -101,6 +101,9 @@ public class JsTest {
         assertTrue(pending.isCancelled() || pending.isCompletedExceptionally());
         assertTrue(QuickJS.lastFuture.isCancelled());
         assertEquals(1, QuickJS.closeCount.get());
+        assertNotNull(QuickJS.closeThreadName);
+        assertTrue("native QuickJS close must run on its evaluation owner thread",
+                QuickJS.closeThreadName.startsWith("MyTV-Spider-JS-"));
     }
 
     @Test public void closeRejectsSubsequentEvaluations() throws Exception {
