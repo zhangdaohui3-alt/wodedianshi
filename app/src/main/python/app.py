@@ -7,6 +7,7 @@ import http.cookiejar
 from urllib.parse import urlsplit
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 
 class Net:
@@ -35,8 +36,62 @@ class Net:
             raise ValueError("sleep requires nonnegative integer milliseconds")
         time.sleep(min(milliseconds, 30000) / 1000.0)
 
+    @staticmethod
+    def _worker_limit(value, item_count):
+        if isinstance(value, bool):
+            value = 4
+        try:
+            limit = int(value)
+        except (TypeError, ValueError):
+            limit = 4
+        return max(1, min(16, limit, max(1, item_count)))
+
+    def batch(self, requests, limit=4):
+        """Run independent HTTP requests concurrently, preserving input order.
+
+        Each item may be a URL string, (url, options) pair, or
+        {"url": ..., "options": ...} mapping. Failed items are returned as
+        structured errors, so one unavailable source does not discard others.
+        """
+        if not isinstance(requests, (list, tuple)):
+            raise TypeError("net.batch expects a list or tuple")
+        if len(requests) > 256:
+            raise ValueError("net.batch is limited to 256 requests")
+        def run(item):
+            try:
+                if isinstance(item, str):
+                    url, options = item, None
+                elif isinstance(item, (list, tuple)) and 1 <= len(item) <= 2:
+                    url, options = item[0], item[1] if len(item) == 2 else None
+                elif isinstance(item, dict):
+                    url = item.get("url")
+                    options = item.get("options", item.get("opt"))
+                else:
+                    raise TypeError("batch item must be a URL, pair, or request mapping")
+                if not isinstance(url, str) or not url.strip():
+                    raise ValueError("batch request URL is required")
+                return self.req(url, options)
+            except Exception as error:
+                return {"code": 0, "url": "", "headers": {}, "content": b"",
+                        "text": "", "error": str(error)}
+        workers = self._worker_limit(limit, len(requests))
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="mytv-spider-net") as pool:
+            return list(pool.map(run, requests))
+
+    def map(self, items, mapper, limit=4):
+        """Apply mapper concurrently while preserving item order."""
+        if not isinstance(items, (list, tuple)):
+            raise TypeError("net.map expects a list or tuple")
+        if len(items) > 256:
+            raise ValueError("net.map is limited to 256 items")
+        if not callable(mapper):
+            raise TypeError("net.map mapper must be callable")
+        workers = self._worker_limit(limit, len(items))
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="mytv-spider-map") as pool:
+            return list(pool.map(mapper, items))
+
     def getUserAgent(self):
-        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.142")
+        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.143")
 
     def download(self, url, path, options=None):
         response = self.req(url, options)
