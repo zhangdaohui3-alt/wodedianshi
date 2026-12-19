@@ -110,7 +110,9 @@ class Net:
             _LockedCookieProcessor(self.cookie_jar, self.cookie_lock))
 
     def session(self):
-        return Net(self.headers, self.timeout, self.cookie_jar, self.cookie_lock)
+        # CatVod sessions are isolated: cookies and their mutation lock must
+        # not be shared with the parent Spider or another session.
+        return Net(self.headers, self.timeout)
 
     def get(self, url, options=None):
         options = dict(options or {})
