@@ -56,7 +56,8 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private final String siteKey;
     private String localProxyUrl;
     private final Object spider;
-    private boolean closed;
+    private volatile boolean closed;
+    private final AtomicBoolean closeRequested = new AtomicBoolean();
     private final Set<AutoCloseable> danmakuSubscriptions = Collections.newSetFromMap(new ConcurrentHashMap<AutoCloseable, Boolean>());
 
     private VodSpiderJavaRuntime(DexClassLoader loader, Object spider, String siteKey) {
@@ -866,9 +867,33 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         if (closed) throw new IllegalStateException("Spider runtime is closed");
     }
 
-    @Override public synchronized void close() {
-        if (closed) return;
+    /**
+     * Reject new work immediately, then wait only briefly for an in-flight
+     * synchronized Spider call. A blocked third-party method cannot hold the
+     * caller's teardown thread forever; cleanup continues on a daemon thread
+     * once that invocation releases this runtime monitor.
+     */
+    @Override public void close() {
+        if (!closeRequested.compareAndSet(false, true)) return;
         closed = true;
+        final java.util.concurrent.atomic.AtomicReference<Throwable> shutdownFailure =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        boolean completed = VodSpiderRuntimeShutdown.closeAfterInvocation(this, () -> {
+            try {
+                shutdownAfterInvocation();
+            } catch (Throwable failure) {
+                shutdownFailure.set(failure);
+            }
+        }, 1500L);
+        if (!completed) return; // Deferred cleanup remains owned by the daemon worker.
+        Throwable failure = shutdownFailure.get();
+        if (failure instanceof RuntimeException) throw (RuntimeException) failure;
+        if (failure instanceof Error) throw (Error) failure;
+        if (failure != null) throw new IllegalStateException("Spider shutdown failed", failure);
+    }
+
+    /** Runs only after every currently executing synchronized Spider call has left. */
+    private void shutdownAfterInvocation() {
         if (localProxyUrl != null && LOCAL_PROXY_SERVER != null) {
             LOCAL_PROXY_SERVER.unregister(localProxyUrl);
             removeProxyEndpoint(siteKey, localProxyUrl);
