@@ -129,6 +129,7 @@ public class VodSpiderQuickJsRuntimeTest {
             AtomicBoolean sessionOpen = new AtomicBoolean(true);
             CountDownLatch publisherEntered = new CountDownLatch(1);
             CountDownLatch allowPublisherToFinish = new CountDownLatch(1);
+            CountDownLatch closeStarted = new CountDownLatch(1);
             AtomicBoolean published = new AtomicBoolean(true);
 
             Thread publisher = new Thread(() -> published.set(
@@ -148,6 +149,7 @@ public class VodSpiderQuickJsRuntimeTest {
 
             Thread closer = new Thread(() -> {
                 sessionOpen.set(false);
+                closeStarted.countDown();
                 synchronized (active) {
                     for (VodSpiderHttpClient.StreamResponse stream :
                             new java.util.ArrayList<>(active.values())) stream.close();
@@ -155,6 +157,8 @@ public class VodSpiderQuickJsRuntimeTest {
                 }
             });
             closer.start();
+            assertTrue("closer must mark the session closed before publication resumes",
+                    closeStarted.await(2, TimeUnit.SECONDS));
             allowPublisherToFinish.countDown();
             publisher.join(2000);
             closer.join(2000);
