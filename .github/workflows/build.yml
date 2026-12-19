@@ -175,6 +175,14 @@ jobs:
             sha256sum "$APK"
           done
 
+          # Check native ELF ABI declarations as well as Python asset isolation.
+          UNIVERSAL_BADGING="$("$AAPT" dump badging "$UNIVERSAL")"
+          ARM64_BADGING="$("$AAPT" dump badging "$ARM64")"
+          ARMV7_BADGING="$("$AAPT" dump badging "$ARMV7")"
+          echo "$UNIVERSAL_BADGING" | grep -F "native-code: 'armeabi-v7a' 'arm64-v8a'"
+          echo "$ARM64_BADGING" | grep -F "native-code: 'arm64-v8a'"
+          echo "$ARMV7_BADGING" | grep -F "native-code: 'armeabi-v7a'"
+
           # ABI flavors must not carry the other architecture's Chaquopy assets.
           unzip -Z1 "$ARM64" | grep -F "assets/chaquopy/stdlib-arm64-v8a.imy"
           if unzip -Z1 "$ARM64" | grep -qE 'assets/chaquopy/.*armeabi-v7a'; then
