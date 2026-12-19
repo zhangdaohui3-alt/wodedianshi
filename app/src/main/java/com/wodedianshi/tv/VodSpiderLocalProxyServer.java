@@ -15,6 +15,7 @@ import java.util.Enumeration;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -46,6 +47,8 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
     };
 
     private final Map<String, ProxyHandler> handlers = new ConcurrentHashMap<>();
+    /** Active upstream bodies are owned by their opaque Spider session token. */
+    private final Map<String, Set<VodSpiderProxyResponse>> activeResponses = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
     public VodSpiderLocalProxyServer() {
@@ -63,6 +66,7 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         startServer();
         String token = UUID.randomUUID().toString().replace("-", "");
         handlers.put(token, handler);
+        activeResponses.put(token, ConcurrentHashMap.newKeySet());
         return "http://127.0.0.1:" + getListeningPort() + PATH_PREFIX + token;
     }
 
@@ -122,6 +126,8 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         int query = token.indexOf('?');
         if (query >= 0) token = token.substring(0, query);
         handlers.remove(token);
+        Set<VodSpiderProxyResponse> active = activeResponses.remove(token);
+        closeResponses(active);
     }
 
     @Override public Response serve(IHTTPSession session) {
@@ -137,22 +143,44 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         ProxyHandler handler = handlers.get(token);
         if (handler == null) return textResponse(Response.Status.NOT_FOUND, "proxy session expired");
 
+        VodSpiderProxyResponse upstream = null;
+        Set<VodSpiderProxyResponse> active = activeResponses.get(token);
         try {
             Map<String, String> requestParams = new java.util.LinkedHashMap<>();
             if (session.getParms() != null) requestParams.putAll(session.getParms());
             requestParams.putAll(copyRequestHeaders(session.getHeaders()));
-            VodSpiderProxyResponse upstream = handler.open(Collections.unmodifiableMap(requestParams));
+            upstream = handler.open(Collections.unmodifiableMap(requestParams));
             if (upstream == null) return textResponse(Response.Status.INTERNAL_ERROR, "empty Spider response");
-            return adapt(upstream, session.getMethod() == Method.HEAD);
+            // Registration may be removed while the Spider is opening its upstream
+            // body. Never let a late response escape session ownership.
+            if (active == null || handlers.get(token) != handler) {
+                upstream.close();
+                return textResponse(Response.Status.NOT_FOUND, "proxy session expired");
+            }
+            active.add(upstream);
+            if (handlers.get(token) != handler || !active.contains(upstream)) {
+                active.remove(upstream);
+                upstream.close();
+                return textResponse(Response.Status.NOT_FOUND, "proxy session expired");
+            }
+            final VodSpiderProxyResponse owned = upstream;
+            final Set<VodSpiderProxyResponse> ownerSet = active;
+            return adapt(owned, session.getMethod() == Method.HEAD,
+                    () -> ownerSet.remove(owned));
         } catch (Exception failure) {
+            if (upstream != null) {
+                if (active != null) active.remove(upstream);
+                try { upstream.close(); } catch (IOException ignored) { }
+            }
             return textResponse(statusFor(502), "Spider proxy request failed");
         }
     }
 
-    private static Response adapt(VodSpiderProxyResponse upstream, boolean head) throws IOException {
+    private static Response adapt(VodSpiderProxyResponse upstream, boolean head,
+                                  Runnable onClose) throws IOException {
         Response.IStatus status = statusFor(upstream.getStatusCode());
         if (status == null) {
-            upstream.close();
+            closeTracked(upstream, onClose);
             return textResponse(statusFor(502), "unsupported upstream HTTP status");
         }
 
@@ -160,7 +188,7 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         long contentLength = parseContentLength(upstream.getHeaders());
         Response response;
         if (head) {
-            upstream.close();
+            closeTracked(upstream, onClose);
             response = newFixedLengthResponse(status, upstream.getContentType(), new ByteArrayInputStream(new byte[0]), 0);
             // HEAD has no body, but must advertise the GET representation length.
             if (contentLength >= 0) response.addHeader("Content-Length", Long.toString(contentLength));
@@ -170,7 +198,7 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
                 @Override public void close() throws IOException {
                     if (streamClosed) return;
                     streamClosed = true;
-                    upstream.close();
+                    try { upstream.close(); } finally { onClose.run(); }
                 }
             };
             response = contentLength >= 0
@@ -182,6 +210,19 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
             if (!isHopByHop(header.getKey())) response.addHeader(header.getKey(), header.getValue());
         }
         return response;
+    }
+
+    private static void closeTracked(VodSpiderProxyResponse response, Runnable onClose)
+            throws IOException {
+        try { response.close(); } finally { onClose.run(); }
+    }
+
+    private static void closeResponses(Set<VodSpiderProxyResponse> responses) {
+        if (responses == null) return;
+        for (VodSpiderProxyResponse response : responses) {
+            try { response.close(); } catch (IOException ignored) { }
+        }
+        responses.clear();
     }
 
     private static Response.IStatus statusFor(int code) {
@@ -244,6 +285,8 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         if (closed) return;
         closed = true;
         handlers.clear();
+        for (Set<VodSpiderProxyResponse> active : activeResponses.values()) closeResponses(active);
+        activeResponses.clear();
         if (isAlive()) stop();
     }
 }
