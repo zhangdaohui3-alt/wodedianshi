@@ -259,4 +259,34 @@ public class VodSpiderLocalProxyServerTest {
             }
         };
     }
+
+    @Test public void defaultProxyRouteFallsBackWhenLatestSiteIsUnregistered() throws Exception {
+        String firstKey = "proxy-default-first-test";
+        String secondKey = "proxy-default-second-test";
+        String firstUrl = VodSpiderJavaRuntime.registerProxyEndpoint(firstKey, headers ->
+                VodSpiderProxyResponse.from(new Object[]{200, "text/plain",
+                        new ByteArrayInputStream("first".getBytes(StandardCharsets.UTF_8))}));
+        String secondUrl = VodSpiderJavaRuntime.registerProxyEndpoint(secondKey, headers ->
+                VodSpiderProxyResponse.from(new Object[]{200, "text/plain",
+                        new ByteArrayInputStream("second".getBytes(StandardCharsets.UTF_8))}));
+
+        assertEquals(secondUrl, VodSpiderJavaRuntime.getDefaultProxyBaseUrl(true));
+        VodSpiderJavaRuntime.unregisterProxyEndpoint(secondKey, secondUrl);
+        assertEquals(firstUrl, VodSpiderJavaRuntime.getDefaultProxyBaseUrl(true));
+        VodSpiderJavaRuntime.unregisterProxyEndpoint(firstKey, firstUrl);
+    }
+
+    @Test public void unregisteringOldEndpointCannotRemoveReplacementForSameSiteKey() throws Exception {
+        String siteKey = "proxy-replacement-test";
+        String oldUrl = VodSpiderJavaRuntime.registerProxyEndpoint(siteKey, headers ->
+                VodSpiderProxyResponse.from(new Object[]{200, "text/plain",
+                        new ByteArrayInputStream("old".getBytes(StandardCharsets.UTF_8))}));
+        String newUrl = VodSpiderJavaRuntime.registerProxyEndpoint(siteKey, headers ->
+                VodSpiderProxyResponse.from(new Object[]{200, "text/plain",
+                        new ByteArrayInputStream("new".getBytes(StandardCharsets.UTF_8))}));
+
+        VodSpiderJavaRuntime.unregisterProxyEndpoint(siteKey, oldUrl);
+        assertEquals(newUrl, VodSpiderJavaRuntime.getProxyBaseUrl(siteKey, true));
+        VodSpiderJavaRuntime.unregisterProxyEndpoint(siteKey, newUrl);
+    }
 }
