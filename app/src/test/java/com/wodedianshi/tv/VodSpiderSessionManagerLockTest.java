@@ -4,6 +4,8 @@ import org.junit.Test;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
@@ -20,6 +22,26 @@ public class VodSpiderSessionManagerLockTest {
         assertNotNull(firstOpen);
         assertSame(firstOpen, close);
         assertNotSame(firstOpen, otherSource);
+    }
+
+
+    @Test public void detachedShutdownContinuesAfterOneRuntimeFails() {
+        final AtomicInteger closed = new AtomicInteger();
+        AutoCloseable broken = new AutoCloseable() {
+            @Override public void close() throws Exception {
+                closed.incrementAndGet();
+                throw new Exception("simulated shutdown failure");
+            }
+        };
+        AutoCloseable healthy = new AutoCloseable() {
+            @Override public void close() {
+                closed.incrementAndGet();
+            }
+        };
+
+        VodSpiderSessionManager.closeDetachedRuntimes(Arrays.asList(broken, healthy));
+
+        org.junit.Assert.assertEquals(2, closed.get());
     }
 
     @Test public void invalidSourceIdentityIsRejected() {
