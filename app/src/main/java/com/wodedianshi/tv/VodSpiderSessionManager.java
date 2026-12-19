@@ -137,9 +137,11 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         ensureOpen();
         if (site == null) throw new IllegalArgumentException("Spider site is required");
         String sourceId = sourceId(site);
-        Object lock = sourceLock(sourceId);
-        synchronized (lock) {
-            ensureOpen();
+        Object namespace = namespaceLock(site.key);
+        synchronized (namespace) {
+            Object lock = sourceLock(sourceId);
+            synchronized (lock) {
+            ensureOpenForStart();
             String fingerprint = runtimeConfigFingerprint(site);
             VodSpiderPythonRuntime existing = pythonSessions.get(sourceId);
             long now = System.currentTimeMillis();
@@ -545,7 +547,8 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             sessionJarFiles.clear();
         }
         // Drain any open/close operation that entered before the barrier.
-        // Never wait for a source lock while holding the manager monitor.
+        // Every open path holds namespace before source, so this waits for
+        // in-flight opens without taking locks in the reverse order.
         final java.util.List<Object> activeNamespaceLocks =
                 new java.util.ArrayList<Object>();
         synchronized (namespaceLocks) {
