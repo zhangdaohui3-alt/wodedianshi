@@ -134,6 +134,47 @@ public class VodSpiderLocalProxyServerTest {
         }
     }
 
+    @Test public void unregisterClosesAnActiveUpstreamResponseStream() throws Exception {
+        final CountDownLatch upstreamClosed = new CountDownLatch(1);
+        final byte[] body = new byte[1024 * 1024];
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(headers -> {
+                Map<String, String> responseHeaders = new HashMap<>();
+                responseHeaders.put("Content-Length", Integer.toString(body.length));
+                return VodSpiderProxyResponse.from(new Object[]{
+                        200, "video/mp4", trackedBody(body, upstreamClosed), responseHeaders});
+            });
+            HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
+            assertEquals(200, connection.getResponseCode());
+            assertTrue("player should begin consuming the active stream",
+                    connection.getInputStream().read() >= 0);
+            server.unregister(localUrl);
+            assertTrue("unregistering a Spider session must close its active upstream stream",
+                    upstreamClosed.await(2, TimeUnit.SECONDS));
+            connection.disconnect();
+        }
+    }
+
+    @Test public void closingProxyServerClosesEveryActiveUpstreamResponseStream() throws Exception {
+        final CountDownLatch upstreamClosed = new CountDownLatch(1);
+        final byte[] body = new byte[1024 * 1024];
+        VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer();
+        String localUrl = server.register(headers -> {
+            Map<String, String> responseHeaders = new HashMap<>();
+            responseHeaders.put("Content-Length", Integer.toString(body.length));
+            return VodSpiderProxyResponse.from(new Object[]{
+                    200, "video/mp4", trackedBody(body, upstreamClosed), responseHeaders});
+        });
+        HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
+        assertEquals(200, connection.getResponseCode());
+        assertTrue("player should begin consuming the active stream",
+                connection.getInputStream().read() >= 0);
+        server.close();
+        assertTrue("closing the proxy server must close active upstream streams",
+                upstreamClosed.await(2, TimeUnit.SECONDS));
+        connection.disconnect();
+    }
+
     @Test public void rewritesRegisteredProxyUrlForCatVodLanMode() {
         String lanUrl = VodSpiderLocalProxyServer.toLanUrl(
                 "http://127.0.0.1:43127/vod/abc123?token=x", "192.168.1.20");
