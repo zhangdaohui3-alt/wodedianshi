@@ -478,7 +478,8 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
         for (VodSpiderPythonRuntime runtime : pythonSessions.values()) {
             try { runtime.close(); } catch (RuntimeException ignored) { }
-        }\n        for (VodSpiderQuickJsRuntime runtime : quickJsSessions.values()) {
+        }
+        for (VodSpiderQuickJsRuntime runtime : quickJsSessions.values()) {
             try { runtime.close(); } catch (RuntimeException ignored) { }
         }
         quickJsSessions.clear();
