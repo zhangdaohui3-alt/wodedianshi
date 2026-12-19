@@ -200,11 +200,11 @@ public class VodSpiderHttpClientTest {
         // One loopback server is sufficient: changing localhost to 127.0.0.1
         // changes the HTTP origin while avoiding a second ephemeral listener.
         MockWebServer server = new MockWebServer();
+        server.start();
         server.enqueue(new MockResponse().setResponseCode(302)
                 .addHeader("Location", server.url("/media").newBuilder()
                         .host("127.0.0.1").build().toString()));
         server.enqueue(new MockResponse().setResponseCode(200).setBody("media"));
-        server.start();
         VodSpiderHttpClient.StreamResponse response = null;
         try {
             Map<String, String> headers = new LinkedHashMap<>();
