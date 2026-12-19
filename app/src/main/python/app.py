@@ -178,7 +178,7 @@ class Net:
         for name, value in headers.items():
             java_headers.put(str(name), str(value))
         timeout_ms = max(500, min(15000, int(options.get("timeout", self.timeout)) * 1000))
-        native = VodSpiderHttpClient.openStream(url, java_headers, None, timeout_ms)
+        native = VodSpiderHttpClient.openStreamFollowingRedirects(url, java_headers, None, timeout_ms)
         return _JavaStreamResponse(native)
 
     def req(self, url, options=None):
