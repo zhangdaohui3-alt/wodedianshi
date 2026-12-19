@@ -23,7 +23,7 @@ public enum VodSpiderRuntimeKind {
 
     public static String unsupportedMessage(VodSpiderRuntimeKind kind) {
         if (kind == QUICKJS) return "QuickJS Spider 必须通过会话管理器调用，不能作为 Java/JAR 直接加载";
-        if (kind == PYTHON) return "需要 CPython Spider 运行时；当前构建尚未接通 CatVod Python 宿主接口";
+        if (kind == PYTHON) return "Python Spider 需要可访问的 HTTP(S) .py 入口和有效的 CatVod Spider 类";
         if (kind == JAVA_JAR) return "Java/JAR Spider 运行时不可用";
         return "Spider api 格式无效或不受支持";
     }
