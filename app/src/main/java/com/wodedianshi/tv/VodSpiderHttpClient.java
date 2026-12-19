@@ -256,7 +256,7 @@ public final class VodSpiderHttpClient {
                 String name = response.headers().name(i);
                 String value = response.headers().value(i);
                 String previous = responseHeaders.get(name);
-                responseHeaders.put(name, previous == null ? value : previous + "\\n" + value);
+                responseHeaders.put(name, previous == null ? value : previous + "\n" + value);
             }
             return new StreamResponse(response.code(), response.request().url().toString(),
                     response.header("Content-Type"), responseHeaders, call, response, stream);
