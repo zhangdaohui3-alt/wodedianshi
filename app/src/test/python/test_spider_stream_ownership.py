@@ -1,0 +1,114 @@
+import sys
+import types
+import unittest
+from unittest.mock import patch
+
+from app import Net, _JavaStreamResponse
+
+
+class _EntryMap:
+    def __init__(self, fail=False):
+        self.fail = fail
+
+    def entrySet(self):
+        if self.fail:
+            raise RuntimeError("simulated response-header adaptation failure")
+        return []
+
+
+class _NativeStream:
+    def __init__(self, fail_headers=False, cookie_updates=None):
+        self.statusCode = 206
+        self.finalUrl = "https://cdn.example/video.mp4"
+        self.headers = _EntryMap(fail_headers)
+        self.setCookieHeaders = []
+        self.cookieUpdateUrls = [row[0] for row in (cookie_updates or [])]
+        self.cookieUpdateHeaders = [row[1] for row in (cookie_updates or [])]
+        self.read_calls = []
+        self.closed = False
+
+    def read(self, size):
+        self.read_calls.append(size)
+        return b"chunk"
+
+    def close(self):
+        self.closed = True
+
+
+def _java_modules(native):
+    java = types.ModuleType("java")
+    java.__path__ = []
+    java_util = types.ModuleType("java.util")
+
+    class HashMap(dict):
+        def put(self, key, value):
+            self[key] = value
+
+    java_util.HashMap = HashMap
+    java.util = java_util
+
+    com = types.ModuleType("com")
+    com.__path__ = []
+    wodedianshi = types.ModuleType("com.wodedianshi")
+    wodedianshi.__path__ = []
+    tv = types.ModuleType("com.wodedianshi.tv")
+
+    class VodSpiderHttpClient:
+        @staticmethod
+        def openStreamFollowingRedirects(*args):
+            return native
+
+    tv.VodSpiderHttpClient = VodSpiderHttpClient
+    wodedianshi.tv = tv
+    com.wodedianshi = wodedianshi
+    return {
+        "java": java,
+        "java.util": java_util,
+        "com": com,
+        "com.wodedianshi": wodedianshi,
+        "com.wodedianshi.tv": tv,
+    }
+
+
+class _FailingCookieJar:
+    def add_cookie_header(self, request):
+        return None
+
+    def extract_cookies(self, response, request):
+        raise RuntimeError("simulated cookie persistence failure")
+
+
+class PythonSpiderStreamOwnershipTest(unittest.TestCase):
+    def test_zero_length_read_returns_empty_without_touching_native_stream(self):
+        native = _NativeStream()
+        response = _JavaStreamResponse(native)
+
+        self.assertEqual(b"", response.read(0))
+        self.assertEqual([], native.read_calls)
+
+    def test_open_stream_closes_native_call_when_response_adapter_fails(self):
+        native = _NativeStream(fail_headers=True)
+        modules = _java_modules(native)
+
+        with patch.dict(sys.modules, modules):
+            with self.assertRaisesRegex(RuntimeError, "response-header adaptation"):
+                Net().openStream("https://origin.example/video.mp4")
+
+        self.assertTrue(native.closed)
+
+    def test_open_stream_closes_native_call_when_cookie_persistence_fails(self):
+        native = _NativeStream(cookie_updates=[
+            ("https://origin.example/video.mp4", "sid=abc; Path=/")
+        ])
+        modules = _java_modules(native)
+        net = Net(cookie_jar=_FailingCookieJar())
+
+        with patch.dict(sys.modules, modules):
+            with self.assertRaisesRegex(RuntimeError, "cookie persistence"):
+                net.openStream("https://origin.example/video.mp4")
+
+        self.assertTrue(native.closed)
+
+
+if __name__ == "__main__":
+    unittest.main()
