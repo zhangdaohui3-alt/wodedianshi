@@ -25,11 +25,14 @@ class _NativeStream:
         self.cookieUpdateUrls = [row[0] for row in (cookie_updates or [])]
         self.cookieUpdateHeaders = [row[1] for row in (cookie_updates or [])]
         self.read_calls = []
+        self.read_values = [b"chunk", b""]
         self.closed = False
 
     def read(self, size):
         self.read_calls.append(size)
-        return b"chunk"
+        if self.read_values:
+            return self.read_values.pop(0)
+        return b""
 
     def close(self):
         self.closed = True
@@ -85,6 +88,20 @@ class PythonSpiderStreamOwnershipTest(unittest.TestCase):
 
         self.assertEqual(b"", response.read(0))
         self.assertEqual([], native.read_calls)
+
+    def test_bounded_read_returns_none_at_eof(self):
+        native = _NativeStream()
+        response = _JavaStreamResponse(native)
+
+        self.assertEqual(b"chunk", response.read(64))
+        self.assertIsNone(response.read(64))
+
+    def test_unbounded_read_returns_none_when_stream_is_empty(self):
+        native = _NativeStream()
+        native.read_values = [b""]
+        response = _JavaStreamResponse(native)
+
+        self.assertIsNone(response.read())
 
     def test_open_stream_closes_native_call_when_response_adapter_fails(self):
         native = _NativeStream(fail_headers=True)
