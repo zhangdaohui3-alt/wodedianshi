@@ -21,6 +21,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -41,6 +43,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
     private final String siteKey;
     private final String proxyEndpointUrl;
     private final AtomicBoolean closed = new AtomicBoolean(false);
+    private final Set<PythonObjectInputStream> activeStreams = ConcurrentHashMap.newKeySet();
 
     private VodSpiderPythonRuntime(Context context, VodSpiderSiteConfig site) throws Exception {
         if (context == null || site == null) throw new IllegalArgumentException("context and site are required");
@@ -161,7 +164,9 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
         boolean isStream = tuple.size() == 5 && tuple.get(4).toBoolean();
         InputStream body;
         if (isStream) {
-            body = new PythonObjectInputStream(rawObject);
+            PythonObjectInputStream stream = new PythonObjectInputStream(rawObject, activeStreams::remove);
+            activeStreams.add(stream);
+            body = stream;
         } else {
             Object raw = rawObject.toJava(Object.class);
             if (raw instanceof InputStream) body = (InputStream) raw;
@@ -180,9 +185,14 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
     /** Adapts a Python file-like response to the player-owned Java stream contract. */
     private static final class PythonObjectInputStream extends InputStream {
         private final PyObject source;
+        private final java.util.function.Consumer<PythonObjectInputStream> onClose;
         private final AtomicBoolean closed = new AtomicBoolean(false);
+        private volatile boolean eof;
 
-        PythonObjectInputStream(PyObject source) { this.source = source; }
+        PythonObjectInputStream(PyObject source, java.util.function.Consumer<PythonObjectInputStream> onClose) {
+            this.source = source;
+            this.onClose = onClose;
+        }
 
         @Override public int read() throws java.io.IOException {
             byte[] one = new byte[1];
@@ -196,23 +206,31 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
             if (offset < 0 || length < 0 || length > buffer.length - offset)
                 throw new IndexOutOfBoundsException();
             if (length == 0) return 0;
-            if (closed.get()) return -1;
+            if (closed.get() || eof) return -1;
             try {
                 byte[] chunk = source.callAttr("read", length).toJava(byte[].class);
-                if (chunk == null || chunk.length == 0) return -1;
+                if (chunk == null || chunk.length == 0) {
+                    eof = true;
+                    close();
+                    return -1;
+                }
                 int count = Math.min(length, chunk.length);
                 System.arraycopy(chunk, 0, buffer, offset, count);
                 return count;
             } catch (RuntimeException failure) {
+                if (closed.get()) return -1;
                 throw new java.io.IOException("Python Spider stream read failed", failure);
             }
         }
 
         @Override public void close() throws java.io.IOException {
             if (!closed.compareAndSet(false, true)) return;
-            try { source.callAttr("close"); }
-            catch (RuntimeException failure) {
+            try {
+                source.callAttr("close");
+            } catch (RuntimeException failure) {
                 throw new java.io.IOException("Python Spider stream close failed", failure);
+            } finally {
+                onClose.accept(this);
             }
         }
     }
@@ -242,6 +260,11 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
     @Override public synchronized void close() {
         if (!closed.compareAndSet(false, true)) return;
         try {
+            // Stop outstanding media responses before destroying the Spider instance.
+            for (PythonObjectInputStream stream : new ArrayList<>(activeStreams)) {
+                try { stream.close(); } catch (java.io.IOException ignored) { }
+            }
+            activeStreams.clear();
             synchronized (PYTHON_LOCK) {
                 app.callAttr("destroy", spider);
             }
