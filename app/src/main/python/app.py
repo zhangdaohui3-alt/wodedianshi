@@ -224,7 +224,11 @@ class Net:
         java_headers = HashMap()
         for name, value in headers.items():
             java_headers.put(str(name), str(value))
-        timeout_ms = max(500, min(15000, int(options.get("timeout", self.timeout)) * 1000))
+        timeout_option = options.get("timeout")
+        # CatVod HTTP options express timeout in milliseconds. Only the
+        # Net constructor's site default is stored in seconds.
+        timeout_ms = (self.timeout * 1000 if timeout_option is None
+                      else max(500, min(15000, int(timeout_option))))
         native = VodSpiderHttpClient.openStreamFollowingRedirects(url, method, java_headers, data, None, timeout_ms)
         try:
             response = _JavaStreamResponse(native)
