@@ -112,13 +112,34 @@ class Net:
             return list(pool.map(mapper, items))
 
     def getUserAgent(self):
-        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.143")
+        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.145")
 
     def download(self, url, path, options=None):
         response = self.req(url, options)
         with open(path, "wb") as output:
             output.write(response["content"])
         return path
+
+    def openStream(self, url, options=None):
+        """Open an authenticated response without buffering its media body.
+
+        The returned response is file-like (read/close) and may be returned
+        directly as the third item of a Spider proxy tuple.
+        """
+        options = dict(options or {})
+        headers = dict(self.headers)
+        headers.update(options.get("headers") or {})
+        method = str(options.get("method") or "GET").upper()
+        data = options.get("data")
+        if isinstance(data, str):
+            data = data.encode("utf-8")
+        request = urllib.request.Request(url, data=data, headers=headers, method=method)
+        timeout = max(1, min(30, int(options.get("timeout", self.timeout))))
+        try:
+            return self.opener.open(request, timeout=timeout)
+        except urllib.error.HTTPError as error:
+            # HTTP error bodies are still useful proxy responses (e.g. 403/404).
+            return error
 
     def req(self, url, options=None):
         options = dict(options or {})
@@ -278,8 +299,9 @@ def proxy(spider, params_json):
         raise ValueError("proxy status must be an HTTP status integer")
     if not isinstance(mime, str) or not mime:
         raise TypeError("proxy MIME must be a nonempty string")
-    if not isinstance(body, (str, bytes, bytearray)):
-        raise TypeError("proxy body must be str or bytes")
+    if not isinstance(body, (str, bytes, bytearray)) and not (
+            callable(getattr(body, "read", None)) and callable(getattr(body, "close", None))):
+        raise TypeError("proxy body must be text, bytes or a readable/closable stream")
     headers = value[3] if len(value) == 4 else {}
     if not isinstance(headers, dict):
         raise TypeError("proxy headers must be a dict")
