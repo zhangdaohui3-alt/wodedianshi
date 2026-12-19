@@ -354,6 +354,88 @@ class Net:
         data = options.get("data")
         if isinstance(data, str):
             data = data.encode("utf-8")
+        elif isinstance(data, bytearray):
+            data = bytes(data)
+
+        # Buffered CatVod requests use the same cancellable OkHttp transport as
+        # media streams. This covers req/get/post/json/batch while waiting for
+        # headers and while consuming a bounded response body.
+        supported_methods = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
+        if method in supported_methods and (data is None or isinstance(data, bytes)):
+            from java.util import HashMap
+            from com.wodedianshi.tv import VodSpiderHttpClient
+
+            cookie_request = urllib.request.Request(url)
+            with self.cookie_lock:
+                self.cookie_jar.add_cookie_header(cookie_request)
+            cookie = cookie_request.get_header("Cookie")
+            if cookie and not any(name.lower() == "cookie" for name in headers):
+                headers["Cookie"] = cookie
+            java_headers = HashMap()
+            for name, value in headers.items():
+                java_headers.put(str(name), str(value))
+
+            timeout = max(1, min(30, int(options.get("timeout", self.timeout))))
+            request_handle = VodSpiderHttpClient.newStreamRequestHandle()
+            with self._streams_lock:
+                if self._closed:
+                    raise RuntimeError("Spider network session is closed")
+                self._opening_streams.add(request_handle)
+
+            native = None
+            response = None
+            try:
+                native = VodSpiderHttpClient.openStreamFollowingRedirects(
+                    url, method, java_headers, data, None, timeout * 1000, request_handle)
+                response = _JavaStreamResponse(native)
+                with self.cookie_lock:
+                    for cookie_url, cookie_value in response.cookie_updates:
+                        cookie_request = urllib.request.Request(cookie_url)
+                        self.cookie_jar.extract_cookies(
+                            _CookieJarResponse(cookie_value), cookie_request)
+                with self._streams_lock:
+                    if self._closed:
+                        raise RuntimeError("Spider network session is closed")
+                    response._on_close = lambda response=response: self._forget_stream(response)
+                    self._active_streams.add(response)
+
+                body = bytearray()
+                while True:
+                    self._ensure_open()
+                    chunk = response.read(65536)
+                    self._ensure_open()
+                    if chunk is None:
+                        break
+                    body.extend(chunk)
+                    if len(body) > 8 * 1024 * 1024:
+                        raise ValueError("Spider response exceeds 8 MiB")
+                content = bytes(body)
+                return {
+                    "code": response.code,
+                    "url": response.geturl(),
+                    "headers": dict(response.headers.items()),
+                    "content": content,
+                    "text": content.decode("utf-8", errors="replace"),
+                }
+            finally:
+                if response is not None:
+                    response.close()
+                elif native is not None:
+                    try:
+                        native.close()
+                    except Exception:
+                        pass
+                else:
+                    try:
+                        request_handle.cancel()
+                    except Exception:
+                        pass
+                with self._streams_lock:
+                    self._opening_streams.discard(request_handle)
+
+        # Retain urllib compatibility for uncommon custom methods or streaming
+        # request bodies which cannot be represented by the byte-array host API.
+        self._ensure_open()
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         timeout = max(1, min(30, int(options.get("timeout", self.timeout))))
         try:
@@ -364,6 +446,7 @@ class Net:
             body = response.read(8 * 1024 * 1024 + 1)
             if len(body) > 8 * 1024 * 1024:
                 raise ValueError("Spider response exceeds 8 MiB")
+            self._ensure_open()
             return {
                 "code": int(response.code),
                 "url": response.geturl(),
