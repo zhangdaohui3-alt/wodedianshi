@@ -305,7 +305,8 @@ def proxy(spider, params_json):
     headers = value[3] if len(value) == 4 else {}
     if not isinstance(headers, dict):
         raise TypeError("proxy headers must be a dict")
-    return [status, mime, body, headers]
+    is_stream = not isinstance(body, (str, bytes, bytearray))
+    return [status, mime, body, headers, is_stream]
 
 
 def destroy(spider):

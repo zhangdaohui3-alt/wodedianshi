@@ -154,12 +154,13 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
         if (params != null) for (Map.Entry<String, String> entry : params.entrySet())
             json.put(entry.getKey(), entry.getValue());
         List<PyObject> tuple = app.callAttr("proxy", spider, json.toString()).asList();
-        if (tuple.size() < 3 || tuple.size() > 4) throw new IllegalArgumentException("Invalid Python proxy tuple");
+        if (tuple.size() < 3 || tuple.size() > 5) throw new IllegalArgumentException("Invalid Python proxy tuple");
         int status = tuple.get(0).toInt();
         String mime = tuple.get(1).toJava(String.class);
         PyObject rawObject = tuple.get(2);
+        boolean isStream = tuple.size() == 5 && tuple.get(4).toBoolean();
         InputStream body;
-        if (rawObject != null && rawObject.hasAttr("read") && rawObject.hasAttr("close")) {
+        if (isStream) {
             body = new PythonObjectInputStream(rawObject);
         } else {
             Object raw = rawObject.toJava(Object.class);
@@ -169,7 +170,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
             else throw new IllegalArgumentException("Python proxy body must be text, bytes or a readable/closable stream");
         }
         Map<String, String> headers = new LinkedHashMap<>();
-        if (tuple.size() == 4 && tuple.get(3) != null) {
+        if (tuple.size() >= 4 && tuple.get(3) != null) {
             for (Map.Entry<PyObject, PyObject> entry : tuple.get(3).asMap().entrySet())
                 headers.put(entry.getKey().toJava(String.class), entry.getValue().toJava(String.class));
         }
