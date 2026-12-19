@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 
 public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     private static final int MAX_PROXY_BODY_BYTES = 8 * 1024 * 1024;
@@ -440,18 +441,42 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             }
             VodSpiderHttpClient.StreamResponse response = openStreamFollowingRedirects(url, headers,
                     (int)Math.min(15000, Math.max(500, site.timeoutSeconds * 1000)),autoCookie);
-            applyResponseCookies(response.finalUrl,response.headers);
-            String token = UUID.randomUUID().toString();
-            proxyStreams.put(token, response);
-            Map<String,Object> result = new LinkedHashMap<>();
-            result.put("code", response.statusCode);
-            result.put("url", response.finalUrl);
-            result.put("contentType", response.contentType == null ? "application/octet-stream" : response.contentType);
-            result.put("headers", response.headers);
-            result.put("body", Collections.singletonMap("__mytvStreamToken", token));
-            return result;
+            boolean transferred = false;
+            try {
+                applyResponseCookies(response.finalUrl,response.headers);
+                String token = UUID.randomUUID().toString();
+                Map<String,Object> result = new LinkedHashMap<>();
+                result.put("code", response.statusCode);
+                result.put("url", response.finalUrl);
+                result.put("contentType", response.contentType == null ? "application/octet-stream" : response.contentType);
+                result.put("headers", response.headers);
+                result.put("body", Collections.singletonMap("__mytvStreamToken", token));
+                // Session close and response publication share this lock: a stream
+                // cannot arrive after close() has already drained the active map.
+                transferred = publishProxyStream(proxyStreams, token, response, () -> !closed);
+                if (!transferred)
+                    throw new IllegalStateException("QuickJS Spider session is closed");
+                return result;
+            } finally {
+                if (!transferred) response.close();
+            }
         } catch (Exception failure) {
             throw new CompletionException(failure);
+        }
+    }
+
+    /** Atomically publishes a newly opened stream unless its owning session is closing. */
+    static boolean publishProxyStream(
+            Map<String, VodSpiderHttpClient.StreamResponse> active,
+            String token, VodSpiderHttpClient.StreamResponse response,
+            BooleanSupplier sessionOpen) {
+        synchronized (active) {
+            if (!sessionOpen.getAsBoolean()) {
+                response.close();
+                return false;
+            }
+            active.put(token, response);
+            return true;
         }
     }
 
@@ -785,8 +810,12 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             localProxyUrls.clear();
         }
         netBridge.close();
-        for (VodSpiderHttpClient.StreamResponse stream : proxyStreams.values()) stream.close();
-        proxyStreams.clear();
+        List<VodSpiderHttpClient.StreamResponse> activeStreams;
+        synchronized (proxyStreams) {
+            activeStreams = new ArrayList<>(proxyStreams.values());
+            proxyStreams.clear();
+        }
+        for (VodSpiderHttpClient.StreamResponse stream : activeStreams) stream.close();
         synchronized(local){local.clear();}modules.clear();engine.close();
     }
 }

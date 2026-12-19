@@ -1,6 +1,9 @@
 package com.wodedianshi.tv;
 
 import org.junit.Test;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -160,6 +163,149 @@ public class VodSpiderHttpClientTest {
             releaseServer.countDown();
             reader.shutdownNow();
             server.close();
+        }
+    }
+
+    @Test public void requestHandleCancelsCallWaitingForResponseHeaders() throws Exception {
+        MockWebServer server = new MockWebServer();
+        server.enqueue(new MockResponse().setSocketPolicy(
+                okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE));
+        server.start();
+        VodSpiderHttpClient.StreamRequestHandle handle =
+                VodSpiderHttpClient.newStreamRequestHandle();
+        java.util.concurrent.ExecutorService executor =
+                java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<VodSpiderHttpClient.StreamResponse> opening =
+                    executor.submit(() -> VodSpiderHttpClient.openStreamFollowingRedirects(
+                            server.url("/slow-headers").toString(), "GET",
+                            null, null, null, 10000, handle));
+            assertNotNull("request should reach server", server.takeRequest(
+                    2, java.util.concurrent.TimeUnit.SECONDS));
+            handle.cancel();
+            try {
+                opening.get(2, java.util.concurrent.TimeUnit.SECONDS);
+                fail("cancelled open must not return a live response");
+            } catch (java.util.concurrent.ExecutionException expected) {
+                assertTrue(expected.getCause() instanceof java.io.IOException);
+            }
+            assertTrue("open must finish promptly after cancellation", opening.isDone());
+        } finally {
+            handle.cancel();
+            executor.shutdownNow();
+            server.shutdown();
+        }
+    }
+
+    @Test public void cancellableStreamPreservesPostBodyAndPlaybackHeaders() throws Exception {
+        MockWebServer server = new MockWebServer();
+        server.enqueue(new MockResponse().setResponseCode(206)
+                .addHeader("Content-Type", "video/mp4")
+                .addHeader("Set-Cookie", "media_session=abc; Path=/; HttpOnly")
+                .setBody("segment"));
+        server.start();
+        VodSpiderHttpClient.StreamResponse response = null;
+        try {
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("Range", "bytes=100-");
+            headers.put("Referer", "https://site.example/watch");
+            response = VodSpiderHttpClient.openStream(server.url("/segment").toString(),
+                    "POST", headers, "token=abc".getBytes("UTF-8"), null, 5000);
+            assertEquals(206, response.statusCode);
+            assertEquals("video/mp4", response.contentType);
+            assertEquals(1, response.setCookieHeaders.size());
+            assertEquals("media_session=abc; Path=/; HttpOnly", response.setCookieHeaders.get(0));
+            assertEquals("segment", new String(response.read(64), "UTF-8"));
+            RecordedRequest request = server.takeRequest();
+            assertEquals("POST", request.getMethod());
+            assertEquals("token=abc", request.getBody().readUtf8());
+            assertEquals("bytes=100-", request.getHeader("Range"));
+            assertEquals("https://site.example/watch", request.getHeader("Referer"));
+        } finally {
+            if (response != null) response.close();
+            server.shutdown();
+        }
+    }
+
+    @Test public void cancellableStreamRedirectStripsCredentialsAcrossOrigins() throws Exception {
+        // One loopback server is sufficient: changing localhost to 127.0.0.1
+        // changes the HTTP origin while avoiding a second ephemeral listener.
+        MockWebServer server = new MockWebServer();
+        server.start();
+        server.enqueue(new MockResponse().setResponseCode(302)
+                .addHeader("Location", server.url("/media").newBuilder()
+                        .host("127.0.0.1").build().toString()));
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("media"));
+        VodSpiderHttpClient.StreamResponse response = null;
+        try {
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("Authorization", "Bearer private");
+            headers.put("Cookie", "session=private");
+            headers.put("X-Api-Key", "private-key");
+            headers.put("Referer", server.url("/detail").toString());
+            response = VodSpiderHttpClient.openStreamFollowingRedirects(
+                    server.url("/redirect").toString(), "GET", headers, null, null, 5000);
+            assertEquals(200, response.statusCode);
+            assertEquals("media", new String(response.read(64), "UTF-8"));
+            RecordedRequest first = server.takeRequest();
+            RecordedRequest second = server.takeRequest();
+            assertEquals("Bearer private", first.getHeader("Authorization"));
+            assertEquals("session=private", first.getHeader("Cookie"));
+            assertNull(second.getHeader("Authorization"));
+            assertNull(second.getHeader("Cookie"));
+            assertNull(second.getHeader("X-Api-Key"));
+        } finally {
+            if (response != null) response.close();
+            server.shutdown();
+        }
+    }
+
+    @Test public void cancellableStreamRedirectForwardsScopedSetCookie() throws Exception {
+        MockWebServer server = new MockWebServer();
+        server.enqueue(new MockResponse().setResponseCode(302)
+                .addHeader("Location", "/media/segment")
+                .addHeader("Set-Cookie", "media_session=redirected; Path=/media; HttpOnly"));
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("segment"));
+        server.start();
+        VodSpiderHttpClient.StreamResponse response = null;
+        try {
+            response = VodSpiderHttpClient.openStreamFollowingRedirects(
+                    server.url("/redirect").toString(), "GET", null, null, null, 5000);
+            assertEquals(200, response.statusCode);
+            assertEquals("segment", new String(response.read(64), "UTF-8"));
+            assertEquals(1, response.cookieUpdateHeaders.size());
+            assertEquals("media_session=redirected; Path=/media; HttpOnly",
+                    response.cookieUpdateHeaders.get(0));
+            assertEquals(server.url("/redirect").toString(), response.cookieUpdateUrls.get(0));
+            RecordedRequest first = server.takeRequest();
+            RecordedRequest second = server.takeRequest();
+            assertNull(first.getHeader("Cookie"));
+            assertEquals("media_session=redirected", second.getHeader("Cookie"));
+        } finally {
+            if (response != null) response.close();
+            server.shutdown();
+        }
+    }
+
+    @Test public void redirectCookiePathIsNotSentOutsideItsPath() throws Exception {
+        MockWebServer server = new MockWebServer();
+        server.enqueue(new MockResponse().setResponseCode(302)
+                .addHeader("Location", "/other/segment")
+                .addHeader("Set-Cookie", "media_session=private; Path=/media; HttpOnly"));
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("segment"));
+        server.start();
+        VodSpiderHttpClient.StreamResponse response = null;
+        try {
+            response = VodSpiderHttpClient.openStreamFollowingRedirects(
+                    server.url("/redirect").toString(), "GET", null, null, null, 5000);
+            assertEquals(200, response.statusCode);
+            RecordedRequest first = server.takeRequest();
+            RecordedRequest second = server.takeRequest();
+            assertNull(first.getHeader("Cookie"));
+            assertNull(second.getHeader("Cookie"));
+        } finally {
+            if (response != null) response.close();
+            server.shutdown();
         }
     }
 

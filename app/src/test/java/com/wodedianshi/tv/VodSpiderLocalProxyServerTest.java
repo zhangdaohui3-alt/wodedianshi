@@ -134,6 +134,38 @@ public class VodSpiderLocalProxyServerTest {
         }
     }
 
+    @Test public void unregisterClosesAnActiveUpstreamResponseStream() throws Exception {
+        final CountDownLatch upstreamClosed = new CountDownLatch(1);
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(headers -> VodSpiderProxyResponse.from(
+                    new Object[]{200, "video/mp4", openEndedBody(upstreamClosed)}));
+            HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
+            assertEquals(200, connection.getResponseCode());
+            assertTrue("player should begin consuming the active stream",
+                    connection.getInputStream().read() >= 0);
+            server.unregister(localUrl);
+            assertTrue("unregistering a Spider session must close its active upstream stream",
+                    upstreamClosed.await(2, TimeUnit.SECONDS));
+            connection.disconnect();
+        }
+    }
+
+    @Test public void closingProxyServerClosesEveryActiveUpstreamResponseStream() throws Exception {
+        final CountDownLatch upstreamClosed = new CountDownLatch(1);
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(headers -> VodSpiderProxyResponse.from(
+                    new Object[]{200, "video/mp4", openEndedBody(upstreamClosed)}));
+            HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
+            assertEquals(200, connection.getResponseCode());
+            assertTrue("player should begin consuming the active stream",
+                    connection.getInputStream().read() >= 0);
+            server.close();
+            assertTrue("closing the proxy server must close active upstream streams",
+                    upstreamClosed.await(2, TimeUnit.SECONDS));
+            connection.disconnect();
+        }
+    }
+
     @Test public void rewritesRegisteredProxyUrlForCatVodLanMode() {
         String lanUrl = VodSpiderLocalProxyServer.toLanUrl(
                 "http://127.0.0.1:43127/vod/abc123?token=x", "192.168.1.20");
@@ -198,6 +230,25 @@ public class VodSpiderLocalProxyServerTest {
             assertEquals(502, connection.getResponseCode());
             connection.disconnect();
         }
+    }
+
+    private static InputStream openEndedBody(CountDownLatch closed) {
+        return new InputStream() {
+            private volatile boolean ended;
+            @Override public int read() {
+                return ended ? -1 : 0x5a;
+            }
+            @Override public int read(byte[] buffer, int offset, int length) {
+                if (length == 0) return 0;
+                if (ended) return -1;
+                java.util.Arrays.fill(buffer, offset, offset + length, (byte) 0x5a);
+                return length;
+            }
+            @Override public void close() {
+                ended = true;
+                closed.countDown();
+            }
+        };
     }
 
     private static ByteArrayInputStream trackedBody(byte[] bytes, CountDownLatch closed) {

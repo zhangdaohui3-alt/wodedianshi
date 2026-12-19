@@ -42,6 +42,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      # Chaquopy's app runtime is Python 3.10; matching buildPython enables
+      # bytecode compilation and avoids slower first-run compilation on TV devices.
+      - name: Setup matching Python for Chaquopy
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.10'
+
       - name: Restore matched optional QuickJS-NG runtime
         env:
           GH_TOKEN: ${{ github.token }}
@@ -89,6 +97,13 @@ jobs:
 
       - name: Verify signing key fingerprint
         run: keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA256:"
+
+      - name: Test Python Spider stream ownership
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH=app/src/main/python python -m unittest discover \
+            -s app/src/test/python -p 'test_*.py' -v
 
       - name: Run unit tests and build universal APK
         shell: bash

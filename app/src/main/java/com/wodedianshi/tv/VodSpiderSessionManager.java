@@ -36,9 +36,14 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     private final Map<String, File> sessionJarFiles = new ConcurrentHashMap<>();
     // A slow JAR download must serialize only its own source, never every Spider.
     private final Map<String, Object> sourceLocks = new ConcurrentHashMap<>();
+    // CatVod Net/Local/proxy state is shared by siteKey across source IDs.
+    // Always acquire namespace lock before source lock.
+    private final Map<String, Object> namespaceLocks = new ConcurrentHashMap<>();
     // Invalidates in-flight opens when closeAll/close tears down the session set.
     private volatile long lifecycleGeneration;
     private volatile boolean closed;
+    // Blocks new opens while a detached session set is being torn down.
+    private boolean closingAll;
 
     public VodSpiderSessionManager(Context context) {
         if (context == null) throw new IllegalArgumentException("context is required");
@@ -64,23 +69,41 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
     }
 
+    /** Stable lock for the CatVod shared Net/Local/proxy namespace. */
+    private Object namespaceLock(String siteKey) {
+        return getOrCreateSourceLock(namespaceLocks, siteKey);
+    }
+
+    private void ensureOpenForStart() {
+        synchronized (this) {
+            if (closed || closingAll) {
+                throw new IllegalStateException("Spider session manager is closing");
+            }
+        }
+    }
+
     public VodSpiderJavaRuntime open(VodSpiderSiteConfig site) throws Exception {
         ensureOpen();
         if (site == null) throw new IllegalArgumentException("Spider site is required");
         String sourceId = sourceId(site);
-        Object sourceLock = sourceLock(sourceId);
-        synchronized (sourceLock) {
-            ensureOpen();
-            return openLocked(site, sourceId);
+        Object namespaceLock = namespaceLock(site.key);
+        synchronized (namespaceLock) {
+            Object sourceLock = sourceLock(sourceId);
+            synchronized (sourceLock) {
+                ensureOpenForStart();
+                return openLocked(site, sourceId);
+            }
         }
     }
 
     private VodSpiderQuickJsRuntime openQuickJs(VodSpiderSiteConfig site) throws Exception {
         ensureOpen();
         String sourceId = sourceId(site);
-        Object lock = sourceLock(sourceId);
-        synchronized (lock) {
-            ensureOpen();
+        Object namespace = namespaceLock(site.key);
+        synchronized (namespace) {
+            Object lock = sourceLock(sourceId);
+            synchronized (lock) {
+            ensureOpenForStart();
             String fingerprint = runtimeConfigFingerprint(site);
             VodSpiderQuickJsRuntime existing = quickJsSessions.get(sourceId);
             if (existing != null && fingerprint.equals(quickJsFingerprints.get(sourceId))) return existing;
@@ -93,15 +116,20 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             if (pythonRuntime != null) pythonRuntime.close();
             final long generation = lifecycleGeneration;
             VodSpiderQuickJsRuntime created = VodSpiderQuickJsRuntime.open(site);
+            boolean stale;
             synchronized (this) {
-                if (closed || generation != lifecycleGeneration) {
-                    created.close();
-                    throw new IllegalStateException("Spider sessions changed while QuickJS was opening");
+                stale = closed || generation != lifecycleGeneration;
+                if (!stale) {
+                    quickJsSessions.put(sourceId, created);
+                    quickJsFingerprints.put(sourceId, fingerprint);
                 }
-                quickJsSessions.put(sourceId, created);
-                quickJsFingerprints.put(sourceId, fingerprint);
+            }
+            if (stale) {
+                closeDetachedRuntime(created);
+                throw new IllegalStateException("Spider sessions changed while QuickJS was opening");
             }
             return created;
+            }
         }
     }
 
@@ -109,9 +137,11 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         ensureOpen();
         if (site == null) throw new IllegalArgumentException("Spider site is required");
         String sourceId = sourceId(site);
-        Object lock = sourceLock(sourceId);
-        synchronized (lock) {
-            ensureOpen();
+        Object namespace = namespaceLock(site.key);
+        synchronized (namespace) {
+            Object lock = sourceLock(sourceId);
+            synchronized (lock) {
+            ensureOpenForStart();
             String fingerprint = runtimeConfigFingerprint(site);
             VodSpiderPythonRuntime existing = pythonSessions.get(sourceId);
             long now = System.currentTimeMillis();
@@ -132,16 +162,21 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             if (quickRuntime != null) quickRuntime.close();
             final long generation = lifecycleGeneration;
             VodSpiderPythonRuntime created = VodSpiderPythonRuntime.open(appContext, site);
+            boolean stale;
             synchronized (this) {
-                if (closed || generation != lifecycleGeneration) {
-                    created.close();
-                    throw new IllegalStateException("Spider sessions changed while Python was opening");
+                stale = closed || generation != lifecycleGeneration;
+                if (!stale) {
+                    pythonSessions.put(sourceId, created);
+                    pythonFingerprints.put(sourceId, fingerprint);
+                    pythonCheckedAtMs.put(sourceId, now);
                 }
-                pythonSessions.put(sourceId, created);
-                pythonFingerprints.put(sourceId, fingerprint);
-                pythonCheckedAtMs.put(sourceId, now);
+            }
+            if (stale) {
+                closeDetachedRuntime(created);
+                throw new IllegalStateException("Spider sessions changed while Python was opening");
             }
             return created;
+            }
         }
     }
 
@@ -252,10 +287,10 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                     VodSpiderJavaRuntime restored = VodSpiderJavaRuntime.open(
                             appContext, sourceId, previousSite.key, previousJarFile,
                             previousSite.api, previousSite.ext);
+                    boolean staleRestore;
                     synchronized (this) {
-                        if (closed || openGeneration != lifecycleGeneration) {
-                            restored.close();
-                        } else {
+                        staleRestore = closed || openGeneration != lifecycleGeneration;
+                        if (!staleRestore) {
                             sessions.put(sourceId, restored);
                             siteKeysBySource.put(sourceId, previousSite.key);
                             sessionFingerprints.put(sourceId, runtimeConfigFingerprint(previousSite));
@@ -265,27 +300,32 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                             sessionJarFiles.put(sourceId, previousJarFile);
                         }
                     }
+                    if (staleRestore) closeDetachedRuntime(restored);
                 } catch (Exception restoreFailure) {
                     replacementFailure.addSuppressed(restoreFailure);
                 }
             }
             throw replacementFailure;
         }
+        boolean stalePublish;
         synchronized (this) {
             // Publish atomically with closeAll(): a generation check outside this
             // monitor can race with closeAll clearing the maps and resurrect a
             // session after the caller has explicitly closed every Spider.
-            if (closed || openGeneration != lifecycleGeneration) {
-                runtime.close();
-                throw new IllegalStateException("Spider sessions changed while this source was opening");
+            stalePublish = closed || openGeneration != lifecycleGeneration;
+            if (!stalePublish) {
+                sessions.put(sourceId, runtime);
+                siteKeysBySource.put(sourceId, site.key);
+                sessionFingerprints.put(sourceId, fingerprint);
+                sessionJarDigests.put(sourceId, downloadedJarDigest);
+                sessionJarCheckedAtMs.put(sourceId, now);
+                sessionSites.put(sourceId, site);
+                sessionJarFiles.put(sourceId, jar);
             }
-            sessions.put(sourceId, runtime);
-            siteKeysBySource.put(sourceId, site.key);
-            sessionFingerprints.put(sourceId, fingerprint);
-            sessionJarDigests.put(sourceId, downloadedJarDigest);
-            sessionJarCheckedAtMs.put(sourceId, now);
-            sessionSites.put(sourceId, site);
-            sessionJarFiles.put(sourceId, jar);
+        }
+        if (stalePublish) {
+            closeDetachedRuntime(runtime);
+            throw new IllegalStateException("Spider sessions changed while this source was opening");
         }
         return runtime;
     }
@@ -446,64 +486,124 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     public void close(VodSpiderSiteConfig site) {
         if (site == null) return;
         String sourceId = sourceId(site);
+        Object namespace = namespaceLock(site.key);
+        synchronized (namespace) {
         Object sourceLock = sourceLock(sourceId);
-        // Keep lock order consistent with open(): source lock, then manager
-        // monitor. Holding the manager monitor while waiting for sourceLock
-        // would deadlock against an opening source publishing its new session.
+        // Keep namespace then source lock for teardown, matching every open path.
         synchronized (sourceLock) {
+            VodSpiderJavaRuntime runtime;
+            VodSpiderQuickJsRuntime quickRuntime;
+            VodSpiderPythonRuntime pythonRuntime;
             synchronized (this) {
-                VodSpiderJavaRuntime runtime = sessions.remove(sourceId);
-                VodSpiderQuickJsRuntime quickRuntime = quickJsSessions.remove(sourceId);
-                VodSpiderPythonRuntime pythonRuntime = pythonSessions.remove(sourceId);
+                runtime = sessions.remove(sourceId);
+                quickRuntime = quickJsSessions.remove(sourceId);
+                pythonRuntime = pythonSessions.remove(sourceId);
                 pythonFingerprints.remove(sourceId);
                 pythonCheckedAtMs.remove(sourceId);
-                if (pythonRuntime != null) pythonRuntime.close();
                 quickJsFingerprints.remove(sourceId);
-                if (quickRuntime != null) quickRuntime.close();
                 siteKeysBySource.remove(sourceId);
                 sessionFingerprints.remove(sourceId);
                 sessionJarDigests.remove(sourceId);
                 sessionJarCheckedAtMs.remove(sourceId);
                 sessionSites.remove(sourceId);
                 sessionJarFiles.remove(sourceId);
-                if (runtime != null) runtime.close();
+            }
+            // Runtime shutdown can wait for a blocked Spider invocation. Never
+            // hold the manager monitor while waiting for that invocation.
+            closeDetachedRuntime(pythonRuntime);
+            closeDetachedRuntime(quickRuntime);
+            closeDetachedRuntime(runtime);
+        }
+        }
+    }
+
+    public void closeAll() {
+        final java.util.List<AutoCloseable> detached =
+                new java.util.ArrayList<AutoCloseable>();
+        synchronized (this) {
+            while (closingAll) {
+                try { wait(); }
+                catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted while waiting for Spider shutdown", interrupted);
+                }
+            }
+            closingAll = true;
+            lifecycleGeneration++;
+            detached.addAll(sessions.values());
+            detached.addAll(pythonSessions.values());
+            detached.addAll(quickJsSessions.values());
+            sessions.clear();
+            quickJsSessions.clear();
+            quickJsFingerprints.clear();
+            pythonSessions.clear();
+            pythonFingerprints.clear();
+            pythonCheckedAtMs.clear();
+            siteKeysBySource.clear();
+            sessionFingerprints.clear();
+            sessionJarDigests.clear();
+            sessionJarCheckedAtMs.clear();
+            sessionSites.clear();
+            sessionJarFiles.clear();
+        }
+        // Drain any open/close operation that entered before the barrier.
+        // Every open path holds namespace before source, so this waits for
+        // in-flight opens without taking locks in the reverse order.
+        final java.util.List<Object> activeNamespaceLocks =
+                new java.util.ArrayList<Object>();
+        synchronized (namespaceLocks) {
+            activeNamespaceLocks.addAll(namespaceLocks.values());
+        }
+        // Every open path holds namespace before source. Draining namespaces
+        // therefore also drains opens queued on their source locks, without
+        // taking locks in the reverse order.
+        for (Object namespace : activeNamespaceLocks) {
+            synchronized (namespace) {
+                // Acquiring and releasing each lock is the lifecycle barrier.
+            }
+        }
+        try {
+            closeDetachedRuntimes(detached);
+        } finally {
+            synchronized (this) {
+                closingAll = false;
+                notifyAll();
             }
         }
     }
 
-    public synchronized void closeAll() {
-        lifecycleGeneration++;
-        for (VodSpiderJavaRuntime runtime : sessions.values()) {
-            try { runtime.close(); } catch (RuntimeException ignored) { }
+    static void closeDetachedRuntimes(Iterable<? extends AutoCloseable> runtimes) {
+        if (runtimes == null) return;
+        for (AutoCloseable runtime : runtimes) {
+            if (runtime == null) continue;
+            try { runtime.close(); } catch (Exception ignored) { }
         }
-        for (VodSpiderPythonRuntime runtime : pythonSessions.values()) {
-            try { runtime.close(); } catch (RuntimeException ignored) { }
-        }
-        for (VodSpiderQuickJsRuntime runtime : quickJsSessions.values()) {
-            try { runtime.close(); } catch (RuntimeException ignored) { }
-        }
-        quickJsSessions.clear();
-        quickJsFingerprints.clear();
-        pythonSessions.clear();
-        pythonFingerprints.clear();
-        pythonCheckedAtMs.clear();
-        sessions.clear();
-        siteKeysBySource.clear();
-        sessionFingerprints.clear();
-        sessionJarDigests.clear();
-        sessionJarCheckedAtMs.clear();
-        sessionSites.clear();
-        sessionJarFiles.clear();
+    }
+
+    private static void closeDetachedRuntime(AutoCloseable runtime) {
+        if (runtime == null) return;
+        try { runtime.close(); } catch (Exception ignored) { }
     }
 
     private void ensureOpen() {
-        if (closed) throw new IllegalStateException("Spider session manager is closed");
+        synchronized (this) {
+            while (closingAll && !closed) {
+                try { wait(); }
+                catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted while waiting for Spider shutdown", interrupted);
+                }
+            }
+            if (closed) throw new IllegalStateException("Spider session manager is closed");
+        }
     }
 
-    @Override public synchronized void close() {
-        if (closed) return;
+    @Override public void close() {
+        synchronized (this) {
+            if (closed) return;
+            closed = true;
+        }
         closeAll();
-        closed = true;
     }
 
     /** Revalidate same-URL JARs periodically without downloading on every Spider call. */

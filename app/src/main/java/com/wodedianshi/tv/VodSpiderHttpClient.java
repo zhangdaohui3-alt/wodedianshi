@@ -7,8 +7,10 @@ import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URI;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,6 +48,13 @@ public final class VodSpiderHttpClient {
             return new String(body, "UTF-8");
         }
     }
+
+    private static final okhttp3.OkHttpClient STREAM_CLIENT =
+            new okhttp3.OkHttpClient.Builder()
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .retryOnConnectionFailure(false)
+                    .build();
 
     private VodSpiderHttpClient() {}
 
@@ -146,6 +155,46 @@ public final class VodSpiderHttpClient {
     }
 
     /**
+     * Cancellation token for an HTTP stream while execute() is still waiting for
+     * response headers. Once a response is returned, ownership moves to StreamResponse.
+     */
+    public static final class StreamRequestHandle {
+        private final AtomicBoolean cancelled = new AtomicBoolean(false);
+        private okhttp3.Call activeCall;
+
+        public synchronized void cancel() {
+            cancelled.set(true);
+            if (activeCall != null) activeCall.cancel();
+        }
+
+        public boolean isCancelled() { return cancelled.get(); }
+
+        private synchronized void attach(okhttp3.Call call) {
+            activeCall = call;
+            if (cancelled.get()) call.cancel();
+        }
+
+        /** Atomically hand a completed open from the pending token to the response. */
+        private synchronized boolean complete(okhttp3.Call call) {
+            if (cancelled.get()) {
+                if (activeCall == call) activeCall = null;
+                call.cancel();
+                return false;
+            }
+            if (activeCall == call) activeCall = null;
+            return true;
+        }
+
+        private synchronized void detach(okhttp3.Call call) {
+            if (activeCall == call) activeCall = null;
+        }
+    }
+
+    public static StreamRequestHandle newStreamRequestHandle() {
+        return new StreamRequestHandle();
+    }
+
+    /**
      * A live upstream response. The connection remains owned until close(), so media
      * bodies are never buffered into memory and Range requests can be passed through.
      */
@@ -154,40 +203,73 @@ public final class VodSpiderHttpClient {
         public final String finalUrl;
         public final String contentType;
         public final Map<String, String> headers;
-        private final HttpURLConnection connection;
+        public final List<String> setCookieHeaders;
+        /** All Set-Cookie values encountered during redirects and on the final response. */
+        public final List<String> cookieUpdateHeaders;
+        /** URL that issued each corresponding cookie update; indices align with cookieUpdateHeaders. */
+        public final List<String> cookieUpdateUrls;
+        private final okhttp3.Call call;
+        private final okhttp3.Response response;
         private final InputStream body;
         private final AtomicBoolean closed = new AtomicBoolean(false);
 
         private StreamResponse(int statusCode, String finalUrl, String contentType,
-                               Map<String, String> headers, HttpURLConnection connection,
-                               InputStream body) {
+                               Map<String, String> headers, List<String> setCookieHeaders,
+                               List<String> cookieUpdateHeaders, List<String> cookieUpdateUrls,
+                               okhttp3.Call call, okhttp3.Response response, InputStream body) {
             this.statusCode = statusCode;
             this.finalUrl = finalUrl;
             this.contentType = contentType;
             this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
-            this.connection = connection;
+            this.setCookieHeaders = Collections.unmodifiableList(new ArrayList<>(setCookieHeaders));
+            this.cookieUpdateHeaders = Collections.unmodifiableList(new ArrayList<>(cookieUpdateHeaders));
+            this.cookieUpdateUrls = Collections.unmodifiableList(new ArrayList<>(cookieUpdateUrls));
+            if (this.cookieUpdateHeaders.size() != this.cookieUpdateUrls.size())
+                throw new IllegalArgumentException("Spider cookie update URL/header count mismatch");
+            this.call = call;
+            this.response = response;
             this.body = body;
         }
 
-        /** Returns the live body; closing it also releases the upstream connection. */
-        public synchronized InputStream body() {
+        /** Read one bounded chunk; exposed to Chaquopy as a Python file-like read(size). */
+        public byte[] read(int maxBytes) throws java.io.IOException {
+            if (maxBytes < 1 || maxBytes > 1024 * 1024)
+                throw new IllegalArgumentException("Spider stream read size must be 1..1 MiB");
+            if (closed.get()) return new byte[0];
+            byte[] buffer = new byte[maxBytes];
+            int count;
+            try {
+                count = body.read(buffer);
+            } catch (java.io.IOException failure) {
+                close();
+                throw failure;
+            }
+            if (count < 0) {
+                close();
+                return new byte[0];
+            }
+            return count == buffer.length ? buffer
+                    : java.util.Arrays.copyOf(buffer, count);
+        }
+
+        /** Returns a player-owned view; closing it cancels the underlying OkHttp Call. */
+        public InputStream body() {
             if (closed.get()) throw new IllegalStateException("Spider stream is closed");
             return new java.io.FilterInputStream(body) {
-                private boolean streamClosed;
+                private final AtomicBoolean streamClosed = new AtomicBoolean(false);
                 @Override public void close() throws java.io.IOException {
-                    if (streamClosed) return;
-                    streamClosed = true;
-                    StreamResponse.this.close();
+                    if (streamClosed.compareAndSet(false, true))
+                        StreamResponse.this.close();
                 }
             };
         }
 
         @Override public void close() {
             if (!closed.compareAndSet(false, true)) return;
-            // Disconnect first: this method must be callable from a cancellation thread
-            // while another thread is blocked in InputStream.read().
-            connection.disconnect();
-            try { body.close(); } catch (Exception ignored) { }
+            // Call.cancel() is the cancellation handle: it closes the active socket
+            // even when another thread is blocked in ResponseBody.byteStream().read().
+            call.cancel();
+            try { response.close(); } catch (Exception ignored) { }
         }
     }
 
@@ -198,36 +280,215 @@ public final class VodSpiderHttpClient {
      */
     public static StreamResponse openStream(String address, Map<String, String> requestHeaders,
                                             Proxy proxy, int timeoutMs) throws Exception {
+        return openStream(address, "GET", requestHeaders, null, proxy, timeoutMs);
+    }
+
+    public static StreamResponse openStream(String address, String method,
+            Map<String, String> requestHeaders, byte[] requestBody,
+            Proxy proxy, int timeoutMs) throws Exception {
+        return openStream(address, method, requestHeaders, requestBody, proxy, timeoutMs, null);
+    }
+
+    public static StreamResponse openStream(String address, String method,
+            Map<String, String> requestHeaders, byte[] requestBody,
+            Proxy proxy, int timeoutMs, StreamRequestHandle requestHandle) throws Exception {
+        if (requestHandle != null && requestHandle.isCancelled())
+            throw new java.io.IOException("Spider media request cancelled");
         URI uri = validateHttpUrl(address);
         validateTimeout(timeoutMs);
         Map<String, String> safeHeaders = validateHeaders(requestHeaders);
-        HttpURLConnection connection = null;
-        try {
-            URL url = uri.toURL();
-            connection = (HttpURLConnection) (proxy == null
-                    ? url.openConnection() : url.openConnection(proxy));
-            connection.setConnectTimeout(timeoutMs);
-            connection.setReadTimeout(timeoutMs);
-            connection.setInstanceFollowRedirects(false);
-            connection.setUseCaches(false);
-            connection.setRequestMethod("GET");
-            connection.setRequestProperty("Accept-Encoding", "identity");
-            connection.setRequestProperty("User-Agent", "MyTV-VOD-SpiderHost/1");
-            for (Map.Entry<String, String> header : safeHeaders.entrySet())
-                connection.setRequestProperty(header.getKey(), header.getValue());
+        String verb = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
+        boolean bodyMethod = "POST".equals(verb) || "PUT".equals(verb)
+                || "PATCH".equals(verb) || "DELETE".equals(verb);
+        boolean supportedMethod = bodyMethod || "GET".equals(verb)
+                || "HEAD".equals(verb) || "OPTIONS".equals(verb);
+        if (!supportedMethod)
+            throw new IllegalArgumentException("Unsupported Spider HTTP method");
+        if (!bodyMethod && requestBody != null && requestBody.length != 0)
+            throw new IllegalArgumentException("Spider HTTP method cannot carry a request body");
+        if (requestBody != null && requestBody.length > MAX_RESPONSE_BYTES)
+            throw new IllegalArgumentException("Spider request body exceeds 32 MiB");
+        okhttp3.OkHttpClient.Builder clientBuilder = STREAM_CLIENT.newBuilder()
+                .connectTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .readTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+        if (proxy != null) clientBuilder.proxy(proxy);
+        okhttp3.OkHttpClient client = clientBuilder.build();
+        okhttp3.Request.Builder requestBuilder = new okhttp3.Request.Builder()
+                .url(uri.toString())
+                .method(verb, bodyMethod && (requestBody != null
+                        || "POST".equals(verb) || "PUT".equals(verb) || "PATCH".equals(verb))
+                        ? okhttp3.RequestBody.create(null,
+                                requestBody == null ? new byte[0] : requestBody)
+                        : null)
+                .header("Accept-Encoding", "identity")
+                .header("User-Agent", "MyTV-VOD-SpiderHost/1");
+        for (Map.Entry<String, String> header : safeHeaders.entrySet())
+            requestBuilder.header(header.getKey(), header.getValue());
 
-            int status = connection.getResponseCode();
-            Map<String, String> responseHeaders = copyResponseHeaders(connection);
-            String contentType = connection.getContentType();
-            InputStream body = status >= 400 ? connection.getErrorStream()
-                    : connection.getInputStream();
-            if (body == null) body = new java.io.ByteArrayInputStream(new byte[0]);
-            return new StreamResponse(status, uri.toString(), contentType,
-                    responseHeaders, connection, body);
+        okhttp3.Call call = client.newCall(requestBuilder.build());
+        if (requestHandle != null) requestHandle.attach(call);
+        okhttp3.Response response = null;
+        try {
+            response = call.execute();
+            if (requestHandle != null && requestHandle.isCancelled())
+                throw new java.io.IOException("Spider media request cancelled");
+            okhttp3.ResponseBody responseBody = response.body();
+            InputStream stream = responseBody == null
+                    ? new java.io.ByteArrayInputStream(new byte[0])
+                    : responseBody.byteStream();
+            LinkedHashMap<String, String> responseHeaders = new LinkedHashMap<>();
+            for (int i = 0; i < response.headers().size(); i++) {
+                String name = response.headers().name(i);
+                String value = response.headers().value(i);
+                String previous = responseHeaders.get(name);
+                responseHeaders.put(name, previous == null ? value : previous + "\n" + value);
+            }
+            List<String> setCookies = response.headers("Set-Cookie");
+            String responseUrl = response.request().url().toString();
+            StreamResponse result = new StreamResponse(response.code(), responseUrl,
+                    response.header("Content-Type"), responseHeaders,
+                    setCookies, setCookies,
+                    Collections.nCopies(setCookies.size(), responseUrl),
+                    call, response, stream);
+            if (requestHandle != null && !requestHandle.complete(call)) {
+                result.close();
+                throw new java.io.IOException("Spider media request cancelled");
+            }
+            return result;
         } catch (Exception failure) {
-            if (connection != null) connection.disconnect();
+            if (requestHandle != null) requestHandle.detach(call);
+            call.cancel();
+            if (response != null) response.close();
             throw failure;
         }
+    }
+
+    /**
+     * Follows a small number of HTTP redirects while re-validating every destination.
+     * Credentials are stripped when a redirect crosses an origin boundary.
+     */
+    public static StreamResponse openStreamFollowingRedirects(String address,
+            Map<String, String> requestHeaders, Proxy proxy, int timeoutMs) throws Exception {
+        return openStreamFollowingRedirects(address, "GET", requestHeaders, null, proxy, timeoutMs);
+    }
+
+    public static StreamResponse openStreamFollowingRedirects(String address, String method,
+            Map<String, String> requestHeaders, byte[] requestBody,
+            Proxy proxy, int timeoutMs) throws Exception {
+        return openStreamFollowingRedirects(address, method, requestHeaders, requestBody,
+                proxy, timeoutMs, null);
+    }
+
+    public static StreamResponse openStreamFollowingRedirects(String address, String method,
+            Map<String, String> requestHeaders, byte[] requestBody,
+            Proxy proxy, int timeoutMs, StreamRequestHandle requestHandle) throws Exception {
+        String current = address;
+        String verb = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
+        byte[] body = requestBody;
+        Map<String, String> headers = requestHeaders == null
+                ? Collections.<String, String>emptyMap()
+                : new LinkedHashMap<>(requestHeaders);
+        List<okhttp3.Cookie> redirectCookies = new ArrayList<>();
+        List<String> cookieUpdateHeaders = new ArrayList<>();
+        List<String> cookieUpdateUrls = new ArrayList<>();
+        for (int hop = 0; hop <= 5; hop++) {
+            if (requestHandle != null && requestHandle.isCancelled())
+                throw new java.io.IOException("Spider media request cancelled");
+            okhttp3.HttpUrl currentUrl = okhttp3.HttpUrl.parse(current);
+            if (currentUrl != null && !redirectCookies.isEmpty()) {
+                headers = withRedirectCookies(headers, currentUrl, redirectCookies);
+            }
+            StreamResponse response = openStream(current, verb, headers, body, proxy, timeoutMs, requestHandle);
+            if (response.statusCode < 300 || response.statusCode >= 400) {
+                if (cookieUpdateHeaders.isEmpty()) return response;
+                cookieUpdateHeaders.addAll(response.cookieUpdateHeaders);
+                cookieUpdateUrls.addAll(response.cookieUpdateUrls);
+                return new StreamResponse(response.statusCode, response.finalUrl,
+                        response.contentType, response.headers, response.setCookieHeaders,
+                        cookieUpdateHeaders, cookieUpdateUrls,
+                        response.call, response.response, response.body);
+            }
+            int status = response.statusCode;
+            String location = null;
+            for (Map.Entry<String, String> entry : response.headers.entrySet()) {
+                if ("location".equalsIgnoreCase(entry.getKey())) {
+                    location = entry.getValue();
+                    break;
+                }
+            }
+            okhttp3.HttpUrl responseUrl = okhttp3.HttpUrl.parse(current);
+            if (responseUrl != null) {
+                for (String setCookie : response.setCookieHeaders) {
+                    cookieUpdateHeaders.add(setCookie);
+                    cookieUpdateUrls.add(response.finalUrl);
+                    okhttp3.Cookie parsed = okhttp3.Cookie.parse(responseUrl, setCookie);
+                    if (parsed != null) {
+                        redirectCookies.removeIf(existing -> existing.name().equals(parsed.name())
+                                && existing.domain().equals(parsed.domain())
+                                && existing.path().equals(parsed.path()));
+                        redirectCookies.add(parsed);
+                    }
+                }
+            }
+            response.close();
+            if (requestHandle != null && requestHandle.isCancelled())
+                throw new java.io.IOException("Spider media request cancelled");
+            if (location == null || location.trim().isEmpty()
+                    || !(status == 301 || status == 302 || status == 303
+                    || status == 307 || status == 308))
+                throw new java.io.IOException("Spider media redirect is invalid");
+            if (hop == 5) throw new java.io.IOException("Spider media redirect limit exceeded");
+            URI previous = validateHttpUrl(current);
+            URI next = validateHttpUrl(previous.resolve(location.trim()).normalize().toString());
+            if (!sameOrigin(previous, next)) headers = withoutCredentials(headers);
+            if (status == 303 || ((status == 301 || status == 302) && "POST".equals(verb))) {
+                verb = "GET";
+                body = null;
+            }
+            current = next.toString();
+        }
+        throw new java.io.IOException("Spider media redirect limit exceeded");
+    }
+
+    /** Applies only cookies set by validated redirect responses and matching the next URL. */
+    private static Map<String, String> withRedirectCookies(Map<String, String> headers,
+            okhttp3.HttpUrl target, List<okhttp3.Cookie> redirectCookies) {
+        LinkedHashMap<String, String> result = new LinkedHashMap<>(headers);
+        LinkedHashMap<String, String> values = new LinkedHashMap<>();
+        String explicit = null;
+        for (Map.Entry<String, String> entry : result.entrySet()) {
+            if ("cookie".equalsIgnoreCase(entry.getKey())) {
+                explicit = entry.getValue();
+                break;
+            }
+        }
+        if (explicit != null) {
+            for (String pair : explicit.split(";")) {
+                int separator = pair.indexOf('=');
+                if (separator > 0) values.put(pair.substring(0, separator).trim(),
+                        pair.substring(separator + 1).trim());
+            }
+        }
+        long now = System.currentTimeMillis();
+        for (okhttp3.Cookie cookie : redirectCookies) {
+            if (cookie.expiresAt() > now && cookie.matches(target)) {
+                values.put(cookie.name(), cookie.value());
+            }
+        }
+        if (!values.isEmpty()) {
+            StringBuilder cookieHeader = new StringBuilder();
+            for (Map.Entry<String, String> entry : values.entrySet()) {
+                if (cookieHeader.length() > 0) cookieHeader.append("; ");
+                cookieHeader.append(entry.getKey()).append('=').append(entry.getValue());
+            }
+            String cookieKey = null;
+            for (String key : result.keySet()) {
+                if ("cookie".equalsIgnoreCase(key)) { cookieKey = key; break; }
+            }
+            if (cookieKey != null) result.remove(cookieKey);
+            result.put("Cookie", cookieHeader.toString());
+        }
+        return result;
     }
 
     /** URL policy is public for deterministic validation tests and redirect re-checks. */
