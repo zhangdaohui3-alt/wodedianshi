@@ -38,6 +38,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
     private final PyObject app;
     private final PyObject spider;
     private final File sourceFile;
+    private final String proxyEndpointUrl;
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     private VodSpiderPythonRuntime(Context context, VodSpiderSiteConfig site) throws Exception {
@@ -52,6 +53,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
             spider = app.callAttr("create", sourceFile.getAbsolutePath(), site.key,
                     site.ext == null ? "" : site.ext, headersJson(site.headers), site.timeoutSeconds);
         }
+        proxyEndpointUrl = VodSpiderJavaRuntime.registerProxyEndpoint(site.key, this::proxyResponse);
     }
 
     public static VodSpiderPythonRuntime open(Context context, VodSpiderSiteConfig site) throws Exception {
@@ -196,6 +198,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
                 app.callAttr("destroy", spider);
             }
         } finally {
+            VodSpiderJavaRuntime.unregisterProxyEndpoint(null, proxyEndpointUrl);
             // Keep the content-addressed source file: a future session may reuse it.
         }
     }
