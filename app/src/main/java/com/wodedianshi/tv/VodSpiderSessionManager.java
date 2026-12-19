@@ -279,7 +279,11 @@ public final class VodSpiderSessionManager implements AutoCloseable {
 
     public VodSpiderProxyResponse proxyResponse(VodSpiderSiteConfig site,
                                                  Map<String, String> params) throws Exception {
-        return open(site).proxyResponse(params);
+        if (site == null) throw new IllegalArgumentException("Spider site is required");
+        VodSpiderRuntimeKind kind = VodSpiderRuntimeKind.fromApi(site.api);
+        if (kind == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).proxyResponse(params);
+        if (kind == VodSpiderRuntimeKind.JAVA_JAR) return open(site).proxyResponse(params);
+        throw new IllegalArgumentException(VodSpiderRuntimeKind.unsupportedMessage(kind));
     }
 
     /** Owns a live Spider danmaku subscription until the caller closes it or the session ends. */
@@ -339,11 +343,23 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     }
 
     public synchronized VodSpiderJavaRuntime find(VodSpiderSiteConfig site) {
-        if (site == null || closed) return null;
+        if (site == null || closed
+                || VodSpiderRuntimeKind.fromApi(site.api) != VodSpiderRuntimeKind.JAVA_JAR) return null;
         String id = sourceId(site);
         VodSpiderJavaRuntime runtime = sessions.get(id);
         if (runtime == null) return null;
         return runtimeConfigFingerprint(site).equals(sessionFingerprints.get(id))
+                ? runtime : null;
+    }
+
+    /** Finds only a live QuickJS session with a matching descriptor fingerprint. */
+    public synchronized VodSpiderQuickJsRuntime findQuickJs(VodSpiderSiteConfig site) {
+        if (site == null || closed
+                || VodSpiderRuntimeKind.fromApi(site.api) != VodSpiderRuntimeKind.QUICKJS) return null;
+        String id = sourceId(site);
+        VodSpiderQuickJsRuntime runtime = quickJsSessions.get(id);
+        if (runtime == null) return null;
+        return runtimeConfigFingerprint(site).equals(quickJsFingerprints.get(id))
                 ? runtime : null;
     }
 
