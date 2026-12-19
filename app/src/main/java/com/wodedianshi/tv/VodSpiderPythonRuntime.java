@@ -38,6 +38,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
     private final PyObject app;
     private final PyObject spider;
     private final File sourceFile;
+    private final String siteKey;
     private final String proxyEndpointUrl;
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
@@ -46,6 +47,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
         if (VodSpiderRuntimeKind.fromApi(site.api) != VodSpiderRuntimeKind.PYTHON)
             throw new IllegalArgumentException("Python Spider api must end with .py");
         sourceFile = downloadSource(context.getApplicationContext(), site);
+        siteKey = site.key;
         synchronized (PYTHON_LOCK) {
             if (!Python.isStarted()) Python.start(new AndroidPlatform(context.getApplicationContext()));
             pythonStarted = true;
@@ -198,7 +200,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
                 app.callAttr("destroy", spider);
             }
         } finally {
-            VodSpiderJavaRuntime.unregisterProxyEndpoint(null, proxyEndpointUrl);
+            VodSpiderJavaRuntime.unregisterProxyEndpoint(siteKey, proxyEndpointUrl);
             // Keep the content-addressed source file: a future session may reuse it.
         }
     }
