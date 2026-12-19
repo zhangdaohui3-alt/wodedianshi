@@ -170,6 +170,7 @@ public class VodSpiderHttpClientTest {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse().setResponseCode(206)
                 .addHeader("Content-Type", "video/mp4")
+                .addHeader("Set-Cookie", "media_session=abc; Path=/; HttpOnly")
                 .setBody("segment"));
         server.start();
         VodSpiderHttpClient.StreamResponse response = null;
@@ -181,6 +182,8 @@ public class VodSpiderHttpClientTest {
                     "POST", headers, "token=abc".getBytes("UTF-8"), null, 5000);
             assertEquals(206, response.statusCode);
             assertEquals("video/mp4", response.contentType);
+            assertEquals(1, response.setCookieHeaders.size());
+            assertEquals("media_session=abc; Path=/; HttpOnly", response.setCookieHeaders.get(0));
             assertEquals("segment", new String(response.read(64), "UTF-8"));
             RecordedRequest request = server.takeRequest();
             assertEquals("POST", request.getMethod());
