@@ -136,14 +136,9 @@ public class VodSpiderLocalProxyServerTest {
 
     @Test public void unregisterClosesAnActiveUpstreamResponseStream() throws Exception {
         final CountDownLatch upstreamClosed = new CountDownLatch(1);
-        final byte[] body = new byte[1024 * 1024];
         try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
-            String localUrl = server.register(headers -> {
-                Map<String, String> responseHeaders = new HashMap<>();
-                responseHeaders.put("Content-Length", Integer.toString(body.length));
-                return VodSpiderProxyResponse.from(new Object[]{
-                        200, "video/mp4", trackedBody(body, upstreamClosed), responseHeaders});
-            });
+            String localUrl = server.register(headers -> VodSpiderProxyResponse.from(
+                    new Object[]{200, "video/mp4", openEndedBody(upstreamClosed)}));
             HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
             assertEquals(200, connection.getResponseCode());
             assertTrue("player should begin consuming the active stream",
@@ -157,14 +152,9 @@ public class VodSpiderLocalProxyServerTest {
 
     @Test public void closingProxyServerClosesEveryActiveUpstreamResponseStream() throws Exception {
         final CountDownLatch upstreamClosed = new CountDownLatch(1);
-        final byte[] body = new byte[1024 * 1024];
         VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer();
-        String localUrl = server.register(headers -> {
-            Map<String, String> responseHeaders = new HashMap<>();
-            responseHeaders.put("Content-Length", Integer.toString(body.length));
-            return VodSpiderProxyResponse.from(new Object[]{
-                    200, "video/mp4", trackedBody(body, upstreamClosed), responseHeaders});
-        });
+        String localUrl = server.register(headers -> VodSpiderProxyResponse.from(
+                new Object[]{200, "video/mp4", openEndedBody(upstreamClosed)}));
         HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
         assertEquals(200, connection.getResponseCode());
         assertTrue("player should begin consuming the active stream",
@@ -239,6 +229,24 @@ public class VodSpiderLocalProxyServerTest {
             assertEquals(502, connection.getResponseCode());
             connection.disconnect();
         }
+    }
+
+    private static InputStream openEndedBody(CountDownLatch closed) {
+        return new InputStream() {
+            private volatile boolean ended;
+            @Override public int read() {
+                return ended ? -1 : 0x5a;
+            }
+            @Override public int read(byte[] buffer, int offset, int length) {
+                if (ended) return -1;
+                java.util.Arrays.fill(buffer, offset, offset + length, (byte) 0x5a);
+                return length;
+            }
+            @Override public void close() {
+                ended = true;
+                closed.countDown();
+            }
+        };
     }
 
     private static ByteArrayInputStream trackedBody(byte[] bytes, CountDownLatch closed) {
