@@ -30,6 +30,36 @@ class _LockedCookieProcessor(urllib.request.HTTPCookieProcessor):
     https_response = http_response
 
 
+class _JavaStreamResponse:
+    """Python file-like facade over the cancellable Java OkHttp response."""
+    def __init__(self, native):
+        self._native = native
+        self.code = int(native.statusCode)
+        self.status = self.code
+        self.headers = native.headers
+        self.url = str(native.finalUrl)
+
+    def read(self, size=-1):
+        if size is None or int(size) < 0:
+            chunks = []
+            while True:
+                chunk = self._native.read(65536)
+                if not chunk:
+                    break
+                chunks.append(bytes(chunk))
+            return b"".join(chunks)
+        return bytes(self._native.read(max(1, int(size))))
+
+    def close(self):
+        self._native.close()
+
+    def getcode(self):
+        return self.code
+
+    def geturl(self):
+        return self.url
+
+
 class Net:
     def __init__(self, headers=None, timeout=15, cookie_jar=None, cookie_lock=None):
         self.headers = dict(headers or {})
@@ -112,7 +142,7 @@ class Net:
             return list(pool.map(mapper, items))
 
     def getUserAgent(self):
-        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.145")
+        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.150")
 
     def download(self, url, path, options=None):
         response = self.req(url, options)
@@ -121,25 +151,35 @@ class Net:
         return path
 
     def openStream(self, url, options=None):
-        """Open an authenticated response without buffering its media body.
+        """Open a cancellable host-owned HTTP response for media proxying.
 
-        The returned response is file-like (read/close) and may be returned
-        directly as the third item of a Spider proxy tuple.
+        The Java StreamResponse owns the OkHttp Call. Closing this Python
+        wrapper invokes Call.cancel(), including while a read is blocked.
         """
         options = dict(options or {})
         headers = dict(self.headers)
         headers.update(options.get("headers") or {})
         method = str(options.get("method") or "GET").upper()
-        data = options.get("data")
-        if isinstance(data, str):
-            data = data.encode("utf-8")
-        request = urllib.request.Request(url, data=data, headers=headers, method=method)
-        timeout = max(1, min(30, int(options.get("timeout", self.timeout))))
-        try:
-            return self.opener.open(request, timeout=timeout)
-        except urllib.error.HTTPError as error:
-            # HTTP error bodies are still useful proxy responses (e.g. 403/404).
-            return error
+        if method != "GET" or options.get("data") is not None:
+            raise ValueError("openStream currently supports GET media requests only")
+
+        # Preserve the per-Spider CookieJar without routing media bytes through urllib.
+        cookie_request = urllib.request.Request(url)
+        with self.cookie_lock:
+            self.cookie_jar.add_cookie_header(cookie_request)
+        cookie = cookie_request.get_header("Cookie")
+        if cookie and not any(name.lower() == "cookie" for name in headers):
+            headers["Cookie"] = cookie
+
+        # Chaquopy exposes the host HTTP capability as ordinary Java classes.
+        from java.util import HashMap
+        from com.wodedianshi.tv import VodSpiderHttpClient
+        java_headers = HashMap()
+        for name, value in headers.items():
+            java_headers.put(str(name), str(value))
+        timeout_ms = max(500, min(15000, int(options.get("timeout", self.timeout)) * 1000))
+        native = VodSpiderHttpClient.openStream(url, java_headers, None, timeout_ms)
+        return _JavaStreamResponse(native)
 
     def req(self, url, options=None):
         options = dict(options or {})
