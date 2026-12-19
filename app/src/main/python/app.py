@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import time
+import threading
 import http.cookiejar
 from urllib.parse import urlsplit
 import urllib.error
@@ -10,16 +11,36 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 
+class _LockedCookieProcessor(urllib.request.HTTPCookieProcessor):
+    """Serialize CookieJar mutation while leaving network I/O concurrent."""
+    def __init__(self, cookie_jar, cookie_lock):
+        super().__init__(cookie_jar)
+        self.cookie_lock = cookie_lock
+
+    def http_request(self, request):
+        with self.cookie_lock:
+            return super().http_request(request)
+
+    https_request = http_request
+
+    def http_response(self, request, response):
+        with self.cookie_lock:
+            return super().http_response(request, response)
+
+    https_response = http_response
+
+
 class Net:
-    def __init__(self, headers=None, timeout=15, cookie_jar=None):
+    def __init__(self, headers=None, timeout=15, cookie_jar=None, cookie_lock=None):
         self.headers = dict(headers or {})
         self.timeout = max(1, min(30, int(timeout)))
         self.cookie_jar = cookie_jar or http.cookiejar.CookieJar()
+        self.cookie_lock = cookie_lock or threading.RLock()
         self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(self.cookie_jar))
+            _LockedCookieProcessor(self.cookie_jar, self.cookie_lock))
 
     def session(self):
-        return Net(self.headers, self.timeout, self.cookie_jar)
+        return Net(self.headers, self.timeout, self.cookie_jar, self.cookie_lock)
 
     def get(self, url, options=None):
         options = dict(options or {})
@@ -133,7 +154,8 @@ class Net:
 
     def getCookie(self, url):
         request = urllib.request.Request(url)
-        self.cookie_jar.add_cookie_header(request)
+        with self.cookie_lock:
+            self.cookie_jar.add_cookie_header(request)
         return request.get_header("Cookie", "")
 
     def setCookie(self, url, cookie):
@@ -150,7 +172,8 @@ class Net:
             domain_initial_dot=False, path=parsed.path or "/", path_specified=True,
             secure=parsed.scheme == "https", expires=None, discard=True,
             comment=None, comment_url=None, rest={}, rfc2109=False)
-        self.cookie_jar.set_cookie(item)
+        with self.cookie_lock:
+            self.cookie_jar.set_cookie(item)
 
 
 class Local:
