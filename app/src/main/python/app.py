@@ -64,7 +64,13 @@ class _JavaStreamResponse:
         ]
 
     def read(self, size=-1):
-        if size is None or int(size) < 0:
+        if size is not None:
+            size = int(size)
+            if size == 0:
+                return b""
+            if size < 0:
+                size = -1
+        if size is None or size < 0:
             chunks = []
             while True:
                 chunk = self._native.read(65536)
@@ -72,7 +78,7 @@ class _JavaStreamResponse:
                     break
                 chunks.append(bytes(chunk))
             return b"".join(chunks)
-        return bytes(self._native.read(max(1, int(size))))
+        return bytes(self._native.read(size))
 
     def close(self):
         self._native.close()
@@ -216,16 +222,25 @@ class Net:
             java_headers.put(str(name), str(value))
         timeout_ms = max(500, min(15000, int(options.get("timeout", self.timeout)) * 1000))
         native = VodSpiderHttpClient.openStreamFollowingRedirects(url, method, java_headers, data, None, timeout_ms)
-        response = _JavaStreamResponse(native)
-        # Redirects may set cookies on intermediate hosts before the final CDN
-        # response. Persist each cookie against its issuing URL so CookieJar keeps
-        # domain/path scope correct for later requests from this Spider.
-        with self.cookie_lock:
-            for cookie_url, cookie_value in response.cookie_updates:
-                cookie_request = urllib.request.Request(cookie_url)
-                self.cookie_jar.extract_cookies(
-                    _CookieJarResponse(cookie_value), cookie_request)
-        return response
+        try:
+            response = _JavaStreamResponse(native)
+            # Redirects may set cookies on intermediate hosts before the final CDN
+            # response. Persist each cookie against its issuing URL so CookieJar keeps
+            # domain/path scope correct for later requests from this Spider.
+            with self.cookie_lock:
+                for cookie_url, cookie_value in response.cookie_updates:
+                    cookie_request = urllib.request.Request(cookie_url)
+                    self.cookie_jar.extract_cookies(
+                        _CookieJarResponse(cookie_value), cookie_request)
+            return response
+        except BaseException:
+            # Ownership transfers only after adapter construction and cookie
+            # persistence both succeed. Never leak an already-open OkHttp Call.
+            try:
+                native.close()
+            except Exception:
+                pass
+            raise
 
     def req(self, url, options=None):
         options = dict(options or {})
