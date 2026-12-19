@@ -25,6 +25,18 @@ public class VodSpiderSessionManagerLockTest {
     }
 
 
+
+    @Test public void differentSourcesWithSameCatVodSiteKeyShareNamespaceLock() {
+        Map<String, Object> namespaces = new HashMap<>();
+
+        Object sourceA = VodSpiderSessionManager.getOrCreateSourceLock(namespaces, "catvod-site-key");
+        Object sourceB = VodSpiderSessionManager.getOrCreateSourceLock(namespaces, "catvod-site-key");
+        Object unrelatedNamespace = VodSpiderSessionManager.getOrCreateSourceLock(namespaces, "another-site-key");
+
+        assertSame(sourceA, sourceB);
+        assertNotSame(sourceA, unrelatedNamespace);
+    }
+
     @Test public void detachedShutdownContinuesAfterOneRuntimeFails() {
         final AtomicInteger closed = new AtomicInteger();
         AutoCloseable broken = new AutoCloseable() {
