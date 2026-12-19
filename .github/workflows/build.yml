@@ -98,6 +98,13 @@ jobs:
       - name: Verify signing key fingerprint
         run: keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA256:"
 
+      - name: Test Python Spider stream ownership
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH=app/src/main/python python -m unittest discover \
+            -s app/src/test/python -p 'test_*.py' -v
+
       - name: Run unit tests and build universal APK
         shell: bash
         run: |
