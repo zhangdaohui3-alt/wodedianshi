@@ -242,7 +242,8 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
     }
 
     /** CatVod tuple adapter. This is bounded buffering, not a JS streaming bridge. */
-    private VodSpiderProxyResponse proxyResponse(Map<String,String> params) throws Exception {
+    /** Public host bridge for CatVod proxy requests; remains owned by this QuickJS session. */
+    public VodSpiderProxyResponse proxyResponse(Map<String,String> params) throws Exception {
         String encoded = call("proxy", params == null ? Collections.emptyMap() : params);
         if (encoded == null || encoded.length() > MAX_PROXY_JSON_CHARS)
             throw new IllegalArgumentException("QuickJS proxy JSON exceeds the 12 MiB transport limit");
