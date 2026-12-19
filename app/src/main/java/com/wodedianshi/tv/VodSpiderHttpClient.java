@@ -192,10 +192,16 @@ public final class VodSpiderHttpClient {
                     : java.util.Arrays.copyOf(buffer, count);
         }
 
-        /** Returns the live body for existing Java proxy consumers. */
+        /** Returns a player-owned view; closing it cancels the underlying OkHttp Call. */
         public InputStream body() {
             if (closed.get()) throw new IllegalStateException("Spider stream is closed");
-            return body;
+            return new java.io.FilterInputStream(body) {
+                private final AtomicBoolean streamClosed = new AtomicBoolean(false);
+                @Override public void close() throws java.io.IOException {
+                    if (streamClosed.compareAndSet(false, true))
+                        StreamResponse.this.close();
+                }
+            };
         }
 
         @Override public void close() {
@@ -255,6 +261,38 @@ public final class VodSpiderHttpClient {
             if (response != null) response.close();
             throw failure;
         }
+    }
+
+    /**
+     * Follows a small number of HTTP redirects while re-validating every destination.
+     * Credentials are stripped when a redirect crosses an origin boundary.
+     */
+    public static StreamResponse openStreamFollowingRedirects(String address,
+            Map<String, String> requestHeaders, Proxy proxy, int timeoutMs) throws Exception {
+        String current = address;
+        Map<String, String> headers = requestHeaders == null
+                ? Collections.<String, String>emptyMap()
+                : new LinkedHashMap<>(requestHeaders);
+        for (int hop = 0; hop <= 5; hop++) {
+            StreamResponse response = openStream(current, headers, proxy, timeoutMs);
+            if (response.statusCode < 300 || response.statusCode >= 400) return response;
+            String location = null;
+            for (Map.Entry<String, String> entry : response.headers.entrySet()) {
+                if ("location".equalsIgnoreCase(entry.getKey())) {
+                    location = entry.getValue();
+                    break;
+                }
+            }
+            response.close();
+            if (location == null || location.trim().isEmpty())
+                throw new java.io.IOException("Spider media redirect omitted Location");
+            if (hop == 5) throw new java.io.IOException("Spider media redirect limit exceeded");
+            URI previous = validateHttpUrl(current);
+            URI next = validateHttpUrl(previous.resolve(location.trim()).normalize().toString());
+            if (!sameOrigin(previous, next)) headers = withoutCredentials(headers);
+            current = next.toString();
+        }
+        throw new java.io.IOException("Spider media redirect limit exceeded");
     }
 
     /** URL policy is public for deterministic validation tests and redirect re-checks. */
