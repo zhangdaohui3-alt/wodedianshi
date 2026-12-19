@@ -24,6 +24,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     private final Map<String, VodSpiderQuickJsRuntime> quickJsSessions = new ConcurrentHashMap<>();
     private final Map<String, VodSpiderPythonRuntime> pythonSessions = new ConcurrentHashMap<>();
     private final Map<String, String> pythonFingerprints = new ConcurrentHashMap<>();
+    private final Map<String, Long> pythonCheckedAtMs = new ConcurrentHashMap<>();
     private final Map<String, String> quickJsFingerprints = new ConcurrentHashMap<>();
     private final Map<String, String> siteKeysBySource = new ConcurrentHashMap<>();
     private final Map<String, String> sessionFingerprints = new ConcurrentHashMap<>();
@@ -88,6 +89,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             if (javaRuntime != null) javaRuntime.close();
             VodSpiderPythonRuntime pythonRuntime = pythonSessions.remove(sourceId);
             pythonFingerprints.remove(sourceId);
+            pythonCheckedAtMs.remove(sourceId);
             if (pythonRuntime != null) pythonRuntime.close();
             final long generation = lifecycleGeneration;
             VodSpiderQuickJsRuntime created = VodSpiderQuickJsRuntime.open(site);
@@ -112,10 +114,15 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             ensureOpen();
             String fingerprint = runtimeConfigFingerprint(site);
             VodSpiderPythonRuntime existing = pythonSessions.get(sourceId);
-            if (existing != null && fingerprint.equals(pythonFingerprints.get(sourceId))) return existing;
+            long now = System.currentTimeMillis();
+            Long lastChecked = pythonCheckedAtMs.get(sourceId);
+            if (existing != null && fingerprint.equals(pythonFingerprints.get(sourceId))
+                    && lastChecked != null && now >= lastChecked
+                    && now - lastChecked < JAR_REVALIDATE_INTERVAL_MS) return existing;
             if (existing != null) {
                 pythonSessions.remove(sourceId);
                 pythonFingerprints.remove(sourceId);
+                pythonCheckedAtMs.remove(sourceId);
                 existing.close();
             }
             VodSpiderJavaRuntime javaRuntime = sessions.remove(sourceId);
@@ -132,6 +139,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 }
                 pythonSessions.put(sourceId, created);
                 pythonFingerprints.put(sourceId, fingerprint);
+                pythonCheckedAtMs.put(sourceId, now);
             }
             return created;
         }
@@ -448,6 +456,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 VodSpiderQuickJsRuntime quickRuntime = quickJsSessions.remove(sourceId);
                 VodSpiderPythonRuntime pythonRuntime = pythonSessions.remove(sourceId);
                 pythonFingerprints.remove(sourceId);
+                pythonCheckedAtMs.remove(sourceId);
                 if (pythonRuntime != null) pythonRuntime.close();
                 quickJsFingerprints.remove(sourceId);
                 if (quickRuntime != null) quickRuntime.close();
@@ -476,6 +485,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         quickJsFingerprints.clear();
         pythonSessions.clear();
         pythonFingerprints.clear();
+        pythonCheckedAtMs.clear();
         sessions.clear();
         siteKeysBySource.clear();
         sessionFingerprints.clear();
