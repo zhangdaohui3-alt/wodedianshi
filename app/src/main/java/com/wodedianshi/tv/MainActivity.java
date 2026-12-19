@@ -7048,7 +7048,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // Engine-level errors are not source failures yet: LibVLC may still
             // recover this same route. Record health only if the whole route attempt fails.
             int httpStatus=extractHttpStatusCode(error.getCause());
-            saveLiveDiagnostic("VOD_PLAYER_ERROR","code="+error.errorCode+" name="+error.getErrorCodeName()+" httpStatus="+httpStatus+" cause="+(error.getCause()==null?"":error.getCause().getClass().getSimpleName()));
+            saveLiveDiagnostic("VOD_PLAYER_ERROR","code="+error.errorCode+" name="+error.getErrorCodeName()+" httpStatus="+httpStatus+" cause="+(error.getCause()==null?"":error.getCause().getClass().getSimpleName())+" "+describeVodHttpFailure(error.getCause()));
           }
         }
       });
@@ -12964,6 +12964,35 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   // Persistent playback observations. READY latency is not the same as a rendered first frame;
   // buffering/error events come from the actual ExoPlayer session, not a URL probe.
+  /** Captures only non-secret response metadata needed to diagnose VOD 403/429/5xx. */
+  private String describeVodHttpFailure(Throwable error){
+    Throwable current=error;
+    for(int depth=0;current!=null&&depth<12;depth++,current=current.getCause()){
+      if(current instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
+        androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException response=
+            (androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)current;
+        java.util.Map<String,java.util.List<String>> fields=response.headerFields;
+        StringBuilder detail=new StringBuilder("httpMeta={");
+        String[] allowed={"server","content-type","retry-after","via","cf-cache-status","x-cache"};
+        boolean first=true;
+        if(fields!=null)for(java.util.Map.Entry<String,java.util.List<String>> entry:fields.entrySet()){
+          if(entry.getKey()==null)continue;
+          boolean include=false;
+          for(String name:allowed)if(name.equalsIgnoreCase(entry.getKey())){include=true;break;}
+          if(!include||entry.getValue()==null||entry.getValue().isEmpty())continue;
+          String value=safeDiagnosticDetail(entry.getValue().get(0));
+          if(value.isEmpty())continue;
+          if(!first)detail.append(',');
+          detail.append(entry.getKey().toLowerCase(Locale.ROOT)).append('=')
+              .append(value.length()>120?value.substring(0,120):value);
+          first=false;
+        }
+        detail.append('}');
+        return detail.toString();
+      }
+    }
+    return "httpMeta=unavailable";
+  }
   private int extractHttpStatusCode(Throwable error){
     Throwable current=error;
     for(int depth=0;current!=null&&depth<12;depth++,current=current.getCause()){
