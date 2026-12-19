@@ -5,6 +5,10 @@ import android.content.Context;
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
+import androidx.annotation.Keep;
+import org.json.JSONObject;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -161,6 +165,28 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
                 headers.put(entry.getKey().toJava(String.class), entry.getValue().toJava(String.class));
         }
         return VodSpiderProxyResponse.from(new Object[]{status, mime, body, headers});
+    }
+
+    public synchronized AutoCloseable danmaku(String episodeId, Consumer<JSONObject> emit) {
+        ensureOpen();
+        if (episodeId == null || episodeId.trim().isEmpty() || emit == null)
+            throw new IllegalArgumentException("danmaku episode id and callback are required");
+        Emitter emitter = new Emitter(emit);
+        PyObject stop = app.callAttr("danmaku", spider, episodeId, emitter);
+        return () -> {
+            if (emitter.close()) stop.call();
+        };
+    }
+
+    @Keep
+    public static final class Emitter {
+        private final AtomicReference<Consumer<JSONObject>> listener;
+        Emitter(Consumer<JSONObject> listener) { this.listener = new AtomicReference<>(listener); }
+        public void emit(String json) throws org.json.JSONException {
+            Consumer<JSONObject> current = listener.get();
+            if (current != null) current.accept(new JSONObject(json));
+        }
+        boolean close() { return listener.getAndSet(null) != null; }
     }
 
     @Override public synchronized void close() {
