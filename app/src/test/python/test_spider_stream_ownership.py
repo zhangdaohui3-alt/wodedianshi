@@ -1,5 +1,6 @@
 import sys
 import types
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -38,7 +39,7 @@ class _NativeStream:
         self.closed = True
 
 
-def _java_modules(native, calls=None):
+def _java_modules(native, calls=None, request_handles=None, open_started=None):
     java = types.ModuleType("java")
     java.__path__ = []
     java_util = types.ModuleType("java.util")
@@ -56,11 +57,38 @@ def _java_modules(native, calls=None):
     wodedianshi.__path__ = []
     tv = types.ModuleType("com.wodedianshi.tv")
 
+    class _RequestHandle:
+        def __init__(self):
+            self.cancelled = False
+
+        def cancel(self):
+            self.cancelled = True
+            if open_started is not None:
+                open_started.set()
+
     class VodSpiderHttpClient:
+        @staticmethod
+        def newStreamRequestHandle():
+            handle = _RequestHandle()
+            if request_handles is not None:
+                request_handles.append(handle)
+            return handle
+
         @staticmethod
         def openStreamFollowingRedirects(*args):
             if calls is not None:
                 calls.append(args)
+            handle = args[-1]
+            if open_started is not None:
+                open_started.set()
+                # Wait until the test closes the owning Session.
+                import time
+                for _ in range(200):
+                    if handle.cancelled:
+                        raise RuntimeError("request cancelled")
+                    time.sleep(0.005)
+            if handle.cancelled:
+                raise RuntimeError("request cancelled")
             return native
 
     tv.VodSpiderHttpClient = VodSpiderHttpClient
@@ -104,6 +132,34 @@ class PythonSpiderStreamOwnershipTest(unittest.TestCase):
 
         self.assertTrue(native.closed)
         self.assertEqual(set(), session._active_streams)
+
+    def test_session_close_cancels_request_waiting_for_response_headers(self):
+        native = _NativeStream()
+        handles = []
+        open_started = threading.Event()
+        modules = _java_modules(native, request_handles=handles, open_started=open_started)
+        session = Net().session()
+        failures = []
+
+        def open_stream():
+            try:
+                session.openStream("https://origin.example/slow-headers.mp4")
+            except Exception as error:
+                failures.append(error)
+
+        with patch.dict(sys.modules, modules):
+            worker = threading.Thread(target=open_stream, daemon=True)
+            worker.start()
+            self.assertTrue(open_started.wait(2), "request did not start")
+            session.close()
+            worker.join(2)
+
+        self.assertFalse(worker.is_alive(), "closing Session must cancel the pending open")
+        self.assertEqual(1, len(handles))
+        self.assertTrue(handles[0].cancelled)
+        self.assertEqual(1, len(failures))
+        self.assertRegex(str(failures[0]), "cancelled")
+        self.assertFalse(native.closed)
 
     def test_session_context_manager_closes_open_streams(self):
         native = _NativeStream()
@@ -179,7 +235,7 @@ class PythonSpiderStreamOwnershipTest(unittest.TestCase):
                 "https://origin.example/video.mp4", {"timeout": 5000})
             response.close()
 
-        self.assertEqual(5000, calls[0][-1])
+        self.assertEqual(5000, calls[0][-2])
 
     def test_open_stream_default_timeout_converts_site_seconds(self):
         native = _NativeStream()
@@ -190,7 +246,7 @@ class PythonSpiderStreamOwnershipTest(unittest.TestCase):
             response = Net(timeout=7).openStream("https://origin.example/video.mp4")
             response.close()
 
-        self.assertEqual(7000, calls[0][-1])
+        self.assertEqual(7000, calls[0][-2])
 
     def test_open_stream_closes_native_call_when_response_adapter_fails(self):
         native = _NativeStream(fail_headers=True)
