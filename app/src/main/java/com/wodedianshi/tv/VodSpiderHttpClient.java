@@ -162,11 +162,9 @@ public final class VodSpiderHttpClient {
         private final AtomicBoolean cancelled = new AtomicBoolean(false);
         private okhttp3.Call activeCall;
 
-        public void cancel() {
+        public synchronized void cancel() {
             cancelled.set(true);
-            okhttp3.Call call;
-            synchronized (this) { call = activeCall; }
-            if (call != null) call.cancel();
+            if (activeCall != null) activeCall.cancel();
         }
 
         public boolean isCancelled() { return cancelled.get(); }
@@ -174,6 +172,17 @@ public final class VodSpiderHttpClient {
         private synchronized void attach(okhttp3.Call call) {
             activeCall = call;
             if (cancelled.get()) call.cancel();
+        }
+
+        /** Atomically hand a completed open from the pending token to the response. */
+        private synchronized boolean complete(okhttp3.Call call) {
+            if (cancelled.get()) {
+                if (activeCall == call) activeCall = null;
+                call.cancel();
+                return false;
+            }
+            if (activeCall == call) activeCall = null;
+            return true;
         }
 
         private synchronized void detach(okhttp3.Call call) {
@@ -336,7 +345,10 @@ public final class VodSpiderHttpClient {
                     setCookies, setCookies,
                     Collections.nCopies(setCookies.size(), responseUrl),
                     call, response, stream);
-            if (requestHandle != null) requestHandle.detach(call);
+            if (requestHandle != null && !requestHandle.complete(call)) {
+                result.close();
+                throw new java.io.IOException("Spider media request cancelled");
+            }
             return result;
         } catch (Exception failure) {
             if (requestHandle != null) requestHandle.detach(call);
