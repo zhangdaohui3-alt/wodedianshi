@@ -242,6 +242,10 @@ public class VodSpiderHttpClientTest {
                     server.url("/redirect").toString(), "GET", null, null, null, 5000);
             assertEquals(200, response.statusCode);
             assertEquals("segment", new String(response.read(64), "UTF-8"));
+            assertEquals(1, response.cookieUpdateHeaders.size());
+            assertEquals("media_session=redirected; Path=/media; HttpOnly",
+                    response.cookieUpdateHeaders.get(0));
+            assertEquals(server.url("/redirect").toString(), response.cookieUpdateUrls.get(0));
             RecordedRequest first = server.takeRequest();
             RecordedRequest second = server.takeRequest();
             assertNull(first.getHeader("Cookie"));
