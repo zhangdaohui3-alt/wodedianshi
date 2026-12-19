@@ -58,7 +58,7 @@ class Net:
             response = self.opener.open(request, timeout=timeout)
         except urllib.error.HTTPError as error:
             response = error
-        with response:
+        try:
             body = response.read(8 * 1024 * 1024 + 1)
             if len(body) > 8 * 1024 * 1024:
                 raise ValueError("Spider response exceeds 8 MiB")
@@ -69,6 +69,8 @@ class Net:
                 "content": body,
                 "text": body.decode("utf-8", errors="replace"),
             }
+        finally:
+            response.close()
 
     def json(self, url, options=None):
         result = self.req(url, options)
