@@ -2,14 +2,47 @@ import importlib.util
 import json
 import os
 import sys
+import time
+import http.cookiejar
+from urllib.parse import urlsplit
 import urllib.error
 import urllib.request
 
 
 class Net:
-    def __init__(self, headers=None, timeout=15):
+    def __init__(self, headers=None, timeout=15, cookie_jar=None):
         self.headers = dict(headers or {})
         self.timeout = max(1, min(30, int(timeout)))
+        self.cookie_jar = cookie_jar or http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.cookie_jar))
+
+    def session(self):
+        return Net(self.headers, self.timeout, self.cookie_jar)
+
+    def get(self, url, options=None):
+        options = dict(options or {})
+        options["method"] = "GET"
+        return self.req(url, options)
+
+    def post(self, url, options=None):
+        options = dict(options or {})
+        options["method"] = "POST"
+        return self.req(url, options)
+
+    def sleep(self, milliseconds):
+        if isinstance(milliseconds, bool) or not isinstance(milliseconds, int) or milliseconds < 0:
+            raise ValueError("sleep requires nonnegative integer milliseconds")
+        time.sleep(min(milliseconds, 30000) / 1000.0)
+
+    def getUserAgent(self):
+        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.142")
+
+    def download(self, url, path, options=None):
+        response = self.req(url, options)
+        with open(path, "wb") as output:
+            output.write(response["content"])
+        return path
 
     def req(self, url, options=None):
         options = dict(options or {})
@@ -22,7 +55,7 @@ class Net:
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         timeout = max(1, min(30, int(options.get("timeout", self.timeout))))
         try:
-            response = urllib.request.urlopen(request, timeout=timeout)
+            response = self.opener.open(request, timeout=timeout)
         except urllib.error.HTTPError as error:
             response = error
         with response:
@@ -42,10 +75,25 @@ class Net:
         return json.loads(result["text"])
 
     def getCookie(self, url):
-        return ""
+        request = urllib.request.Request(url)
+        self.cookie_jar.add_cookie_header(request)
+        return request.get_header("Cookie", "")
 
     def setCookie(self, url, cookie):
-        return None
+        parsed = urlsplit(url)
+        if not parsed.hostname or not isinstance(cookie, str) or "=" not in cookie:
+            raise ValueError("setCookie requires an HTTP URL and name=value cookie")
+        pair = cookie.split(";", 1)[0].strip()
+        name, value = pair.split("=", 1)
+        if not name:
+            raise ValueError("cookie name is empty")
+        item = http.cookiejar.Cookie(
+            version=0, name=name.strip(), value=value.strip(), port=None,
+            port_specified=False, domain=parsed.hostname, domain_specified=False,
+            domain_initial_dot=False, path=parsed.path or "/", path_specified=True,
+            secure=parsed.scheme == "https", expires=None, discard=True,
+            comment=None, comment_url=None, rest={}, rfc2109=False)
+        self.cookie_jar.set_cookie(item)
 
 
 class Local:
@@ -80,6 +128,7 @@ def create(path, site_key, extend, headers_json, timeout):
     if spider_type is None or not callable(spider_type):
         raise TypeError("Python Spider module must export class Spider")
     spider = spider_type()
+    spider._mytv_module_name = module_name
     spider.siteKey = site_key
     spider.net = Net(json.loads(headers_json), timeout)
     spider.local = Local()
@@ -158,7 +207,12 @@ def proxy(spider, params_json):
 
 
 def destroy(spider):
-    spider.destroy()
+    module_name = getattr(spider, "_mytv_module_name", None)
+    try:
+        spider.destroy()
+    finally:
+        if module_name:
+            sys.modules.pop(module_name, None)
 
 
 def danmaku(spider, episode_id, emitter):
