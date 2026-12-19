@@ -11,8 +11,8 @@ android {
         applicationId 'com.wodedianshi.tv'
         minSdk 24
         targetSdk 28
-        versionCode 418
-        versionName '5.153'
+        versionCode 419
+        versionName '5.50'
         // Android TV boxes use ARM; retain both 32-bit and 64-bit ARM for older Dangbei models.
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
