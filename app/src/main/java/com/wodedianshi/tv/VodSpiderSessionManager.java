@@ -519,6 +519,18 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             sessionSites.clear();
             sessionJarFiles.clear();
         }
+        // Drain any open/close operation that entered before the barrier.
+        // Never wait for a source lock while holding the manager monitor.
+        final java.util.List<Object> activeSourceLocks =
+                new java.util.ArrayList<Object>();
+        synchronized (sourceLocks) {
+            activeSourceLocks.addAll(sourceLocks.values());
+        }
+        for (Object sourceLock : activeSourceLocks) {
+            synchronized (sourceLock) {
+                // Acquiring and releasing each lock is the drain barrier.
+            }
+        }
         try {
             closeDetachedRuntimes(detached);
         } finally {
