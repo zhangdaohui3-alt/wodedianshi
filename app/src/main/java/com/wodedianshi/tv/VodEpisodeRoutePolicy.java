@@ -268,15 +268,32 @@ public final class VodEpisodeRoutePolicy {
         if (currentUrl != null) {
             String endpoint = SourceSelectionPolicy.endpointKey(currentUrl);
             if (currentHeaders != null) {
+                // Playback headers are merged: the active request can contain provider
+                // defaults plus the selected route's overrides. A simple first subset
+                // match can therefore identify an earlier, less-specific credential
+                // variant and retry the route which just failed. Prefer the most
+                // specific matching candidate; equal-specificity matches are ambiguous
+                // and must fail closed rather than risk replaying the wrong route.
+                int bestSpecificity = -1;
+                boolean ambiguous = false;
                 for (int i = 0; i < candidates.size(); i++) {
                     Candidate candidate = candidates.get(i);
-                    if (candidate != null && endpoint.equals(
+                    if (candidate == null || !endpoint.equals(
                             SourceSelectionPolicy.endpointKey(candidate.url))
-                            && headersMatch(candidate.requestHeaders, currentHeaders)) {
+                            || !headersMatch(candidate.requestHeaders, currentHeaders)) {
+                        continue;
+                    }
+                    int specificity = candidate.requestHeaders == null
+                            ? 0 : candidate.requestHeaders.size();
+                    if (specificity > bestSpecificity) {
+                        bestSpecificity = specificity;
                         current = i;
-                        break;
+                        ambiguous = false;
+                    } else if (specificity == bestSpecificity) {
+                        ambiguous = true;
                     }
                 }
+                if (ambiguous) current = -1;
             }
             // A URL can represent multiple credential variants. If headers were supplied
             // but none identifies the active variant, never silently rewind to the first
@@ -319,6 +336,24 @@ public final class VodEpisodeRoutePolicy {
             next++;
         }
         return -1;
+    }
+
+    /**
+     * Selects the complete request-header set for the next route.
+     * Spider candidates carry fully resolved provider + playerContent/parser
+     * headers; replacing prevents credentials from a failed route leaking forward.
+     * CMS/T4 candidates carry only route overrides, so retain provider defaults.
+     */
+    public static Map<String, String> requestHeadersForCandidate(
+            Map<String, String> currentHeaders, Candidate candidate) {
+        if (candidate == null) return currentHeaders == null
+                ? Collections.<String, String>emptyMap()
+                : Collections.unmodifiableMap(new LinkedHashMap<>(currentHeaders));
+        if (!candidate.sourceId.isEmpty()) {
+            return Collections.unmodifiableMap(
+                    new LinkedHashMap<>(candidate.requestHeaders));
+        }
+        return VodRequestHeaders.merge(currentHeaders, candidate.requestHeaders);
     }
 
     private static boolean headersMatch(Map<String, String> candidateHeaders,
