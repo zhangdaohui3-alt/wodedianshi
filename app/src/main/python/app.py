@@ -77,8 +77,12 @@ class _JavaStreamResponse:
                 if not chunk:
                     break
                 chunks.append(bytes(chunk))
-            return b"".join(chunks)
-        return bytes(self._native.read(size))
+            # CatVod's Python reader contract uses None as its EOF sentinel.
+            # Returning b"" here makes generators that test "chunk is None"
+            # yield empty chunks forever after the upstream stream ends.
+            return b"".join(chunks) if chunks else None
+        chunk = bytes(self._native.read(size))
+        return chunk if chunk else None
 
     def close(self):
         self._native.close()
