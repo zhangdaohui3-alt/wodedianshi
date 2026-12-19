@@ -128,6 +128,35 @@ class PythonSpiderStreamOwnershipTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "session is closed"):
                     operation()
 
+    def test_closed_session_rejects_new_map_work(self):
+        session = Net().session()
+        session.close()
+
+        with self.assertRaisesRegex(RuntimeError, "session is closed"):
+            session.map([1, 2], lambda item: item)
+
+    def test_session_close_interrupts_sleep_wait(self):
+        session = Net().session()
+        started = threading.Event()
+        failures = []
+
+        def wait_in_session():
+            started.set()
+            try:
+                session.sleep(30000)
+            except Exception as error:
+                failures.append(error)
+
+        worker = threading.Thread(target=wait_in_session, daemon=True)
+        worker.start()
+        self.assertTrue(started.wait(2), "sleep worker did not start")
+        session.close()
+        worker.join(2)
+
+        self.assertFalse(worker.is_alive(), "closing Session must interrupt sleep")
+        self.assertEqual(1, len(failures))
+        self.assertRegex(str(failures[0]), "session is closed")
+
     def test_session_uses_an_independent_cookie_jar_and_lock(self):
         parent = Net()
         child = parent.session()
