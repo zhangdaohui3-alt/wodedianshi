@@ -158,14 +158,16 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
         int status = tuple.get(0).toInt();
         String mime = tuple.get(1).toJava(String.class);
         PyObject rawObject = tuple.get(2);
-        Object raw = rawObject.toJava(Object.class);
         InputStream body;
-        if (raw instanceof InputStream) body = (InputStream) raw;
-        else if (raw instanceof byte[]) body = new ByteArrayInputStream((byte[]) raw);
-        else if (raw instanceof String) body = new ByteArrayInputStream(((String) raw).getBytes(StandardCharsets.UTF_8));
-        else if (rawObject != null && rawObject.hasAttr("read") && rawObject.hasAttr("close"))
+        if (rawObject != null && rawObject.hasAttr("read") && rawObject.hasAttr("close")) {
             body = new PythonObjectInputStream(rawObject);
-        else throw new IllegalArgumentException("Python proxy body must be text, bytes or a readable/closable stream");
+        } else {
+            Object raw = rawObject.toJava(Object.class);
+            if (raw instanceof InputStream) body = (InputStream) raw;
+            else if (raw instanceof byte[]) body = new ByteArrayInputStream((byte[]) raw);
+            else if (raw instanceof String) body = new ByteArrayInputStream(((String) raw).getBytes(StandardCharsets.UTF_8));
+            else throw new IllegalArgumentException("Python proxy body must be text, bytes or a readable/closable stream");
+        }
         Map<String, String> headers = new LinkedHashMap<>();
         if (tuple.size() == 4 && tuple.get(3) != null) {
             for (Map.Entry<PyObject, PyObject> entry : tuple.get(3).asMap().entrySet())
@@ -181,13 +183,13 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
 
         PythonObjectInputStream(PyObject source) { this.source = source; }
 
-        @Override public synchronized int read() throws java.io.IOException {
+        @Override public int read() throws java.io.IOException {
             byte[] one = new byte[1];
             int count = read(one, 0, 1);
             return count < 0 ? -1 : one[0] & 0xff;
         }
 
-        @Override public synchronized int read(byte[] buffer, int offset, int length)
+        @Override public int read(byte[] buffer, int offset, int length)
                 throws java.io.IOException {
             if (buffer == null) throw new NullPointerException("buffer");
             if (offset < 0 || length < 0 || length > buffer.length - offset)
@@ -205,7 +207,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
             }
         }
 
-        @Override public synchronized void close() throws java.io.IOException {
+        @Override public void close() throws java.io.IOException {
             if (!closed.compareAndSet(false, true)) return;
             try { source.callAttr("close"); }
             catch (RuntimeException failure) {
