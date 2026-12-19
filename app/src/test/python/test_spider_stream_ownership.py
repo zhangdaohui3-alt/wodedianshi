@@ -38,7 +38,7 @@ class _NativeStream:
         self.closed = True
 
 
-def _java_modules(native):
+def _java_modules(native, calls=None):
     java = types.ModuleType("java")
     java.__path__ = []
     java_util = types.ModuleType("java.util")
@@ -59,6 +59,8 @@ def _java_modules(native):
     class VodSpiderHttpClient:
         @staticmethod
         def openStreamFollowingRedirects(*args):
+            if calls is not None:
+                calls.append(args)
             return native
 
     tv.VodSpiderHttpClient = VodSpiderHttpClient
@@ -102,6 +104,29 @@ class PythonSpiderStreamOwnershipTest(unittest.TestCase):
         response = _JavaStreamResponse(native)
 
         self.assertIsNone(response.read())
+
+    def test_open_stream_timeout_option_uses_milliseconds(self):
+        native = _NativeStream()
+        calls = []
+        modules = _java_modules(native, calls)
+
+        with patch.dict(sys.modules, modules):
+            response = Net(timeout=15).openStream(
+                "https://origin.example/video.mp4", {"timeout": 5000})
+            response.close()
+
+        self.assertEqual(5000, calls[0][-1])
+
+    def test_open_stream_default_timeout_converts_site_seconds(self):
+        native = _NativeStream()
+        calls = []
+        modules = _java_modules(native, calls)
+
+        with patch.dict(sys.modules, modules):
+            response = Net(timeout=7).openStream("https://origin.example/video.mp4")
+            response.close()
+
+        self.assertEqual(7000, calls[0][-1])
 
     def test_open_stream_closes_native_call_when_response_adapter_fails(self):
         native = _NativeStream(fail_headers=True)
