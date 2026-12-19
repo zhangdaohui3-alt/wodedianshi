@@ -21,7 +21,7 @@ public class VodSpiderRuntimeKindTest {
     @Test public void unsupportedMessagesDescribeTheActualRuntimeBoundary() {
         assertEquals("QuickJS Spider 必须通过会话管理器调用，不能作为 Java/JAR 直接加载",
                 VodSpiderRuntimeKind.unsupportedMessage(VodSpiderRuntimeKind.QUICKJS));
-        assertEquals("需要 CPython Spider 运行时；当前构建尚未接通 CatVod Python 宿主接口",
+        assertEquals("Python Spider 需要可访问的 HTTP(S) .py 入口和有效的 CatVod Spider 类",
                 VodSpiderRuntimeKind.unsupportedMessage(VodSpiderRuntimeKind.PYTHON));
         assertEquals("Java/JAR Spider 运行时不可用",
                 VodSpiderRuntimeKind.unsupportedMessage(VodSpiderRuntimeKind.JAVA_JAR));
