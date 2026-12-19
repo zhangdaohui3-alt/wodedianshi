@@ -306,7 +306,12 @@ public final class VodSpiderHttpClient {
         Map<String, String> headers = requestHeaders == null
                 ? Collections.<String, String>emptyMap()
                 : new LinkedHashMap<>(requestHeaders);
+        List<okhttp3.Cookie> redirectCookies = new ArrayList<>();
         for (int hop = 0; hop <= 5; hop++) {
+            okhttp3.HttpUrl currentUrl = okhttp3.HttpUrl.parse(current);
+            if (currentUrl != null && !redirectCookies.isEmpty()) {
+                headers = withRedirectCookies(headers, currentUrl, redirectCookies);
+            }
             StreamResponse response = openStream(current, verb, headers, body, proxy, timeoutMs);
             if (response.statusCode < 300 || response.statusCode >= 400) return response;
             int status = response.statusCode;
@@ -315,6 +320,18 @@ public final class VodSpiderHttpClient {
                 if ("location".equalsIgnoreCase(entry.getKey())) {
                     location = entry.getValue();
                     break;
+                }
+            }
+            okhttp3.HttpUrl responseUrl = okhttp3.HttpUrl.parse(current);
+            if (responseUrl != null) {
+                for (String setCookie : response.setCookieHeaders) {
+                    okhttp3.Cookie parsed = okhttp3.Cookie.parse(responseUrl, setCookie);
+                    if (parsed != null) {
+                        redirectCookies.removeIf(existing -> existing.name().equals(parsed.name())
+                                && existing.domain().equals(parsed.domain())
+                                && existing.path().equals(parsed.path()));
+                        redirectCookies.add(parsed);
+                    }
                 }
             }
             response.close();
@@ -333,6 +350,47 @@ public final class VodSpiderHttpClient {
             current = next.toString();
         }
         throw new java.io.IOException("Spider media redirect limit exceeded");
+    }
+
+    /** Applies only cookies set by validated redirect responses and matching the next URL. */
+    private static Map<String, String> withRedirectCookies(Map<String, String> headers,
+            okhttp3.HttpUrl target, List<okhttp3.Cookie> redirectCookies) {
+        LinkedHashMap<String, String> result = new LinkedHashMap<>(headers);
+        LinkedHashMap<String, String> values = new LinkedHashMap<>();
+        String explicit = null;
+        for (Map.Entry<String, String> entry : result.entrySet()) {
+            if ("cookie".equalsIgnoreCase(entry.getKey())) {
+                explicit = entry.getValue();
+                break;
+            }
+        }
+        if (explicit != null) {
+            for (String pair : explicit.split(";")) {
+                int separator = pair.indexOf('=');
+                if (separator > 0) values.put(pair.substring(0, separator).trim(),
+                        pair.substring(separator + 1).trim());
+            }
+        }
+        long now = System.currentTimeMillis();
+        for (okhttp3.Cookie cookie : redirectCookies) {
+            if (cookie.expiresAt() > now && cookie.matches(target)) {
+                values.put(cookie.name(), cookie.value());
+            }
+        }
+        if (!values.isEmpty()) {
+            StringBuilder cookieHeader = new StringBuilder();
+            for (Map.Entry<String, String> entry : values.entrySet()) {
+                if (cookieHeader.length() > 0) cookieHeader.append("; ");
+                cookieHeader.append(entry.getKey()).append('=').append(entry.getValue());
+            }
+            String cookieKey = null;
+            for (String key : result.keySet()) {
+                if ("cookie".equalsIgnoreCase(key)) { cookieKey = key; break; }
+            }
+            if (cookieKey != null) result.remove(cookieKey);
+            result.put("Cookie", cookieHeader.toString());
+        }
+        return result;
     }
 
     /** URL policy is public for deterministic validation tests and redirect re-checks. */
