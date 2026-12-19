@@ -47,6 +47,13 @@ public final class VodSpiderHttpClient {
         }
     }
 
+    private static final okhttp3.OkHttpClient STREAM_CLIENT =
+            new okhttp3.OkHttpClient.Builder()
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .retryOnConnectionFailure(false)
+                    .build();
+
     private VodSpiderHttpClient() {}
 
     /** Backwards-compatible GET entry point. */
@@ -223,12 +230,9 @@ public final class VodSpiderHttpClient {
         URI uri = validateHttpUrl(address);
         validateTimeout(timeoutMs);
         Map<String, String> safeHeaders = validateHeaders(requestHeaders);
-        okhttp3.OkHttpClient.Builder clientBuilder = new okhttp3.OkHttpClient.Builder()
+        okhttp3.OkHttpClient.Builder clientBuilder = STREAM_CLIENT.newBuilder()
                 .connectTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
-                .readTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
-                .followRedirects(false)
-                .followSslRedirects(false)
-                .retryOnConnectionFailure(false);
+                .readTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
         if (proxy != null) clientBuilder.proxy(proxy);
         okhttp3.OkHttpClient client = clientBuilder.build();
         okhttp3.Request.Builder requestBuilder = new okhttp3.Request.Builder()
