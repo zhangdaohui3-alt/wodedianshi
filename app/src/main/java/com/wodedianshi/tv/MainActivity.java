@@ -4122,7 +4122,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(candidate==null||!SourceSelectionPolicy.isHttpUrl(candidate.url))return false;
     String routeLicense;
     if(candidate.sourceId.isEmpty()){
-      routeLicense="CMS · "+candidate.sourceName;
+      // Preserve the exact episode identity while moving across CMS lines.
+      // The final label segment is consumed by cross-provider recovery after
+      // this provider's remaining URLs have been exhausted.
+      String cmsEpisode=VodEpisodeRoutePolicy.episodeNameFromRouteLabel(item.license);
+      routeLicense="CMS · "+candidate.sourceName
+          +(cmsEpisode.isEmpty()?"":" · "+cmsEpisode);
     }else{
       // Spider episode identity is encoded in the item's license/title metadata.
       // Do not replace it with a parser/quality label: cross-provider recovery
@@ -4282,12 +4287,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private static String spiderEpisodeName(VodItem item){
     if(item==null)return "";
-    String value=item.license==null?"":item.license.trim();
-    int marker=value.lastIndexOf(" · ");
-    if(marker>=0&&marker+3<value.length())return value.substring(marker+3).trim();
-    String title=item.title==null?"":item.title.trim();
-    marker=title.lastIndexOf(" · ");
-    return marker>=0&&marker+3<title.length()?title.substring(marker+3).trim():"";
+    String fromLicense=VodEpisodeRoutePolicy.episodeNameFromRouteLabel(item.license);
+    if(!fromLicense.isEmpty())return fromLicense;
+    return VodEpisodeRoutePolicy.episodeNameFromRouteLabel(item.title);
   }
   private static String normalizeSpiderEpisodeName(String value){
     return VodEpisodeRoutePolicy.normalizeEpisodeName(value);
