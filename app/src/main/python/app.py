@@ -112,7 +112,7 @@ class Net:
             return list(pool.map(mapper, items))
 
     def getUserAgent(self):
-        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.145")
+        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.149")
 
     def download(self, url, path, options=None):
         response = self.req(url, options)
