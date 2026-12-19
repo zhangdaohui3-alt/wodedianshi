@@ -112,6 +112,22 @@ class _FailingCookieJar:
 
 
 class PythonSpiderStreamOwnershipTest(unittest.TestCase):
+    def test_closed_session_rejects_new_buffered_http_requests(self):
+        session = Net().session()
+        session.close()
+        operations = (
+            lambda: session.req("https://origin.example/api"),
+            lambda: session.get("https://origin.example/api"),
+            lambda: session.post("https://origin.example/api"),
+            lambda: session.json("https://origin.example/api"),
+            lambda: session.batch(["https://origin.example/api"]),
+        )
+
+        for operation in operations:
+            with self.subTest(operation=operation):
+                with self.assertRaisesRegex(RuntimeError, "session is closed"):
+                    operation()
+
     def test_session_uses_an_independent_cookie_jar_and_lock(self):
         parent = Net()
         child = parent.session()
