@@ -197,26 +197,27 @@ public class VodSpiderHttpClientTest {
     }
 
     @Test public void cancellableStreamRedirectStripsCredentialsAcrossOrigins() throws Exception {
-        MockWebServer source = new MockWebServer();
-        MockWebServer destination = new MockWebServer();
-        source.enqueue(new MockResponse().setResponseCode(302)
-                .addHeader("Location", destination.url("/media").toString()));
-        destination.enqueue(new MockResponse().setResponseCode(200).setBody("media"));
-        source.start();
-        destination.start();
+        // One loopback server is sufficient: changing localhost to 127.0.0.1
+        // changes the HTTP origin while avoiding a second ephemeral listener.
+        MockWebServer server = new MockWebServer();
+        server.enqueue(new MockResponse().setResponseCode(302)
+                .addHeader("Location", server.url("/media").newBuilder()
+                        .host("127.0.0.1").build().toString()));
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("media"));
+        server.start();
         VodSpiderHttpClient.StreamResponse response = null;
         try {
             Map<String, String> headers = new LinkedHashMap<>();
             headers.put("Authorization", "Bearer private");
             headers.put("Cookie", "session=private");
             headers.put("X-Api-Key", "private-key");
-            headers.put("Referer", source.url("/detail").toString());
+            headers.put("Referer", server.url("/detail").toString());
             response = VodSpiderHttpClient.openStreamFollowingRedirects(
-                    source.url("/redirect").toString(), "GET", headers, null, null, 5000);
+                    server.url("/redirect").toString(), "GET", headers, null, null, 5000);
             assertEquals(200, response.statusCode);
             assertEquals("media", new String(response.read(64), "UTF-8"));
-            RecordedRequest first = source.takeRequest();
-            RecordedRequest second = destination.takeRequest();
+            RecordedRequest first = server.takeRequest();
+            RecordedRequest second = server.takeRequest();
             assertEquals("Bearer private", first.getHeader("Authorization"));
             assertEquals("session=private", first.getHeader("Cookie"));
             assertNull(second.getHeader("Authorization"));
@@ -224,8 +225,7 @@ public class VodSpiderHttpClientTest {
             assertNull(second.getHeader("X-Api-Key"));
         } finally {
             if (response != null) response.close();
-            source.shutdown();
-            destination.shutdown();
+            server.shutdown();
         }
     }
 
