@@ -338,6 +338,24 @@ public final class VodEpisodeRoutePolicy {
         return -1;
     }
 
+    /**
+     * Selects the complete request-header set for the next route.
+     * Spider candidates carry fully resolved provider + playerContent/parser
+     * headers; replacing prevents credentials from a failed route leaking forward.
+     * CMS/T4 candidates carry only route overrides, so retain provider defaults.
+     */
+    public static Map<String, String> requestHeadersForCandidate(
+            Map<String, String> currentHeaders, Candidate candidate) {
+        if (candidate == null) return currentHeaders == null
+                ? Collections.<String, String>emptyMap()
+                : Collections.unmodifiableMap(new LinkedHashMap<>(currentHeaders));
+        if (!candidate.sourceId.isEmpty()) {
+            return Collections.unmodifiableMap(
+                    new LinkedHashMap<>(candidate.requestHeaders));
+        }
+        return VodRequestHeaders.merge(currentHeaders, candidate.requestHeaders);
+    }
+
     private static boolean headersMatch(Map<String, String> candidateHeaders,
                                         Map<String, String> currentHeaders) {
         if (candidateHeaders == null || candidateHeaders.isEmpty()) return true;
