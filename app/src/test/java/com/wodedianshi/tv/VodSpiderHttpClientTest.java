@@ -166,6 +166,37 @@ public class VodSpiderHttpClientTest {
         }
     }
 
+    @Test public void requestHandleCancelsCallWaitingForResponseHeaders() throws Exception {
+        MockWebServer server = new MockWebServer();
+        server.enqueue(new MockResponse().setSocketPolicy(
+                okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE));
+        server.start();
+        VodSpiderHttpClient.StreamRequestHandle handle =
+                VodSpiderHttpClient.newStreamRequestHandle();
+        java.util.concurrent.ExecutorService executor =
+                java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<VodSpiderHttpClient.StreamResponse> opening =
+                    executor.submit(() -> VodSpiderHttpClient.openStreamFollowingRedirects(
+                            server.url("/slow-headers").toString(), "GET",
+                            null, null, null, 10000, handle));
+            assertNotNull("request should reach server", server.takeRequest(
+                    2, java.util.concurrent.TimeUnit.SECONDS));
+            handle.cancel();
+            try {
+                opening.get(2, java.util.concurrent.TimeUnit.SECONDS);
+                fail("cancelled open must not return a live response");
+            } catch (java.util.concurrent.ExecutionException expected) {
+                assertTrue(expected.getCause() instanceof java.io.IOException);
+            }
+            assertTrue("open must finish promptly after cancellation", opening.isDone());
+        } finally {
+            handle.cancel();
+            executor.shutdownNow();
+            server.shutdown();
+        }
+    }
+
     @Test public void cancellableStreamPreservesPostBodyAndPlaybackHeaders() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse().setResponseCode(206)
