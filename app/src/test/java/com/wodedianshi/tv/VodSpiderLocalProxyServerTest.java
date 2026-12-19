@@ -87,7 +87,7 @@ public class VodSpiderLocalProxyServerTest {
                 client.setReceiveBufferSize(1024);
                 client.setSoTimeout(3000);
                 client.getOutputStream().write(("GET " + endpoint.getFile()
-                        + " HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n")
+                        + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
                         .getBytes(StandardCharsets.US_ASCII));
                 client.getOutputStream().flush();
 
@@ -98,9 +98,9 @@ public class VodSpiderLocalProxyServerTest {
                     int value = input.read();
                     assertTrue("proxy must return response headers", value >= 0);
                     headers.write(value);
-                    if ((matched == 0 || matched == 2) && value == '\\r') matched++;
-                    else if ((matched == 1 || matched == 3) && value == '\\n') matched++;
-                    else matched = value == '\\r' ? 1 : 0;
+                    if ((matched == 0 || matched == 2) && value == '\r') matched++;
+                    else if ((matched == 1 || matched == 3) && value == '\n') matched++;
+                    else matched = value == '\r' ? 1 : 0;
                 }
                 byte[] firstBodyBytes = new byte[1024];
                 int received = input.read(firstBodyBytes);
