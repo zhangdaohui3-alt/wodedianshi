@@ -46,6 +46,9 @@ class _JavaStreamResponse:
     def __init__(self, native):
         from email.message import Message
         self._native = native
+        self._close_lock = threading.Lock()
+        self._closed = False
+        self._on_close = None
         self.code = int(native.statusCode)
         self.status = self.code
         self.url = str(native.finalUrl)
@@ -85,7 +88,17 @@ class _JavaStreamResponse:
         return chunk if chunk else None
 
     def close(self):
-        self._native.close()
+        with self._close_lock:
+            if self._closed:
+                return
+            self._closed = True
+        try:
+            self._native.close()
+        finally:
+            callback = self._on_close
+            self._on_close = None
+            if callback is not None:
+                callback()
 
     def info(self):
         return self.headers
@@ -108,11 +121,45 @@ class Net:
         self.cookie_lock = cookie_lock or threading.RLock()
         self.opener = urllib.request.build_opener(
             _LockedCookieProcessor(self.cookie_jar, self.cookie_lock))
+        self._closed = False
+        self._active_streams = set()
+        self._streams_lock = threading.RLock()
 
     def session(self):
         # CatVod sessions are isolated: cookies and their mutation lock must
         # not be shared with the parent Spider or another session.
         return Net(self.headers, self.timeout)
+
+    def _ensure_open(self):
+        with self._streams_lock:
+            if self._closed:
+                raise RuntimeError("Spider network session is closed")
+
+    def _forget_stream(self, response):
+        with self._streams_lock:
+            self._active_streams.discard(response)
+
+    def close(self):
+        with self._streams_lock:
+            if self._closed:
+                return
+            self._closed = True
+            active = list(self._active_streams)
+            self._active_streams.clear()
+        for response in active:
+            try:
+                response.close()
+            except Exception:
+                # One broken close must not prevent cancellation of other streams.
+                pass
+
+    def __enter__(self):
+        self._ensure_open()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
 
     def get(self, url, options=None):
         options = dict(options or {})
@@ -198,6 +245,7 @@ class Net:
         The Java StreamResponse owns the OkHttp Call. Closing this Python
         wrapper invokes Call.cancel(), including while a read is blocked.
         """
+        self._ensure_open()
         options = dict(options or {})
         headers = dict(self.headers)
         headers.update(options.get("headers") or {})
@@ -242,6 +290,11 @@ class Net:
                     cookie_request = urllib.request.Request(cookie_url)
                     self.cookie_jar.extract_cookies(
                         _CookieJarResponse(cookie_value), cookie_request)
+            with self._streams_lock:
+                if self._closed:
+                    raise RuntimeError("Spider network session is closed")
+                response._on_close = lambda response=response: self._forget_stream(response)
+                self._active_streams.add(response)
             return response
         except BaseException:
             # Ownership transfers only after adapter construction and cookie
