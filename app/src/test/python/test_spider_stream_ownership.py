@@ -206,6 +206,93 @@ class PythonSpiderStreamOwnershipTest(unittest.TestCase):
         self.assertRegex(str(failures[0]), "cancelled")
         self.assertFalse(native.closed)
 
+    def test_session_close_cancels_buffered_request_waiting_for_response_headers(self):
+        native = _NativeStream()
+        handles = []
+        open_started = threading.Event()
+        modules = _java_modules(native, request_handles=handles, open_started=open_started)
+        session = Net().session()
+        failures = []
+
+        def buffered_request():
+            try:
+                session.get("https://origin.example/slow-api")
+            except Exception as error:
+                failures.append(error)
+
+        with patch.dict(sys.modules, modules):
+            worker = threading.Thread(target=buffered_request, daemon=True)
+            worker.start()
+            self.assertTrue(open_started.wait(2), "buffered request did not start")
+            session.close()
+            worker.join(2)
+
+        self.assertFalse(worker.is_alive(), "Session.close must cancel a pending buffered request")
+        self.assertEqual(1, len(handles))
+        self.assertTrue(handles[0].cancelled)
+        self.assertEqual(1, len(failures))
+        self.assertRegex(str(failures[0]), "cancelled")
+
+    def test_session_close_cancels_buffered_request_while_reading_body(self):
+        class BlockingNative(_NativeStream):
+            def __init__(self):
+                super().__init__()
+                self.read_started = threading.Event()
+                self.closed_event = threading.Event()
+
+            def read(self, size):
+                self.read_started.set()
+                self.closed_event.wait(2)
+                return b""
+
+            def close(self):
+                self.closed = True
+                self.closed_event.set()
+
+        native = BlockingNative()
+        modules = _java_modules(native)
+        session = Net().session()
+        failures = []
+
+        def buffered_request():
+            try:
+                session.get("https://origin.example/slow-body")
+            except Exception as error:
+                failures.append(error)
+
+        with patch.dict(sys.modules, modules):
+            worker = threading.Thread(target=buffered_request, daemon=True)
+            worker.start()
+            self.assertTrue(native.read_started.wait(2), "buffered response body read did not start")
+            session.close()
+            worker.join(2)
+
+        self.assertFalse(worker.is_alive(), "Session.close must interrupt a blocked buffered body read")
+        self.assertTrue(native.closed)
+        self.assertEqual(1, len(failures))
+        self.assertRegex(str(failures[0]), "session is closed")
+
+    def test_buffered_request_uses_host_transport_and_preserves_request_data(self):
+        native = _NativeStream()
+        calls = []
+        modules = _java_modules(native, calls)
+        session = Net(headers={"User-Agent": "SpiderTest/1"})
+
+        with patch.dict(sys.modules, modules):
+            result = session.post("https://origin.example/api", {
+                "headers": {"Referer": "https://origin.example/detail"},
+                "data": "token=abc",
+                "timeout": 9,
+            })
+
+        self.assertEqual(206, result["code"])
+        self.assertEqual("chunk", result["text"])
+        self.assertEqual("POST", calls[0][1])
+        self.assertEqual("token=abc", bytes(calls[0][3]).decode("utf-8"))
+        self.assertEqual("https://origin.example/detail", calls[0][2]["Referer"])
+        self.assertEqual(9000, calls[0][-2])
+        self.assertTrue(native.closed)
+
     def test_session_context_manager_closes_open_streams(self):
         native = _NativeStream()
         modules = _java_modules(native)
