@@ -147,6 +147,14 @@ class PythonSpiderStreamOwnershipTest(unittest.TestCase):
         self.assertEqual(b"", response.read(0))
         self.assertEqual([], native.read_calls)
 
+    def test_stream_context_manager_closes_native_response(self):
+        native = _NativeStream()
+        with _JavaStreamResponse(native) as response:
+            self.assertEqual(206, response.code)
+            self.assertFalse(native.closed)
+
+        self.assertTrue(native.closed)
+
     def test_bounded_read_returns_none_at_eof(self):
         native = _NativeStream()
         response = _JavaStreamResponse(native)
