@@ -4191,7 +4191,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 alternative.identifier,group.episodeName);
             if(episodeId.isEmpty()||!SourceSelectionPolicy.isHttpUrl(first.url))continue;
             next=new VodItem(alternative.title+" · "+group.episodeName,episodeId,first.url,
-                "CMS · "+alternative.cmsSourceName+" · "+first.sourceName,
+                "CMS · "+alternative.cmsSourceName+" · "+first.sourceName+" · "+group.episodeName,
                 alternative.posterUrl);
             next.playbackHeaders=alternative.playbackHeaders;
             next.cmsRouteCandidates.addAll(group.candidates);
