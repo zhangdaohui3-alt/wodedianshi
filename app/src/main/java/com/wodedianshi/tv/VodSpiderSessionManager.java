@@ -36,6 +36,9 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     private final Map<String, File> sessionJarFiles = new ConcurrentHashMap<>();
     // A slow JAR download must serialize only its own source, never every Spider.
     private final Map<String, Object> sourceLocks = new ConcurrentHashMap<>();
+    // CatVod Net/Local/proxy state is shared by siteKey across source IDs.
+    // Always acquire namespace lock before source lock.
+    private final Map<String, Object> namespaceLocks = new ConcurrentHashMap<>();
     // Invalidates in-flight opens when closeAll/close tears down the session set.
     private volatile long lifecycleGeneration;
     private volatile boolean closed;
@@ -66,23 +69,41 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
     }
 
+    /** Stable lock for the CatVod shared Net/Local/proxy namespace. */
+    private Object namespaceLock(String siteKey) {
+        return getOrCreateSourceLock(namespaceLocks, siteKey);
+    }
+
+    private void ensureOpenForStart() {
+        synchronized (this) {
+            if (closed || closingAll) {
+                throw new IllegalStateException("Spider session manager is closing");
+            }
+        }
+    }
+
     public VodSpiderJavaRuntime open(VodSpiderSiteConfig site) throws Exception {
         ensureOpen();
         if (site == null) throw new IllegalArgumentException("Spider site is required");
         String sourceId = sourceId(site);
-        Object sourceLock = sourceLock(sourceId);
-        synchronized (sourceLock) {
-            ensureOpen();
-            return openLocked(site, sourceId);
+        Object namespaceLock = namespaceLock(site.key);
+        synchronized (namespaceLock) {
+            Object sourceLock = sourceLock(sourceId);
+            synchronized (sourceLock) {
+                ensureOpenForStart();
+                return openLocked(site, sourceId);
+            }
         }
     }
 
     private VodSpiderQuickJsRuntime openQuickJs(VodSpiderSiteConfig site) throws Exception {
         ensureOpen();
         String sourceId = sourceId(site);
-        Object lock = sourceLock(sourceId);
-        synchronized (lock) {
-            ensureOpen();
+        Object namespace = namespaceLock(site.key);
+        synchronized (namespace) {
+            Object lock = sourceLock(sourceId);
+            synchronized (lock) {
+            ensureOpenForStart();
             String fingerprint = runtimeConfigFingerprint(site);
             VodSpiderQuickJsRuntime existing = quickJsSessions.get(sourceId);
             if (existing != null && fingerprint.equals(quickJsFingerprints.get(sourceId))) return existing;
@@ -108,6 +129,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 throw new IllegalStateException("Spider sessions changed while QuickJS was opening");
             }
             return created;
+            }
         }
     }
 
@@ -152,6 +174,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 throw new IllegalStateException("Spider sessions changed while Python was opening");
             }
             return created;
+            }
         }
     }
 
@@ -461,9 +484,10 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     public void close(VodSpiderSiteConfig site) {
         if (site == null) return;
         String sourceId = sourceId(site);
+        Object namespace = namespaceLock(site.key);
+        synchronized (namespace) {
         Object sourceLock = sourceLock(sourceId);
-        // Keep the source lock for the complete teardown so a same-source open
-        // cannot publish a replacement while the previous runtime is closing.
+        // Keep namespace then source lock for teardown, matching every open path.
         synchronized (sourceLock) {
             VodSpiderJavaRuntime runtime;
             VodSpiderQuickJsRuntime quickRuntime;
@@ -487,6 +511,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             closeDetachedRuntime(pythonRuntime);
             closeDetachedRuntime(quickRuntime);
             closeDetachedRuntime(runtime);
+        }
         }
     }
 
@@ -521,14 +546,17 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
         // Drain any open/close operation that entered before the barrier.
         // Never wait for a source lock while holding the manager monitor.
-        final java.util.List<Object> activeSourceLocks =
+        final java.util.List<Object> activeNamespaceLocks =
                 new java.util.ArrayList<Object>();
-        synchronized (sourceLocks) {
-            activeSourceLocks.addAll(sourceLocks.values());
+        synchronized (namespaceLocks) {
+            activeNamespaceLocks.addAll(namespaceLocks.values());
         }
-        for (Object sourceLock : activeSourceLocks) {
-            synchronized (sourceLock) {
-                // Acquiring and releasing each lock is the drain barrier.
+        // Every open path holds namespace before source. Draining namespaces
+        // therefore also drains opens queued on their source locks, without
+        // taking locks in the reverse order.
+        for (Object namespace : activeNamespaceLocks) {
+            synchronized (namespace) {
+                // Acquiring and releasing each lock is the lifecycle barrier.
             }
         }
         try {
