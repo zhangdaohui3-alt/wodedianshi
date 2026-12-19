@@ -18,6 +18,14 @@ public class VodSpiderRuntimeKindTest {
         assertEquals(VodSpiderRuntimeKind.PYTHON, VodSpiderRuntimeKind.fromApi("./spider.py"));
         assertEquals(VodSpiderRuntimeKind.PYTHON, VodSpiderRuntimeKind.fromApi("https://host/SPIDER.PY?rev=2"));
     }
+    @Test public void unsupportedMessagesDescribeTheActualRuntimeBoundary() {
+        assertEquals("QuickJS Spider 必须通过会话管理器调用，不能作为 Java/JAR 直接加载",
+                VodSpiderRuntimeKind.unsupportedMessage(VodSpiderRuntimeKind.QUICKJS));
+        assertEquals("需要 CPython Spider 运行时；当前构建尚未接通 CatVod Python 宿主接口",
+                VodSpiderRuntimeKind.unsupportedMessage(VodSpiderRuntimeKind.PYTHON));
+        assertEquals("Java/JAR Spider 运行时不可用",
+                VodSpiderRuntimeKind.unsupportedMessage(VodSpiderRuntimeKind.JAVA_JAR));
+    }
     @Test public void rejectsUnknownAndEmptyEntrypoints() {
         assertEquals(VodSpiderRuntimeKind.UNKNOWN, VodSpiderRuntimeKind.fromApi(null));
         assertEquals(VodSpiderRuntimeKind.UNKNOWN, VodSpiderRuntimeKind.fromApi(" "));
