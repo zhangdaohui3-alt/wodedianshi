@@ -22,6 +22,9 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     private final Context appContext;
     private final Map<String, VodSpiderJavaRuntime> sessions = new ConcurrentHashMap<>();
     private final Map<String, VodSpiderQuickJsRuntime> quickJsSessions = new ConcurrentHashMap<>();
+    private final Map<String, VodSpiderPythonRuntime> pythonSessions = new ConcurrentHashMap<>();
+    private final Map<String, String> pythonFingerprints = new ConcurrentHashMap<>();
+    private final Map<String, Long> pythonCheckedAtMs = new ConcurrentHashMap<>();
     private final Map<String, String> quickJsFingerprints = new ConcurrentHashMap<>();
     private final Map<String, String> siteKeysBySource = new ConcurrentHashMap<>();
     private final Map<String, String> sessionFingerprints = new ConcurrentHashMap<>();
@@ -84,6 +87,10 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             if (existing != null) { quickJsSessions.remove(sourceId); quickJsFingerprints.remove(sourceId); existing.close(); }
             VodSpiderJavaRuntime javaRuntime = sessions.remove(sourceId);
             if (javaRuntime != null) javaRuntime.close();
+            VodSpiderPythonRuntime pythonRuntime = pythonSessions.remove(sourceId);
+            pythonFingerprints.remove(sourceId);
+            pythonCheckedAtMs.remove(sourceId);
+            if (pythonRuntime != null) pythonRuntime.close();
             final long generation = lifecycleGeneration;
             VodSpiderQuickJsRuntime created = VodSpiderQuickJsRuntime.open(site);
             synchronized (this) {
@@ -93,6 +100,46 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 }
                 quickJsSessions.put(sourceId, created);
                 quickJsFingerprints.put(sourceId, fingerprint);
+            }
+            return created;
+        }
+    }
+
+    private VodSpiderPythonRuntime openPython(VodSpiderSiteConfig site) throws Exception {
+        ensureOpen();
+        if (site == null) throw new IllegalArgumentException("Spider site is required");
+        String sourceId = sourceId(site);
+        Object lock = sourceLock(sourceId);
+        synchronized (lock) {
+            ensureOpen();
+            String fingerprint = runtimeConfigFingerprint(site);
+            VodSpiderPythonRuntime existing = pythonSessions.get(sourceId);
+            long now = System.currentTimeMillis();
+            Long lastChecked = pythonCheckedAtMs.get(sourceId);
+            if (existing != null && fingerprint.equals(pythonFingerprints.get(sourceId))
+                    && lastChecked != null && now >= lastChecked
+                    && now - lastChecked < JAR_REVALIDATE_INTERVAL_MS) return existing;
+            if (existing != null) {
+                pythonSessions.remove(sourceId);
+                pythonFingerprints.remove(sourceId);
+                pythonCheckedAtMs.remove(sourceId);
+                existing.close();
+            }
+            VodSpiderJavaRuntime javaRuntime = sessions.remove(sourceId);
+            if (javaRuntime != null) javaRuntime.close();
+            VodSpiderQuickJsRuntime quickRuntime = quickJsSessions.remove(sourceId);
+            quickJsFingerprints.remove(sourceId);
+            if (quickRuntime != null) quickRuntime.close();
+            final long generation = lifecycleGeneration;
+            VodSpiderPythonRuntime created = VodSpiderPythonRuntime.open(appContext, site);
+            synchronized (this) {
+                if (closed || generation != lifecycleGeneration) {
+                    created.close();
+                    throw new IllegalStateException("Spider sessions changed while Python was opening");
+                }
+                pythonSessions.put(sourceId, created);
+                pythonFingerprints.put(sourceId, fingerprint);
+                pythonCheckedAtMs.put(sourceId, now);
             }
             return created;
         }
@@ -114,6 +161,12 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         VodSpiderRuntimeKind runtimeKind = VodSpiderRuntimeKind.fromApi(className);
         if (runtimeKind != VodSpiderRuntimeKind.JAVA_JAR)
             throw new IllegalArgumentException(VodSpiderRuntimeKind.unsupportedMessage(runtimeKind));
+        VodSpiderQuickJsRuntime oldQuick = quickJsSessions.remove(sourceId);
+        quickJsFingerprints.remove(sourceId);
+        if (oldQuick != null) oldQuick.close();
+        VodSpiderPythonRuntime oldPython = pythonSessions.remove(sourceId);
+        pythonFingerprints.remove(sourceId);
+        if (oldPython != null) oldPython.close();
         if (site.jar == null || site.jar.trim().isEmpty())
             throw new IllegalArgumentException("该 Spider 未配置共享或独立 JAR 地址");
 
@@ -239,23 +292,31 @@ public final class VodSpiderSessionManager implements AutoCloseable {
 
     /** Full CatVod Java Spider catalogue entrypoints exposed through one session owner. */
     public String homeContent(VodSpiderSiteConfig site, boolean filter) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).homeContent(filter);
+        VodSpiderRuntimeKind kind = VodSpiderRuntimeKind.fromApi(site.api);
+        if (kind == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).homeContent(filter);
+        if (kind == VodSpiderRuntimeKind.PYTHON) return openPython(site).homeContent(filter);
         return open(site).homeContent(filter);
     }
 
     public String homeVideoContent(VodSpiderSiteConfig site) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).homeVideoContent();
+        VodSpiderRuntimeKind kind = VodSpiderRuntimeKind.fromApi(site.api);
+        if (kind == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).homeVideoContent();
+        if (kind == VodSpiderRuntimeKind.PYTHON) return openPython(site).homeVideoContent();
         return open(site).homeVideoContent();
     }
 
     public String categoryContent(VodSpiderSiteConfig site, String tid, String page,
                                   boolean filter, Map<String, String> extend) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).categoryContent(tid, page, filter, extend);
+        VodSpiderRuntimeKind kind = VodSpiderRuntimeKind.fromApi(site.api);
+        if (kind == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).categoryContent(tid, page, filter, extend);
+        if (kind == VodSpiderRuntimeKind.PYTHON) return openPython(site).categoryContent(tid, page, filter, extend);
         return open(site).categoryContent(tid, page, filter, extend);
     }
 
     public String detailContent(VodSpiderSiteConfig site, List<String> ids) throws Exception {
-        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).detailContent(ids);
+        VodSpiderRuntimeKind kind = VodSpiderRuntimeKind.fromApi(site.api);
+        if (kind == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).detailContent(ids);
+        if (kind == VodSpiderRuntimeKind.PYTHON) return openPython(site).detailContent(ids);
         return open(site).detailContent(ids);
     }
 
@@ -264,16 +325,19 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         if (site == null) throw new IllegalArgumentException("Spider site is required");
         if (!site.searchable) throw new IllegalStateException("该 Spider 来源未启用搜索");
         if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).searchContent(key, quick, page);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.PYTHON) return openPython(site).searchContent(key, quick && site.quickSearch, page);
         return open(site).searchContent(key, quick && site.quickSearch, page);
     }
 
     public String action(VodSpiderSiteConfig site, String action) throws Exception {
         if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).action(action);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.PYTHON) return openPython(site).action(action);
         return open(site).action(action);
     }
 
     public String liveContent(VodSpiderSiteConfig site, String url) throws Exception {
         if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).liveContent(url);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.PYTHON) return openPython(site).liveContent(url);
         return open(site).liveContent(url);
     }
 
@@ -283,6 +347,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         VodSpiderRuntimeKind kind = VodSpiderRuntimeKind.fromApi(site.api);
         if (kind == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).proxyResponse(params);
         if (kind == VodSpiderRuntimeKind.JAVA_JAR) return open(site).proxyResponse(params);
+        if (kind == VodSpiderRuntimeKind.PYTHON) return openPython(site).proxyResponse(params);
         throw new IllegalArgumentException(VodSpiderRuntimeKind.unsupportedMessage(kind));
     }
 
@@ -296,16 +361,21 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) {
             return openQuickJs(site).danmaku(episodeId, emit);
         }
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.PYTHON) {
+            return openPython(site).danmaku(episodeId, emit);
+        }
         return open(site).danmaku(episodeId, emit);
     }
 
     public boolean manualVideoCheck(VodSpiderSiteConfig site) throws Exception {
         if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).manualVideoCheck();
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.PYTHON) return openPython(site).manualVideoCheck();
         return open(site).manualVideoCheck();
     }
 
     public boolean isVideoFormat(VodSpiderSiteConfig site, String url) throws Exception {
         if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) return openQuickJs(site).isVideoFormat(url);
+        if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.PYTHON) return openPython(site).isVideoFormat(url);
         return open(site).isVideoFormat(url);
     }
 
@@ -324,6 +394,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
         String payload;
         if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.QUICKJS) payload = openQuickJs(site).playerContent(flag, episodeId, vipFlags);
+        else if (VodSpiderRuntimeKind.fromApi(site.api) == VodSpiderRuntimeKind.PYTHON) payload = openPython(site).playerContent(flag, episodeId, vipFlags);
         else payload = open(site).playerContent(flag, episodeId, vipFlags);
         VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(payload);
         if (play.kind == VodSpiderProtocol.PlayKind.NEEDS_PARSER) {
@@ -353,6 +424,15 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     }
 
     /** Finds only a live QuickJS session with a matching descriptor fingerprint. */
+    public synchronized VodSpiderPythonRuntime findPython(VodSpiderSiteConfig site) {
+        if (site == null || closed
+                || VodSpiderRuntimeKind.fromApi(site.api) != VodSpiderRuntimeKind.PYTHON) return null;
+        String id = sourceId(site);
+        VodSpiderPythonRuntime runtime = pythonSessions.get(id);
+        if (runtime == null) return null;
+        return runtimeConfigFingerprint(site).equals(pythonFingerprints.get(id)) ? runtime : null;
+    }
+
     public synchronized VodSpiderQuickJsRuntime findQuickJs(VodSpiderSiteConfig site) {
         if (site == null || closed
                 || VodSpiderRuntimeKind.fromApi(site.api) != VodSpiderRuntimeKind.QUICKJS) return null;
@@ -374,6 +454,10 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             synchronized (this) {
                 VodSpiderJavaRuntime runtime = sessions.remove(sourceId);
                 VodSpiderQuickJsRuntime quickRuntime = quickJsSessions.remove(sourceId);
+                VodSpiderPythonRuntime pythonRuntime = pythonSessions.remove(sourceId);
+                pythonFingerprints.remove(sourceId);
+                pythonCheckedAtMs.remove(sourceId);
+                if (pythonRuntime != null) pythonRuntime.close();
                 quickJsFingerprints.remove(sourceId);
                 if (quickRuntime != null) quickRuntime.close();
                 siteKeysBySource.remove(sourceId);
@@ -392,11 +476,17 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         for (VodSpiderJavaRuntime runtime : sessions.values()) {
             try { runtime.close(); } catch (RuntimeException ignored) { }
         }
+        for (VodSpiderPythonRuntime runtime : pythonSessions.values()) {
+            try { runtime.close(); } catch (RuntimeException ignored) { }
+        }
         for (VodSpiderQuickJsRuntime runtime : quickJsSessions.values()) {
             try { runtime.close(); } catch (RuntimeException ignored) { }
         }
         quickJsSessions.clear();
         quickJsFingerprints.clear();
+        pythonSessions.clear();
+        pythonFingerprints.clear();
+        pythonCheckedAtMs.clear();
         sessions.clear();
         siteKeysBySource.clear();
         sessionFingerprints.clear();

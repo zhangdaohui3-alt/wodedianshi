@@ -1,0 +1,225 @@
+import importlib.util
+import json
+import os
+import sys
+import time
+import http.cookiejar
+from urllib.parse import urlsplit
+import urllib.error
+import urllib.request
+
+
+class Net:
+    def __init__(self, headers=None, timeout=15, cookie_jar=None):
+        self.headers = dict(headers or {})
+        self.timeout = max(1, min(30, int(timeout)))
+        self.cookie_jar = cookie_jar or http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.cookie_jar))
+
+    def session(self):
+        return Net(self.headers, self.timeout, self.cookie_jar)
+
+    def get(self, url, options=None):
+        options = dict(options or {})
+        options["method"] = "GET"
+        return self.req(url, options)
+
+    def post(self, url, options=None):
+        options = dict(options or {})
+        options["method"] = "POST"
+        return self.req(url, options)
+
+    def sleep(self, milliseconds):
+        if isinstance(milliseconds, bool) or not isinstance(milliseconds, int) or milliseconds < 0:
+            raise ValueError("sleep requires nonnegative integer milliseconds")
+        time.sleep(min(milliseconds, 30000) / 1000.0)
+
+    def getUserAgent(self):
+        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.142")
+
+    def download(self, url, path, options=None):
+        response = self.req(url, options)
+        with open(path, "wb") as output:
+            output.write(response["content"])
+        return path
+
+    def req(self, url, options=None):
+        options = dict(options or {})
+        headers = dict(self.headers)
+        headers.update(options.get("headers") or {})
+        method = str(options.get("method") or "GET").upper()
+        data = options.get("data")
+        if isinstance(data, str):
+            data = data.encode("utf-8")
+        request = urllib.request.Request(url, data=data, headers=headers, method=method)
+        timeout = max(1, min(30, int(options.get("timeout", self.timeout))))
+        try:
+            response = self.opener.open(request, timeout=timeout)
+        except urllib.error.HTTPError as error:
+            response = error
+        try:
+            body = response.read(8 * 1024 * 1024 + 1)
+            if len(body) > 8 * 1024 * 1024:
+                raise ValueError("Spider response exceeds 8 MiB")
+            return {
+                "code": int(response.code),
+                "url": response.geturl(),
+                "headers": dict(response.headers.items()),
+                "content": body,
+                "text": body.decode("utf-8", errors="replace"),
+            }
+        finally:
+            response.close()
+
+    def json(self, url, options=None):
+        result = self.req(url, options)
+        return json.loads(result["text"])
+
+    def getCookie(self, url):
+        request = urllib.request.Request(url)
+        self.cookie_jar.add_cookie_header(request)
+        return request.get_header("Cookie", "")
+
+    def setCookie(self, url, cookie):
+        parsed = urlsplit(url)
+        if not parsed.hostname or not isinstance(cookie, str) or "=" not in cookie:
+            raise ValueError("setCookie requires an HTTP URL and name=value cookie")
+        pair = cookie.split(";", 1)[0].strip()
+        name, value = pair.split("=", 1)
+        if not name:
+            raise ValueError("cookie name is empty")
+        item = http.cookiejar.Cookie(
+            version=0, name=name.strip(), value=value.strip(), port=None,
+            port_specified=False, domain=parsed.hostname, domain_specified=False,
+            domain_initial_dot=False, path=parsed.path or "/", path_specified=True,
+            secure=parsed.scheme == "https", expires=None, discard=True,
+            comment=None, comment_url=None, rest={}, rfc2109=False)
+        self.cookie_jar.set_cookie(item)
+
+
+class Local:
+    def __init__(self):
+        self.values = {}
+
+    def get(self, key, default=None):
+        return self.values.get(key, default)
+
+    def set(self, key, value):
+        self.values[str(key)] = value
+
+    def delete(self, key):
+        self.values.pop(str(key), None)
+
+
+def create(path, site_key, extend, headers_json, timeout):
+    path = os.path.realpath(path)
+    if not os.path.isfile(path) or not path.endswith(".py"):
+        raise ValueError("Python Spider must be a local .py file")
+    parent = os.path.dirname(path)
+    if parent not in sys.path:
+        sys.path.insert(0, parent)
+    module_name = "_mytv_spider_" + str(abs(hash((path, site_key))))
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError("Unable to load Python Spider module")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    spider_type = getattr(module, "Spider", None)
+    if spider_type is None or not callable(spider_type):
+        raise TypeError("Python Spider module must export class Spider")
+    spider = spider_type()
+    spider._mytv_module_name = module_name
+    spider.siteKey = site_key
+    spider.net = Net(json.loads(headers_json), timeout)
+    spider.local = Local()
+    spider.init(extend or "")
+    return spider
+
+
+def _json_result(value):
+    if not isinstance(value, (dict, list)):
+        raise TypeError("CatVod Python data entrypoints must return dict or list")
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def homeContent(spider, filter):
+    return _json_result(spider.homeContent(bool(filter)))
+
+
+def homeVideoContent(spider):
+    return _json_result(spider.homeVideoContent())
+
+
+def categoryContent(spider, tid, page, filter, extend):
+    return _json_result(spider.categoryContent(tid, page, bool(filter), json.loads(extend)))
+
+
+def detailContent(spider, ids):
+    return _json_result(spider.detailContent(json.loads(ids)))
+
+
+def searchContent(spider, key, quick, page):
+    return _json_result(spider.searchContent(key, bool(quick), page))
+
+
+def playerContent(spider, flag, episode_id, vip_flags):
+    return _json_result(spider.playerContent(flag, episode_id, json.loads(vip_flags)))
+
+
+def action(spider, action_value):
+    return _json_result(spider.action(action_value))
+
+
+def liveContent(spider, url):
+    value = spider.liveContent(url)
+    return value if isinstance(value, str) else _json_result(value)
+
+
+def manualVideoCheck(spider):
+    value = spider.manualVideoCheck()
+    if not isinstance(value, bool):
+        raise TypeError("manualVideoCheck must return bool")
+    return value
+
+
+def isVideoFormat(spider, url):
+    value = spider.isVideoFormat(url)
+    if not isinstance(value, bool):
+        raise TypeError("isVideoFormat must return bool")
+    return value
+
+
+def proxy(spider, params_json):
+    value = spider.proxy(json.loads(params_json))
+    if not isinstance(value, (list, tuple)) or len(value) not in (3, 4):
+        raise TypeError("proxy must return [status, mime, body, optional headers]")
+    status, mime, body = value[:3]
+    if isinstance(status, bool) or not isinstance(status, int) or not 100 <= status <= 599:
+        raise ValueError("proxy status must be an HTTP status integer")
+    if not isinstance(mime, str) or not mime:
+        raise TypeError("proxy MIME must be a nonempty string")
+    if not isinstance(body, (str, bytes, bytearray)):
+        raise TypeError("proxy body must be str or bytes")
+    headers = value[3] if len(value) == 4 else {}
+    if not isinstance(headers, dict):
+        raise TypeError("proxy headers must be a dict")
+    return [status, mime, body, headers]
+
+
+def destroy(spider):
+    module_name = getattr(spider, "_mytv_module_name", None)
+    try:
+        spider.destroy()
+    finally:
+        if module_name:
+            sys.modules.pop(module_name, None)
+
+
+def danmaku(spider, episode_id, emitter):
+    stop = spider.danmaku(episode_id, lambda item: emitter.emit(
+        json.dumps(item, ensure_ascii=False, separators=(",", ":"), allow_nan=False)))
+    if not callable(stop):
+        raise TypeError("danmaku must return a stop function")
+    return stop
