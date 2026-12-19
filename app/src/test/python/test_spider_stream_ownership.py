@@ -92,6 +92,37 @@ class PythonSpiderStreamOwnershipTest(unittest.TestCase):
         self.assertIsNot(parent.cookie_lock, child.cookie_lock)
         self.assertIsNot(parent.opener, child.opener)
 
+    def test_session_close_cancels_all_open_streams(self):
+        native = _NativeStream()
+        modules = _java_modules(native)
+        session = Net().session()
+
+        with patch.dict(sys.modules, modules):
+            response = session.openStream("https://origin.example/video.mp4")
+            self.assertIn(response, session._active_streams)
+            session.close()
+
+        self.assertTrue(native.closed)
+        self.assertEqual(set(), session._active_streams)
+
+    def test_session_context_manager_closes_open_streams(self):
+        native = _NativeStream()
+        modules = _java_modules(native)
+        session = Net().session()
+
+        with patch.dict(sys.modules, modules):
+            with session as active:
+                active.openStream("https://origin.example/video.mp4")
+
+        self.assertTrue(native.closed)
+
+    def test_closed_session_rejects_new_streams(self):
+        session = Net().session()
+        session.close()
+
+        with self.assertRaisesRegex(RuntimeError, "session is closed"):
+            session.openStream("https://origin.example/video.mp4")
+
     def test_session_cookie_updates_do_not_leak_to_parent(self):
         from http.cookiejar import Cookie
 
