@@ -39,6 +39,8 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     // Invalidates in-flight opens when closeAll/close tears down the session set.
     private volatile long lifecycleGeneration;
     private volatile boolean closed;
+    // Blocks new opens while a detached session set is being torn down.
+    private boolean closingAll;
 
     public VodSpiderSessionManager(Context context) {
         if (context == null) throw new IllegalArgumentException("context is required");
@@ -447,63 +449,97 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         if (site == null) return;
         String sourceId = sourceId(site);
         Object sourceLock = sourceLock(sourceId);
-        // Keep lock order consistent with open(): source lock, then manager
-        // monitor. Holding the manager monitor while waiting for sourceLock
-        // would deadlock against an opening source publishing its new session.
+        // Keep the source lock for the complete teardown so a same-source open
+        // cannot publish a replacement while the previous runtime is closing.
         synchronized (sourceLock) {
+            VodSpiderJavaRuntime runtime;
+            VodSpiderQuickJsRuntime quickRuntime;
+            VodSpiderPythonRuntime pythonRuntime;
             synchronized (this) {
-                VodSpiderJavaRuntime runtime = sessions.remove(sourceId);
-                VodSpiderQuickJsRuntime quickRuntime = quickJsSessions.remove(sourceId);
-                VodSpiderPythonRuntime pythonRuntime = pythonSessions.remove(sourceId);
+                runtime = sessions.remove(sourceId);
+                quickRuntime = quickJsSessions.remove(sourceId);
+                pythonRuntime = pythonSessions.remove(sourceId);
                 pythonFingerprints.remove(sourceId);
                 pythonCheckedAtMs.remove(sourceId);
-                if (pythonRuntime != null) pythonRuntime.close();
                 quickJsFingerprints.remove(sourceId);
-                if (quickRuntime != null) quickRuntime.close();
                 siteKeysBySource.remove(sourceId);
                 sessionFingerprints.remove(sourceId);
                 sessionJarDigests.remove(sourceId);
                 sessionJarCheckedAtMs.remove(sourceId);
                 sessionSites.remove(sourceId);
                 sessionJarFiles.remove(sourceId);
-                if (runtime != null) runtime.close();
+            }
+            // Runtime shutdown can wait for a blocked Spider invocation. Never
+            // hold the manager monitor while waiting for that invocation.
+            closeDetachedRuntime(pythonRuntime);
+            closeDetachedRuntime(quickRuntime);
+            closeDetachedRuntime(runtime);
+        }
+    }
+
+    public void closeAll() {
+        final java.util.List<AutoCloseable> detached =
+                new java.util.ArrayList<AutoCloseable>();
+        synchronized (this) {
+            while (closingAll) {
+                try { wait(); }
+                catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted while waiting for Spider shutdown", interrupted);
+                }
+            }
+            closingAll = true;
+            lifecycleGeneration++;
+            detached.addAll(sessions.values());
+            detached.addAll(pythonSessions.values());
+            detached.addAll(quickJsSessions.values());
+            sessions.clear();
+            quickJsSessions.clear();
+            quickJsFingerprints.clear();
+            pythonSessions.clear();
+            pythonFingerprints.clear();
+            pythonCheckedAtMs.clear();
+            siteKeysBySource.clear();
+            sessionFingerprints.clear();
+            sessionJarDigests.clear();
+            sessionJarCheckedAtMs.clear();
+            sessionSites.clear();
+            sessionJarFiles.clear();
+        }
+        try {
+            for (AutoCloseable runtime : detached) closeDetachedRuntime(runtime);
+        } finally {
+            synchronized (this) {
+                closingAll = false;
+                notifyAll();
             }
         }
     }
 
-    public synchronized void closeAll() {
-        lifecycleGeneration++;
-        for (VodSpiderJavaRuntime runtime : sessions.values()) {
-            try { runtime.close(); } catch (RuntimeException ignored) { }
-        }
-        for (VodSpiderPythonRuntime runtime : pythonSessions.values()) {
-            try { runtime.close(); } catch (RuntimeException ignored) { }
-        }
-        for (VodSpiderQuickJsRuntime runtime : quickJsSessions.values()) {
-            try { runtime.close(); } catch (RuntimeException ignored) { }
-        }
-        quickJsSessions.clear();
-        quickJsFingerprints.clear();
-        pythonSessions.clear();
-        pythonFingerprints.clear();
-        pythonCheckedAtMs.clear();
-        sessions.clear();
-        siteKeysBySource.clear();
-        sessionFingerprints.clear();
-        sessionJarDigests.clear();
-        sessionJarCheckedAtMs.clear();
-        sessionSites.clear();
-        sessionJarFiles.clear();
+    private static void closeDetachedRuntime(AutoCloseable runtime) {
+        if (runtime == null) return;
+        try { runtime.close(); } catch (Exception ignored) { }
     }
 
     private void ensureOpen() {
-        if (closed) throw new IllegalStateException("Spider session manager is closed");
+        synchronized (this) {
+            while (closingAll && !closed) {
+                try { wait(); }
+                catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted while waiting for Spider shutdown", interrupted);
+                }
+            }
+            if (closed) throw new IllegalStateException("Spider session manager is closed");
+        }
     }
 
-    @Override public synchronized void close() {
-        if (closed) return;
+    @Override public void close() {
+        synchronized (this) {
+            if (closed) return;
+            closed = true;
+        }
         closeAll();
-        closed = true;
     }
 
     /** Revalidate same-URL JARs periodically without downloading on every Spider call. */
