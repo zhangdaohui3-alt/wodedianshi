@@ -101,6 +101,21 @@ public class VodSpiderProxyResponseTest {
         expectInvalid(new Object[]{200, "video/mp4", new ByteArrayInputStream(new byte[0]), "bad"});
     }
 
+    @Test public void malformedTupleHeadersCloseUntransferredBody() {
+        final boolean[] closed = {false};
+        Map<String, Object> invalidHeaders = new HashMap<>();
+        invalidHeaders.put("Content-Range", 123);
+
+        expectInvalid(new Object[]{200, "video/mp4", trackedBody(closed), invalidHeaders});
+        assertTrue("failed tuple adaptation must close its untransferred body", closed[0]);
+    }
+
+    @Test public void nanoHeaderAdaptationFailureClosesUntransferredBody() {
+        final boolean[] closed = {false};
+        expectInvalid(new ThrowingHeaderNanoResponse(trackedBody(closed)));
+        assertTrue("failed NanoHTTPD adaptation must close its untransferred body", closed[0]);
+    }
+
     @Test public void closeIsIdempotentAndBodyCannotBeReused() throws Exception {
         final boolean[] closed = {false};
         VodSpiderProxyResponse response = VodSpiderProxyResponse.from(
@@ -120,6 +135,15 @@ public class VodSpiderProxyResponseTest {
         public NanoHTTPD.Response.Status getStatus() { return NanoHTTPD.Response.Status.OK; }
         public String getMimeType() { return "video/mp4"; }
         public ByteArrayInputStream getData() { return new ByteArrayInputStream(new byte[0]); }
+    }
+
+    public static final class ThrowingHeaderNanoResponse {
+        private final java.io.InputStream body;
+        ThrowingHeaderNanoResponse(java.io.InputStream body) { this.body = body; }
+        public NanoHTTPD.Response.Status getStatus() { return NanoHTTPD.Response.Status.OK; }
+        public String getMimeType() { return "video/mp4"; }
+        public java.io.InputStream getData() { return body; }
+        public String getHeader(String name) { throw new IllegalStateException("simulated header failure"); }
     }
 
     private static ByteArrayInputStream trackedBody(final boolean[] closed) {
