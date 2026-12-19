@@ -157,18 +157,63 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
         if (tuple.size() < 3 || tuple.size() > 4) throw new IllegalArgumentException("Invalid Python proxy tuple");
         int status = tuple.get(0).toInt();
         String mime = tuple.get(1).toJava(String.class);
-        Object raw = tuple.get(2).toJava(Object.class);
+        PyObject rawObject = tuple.get(2);
         InputStream body;
-        if (raw instanceof InputStream) body = (InputStream) raw;
-        else if (raw instanceof byte[]) body = new ByteArrayInputStream((byte[]) raw);
-        else if (raw instanceof String) body = new ByteArrayInputStream(((String) raw).getBytes(StandardCharsets.UTF_8));
-        else throw new IllegalArgumentException("Python proxy body must be text, bytes or InputStream");
+        if (rawObject != null && rawObject.hasAttr("read") && rawObject.hasAttr("close")) {
+            body = new PythonObjectInputStream(rawObject);
+        } else {
+            Object raw = rawObject.toJava(Object.class);
+            if (raw instanceof InputStream) body = (InputStream) raw;
+            else if (raw instanceof byte[]) body = new ByteArrayInputStream((byte[]) raw);
+            else if (raw instanceof String) body = new ByteArrayInputStream(((String) raw).getBytes(StandardCharsets.UTF_8));
+            else throw new IllegalArgumentException("Python proxy body must be text, bytes or a readable/closable stream");
+        }
         Map<String, String> headers = new LinkedHashMap<>();
         if (tuple.size() == 4 && tuple.get(3) != null) {
             for (Map.Entry<PyObject, PyObject> entry : tuple.get(3).asMap().entrySet())
                 headers.put(entry.getKey().toJava(String.class), entry.getValue().toJava(String.class));
         }
         return VodSpiderProxyResponse.from(new Object[]{status, mime, body, headers});
+    }
+
+    /** Adapts a Python file-like response to the player-owned Java stream contract. */
+    private static final class PythonObjectInputStream extends InputStream {
+        private final PyObject source;
+        private final AtomicBoolean closed = new AtomicBoolean(false);
+
+        PythonObjectInputStream(PyObject source) { this.source = source; }
+
+        @Override public int read() throws java.io.IOException {
+            byte[] one = new byte[1];
+            int count = read(one, 0, 1);
+            return count < 0 ? -1 : one[0] & 0xff;
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length)
+                throws java.io.IOException {
+            if (buffer == null) throw new NullPointerException("buffer");
+            if (offset < 0 || length < 0 || length > buffer.length - offset)
+                throw new IndexOutOfBoundsException();
+            if (length == 0) return 0;
+            if (closed.get()) return -1;
+            try {
+                byte[] chunk = source.callAttr("read", length).toJava(byte[].class);
+                if (chunk == null || chunk.length == 0) return -1;
+                int count = Math.min(length, chunk.length);
+                System.arraycopy(chunk, 0, buffer, offset, count);
+                return count;
+            } catch (RuntimeException failure) {
+                throw new java.io.IOException("Python Spider stream read failed", failure);
+            }
+        }
+
+        @Override public void close() throws java.io.IOException {
+            if (!closed.compareAndSet(false, true)) return;
+            try { source.callAttr("close"); }
+            catch (RuntimeException failure) {
+                throw new java.io.IOException("Python Spider stream close failed", failure);
+            }
+        }
     }
 
     public synchronized AutoCloseable danmaku(String episodeId, Consumer<JSONObject> emit) {
