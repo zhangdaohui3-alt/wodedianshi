@@ -95,13 +95,17 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             if (pythonRuntime != null) pythonRuntime.close();
             final long generation = lifecycleGeneration;
             VodSpiderQuickJsRuntime created = VodSpiderQuickJsRuntime.open(site);
+            boolean stale;
             synchronized (this) {
-                if (closed || generation != lifecycleGeneration) {
-                    created.close();
-                    throw new IllegalStateException("Spider sessions changed while QuickJS was opening");
+                stale = closed || generation != lifecycleGeneration;
+                if (!stale) {
+                    quickJsSessions.put(sourceId, created);
+                    quickJsFingerprints.put(sourceId, fingerprint);
                 }
-                quickJsSessions.put(sourceId, created);
-                quickJsFingerprints.put(sourceId, fingerprint);
+            }
+            if (stale) {
+                closeDetachedRuntime(created);
+                throw new IllegalStateException("Spider sessions changed while QuickJS was opening");
             }
             return created;
         }
@@ -134,14 +138,18 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             if (quickRuntime != null) quickRuntime.close();
             final long generation = lifecycleGeneration;
             VodSpiderPythonRuntime created = VodSpiderPythonRuntime.open(appContext, site);
+            boolean stale;
             synchronized (this) {
-                if (closed || generation != lifecycleGeneration) {
-                    created.close();
-                    throw new IllegalStateException("Spider sessions changed while Python was opening");
+                stale = closed || generation != lifecycleGeneration;
+                if (!stale) {
+                    pythonSessions.put(sourceId, created);
+                    pythonFingerprints.put(sourceId, fingerprint);
+                    pythonCheckedAtMs.put(sourceId, now);
                 }
-                pythonSessions.put(sourceId, created);
-                pythonFingerprints.put(sourceId, fingerprint);
-                pythonCheckedAtMs.put(sourceId, now);
+            }
+            if (stale) {
+                closeDetachedRuntime(created);
+                throw new IllegalStateException("Spider sessions changed while Python was opening");
             }
             return created;
         }
@@ -254,10 +262,10 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                     VodSpiderJavaRuntime restored = VodSpiderJavaRuntime.open(
                             appContext, sourceId, previousSite.key, previousJarFile,
                             previousSite.api, previousSite.ext);
+                    boolean staleRestore;
                     synchronized (this) {
-                        if (closed || openGeneration != lifecycleGeneration) {
-                            restored.close();
-                        } else {
+                        staleRestore = closed || openGeneration != lifecycleGeneration;
+                        if (!staleRestore) {
                             sessions.put(sourceId, restored);
                             siteKeysBySource.put(sourceId, previousSite.key);
                             sessionFingerprints.put(sourceId, runtimeConfigFingerprint(previousSite));
@@ -267,27 +275,32 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                             sessionJarFiles.put(sourceId, previousJarFile);
                         }
                     }
+                    if (staleRestore) closeDetachedRuntime(restored);
                 } catch (Exception restoreFailure) {
                     replacementFailure.addSuppressed(restoreFailure);
                 }
             }
             throw replacementFailure;
         }
+        boolean stalePublish;
         synchronized (this) {
             // Publish atomically with closeAll(): a generation check outside this
             // monitor can race with closeAll clearing the maps and resurrect a
             // session after the caller has explicitly closed every Spider.
-            if (closed || openGeneration != lifecycleGeneration) {
-                runtime.close();
-                throw new IllegalStateException("Spider sessions changed while this source was opening");
+            stalePublish = closed || openGeneration != lifecycleGeneration;
+            if (!stalePublish) {
+                sessions.put(sourceId, runtime);
+                siteKeysBySource.put(sourceId, site.key);
+                sessionFingerprints.put(sourceId, fingerprint);
+                sessionJarDigests.put(sourceId, downloadedJarDigest);
+                sessionJarCheckedAtMs.put(sourceId, now);
+                sessionSites.put(sourceId, site);
+                sessionJarFiles.put(sourceId, jar);
             }
-            sessions.put(sourceId, runtime);
-            siteKeysBySource.put(sourceId, site.key);
-            sessionFingerprints.put(sourceId, fingerprint);
-            sessionJarDigests.put(sourceId, downloadedJarDigest);
-            sessionJarCheckedAtMs.put(sourceId, now);
-            sessionSites.put(sourceId, site);
-            sessionJarFiles.put(sourceId, jar);
+        }
+        if (stalePublish) {
+            closeDetachedRuntime(runtime);
+            throw new IllegalStateException("Spider sessions changed while this source was opening");
         }
         return runtime;
     }
