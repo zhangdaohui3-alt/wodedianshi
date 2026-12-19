@@ -520,12 +520,20 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             sessionJarFiles.clear();
         }
         try {
-            for (AutoCloseable runtime : detached) closeDetachedRuntime(runtime);
+            closeDetachedRuntimes(detached);
         } finally {
             synchronized (this) {
                 closingAll = false;
                 notifyAll();
             }
+        }
+    }
+
+    static void closeDetachedRuntimes(Iterable<? extends AutoCloseable> runtimes) {
+        if (runtimes == null) return;
+        for (AutoCloseable runtime : runtimes) {
+            if (runtime == null) continue;
+            try { runtime.close(); } catch (Exception ignored) { }
         }
     }
 
