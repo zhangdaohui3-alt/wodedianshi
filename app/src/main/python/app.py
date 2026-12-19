@@ -321,6 +321,12 @@ class Net:
                 self._active_streams.add(response)
             return response
         except BaseException:
+            # If Java failed before returning a response (including an Error),
+            # the pending handle still owns the in-flight Call and must cancel it.
+            try:
+                request_handle.cancel()
+            except Exception:
+                pass
             # Ownership transfers only after adapter construction and cookie
             # persistence both succeed. Never leak an already-open OkHttp Call.
             if native is not None:
