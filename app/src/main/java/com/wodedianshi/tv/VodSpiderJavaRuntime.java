@@ -54,7 +54,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
 
     private final DexClassLoader loader;
     private final String siteKey;
-    private String localProxyUrl;
+    private volatile String localProxyUrl;
     private final Object spider;
     private volatile boolean closed;
     private final AtomicBoolean closeRequested = new AtomicBoolean();
@@ -876,6 +876,9 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     @Override public void close() {
         if (!closeRequested.compareAndSet(false, true)) return;
         closed = true;
+        // Stop admitting new local-player proxy requests immediately, without
+        // waiting for a possibly blocked Spider invocation to release the monitor.
+        detachLocalProxyEndpoint();
         final java.util.concurrent.atomic.AtomicReference<Throwable> shutdownFailure =
                 new java.util.concurrent.atomic.AtomicReference<>();
         boolean completed = VodSpiderRuntimeShutdown.closeAfterInvocation(this, () -> {
@@ -892,13 +895,18 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         if (failure != null) throw new IllegalStateException("Spider shutdown failed", failure);
     }
 
+    private void detachLocalProxyEndpoint() {
+        String endpoint = localProxyUrl;
+        if (endpoint == null) return;
+        VodSpiderLocalProxyServer server = LOCAL_PROXY_SERVER;
+        if (server != null) server.unregister(endpoint);
+        removeProxyEndpoint(siteKey, endpoint);
+        if (endpoint.equals(localProxyUrl)) localProxyUrl = null;
+    }
+
     /** Runs only after every currently executing synchronized Spider call has left. */
     private void shutdownAfterInvocation() {
-        if (localProxyUrl != null && LOCAL_PROXY_SERVER != null) {
-            LOCAL_PROXY_SERVER.unregister(localProxyUrl);
-            removeProxyEndpoint(siteKey, localProxyUrl);
-            localProxyUrl = null;
-        }
+        detachLocalProxyEndpoint();
         Throwable failure = null;
         // Stop source-owned live subscriptions before closing the Spider's network runtime.
         for (AutoCloseable subscription : new ArrayList<>(danmakuSubscriptions)) {
