@@ -174,12 +174,24 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
             else if (raw instanceof String) body = new ByteArrayInputStream(((String) raw).getBytes(StandardCharsets.UTF_8));
             else throw new IllegalArgumentException("Python proxy body must be text, bytes or a readable/closable stream");
         }
-        Map<String, String> headers = new LinkedHashMap<>();
-        if (tuple.size() >= 4 && tuple.get(3) != null) {
-            for (Map.Entry<PyObject, PyObject> entry : tuple.get(3).asMap().entrySet())
-                headers.put(entry.getKey().toJava(String.class), entry.getValue().toJava(String.class));
+        try {
+            Map<String, String> headers = new LinkedHashMap<>();
+            if (tuple.size() >= 4 && tuple.get(3) != null) {
+                for (Map.Entry<PyObject, PyObject> entry : tuple.get(3).asMap().entrySet())
+                    headers.put(entry.getKey().toJava(String.class), entry.getValue().toJava(String.class));
+            }
+            return VodSpiderProxyResponse.from(new Object[]{status, mime, body, headers});
+        } catch (Exception | Error failure) {
+            // The Python response is already open. If header conversion or response
+            // validation fails, return ownership immediately instead of leaking it
+            // in activeStreams until the entire Spider session is destroyed.
+            try {
+                body.close();
+            } catch (java.io.IOException closeFailure) {
+                failure.addSuppressed(closeFailure);
+            }
+            throw failure;
         }
-        return VodSpiderProxyResponse.from(new Object[]{status, mime, body, headers});
     }
 
     /** Adapts a Python file-like response to the player-owned Java stream contract. */

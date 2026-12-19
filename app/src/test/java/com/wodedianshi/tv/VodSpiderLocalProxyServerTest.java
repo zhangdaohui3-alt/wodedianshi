@@ -4,8 +4,12 @@ import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.Socket;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -43,6 +47,71 @@ public class VodSpiderLocalProxyServerTest {
             assertArrayEquals(new byte[]{2, 3}, connection.getInputStream().readAllBytes());
             connection.disconnect();
             assertTrue("upstream stream must close after downstream consumption", closed.await(2, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test public void downstreamSocketAbortClosesUpstreamResponseStream() throws Exception {
+        final CountDownLatch upstreamClosed = new CountDownLatch(1);
+        final long responseBytes = 64L * 1024L * 1024L;
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(headers -> {
+                Map<String, String> responseHeaders = new HashMap<>();
+                responseHeaders.put("Content-Length", Long.toString(responseBytes));
+                InputStream generated = new InputStream() {
+                    private long remaining = responseBytes;
+                    @Override public int read() {
+                        if (remaining <= 0) return -1;
+                        remaining--;
+                        return 0x5a;
+                    }
+                    @Override public int read(byte[] buffer, int offset, int length) {
+                        if (remaining <= 0) return -1;
+                        int count = (int) Math.min(Math.min((long) length, remaining), 16 * 1024L);
+                        java.util.Arrays.fill(buffer, offset, offset + count, (byte) 0x5a);
+                        remaining -= count;
+                        try { Thread.sleep(2L); } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            return -1;
+                        }
+                        return count;
+                    }
+                    @Override public void close() {
+                        upstreamClosed.countDown();
+                    }
+                };
+                return VodSpiderProxyResponse.from(new Object[]{200, "video/mp4", generated, responseHeaders});
+            });
+
+            URL endpoint = new URL(localUrl);
+            try (Socket client = new Socket(endpoint.getHost(), endpoint.getPort())) {
+                client.setReceiveBufferSize(1024);
+                client.setSoTimeout(3000);
+                client.getOutputStream().write(("GET " + endpoint.getFile()
+                        + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+                        .getBytes(StandardCharsets.US_ASCII));
+                client.getOutputStream().flush();
+
+                InputStream input = client.getInputStream();
+                ByteArrayOutputStream headers = new ByteArrayOutputStream();
+                int matched = 0;
+                while (matched < 4) {
+                    int value = input.read();
+                    assertTrue("proxy must return response headers", value >= 0);
+                    headers.write(value);
+                    if ((matched == 0 || matched == 2) && value == '\r') matched++;
+                    else if ((matched == 1 || matched == 3) && value == '\n') matched++;
+                    else matched = value == '\r' ? 1 : 0;
+                }
+                byte[] firstBodyBytes = new byte[1024];
+                int received = input.read(firstBodyBytes);
+                assertTrue("proxy must begin streaming the body", received > 0);
+
+                // Abort with TCP RST rather than consuming the declared 64 MiB body.
+                client.setSoLinger(true, 0);
+            }
+
+            assertTrue("downstream abort must close the upstream response stream",
+                    upstreamClosed.await(5, TimeUnit.SECONDS));
         }
     }
 
