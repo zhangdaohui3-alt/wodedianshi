@@ -155,7 +155,7 @@ class Net:
             return list(pool.map(mapper, items))
 
     def getUserAgent(self):
-        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.150")
+        return self.headers.get("User-Agent", "MyTV-PythonSpider/5.50")
 
     def download(self, url, path, options=None):
         response = self.req(url, options)
@@ -203,7 +203,11 @@ class Net:
         # Match urllib's opener behavior: persist Set-Cookie headers for later
         # requests made by this Spider, while keeping cookie state synchronized.
         with self.cookie_lock:
-            self.cookie_jar.extract_cookies(response, cookie_request)
+            # A redirect may move the response to a CDN host. CookieJar must evaluate
+            # Set-Cookie against the URL that actually sent those headers, not
+            # the original Spider URL used to select the request cookies.
+            response_cookie_request = urllib.request.Request(response.url)
+            self.cookie_jar.extract_cookies(response, response_cookie_request)
         return response
 
     def req(self, url, options=None):
