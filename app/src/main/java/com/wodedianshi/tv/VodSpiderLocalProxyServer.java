@@ -117,6 +117,27 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         throw new IOException("No active private IPv4 address is available for LAN proxy mode");
     }
 
+    /**
+     * Removes the route synchronously, but closes potentially blocking upstream
+     * streams on a daemon worker. Runtime shutdown must not hang behind a
+     * third-party InputStream.close() implementation.
+     */
+    public void unregisterAsync(String localUrl) {
+        if (localUrl == null) return;
+        int marker = localUrl.lastIndexOf(PATH_PREFIX);
+        if (marker < 0) return;
+        String token = localUrl.substring(marker + PATH_PREFIX.length());
+        int query = token.indexOf('?');
+        if (query >= 0) token = token.substring(0, query);
+        handlers.remove(token);
+        Set<VodSpiderProxyResponse> active = activeResponses.remove(token);
+        if (active == null || active.isEmpty()) return;
+        Thread closer = new Thread(() -> closeResponses(active),
+                "MyTV-Proxy-Response-Close");
+        closer.setDaemon(true);
+        closer.start();
+    }
+
     /** Removes a previously registered URL. Safe to call more than once. */
     public void unregister(String localUrl) {
         if (localUrl == null) return;
