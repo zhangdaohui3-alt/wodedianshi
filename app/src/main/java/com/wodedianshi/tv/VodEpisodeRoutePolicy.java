@@ -354,8 +354,12 @@ public final class VodEpisodeRoutePolicy {
         if (label == null) return "";
         String value = label.trim();
         int marker = value.lastIndexOf(" · ");
-        return marker >= 0 && marker + 3 < value.length()
-                ? value.substring(marker + 3).trim() : "";
+        // A bare provider label ("CMS · source") has no episode identity.
+        // A route label carries at least provider + line/source + episode.
+        if (marker < 0 || marker + 3 >= value.length()) return "";
+        int previousMarker = value.lastIndexOf(" · ", marker - 1);
+        if (previousMarker < 0) return "";
+        return value.substring(marker + 3).trim();
     }
 
     /** Shared strict episode identity normalization for every Spider provider. */
