@@ -68,9 +68,15 @@ public final class VodSpiderProxyResponse implements Closeable {
         if (!(values[2] instanceof InputStream)) {
             throw new IllegalArgumentException("CatVod Java proxy body must be an InputStream");
         }
-        Map<String, String> headers = values.length == 4
-                ? copyHeaders(values[3], true) : new LinkedHashMap<>();
-        return new VodSpiderProxyResponse(status, mime, (InputStream) values[2], headers);
+        InputStream body = (InputStream) values[2];
+        try {
+            Map<String, String> headers = values.length == 4
+                    ? copyHeaders(values[3], true) : new LinkedHashMap<>();
+            return new VodSpiderProxyResponse(status, mime, body, headers);
+        } catch (RuntimeException | Error failure) {
+            closeQuietly(body);
+            throw failure;
+        }
     }
 
     /**
@@ -87,8 +93,14 @@ public final class VodSpiderProxyResponse implements Closeable {
             if (!(data instanceof InputStream)) {
                 throw new IllegalArgumentException("NanoHTTPD.Response data must be an InputStream");
             }
-            Map<String, String> headers = readNanoHttpHeaders(response);
-            return new VodSpiderProxyResponse(status, mime, (InputStream) data, headers);
+            InputStream body = (InputStream) data;
+            try {
+                Map<String, String> headers = readNanoHttpHeaders(response);
+                return new VodSpiderProxyResponse(status, mime, body, headers);
+            } catch (Exception | Error failure) {
+                closeQuietly(body);
+                throw failure;
+            }
         } catch (IllegalArgumentException failure) {
             throw failure;
         } catch (Exception failure) {
@@ -123,6 +135,15 @@ public final class VodSpiderProxyResponse implements Closeable {
             }
         }
         return headers;
+    }
+
+    private static void closeQuietly(InputStream body) {
+        if (body == null) return;
+        try {
+            body.close();
+        } catch (IOException ignored) {
+            // Preserve the original adaptation error while still attempting release.
+        }
     }
 
     private static Object invokeNoArg(Object target, String name) throws Exception {
