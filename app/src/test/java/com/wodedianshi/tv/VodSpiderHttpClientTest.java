@@ -1,6 +1,9 @@
 package com.wodedianshi.tv;
 
 import org.junit.Test;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -160,6 +163,66 @@ public class VodSpiderHttpClientTest {
             releaseServer.countDown();
             reader.shutdownNow();
             server.close();
+        }
+    }
+
+    @Test public void cancellableStreamPreservesPostBodyAndPlaybackHeaders() throws Exception {
+        MockWebServer server = new MockWebServer();
+        server.enqueue(new MockResponse().setResponseCode(206)
+                .addHeader("Content-Type", "video/mp4")
+                .setBody("segment"));
+        server.start();
+        VodSpiderHttpClient.StreamResponse response = null;
+        try {
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("Range", "bytes=100-");
+            headers.put("Referer", "https://site.example/watch");
+            response = VodSpiderHttpClient.openStream(server.url("/segment").toString(),
+                    "POST", headers, "token=abc".getBytes("UTF-8"), null, 5000);
+            assertEquals(206, response.statusCode);
+            assertEquals("video/mp4", response.contentType);
+            assertEquals("segment", new String(response.read(64), "UTF-8"));
+            RecordedRequest request = server.takeRequest();
+            assertEquals("POST", request.getMethod());
+            assertEquals("token=abc", request.getBody().readUtf8());
+            assertEquals("bytes=100-", request.getHeader("Range"));
+            assertEquals("https://site.example/watch", request.getHeader("Referer"));
+        } finally {
+            if (response != null) response.close();
+            server.shutdown();
+        }
+    }
+
+    @Test public void cancellableStreamRedirectStripsCredentialsAcrossOrigins() throws Exception {
+        MockWebServer source = new MockWebServer();
+        MockWebServer destination = new MockWebServer();
+        source.enqueue(new MockResponse().setResponseCode(302)
+                .addHeader("Location", destination.url("/media").toString()));
+        destination.enqueue(new MockResponse().setResponseCode(200).setBody("media"));
+        source.start();
+        destination.start();
+        VodSpiderHttpClient.StreamResponse response = null;
+        try {
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("Authorization", "Bearer private");
+            headers.put("Cookie", "session=private");
+            headers.put("X-Api-Key", "private-key");
+            headers.put("Referer", source.url("/detail").toString());
+            response = VodSpiderHttpClient.openStreamFollowingRedirects(
+                    source.url("/redirect").toString(), "GET", headers, null, null, 5000);
+            assertEquals(200, response.statusCode);
+            assertEquals("media", new String(response.read(64), "UTF-8"));
+            RecordedRequest first = source.takeRequest();
+            RecordedRequest second = destination.takeRequest();
+            assertEquals("Bearer private", first.getHeader("Authorization"));
+            assertEquals("session=private", first.getHeader("Cookie"));
+            assertNull(second.getHeader("Authorization"));
+            assertNull(second.getHeader("Cookie"));
+            assertNull(second.getHeader("X-Api-Key"));
+        } finally {
+            if (response != null) response.close();
+            source.shutdown();
+            destination.shutdown();
         }
     }
 
