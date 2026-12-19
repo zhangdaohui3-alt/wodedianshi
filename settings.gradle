@@ -10,6 +10,12 @@ pluginManagement {
     }
     repositories {
         google()
+        // Use the same read-only Maven Central mirror for build plugins as
+        // dependencies; hosted CI can intermittently fail to resolve Central.
+        maven {
+            name = "GoogleMavenCentralMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
         gradlePluginPortal()
     }
