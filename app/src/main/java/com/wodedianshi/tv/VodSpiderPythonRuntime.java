@@ -164,7 +164,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
         boolean isStream = tuple.size() == 5 && tuple.get(4).toBoolean();
         InputStream body;
         if (isStream) {
-            PythonObjectInputStream stream = new PythonObjectInputStream(rawObject, () -> activeStreams.removeIf(item -> item == null || item.isClosed()));
+            PythonObjectInputStream stream = new PythonObjectInputStream(rawObject, activeStreams::remove);
             activeStreams.add(stream);
             body = stream;
         } else {
@@ -185,11 +185,11 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
     /** Adapts a Python file-like response to the player-owned Java stream contract. */
     private static final class PythonObjectInputStream extends InputStream {
         private final PyObject source;
-        private final Runnable onClose;
+        private final java.util.function.Consumer<PythonObjectInputStream> onClose;
         private final AtomicBoolean closed = new AtomicBoolean(false);
         private volatile boolean eof;
 
-        PythonObjectInputStream(PyObject source, Runnable onClose) {
+        PythonObjectInputStream(PyObject source, java.util.function.Consumer<PythonObjectInputStream> onClose) {
             this.source = source;
             this.onClose = onClose;
         }
@@ -232,7 +232,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
             } catch (RuntimeException failure) {
                 throw new java.io.IOException("Python Spider stream close failed", failure);
             } finally {
-                onClose.run();
+                onClose.accept(this);
             }
         }
     }
@@ -263,7 +263,7 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
         if (!closed.compareAndSet(false, true)) return;
         try {
             // Stop outstanding media responses before destroying the Spider instance.
-            for (PythonObjectInputStream stream : activeStreams.toArray(new PythonObjectInputStream[]::new)) {
+            for (PythonObjectInputStream stream : new ArrayList<>(activeStreams)) {
                 try { stream.close(); } catch (java.io.IOException ignored) { }
             }
             activeStreams.clear();
