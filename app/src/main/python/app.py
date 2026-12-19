@@ -131,6 +131,7 @@ class Net:
         self.opener = urllib.request.build_opener(
             _LockedCookieProcessor(self.cookie_jar, self.cookie_lock))
         self._closed = False
+        self._closed_event = threading.Event()
         self._active_streams = set()
         self._opening_streams = set()
         self._streams_lock = threading.RLock()
@@ -154,6 +155,7 @@ class Net:
             if self._closed:
                 return
             self._closed = True
+            self._closed_event.set()
             active = list(self._active_streams)
             opening = list(self._opening_streams)
             self._active_streams.clear()
@@ -189,9 +191,11 @@ class Net:
         return self.req(url, options)
 
     def sleep(self, milliseconds):
+        self._ensure_open()
         if isinstance(milliseconds, bool) or not isinstance(milliseconds, int) or milliseconds < 0:
             raise ValueError("sleep requires nonnegative integer milliseconds")
-        time.sleep(min(milliseconds, 30000) / 1000.0)
+        if self._closed_event.wait(min(milliseconds, 30000) / 1000.0):
+            raise RuntimeError("Spider network session is closed")
 
     @staticmethod
     def _worker_limit(value, item_count):
@@ -238,6 +242,7 @@ class Net:
 
     def map(self, items, mapper, limit=4):
         """Apply mapper concurrently while preserving item order."""
+        self._ensure_open()
         if not isinstance(items, (list, tuple)):
             raise TypeError("net.map expects a list or tuple")
         if len(items) > 256:
