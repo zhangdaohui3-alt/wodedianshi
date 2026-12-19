@@ -440,16 +440,27 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             }
             VodSpiderHttpClient.StreamResponse response = openStreamFollowingRedirects(url, headers,
                     (int)Math.min(15000, Math.max(500, site.timeoutSeconds * 1000)),autoCookie);
-            applyResponseCookies(response.finalUrl,response.headers);
-            String token = UUID.randomUUID().toString();
-            proxyStreams.put(token, response);
-            Map<String,Object> result = new LinkedHashMap<>();
-            result.put("code", response.statusCode);
-            result.put("url", response.finalUrl);
-            result.put("contentType", response.contentType == null ? "application/octet-stream" : response.contentType);
-            result.put("headers", response.headers);
-            result.put("body", Collections.singletonMap("__mytvStreamToken", token));
-            return result;
+            boolean transferred = false;
+            try {
+                applyResponseCookies(response.finalUrl,response.headers);
+                String token = UUID.randomUUID().toString();
+                Map<String,Object> result = new LinkedHashMap<>();
+                result.put("code", response.statusCode);
+                result.put("url", response.finalUrl);
+                result.put("contentType", response.contentType == null ? "application/octet-stream" : response.contentType);
+                result.put("headers", response.headers);
+                result.put("body", Collections.singletonMap("__mytvStreamToken", token));
+                // Session close and response publication share this lock: a stream
+                // cannot arrive after close() has already drained the active map.
+                synchronized (proxyStreams) {
+                    if (closed) throw new IllegalStateException("QuickJS Spider session is closed");
+                    proxyStreams.put(token, response);
+                    transferred = true;
+                }
+                return result;
+            } finally {
+                if (!transferred) response.close();
+            }
         } catch (Exception failure) {
             throw new CompletionException(failure);
         }
@@ -785,8 +796,12 @@ public final class VodSpiderQuickJsRuntime implements AutoCloseable {
             localProxyUrls.clear();
         }
         netBridge.close();
-        for (VodSpiderHttpClient.StreamResponse stream : proxyStreams.values()) stream.close();
-        proxyStreams.clear();
+        List<VodSpiderHttpClient.StreamResponse> activeStreams;
+        synchronized (proxyStreams) {
+            activeStreams = new ArrayList<>(proxyStreams.values());
+            proxyStreams.clear();
+        }
+        for (VodSpiderHttpClient.StreamResponse stream : activeStreams) stream.close();
         synchronized(local){local.clear();}modules.clear();engine.close();
     }
 }
