@@ -100,6 +100,15 @@ class _JavaStreamResponse:
             if callback is not None:
                 callback()
 
+    def __enter__(self):
+        if self._closed:
+            raise RuntimeError("Spider stream is closed")
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
+
     def info(self):
         return self.headers
 
