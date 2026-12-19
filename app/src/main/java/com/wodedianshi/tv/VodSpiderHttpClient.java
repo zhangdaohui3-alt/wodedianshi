@@ -164,6 +164,10 @@ public final class VodSpiderHttpClient {
         public final String contentType;
         public final Map<String, String> headers;
         public final List<String> setCookieHeaders;
+        /** All Set-Cookie values encountered during redirects and on the final response. */
+        public final List<String> cookieUpdateHeaders;
+        /** URL that issued each corresponding cookie update; indices align with cookieUpdateHeaders. */
+        public final List<String> cookieUpdateUrls;
         private final okhttp3.Call call;
         private final okhttp3.Response response;
         private final InputStream body;
@@ -171,12 +175,17 @@ public final class VodSpiderHttpClient {
 
         private StreamResponse(int statusCode, String finalUrl, String contentType,
                                Map<String, String> headers, List<String> setCookieHeaders,
+                               List<String> cookieUpdateHeaders, List<String> cookieUpdateUrls,
                                okhttp3.Call call, okhttp3.Response response, InputStream body) {
             this.statusCode = statusCode;
             this.finalUrl = finalUrl;
             this.contentType = contentType;
             this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
             this.setCookieHeaders = Collections.unmodifiableList(new ArrayList<>(setCookieHeaders));
+            this.cookieUpdateHeaders = Collections.unmodifiableList(new ArrayList<>(cookieUpdateHeaders));
+            this.cookieUpdateUrls = Collections.unmodifiableList(new ArrayList<>(cookieUpdateUrls));
+            if (this.cookieUpdateHeaders.size() != this.cookieUpdateUrls.size())
+                throw new IllegalArgumentException("Spider cookie update URL/header count mismatch");
             this.call = call;
             this.response = response;
             this.body = body;
@@ -278,9 +287,13 @@ public final class VodSpiderHttpClient {
                 String previous = responseHeaders.get(name);
                 responseHeaders.put(name, previous == null ? value : previous + "\n" + value);
             }
-            return new StreamResponse(response.code(), response.request().url().toString(),
+            List<String> setCookies = response.headers("Set-Cookie");
+            String responseUrl = response.request().url().toString();
+            return new StreamResponse(response.code(), responseUrl,
                     response.header("Content-Type"), responseHeaders,
-                    response.headers("Set-Cookie"), call, response, stream);
+                    setCookies, setCookies,
+                    Collections.nCopies(setCookies.size(), responseUrl),
+                    call, response, stream);
         } catch (Exception failure) {
             call.cancel();
             if (response != null) response.close();
@@ -307,13 +320,23 @@ public final class VodSpiderHttpClient {
                 ? Collections.<String, String>emptyMap()
                 : new LinkedHashMap<>(requestHeaders);
         List<okhttp3.Cookie> redirectCookies = new ArrayList<>();
+        List<String> cookieUpdateHeaders = new ArrayList<>();
+        List<String> cookieUpdateUrls = new ArrayList<>();
         for (int hop = 0; hop <= 5; hop++) {
             okhttp3.HttpUrl currentUrl = okhttp3.HttpUrl.parse(current);
             if (currentUrl != null && !redirectCookies.isEmpty()) {
                 headers = withRedirectCookies(headers, currentUrl, redirectCookies);
             }
             StreamResponse response = openStream(current, verb, headers, body, proxy, timeoutMs);
-            if (response.statusCode < 300 || response.statusCode >= 400) return response;
+            if (response.statusCode < 300 || response.statusCode >= 400) {
+                if (cookieUpdateHeaders.isEmpty()) return response;
+                cookieUpdateHeaders.addAll(response.cookieUpdateHeaders);
+                cookieUpdateUrls.addAll(response.cookieUpdateUrls);
+                return new StreamResponse(response.statusCode, response.finalUrl,
+                        response.contentType, response.headers, response.setCookieHeaders,
+                        cookieUpdateHeaders, cookieUpdateUrls,
+                        response.call, response.response, response.body);
+            }
             int status = response.statusCode;
             String location = null;
             for (Map.Entry<String, String> entry : response.headers.entrySet()) {
@@ -325,6 +348,8 @@ public final class VodSpiderHttpClient {
             okhttp3.HttpUrl responseUrl = okhttp3.HttpUrl.parse(current);
             if (responseUrl != null) {
                 for (String setCookie : response.setCookieHeaders) {
+                    cookieUpdateHeaders.add(setCookie);
+                    cookieUpdateUrls.add(response.finalUrl);
                     okhttp3.Cookie parsed = okhttp3.Cookie.parse(responseUrl, setCookie);
                     if (parsed != null) {
                         redirectCookies.removeIf(existing -> existing.name().equals(parsed.name())
