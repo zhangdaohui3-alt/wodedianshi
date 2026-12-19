@@ -155,6 +155,37 @@ public final class VodSpiderHttpClient {
     }
 
     /**
+     * Cancellation token for an HTTP stream while execute() is still waiting for
+     * response headers. Once a response is returned, ownership moves to StreamResponse.
+     */
+    public static final class StreamRequestHandle {
+        private final AtomicBoolean cancelled = new AtomicBoolean(false);
+        private okhttp3.Call activeCall;
+
+        public void cancel() {
+            cancelled.set(true);
+            okhttp3.Call call;
+            synchronized (this) { call = activeCall; }
+            if (call != null) call.cancel();
+        }
+
+        public boolean isCancelled() { return cancelled.get(); }
+
+        private synchronized void attach(okhttp3.Call call) {
+            activeCall = call;
+            if (cancelled.get()) call.cancel();
+        }
+
+        private synchronized void detach(okhttp3.Call call) {
+            if (activeCall == call) activeCall = null;
+        }
+    }
+
+    public static StreamRequestHandle newStreamRequestHandle() {
+        return new StreamRequestHandle();
+    }
+
+    /**
      * A live upstream response. The connection remains owned until close(), so media
      * bodies are never buffered into memory and Range requests can be passed through.
      */
@@ -246,6 +277,14 @@ public final class VodSpiderHttpClient {
     public static StreamResponse openStream(String address, String method,
             Map<String, String> requestHeaders, byte[] requestBody,
             Proxy proxy, int timeoutMs) throws Exception {
+        return openStream(address, method, requestHeaders, requestBody, proxy, timeoutMs, null);
+    }
+
+    public static StreamResponse openStream(String address, String method,
+            Map<String, String> requestHeaders, byte[] requestBody,
+            Proxy proxy, int timeoutMs, StreamRequestHandle requestHandle) throws Exception {
+        if (requestHandle != null && requestHandle.isCancelled())
+            throw new java.io.IOException("Spider media request cancelled");
         URI uri = validateHttpUrl(address);
         validateTimeout(timeoutMs);
         Map<String, String> safeHeaders = validateHeaders(requestHeaders);
@@ -273,9 +312,12 @@ public final class VodSpiderHttpClient {
             requestBuilder.header(header.getKey(), header.getValue());
 
         okhttp3.Call call = client.newCall(requestBuilder.build());
+        if (requestHandle != null) requestHandle.attach(call);
         okhttp3.Response response = null;
         try {
             response = call.execute();
+            if (requestHandle != null && requestHandle.isCancelled())
+                throw new java.io.IOException("Spider media request cancelled");
             okhttp3.ResponseBody responseBody = response.body();
             InputStream stream = responseBody == null
                     ? new java.io.ByteArrayInputStream(new byte[0])
@@ -289,12 +331,15 @@ public final class VodSpiderHttpClient {
             }
             List<String> setCookies = response.headers("Set-Cookie");
             String responseUrl = response.request().url().toString();
-            return new StreamResponse(response.code(), responseUrl,
+            StreamResponse result = new StreamResponse(response.code(), responseUrl,
                     response.header("Content-Type"), responseHeaders,
                     setCookies, setCookies,
                     Collections.nCopies(setCookies.size(), responseUrl),
                     call, response, stream);
+            if (requestHandle != null) requestHandle.detach(call);
+            return result;
         } catch (Exception failure) {
+            if (requestHandle != null) requestHandle.detach(call);
             call.cancel();
             if (response != null) response.close();
             throw failure;
@@ -313,6 +358,13 @@ public final class VodSpiderHttpClient {
     public static StreamResponse openStreamFollowingRedirects(String address, String method,
             Map<String, String> requestHeaders, byte[] requestBody,
             Proxy proxy, int timeoutMs) throws Exception {
+        return openStreamFollowingRedirects(address, method, requestHeaders, requestBody,
+                proxy, timeoutMs, null);
+    }
+
+    public static StreamResponse openStreamFollowingRedirects(String address, String method,
+            Map<String, String> requestHeaders, byte[] requestBody,
+            Proxy proxy, int timeoutMs, StreamRequestHandle requestHandle) throws Exception {
         String current = address;
         String verb = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
         byte[] body = requestBody;
@@ -323,11 +375,13 @@ public final class VodSpiderHttpClient {
         List<String> cookieUpdateHeaders = new ArrayList<>();
         List<String> cookieUpdateUrls = new ArrayList<>();
         for (int hop = 0; hop <= 5; hop++) {
+            if (requestHandle != null && requestHandle.isCancelled())
+                throw new java.io.IOException("Spider media request cancelled");
             okhttp3.HttpUrl currentUrl = okhttp3.HttpUrl.parse(current);
             if (currentUrl != null && !redirectCookies.isEmpty()) {
                 headers = withRedirectCookies(headers, currentUrl, redirectCookies);
             }
-            StreamResponse response = openStream(current, verb, headers, body, proxy, timeoutMs);
+            StreamResponse response = openStream(current, verb, headers, body, proxy, timeoutMs, requestHandle);
             if (response.statusCode < 300 || response.statusCode >= 400) {
                 if (cookieUpdateHeaders.isEmpty()) return response;
                 cookieUpdateHeaders.addAll(response.cookieUpdateHeaders);
@@ -360,6 +414,8 @@ public final class VodSpiderHttpClient {
                 }
             }
             response.close();
+            if (requestHandle != null && requestHandle.isCancelled())
+                throw new java.io.IOException("Spider media request cancelled");
             if (location == null || location.trim().isEmpty()
                     || !(status == 301 || status == 302 || status == 303
                     || status == 307 || status == 308))
