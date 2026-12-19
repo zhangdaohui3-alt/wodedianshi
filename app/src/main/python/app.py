@@ -204,13 +204,13 @@ class Net:
         return max(1, min(16, limit, max(1, item_count)))
 
     def batch(self, requests, limit=4):
-        self._ensure_open()
         """Run independent HTTP requests concurrently, preserving input order.
 
         Each item may be a URL string, (url, options) pair, or
         {"url": ..., "options": ...} mapping. Failed items are returned as
         structured errors, so one unavailable source does not discard others.
         """
+        self._ensure_open()
         if not isinstance(requests, (list, tuple)):
             raise TypeError("net.batch expects a list or tuple")
         if len(requests) > 256:
