@@ -33,11 +33,18 @@ class _LockedCookieProcessor(urllib.request.HTTPCookieProcessor):
 class _JavaStreamResponse:
     """Python file-like facade over the cancellable Java OkHttp response."""
     def __init__(self, native):
+        from email.message import Message
         self._native = native
         self.code = int(native.statusCode)
         self.status = self.code
-        self.headers = native.headers
         self.url = str(native.finalUrl)
+        self.headers = Message()
+        for entry in native.headers.entrySet():
+            name = str(entry.getKey())
+            if name.lower() != "set-cookie":
+                self.headers.add_header(name, str(entry.getValue()))
+        for cookie in native.setCookieHeaders:
+            self.headers.add_header("Set-Cookie", str(cookie))
 
     def read(self, size=-1):
         if size is None or int(size) < 0:
@@ -52,6 +59,12 @@ class _JavaStreamResponse:
 
     def close(self):
         self._native.close()
+
+    def info(self):
+        return self.headers
+
+    def getheader(self, name, default=None):
+        return self.headers.get(name, default)
 
     def getcode(self):
         return self.code
@@ -186,7 +199,12 @@ class Net:
             java_headers.put(str(name), str(value))
         timeout_ms = max(500, min(15000, int(options.get("timeout", self.timeout)) * 1000))
         native = VodSpiderHttpClient.openStreamFollowingRedirects(url, method, java_headers, data, None, timeout_ms)
-        return _JavaStreamResponse(native)
+        response = _JavaStreamResponse(native)
+        # Match urllib's opener behavior: persist Set-Cookie headers for later
+        # requests made by this Spider, while keeping cookie state synchronized.
+        with self.cookie_lock:
+            self.cookie_jar.extract_cookies(response, cookie_request)
+        return response
 
     def req(self, url, options=None):
         options = dict(options or {})
