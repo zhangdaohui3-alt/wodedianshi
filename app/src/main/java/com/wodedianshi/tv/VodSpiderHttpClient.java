@@ -298,12 +298,16 @@ public final class VodSpiderHttpClient {
         validateTimeout(timeoutMs);
         Map<String, String> safeHeaders = validateHeaders(requestHeaders);
         String verb = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
-        if (!("GET".equals(verb) || "POST".equals(verb)))
-            throw new IllegalArgumentException("Spider stream method must be GET or POST");
-        if ("GET".equals(verb) && requestBody != null && requestBody.length != 0)
-            throw new IllegalArgumentException("GET Spider stream cannot carry a request body");
+        boolean bodyMethod = "POST".equals(verb) || "PUT".equals(verb)
+                || "PATCH".equals(verb) || "DELETE".equals(verb);
+        boolean supportedMethod = bodyMethod || "GET".equals(verb)
+                || "HEAD".equals(verb) || "OPTIONS".equals(verb);
+        if (!supportedMethod)
+            throw new IllegalArgumentException("Unsupported Spider HTTP method");
+        if (!bodyMethod && requestBody != null && requestBody.length != 0)
+            throw new IllegalArgumentException("Spider HTTP method cannot carry a request body");
         if (requestBody != null && requestBody.length > MAX_RESPONSE_BYTES)
-            throw new IllegalArgumentException("Spider stream request body exceeds 32 MiB");
+            throw new IllegalArgumentException("Spider request body exceeds 32 MiB");
         okhttp3.OkHttpClient.Builder clientBuilder = STREAM_CLIENT.newBuilder()
                 .connectTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
                 .readTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
@@ -311,7 +315,8 @@ public final class VodSpiderHttpClient {
         okhttp3.OkHttpClient client = clientBuilder.build();
         okhttp3.Request.Builder requestBuilder = new okhttp3.Request.Builder()
                 .url(uri.toString())
-                .method(verb, "POST".equals(verb)
+                .method(verb, bodyMethod && (requestBody != null
+                        || "POST".equals(verb) || "PUT".equals(verb) || "PATCH".equals(verb))
                         ? okhttp3.RequestBody.create(null,
                                 requestBody == null ? new byte[0] : requestBody)
                         : null)
