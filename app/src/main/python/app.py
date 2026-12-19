@@ -160,8 +160,15 @@ class Net:
         headers = dict(self.headers)
         headers.update(options.get("headers") or {})
         method = str(options.get("method") or "GET").upper()
-        if method != "GET" or options.get("data") is not None:
-            raise ValueError("openStream currently supports GET media requests only")
+        if method not in ("GET", "POST"):
+            raise ValueError("openStream supports GET and POST only")
+        data = options.get("data")
+        if isinstance(data, str):
+            data = data.encode("utf-8")
+        elif isinstance(data, bytearray):
+            data = bytes(data)
+        elif data is not None and not isinstance(data, bytes):
+            raise TypeError("openStream data must be text or bytes")
 
         # Preserve the per-Spider CookieJar without routing media bytes through urllib.
         cookie_request = urllib.request.Request(url)
@@ -178,7 +185,7 @@ class Net:
         for name, value in headers.items():
             java_headers.put(str(name), str(value))
         timeout_ms = max(500, min(15000, int(options.get("timeout", self.timeout)) * 1000))
-        native = VodSpiderHttpClient.openStreamFollowingRedirects(url, java_headers, None, timeout_ms)
+        native = VodSpiderHttpClient.openStreamFollowingRedirects(url, method, java_headers, data, None, timeout_ms)
         return _JavaStreamResponse(native)
 
     def req(self, url, options=None):
