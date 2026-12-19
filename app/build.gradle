@@ -11,10 +11,10 @@ android {
         applicationId 'com.wodedianshi.tv'
         minSdk 24
         targetSdk 28
-        versionCode 410
-        versionName '5.142'
-        // Android TV boxes use ARM; retain both 32-bit and 64-bit ARM for older Dangbei models.
-        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+        versionCode 411
+        versionName '5.143'
+        // ABI selection is defined per product flavor below. Chaquopy packages
+        // Python native assets by flavor, not reliably by APK split alone.
         javaCompileOptions {
             annotationProcessorOptions {
                 arguments += ["room.schemaLocation": "$projectDir/schemas".toString()]
@@ -28,14 +28,21 @@ android {
         }
     }
 
-    // Keep a universal APK for unknown/older TV boxes, and produce smaller
-    // per-ABI packages so users can install only the native libraries they need.
-    splits {
-        abi {
-            enable true
-            reset()
-            include 'armeabi-v7a', 'arm64-v8a'
-            universalApk true
+    // Keep all three install choices while ensuring each ABI-specific variant
+    // contains only its own Chaquopy bootstrap and standard-library assets.
+    flavorDimensions "abi"
+    productFlavors {
+        universal {
+            dimension "abi"
+            ndk { abiFilters "armeabi-v7a", "arm64-v8a" }
+        }
+        arm64 {
+            dimension "abi"
+            ndk { abiFilters "arm64-v8a" }
+        }
+        armv7 {
+            dimension "abi"
+            ndk { abiFilters "armeabi-v7a" }
         }
     }
 
