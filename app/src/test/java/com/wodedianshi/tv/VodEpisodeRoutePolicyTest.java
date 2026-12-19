@@ -343,6 +343,30 @@ public class VodEpisodeRoutePolicyTest {
                 candidates, url, mergedActiveHeaders));
     }
 
+    @Test public void spiderRouteSwitchReplacesStaleCredentialsButCmsKeepsDefaults() {
+        java.util.Map<String, String> oldHeaders = new java.util.LinkedHashMap<>();
+        oldHeaders.put("User-Agent", "MyTV");
+        oldHeaders.put("Authorization", "Bearer OLD");
+        VodEpisodeRoutePolicy.Candidate spider =
+                VodEpisodeRoutePolicy.Candidate.spiderQuality("provider", "episode", "第1集",
+                        "next", "https://cdn.example/next.m3u8", 1,
+                        java.util.Collections.singletonMap("Authorization", "Bearer NEW"));
+        java.util.Map<String, String> switched =
+                VodEpisodeRoutePolicy.requestHeadersForCandidate(oldHeaders, spider);
+        assertEquals(1, switched.size());
+        assertEquals("Bearer NEW", switched.get("Authorization"));
+        assertFalse(switched.containsKey("User-Agent"));
+
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "线路A", "第1集$https://cms.example/1.m3u8");
+        VodEpisodeRoutePolicy.Candidate cms =
+                VodEpisodeRoutePolicy.group(parsed).get(0).candidates.get(0);
+        java.util.Map<String, String> cmsHeaders =
+                VodEpisodeRoutePolicy.requestHeadersForCandidate(oldHeaders, cms);
+        assertEquals("MyTV", cmsHeaders.get("User-Agent"));
+        assertEquals("Bearer OLD", cmsHeaders.get("Authorization"));
+    }
+
     @Test public void resolvedSpiderRoutesKeepSameUrlWhenAuthenticationHeadersDiffer() throws Exception {
         String payload = "{\"data\":["
                 + "{\"url\":\"https://cdn.example/shared.m3u8\",\"header\":{\"Authorization\":\"Bearer A\"}},"
