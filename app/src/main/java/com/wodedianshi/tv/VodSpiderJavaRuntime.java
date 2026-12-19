@@ -899,7 +899,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         String endpoint = localProxyUrl;
         if (endpoint == null) return;
         VodSpiderLocalProxyServer server = LOCAL_PROXY_SERVER;
-        if (server != null) server.unregister(endpoint);
+        if (server != null) server.unregisterAsync(endpoint);
         removeProxyEndpoint(siteKey, endpoint);
         if (endpoint.equals(localProxyUrl)) localProxyUrl = null;
     }
