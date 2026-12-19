@@ -4133,7 +4133,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Do not replace it with a parser/quality label: cross-provider recovery
       // needs the exact episode name after this same-provider route is exhausted.
       String spiderEpisode=spiderEpisodeName(item);
-      routeLicense=spiderEpisode.isEmpty()?item.license:"Spider · "+spiderEpisode;
+      routeLicense=spiderEpisode.isEmpty()?item.license:
+          "Spider · "+candidate.sourceName+" · "+spiderEpisode;
     }
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
         routeLicense,item.posterUrl);
