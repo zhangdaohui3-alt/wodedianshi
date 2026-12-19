@@ -159,3 +159,11 @@ def proxy(spider, params_json):
 
 def destroy(spider):
     spider.destroy()
+
+
+def danmaku(spider, episode_id, emitter):
+    stop = spider.danmaku(episode_id, lambda item: emitter.emit(
+        json.dumps(item, ensure_ascii=False, separators=(",", ":"), allow_nan=False)))
+    if not callable(stop):
+        raise TypeError("danmaku must return a stop function")
+    return stop
