@@ -132,6 +132,7 @@ class Net:
             _LockedCookieProcessor(self.cookie_jar, self.cookie_lock))
         self._closed = False
         self._active_streams = set()
+        self._opening_streams = set()
         self._streams_lock = threading.RLock()
 
     def session(self):
@@ -154,7 +155,14 @@ class Net:
                 return
             self._closed = True
             active = list(self._active_streams)
+            opening = list(self._opening_streams)
             self._active_streams.clear()
+            self._opening_streams.clear()
+        for request_handle in opening:
+            try:
+                request_handle.cancel()
+            except Exception:
+                pass
         for response in active:
             try:
                 response.close()
@@ -288,8 +296,15 @@ class Net:
         # Net constructor's site default is stored in seconds.
         timeout_ms = (self.timeout * 1000 if timeout_option is None
                       else max(500, min(15000, int(timeout_option))))
-        native = VodSpiderHttpClient.openStreamFollowingRedirects(url, method, java_headers, data, None, timeout_ms)
+        request_handle = VodSpiderHttpClient.newStreamRequestHandle()
+        with self._streams_lock:
+            if self._closed:
+                raise RuntimeError("Spider network session is closed")
+            self._opening_streams.add(request_handle)
+        native = None
         try:
+            native = VodSpiderHttpClient.openStreamFollowingRedirects(
+                url, method, java_headers, data, None, timeout_ms, request_handle)
             response = _JavaStreamResponse(native)
             # Redirects may set cookies on intermediate hosts before the final CDN
             # response. Persist each cookie against its issuing URL so CookieJar keeps
@@ -308,11 +323,15 @@ class Net:
         except BaseException:
             # Ownership transfers only after adapter construction and cookie
             # persistence both succeed. Never leak an already-open OkHttp Call.
-            try:
-                native.close()
-            except Exception:
-                pass
+            if native is not None:
+                try:
+                    native.close()
+                except Exception:
+                    pass
             raise
+        finally:
+            with self._streams_lock:
+                self._opening_streams.discard(request_handle)
 
     def req(self, url, options=None):
         options = dict(options or {})
