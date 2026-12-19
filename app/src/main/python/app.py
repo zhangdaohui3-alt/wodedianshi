@@ -204,6 +204,7 @@ class Net:
         return max(1, min(16, limit, max(1, item_count)))
 
     def batch(self, requests, limit=4):
+        self._ensure_open()
         """Run independent HTTP requests concurrently, preserving input order.
 
         Each item may be a URL string, (url, options) pair, or
@@ -340,6 +341,7 @@ class Net:
                 self._opening_streams.discard(request_handle)
 
     def req(self, url, options=None):
+        self._ensure_open()
         options = dict(options or {})
         headers = dict(self.headers)
         headers.update(options.get("headers") or {})
