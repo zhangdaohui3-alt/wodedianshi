@@ -84,6 +84,31 @@ class _FailingCookieJar:
 
 
 class PythonSpiderStreamOwnershipTest(unittest.TestCase):
+    def test_session_uses_an_independent_cookie_jar_and_lock(self):
+        parent = Net()
+        child = parent.session()
+
+        self.assertIsNot(parent.cookie_jar, child.cookie_jar)
+        self.assertIsNot(parent.cookie_lock, child.cookie_lock)
+        self.assertIsNot(parent.opener, child.opener)
+
+    def test_session_cookie_updates_do_not_leak_to_parent(self):
+        from http.cookiejar import Cookie
+
+        parent = Net()
+        child = parent.session()
+        cookie = Cookie(
+            version=0, name="sid", value="child-only", port=None,
+            port_specified=False, domain="cdn.example", domain_specified=True,
+            domain_initial_dot=False, path="/", path_specified=True,
+            secure=False, expires=None, discard=True, comment=None,
+            comment_url=None, rest={}, rfc2109=False)
+        child.cookie_jar.set_cookie(cookie)
+
+        self.assertIsNone(parent.cookie_jar._cookies.get("cdn.example"))
+        self.assertEqual("child-only",
+                         child.cookie_jar._cookies["cdn.example"]["/"]["sid"].value)
+
     def test_zero_length_read_returns_empty_without_touching_native_stream(self):
         native = _NativeStream()
         response = _JavaStreamResponse(native)
