@@ -289,4 +289,46 @@ public class VodSpiderLocalProxyServerTest {
         assertEquals(newUrl, VodSpiderJavaRuntime.getProxyBaseUrl(siteKey, true));
         VodSpiderJavaRuntime.unregisterProxyEndpoint(siteKey, newUrl);
     }
+
+    @Test public void asyncUnregisterRemovesRouteBeforePotentiallyBlockingStreamClose() throws Exception {
+        final CountDownLatch closeEntered = new CountDownLatch(1);
+        final CountDownLatch allowClose = new CountDownLatch(1);
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(headers -> VodSpiderProxyResponse.from(
+                    new Object[]{200, "video/mp4", new InputStream() {
+                        @Override public int read() { return 1; }
+                        @Override public void close() throws IOException {
+                            closeEntered.countDown();
+                            try {
+                                if (!allowClose.await(2, TimeUnit.SECONDS))
+                                    throw new IOException("test close release timed out");
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                throw new IOException("test close interrupted", interrupted);
+                            }
+                        }
+                    }}));
+            HttpURLConnection active = (HttpURLConnection) new URL(localUrl).openConnection();
+            active.setReadTimeout(3000);
+            assertEquals(200, active.getResponseCode());
+            assertTrue(active.getInputStream().read() >= 0);
+
+            long started = System.nanoTime();
+            server.unregisterAsync(localUrl);
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+            assertTrue("route removal must not wait for upstream close", elapsedMs < 500L);
+            assertTrue("upstream close should be handed to a worker",
+                    closeEntered.await(2, TimeUnit.SECONDS));
+
+            HttpURLConnection expired = (HttpURLConnection) new URL(localUrl).openConnection();
+            expired.setConnectTimeout(1000);
+            expired.setReadTimeout(1000);
+            assertEquals(404, expired.getResponseCode());
+            expired.disconnect();
+            allowClose.countDown();
+            active.disconnect();
+        } finally {
+            allowClose.countDown();
+        }
+    }
 }
