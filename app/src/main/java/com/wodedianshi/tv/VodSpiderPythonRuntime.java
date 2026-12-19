@@ -1,0 +1,176 @@
+package com.wodedianshi.tv;
+
+import android.content.Context;
+
+import com.chaquo.python.PyObject;
+import com.chaquo.python.Python;
+import com.chaquo.python.android.AndroidPlatform;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * CPython 3.10 adapter for TVBox/CatVod type-3 Python Spider modules.
+ *
+ * One runtime instance owns one source module and its Python Spider object.
+ * Python execution is serialized because CatVod Spider implementations commonly
+ * keep mutable request and playback state on the instance.
+ */
+public final class VodSpiderPythonRuntime implements AutoCloseable {
+    private static final int MAX_SOURCE_BYTES = 2 * 1024 * 1024;
+    private static final Object PYTHON_LOCK = new Object();
+    private static volatile boolean pythonStarted;
+
+    private final PyObject app;
+    private final PyObject spider;
+    private final File sourceFile;
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+
+    private VodSpiderPythonRuntime(Context context, VodSpiderSiteConfig site) throws Exception {
+        if (context == null || site == null) throw new IllegalArgumentException("context and site are required");
+        if (VodSpiderRuntimeKind.fromApi(site.api) != VodSpiderRuntimeKind.PYTHON)
+            throw new IllegalArgumentException("Python Spider api must end with .py");
+        sourceFile = downloadSource(context.getApplicationContext(), site);
+        synchronized (PYTHON_LOCK) {
+            if (!Python.isStarted()) Python.start(new AndroidPlatform(context.getApplicationContext()));
+            pythonStarted = true;
+            app = Python.getInstance().getModule("app");
+            spider = app.callAttr("create", sourceFile.getAbsolutePath(), site.key,
+                    site.ext == null ? "" : site.ext, headersJson(site.headers), site.timeoutSeconds);
+        }
+    }
+
+    public static VodSpiderPythonRuntime open(Context context, VodSpiderSiteConfig site) throws Exception {
+        return new VodSpiderPythonRuntime(context, site);
+    }
+
+    private static File downloadSource(Context context, VodSpiderSiteConfig site) throws Exception {
+        if (site.api == null || !(site.api.startsWith("https://") || site.api.startsWith("http://")))
+            throw new IllegalArgumentException("Python Spider api must be an HTTP(S) .py URL");
+        VodSpiderHttpClient.Response response = VodSpiderHttpClient.getFollowingRedirects(
+                site.api, site.headers, Math.min(15000, Math.max(1000, site.timeoutSeconds * 1000)),
+                MAX_SOURCE_BYTES);
+        if (response.statusCode != 200) throw new java.io.IOException(
+                "Python Spider source download failed, HTTP " + response.statusCode);
+        byte[] bytes = response.body;
+        if (bytes == null || bytes.length == 0 || bytes.length > MAX_SOURCE_BYTES)
+            throw new java.io.IOException("Python Spider source must be 1 byte..2 MiB");
+        String digest = sha256(bytes);
+        File root = context.getDir("vod_python", Context.MODE_PRIVATE).getCanonicalFile();
+        if (!root.exists() && !root.mkdirs()) throw new java.io.IOException("Cannot create Python Spider directory");
+        File target = new File(root, digest + ".py").getCanonicalFile();
+        if (!target.getParentFile().equals(root)) throw new SecurityException("Python source path escaped private directory");
+        if (target.isFile() && target.length() == bytes.length) return target;
+        File temp = File.createTempFile("spider-", ".part", root);
+        try (FileOutputStream output = new FileOutputStream(temp)) {
+            output.write(bytes);
+            output.getFD().sync();
+        }
+        if (!temp.renameTo(target)) {
+            temp.delete();
+            if (!target.isFile() || target.length() != bytes.length)
+                throw new java.io.IOException("Cannot install Python Spider source");
+        }
+        return target;
+    }
+
+    private static String sha256(byte[] value) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(value);
+        StringBuilder out = new StringBuilder(digest.length * 2);
+        for (byte item : digest) out.append(String.format(java.util.Locale.ROOT, "%02x", item & 0xff));
+        return out.toString();
+    }
+
+    private static String headersJson(Map<String, String> headers) throws org.json.JSONException {
+        org.json.JSONObject json = new org.json.JSONObject();
+        if (headers != null) for (Map.Entry<String, String> entry : headers.entrySet())
+            json.put(entry.getKey(), entry.getValue());
+        return json.toString();
+    }
+
+    private void ensureOpen() {
+        if (closed.get()) throw new IllegalStateException("Python Spider session is closed");
+    }
+
+    public synchronized String homeContent(boolean filter) {
+        ensureOpen(); return app.callAttr("homeContent", spider, filter).toString();
+    }
+    public synchronized String homeVideoContent() {
+        ensureOpen(); return app.callAttr("homeVideoContent", spider).toString();
+    }
+    public synchronized String categoryContent(String tid, String page, boolean filter,
+                                               Map<String, String> extend) throws Exception {
+        ensureOpen();
+        org.json.JSONObject json = new org.json.JSONObject();
+        if (extend != null) for (Map.Entry<String, String> entry : extend.entrySet())
+            json.put(entry.getKey(), entry.getValue());
+        return app.callAttr("categoryContent", spider, tid, page, filter, json.toString()).toString();
+    }
+    public synchronized String detailContent(List<String> ids) throws Exception {
+        ensureOpen(); return app.callAttr("detailContent", spider, new org.json.JSONArray(ids == null
+                ? Collections.emptyList() : ids).toString()).toString();
+    }
+    public synchronized String searchContent(String key, boolean quick, String page) {
+        ensureOpen(); return app.callAttr("searchContent", spider, key, quick, page).toString();
+    }
+    public synchronized String playerContent(String flag, String id, List<String> vipFlags) throws Exception {
+        ensureOpen(); return app.callAttr("playerContent", spider, flag, id, new org.json.JSONArray(
+                vipFlags == null ? Collections.emptyList() : vipFlags).toString()).toString();
+    }
+    public synchronized String action(String value) {
+        ensureOpen(); return app.callAttr("action", spider, value).toString();
+    }
+    public synchronized String liveContent(String url) {
+        ensureOpen(); return app.callAttr("liveContent", spider, url).toString();
+    }
+    public synchronized boolean manualVideoCheck() {
+        ensureOpen(); return app.callAttr("manualVideoCheck", spider).toBoolean();
+    }
+    public synchronized boolean isVideoFormat(String url) {
+        ensureOpen(); return app.callAttr("isVideoFormat", spider, url).toBoolean();
+    }
+
+    public synchronized VodSpiderProxyResponse proxyResponse(Map<String, String> params) throws Exception {
+        ensureOpen();
+        org.json.JSONObject json = new org.json.JSONObject();
+        if (params != null) for (Map.Entry<String, String> entry : params.entrySet())
+            json.put(entry.getKey(), entry.getValue());
+        List<PyObject> tuple = app.callAttr("proxy", spider, json.toString()).asList();
+        if (tuple.size() < 3 || tuple.size() > 4) throw new IllegalArgumentException("Invalid Python proxy tuple");
+        int status = tuple.get(0).toInt();
+        String mime = tuple.get(1).toJava(String.class);
+        Object raw = tuple.get(2).toJava(Object.class);
+        InputStream body;
+        if (raw instanceof InputStream) body = (InputStream) raw;
+        else if (raw instanceof byte[]) body = new ByteArrayInputStream((byte[]) raw);
+        else if (raw instanceof String) body = new ByteArrayInputStream(((String) raw).getBytes(StandardCharsets.UTF_8));
+        else throw new IllegalArgumentException("Python proxy body must be text, bytes or InputStream");
+        Map<String, String> headers = new LinkedHashMap<>();
+        if (tuple.size() == 4 && tuple.get(3) != null) {
+            for (Map.Entry<PyObject, PyObject> entry : tuple.get(3).asMap().entrySet())
+                headers.put(entry.getKey().toJava(String.class), entry.getValue().toJava(String.class));
+        }
+        return VodSpiderProxyResponse.from(new Object[]{status, mime, body, headers});
+    }
+
+    @Override public synchronized void close() {
+        if (!closed.compareAndSet(false, true)) return;
+        try {
+            synchronized (PYTHON_LOCK) {
+                app.callAttr("destroy", spider);
+            }
+        } finally {
+            // Keep the content-addressed source file: a future session may reuse it.
+        }
+    }
+}
