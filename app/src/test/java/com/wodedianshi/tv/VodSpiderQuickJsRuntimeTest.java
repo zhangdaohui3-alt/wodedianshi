@@ -3,6 +3,8 @@ package com.wodedianshi.tv;
 
 import org.json.JSONArray;
 import org.junit.Test;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -10,6 +12,37 @@ import java.util.Map;
 import static org.junit.Assert.*;
 
 public class VodSpiderQuickJsRuntimeTest {
+    @Test public void rejectsAndClosesQuickJsStreamWhenSessionClosesBeforePublication() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setBody("stream-data"));
+            VodSpiderHttpClient.StreamResponse response = VodSpiderHttpClient.openStream(
+                    server.url("/video").toString(), java.util.Collections.emptyMap(), null, 3000);
+            java.util.Map<String, VodSpiderHttpClient.StreamResponse> active =
+                    new java.util.concurrent.ConcurrentHashMap<>();
+
+            assertFalse(VodSpiderQuickJsRuntime.publishProxyStream(
+                    active, "late-token", response, () -> false));
+            assertTrue(active.isEmpty());
+            assertEquals(0, response.read(16).length);
+        }
+    }
+
+    @Test public void publishesQuickJsStreamWhileSessionIsOpen() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setBody("stream-data"));
+            VodSpiderHttpClient.StreamResponse response = VodSpiderHttpClient.openStream(
+                    server.url("/video").toString(), java.util.Collections.emptyMap(), null, 3000);
+            java.util.Map<String, VodSpiderHttpClient.StreamResponse> active =
+                    new java.util.concurrent.ConcurrentHashMap<>();
+
+            assertTrue(VodSpiderQuickJsRuntime.publishProxyStream(
+                    active, "live-token", response, () -> true));
+            assertSame(response, active.get("live-token"));
+            active.remove("live-token");
+            response.close();
+        }
+    }
+
     @Test public void preservesTextPostBodyAsUtf8() throws Exception {
         assertArrayEquals("猫vod".getBytes(StandardCharsets.UTF_8),
                 VodSpiderQuickJsRuntime.requestBodyBytes("猫vod"));
