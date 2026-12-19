@@ -49,6 +49,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     private static final Object JAR_INSTALL_LOCK = new Object();
     private static volatile VodSpiderLocalProxyServer LOCAL_PROXY_SERVER;
     private static final Map<String, String> SITE_PROXY_URLS = new ConcurrentHashMap<>();
+    private static final Object PROXY_REGISTRY_LOCK = new Object();
     private static volatile String LAST_SITE_KEY;
 
     private final DexClassLoader loader;
@@ -212,8 +213,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             return runtime;
         } catch (Throwable failure) {
             if (registeredProxyUrl != null) {
-                SITE_PROXY_URLS.remove(siteKey, registeredProxyUrl);
-                if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = firstRegisteredSiteKey();
+                removeProxyEndpoint(siteKey, registeredProxyUrl);
                 if (LOCAL_PROXY_SERVER != null) LOCAL_PROXY_SERVER.unregister(registeredProxyUrl);
             }
             if (instance != null) {
@@ -263,8 +263,25 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
 
     /** Avoid Java 8 Stream APIs that are not present on Android 6.0 (API 23). */
     static String firstRegisteredSiteKey() {
-        for (String key : SITE_PROXY_URLS.keySet()) return key;
-        return null;
+        synchronized (PROXY_REGISTRY_LOCK) {
+            for (String key : SITE_PROXY_URLS.keySet()) return key;
+            return null;
+        }
+    }
+
+    /** Publish and remove the default route under the same registry lock. */
+    private static void publishProxyEndpoint(String siteKey, String url) {
+        synchronized (PROXY_REGISTRY_LOCK) {
+            SITE_PROXY_URLS.put(siteKey, url);
+            LAST_SITE_KEY = siteKey;
+        }
+    }
+
+    private static void removeProxyEndpoint(String siteKey, String url) {
+        synchronized (PROXY_REGISTRY_LOCK) {
+            if (siteKey == null || url == null || !SITE_PROXY_URLS.remove(siteKey, url)) return;
+            if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = firstRegisteredSiteKey();
+        }
     }
 
     /** Runs a JAR-wide CatVod Init hook exactly once for a cached JAR revision. */
@@ -567,8 +584,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
             if (base.containsKey("do")) merged.put("do", base.get("do"));
             return proxyResponse(merged);
         });
-        SITE_PROXY_URLS.put(siteKey, localProxyUrl);
-        LAST_SITE_KEY = siteKey;
+        publishProxyEndpoint(siteKey, localProxyUrl);
         return localProxyUrl;
     }
 
@@ -578,8 +594,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         if (siteKey == null || siteKey.trim().isEmpty())
             throw new IllegalArgumentException("siteKey is required");
         String url = localProxyServer().register(handler);
-        SITE_PROXY_URLS.put(siteKey, url);
-        LAST_SITE_KEY = siteKey;
+        publishProxyEndpoint(siteKey, url);
         return url;
     }
 
@@ -587,7 +602,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         if (url == null) return;
         VodSpiderLocalProxyServer current = LOCAL_PROXY_SERVER;
         if (current != null) current.unregister(url);
-        if (siteKey != null) SITE_PROXY_URLS.remove(siteKey, url);
+        removeProxyEndpoint(siteKey, url);
     }
 
     public static String toLanProxyUrl(String localUrl) throws IOException {
@@ -612,7 +627,15 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
     }
 
     public static String getDefaultProxyBaseUrl(boolean local) {
-        String key = LAST_SITE_KEY;
+        final String key;
+        synchronized (PROXY_REGISTRY_LOCK) {
+            String current = LAST_SITE_KEY;
+            if (current == null || !SITE_PROXY_URLS.containsKey(current)) {
+                current = firstRegisteredSiteKey();
+                LAST_SITE_KEY = current;
+            }
+            key = current;
+        }
         if (key == null) throw new IllegalStateException("No Spider proxy endpoint is registered");
         return getProxyBaseUrl(key, local);
     }
@@ -848,8 +871,7 @@ public final class VodSpiderJavaRuntime implements AutoCloseable {
         closed = true;
         if (localProxyUrl != null && LOCAL_PROXY_SERVER != null) {
             LOCAL_PROXY_SERVER.unregister(localProxyUrl);
-            SITE_PROXY_URLS.remove(siteKey, localProxyUrl);
-            if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = firstRegisteredSiteKey();
+            removeProxyEndpoint(siteKey, localProxyUrl);
             localProxyUrl = null;
         }
         Throwable failure = null;
