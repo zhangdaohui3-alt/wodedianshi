@@ -4138,7 +4138,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
         routeLicense,item.posterUrl);
-    next.playbackHeaders=VodRequestHeaders.merge(item.playbackHeaders,candidate.requestHeaders);
+    next.playbackHeaders=VodEpisodeRoutePolicy.requestHeadersForCandidate(
+        item.playbackHeaders,candidate);
     next.spiderResolved=item.spiderResolved;
     for(int i=nextIndex+1;i<item.cmsRouteCandidates.size();i++)
       next.cmsRouteCandidates.add(item.cmsRouteCandidates.get(i));
