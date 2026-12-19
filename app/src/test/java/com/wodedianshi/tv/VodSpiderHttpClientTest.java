@@ -229,6 +229,51 @@ public class VodSpiderHttpClientTest {
         }
     }
 
+    @Test public void cancellableStreamRedirectForwardsScopedSetCookie() throws Exception {
+        MockWebServer server = new MockWebServer();
+        server.enqueue(new MockResponse().setResponseCode(302)
+                .addHeader("Location", "/media/segment")
+                .addHeader("Set-Cookie", "media_session=redirected; Path=/media; HttpOnly"));
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("segment"));
+        server.start();
+        VodSpiderHttpClient.StreamResponse response = null;
+        try {
+            response = VodSpiderHttpClient.openStreamFollowingRedirects(
+                    server.url("/redirect").toString(), "GET", null, null, null, 5000);
+            assertEquals(200, response.statusCode);
+            assertEquals("segment", new String(response.read(64), "UTF-8"));
+            RecordedRequest first = server.takeRequest();
+            RecordedRequest second = server.takeRequest();
+            assertNull(first.getHeader("Cookie"));
+            assertEquals("media_session=redirected", second.getHeader("Cookie"));
+        } finally {
+            if (response != null) response.close();
+            server.shutdown();
+        }
+    }
+
+    @Test public void redirectCookiePathIsNotSentOutsideItsPath() throws Exception {
+        MockWebServer server = new MockWebServer();
+        server.enqueue(new MockResponse().setResponseCode(302)
+                .addHeader("Location", "/other/segment")
+                .addHeader("Set-Cookie", "media_session=private; Path=/media; HttpOnly"));
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("segment"));
+        server.start();
+        VodSpiderHttpClient.StreamResponse response = null;
+        try {
+            response = VodSpiderHttpClient.openStreamFollowingRedirects(
+                    server.url("/redirect").toString(), "GET", null, null, null, 5000);
+            assertEquals(200, response.statusCode);
+            RecordedRequest first = server.takeRequest();
+            RecordedRequest second = server.takeRequest();
+            assertNull(first.getHeader("Cookie"));
+            assertNull(second.getHeader("Cookie"));
+        } finally {
+            if (response != null) response.close();
+            server.shutdown();
+        }
+    }
+
     private static void assertRejected(String url) {
         try {
             VodSpiderHttpClient.validateHttpUrl(url);
