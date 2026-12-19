@@ -227,9 +227,22 @@ public final class VodSpiderHttpClient {
      */
     public static StreamResponse openStream(String address, Map<String, String> requestHeaders,
                                             Proxy proxy, int timeoutMs) throws Exception {
+        return openStream(address, "GET", requestHeaders, null, proxy, timeoutMs);
+    }
+
+    public static StreamResponse openStream(String address, String method,
+            Map<String, String> requestHeaders, byte[] requestBody,
+            Proxy proxy, int timeoutMs) throws Exception {
         URI uri = validateHttpUrl(address);
         validateTimeout(timeoutMs);
         Map<String, String> safeHeaders = validateHeaders(requestHeaders);
+        String verb = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
+        if (!("GET".equals(verb) || "POST".equals(verb)))
+            throw new IllegalArgumentException("Spider stream method must be GET or POST");
+        if ("GET".equals(verb) && requestBody != null && requestBody.length != 0)
+            throw new IllegalArgumentException("GET Spider stream cannot carry a request body");
+        if (requestBody != null && requestBody.length > MAX_RESPONSE_BYTES)
+            throw new IllegalArgumentException("Spider stream request body exceeds 32 MiB");
         okhttp3.OkHttpClient.Builder clientBuilder = STREAM_CLIENT.newBuilder()
                 .connectTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
                 .readTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
@@ -237,7 +250,10 @@ public final class VodSpiderHttpClient {
         okhttp3.OkHttpClient client = clientBuilder.build();
         okhttp3.Request.Builder requestBuilder = new okhttp3.Request.Builder()
                 .url(uri.toString())
-                .get()
+                .method(verb, "POST".equals(verb)
+                        ? okhttp3.RequestBody.create(null,
+                                requestBody == null ? new byte[0] : requestBody)
+                        : null)
                 .header("Accept-Encoding", "identity")
                 .header("User-Agent", "MyTV-VOD-SpiderHost/1");
         for (Map.Entry<String, String> header : safeHeaders.entrySet())
@@ -273,13 +289,22 @@ public final class VodSpiderHttpClient {
      */
     public static StreamResponse openStreamFollowingRedirects(String address,
             Map<String, String> requestHeaders, Proxy proxy, int timeoutMs) throws Exception {
+        return openStreamFollowingRedirects(address, "GET", requestHeaders, null, proxy, timeoutMs);
+    }
+
+    public static StreamResponse openStreamFollowingRedirects(String address, String method,
+            Map<String, String> requestHeaders, byte[] requestBody,
+            Proxy proxy, int timeoutMs) throws Exception {
         String current = address;
+        String verb = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
+        byte[] body = requestBody;
         Map<String, String> headers = requestHeaders == null
                 ? Collections.<String, String>emptyMap()
                 : new LinkedHashMap<>(requestHeaders);
         for (int hop = 0; hop <= 5; hop++) {
-            StreamResponse response = openStream(current, headers, proxy, timeoutMs);
+            StreamResponse response = openStream(current, verb, headers, body, proxy, timeoutMs);
             if (response.statusCode < 300 || response.statusCode >= 400) return response;
+            int status = response.statusCode;
             String location = null;
             for (Map.Entry<String, String> entry : response.headers.entrySet()) {
                 if ("location".equalsIgnoreCase(entry.getKey())) {
@@ -288,12 +313,18 @@ public final class VodSpiderHttpClient {
                 }
             }
             response.close();
-            if (location == null || location.trim().isEmpty())
-                throw new java.io.IOException("Spider media redirect omitted Location");
+            if (location == null || location.trim().isEmpty()
+                    || !(status == 301 || status == 302 || status == 303
+                    || status == 307 || status == 308))
+                throw new java.io.IOException("Spider media redirect is invalid");
             if (hop == 5) throw new java.io.IOException("Spider media redirect limit exceeded");
             URI previous = validateHttpUrl(current);
             URI next = validateHttpUrl(previous.resolve(location.trim()).normalize().toString());
             if (!sameOrigin(previous, next)) headers = withoutCredentials(headers);
+            if (status == 303 || ((status == 301 || status == 302) && "POST".equals(verb))) {
+                verb = "GET";
+                body = null;
+            }
             current = next.toString();
         }
         throw new java.io.IOException("Spider media redirect limit exceeded");
