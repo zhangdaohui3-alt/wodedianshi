@@ -154,40 +154,56 @@ public final class VodSpiderHttpClient {
         public final String finalUrl;
         public final String contentType;
         public final Map<String, String> headers;
-        private final HttpURLConnection connection;
+        private final okhttp3.Call call;
+        private final okhttp3.Response response;
         private final InputStream body;
         private final AtomicBoolean closed = new AtomicBoolean(false);
 
         private StreamResponse(int statusCode, String finalUrl, String contentType,
-                               Map<String, String> headers, HttpURLConnection connection,
-                               InputStream body) {
+                               Map<String, String> headers, okhttp3.Call call,
+                               okhttp3.Response response, InputStream body) {
             this.statusCode = statusCode;
             this.finalUrl = finalUrl;
             this.contentType = contentType;
             this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
-            this.connection = connection;
+            this.call = call;
+            this.response = response;
             this.body = body;
         }
 
-        /** Returns the live body; closing it also releases the upstream connection. */
-        public synchronized InputStream body() {
+        /** Read one bounded chunk; exposed to Chaquopy as a Python file-like read(size). */
+        public byte[] read(int maxBytes) throws java.io.IOException {
+            if (maxBytes < 1 || maxBytes > 1024 * 1024)
+                throw new IllegalArgumentException("Spider stream read size must be 1..1 MiB");
+            if (closed.get()) return new byte[0];
+            byte[] buffer = new byte[maxBytes];
+            int count;
+            try {
+                count = body.read(buffer);
+            } catch (java.io.IOException failure) {
+                close();
+                throw failure;
+            }
+            if (count < 0) {
+                close();
+                return new byte[0];
+            }
+            return count == buffer.length ? buffer
+                    : java.util.Arrays.copyOf(buffer, count);
+        }
+
+        /** Returns the live body for existing Java proxy consumers. */
+        public InputStream body() {
             if (closed.get()) throw new IllegalStateException("Spider stream is closed");
-            return new java.io.FilterInputStream(body) {
-                private boolean streamClosed;
-                @Override public void close() throws java.io.IOException {
-                    if (streamClosed) return;
-                    streamClosed = true;
-                    StreamResponse.this.close();
-                }
-            };
+            return body;
         }
 
         @Override public void close() {
             if (!closed.compareAndSet(false, true)) return;
-            // Disconnect first: this method must be callable from a cancellation thread
-            // while another thread is blocked in InputStream.read().
-            connection.disconnect();
-            try { body.close(); } catch (Exception ignored) { }
+            // Call.cancel() is the cancellation handle: it closes the active socket
+            // even when another thread is blocked in ResponseBody.byteStream().read().
+            call.cancel();
+            try { response.close(); } catch (Exception ignored) { }
         }
     }
 
@@ -201,31 +217,42 @@ public final class VodSpiderHttpClient {
         URI uri = validateHttpUrl(address);
         validateTimeout(timeoutMs);
         Map<String, String> safeHeaders = validateHeaders(requestHeaders);
-        HttpURLConnection connection = null;
-        try {
-            URL url = uri.toURL();
-            connection = (HttpURLConnection) (proxy == null
-                    ? url.openConnection() : url.openConnection(proxy));
-            connection.setConnectTimeout(timeoutMs);
-            connection.setReadTimeout(timeoutMs);
-            connection.setInstanceFollowRedirects(false);
-            connection.setUseCaches(false);
-            connection.setRequestMethod("GET");
-            connection.setRequestProperty("Accept-Encoding", "identity");
-            connection.setRequestProperty("User-Agent", "MyTV-VOD-SpiderHost/1");
-            for (Map.Entry<String, String> header : safeHeaders.entrySet())
-                connection.setRequestProperty(header.getKey(), header.getValue());
+        okhttp3.OkHttpClient.Builder clientBuilder = new okhttp3.OkHttpClient.Builder()
+                .connectTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .readTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .retryOnConnectionFailure(false);
+        if (proxy != null) clientBuilder.proxy(proxy);
+        okhttp3.OkHttpClient client = clientBuilder.build();
+        okhttp3.Request.Builder requestBuilder = new okhttp3.Request.Builder()
+                .url(uri.toString())
+                .get()
+                .header("Accept-Encoding", "identity")
+                .header("User-Agent", "MyTV-VOD-SpiderHost/1");
+        for (Map.Entry<String, String> header : safeHeaders.entrySet())
+            requestBuilder.header(header.getKey(), header.getValue());
 
-            int status = connection.getResponseCode();
-            Map<String, String> responseHeaders = copyResponseHeaders(connection);
-            String contentType = connection.getContentType();
-            InputStream body = status >= 400 ? connection.getErrorStream()
-                    : connection.getInputStream();
-            if (body == null) body = new java.io.ByteArrayInputStream(new byte[0]);
-            return new StreamResponse(status, uri.toString(), contentType,
-                    responseHeaders, connection, body);
+        okhttp3.Call call = client.newCall(requestBuilder.build());
+        okhttp3.Response response = null;
+        try {
+            response = call.execute();
+            okhttp3.ResponseBody responseBody = response.body();
+            InputStream stream = responseBody == null
+                    ? new java.io.ByteArrayInputStream(new byte[0])
+                    : responseBody.byteStream();
+            LinkedHashMap<String, String> responseHeaders = new LinkedHashMap<>();
+            for (int i = 0; i < response.headers().size(); i++) {
+                String name = response.headers().name(i);
+                String value = response.headers().value(i);
+                String previous = responseHeaders.get(name);
+                responseHeaders.put(name, previous == null ? value : previous + "\\n" + value);
+            }
+            return new StreamResponse(response.code(), response.request().url().toString(),
+                    response.header("Content-Type"), responseHeaders, call, response, stream);
         } catch (Exception failure) {
-            if (connection != null) connection.disconnect();
+            call.cancel();
+            if (response != null) response.close();
             throw failure;
         }
     }
