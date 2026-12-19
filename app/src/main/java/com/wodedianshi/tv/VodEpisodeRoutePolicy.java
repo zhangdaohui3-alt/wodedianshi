@@ -346,6 +346,22 @@ public final class VodEpisodeRoutePolicy {
         return normalizeEpisodeName(value);
     }
 
+    /**
+     * Extracts the exact episode suffix carried by source labels such as
+     * "CMS · provider · line · 第01集" or "Spider · provider · line · 第01集".
+     */
+    public static String episodeNameFromRouteLabel(String label) {
+        if (label == null) return "";
+        String value = label.trim();
+        int marker = value.lastIndexOf(" · ");
+        // A bare provider label ("CMS · source") has no episode identity.
+        // A route label carries at least provider + line/source + episode.
+        if (marker < 0 || marker + 3 >= value.length()) return "";
+        int previousMarker = value.lastIndexOf(" · ", marker - 1);
+        if (previousMarker < 0) return "";
+        return value.substring(marker + 3).trim();
+    }
+
     /** Shared strict episode identity normalization for every Spider provider. */
     public static String normalizeEpisodeName(String value) {
         if (value == null) return "";

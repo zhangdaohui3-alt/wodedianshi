@@ -4122,13 +4122,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(candidate==null||!SourceSelectionPolicy.isHttpUrl(candidate.url))return false;
     String routeLicense;
     if(candidate.sourceId.isEmpty()){
-      routeLicense="CMS · "+candidate.sourceName;
+      // Preserve the exact episode identity while moving across CMS lines.
+      // The final label segment is consumed by cross-provider recovery after
+      // this provider's remaining URLs have been exhausted.
+      String cmsEpisode=VodEpisodeRoutePolicy.episodeNameFromRouteLabel(item.license);
+      routeLicense="CMS · "+candidate.sourceName
+          +(cmsEpisode.isEmpty()?"":" · "+cmsEpisode);
     }else{
       // Spider episode identity is encoded in the item's license/title metadata.
       // Do not replace it with a parser/quality label: cross-provider recovery
       // needs the exact episode name after this same-provider route is exhausted.
       String spiderEpisode=spiderEpisodeName(item);
-      routeLicense=spiderEpisode.isEmpty()?item.license:"Spider · "+spiderEpisode;
+      routeLicense=spiderEpisode.isEmpty()?item.license:
+          "Spider · "+candidate.sourceName+" · "+spiderEpisode;
     }
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
         routeLicense,item.posterUrl);
@@ -4186,7 +4192,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 alternative.identifier,group.episodeName);
             if(episodeId.isEmpty()||!SourceSelectionPolicy.isHttpUrl(first.url))continue;
             next=new VodItem(alternative.title+" · "+group.episodeName,episodeId,first.url,
-                "CMS · "+alternative.cmsSourceName+" · "+first.sourceName,
+                "CMS · "+alternative.cmsSourceName+" · "+first.sourceName+" · "+group.episodeName,
                 alternative.posterUrl);
             next.playbackHeaders=alternative.playbackHeaders;
             next.cmsRouteCandidates.addAll(group.candidates);
@@ -4282,12 +4288,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private static String spiderEpisodeName(VodItem item){
     if(item==null)return "";
-    String value=item.license==null?"":item.license.trim();
-    int marker=value.lastIndexOf(" · ");
-    if(marker>=0&&marker+3<value.length())return value.substring(marker+3).trim();
-    String title=item.title==null?"":item.title.trim();
-    marker=title.lastIndexOf(" · ");
-    return marker>=0&&marker+3<title.length()?title.substring(marker+3).trim():"";
+    String fromLicense=VodEpisodeRoutePolicy.episodeNameFromRouteLabel(item.license);
+    if(!fromLicense.isEmpty())return fromLicense;
+    return VodEpisodeRoutePolicy.episodeNameFromRouteLabel(item.title);
   }
   private static String normalizeSpiderEpisodeName(String value){
     return VodEpisodeRoutePolicy.normalizeEpisodeName(value);

@@ -84,6 +84,17 @@ public class VodEpisodeRoutePolicyTest {
         assertEquals(2, group.candidates.size());
     }
 
+    @Test public void routeLabelKeepsExactEpisodeSuffixAcrossProviderHandoffs() {
+        assertEquals("第01集（上）",
+                VodEpisodeRoutePolicy.episodeNameFromRouteLabel(
+                        "CMS · 来源甲 · 高清线路 · 第01集（上）"));
+        assertEquals("第02集",
+                VodEpisodeRoutePolicy.episodeNameFromRouteLabel(
+                        "Spider · 来源乙 · 线路A · 第02集"));
+        assertEquals("", VodEpisodeRoutePolicy.episodeNameFromRouteLabel("CMS · 来源甲"));
+        assertEquals("", VodEpisodeRoutePolicy.episodeNameFromRouteLabel(null));
+    }
+
     @Test public void sharedEpisodeIdentityNormalizationCollapsesEquivalentPunctuation() {
         assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第 01 集（上）"),
                 VodEpisodeRoutePolicy.normalizeEpisodeName("第01集(上)"));
