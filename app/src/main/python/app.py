@@ -30,6 +30,17 @@ class _LockedCookieProcessor(urllib.request.HTTPCookieProcessor):
     https_response = http_response
 
 
+class _CookieJarResponse:
+    """Minimal urllib response adapter for one URL-scoped Set-Cookie update."""
+    def __init__(self, cookie):
+        from email.message import Message
+        self._headers = Message()
+        self._headers.add_header("Set-Cookie", str(cookie))
+
+    def info(self):
+        return self._headers
+
+
 class _JavaStreamResponse:
     """Python file-like facade over the cancellable Java OkHttp response."""
     def __init__(self, native):
@@ -43,8 +54,14 @@ class _JavaStreamResponse:
             name = str(entry.getKey())
             if name.lower() != "set-cookie":
                 self.headers.add_header(name, str(entry.getValue()))
+        # Keep the public response headers limited to the final response, while
+        # retaining every redirect cookie with the URL that actually issued it.
         for cookie in native.setCookieHeaders:
             self.headers.add_header("Set-Cookie", str(cookie))
+        self.cookie_updates = [
+            (str(native.cookieUpdateUrls[index]), str(native.cookieUpdateHeaders[index]))
+            for index in range(min(len(native.cookieUpdateUrls), len(native.cookieUpdateHeaders)))
+        ]
 
     def read(self, size=-1):
         if size is None or int(size) < 0:
@@ -200,14 +217,14 @@ class Net:
         timeout_ms = max(500, min(15000, int(options.get("timeout", self.timeout)) * 1000))
         native = VodSpiderHttpClient.openStreamFollowingRedirects(url, method, java_headers, data, None, timeout_ms)
         response = _JavaStreamResponse(native)
-        # Match urllib's opener behavior: persist Set-Cookie headers for later
-        # requests made by this Spider, while keeping cookie state synchronized.
+        # Redirects may set cookies on intermediate hosts before the final CDN
+        # response. Persist each cookie against its issuing URL so CookieJar keeps
+        # domain/path scope correct for later requests from this Spider.
         with self.cookie_lock:
-            # A redirect may move the response to a CDN host. CookieJar must evaluate
-            # Set-Cookie against the URL that actually sent those headers, not
-            # the original Spider URL used to select the request cookies.
-            response_cookie_request = urllib.request.Request(response.url)
-            self.cookie_jar.extract_cookies(response, response_cookie_request)
+            for cookie_url, cookie_value in response.cookie_updates:
+                cookie_request = urllib.request.Request(cookie_url)
+                self.cookie_jar.extract_cookies(
+                    _CookieJarResponse(cookie_value), cookie_request)
         return response
 
     def req(self, url, options=None):
