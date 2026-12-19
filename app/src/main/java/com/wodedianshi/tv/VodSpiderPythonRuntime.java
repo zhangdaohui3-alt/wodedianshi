@@ -194,8 +194,6 @@ public final class VodSpiderPythonRuntime implements AutoCloseable {
             this.onClose = onClose;
         }
 
-        boolean isClosed() { return closed.get(); }
-
         @Override public int read() throws java.io.IOException {
             byte[] one = new byte[1];
             int count = read(one, 0, 1);
