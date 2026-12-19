@@ -161,18 +161,20 @@ public final class VodSpiderHttpClient {
         public final String finalUrl;
         public final String contentType;
         public final Map<String, String> headers;
+        public final List<String> setCookieHeaders;
         private final okhttp3.Call call;
         private final okhttp3.Response response;
         private final InputStream body;
         private final AtomicBoolean closed = new AtomicBoolean(false);
 
         private StreamResponse(int statusCode, String finalUrl, String contentType,
-                               Map<String, String> headers, okhttp3.Call call,
-                               okhttp3.Response response, InputStream body) {
+                               Map<String, String> headers, List<String> setCookieHeaders,
+                               okhttp3.Call call, okhttp3.Response response, InputStream body) {
             this.statusCode = statusCode;
             this.finalUrl = finalUrl;
             this.contentType = contentType;
             this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+            this.setCookieHeaders = Collections.unmodifiableList(new ArrayList<>(setCookieHeaders));
             this.call = call;
             this.response = response;
             this.body = body;
@@ -275,7 +277,8 @@ public final class VodSpiderHttpClient {
                 responseHeaders.put(name, previous == null ? value : previous + "\n" + value);
             }
             return new StreamResponse(response.code(), response.request().url().toString(),
-                    response.header("Content-Type"), responseHeaders, call, response, stream);
+                    response.header("Content-Type"), responseHeaders,
+                    response.headers("Set-Cookie"), call, response, stream);
         } catch (Exception failure) {
             call.cancel();
             if (response != null) response.close();
