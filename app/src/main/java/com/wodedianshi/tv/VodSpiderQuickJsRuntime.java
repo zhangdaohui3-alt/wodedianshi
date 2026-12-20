@@ -335,17 +335,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 pendingStreamOpens.remove(pending);
             }
         }
-        JSONObject result = new JSONObject();
-        result.put("id", id);
-        result.put("code", response.code);
-        result.put("contentType", response.contentType == null ? "" : response.contentType);
-        JSONObject headers = new JSONObject();
-        if (response.headers != null) for (Map.Entry<String, String> entry : response.headers.entrySet()) {
-            String value = entry.getValue();
-            headers.put(entry.getKey(), value == null ? "" : value);
-        }
-        result.put("headers", headers);
-        return result.toString();
+
     }
 
     private String readStreamHandle(String id, int size) throws Exception {
