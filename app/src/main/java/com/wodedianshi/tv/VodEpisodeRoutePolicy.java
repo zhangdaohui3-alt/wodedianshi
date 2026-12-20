@@ -100,6 +100,15 @@ public final class VodEpisodeRoutePolicy {
         public static RouteGroup spiderResolvedPlayResults(String sourceId, String episodeId,
                                                            String episodeName,
                                                            List<VodSpiderParserResolver.Resolved> resolvedRoutes) {
+            return spiderResolvedPlayResults(sourceId, episodeId, episodeName, resolvedRoutes,
+                    Collections.<String, String>emptyMap());
+        }
+
+        /** Retains provider defaults while replacing credentials for each parser route. */
+        public static RouteGroup spiderResolvedPlayResults(String sourceId, String episodeId,
+                                                           String episodeName,
+                                                           List<VodSpiderParserResolver.Resolved> resolvedRoutes,
+                                                           Map<String, String> baseHeaders) {
             if (sourceId == null || sourceId.trim().isEmpty()
                     || episodeId == null || episodeId.trim().isEmpty()
                     || episodeName == null || episodeName.trim().isEmpty()
@@ -119,7 +128,8 @@ public final class VodEpisodeRoutePolicy {
                 }
                 if (!duplicate && routes.size() < 128) {
                     routes.add(spiderQuality(sourceId, episodeId, episodeName,
-                            resolved.parserName, resolved.url, routes.size(), resolved.headers));
+                            resolved.parserName, resolved.url, routes.size(),
+                            VodRequestHeaders.merge(baseHeaders, resolved.headers)));
                 }
             }
             if (routes.isEmpty()) throw new IllegalArgumentException("Spider parsers returned no valid media routes");
