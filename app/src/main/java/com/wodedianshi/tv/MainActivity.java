@@ -2705,9 +2705,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private long vodSessionGeneration=0L;
   private boolean vodHistoryEnded;
   private long vodHistoryPendingResumeMs;
-  // Bounded same-URL retries are owned by the VOD playback adapter and fenced by session identity.
-  private int vodSameSourceRetryAttempts=0;
-  private boolean vodSameSourceRetryInFlight=false;
   private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackFailureEvent pendingVodRecoveryEvent;
   private com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision pendingVodRecoveryDecision;
   private Runnable pendingVodEngineFallbackAction,pendingVodStopAction;
@@ -6769,8 +6766,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     releaseVodFallback();
     if(libVlcReleaseInProgress||decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0)return;
     vodSessionGeneration++;vodFallbackAttempted=false;vodRouteRetryPending=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
-    if(!vodSameSourceRetryInFlight)vodSameSourceRetryAttempts=0;
-    vodSameSourceRetryInFlight=false;
     final long vodSession=vodSessionGeneration;
     vodPlaybackFailureLedger.begin(vodSession);
     activeVodItem=item;saveVodHistory(item,startPosition,0);
@@ -7108,7 +7103,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                       confirmedSourceId,VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT,
                       true,System.currentTimeMillis());
                   vodOutputHealthConfirmed[0]=true;
-                  vodSameSourceRetryAttempts=0;
                   saveLiveDiagnostic("VOD_MEDIA3_HEALTH_CONFIRMED",
                       "sustainedPositionProgressMs="+(now-vodOutputProgressSince[0])
                           +"; requires video first frame, audio track/advancing callback, and sustained position progress; speaker output remains device-unverified");
@@ -10461,8 +10455,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         &&vodPlayerDialog.isShowing()&&activeVodItem!=null&&!isAnyPlaybackLockActive();
     return new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
         generation,mediaId,active,playbackNetworkAvailable,decoderSafe,
-        alternateEngineAvailable,alternateSourceAvailable,false,vodSameSourceRetryAttempts,
-        vodFallbackAttempted?1:0,true);
+        alternateEngineAvailable,alternateSourceAvailable,false,0,
+        vodFallbackAttempted?1:0,false);
   }
   private com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure
       classifyVodRecoveryFailure(String errorName,int httpStatus){
@@ -10550,42 +10544,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.WAIT_FOR_DECODER_RELEASE)return;
     com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus status=
         com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED;
-    if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.RETRY_SAME_SOURCE){
-      pendingVodRecoveryDecision=decision;
-      if(vodRouteRetryPending){
-        completePendingVodEngineRecovery(
-            com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
-        return;
-      }
-      final long retryGeneration=event.sessionGeneration;
-      final VodItem retryItem=activeVodItem;
-      final long resume=vodUsingLibVlc
-          ?Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()))
-          :Math.max(vodHistoryPendingResumeMs,
-              vodPlayer==null?0L:Math.max(0L,vodPlayer.getCurrentPosition()));
-      vodSameSourceRetryAttempts++;
-      vodRouteRetryPending=true;
-      saveLiveDiagnostic("VOD_SAME_SOURCE_RETRY_SCHEDULED",
-          "attempt="+vodSameSourceRetryAttempts+" delayMs="+decision.delayMs
-              +" resumeMs="+Math.max(0L,resume));
-      uiHandler.postDelayed(()->{
-        if(retryGeneration!=vodSessionGeneration||retryItem!=activeVodItem
-            ||vodHistoryEnded||vodPlayerDialog==null||!vodPlayerDialog.isShowing()){
-          vodRouteRetryPending=false;
-          completePendingVodEngineRecovery(
-              com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
-          return;
-        }
-        vodRouteRetryPending=false;
-        completePendingVodEngineRecovery(
-            com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
-        vodSameSourceRetryInFlight=true;
-        saveLiveDiagnostic("VOD_SAME_SOURCE_RETRY_START",
-            "attempt="+vodSameSourceRetryAttempts+" resumeMs="+Math.max(0L,resume));
-        startVodPlayback(retryItem,Math.max(0L,resume));
-      },Math.max(0L,decision.delayMs));
-      return;
-    }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE
+    if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE
         &&engineFallbackAction!=null){
       // Engine startup is asynchronous. The original decision stays in flight
       // until the health watchdog proves sustained playback.
