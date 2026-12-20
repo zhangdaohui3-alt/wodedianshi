@@ -4264,6 +4264,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,long resumePosition,Runnable onEnded,Runnable onFailure){
     if(isAnyPlaybackLockActive()||!activityStarted||vodHistoryEnded||vodFallbackAttempted||vodPlayerDialog!=dialog||activeVodItem!=item||dialog==null||!dialog.isShowing())return;
+    // Do not start a second engine that cannot reproduce the failed HTTP request.
+    // Media3 accepts arbitrary headers; LibVLC 3 only forwards User-Agent/Referer.
+    String unsupportedHeaders=android.text.TextUtils.join(",",
+        LibVlcPlaybackEngine.unsupportedRequestHeaderNames(item.playbackHeaders));
+    if(!VodLibVlcRetryPolicy.canForwardRequestHeaders(unsupportedHeaders)){
+      long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,resumePosition));
+      saveLiveDiagnostic("VOD_LIBVLC_SKIPPED_UNSUPPORTED_HEADERS",
+          "headers="+unsupportedHeaders+"; advance route without unauthenticated retry");
+      if(retryNextCmsVodRoute(item,retryPosition))return;
+      recordVodOutputFailure(item,vodSessionGeneration);
+      if(pendingVodRecoveryDecision!=null)
+        completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
+      else if(onFailure!=null)onFailure.run();
+      return;
+    }
     // Preserve engine-first recovery: try LibVLC on the active URL before advancing
     // to another CMS route. A failed LibVLC attempt advances the same episode's route list.
     final long session=vodSessionGeneration;final long fallbackStartedAt=android.os.SystemClock.elapsedRealtime();vodFallbackAttempted=true;
