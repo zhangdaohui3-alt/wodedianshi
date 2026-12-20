@@ -43,6 +43,13 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("post:async(u,b,h={})=>await __mytv_post(u,b,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{})))"));
     }
 
+    @Test public void binaryReqDecodesBase64BridgePayloadIntoArrayBuffer() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("r.encoding==='base64'"));
+        assertTrue(prelude.contains("new Uint8Array((s.length*3>>2)-pad)"));
+        assertTrue(prelude.contains("r.content=out.buffer"));
+    }
+
     @Test public void boundedMapStopsDispatchAfterMapperFailure() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("let next=0,failed=false"));
