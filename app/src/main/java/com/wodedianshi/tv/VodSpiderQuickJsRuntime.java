@@ -18,6 +18,7 @@ import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.net.CookiePolicy;
 import java.util.Collections;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +55,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private final Local local;
     private final Map<String, Net> sessions = new ConcurrentHashMap<>();
     private final AtomicLong sessionIds = new AtomicLong();
+    private final AtomicLong streamIds = new AtomicLong();
+    private final Map<String, StreamHandle> streams = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
     public static VodSpiderQuickJsRuntime open(Context context, VodSpiderSiteConfig site) throws Exception {
