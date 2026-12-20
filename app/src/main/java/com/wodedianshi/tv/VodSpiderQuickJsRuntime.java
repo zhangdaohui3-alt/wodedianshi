@@ -233,6 +233,64 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         })), 5000);
     }
 
+    private static final class StreamHandle {
+        final Net.StreamResult response;
+        final String ownerSession;
+        StreamHandle(Net.StreamResult response, String ownerSession) {
+            this.response = response;
+            this.ownerSession = ownerSession;
+        }
+    }
+
+    private String openStreamHandle(String owner, String url, String options) throws Exception {
+        ensureOpen();
+        Net client = owner.isEmpty() ? net : requireSession(owner);
+        Future<Net.StreamResult> pending = client.requestStreamAsync(url, NetOptions.from(options));
+        Net.StreamResult response = (Net.StreamResult) await(pending, 30000);
+        String id = Long.toString(streamIds.incrementAndGet());
+        streams.put(id, new StreamHandle(response, owner));
+        JSONObject result = new JSONObject();
+        result.put("id", id);
+        result.put("code", response.code);
+        result.put("contentType", response.contentType == null ? "" : response.contentType);
+        JSONObject headers = new JSONObject();
+        if (response.headers != null) for (Map.Entry<String, Object> entry : response.headers.entrySet()) {
+            Object value = entry.getValue();
+            headers.put(entry.getKey(), value == null ? "" : String.valueOf(value));
+        }
+        result.put("headers", headers);
+        return result.toString();
+    }
+
+    private String readStreamHandle(String id, int size) throws Exception {
+        if (size < 1 || size > 1048576) throw new IllegalArgumentException("stream read size must be 1..1048576");
+        StreamHandle handle = streams.get(id);
+        if (handle == null) throw new IllegalStateException("QuickJS stream 已关闭或不存在");
+        byte[] buffer = new byte[size];
+        int count = handle.response.read(buffer);
+        if (count < 0) return new JSONObject().put("eof", true).toString();
+        byte[] chunk = count == buffer.length ? buffer : Arrays.copyOf(buffer, count);
+        return new JSONObject().put("eof", false)
+                .put("content", android.util.Base64.encodeToString(chunk, android.util.Base64.NO_WRAP)).toString();
+    }
+
+    private void closeStream(String id) {
+        StreamHandle handle = streams.remove(id);
+        if (handle != null) {
+            try { handle.response.close(); } catch (Exception ignored) { }
+        }
+    }
+
+    private void closeStreamsForSession(String owner) {
+        for (Map.Entry<String, StreamHandle> entry : streams.entrySet()) {
+            if (owner.equals(entry.getValue().ownerSession)) closeStream(entry.getKey());
+        }
+    }
+
+    private void closeAllStreams() {
+        for (String id : new java.util.ArrayList<>(streams.keySet())) closeStream(id);
+    }
+
     private Net requireSession(String id) {
         ensureOpen();
         Net value = sessions.get(id);
