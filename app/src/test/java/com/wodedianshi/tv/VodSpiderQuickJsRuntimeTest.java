@@ -9,7 +9,7 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(VodSpiderSessionManager.isQuickJsApi("https://example.invalid/path/spider.js?v=2"));
         assertFalse(VodSpiderSessionManager.isQuickJsApi("csp_Demo"));
         assertFalse(VodSpiderSessionManager.isQuickJsApi("https://example.invalid/spider.py"));
-        assertFalse(VodSpiderSessionManager.isQuickJsApi("./javascript/spider.js"));
+        assertTrue(VodSpiderSessionManager.isQuickJsApi("./javascript/spider.js"));
     }
 
     @Test public void rewritesCatVodDefaultExportAndRemovesOnlyBuiltinImport() {
