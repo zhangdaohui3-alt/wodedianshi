@@ -37,7 +37,7 @@ import org.json.JSONObject;
  * This adapter deliberately does not pretend to sandbox Java bytecode. JARs
  * execute in the app process; use only sources the user explicitly trusts.
  */
-public final class VodSpiderJavaRuntime implements AutoCloseable {
+public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
     private static final int MAX_JAR_BYTES = 32 * 1024 * 1024;
     private static final String PRIVATE_DIR = "vod_spider";
     private static final String CATVOD_BASE_CLASS = "com.github.catvod.crawler.Spider";

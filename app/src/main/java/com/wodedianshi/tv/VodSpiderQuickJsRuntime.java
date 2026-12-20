@@ -1,0 +1,459 @@
+package com.wodedianshi.tv;
+
+import android.content.Context;
+import android.os.Build;
+import android.util.Log;
+import android.webkit.CookieManager;
+
+import com.github.catvod.net.Net;
+import com.github.catvod.net.NetOptions;
+import com.github.catvod.utils.Local;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.net.URI;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * QuickJS-NG CatVod adapter. Uses the paired MIT-licensed QuickJS Java API
+ * already restored by CI; no second JavaScript engine or native library is added.
+ *
+ * First compatibility slice supports remote, self-contained CatVod ES modules
+ * importing helpers from "catvod", plus async net.json/net.req/net.get/net.post.
+ * It deliberately rejects unresolved secondary imports rather than returning
+ * fake empty catalogue data.
+ */
+public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
+    private static final String QUICK_JS_CLASS = "com.fongmi.quickjs.QuickJS";
+    private static final int MAX_SCRIPT_BYTES = 2 * 1024 * 1024;
+    private static final ExecutorService IO = Executors.newCachedThreadPool(task -> {
+        Thread thread = new Thread(task, "MyTV QuickJS Spider I/O");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    private final Object engine;
+    private final VodSpiderSiteConfig site;
+    private final Net net;
+    private final Local local;
+    private volatile boolean closed;
+
+    public static VodSpiderQuickJsRuntime open(Context context, VodSpiderSiteConfig site) throws Exception {
+        return new VodSpiderQuickJsRuntime(context, site);
+    }
+
+    private VodSpiderQuickJsRuntime(Context context, VodSpiderSiteConfig site) throws Exception {
+        if (context == null || site == null) throw new IllegalArgumentException("QuickJS context and site are required");
+        this.site = site;
+        if (Build.VERSION.SDK_INT < 24)
+            throw new IllegalStateException("QuickJS-NG Spider 需要 Android 7.0/API 24 或更高版本");
+        com.github.catvod.Runtime.setContext(context.getApplicationContext());
+        URI apiReference = URI.create(site.api.trim());
+        if (!apiReference.isAbsolute() || apiReference.getHost() == null)
+            throw new IllegalArgumentException("相对 QuickJS api 缺少配置文件基准 URL，暂不能解析");
+        URI api = VodSpiderHttpClient.validateHttpUrl(site.api);
+        VodSpiderHttpClient.Response downloaded = VodSpiderHttpClient.getFollowingRedirects(
+                api.toString(), site.headers, Math.min(15, Math.max(1, site.timeoutSeconds)) * 1000,
+                MAX_SCRIPT_BYTES);
+        if (downloaded.statusCode != 200) throw new java.io.IOException("QuickJS Spider 下载失败，HTTP " + downloaded.statusCode);
+        String source = downloaded.bodyUtf8();
+        if (source.trim().isEmpty()) throw new java.io.IOException("QuickJS Spider 脚本为空");
+
+        this.net = new Net(new Net.Cookies() {
+            @Override public String getCookie(String url) {
+                try { String value = CookieManager.getInstance().getCookie(url); return value == null ? "" : value; }
+                catch (RuntimeException unavailable) { return ""; }
+            }
+            @Override public boolean setCookie(String url, String cookie) {
+                try {
+                    CookieManager manager = CookieManager.getInstance();
+                    manager.setCookie(url, cookie);
+                    manager.flush();
+                    return true;
+                } catch (RuntimeException unavailable) { return false; }
+            }
+        }, site.key);
+        this.local = new Local(site.key);
+
+        Object createdEngine = null;
+        try {
+            Class<?> type = Class.forName(QUICK_JS_CLASS);
+            createdEngine = type.getConstructor().newInstance();
+            this.engine = createdEngine;
+            bindHost(type);
+            String transformed = transformSource(source);
+            evaluate("globalThis.__mytvExt=" + JSONObject.quote(site.ext == null ? "" : site.ext) + ";"
+                    + "globalThis.__mytvSiteKey=" + JSONObject.quote(site.key) + ";"
+                    + "globalThis.__mytvDefaultHeaders=" + new JSONObject(site.headers).toString() + ";"
+                    + "globalThis.__mytvUserAgent=" + JSONObject.quote(net.getUserAgent()) + ";\\n"
+                    + prelude() + "\n" + transformed, Math.min(15000, site.timeoutSeconds * 1000L), "spider.js");
+            evaluate("if(typeof globalThis.__MyTVSpiderClass!=='function')throw new Error('脚本必须 default export 一个 Spider 子类');"
+                    + "globalThis.__mytvSpider=new globalThis.__MyTVSpiderClass();"
+                    + "globalThis.__mytvCall=async function(name,argsJson){"
+                    + "var fn=globalThis.__mytvSpider[name];if(typeof fn!=='function')return '{}';"
+                    + "var value=await fn.apply(globalThis.__mytvSpider,JSON.parse(argsJson));"
+                    + "if(value===undefined||value===null)value={};"
+                    + "return JSON.stringify(value,function(k,v){return typeof v==='number'&&!isFinite(v)?null:v;});};",
+                    Math.min(10000, site.timeoutSeconds * 1000L), "spider-init.js");
+            invoke("init", new Object[]{site.ext == null ? "" : site.ext}, Math.min(10000, site.timeoutSeconds * 1000L));
+        } catch (Exception failure) {
+            closeFailedEngine(createdEngine);
+            net.close();
+            throw failure;
+        } catch (LinkageError unavailableNativeRuntime) {
+            closeFailedEngine(createdEngine);
+            net.close();
+            throw new IllegalStateException("QuickJS-NG 原生运行库不可用；Java/JAR 来源仍可使用",
+                    unavailableNativeRuntime);
+        }
+    }
+
+    private static void closeFailedEngine(Object engine) {
+        if (engine == null) return;
+        try { engine.getClass().getMethod("cancelPending").invoke(engine); }
+        catch (Exception ignored) { }
+        try { engine.getClass().getMethod("close").invoke(engine); }
+        catch (Exception ignored) { }
+    }
+
+    private void bindHost(Class<?> type) throws Exception {
+        Class<?> asyncType = Class.forName(QUICK_JS_CLASS + "$AsyncFunction");
+        Method bindAsync = type.getMethod("bindAsync", String.class, asyncType);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_json", asyncFunction(args -> {
+            String url = stringArg(args, 0), options = stringArg(args, 1);
+            return async(() -> net.json(url, options));
+        })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_req", asyncFunction(args -> {
+            String url = stringArg(args, 0), options = stringArg(args, 1);
+            return async(() -> requestJson(url, options));
+        })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_get", asyncFunction(args -> {
+            String url = stringArg(args, 0), headers = stringArg(args, 1);
+            return async(() -> net.get(url, headerMap(headers)));
+        })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_post", asyncFunction(args -> {
+            String url = stringArg(args, 0), body = stringArg(args, 1), headers = stringArg(args, 2);
+            return async(() -> net.post(url, body, headerMap(headers)));
+        })), 5000);
+
+        Class<?> functionType = Class.forName(QUICK_JS_CLASS + "$Function");
+        Method bind = type.getMethod("bind", String.class, functionType);
+        await((Future<?>) bind.invoke(engine, "__mytv_local_get", syncFunction(args -> {
+            String value = local.get(stringArg(args, 0));
+            return value;
+        })), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_local_set", syncFunction(args -> {
+            local.set(stringArg(args, 0), stringArg(args, 1));
+            return true;
+        })), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_local_delete", syncFunction(args -> {
+            local.delete(stringArg(args, 0));
+            return true;
+        })), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_cookie_get", syncFunction(args ->
+                net.getCookie(stringArg(args, 0)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_cookie_set", syncFunction(args ->
+                net.setCookie(stringArg(args, 0), stringArg(args, 1)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_html_query", syncFunction(args ->
+                VodSpiderHtmlQuery.query(stringArg(args, 0), stringArg(args, 1)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_sha256", syncFunction(args ->
+                VodSpiderCrypto.sha256X(stringArg(args, 0)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_md5", syncFunction(args ->
+                VodSpiderCrypto.md5X(stringArg(args, 0)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_aes", syncFunction(args ->
+                VodSpiderCrypto.aesX(stringArg(args, 0), booleanArg(args, 1),
+                        stringArg(args, 2), booleanArg(args, 3), stringArg(args, 4),
+                        stringArg(args, 5), booleanArg(args, 6)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_log", syncFunction(args -> {
+            String level = stringArg(args, 0);
+            StringBuilder message = new StringBuilder();
+            if (args != null) for (int i = 1; i < args.length; i++) {
+                if (i > 1) message.append(' ');
+                message.append(String.valueOf(args[i]));
+            }
+            String value = message.toString();
+            if ("error".equalsIgnoreCase(level)) Log.e("MyTV-QuickJS", value);
+            else if ("warn".equalsIgnoreCase(level)) Log.w("MyTV-QuickJS", value);
+            else if ("info".equalsIgnoreCase(level)) Log.i("MyTV-QuickJS", value);
+            else Log.d("MyTV-QuickJS", value);
+            return null;
+        })), 5000);
+    }
+
+    private static CompletableFuture<Object> async(java.util.concurrent.Callable<Object> task) {
+        return CompletableFuture.supplyAsync(() -> {
+            try { return task.call(); }
+            catch (Exception failure) { throw new java.util.concurrent.CompletionException(failure); }
+        }, IO);
+    }
+
+    private interface HostCall { Object call(Object[] args) throws Exception; }
+
+    private Object asyncFunction(HostCall call) throws Exception {
+        Class<?> contract = Class.forName(QUICK_JS_CLASS + "$AsyncFunction");
+        InvocationHandler handler = (proxy, method, args) -> {
+            if ("call".equals(method.getName())) {
+                Object[] values = args != null && args.length == 1 && args[0] instanceof Object[]
+                        ? (Object[]) args[0] : new Object[0];
+                Object result = call.call(values);
+                if (result instanceof CompletableFuture) return result;
+                return CompletableFuture.completedFuture(result);
+            }
+            if ("toString".equals(method.getName())) return "MyTVQuickJSSpiderHost";
+            return null;
+        };
+        return Proxy.newProxyInstance(contract.getClassLoader(), new Class<?>[]{contract}, handler);
+    }
+
+    private Object syncFunction(HostCall call) throws Exception {
+        Class<?> contract = Class.forName(QUICK_JS_CLASS + "$Function");
+        InvocationHandler handler = (proxy, method, args) -> {
+            if ("call".equals(method.getName())) {
+                Object[] values = args != null && args.length == 1 && args[0] instanceof Object[]
+                        ? (Object[]) args[0] : new Object[0];
+                return call.call(values);
+            }
+            if ("toString".equals(method.getName())) return "MyTVQuickJSSpiderHost";
+            return null;
+        };
+        return Proxy.newProxyInstance(contract.getClassLoader(), new Class<?>[]{contract}, handler);
+    }
+
+
+    private static Map<String, String> headerMap(String json) throws Exception {
+        JSONObject object = json == null || json.trim().isEmpty() ? new JSONObject() : new JSONObject(json);
+        java.util.LinkedHashMap<String, String> headers = new java.util.LinkedHashMap<>();
+        for (java.util.Iterator<String> keys = object.keys(); keys.hasNext();) {
+            String key = keys.next();
+            Object value = object.opt(key);
+            if (value != null && value != JSONObject.NULL) headers.put(key, String.valueOf(value));
+        }
+        return headers;
+    }
+
+    private String requestJson(String url, String options) {
+        try {
+            if (NetOptions.from(options).getBuffer() != 0)
+                throw new IllegalArgumentException("当前 QuickJS Spider 仅支持文本 net.req；二进制与流式响应尚未接入");
+            Object[] parts = net.reqParts(url, options);
+            JSONObject result = new JSONObject(String.valueOf(parts[0]));
+            Object content = parts.length > 1 ? parts[1] : "";
+            if (content instanceof byte[]) {
+                content = android.util.Base64.encodeToString((byte[]) content, android.util.Base64.NO_WRAP);
+                result.put("encoding", "base64");
+            }
+            result.put("content", content == null ? "" : content);
+            return result.toString();
+        } catch (Exception failure) {
+            try { return new JSONObject().put("code", 0).put("headers", new JSONObject())
+                    .put("error", failure.getMessage() == null ? "request failed" : failure.getMessage())
+                    .put("content", "").toString(); }
+            catch (Exception impossible) { throw new IllegalStateException(impossible); }
+        }
+    }
+
+    private void evaluate(String source, long timeout, String name) throws Exception {
+        ensureOpen();
+        Method method = engine.getClass().getMethod("evaluateTimed", long.class, String.class, String.class);
+        Object future = method.invoke(engine, Math.max(1000L, timeout), source, name);
+        await((Future<?>) future, Math.max(2000L, timeout + 1500L));
+    }
+
+    private String invoke(String method, Object[] args, long timeout) throws Exception {
+        ensureOpen();
+        String argsJson = new JSONArray(args == null ? new Object[0] : args).toString();
+        String script = "globalThis.__mytvCall(" + JSONObject.quote(method) + "," + JSONObject.quote(argsJson) + ")";
+        Method evaluate = engine.getClass().getMethod("evaluateTimed", long.class, String.class, String.class);
+        Object future = evaluate.invoke(engine, Math.max(1000L, timeout), script, "spider-call-" + method);
+        Object result = await((Future<?>) future, Math.max(2000L, timeout + 1500L));
+        return result == null ? "{}" : String.valueOf(result);
+    }
+
+    private static Object await(Future<?> future, long timeoutMs) throws Exception {
+        try { return future.get(timeoutMs, TimeUnit.MILLISECONDS); }
+        catch (ExecutionException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            throw new IllegalStateException(cause);
+        } catch (java.util.concurrent.TimeoutException timeout) {
+            future.cancel(false);
+            throw timeout;
+        } catch (InterruptedException interrupted) {
+            future.cancel(false);
+            Thread.currentThread().interrupt();
+            throw interrupted;
+        }
+    }
+
+    private static String replaceCatVodImports(String source) {
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
+                "(?m)^\\s*import\\s*\\{([^}]*)}\\s*from\\s+['\"]catvod['\"]\\s*;?");
+        java.util.regex.Matcher matcher = pattern.matcher(source);
+        StringBuffer output = new StringBuffer();
+        java.util.Set<String> supported = new java.util.HashSet<>(java.util.Arrays.asList(
+                "Spider", "net", "local", "js", "htmlQuery", "link", "page",
+                "aesX", "md5X", "sha256X", "randomX"));
+        while (matcher.find()) {
+            StringBuilder bindings = new StringBuilder();
+            for (String raw : matcher.group(1).split(",")) {
+                String token = raw.trim();
+                if (token.isEmpty()) continue;
+                String[] alias = token.split("\\s+as\\s+", 2);
+                String imported = alias[0].trim();
+                String localName = alias.length > 1 ? alias[1].trim() : imported;
+                if (!supported.contains(imported)
+                        || !localName.matches("[A-Za-z_$][A-Za-z0-9_$]*")) {
+                    throw new IllegalArgumentException("当前 QuickJS Spider 尚不支持 catvod 导入项: " + token);
+                }
+                if (bindings.length() > 0) bindings.append(',');
+                bindings.append(imported);
+                if (!imported.equals(localName)) bindings.append(':').append(localName);
+            }
+            matcher.appendReplacement(output, java.util.regex.Matcher.quoteReplacement(
+                    "const {" + bindings + "}=globalThis.__mytvCatVod;"));
+        }
+        matcher.appendTail(output);
+        return output.toString();
+    }
+
+    static String transformSource(String source) {
+        if (source == null || source.trim().isEmpty()) throw new IllegalArgumentException("QuickJS Spider source is empty");
+        String normalized = source.startsWith("\uFEFF") ? source.substring(1) : source;
+        String transformed = replaceCatVodImports(normalized);
+        if (transformed.matches("(?s).*\\bimport\\s+.*"))
+            throw new IllegalArgumentException("当前 QuickJS 适配器只支持 catvod 内建导入；外部模块导入尚未接通");
+        transformed = transformed.replaceFirst("\\bexport\\s+default\\s+class\\b",
+                "globalThis.__MyTVSpiderClass = class");
+        if (!transformed.contains("__MyTVSpiderClass"))
+            throw new IllegalArgumentException("QuickJS Spider 必须使用 export default class");
+        return transformed;
+    }
+
+    static String prelude() {
+        return "const __mytvNet={"
+                + "options:o=>Object.assign({},o||{},{headers:Object.assign({},globalThis.__mytvDefaultHeaders,(o&&o.headers)||{})}),"
+                + "json:async(u,o={})=>JSON.parse(await __mytv_json(u,JSON.stringify(__mytvNet.options(o)))),"
+                + "req:async(u,o={})=>JSON.parse(await __mytv_req(u,JSON.stringify(__mytvNet.options(o)))),"
+                + "get:async(u,h={})=>await __mytv_get(u,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
+                + "post:async(u,b,h={})=>await __mytv_post(u,b,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
+                + "getCookie:u=>__mytv_cookie_get(u),setCookie:(u,c)=>__mytv_cookie_set(u,c),"
+                + "getUserAgent:()=>globalThis.__mytvUserAgent};"
+                + "const __mytvCache=new Map(),__mytvLoads=new Map(),__mytvEpoch=new Map();"
+                + "const __mytvClone=value=>value==null?value:JSON.parse(JSON.stringify(value));"
+                + "__mytvNet.peek=k=>{const v=__mytvCache.get(k);return v?__mytvClone(v.value):null;};"
+                + "const __mytvLoad=(k,o,loader)=>{if(__mytvLoads.has(k))return __mytvLoads.get(k);"
+                + "const epoch=__mytvEpoch.get(k)||0;let task=Promise.resolve().then(loader).then(value=>{"
+                + "if((__mytvEpoch.get(k)||0)===epoch)__mytvCache.set(k,{value:__mytvClone(value),expires:Date.now()+o.ttl});return value;});"
+                + "__mytvLoads.set(k,task);task.finally(()=>{if(__mytvLoads.get(k)===task)__mytvLoads.delete(k);}).catch(()=>{});return task;};"
+                + "__mytvNet.cached=async(k,o,loader)=>{if(!o||!Number.isSafeInteger(o.ttl)||o.ttl<0)throw new TypeError('cached requires a nonnegative integer ttl');"
+                + "if(o.persist)throw new Error('persistent TTL cache is not yet supported');"
+                + "const hit=__mytvCache.get(k);if(hit&&hit.expires>Date.now())return __mytvClone(hit.value);"
+                + "if(hit&&o.stale!==false){__mytvNet.refresh(k,o,loader);return __mytvClone(hit.value);}"
+                + "return __mytvClone(await __mytvLoad(k,o,loader));};"
+                + "__mytvNet.refresh=(k,o,loader)=>{if(!o||!Number.isSafeInteger(o.ttl)||o.ttl<0)throw new TypeError('refresh requires a nonnegative integer ttl');"
+                + "if(o.persist)throw new Error('persistent TTL cache is not yet supported');__mytvLoad(k,o,loader).catch(()=>{});};"
+                + "__mytvNet.clearCache=k=>{if(k===undefined){const keys=new Set([...__mytvCache.keys(),...__mytvLoads.keys()]);"
+                + "for(const key of keys)__mytvEpoch.set(key,(__mytvEpoch.get(key)||0)+1);__mytvCache.clear();__mytvLoads.clear();}"
+                + "else{__mytvEpoch.set(k,(__mytvEpoch.get(k)||0)+1);__mytvCache.delete(k);__mytvLoads.delete(k);}};"
+                + "__mytvNet.sleep=ms=>new Promise(resolve=>setTimeout(resolve,Math.max(0,ms|0)));"
+                + "const __mytvLimited=async(items,mapper,limit=4)=>{const out=new Array(items.length);let next=0,failed=false;"
+                + "const count=Math.min(items.length,Math.max(1,limit|0));await Promise.all(Array.from({length:count},async()=>{"
+                + "while(!failed){const i=next++;if(i>=items.length)return;try{out[i]=await mapper(items[i],i);}catch(e){failed=true;throw e;}}}));return out;};"
+                + "__mytvNet.batch=(rows,limit=4)=>__mytvLimited(rows,row=>__mytvNet.req(row.url,row.options||{}),limit);"
+                + "__mytvNet.map=(rows,mapper,limit=4)=>__mytvLimited(rows,mapper,limit);"
+                + "__mytvNet.session=()=>{throw new Error('net.session 尚未接入');};"
+                + "globalThis.sha256X=value=>__mytv_sha256(String(value));"
+                + "globalThis.md5X=value=>__mytv_md5(String(value));"
+                + "globalThis.aesX=(mode,encrypt,data,dataBase64,key,iv,outputBase64)=>"
+                + "__mytv_aes(mode,encrypt,data,dataBase64,key,iv,outputBase64);"
+                + "globalThis.console={log:(...a)=>__mytv_log('log',...a),debug:(...a)=>__mytv_log('debug',...a),"
+                + "info:(...a)=>__mytv_log('info',...a),warn:(...a)=>__mytv_log('warn',...a),error:(...a)=>__mytv_log('error',...a),"
+                + "trace:(...a)=>__mytv_log('debug',...a),assert:(ok,...a)=>{if(!ok)__mytv_log('error',...a);},clear:()=>{}};"
+                + "const __mytvLocal={get:k=>{const v=__mytv_local_get(k);return v===null?null:JSON.parse(v);},"
+                + "set:(k,v)=>__mytv_local_set(k,JSON.stringify(v)),delete:k=>__mytv_local_delete(k)};"
+                + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;this.siteKey=globalThis.__mytvSiteKey;"
+                + "this.js={eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}};}"
+                + "link(name,target){return globalThis.link(name,target);} page(items,pg,limit,total){return globalThis.page(items,pg,limit,total);}"
+                + "async init(ext){} homeContent(filter){return {class:[]};} homeVideoContent(){return {list:[]};}"
+                + "categoryContent(tid,pg,filter,extend){return {list:[]};} detailContent(ids){return {list:[]};}"
+                + "searchContent(key,quick,pg='1'){return {list:[]};} playerContent(flag,id,vipFlags){return {};}"
+                + "destroy(){}};"
+                + "globalThis.page=(items,pg,limit,total)=>{pg=Math.max(1,Number(pg));"
+                + "if(!Number.isSafeInteger(pg)||!Number.isSafeInteger(limit)||limit<1)throw new RangeError('Invalid page options');"
+                + "if(total==null){total=items.length;items=items.slice((pg-1)*limit,pg*limit);}"
+                + "if(!Number.isSafeInteger(total)||total<0)throw new RangeError('Invalid page total');"
+                + "return {list:items,page:pg,pagecount:Math.max(1,Math.ceil(total/limit)),limit,total};};"
+                + "globalThis.link=(name,target)=>{if(!target||typeof target!=='object'||Array.isArray(target))throw new TypeError('link requires a target object');"
+                + "return '[a=cr:'+JSON.stringify(target)+'/]'+name+'[/a]';};"
+                + "globalThis.randomX=(n=16)=>Array.from({length:n},()=>Math.floor(Math.random()*16).toString(16)).join('');"
+                + "globalThis.htmlQuery=(source,plan)=>JSON.parse(__mytv_html_query(source,JSON.stringify(plan)));"
+                + "globalThis.__mytvCatVod={Spider:globalThis.Spider,net:__mytvNet,local:__mytvLocal,"
+                + "js:{eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}},"
+                + "htmlQuery:globalThis.htmlQuery,link:globalThis.link,page:globalThis.page,aesX:globalThis.aesX,"
+                + "md5X:globalThis.md5X,sha256X:globalThis.sha256X,randomX:globalThis.randomX};";
+    }
+
+    private static String stringArg(Object[] args, int index) {
+        if (args == null || index >= args.length || args[index] == null) return "";
+        return String.valueOf(args[index]);
+    }
+
+    private static boolean booleanArg(Object[] args, int index) {
+        if (args == null || index >= args.length) return false;
+        Object value = args[index];
+        return value instanceof Boolean ? (Boolean) value : Boolean.parseBoolean(String.valueOf(value));
+    }
+
+    private void ensureOpen() { if (closed) throw new IllegalStateException("QuickJS Spider 已关闭"); }
+
+    @Override public String homeContent(boolean filter) throws Exception {
+        return invoke("homeContent", new Object[]{filter}, 10000);
+    }
+    @Override public String homeVideoContent() throws Exception {
+        return invoke("homeVideoContent", new Object[0], 10000);
+    }
+    @Override public String categoryContent(String tid, String page, boolean filter,
+                                             Map<String, String> extend) throws Exception {
+        return invoke("categoryContent", new Object[]{tid, page, filter, extend == null ? new HashMap<>() : extend}, 15000);
+    }
+    @Override public String detailContent(List<String> ids) throws Exception {
+        return invoke("detailContent", new Object[]{ids == null ? Collections.emptyList() : ids}, 15000);
+    }
+    @Override public String searchContent(String key, boolean quick, String page) throws Exception {
+        return invoke("searchContent", new Object[]{key, quick, page == null ? "1" : page}, 15000);
+    }
+    @Override public String playerContent(String flag, String id, List<String> vipFlags) throws Exception {
+        return invoke("playerContent", new Object[]{flag, id, vipFlags == null ? Collections.emptyList() : vipFlags}, 15000);
+    }
+
+    @Override public synchronized void close() {
+        if (closed) return;
+        // Stop network work first; give the Spider's own cleanup hook a short,
+        // bounded chance to release script-owned resources before native teardown.
+        net.close();
+        try { invoke("destroy", new Object[0], 5000); }
+        catch (Exception ignored) { }
+        closed = true;
+        try {
+            Method cancel = engine.getClass().getMethod("cancelPending");
+            cancel.invoke(engine);
+        } catch (Exception ignored) { }
+        try {
+            Method close = engine.getClass().getMethod("close");
+            close.invoke(engine);
+        } catch (Exception ignored) { }
+    }
+}

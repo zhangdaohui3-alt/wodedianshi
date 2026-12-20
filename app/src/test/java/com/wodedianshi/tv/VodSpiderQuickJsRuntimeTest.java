@@ -1,0 +1,70 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class VodSpiderQuickJsRuntimeTest {
+    @Test public void recognizesOnlyRemoteJavascriptApis() {
+        assertTrue(VodSpiderSessionManager.isQuickJsApi("https://example.invalid/spider.js"));
+        assertTrue(VodSpiderSessionManager.isQuickJsApi("https://example.invalid/path/spider.js?v=2"));
+        assertFalse(VodSpiderSessionManager.isQuickJsApi("csp_Demo"));
+        assertFalse(VodSpiderSessionManager.isQuickJsApi("https://example.invalid/spider.py"));
+        assertTrue(VodSpiderSessionManager.isQuickJsApi("./javascript/spider.js"));
+    }
+
+    @Test public void rewritesCatVodDefaultExportAndRemovesOnlyBuiltinImport() {
+        String source = "import {Spider, page, link} from \"catvod\";"
+                + "export default class Demo extends Spider { homeContent(){ return {list: []}; } }";
+        String transformed = VodSpiderQuickJsRuntime.transformSource(source);
+        assertFalse(transformed.contains("import {Spider"));
+        assertTrue(transformed.contains("const {Spider,page,link}=globalThis.__mytvCatVod;"));
+        assertTrue(transformed.contains("globalThis.__MyTVSpiderClass = class Demo extends Spider"));
+    }
+
+    @Test public void rewritesCatVodHelperImportsAndAliases() {
+        String source = "import {Spider, net, local, js, htmlQuery, md5X as digest} from 'catvod';"
+                + "export default class Demo extends Spider {}";
+        String transformed = VodSpiderQuickJsRuntime.transformSource(source);
+        assertTrue(transformed.contains("const {Spider,net,local,js,htmlQuery,md5X:digest}=globalThis.__mytvCatVod;"));
+    }
+
+    @Test public void rejectsUnsupportedCatVodImportsExplicitly() {
+        try {
+            VodSpiderQuickJsRuntime.transformSource("import {Spider, dialog} from 'catvod'; export default class Demo {}");
+            fail("unsupported host helpers must fail during import validation");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("尚不支持 catvod 导入项"));
+        }
+    }
+
+    @Test public void getAndPostMergePerRequestHeadersWithSiteDefaults() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("get:async(u,h={})=>await __mytv_get(u,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{})))"));
+        assertTrue(prelude.contains("post:async(u,b,h={})=>await __mytv_post(u,b,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{})))"));
+    }
+
+    @Test public void boundedMapStopsDispatchAfterMapperFailure() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("let next=0,failed=false"));
+        assertTrue(prelude.contains("while(!failed)"));
+        assertTrue(prelude.contains("failed=true;throw e"));
+    }
+
+    @Test public void rejectsExternalImportsInsteadOfSilentlyReturningEmptyData() {
+        try {
+            VodSpiderQuickJsRuntime.transformSource("import helper from './helper.js'; export default class Demo {}");
+            fail("external module imports must not be silently ignored");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("外部模块导入"));
+        }
+    }
+
+    @Test public void rejectsScriptsWithoutCatVodDefaultSpider() {
+        try {
+            VodSpiderQuickJsRuntime.transformSource("function notASpider() {}");
+            fail("invalid Spider module must be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("export default class"));
+        }
+    }
+}

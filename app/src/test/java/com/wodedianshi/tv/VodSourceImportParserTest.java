@@ -181,4 +181,13 @@ public class VodSourceImportParserTest {
         assertTrue(cms.sources.isEmpty());
         assertEquals(1, VodSourceImportParser.parseSpiderSites(json).size());
     }
+    @Test public void resolvesRelativeQuickJsApiAndSharedJarAgainstRemoteConfigUrl() {
+        String json = "{\"spider\":\"../jar/shared.jar\",\"sites\":["
+                + "{\"type\":3,\"key\":\"js\",\"name\":\"JS Spider\",\"api\":\"./javascript/spider.js\"}]}";
+        java.util.List<VodSpiderSiteConfig> sites = VodSourceImportParser.parseSpiderSites(
+                json, "https://cdn.example/config/tvbox/config.json");
+        assertEquals(1, sites.size());
+        assertEquals("https://cdn.example/config/tvbox/javascript/spider.js", sites.get(0).api);
+        assertEquals("https://cdn.example/config/jar/shared.jar", sites.get(0).jar);
+    }
 }
