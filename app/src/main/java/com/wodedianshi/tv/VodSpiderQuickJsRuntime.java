@@ -270,7 +270,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
 
     private String openStreamHandle(String owner, String url, String options) throws Exception {
         ensureOpen();
-        Net client = owner.isEmpty() ? net : requireSession(owner);
+        Net client = owner.isEmpty() || owner.startsWith("__generator:") ? net : requireSession(owner);
         Future<Net.StreamResult> pending = client.requestStreamAsync(url, NetOptions.from(options));
         Net.StreamResult response = (Net.StreamResult) await(pending, 30000);
         String id = Long.toString(streamIds.incrementAndGet());
