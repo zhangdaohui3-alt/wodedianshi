@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -70,6 +71,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     }
     private final Map<Future<Net.StreamResult>, PendingStreamOpen> pendingStreamOpens =
             new ConcurrentHashMap<>();
+    private final Set<String> closedGenerators = ConcurrentHashMap.newKeySet();
     private String localProxyUrl;
     private volatile boolean closed;
 
@@ -290,24 +292,46 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             generatorOwner = separator < 0 ? combined : combined.substring(0, separator);
             sessionOwner = separator < 0 ? "" : combined.substring(separator + 1);
         }
+        if (isGeneratorClosed(generatorOwner, closedGenerators))
+            throw new java.util.concurrent.CancellationException("QuickJS generator already closed");
         Net client = sessionOwner.isEmpty() ? net : requireSession(sessionOwner);
         Future<Net.StreamResult> pending = client.requestStreamAsync(url, NetOptions.from(options));
         PendingStreamOpen ownerInfo = new PendingStreamOpen(sessionOwner, generatorOwner);
-        pendingStreamOpens.put(pending, ownerInfo);
-        Net.StreamResult response;
-        try {
-            response = (Net.StreamResult) await(pending, 30000);
-            // A generator/session may be closed while the HTTP headers are still pending.
-            // Do not publish a newly-opened stream after its owner has been cancelled.
-            if (!pendingStreamOpens.containsKey(pending)) {
-                try { response.close(); } catch (Exception ignored) { }
-                throw new java.util.concurrent.CancellationException("QuickJS stream owner closed");
+        synchronized (pendingStreamOpens) {
+            if (isGeneratorClosed(generatorOwner, closedGenerators)) {
+                pending.cancel(true);
+                throw new java.util.concurrent.CancellationException("QuickJS generator already closed");
             }
-        } finally {
-            pendingStreamOpens.remove(pending);
+            pendingStreamOpens.put(pending, ownerInfo);
         }
-        String id = Long.toString(streamIds.incrementAndGet());
-        streams.put(id, new StreamHandle(response, sessionOwner, generatorOwner));
+        Net.StreamResult response;
+        synchronized (pendingStreamOpens) {
+            try {
+                response = (Net.StreamResult) await(pending, 30000);
+                // Cancellation and publication share this lock: a close either cancels
+                // the pending request or sees and closes the published stream handle.
+                if (!pendingStreamOpens.containsKey(pending)
+                        || isGeneratorClosed(generatorOwner, closedGenerators)) {
+                    try { response.close(); } catch (Exception ignored) { }
+                    throw new java.util.concurrent.CancellationException("QuickJS stream owner closed");
+                }
+                String id = Long.toString(streamIds.incrementAndGet());
+                streams.put(id, new StreamHandle(response, sessionOwner, generatorOwner));
+                JSONObject result = new JSONObject();
+                result.put("id", id);
+                result.put("code", response.code);
+                result.put("contentType", response.contentType == null ? "" : response.contentType);
+                JSONObject headers = new JSONObject();
+                if (response.headers != null) for (Map.Entry<String, String> entry : response.headers.entrySet()) {
+                    String value = entry.getValue();
+                    headers.put(entry.getKey(), value == null ? "" : value);
+                }
+                result.put("headers", headers);
+                return result.toString();
+            } finally {
+                pendingStreamOpens.remove(pending);
+            }
+        }
         JSONObject result = new JSONObject();
         result.put("id", id);
         result.put("code", response.code);
@@ -351,14 +375,21 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 && (generatorId == null || belongsToGenerator(ownerGenerator, generatorId));
     }
 
+    static boolean isGeneratorClosed(String generatorId, Set<String> closedGenerators) {
+        return generatorId != null && !generatorId.isEmpty()
+                && closedGenerators != null && closedGenerators.contains(generatorId);
+    }
+
     private void cancelPendingStreamOpens(String sessionId, String generatorId) {
-        for (Map.Entry<Future<Net.StreamResult>, PendingStreamOpen> entry : pendingStreamOpens.entrySet()) {
-            PendingStreamOpen owner = entry.getValue();
-            if (belongsToPendingStreamOwner(owner.ownerSession, owner.ownerGenerator,
-                    sessionId, generatorId)
-                    && pendingStreamOpens.remove(entry.getKey(), owner)) {
-                // Interrupt the in-flight request, not just the JavaScript waiter.
-                entry.getKey().cancel(true);
+        synchronized (pendingStreamOpens) {
+            for (Map.Entry<Future<Net.StreamResult>, PendingStreamOpen> entry : pendingStreamOpens.entrySet()) {
+                PendingStreamOpen owner = entry.getValue();
+                if (belongsToPendingStreamOwner(owner.ownerSession, owner.ownerGenerator,
+                        sessionId, generatorId)
+                        && pendingStreamOpens.remove(entry.getKey(), owner)) {
+                    // Interrupt the in-flight request, not just the JavaScript waiter.
+                    entry.getKey().cancel(true);
+                }
             }
         }
     }
@@ -766,6 +797,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     }
 
     private void closeGeneratorStreams(String id) {
+        if (id != null && !id.isEmpty()) closedGenerators.add(id);
         cancelPendingStreamOpens(null, id);
         for (Map.Entry<String, StreamHandle> entry : streams.entrySet()) {
             if (belongsToGenerator(entry.getValue().ownerGenerator, id)) closeStream(entry.getKey());
