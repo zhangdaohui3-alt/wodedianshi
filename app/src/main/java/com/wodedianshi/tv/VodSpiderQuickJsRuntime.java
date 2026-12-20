@@ -306,6 +306,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     }
 
     private void closeSession(String id) {
+        closeStreamsForSession(id);
         Net value = sessions.remove(id);
         if (value != null) value.close();
     }
@@ -595,6 +596,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         if (closed) return;
         // Stop network work first; give the Spider's own cleanup hook a short,
         // bounded chance to release script-owned resources before native teardown.
+        closeAllStreams();
         net.close();
         for (String id : new java.util.ArrayList<>(sessions.keySet())) closeSession(id);
         try { invoke("destroy", new Object[0], 5000); }
