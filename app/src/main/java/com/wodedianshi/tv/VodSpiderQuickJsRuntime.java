@@ -350,7 +350,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "globalThis.console={log:(...a)=>__mytv_log('log',...a),debug:(...a)=>__mytv_log('debug',...a),"
                 + "info:(...a)=>__mytv_log('info',...a),warn:(...a)=>__mytv_log('warn',...a),error:(...a)=>__mytv_log('error',...a),"
                 + "trace:(...a)=>__mytv_log('debug',...a),assert:(ok,...a)=>{if(!ok)__mytv_log('error',...a);},clear:()=>{}};"
-                + "const __mytvLocal={get:k=>{const v=__mytv_local_get(k);return v===null?null:JSON.parse(v);},
+                + "const __mytvLocal={get:k=>{const v=__mytv_local_get(k);return v===null?null:JSON.parse(v);},"
                 + "set:(k,v)=>__mytv_local_set(k,JSON.stringify(v)),delete:k=>__mytv_local_delete(k)};"
                 + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;this.siteKey=globalThis.__mytvSiteKey;"
                 + "this.js={eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}};}"
