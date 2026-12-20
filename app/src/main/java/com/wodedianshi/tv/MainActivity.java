@@ -6320,6 +6320,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               firstEpisode.url,license,record.posterUrl.isEmpty()?item.posterUrl:record.posterUrl,
               record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,selected.name);
           resolved.playbackHeaders=selected.requestHeaders;
+          for(VodItem alternative:item.sourceAlternatives)
+            addVodSourceAlternative(resolved,alternative);
           VodSourceRegistryStore.recordHealth(getApplicationContext(),selected.id,true,System.currentTimeMillis());
         }catch(Exception error){
           failure=error.getMessage()==null?"CMS 详情读取失败":error.getMessage();
@@ -6391,6 +6393,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               record.playFrom,record.playUrl,record.synopsis,record.year,record.remarks,selected.name);
           resolved.t4Api=selected.url;resolved.t4Extension=selected.extension;
           resolved.playbackHeaders=selected.requestHeaders;
+          for(VodItem alternative:item.sourceAlternatives)
+            addVodSourceAlternative(resolved,alternative);
           resolved.t4PlayFlag=first.lineName;resolved.t4PlayId=first.isDirect()?"":first.playId;
           VodSourceRegistryStore.recordHealth(getApplicationContext(),selected.id,true,System.currentTimeMillis());
         }catch(Exception error){
