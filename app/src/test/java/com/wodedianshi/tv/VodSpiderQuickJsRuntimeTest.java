@@ -60,6 +60,16 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("close:()=>{if(!closed)"));
     }
 
+    @Test public void openStreamExposesBoundedChunkReaderForSiteAndSession() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("openStream:(u,o={})=>__mytvOpenStream('',u,o)"));
+        assertTrue(prelude.contains("openStream:(u,o={})=>{check();return __mytvOpenStream(id,u,o)}"));
+        assertTrue(prelude.contains("__mytv_stream_read"));
+        assertTrue(prelude.contains("read:async(size=65536)"));
+        assertTrue(prelude.contains("if(v.eof)"));
+        assertTrue(prelude.contains("return __mytvDecodeBinary(v.content||'')"));
+    }
+
     @Test public void boundedMapStopsDispatchAfterMapperFailure() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("let next=0,failed=false"));
