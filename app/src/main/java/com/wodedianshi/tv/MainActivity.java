@@ -4138,7 +4138,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
         routeLicense,item.posterUrl);
-    next.playbackHeaders=VodRequestHeaders.merge(item.playbackHeaders,candidate.requestHeaders);
+    next.playbackHeaders=VodEpisodeRoutePolicy.requestHeadersForCandidate(
+        item.playbackHeaders,candidate);
     next.spiderResolved=item.spiderResolved;
     for(int i=nextIndex+1;i<item.cmsRouteCandidates.size();i++)
       next.cmsRouteCandidates.add(item.cmsRouteCandidates.get(i));
@@ -6258,7 +6259,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       VodEpisodeRoutePolicy.RouteGroup group=
           VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResults(
-              spiderSourceId,spiderEpisodeId,requested.title,parserRoutes);
+              spiderSourceId,spiderEpisodeId,requested.title,parserRoutes,
+              requested.playbackHeaders);
       if(group.candidates.isEmpty()){toast("Spider没有可播放的解析线路");return;}
       VodEpisodeRoutePolicy.Candidate first=group.candidates.get(0);
       VodItem resolved=new VodItem(requested.title,requested.identifier,first.url,

@@ -167,23 +167,21 @@ public class VodSpiderParserResolverTest {
             java.util.List<VodSpiderParserResolver.Resolved> resolved =
                     VodSpiderParserResolver.resolveAll(play,
                             Collections.singletonMap("Accept", "application/json"), 5, parsers);
-            assertEquals(2, resolved.size());
+            assertEquals(1, resolved.size());
             assertEquals("备用解析A", resolved.get(0).parserName);
-            assertEquals("备用解析B", resolved.get(1).parserName);
             assertEquals("application/json", resolved.get(0).headers.get("Accept"));
-            assertEquals("Spider-UA", resolved.get(1).headers.get("User-Agent"));
+            assertEquals("Spider-UA", resolved.get(0).headers.get("User-Agent"));
+            // Failed Spider JX + first successful parser only; the slow second parser is not awaited.
+            assertEquals(2, server.getRequestCount());
             VodEpisodeRoutePolicy.RouteGroup group =
                     VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResults(
                             "provider:catvod:series", "episode:series:1:1", "第1集", resolved);
-            assertEquals(2, group.candidates.size());
+            assertEquals(1, group.candidates.size());
             assertEquals("https://cdn-a.example/episode-1.m3u8", group.candidates.get(0).url);
-            assertEquals("https://cdn-b.example/episode-1.m3u8", group.candidates.get(1).url);
-            assertEquals("provider:catvod:series", group.candidates.get(1).sourceId);
-            assertEquals("episode:series:1:1", group.candidates.get(1).episodeId);
-            assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(group.candidates,
-                    group.candidates.get(0).url));
+            assertEquals("provider:catvod:series", group.candidates.get(0).sourceId);
+            assertEquals("episode:series:1:1", group.candidates.get(0).episodeId);
             assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(group.candidates,
-                    group.candidates.get(1).url));
+                    group.candidates.get(0).url));
         }
     }
 

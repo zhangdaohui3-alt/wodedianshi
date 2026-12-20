@@ -311,6 +311,85 @@ public class VodEpisodeRoutePolicyTest {
                 group.candidates, group.candidates.get(0).url, unknown));
     }
 
+    @Test public void mergedHeadersSelectMostSpecificSameUrlRouteInsteadOfRetryingIt() {
+        String url = "https://cdn.example/shared.m3u8";
+        List<VodEpisodeRoutePolicy.Candidate> candidates = java.util.Arrays.asList(
+                VodEpisodeRoutePolicy.Candidate.spiderQuality("provider", "episode", "第1集",
+                        "UA default", url, 0,
+                        java.util.Collections.singletonMap("User-Agent", "MyTV")),
+                VodEpisodeRoutePolicy.Candidate.spiderQuality("provider", "episode", "第1集",
+                        "Referer route", url, 1,
+                        new java.util.LinkedHashMap<String, String>() {{
+                            put("User-Agent", "MyTV");
+                            put("Referer", "https://provider.example/");
+                        }}),
+                VodEpisodeRoutePolicy.Candidate.spiderQuality("provider", "episode", "第1集",
+                        "Authorization route", url, 2,
+                        new java.util.LinkedHashMap<String, String>() {{
+                            put("User-Agent", "MyTV");
+                            put("Referer", "https://provider.example/");
+                            put("Authorization", "Bearer route-3");
+                        }}));
+        java.util.Map<String, String> mergedActiveHeaders = new java.util.LinkedHashMap<>();
+        mergedActiveHeaders.put("User-Agent", "MyTV");
+        mergedActiveHeaders.put("Referer", "https://provider.example/");
+        mergedActiveHeaders.put("Authorization", "Bearer route-3");
+        // The third route is active. Its merged headers also satisfy the first
+        // and second routes as subsets; the most-specific match must win.
+        assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(
+                candidates, url, mergedActiveHeaders));
+        mergedActiveHeaders.remove("Authorization");
+        assertEquals(2, VodEpisodeRoutePolicy.nextCandidateIndex(
+                candidates, url, mergedActiveHeaders));
+    }
+
+    @Test public void spiderParserRoutesKeepProviderDefaultsAndReplaceRouteCredentials() throws Exception {
+        java.util.Map<String, String> base = new java.util.LinkedHashMap<>();
+        base.put("User-Agent", "ProviderUA");
+        base.put("Referer", "https://provider.example/");
+        base.put("Authorization", "Bearer OLD");
+        java.util.List<VodSpiderParserResolver.Resolved> resolved =
+                VodSpiderParserResolver.parseResponses(
+                        "[{\"url\":\"https://cdn.example/a.m3u8\",\"header\":{\"Authorization\":\"Bearer A\"}},"
+                        + "{\"url\":\"https://cdn.example/b.m3u8\",\"header\":{\"Authorization\":\"Bearer B\"}}]");
+        VodEpisodeRoutePolicy.RouteGroup group =
+                VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResults(
+                        "provider", "episode", "第1集", resolved, base);
+        assertEquals("ProviderUA", group.candidates.get(1).requestHeaders.get("User-Agent"));
+        assertEquals("https://provider.example/",
+                group.candidates.get(1).requestHeaders.get("Referer"));
+        assertEquals("Bearer B", group.candidates.get(1).requestHeaders.get("Authorization"));
+        java.util.Map<String, String> switched =
+                VodEpisodeRoutePolicy.requestHeadersForCandidate(
+                        group.candidates.get(0).requestHeaders, group.candidates.get(1));
+        assertEquals("ProviderUA", switched.get("User-Agent"));
+        assertEquals("Bearer B", switched.get("Authorization"));
+    }
+
+    @Test public void spiderRouteSwitchReplacesStaleCredentialsButCmsKeepsDefaults() {
+        java.util.Map<String, String> oldHeaders = new java.util.LinkedHashMap<>();
+        oldHeaders.put("User-Agent", "MyTV");
+        oldHeaders.put("Authorization", "Bearer OLD");
+        VodEpisodeRoutePolicy.Candidate spider =
+                VodEpisodeRoutePolicy.Candidate.spiderQuality("provider", "episode", "第1集",
+                        "next", "https://cdn.example/next.m3u8", 1,
+                        java.util.Collections.singletonMap("Authorization", "Bearer NEW"));
+        java.util.Map<String, String> switched =
+                VodEpisodeRoutePolicy.requestHeadersForCandidate(oldHeaders, spider);
+        assertEquals(1, switched.size());
+        assertEquals("Bearer NEW", switched.get("Authorization"));
+        assertFalse(switched.containsKey("User-Agent"));
+
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "线路A", "第1集$https://cms.example/1.m3u8");
+        VodEpisodeRoutePolicy.Candidate cms =
+                VodEpisodeRoutePolicy.group(parsed).get(0).candidates.get(0);
+        java.util.Map<String, String> cmsHeaders =
+                VodEpisodeRoutePolicy.requestHeadersForCandidate(oldHeaders, cms);
+        assertEquals("MyTV", cmsHeaders.get("User-Agent"));
+        assertEquals("Bearer OLD", cmsHeaders.get("Authorization"));
+    }
+
     @Test public void resolvedSpiderRoutesKeepSameUrlWhenAuthenticationHeadersDiffer() throws Exception {
         String payload = "{\"data\":["
                 + "{\"url\":\"https://cdn.example/shared.m3u8\",\"header\":{\"Authorization\":\"Bearer A\"}},"
