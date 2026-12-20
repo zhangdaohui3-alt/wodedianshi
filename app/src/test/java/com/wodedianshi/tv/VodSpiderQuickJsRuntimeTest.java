@@ -50,6 +50,16 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("r.content=out.buffer"));
     }
 
+    @Test public void sessionProvidesIsolatedCookieRequestAndCloseApi() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("__mytv_session_create"));
+        assertTrue(prelude.contains("__mytv_session_req"));
+        assertTrue(prelude.contains("__mytv_session_cookie_get"));
+        assertTrue(prelude.contains("__mytv_session_cookie_set"));
+        assertTrue(prelude.contains("__mytv_session_close"));
+        assertTrue(prelude.contains("close:()=>{if(!closed)"));
+    }
+
     @Test public void boundedMapStopsDispatchAfterMapperFailure() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("let next=0,failed=false"));
