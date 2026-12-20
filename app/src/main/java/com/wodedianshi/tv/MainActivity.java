@@ -2689,6 +2689,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private SeekBar vodSeekBar;
   private TextView vodPositionLabel,vodDurationLabel;
   private VodItem activeVodItem;
+  // A transient network fault gets the same-URL retry used by mature TV players.
+  // The counter survives that retry and resets when the user or route changes.
+  private int vodSameSourceRetryAttempts=0;
+  private Runnable vodSameSourceRetryTask;
   private Runnable vodProgressSaver;
   private boolean resumeLiveAfterVod=false;
   private View vodCategoryFocusTarget;
@@ -6553,6 +6557,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return choice;
   }
   private void playVodInside(VodItem item){
+    if(vodSameSourceRetryTask!=null){
+      uiHandler.removeCallbacks(vodSameSourceRetryTask);
+      vodSameSourceRetryTask=null;
+      completePendingVodEngineRecovery(
+          com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
+    }
+    vodSameSourceRetryAttempts=0;
     if(item!=null&&item.identifier.startsWith("spider:")&&item.identifier.split(":",-1).length==5){
       if(isChildLockCurrentlyActive()){enforceChildLock();return;}
       if(isRemotePlaybackLockActive())return;
@@ -6708,6 +6719,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     if(PROCESS_VLC_TEARDOWNS.get()>0){toast("旧播放器仍在释放，请稍后重试");return;}
     if(DECODER_OWNERSHIP.isQuarantined())return;
+    if(activeVodItem!=item)vodSameSourceRetryAttempts=0;
     vodSessionGeneration++;vodFallbackAttempted=false;vodRouteRetryPending=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
     final long vodSession=vodSessionGeneration;
     vodPlaybackFailureLedger.begin(vodSession);
@@ -10389,8 +10401,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         &&vodPlayerDialog.isShowing()&&activeVodItem!=null&&!isAnyPlaybackLockActive();
     return new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
         generation,mediaId,active,playbackNetworkAvailable,decoderSafe,
-        alternateEngineAvailable,alternateSourceAvailable,false,0,
-        vodFallbackAttempted?1:0,false);
+        alternateEngineAvailable,alternateSourceAvailable,false,
+        vodSameSourceRetryAttempts,vodFallbackAttempted?1:0,true);
   }
   private com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Failure
       classifyVodRecoveryFailure(String errorName,int httpStatus){
@@ -10478,7 +10490,38 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.WAIT_FOR_DECODER_RELEASE)return;
     com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus status=
         com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED;
-    if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE
+    if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.RETRY_SAME_SOURCE){
+      pendingVodRecoveryDecision=decision;
+      final VodItem retryItem=activeVodItem;
+      final long retrySession=vodSessionGeneration;
+      final long resume=vodUsingLibVlc
+          ?Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()))
+          :Math.max(vodHistoryPendingResumeMs,
+              vodPlayer==null?0L:Math.max(0L,vodPlayer.getCurrentPosition()));
+      final int attempt=++vodSameSourceRetryAttempts;
+      saveLiveDiagnostic("VOD_SAME_URL_RETRY","attempt="+attempt
+          +" delayMs="+decision.delayMs+" resumeMs="+resume
+          +" url="+safeDiagnosticDetail(retryItem==null?"":retryItem.url));
+      vodSameSourceRetryTask=new Runnable(){
+        @Override public void run(){
+          if(vodSameSourceRetryTask!=this)return;
+          vodSameSourceRetryTask=null;
+          if(retrySession!=vodSessionGeneration||activeVodItem!=retryItem
+              ||retryItem==null||vodPlayerDialog==null||!vodPlayerDialog.isShowing()){
+            completePendingVodEngineRecovery(
+                com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
+            return;
+          }
+          completePendingVodEngineRecovery(
+              com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
+          // Reuse the existing player handoff/release path; preserve the exact
+          // URL and request headers instead of rebuilding or proxying the request.
+          startVodPlayback(retryItem,resume);
+        }
+      };
+      uiHandler.postDelayed(vodSameSourceRetryTask,Math.max(0L,decision.delayMs));
+      return;
+    }else if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.SWITCH_ENGINE
         &&engineFallbackAction!=null){
       // Engine startup is asynchronous. The original decision stays in flight
       // until the health watchdog proves sustained playback.
