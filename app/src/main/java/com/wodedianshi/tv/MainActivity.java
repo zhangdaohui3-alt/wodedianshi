@@ -10507,7 +10507,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(vodSameSourceRetryTask!=this)return;
           vodSameSourceRetryTask=null;
           if(retrySession!=vodSessionGeneration||activeVodItem!=retryItem
-              ||retryItem==null||vodPlayerDialog==null||!vodPlayerDialog.isShowing()){
+              ||retryItem==null||!activityStarted||isFinishing()||isDestroyed()
+              ||vodPlayerDialog==null||!vodPlayerDialog.isShowing()){
             completePendingVodEngineRecovery(
                 com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
             return;
