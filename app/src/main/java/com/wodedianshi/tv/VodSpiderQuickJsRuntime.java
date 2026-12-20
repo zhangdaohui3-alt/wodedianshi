@@ -318,9 +318,13 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         }
     }
 
-    private void closeStreamsForSession(String owner) {
+    static boolean belongsToSession(String ownerSession, String sessionId) {
+        return sessionId != null && sessionId.equals(ownerSession);
+    }
+
+    private void closeStreamsForSession(String sessionId) {
         for (Map.Entry<String, StreamHandle> entry : streams.entrySet()) {
-            if (owner.equals(entry.getValue().ownerGenerator)) closeStream(entry.getKey());
+            if (belongsToSession(entry.getValue().ownerSession, sessionId)) closeStream(entry.getKey());
         }
     }
 
