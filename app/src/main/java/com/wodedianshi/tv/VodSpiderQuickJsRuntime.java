@@ -116,11 +116,21 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                     + prelude() + "\n" + transformed, Math.min(15000, site.timeoutSeconds * 1000L), "spider.js");
             evaluate("if(typeof globalThis.__MyTVSpiderClass!=='function')throw new Error('脚本必须 default export 一个 Spider 子类');"
                     + "globalThis.__mytvSpider=new globalThis.__MyTVSpiderClass();"
-                    + "globalThis.__mytvCall=async function(name,argsJson){"
+                    + "globalThis.__mytvCall=async function(name,argsJson){var args=JSON.parse(argsJson);"
+                    + "if(name==='__mytvGeneratorRead'){var id=String(args[0]),g=__mytvGenerators.get(id);if(!g)return JSON.stringify({eof:true});"
+                    + "__mytvActiveGeneratorId=id;try{var step=await g.next();if(step.done){__mytvGenerators.delete(id);return JSON.stringify({eof:true});}"
+                    + "var chunk=step.value,bytes;if(chunk instanceof ArrayBuffer)bytes=new Uint8Array(chunk);"
+                    + "else if(ArrayBuffer.isView(chunk))bytes=new Uint8Array(chunk.buffer,chunk.byteOffset,chunk.byteLength);"
+                    + "else throw new TypeError('AsyncGenerator must yield ArrayBuffer or TypedArray');"
+                    + "return JSON.stringify({eof:false,content:Array.from(bytes)});}finally{__mytvActiveGeneratorId=null;}}"
+                    + "if(name==='__mytvGeneratorClose'){var gid=String(args[0]),iterator=__mytvGenerators.get(gid);__mytvGenerators.delete(gid);"
+                    + "if(iterator&&typeof iterator.return==='function')await iterator.return();return '{}';}"
+                    + "if(name==='__mytvGeneratorCloseAll'){var all=Array.from(__mytvGenerators.entries());__mytvGenerators.clear();"
+                    + "for(var entry of all){try{if(entry[1]&&typeof entry[1].return==='function')await entry[1].return();}catch(e){}}return '{}';}"
                     + "var fn=globalThis.__mytvSpider[name];if(typeof fn!=='function')return '{}';"
-                    + "var value=await fn.apply(globalThis.__mytvSpider,JSON.parse(argsJson));"
-                    + "if(value===undefined||value===null)value={};"
+                    + "var value=await fn.apply(globalThis.__mytvSpider,args);if(value===undefined||value===null)value={};"
                     + "return JSON.stringify(value,function(k,v){if(v&&typeof v==='object'&&v.__mytvStreamId)return {__mytvStreamId:v.__mytvStreamId};"
+                    + "if(v&&typeof v==='object'&&v.__mytvGeneratorId)return {__mytvGeneratorId:v.__mytvGeneratorId};"
                     + "if(v instanceof ArrayBuffer)return {__mytvBinary:Array.from(new Uint8Array(v))};"
                     + "if(ArrayBuffer.isView(v))return {__mytvBinary:Array.from(new Uint8Array(v.buffer,v.byteOffset,v.byteLength))};"
                     + "return typeof v==='number'&&!isFinite(v)?null:v;});};",
@@ -512,18 +522,24 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "json:async(u,o={})=>JSON.parse(await __mytv_json(u,JSON.stringify(__mytvNet.options(o)))),"
                 + "req:async(u,o={})=>{const r=JSON.parse(await __mytv_req(u,JSON.stringify(__mytvNet.options(o))));if(r.encoding==='base64'){const s=r.content||'',a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}r.content=out.buffer;}return r;},"
                 + "openStream:(u,o={})=>__mytvOpenStream('',u,o),"
-                + "stream:async(u,o={})=>{const r=await __mytvOpenStream('',u,o);return {code:r.code,contentType:r.contentType,stream:r,headers:r.headers};},"
+                + "stream:async(u,o={})=>__mytvStream('',u,o),"
                 + "get:async(u,h={})=>await __mytv_get(u,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
                 + "post:async(u,b,h={})=>await __mytv_post(u,b,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
                 + "getCookie:u=>__mytv_cookie_get(u),setCookie:(u,c)=>__mytv_cookie_set(u,c),"
                 + "getUserAgent:()=>globalThis.__mytvUserAgent};"
                 + "const __mytvDecodeBinary=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;"
                 + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}return out.buffer;};"
-                + "const __mytvOpenStream=async(owner,u,o={})=>{const r=JSON.parse(await __mytv_stream_open(owner,u,JSON.stringify(__mytvNet.options(o))));let closed=false;"
+                + "let __mytvActiveGeneratorId=null;const __mytvGenerators=new Map();let __mytvGeneratorSequence=0;"
+                + "const __mytvOpenStream=async(owner,u,o={})=>{if(!owner&&__mytvActiveGeneratorId)owner='__generator:'+__mytvActiveGeneratorId;"
+                + "const r=JSON.parse(await __mytv_stream_open(owner,u,JSON.stringify(__mytvNet.options(o))));let closed=false;"
                 + "return {__mytvStreamId:r.id,code:r.code,headers:r.headers||{},contentType:r.contentType||'',read:async(size=65536)=>{if(closed)return null;"
                 + "const v=JSON.parse(await __mytv_stream_read(r.id,size));if(v.eof){closed=true;__mytv_stream_close(r.id);return null;}return __mytvDecodeBinary(v.content||'');},"
                 + "close:()=>{if(!closed){closed=true;__mytv_stream_close(r.id);}}};};"
-                + "const __mytvCache=new Map(),__mytvLoads=new Map(),__mytvEpoch=new Map();"
+                + "const __mytvStream=async(owner,input,o={})=>{if(typeof input==='string'){const r=await __mytvOpenStream(owner,input,o);return {code:r.code,contentType:r.contentType,stream:r,headers:r.headers};}"
+                + "if(input&&typeof input[Symbol.asyncIterator]==='function'){const id=String(++__mytvGeneratorSequence);__mytvGenerators.set(id,input[Symbol.asyncIterator]());"
+                + "return {code:200,contentType:'application/octet-stream',stream:{__mytvGeneratorId:id},headers:{}};}"
+                + "throw new TypeError('net.stream expects an HTTP URL or AsyncGenerator');};"
+                + "const __mytvCache=new Map(),__mytvLoads=new Map(),__mytvEpoch=new Map();
                 + "const __mytvClone=value=>value==null?value:JSON.parse(JSON.stringify(value));"
                 + "__mytvNet.peek=k=>{const v=__mytvCache.get(k);return v?__mytvClone(v.value):null;};"
                 + "const __mytvLoad=(k,o,loader)=>{if(__mytvLoads.has(k))return __mytvLoads.get(k);"
@@ -553,7 +569,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "json:async(u,o={})=>{check();return JSON.parse(await __mytv_session_json(id,u,JSON.stringify(__mytvNet.options(o))));},"
                 + "getCookie:u=>{check();return __mytv_session_cookie_get(id,u);},setCookie:(u,c)=>{check();return __mytv_session_cookie_set(id,u,c);},"
                 + "openStream:(u,o={})=>{check();return __mytvOpenStream(id,u,o);}," 
-                + "stream:async(u,o={})=>{check();const r=await __mytvOpenStream(id,u,o);return {code:r.code,contentType:r.contentType,stream:r,headers:r.headers};},"
+                + "stream:async(u,o={})=>{check();return __mytvStream(id,u,o);},"
                 + "close:()=>{if(!closed){closed=true;__mytv_session_close(id);}}};};"
                 + "globalThis.sha256X=value=>__mytv_sha256(String(value));"
                 + "globalThis.md5X=value=>__mytv_md5(String(value));"
@@ -627,7 +643,75 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return url.toString();
     }
 
-    /** Executes CatVod proxy(params), retaining a net.stream reader as a pull-based InputStream. */
+    /** Pulls QuickJS AsyncGenerator chunks only when the proxy consumer reads. */
+    private InputStream generatorInputStream(String id) {
+        return new InputStream() {
+            private boolean streamClosed;
+            private byte[] pending = new byte[0];
+            private int pendingOffset;
+
+            @Override public int read() throws java.io.IOException {
+                byte[] one = new byte[1];
+                int count = read(one, 0, 1);
+                return count < 0 ? -1 : one[0] & 0xff;
+            }
+
+            @Override public int read(byte[] target, int offset, int length) throws java.io.IOException {
+                if (streamClosed) return -1;
+                if (target == null) throw new NullPointerException("target");
+                if (offset < 0 || length < 0 || length > target.length - offset)
+                    throw new IndexOutOfBoundsException();
+                if (length == 0) return 0;
+                try {
+                    while (pendingOffset >= pending.length) {
+                        String result = invoke("__mytvGeneratorRead", new Object[]{id},
+                                Math.max(15000, site.timeoutSeconds * 1000L));
+                        JSONObject chunk = new JSONObject(result);
+                        if (chunk.optBoolean("eof", false)) {
+                            close();
+                            return -1;
+                        }
+                        JSONArray values = chunk.getJSONArray("content");
+                        if (values.length() == 0) continue;
+                        pending = new byte[values.length()];
+                        for (int i = 0; i < values.length(); i++) {
+                            int value = values.getInt(i);
+                            if (value < 0 || value > 255)
+                                throw new java.io.IOException("QuickJS generator byte out of range");
+                            pending[i] = (byte) value;
+                        }
+                        pendingOffset = 0;
+                    }
+                    int count = Math.min(length, pending.length - pendingOffset);
+                    System.arraycopy(pending, pendingOffset, target, offset, count);
+                    pendingOffset += count;
+                    return count;
+                } catch (Exception failure) {
+                    close();
+                    throw new java.io.IOException("QuickJS generator stream read failed", failure);
+                }
+            }
+
+            @Override public void close() {
+                if (streamClosed) return;
+                streamClosed = true;
+                closeGeneratorStreams(id);
+                try { invoke("__mytvGeneratorClose", new Object[]{id}, 5000); }
+                catch (Exception ignored) { }
+                pending = new byte[0];
+                pendingOffset = 0;
+            }
+        };
+    }
+
+    private void closeGeneratorStreams(String id) {
+        String owner = "__generator:" + id;
+        for (Map.Entry<String, StreamHandle> entry : streams.entrySet()) {
+            if (owner.equals(entry.getValue().ownerSession)) closeStream(entry.getKey());
+        }
+    }
+
+    /** Executes CatVod proxy(params), retaining pull-based streaming bodies. */
     private VodSpiderProxyResponse proxyResponse(Map<String, String> requestParams) throws Exception {
         ensureOpen();
         Map<String, String> params = new java.util.LinkedHashMap<>();
@@ -642,7 +726,9 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         String mime = tuple.getString(1);
         Object rawBody = tuple.get(2);
         InputStream body;
-        if (rawBody instanceof JSONObject && ((JSONObject) rawBody).has("__mytvStreamId")) {
+        if (rawBody instanceof JSONObject && ((JSONObject) rawBody).has("__mytvGeneratorId")) {
+            body = generatorInputStream(((JSONObject) rawBody).getString("__mytvGeneratorId"));
+        } else if (rawBody instanceof JSONObject && ((JSONObject) rawBody).has("__mytvStreamId")) {
             String id = ((JSONObject) rawBody).getString("__mytvStreamId");
             body = new InputStream() {
                 private boolean streamClosed;
@@ -753,6 +839,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         closeAllStreams();
         net.close();
         for (String id : new java.util.ArrayList<>(sessions.keySet())) closeSession(id);
+        try { invoke("__mytvGeneratorCloseAll", new Object[0], 5000); } catch (Exception ignored) { }
         try { invoke("destroy", new Object[0], 5000); }
         catch (Exception ignored) { }
         closed = true;
