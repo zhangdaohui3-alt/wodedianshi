@@ -37,6 +37,12 @@ public class VodSpiderQuickJsRuntimeTest {
         }
     }
 
+    @Test public void getAndPostMergePerRequestHeadersWithSiteDefaults() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("get:async(u,o={})=>await __mytv_get(u,JSON.stringify(__mytvNet.options(o).headers))"));
+        assertTrue(prelude.contains("post:async(u,b,o={})=>await __mytv_post(u,b,JSON.stringify(__mytvNet.options(o).headers))"));
+    }
+
     @Test public void rejectsExternalImportsInsteadOfSilentlyReturningEmptyData() {
         try {
             VodSpiderQuickJsRuntime.transformSource("import helper from './helper.js'; export default class Demo {}");
