@@ -4430,8 +4430,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }else fallbackHealthySince[0]=0L;
           fallbackLastOutputCounters[0]=displayed;
           fallbackLastOutputCounters[1]=audioBuffers;
-          if(now-fallbackStartedAt>=30000L){
-            saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=30000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]+" audio_track_ready="+fallbackAudioTrackReady[0]);
+          if(now-fallbackStartedAt>=15000L){
+            saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=15000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]+" audio_track_ready="+fallbackAudioTrackReady[0]);
             long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()));
             releaseVodFallback();
             if(retryNextCmsVodRoute(item,retryPosition))return;
@@ -7032,8 +7032,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vodReadySince[0]=0L;vodLastAdvanceAt[0]=now;vodLastPosition[0]=position;
           }else{
             if(vodReadySince[0]==0L){vodReadySince[0]=now;vodLastAdvanceAt[0]=now;vodLastPosition[0]=position;}
-            if(vodHasVideoTrack[0]&&!vodRenderedFirstFrame[0]&&now-vodReadySince[0]>=25000L){
-              saveLiveDiagnostic("VOD_WATCHDOG_NO_FIRST_FRAME","readyMs="+(now-vodReadySince[0]));
+            if(vodHasVideoTrack[0]&&!vodRenderedFirstFrame[0]&&now-vodReadySince[0]>=15000L){
+              saveLiveDiagnostic("VOD_WATCHDOG_NO_FIRST_FRAME","readyMs="+(now-vodReadySince[0])+" timeoutMs=15000);
               dispatchVodRecoveryDecision(vodSession,"LIVE_PLAYER_START_FAILED",0,"VOD first-frame timeout",
                   ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
                   ()->{recordVodOutputFailure(item,vodSession);showVodFallbackFailure.run();});
