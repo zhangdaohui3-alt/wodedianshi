@@ -100,27 +100,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
     }catch(RuntimeException failure){saveLiveDiagnostic("MEDIA3_RELEASE_LISTENER_ERROR",failure.getClass().getSimpleName());}
   }
-  // stop() releases loaded playback resources; release() disposes the player.
-  // Clearing the playlist on every successful stop sends an unnecessary
-  // timeline mutation to the playback thread. Keep it as a recovery step
-  // if stop throws, and always attempt the final release on the owner looper.
-  private long stopMedia3BeforeRelease(ExoPlayer old,String mode){
-    try{
-      noteUiDecoderStage(mode+" Media3 stop begin");
-      old.stop();
-      return 0L;
-    }catch(RuntimeException|LinkageError error){
-      saveLiveDiagnostic(mode+"_STOP_RELEASE_ERROR",error.getClass().getSimpleName());
-    }
-    long started=android.os.SystemClock.elapsedRealtime();
-    try{
-      noteUiDecoderStage(mode+" Media3 emergency clear begin");
-      old.clearMediaItems();
-    }catch(RuntimeException|LinkageError error){
-      saveLiveDiagnostic(mode+"_CLEAR_RELEASE_ERROR",error.getClass().getSimpleName());
-    }
-    return android.os.SystemClock.elapsedRealtime()-started;
-  }
   private void releaseMedia3Confirmed(ExoPlayer old){
     final long expectedLeaseGeneration=DECODER_OWNERSHIP.generation();
     try{
@@ -4055,10 +4034,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     }
     if(old==null){releaseDecoderOwnershipIfIdle();return;}
-    try{old.setPlayWhenReady(false);}catch(RuntimeException error){
-      saveLiveDiagnostic("VOD_DISABLE_PLAY_ERROR",error.getClass().getSimpleName());
-    }
-    stopMedia3BeforeRelease(old,"VOD");
+    // release() itself stops playback and disposes decoder resources.
     releaseMedia3Confirmed(old);
   }
   private void releaseVodFallback(){
@@ -10134,33 +10110,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       releaseDecoderOwnershipIfIdle();
       return;
     }
-    long checkpoint=begun;
-    try{old.setPlayWhenReady(false);}catch(RuntimeException error){
-      saveLiveDiagnostic("LIVE_DISABLE_PLAY_ERROR",error.getClass().getSimpleName());
-    }
-    long disableMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
-    // pause() is equivalent to setPlayWhenReady(false); do not issue it twice.
-    checkpoint=android.os.SystemClock.elapsedRealtime();
+    // Detach the output surface, then let release() stop playback and
+    // dispose the decoder in one operation.
     if(video!=null&&video.getPlayer()!=null){try{noteUiDecoderStage("live surface detach begin");video.setPlayer(null);}catch(RuntimeException error){
       saveLiveDiagnostic("LIVE_VIEW_DETACH_ERROR",error.getClass().getSimpleName());
     }}
-    long detachMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
-    // Share the stop/recovery path with VOD. Normal stop does not need a
-    // separate playlist clear before the final decoder release.
-    checkpoint=android.os.SystemClock.elapsedRealtime();
-    long clearMs=stopMedia3BeforeRelease(old,"LIVE");
-    long stopMs=Math.max(0L,android.os.SystemClock.elapsedRealtime()-checkpoint-clearMs);
-    checkpoint=android.os.SystemClock.elapsedRealtime();
+    long detachMs=android.os.SystemClock.elapsedRealtime()-begun;
     releaseMedia3Confirmed(old);
-    long releaseMs=android.os.SystemClock.elapsedRealtime()-checkpoint;
     long totalMs=android.os.SystemClock.elapsedRealtime()-begun;
-    // Healthy teardown produces no diagnostic writes. Capture a single
-    // sanitized summary only when there is measurable input-latency risk.
-    if(totalMs>=150L||disableMs>=100L||detachMs>=100L
-        ||stopMs>=100L||clearMs>=100L||releaseMs>=100L){
-      String summary="totalMs="+totalMs+" disableMs="+disableMs
-          +" detachMs="+detachMs+" stopMs="+stopMs
-          +" clearMs="+clearMs+" releaseMs="+releaseMs
+    if(totalMs>=150L||detachMs>=100L){
+      String summary="totalMs="+totalMs+" detachMs="+detachMs
           +" uiThread="+onUiThread;
       android.util.Log.w("MyTVPlayback","MEDIA3_RELEASE_TIMING "+summary);
       if(totalMs>=500L)saveLiveDiagnostic("MEDIA3_RELEASE_SLOW",summary);
