@@ -60,6 +60,16 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private final AtomicLong sessionIds = new AtomicLong();
     private final AtomicLong streamIds = new AtomicLong();
     private final Map<String, StreamHandle> streams = new ConcurrentHashMap<>();
+    private static final class PendingStreamOpen {
+        final String ownerSession;
+        final String ownerGenerator;
+        PendingStreamOpen(String ownerSession, String ownerGenerator) {
+            this.ownerSession = ownerSession;
+            this.ownerGenerator = ownerGenerator;
+        }
+    }
+    private final Map<Future<Net.StreamResult>, PendingStreamOpen> pendingStreamOpens =
+            new ConcurrentHashMap<>();
     private String localProxyUrl;
     private volatile boolean closed;
 
@@ -282,7 +292,20 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         }
         Net client = sessionOwner.isEmpty() ? net : requireSession(sessionOwner);
         Future<Net.StreamResult> pending = client.requestStreamAsync(url, NetOptions.from(options));
-        Net.StreamResult response = (Net.StreamResult) await(pending, 30000);
+        PendingStreamOpen ownerInfo = new PendingStreamOpen(sessionOwner, generatorOwner);
+        pendingStreamOpens.put(pending, ownerInfo);
+        Net.StreamResult response;
+        try {
+            response = (Net.StreamResult) await(pending, 30000);
+            // A generator/session may be closed while the HTTP headers are still pending.
+            // Do not publish a newly-opened stream after its owner has been cancelled.
+            if (!pendingStreamOpens.containsKey(pending)) {
+                try { response.close(); } catch (Exception ignored) { }
+                throw new java.util.concurrent.CancellationException("QuickJS stream owner closed");
+            }
+        } finally {
+            pendingStreamOpens.remove(pending);
+        }
         String id = Long.toString(streamIds.incrementAndGet());
         streams.put(id, new StreamHandle(response, sessionOwner, generatorOwner));
         JSONObject result = new JSONObject();
@@ -322,13 +345,28 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return sessionId != null && sessionId.equals(ownerSession);
     }
 
+    private void cancelPendingStreamOpens(String sessionId, String generatorId) {
+        for (Map.Entry<Future<Net.StreamResult>, PendingStreamOpen> entry : pendingStreamOpens.entrySet()) {
+            PendingStreamOpen owner = entry.getValue();
+            boolean sessionMatch = sessionId == null || belongsToSession(owner.ownerSession, sessionId);
+            boolean generatorMatch = generatorId == null || belongsToGenerator(owner.ownerGenerator, generatorId);
+            if (sessionMatch && generatorMatch
+                    && pendingStreamOpens.remove(entry.getKey(), owner)) {
+                // Interrupt the in-flight request, not just the JavaScript waiter.
+                entry.getKey().cancel(true);
+            }
+        }
+    }
+
     private void closeStreamsForSession(String sessionId) {
+        cancelPendingStreamOpens(sessionId, null);
         for (Map.Entry<String, StreamHandle> entry : streams.entrySet()) {
             if (belongsToSession(entry.getValue().ownerSession, sessionId)) closeStream(entry.getKey());
         }
     }
 
     private void closeAllStreams() {
+        cancelPendingStreamOpens(null, null);
         for (String id : new java.util.ArrayList<>(streams.keySet())) closeStream(id);
     }
 
@@ -723,6 +761,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     }
 
     private void closeGeneratorStreams(String id) {
+        cancelPendingStreamOpens(null, id);
         for (Map.Entry<String, StreamHandle> entry : streams.entrySet()) {
             if (belongsToGenerator(entry.getValue().ownerGenerator, id)) closeStream(entry.getKey());
         }
