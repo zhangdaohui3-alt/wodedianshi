@@ -78,9 +78,16 @@ public class PlaybackRecoveryPolicyTest {
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_CHANNEL,d.action);
     }
 
-    @Test public void connectedNetworkFailureSwitchesToAvailableBackupCandidateImmediately() {
+    @Test public void transientNetworkFailureRetriesSameUrlBeforeAvailableBackup() {
         PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
                 true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 0, 0));
+        assertEquals(PlaybackRecoveryPolicy.Action.RETRY_SAME_SOURCE, d.action);
+        assertEquals(1_000L, d.delayMs);
+    }
+
+    @Test public void exhaustedSameUrlRetriesAdvanceToAvailableBackup() {
+        PlaybackRecoveryPolicy.Decision d = policy.decide(input(3, 3, true, true,
+                true, true, true, PlaybackRecoveryPolicy.Failure.NETWORK, 3, 0));
         assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, d.action);
     }
 
@@ -353,7 +360,7 @@ public class PlaybackRecoveryPolicyTest {
                 true, true, true, failure, 0, 0));
         PlaybackRecoveryPolicy.Decision offline = policy.decide(input(3, 3, true, false,
                 true, true, true, failure, 0, 0));
-        assertEquals(PlaybackRecoveryPolicy.Action.SWITCH_SOURCE, online.action);
+        assertEquals(PlaybackRecoveryPolicy.Action.RETRY_SAME_SOURCE, online.action);
         assertEquals(PlaybackRecoveryPolicy.Action.WAIT_FOR_NETWORK, offline.action);
     }
 
