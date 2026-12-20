@@ -6960,6 +6960,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final ExoPlayer vodListenerOwner=vodPlayer;
       final boolean[] vodHasVideoTrack={false},vodHasAudioTrack={false},vodRenderedFirstFrame={false},vodAudioPositionAdvancing={false};
       final long[] vodReadySince={0L},vodLastAdvanceAt={0L},vodLastPosition={0L};
+       final long[] vodStartupStartedAt={0L};
       final long[] vodOutputProgressSince={0L},vodOutputLastProgressAt={0L};
       final boolean[] vodOutputHealthConfirmed={false};
       vodPlayer.addAnalyticsListener(new AnalyticsListener(){
@@ -7009,7 +7010,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       });
       pv.setPlayer(vodPlayer);pv.setKeepScreenOn(true);
-       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier);vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
+       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier);vodStartupStartedAt[0]=android.os.SystemClock.elapsedRealtime();vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
          private boolean isCurrent(){return activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
          private void showEnded(){if(!isCurrent())return;markVodHistoryEnded(item,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}
          @Override public void onPlaybackStateChanged(int state){if(isCurrent()&&state==Player.STATE_ENDED)showEnded();}
@@ -7028,17 +7029,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           long now=android.os.SystemClock.elapsedRealtime();
           int state=vodListenerOwner.getPlaybackState();
           long position=Math.max(0L,vodListenerOwner.getCurrentPosition());
+          // Bound startup from prepare(), not only after READY/video-track discovery.
+          // A source stuck in BUFFERING or failing before track discovery must not black-screen forever.
+          if(!vodListenerOwner.getPlayWhenReady()||state==Player.STATE_IDLE||state==Player.STATE_ENDED){
+            vodStartupStartedAt[0]=now;
+          }else if(!vodRenderedFirstFrame[0]&&vodStartupStartedAt[0]>0L
+              &&now-vodStartupStartedAt[0]>=15000L){
+            saveLiveDiagnostic("VOD_WATCHDOG_NO_FIRST_FRAME",
+                "startupMs="+(now-vodStartupStartedAt[0])+" timeoutMs=15000 state="+state
+                    +" videoTrack="+vodHasVideoTrack[0]);
+            dispatchVodRecoveryDecision(vodSession,"LIVE_PLAYER_START_FAILED",0,"VOD first-frame timeout",
+                ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
+                ()->{recordVodOutputFailure(item,vodSession);showVodFallbackFailure.run();});
+            return;
+          }
           if(state!=Player.STATE_READY||!vodListenerOwner.getPlayWhenReady()){
             vodReadySince[0]=0L;vodLastAdvanceAt[0]=now;vodLastPosition[0]=position;
           }else{
             if(vodReadySince[0]==0L){vodReadySince[0]=now;vodLastAdvanceAt[0]=now;vodLastPosition[0]=position;}
-            if(vodHasVideoTrack[0]&&!vodRenderedFirstFrame[0]&&now-vodReadySince[0]>=15000L){
-              saveLiveDiagnostic("VOD_WATCHDOG_NO_FIRST_FRAME","readyMs="+(now-vodReadySince[0])+" timeoutMs=15000");
-              dispatchVodRecoveryDecision(vodSession,"LIVE_PLAYER_START_FAILED",0,"VOD first-frame timeout",
-                  ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
-                  ()->{recordVodOutputFailure(item,vodSession);showVodFallbackFailure.run();});
-              return;
-            }
             if(vodRenderedFirstFrame[0]){
               if(position!=vodLastPosition[0]){
                 vodLastPosition[0]=position;vodLastAdvanceAt[0]=now;
