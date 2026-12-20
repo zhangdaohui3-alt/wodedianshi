@@ -254,9 +254,9 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         result.put("code", response.code);
         result.put("contentType", response.contentType == null ? "" : response.contentType);
         JSONObject headers = new JSONObject();
-        if (response.headers != null) for (Map.Entry<String, Object> entry : response.headers.entrySet()) {
-            Object value = entry.getValue();
-            headers.put(entry.getKey(), value == null ? "" : String.valueOf(value));
+        if (response.headers != null) for (Map.Entry<String, String> entry : response.headers.entrySet()) {
+            String value = entry.getValue();
+            headers.put(entry.getKey(), value == null ? "" : value);
         }
         result.put("headers", headers);
         return result.toString();
