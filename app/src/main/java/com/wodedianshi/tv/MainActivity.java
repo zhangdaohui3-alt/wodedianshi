@@ -6259,7 +6259,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       VodEpisodeRoutePolicy.RouteGroup group=
           VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResults(
-              spiderSourceId,spiderEpisodeId,requested.title,parserRoutes);
+              spiderSourceId,spiderEpisodeId,requested.title,parserRoutes,
+              requested.playbackHeaders);
       if(group.candidates.isEmpty()){toast("Spider没有可播放的解析线路");return;}
       VodEpisodeRoutePolicy.Candidate first=group.candidates.get(0);
       VodItem resolved=new VodItem(requested.title,requested.identifier,first.url,
