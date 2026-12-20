@@ -180,6 +180,15 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         })), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_cookie_get", syncFunction(args ->
                 net.getCookie(stringArg(args, 0)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_session_create", syncFunction(args -> createSession())), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_session_close", syncFunction(args -> {
+            closeSession(stringArg(args, 0));
+            return true;
+        })), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_session_cookie_get", syncFunction(args ->
+                requireSession(stringArg(args, 0)).getCookie(stringArg(args, 1)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_session_cookie_set", syncFunction(args ->
+                requireSession(stringArg(args, 0)).setCookie(stringArg(args, 1), stringArg(args, 2)))), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_cookie_set", syncFunction(args ->
                 net.setCookie(stringArg(args, 0), stringArg(args, 1)))), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_html_query", syncFunction(args ->
