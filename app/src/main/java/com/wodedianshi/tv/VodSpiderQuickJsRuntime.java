@@ -158,6 +158,12 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 net.setCookie(stringArg(args, 0), stringArg(args, 1)))), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_html_query", syncFunction(args ->
                 VodSpiderHtmlQuery.query(stringArg(args, 0), stringArg(args, 1)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_md5", syncFunction(args ->
+                VodSpiderCrypto.md5X(stringArg(args, 0)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_aes", syncFunction(args ->
+                VodSpiderCrypto.aesX(stringArg(args, 0), booleanArg(args, 1),
+                        stringArg(args, 2), booleanArg(args, 3), stringArg(args, 4),
+                        stringArg(args, 5), booleanArg(args, 6)))), 5000);
     }
 
     private static CompletableFuture<Object> async(java.util.concurrent.Callable<Object> task) {
@@ -295,7 +301,9 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "__mytvNet.session=()=>{throw new Error('net.session 尚未接入');};"
                 + "globalThis.sha256X=async value=>{const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(value)));"
                 + "return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');};"
-                + "globalThis.md5X=()=>{throw new Error('md5X 尚未接入');};"
+                + "globalThis.md5X=value=>__mytv_md5(String(value));"
+                + "globalThis.aesX=(mode,encrypt,data,dataBase64,key,iv,outputBase64)=>"
+                + "__mytv_aes(mode,encrypt,data,dataBase64,key,iv,outputBase64);"
                 + "const __mytvLocal={get:k=>{const v=__mytv_local_get(k);return v===null?null:JSON.parse(v);},"
                 + "set:(k,v)=>__mytv_local_set(k,JSON.stringify(v)),delete:k=>__mytv_local_delete(k)};"
                 + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;"
@@ -315,6 +323,12 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private static String stringArg(Object[] args, int index) {
         if (args == null || index >= args.length || args[index] == null) return "";
         return String.valueOf(args[index]);
+    }
+
+    private static boolean booleanArg(Object[] args, int index) {
+        if (args == null || index >= args.length) return false;
+        Object value = args[index];
+        return value instanceof Boolean ? (Boolean) value : Boolean.parseBoolean(String.valueOf(value));
     }
 
     private void ensureOpen() { if (closed) throw new IllegalStateException("QuickJS Spider 已关闭"); }
