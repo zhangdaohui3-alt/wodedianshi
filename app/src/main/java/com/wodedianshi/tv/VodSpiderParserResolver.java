@@ -54,9 +54,7 @@ public final class VodSpiderParserResolver {
             if (candidate == null || !isHttpUrlTemplate(candidate.url)) continue;
             try {
                 String requestUrl = buildRequestUrl(candidate.url,pageUrl);
-                LinkedHashMap<String,String> parserHeaders=new LinkedHashMap<>();
-                if(requestHeaders!=null)parserHeaders.putAll(requestHeaders);
-                parserHeaders.putAll(candidate.headers);
+                Map<String,String> parserHeaders=VodRequestHeaders.merge(requestHeaders,candidate.headers);
                 VodSpiderHttpClient.Response response = VodSpiderHttpClient.getFollowingRedirects(
                         requestUrl,parserHeaders,timeoutMs,2*1024*1024);
                 if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -68,10 +66,7 @@ public final class VodSpiderParserResolver {
                     lastFailure = new IOException(candidate.name+" 返回网页内容，未提取到媒体地址");
                     continue;
                 }
-                LinkedHashMap<String,String> headers = new LinkedHashMap<>();
-                if (play.headers != null) headers.putAll(play.headers);
-                headers.putAll(resolved.headers);
-                return new Resolved(resolved.url,headers);
+                return new Resolved(resolved.url,VodRequestHeaders.merge(play.headers,resolved.headers));
             } catch (Exception failure) {
                 lastFailure = failure instanceof IOException
                         ? (IOException)failure : new IOException(candidate.name+" 解析失败",failure);
@@ -116,10 +111,7 @@ public final class VodSpiderParserResolver {
             throw new IOException("T4外部解析器返回HTTP "+response.statusCode);
         Resolved parsed=parseResponse(response.bodyUtf8());
         if(parsed==null)throw new IOException("T4外部解析器未返回可播放媒体地址");
-        LinkedHashMap<String,String> headers=new LinkedHashMap<>();
-        if(requestHeaders!=null)headers.putAll(requestHeaders);
-        headers.putAll(parsed.headers);
-        return new Resolved(parsed.url,headers);
+        return new Resolved(parsed.url,VodRequestHeaders.merge(requestHeaders,parsed.headers));
     }
 
     static String buildRequestUrl(String parser, String mediaPageUrl) throws Exception {
@@ -177,9 +169,7 @@ public final class VodSpiderParserResolver {
             Object nested = object.opt(key);
             Resolved found = findPlayable(nested, depth + 1);
             if (found != null) {
-                LinkedHashMap<String, String> headers = new LinkedHashMap<>(found.headers);
-                headers.putAll(parseHeaders(object));
-                return new Resolved(found.url, headers);
+                return new Resolved(found.url,VodRequestHeaders.merge(found.headers,parseHeaders(object)));
             }
         }
         return null;
