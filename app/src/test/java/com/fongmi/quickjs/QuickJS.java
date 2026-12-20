@@ -24,6 +24,8 @@ public final class QuickJS {
 
     public void cancelPending() {
         cancelCount.incrementAndGet();
+        CompletableFuture<Object> pending = lastFuture;
+        if (pending != null) pending.cancel(true);
     }
 
     public void close() {
