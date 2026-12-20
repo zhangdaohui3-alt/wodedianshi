@@ -331,6 +331,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "set:(k,v)=>__mytv_local_set(k,JSON.stringify(v)),delete:k=>__mytv_local_delete(k)};"
                 + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;this.siteKey=globalThis.__mytvSiteKey;"
                 + "this.js={eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}};}"
+                + "link(name,target){return globalThis.link(name,target);} page(items,pg,limit,total){return globalThis.page(items,pg,limit,total);}"
                 + "async init(ext){} homeContent(filter){return {class:[]};} homeVideoContent(){return {list:[]};}"
                 + "categoryContent(tid,pg,filter,extend){return {list:[]};} detailContent(ids){return {list:[]};}"
                 + "searchContent(key,quick,pg='1'){return {list:[]};} playerContent(flag,id,vipFlags){return {};}"
