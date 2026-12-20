@@ -66,7 +66,7 @@ public final class VodSpiderParserResolver {
                     lastFailure = new IOException(candidate.name+" 返回网页内容，未提取到媒体地址");
                     continue;
                 }
-                return new Resolved(resolved.url,VodRequestHeaders.merge(play.headers,resolved.headers));
+                return new Resolved(resolved.url,VodRequestHeaders.merge(requestHeaders,resolved.headers));
             } catch (Exception failure) {
                 lastFailure = failure instanceof IOException
                         ? (IOException)failure : new IOException(candidate.name+" 解析失败",failure);
