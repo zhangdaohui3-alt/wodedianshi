@@ -60,6 +60,9 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         if (Build.VERSION.SDK_INT < 24)
             throw new IllegalStateException("QuickJS-NG Spider 需要 Android 7.0/API 24 或更高版本");
         com.github.catvod.Runtime.setContext(context.getApplicationContext());
+        URI apiReference = URI.create(site.api.trim());
+        if (!apiReference.isAbsolute() || apiReference.getHost() == null)
+            throw new IllegalArgumentException("相对 QuickJS api 缺少配置文件基准 URL，暂不能解析");
         URI api = VodSpiderHttpClient.validateHttpUrl(site.api);
         VodSpiderHttpClient.Response downloaded = VodSpiderHttpClient.getFollowingRedirects(
                 api.toString(), site.headers, Math.min(15, Math.max(1, site.timeoutSeconds)) * 1000,
