@@ -158,6 +158,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 net.setCookie(stringArg(args, 0), stringArg(args, 1)))), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_html_query", syncFunction(args ->
                 VodSpiderHtmlQuery.query(stringArg(args, 0), stringArg(args, 1)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_sha256", syncFunction(args ->
+                VodSpiderCrypto.sha256X(stringArg(args, 0)))), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_md5", syncFunction(args ->
                 VodSpiderCrypto.md5X(stringArg(args, 0)))), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_aes", syncFunction(args ->
@@ -299,14 +301,13 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "__mytvNet.batch=(rows,limit=4)=>__mytvLimited(rows,row=>__mytvNet.req(row.url,row.options||{}),limit);"
                 + "__mytvNet.map=(rows,mapper,limit=4)=>__mytvLimited(rows,mapper,limit);"
                 + "__mytvNet.session=()=>{throw new Error('net.session 尚未接入');};"
-                + "globalThis.sha256X=async value=>{const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(value)));"
-                + "return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');};"
+                + "globalThis.sha256X=value=>__mytv_sha256(String(value));"
                 + "globalThis.md5X=value=>__mytv_md5(String(value));"
                 + "globalThis.aesX=(mode,encrypt,data,dataBase64,key,iv,outputBase64)=>"
                 + "__mytv_aes(mode,encrypt,data,dataBase64,key,iv,outputBase64);"
                 + "const __mytvLocal={get:k=>{const v=__mytv_local_get(k);return v===null?null:JSON.parse(v);},"
                 + "set:(k,v)=>__mytv_local_set(k,JSON.stringify(v)),delete:k=>__mytv_local_delete(k)};"
-                + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;"
+                + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;this.siteKey=globalThis.__mytvSiteKey;"
                 + "this.js={eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}};}"
                 + "async init(ext){} homeContent(filter){return {class:[]};} homeVideoContent(){return {list:[]};}"
                 + "categoryContent(tid,pg,filter,extend){return {list:[]};} detailContent(ids){return {list:[]};}"
