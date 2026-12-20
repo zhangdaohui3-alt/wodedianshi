@@ -305,16 +305,17 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             pendingStreamOpens.put(pending, ownerInfo);
         }
         Net.StreamResult response;
-        synchronized (pendingStreamOpens) {
-            try {
-                response = (Net.StreamResult) await(pending, 30000);
-                // Cancellation and publication share this lock: a close either cancels
-                // the pending request or sees and closes the published stream handle.
+        try {
+            response = (Net.StreamResult) await(pending, 30000);
+            // Do not hold this lock while waiting: close must be able to cancel the
+            // upstream Future immediately. Publication is atomic with owner cleanup.
+            synchronized (pendingStreamOpens) {
                 if (!pendingStreamOpens.containsKey(pending)
                         || isGeneratorClosed(generatorOwner, closedGenerators)) {
                     try { response.close(); } catch (Exception ignored) { }
                     throw new java.util.concurrent.CancellationException("QuickJS stream owner closed");
                 }
+                pendingStreamOpens.remove(pending);
                 String id = Long.toString(streamIds.incrementAndGet());
                 streams.put(id, new StreamHandle(response, sessionOwner, generatorOwner));
                 JSONObject result = new JSONObject();
@@ -328,7 +329,9 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 }
                 result.put("headers", headers);
                 return result.toString();
-            } finally {
+            }
+        } finally {
+            synchronized (pendingStreamOpens) {
                 pendingStreamOpens.remove(pending);
             }
         }
