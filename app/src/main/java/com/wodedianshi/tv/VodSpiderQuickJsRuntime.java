@@ -217,6 +217,55 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         })), 5000);
     }
 
+    private Net requireSession(String id) {
+        ensureOpen();
+        Net value = sessions.get(id);
+        if (value == null) throw new IllegalStateException("QuickJS Session 已关闭或不存在");
+        return value;
+    }
+
+    private String createSession() {
+        ensureOpen();
+        String id = Long.toString(sessionIds.incrementAndGet());
+        sessions.put(id, new Net(new SessionCookies(), site.key + ":session:" + id));
+        return id;
+    }
+
+    private void closeSession(String id) {
+        Net value = sessions.remove(id);
+        if (value != null) value.close();
+    }
+
+    private static Object sessionReq(Net session, String url, String options) throws Exception {
+        Object[] parts = session.reqParts(url, options);
+        JSONObject result = new JSONObject(String.valueOf(parts[0]));
+        Object content = parts.length > 1 ? parts[1] : "";
+        if (content instanceof byte[]) {
+            content = android.util.Base64.encodeToString((byte[]) content, android.util.Base64.NO_WRAP);
+            result.put("encoding", "base64");
+        }
+        result.put("content", content == null ? "" : content);
+        return result.toString();
+    }
+
+    private static final class SessionCookies implements Net.Cookies {
+        private final java.net.CookieManager manager = new java.net.CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        @Override public synchronized String getCookie(String url) {
+            try {
+                List<String> values = manager.get(URI.create(url), Collections.emptyMap()).get("Cookie");
+                return values == null || values.isEmpty() ? "" : String.join("; ", values);
+            } catch (Exception ignored) { return ""; }
+        }
+        @Override public synchronized boolean setCookie(String url, String cookie) {
+            try {
+                Map<String, List<String>> headers = new HashMap<>();
+                headers.put("Set-Cookie", Collections.singletonList(cookie));
+                manager.put(URI.create(url), headers);
+                return true;
+            } catch (Exception ignored) { return false; }
+        }
+    }
+
     private static CompletableFuture<Object> async(java.util.concurrent.Callable<Object> task) {
         return CompletableFuture.supplyAsync(() -> {
             try { return task.call(); }
