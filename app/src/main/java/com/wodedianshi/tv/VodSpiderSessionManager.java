@@ -167,7 +167,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         final VodSpiderJavaRuntime runtime;
         try {
             runtime = VodSpiderJavaRuntime.open(
-                    appContext, sourceId, site.key, jar, className, site.ext);
+                    appContext, sourceId, site.key, jar, className, site.ext, site.headers);
         } catch (Exception replacementFailure) {
             // A syntactically valid JAR can still contain an incompatible Spider
             // class or throw from init(). Restore the last known-good revision
@@ -177,7 +177,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 try {
                     VodSpiderJavaRuntime restored = VodSpiderJavaRuntime.open(
                             appContext, sourceId, previousSite.key, previousJarFile,
-                            previousSite.api, previousSite.ext);
+                            previousSite.api, previousSite.ext, previousSite.headers);
                     synchronized (this) {
                         if (closed || openGeneration != lifecycleGeneration) {
                             restored.close();
