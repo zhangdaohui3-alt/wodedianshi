@@ -159,8 +159,13 @@ public final class PlaybackRecoveryPolicy {
 
         switch (input.failure) {
             case NETWORK:
-                // The device is online (the offline gate ran above), so a failed
-                // endpoint should yield to a available backup candidate immediately.
+                // Match the proven TV-player retry ladder: briefly retry the same
+                // URL for transient network faults before advancing to another line.
+                // HTTP 401/403/404 are SOURCE failures and never enter this branch.
+                if (input.sameSourceRetrySupported
+                        && input.sameSourceAttempts < MAX_SAME_SOURCE_RETRIES) {
+                    return retryOrStop(input, "transient network failure on current endpoint");
+                }
                 if (input.alternateSourceAvailable) {
                     return decision(Action.SWITCH_SOURCE, 0, "connected network; switch away from the failed endpoint");
                 }
