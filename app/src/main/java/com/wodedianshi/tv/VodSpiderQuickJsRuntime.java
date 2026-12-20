@@ -345,12 +345,17 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return sessionId != null && sessionId.equals(ownerSession);
     }
 
+    static boolean belongsToPendingStreamOwner(String ownerSession, String ownerGenerator,
+                                               String sessionId, String generatorId) {
+        return (sessionId == null || belongsToSession(ownerSession, sessionId))
+                && (generatorId == null || belongsToGenerator(ownerGenerator, generatorId));
+    }
+
     private void cancelPendingStreamOpens(String sessionId, String generatorId) {
         for (Map.Entry<Future<Net.StreamResult>, PendingStreamOpen> entry : pendingStreamOpens.entrySet()) {
             PendingStreamOpen owner = entry.getValue();
-            boolean sessionMatch = sessionId == null || belongsToSession(owner.ownerSession, sessionId);
-            boolean generatorMatch = generatorId == null || belongsToGenerator(owner.ownerGenerator, generatorId);
-            if (sessionMatch && generatorMatch
+            if (belongsToPendingStreamOwner(owner.ownerSession, owner.ownerGenerator,
+                    sessionId, generatorId)
                     && pendingStreamOpens.remove(entry.getKey(), owner)) {
                 // Interrupt the in-flight request, not just the JavaScript waiter.
                 entry.getKey().cancel(true);
