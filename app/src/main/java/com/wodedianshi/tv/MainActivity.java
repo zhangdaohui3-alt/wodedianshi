@@ -11744,27 +11744,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    */
   private void releasePlaybackEnginesForHandoff(java.util.function.Consumer<Boolean> completion){
     if(completion==null)return;
-    // This handoff is a newer playback intent. Revoke every known deferred
-    // playback continuation before native teardown can complete: a stale live
-    // tune or VOD start must not run between release confirmation and the
-    // incoming owner acquiring the decoder.
+    // Revoke stale continuations, then release the two engines directly.
+    // This is a fixed two-step handoff; a generic ticket barrier adds no value.
     revokePendingLiveTune();
     revokePendingVodStart();
     libVlcReleaseCallbacks.clear();
-    final PlaybackReleaseBarrier barrier=new PlaybackReleaseBarrier();
-    final PlaybackReleaseBarrier.Ticket media3=barrier.registerEngine();
-    final PlaybackReleaseBarrier.Ticket libvlc=barrier.registerEngine();
-    barrier.whenComplete(()->completion.accept(true),()->completion.accept(false));
+    boolean media3Released=true;
     try{
       releaseLivePlayerSafely();
-      if(decoderReleaseUnconfirmed)media3.fail();else media3.confirmReleased();
-    }catch(Throwable failure){media3.fail();}
+    }catch(Throwable failure){
+      media3Released=false;
+      saveLiveDiagnostic("HANDOFF_MEDIA3_RELEASE_ERROR",failure.getClass().getSimpleName());
+    }
+    final boolean media3Confirmed=media3Released&&!decoderReleaseUnconfirmed;
     try{
-      releaseLibVlcEngineWithResult(released->{
-        if(released)libvlc.confirmReleased();else libvlc.fail();
-      });
-    }catch(RuntimeException failure){libvlc.fail();}
-    barrier.seal();
+      releaseLibVlcEngineWithResult(vlcReleased->
+          completion.accept(media3Confirmed&&vlcReleased&&!decoderReleaseUnconfirmed));
+    }catch(RuntimeException failure){
+      saveLiveDiagnostic("HANDOFF_VLC_RELEASE_ERROR",failure.getClass().getSimpleName());
+      completion.accept(false);
+    }
   }
   private void finishLibVlcRelease(boolean released){
     if(pendingVlcTeardowns>0)--pendingVlcTeardowns;
