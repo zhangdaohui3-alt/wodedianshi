@@ -342,7 +342,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return transformed;
     }
 
-    private static String prelude() {
+    static String prelude() {
         return "const __mytvNet={"
                 + "options:o=>Object.assign({},o||{},{headers:Object.assign({},globalThis.__mytvDefaultHeaders,(o&&o.headers)||{})}),"
                 + "json:async(u,o={})=>JSON.parse(await __mytv_json(u,JSON.stringify(__mytvNet.options(o)))),"
