@@ -15,11 +15,9 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -208,12 +206,6 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return Proxy.newProxyInstance(contract.getClassLoader(), new Class<?>[]{contract}, handler);
     }
 
-    private Object jsonValue(String json) {
-        try {
-            Class<?> jsonType = Class.forName(QUICK_JS_CLASS + "$Json");
-            return jsonType.getConstructor(String.class).newInstance(json);
-        } catch (Exception failure) { throw new IllegalStateException("QuickJS JSON bridge unavailable", failure); }
-    }
 
     private String requestJson(String url, String options) {
         try {
