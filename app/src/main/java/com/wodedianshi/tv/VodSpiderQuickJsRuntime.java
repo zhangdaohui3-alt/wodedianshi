@@ -249,6 +249,9 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private static final class StreamHandle {
         final Net.StreamResult response;
         final String ownerSession;
+        // Serialize concurrent reads without holding the response monitor: close() must
+        // remain able to disconnect the upstream socket while a read is blocked.
+        final Object readLock = new Object();
         StreamHandle(Net.StreamResult response, String ownerSession) {
             this.response = response;
             this.ownerSession = ownerSession;
@@ -281,7 +284,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         if (handle == null) throw new IllegalStateException("QuickJS stream 已关闭或不存在");
         byte[] buffer = new byte[size];
         int count;
-        synchronized (handle.response) { count = handle.response.read(buffer); }
+        synchronized (handle.readLock) { count = handle.response.read(buffer); }
         if (count < 0) return new JSONObject().put("eof", true).toString();
         byte[] chunk = count == buffer.length ? buffer : Arrays.copyOf(buffer, count);
         return new JSONObject().put("eof", false)
@@ -659,7 +662,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                     byte[] chunk = new byte[Math.min(length, 65536)];
                     int count;
                     try {
-                        synchronized (handle.response) { count = handle.response.read(chunk); }
+                        synchronized (handle.readLock) { count = handle.response.read(chunk); }
                     } catch (Exception failure) {
                         close();
                         throw new java.io.IOException("QuickJS proxy stream read failed", failure);
