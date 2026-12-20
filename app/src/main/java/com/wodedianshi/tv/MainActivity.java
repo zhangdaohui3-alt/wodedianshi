@@ -53,18 +53,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean libVlcReleaseInProgress=false;
   private int pendingVlcTeardowns=0;
   private static final java.util.concurrent.atomic.AtomicInteger PROCESS_VLC_TEARDOWNS=new java.util.concurrent.atomic.AtomicInteger();
-  // Process-wide terminal quarantine, distinct from in-flight teardown count.
-  private static volatile boolean decoderReleaseUnconfirmed;
   private static final DecoderOwnership DECODER_OWNERSHIP=new DecoderOwnership();
   private final Object decoderOwnerToken=new Object();
 
   private boolean acquireDecoderOwnership(){
-    return !decoderReleaseUnconfirmed&&PROCESS_VLC_TEARDOWNS.get()==0
+    return !DECODER_OWNERSHIP.isQuarantined()&&PROCESS_VLC_TEARDOWNS.get()==0
         &&DECODER_OWNERSHIP.acquire(decoderOwnerToken);
   }
   private void releaseDecoderOwnershipIfIdle(){
     if(player==null&&vodPlayer==null&&libVlcEngine==null&&vodFallbackBackend==null
-        &&pendingVlcTeardowns==0&&!decoderReleaseUnconfirmed)
+        &&pendingVlcTeardowns==0&&!DECODER_OWNERSHIP.isQuarantined())
       DECODER_OWNERSHIP.release(decoderOwnerToken);
   }
   private void quarantineMedia3Release(String detail,long expectedLeaseGeneration){
@@ -75,7 +73,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           "ignored release uncertainty from a former decoder lease: "+detail);
       return;
     }
-    decoderReleaseUnconfirmed=true;
+    
     // A current release failure closes admission immediately.
     setSourceUpdatePlaybackActive(true);
     saveLiveDiagnostic("MEDIA3_RELEASE_UNCONFIRMED",detail);
@@ -2042,7 +2040,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return activityStarted&&hasStableDiscoveryWindowFocus()&&currentVodPanel==null
         &&!fullscreenControlsVisible&&!fullscreenRemoteDialogOpen
         &&(fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())
-        &&!isAnyPlaybackLockActive()&&!libVlcReleaseInProgress&&!decoderReleaseUnconfirmed;
+        &&!isAnyPlaybackLockActive()&&!libVlcReleaseInProgress&&!DECODER_OWNERSHIP.isQuarantined();
   }
   private void refreshInitialDiscoveryDetailsDialog(){
     AlertDialog dialog=initialDiscoveryDetailsDialog;
@@ -4302,7 +4300,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(vodHistoryPendingResumeMs>0L)
       saveVodHistory(item,vodHistoryPendingResumeMs,Math.max(0L,vodDurationMs()));
     releaseVodPlayerSafely(media3View);
-    if(decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0){
+    if(DECODER_OWNERSHIP.isQuarantined()||PROCESS_VLC_TEARDOWNS.get()>0){
       if(onFailure!=null)onFailure.run();
       if(pendingVodRecoveryDecision!=null)
         completePendingVodEngineRecovery(com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
@@ -6683,13 +6681,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ||!activityStarted||isFinishing()||isDestroyed())return;
     revokePendingVodStart();
     final long request=vodStartRequestGeneration;
-    if(decoderReleaseUnconfirmed){toast("播放器资源未确认释放，请强制停止应用后重开");return;}
+    if(DECODER_OWNERSHIP.isQuarantined()){toast("播放器资源未确认释放，请强制停止应用后重开");return;}
     // A cached catalogue may be clicked before the deferred live teardown.
     // Complete the handoff on the Media3 application looper; the existing VLC
     // barrier below retains the latest valid VOD request until native release.
     if(player!=null)releaseLivePlayerSafely();
     if(libVlcEngine!=null)releaseLibVlcEngine();
-    if(decoderReleaseUnconfirmed){toast("播放器资源未确认释放，请强制停止应用后重开");return;}
+    if(DECODER_OWNERSHIP.isQuarantined()){toast("播放器资源未确认释放，请强制停止应用后重开");return;}
     if(player!=null||libVlcEngine!=null)return;
     if(vodPlayerDialog!=null){
       // Dialog dismissal posts its listener; do not build a new player before
@@ -6721,7 +6719,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Both live engines were already revoked above. Do not issue redundant
     // native pause commands from the UI during the ownership handoff.
     releaseVodFallback();
-    if(libVlcReleaseInProgress||decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0)return;
+    if(libVlcReleaseInProgress||DECODER_OWNERSHIP.isQuarantined()||PROCESS_VLC_TEARDOWNS.get()>0)return;
     vodSessionGeneration++;vodFallbackAttempted=false;vodRouteRetryPending=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
     final long vodSession=vodSessionGeneration;
     vodPlaybackFailureLedger.begin(vodSession);
@@ -9677,7 +9675,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     View focused=rootLayout==null?null:rootLayout.findFocus();
     boolean liveAvailable=activityStarted&&!isFinishing()&&!isDestroyed()
         &&currentVodPanel==null&&vodPlayer==null&&vodFallbackBackend==null
-        &&!decoderReleaseUnconfirmed&&selected>=0&&selected<channels.size()
+        &&!DECODER_OWNERSHIP.isQuarantined()&&selected>=0&&selected<channels.size()
         &&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null);
     switch(LiveBackPolicy.choose(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing(),
         fullScreenPlayback,categoryPane!=null,(isInsideView(focused,categoryPane)||categoryPointerHovered),liveAvailable)){
@@ -10340,7 +10338,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Input(
               playbackGeneration,eventGeneration,activityStarted&&currentVodPanel==null
                   &&!isAnyPlaybackLockActive(),networkAvailable,
-              !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
+              !DECODER_OWNERSHIP.isQuarantined()&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
               !libVlcAttemptedForSource&&vlcVideoLayout!=null
                   &&DECODER_OWNERSHIP.availableTo(decoderOwnerToken),alternateSourceAvailable,
               hasAutomaticChannelFallback(),failure,0,libVlcAttemptedForSource?1:0,false);
@@ -10411,7 +10409,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot
       vodRecoverySnapshot(long generation,String mediaId){
-    boolean decoderSafe=!decoderReleaseUnconfirmed&&!libVlcReleaseInProgress
+    boolean decoderSafe=!DECODER_OWNERSHIP.isQuarantined()&&!libVlcReleaseInProgress
         &&PROCESS_VLC_TEARDOWNS.get()==0;
     boolean alternateEngineAvailable=!vodFallbackAttempted&&!vodUsingLibVlc
         &&vodVlcVideoLayout!=null&&decoderSafe
@@ -10481,7 +10479,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(stillOwnsVodEvent){
         playbackIntelligence.onEnvironmentChanged(new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
             vodSessionGeneration,"vod-inactive-"+vodSessionGeneration,false,playbackNetworkAvailable,
-            !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
+            !DECODER_OWNERSHIP.isQuarantined()&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
             false,false,false,0,0,false));
       }
       if(!playbackIntelligence.ownsPendingPlaybackEvent(
@@ -10596,7 +10594,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot
       liveRecoverySnapshot(long generation,String mediaId){
     Channel channel=selected>=0&&selected<channels.size()?channels.get(selected):null;
-    boolean decoderSafe=!decoderReleaseUnconfirmed&&!libVlcReleaseInProgress
+    boolean decoderSafe=!DECODER_OWNERSHIP.isQuarantined()&&!libVlcReleaseInProgress
         &&PROCESS_VLC_TEARDOWNS.get()==0;
     boolean engineAvailable=!libVlcAttemptedForSource&&vlcVideoLayout!=null
         &&decoderSafe&&DECODER_OWNERSHIP.availableTo(decoderOwnerToken);
@@ -10671,7 +10669,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             new com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot(
                 playbackGeneration,currentMediaId==null?"":currentMediaId,false,
                 playbackNetworkAvailable,
-                !decoderReleaseUnconfirmed&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
+                !DECODER_OWNERSHIP.isQuarantined()&&!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()==0,
                 false,false,false,0,0,false));
       }
       if(!playbackIntelligence.ownsPendingPlaybackEvent(
@@ -10944,7 +10942,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     clearPendingRemoteSource();
     pauseStableDiscovery();
     if(!activityStarted||isFinishing()||isDestroyed()||isAnyPlaybackLockActive()||currentVodPanel!=null)return;
-    if(decoderReleaseUnconfirmed){toast("播放器资源未确认释放，请强制停止应用后重开");return;}
+    if(DECODER_OWNERSHIP.isQuarantined()){toast("播放器资源未确认释放，请强制停止应用后重开");return;}
     if(vodPlayer!=null||vodFallbackBackend!=null)return;
     if(!DECODER_OWNERSHIP.availableTo(decoderOwnerToken)
         ||(!libVlcReleaseInProgress&&PROCESS_VLC_TEARDOWNS.get()>0)){
@@ -11367,7 +11365,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final String url=currentSourceUrl();
     cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();
     releaseLivePlayerSafely();
-    if(decoderReleaseUnconfirmed||libVlcReleaseInProgress||PROCESS_VLC_TEARDOWNS.get()>0){
+    if(DECODER_OWNERSHIP.isQuarantined()||libVlcReleaseInProgress||PROCESS_VLC_TEARDOWNS.get()>0){
       if(info!=null)info.setText("旧播放器资源未确认释放，已停止自动回退");
       return true;
     }
@@ -11728,7 +11726,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   /** Reports the terminal result of the complete queued LibVLC teardown batch. */
   private void releaseLibVlcEngineWithResult(java.util.function.Consumer<Boolean> callback){
     if(callback==null){releaseLibVlcEngine();return;}
-    if(decoderReleaseUnconfirmed){callback.accept(false);return;}
+    if(DECODER_OWNERSHIP.isQuarantined()){callback.accept(false);return;}
     if(libVlcEngine==null&&!libVlcReleaseInProgress){
       releaseDecoderOwnershipIfIdle();
       callback.accept(true);
@@ -11756,10 +11754,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       media3Released=false;
       saveLiveDiagnostic("HANDOFF_MEDIA3_RELEASE_ERROR",failure.getClass().getSimpleName());
     }
-    final boolean media3Confirmed=media3Released&&!decoderReleaseUnconfirmed;
+    final boolean media3Confirmed=media3Released&&!DECODER_OWNERSHIP.isQuarantined();
     try{
       releaseLibVlcEngineWithResult(vlcReleased->
-          completion.accept(media3Confirmed&&vlcReleased&&!decoderReleaseUnconfirmed));
+          completion.accept(media3Confirmed&&vlcReleased&&!DECODER_OWNERSHIP.isQuarantined()));
     }catch(RuntimeException failure){
       saveLiveDiagnostic("HANDOFF_VLC_RELEASE_ERROR",failure.getClass().getSimpleName());
       completion.accept(false);
@@ -11769,7 +11767,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(pendingVlcTeardowns>0)--pendingVlcTeardowns;
     // A terminal failure is not an in-flight operation. Discard pending starts,
     // never execute them, and leave process-wide decoder quarantine closed.
-    if(decoderReleaseUnconfirmed){
+    if(DECODER_OWNERSHIP.isQuarantined()){
       cancelSingleChannelRefresh();
       ++liveTuneRequestSerial;
       revokePendingLiveTune();
@@ -11793,7 +11791,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     libVlcReleaseInProgress=false;
     releaseDecoderOwnershipIfIdle();
     if(libVlcReleaseNotice!=null){uiHandler.removeCallbacks(libVlcReleaseNotice);libVlcReleaseNotice=null;}
-    if(decoderReleaseUnconfirmed)return;
+    if(DECODER_OWNERSHIP.isQuarantined())return;
     // Keep playback admission closed across the release -> next tune handoff.
     // A worker on another thread must never observe a transient idle window.
     ArrayList<Runnable> callbacks=new ArrayList<>(libVlcReleaseCallbacks);
@@ -11825,7 +11823,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(old!=null||usingLibVlc){coverLivePicture();pauseStableDiscovery();}
     libVlcEngine=null;usingLibVlc=false;libVlcRebuffering=false;libVlcVideoOutputReady=false;libVlcAudioTrackReady=false;resetLibVlcHealthEvidence();libVlcStableRecorded=false;
     if(vlcVideoLayout!=null)vlcVideoLayout.setVisibility(View.GONE);
-    if(afterRelease!=null&&!decoderReleaseUnconfirmed){
+    if(afterRelease!=null&&!DECODER_OWNERSHIP.isQuarantined()){
       if(libVlcReleaseInProgress)libVlcReleaseCallbacks.add(afterRelease);
       else if(old==null){afterRelease.run();return;}
       else libVlcReleaseCallbacks.add(afterRelease);
@@ -11858,7 +11856,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(!released){
         // Publish terminal quarantine before removing the in-flight count.
         // Native state is unknown: no new decoder even after Activity recreation.
-        decoderReleaseUnconfirmed=true;
+        
         DECODER_OWNERSHIP.quarantine(decoderOwnerToken);
         saveLiveDiagnostic("VLC_RELEASE_BARRIER_RETAINED","native teardown not confirmed");
       }
@@ -11871,7 +11869,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       saveLiveDiagnostic("VLC_RELEASE_QUEUE_ERROR",rejected.getClass().getSimpleName());
       // Never bypass the serial native queue: an earlier JNI operation may
       // still be running. Mark the rejected operation terminal, not pending.
-      decoderReleaseUnconfirmed=true;
+      
       DECODER_OWNERSHIP.quarantine(decoderOwnerToken);
       PROCESS_VLC_TEARDOWNS.decrementAndGet();
       finishLibVlcRelease(false);
@@ -13487,7 +13485,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean mayAppendInitialLivePreview(){
     return roomFullRebuildCompletedAt<=0L&&catalogueSnapshotTrusted&&activityStarted
         &&currentVodPanel==null&&vodPlayer==null&&vodFallbackBackend==null
-        &&!libVlcReleaseInProgress&&!decoderReleaseUnconfirmed&&PROCESS_VLC_TEARDOWNS.get()==0
+        &&!libVlcReleaseInProgress&&!DECODER_OWNERSHIP.isQuarantined()&&PROCESS_VLC_TEARDOWNS.get()==0
         &&(player!=null||libVlcEngine!=null);
   }
   private void reloadDeferredCatalogueIfIdle(){
@@ -13903,12 +13901,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         vodPlayer!=null||vodFallbackBackend!=null||(activityStarted&&currentVodPanel!=null),
         !libVlcReleaseCallbacks.isEmpty()||liveVlcReleaseContinuation!=null||pendingVodStartAfterRelease!=null,
         libVlcReleaseInProgress||pendingVlcTeardowns>0||PROCESS_VLC_TEARDOWNS.get()>0,
-        decoderReleaseUnconfirmed,DECODER_OWNERSHIP.availableTo(decoderOwnerToken));
+        DECODER_OWNERSHIP.isQuarantined(),DECODER_OWNERSHIP.availableTo(decoderOwnerToken));
   }
   private void setSourceUpdatePlaybackActive(boolean active){
     SourceUpdateActivityPolicy.notePressure(android.os.SystemClock.elapsedRealtime());
     SourceUpdateActivityPolicy.setPlaybackActive(active||!sourceUpdatePlaybackMayClear());
   }
-  protected void onStop(){com.github.catvod.Runtime.clearActivity(this);boolean replayWasActive=replaySession!=null;boolean replayLiveRestored=abandonReplaySessionForLifecycle();cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;stopPlaybackNetworkMonitor();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);setLivePlaybackScreenAwake(false);cancelActiveVodCatalogue();if(vodSpiderSessions!=null)vodSpiderSessions.closeAll();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=(replayWasActive?replayLiveRestored:FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!decoderReleaseUnconfirmed&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null)));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
+  protected void onStop(){com.github.catvod.Runtime.clearActivity(this);boolean replayWasActive=replaySession!=null;boolean replayLiveRestored=abandonReplaySessionForLifecycle();cancelSingleChannelRefresh();revokePendingVodStart();clearPendingRemoteZap();stopInitialDiscoveryProgressTicker();stopLiveUiStallProbe();backgroundCatalogueReloadGeneration++;activityStarted=false;stopPlaybackNetworkMonitor();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();if(startupAutoResumeTask!=null){uiHandler.removeCallbacks(startupAutoResumeTask);startupAutoResumeTask=null;}remoteLockUiActive=false;if(remoteParentLockManager!=null)remoteParentLockManager.stop();updateChildUsage();childLockLastElapsed=0L;childLockLastWall=0L;if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);setLivePlaybackScreenAwake(false);cancelActiveVodCatalogue();if(vodSpiderSessions!=null)vodSpiderSessions.closeAll();if(networkSpeedUpdater!=null){uiHandler.removeCallbacks(networkSpeedUpdater);networkSpeedUpdater=null;}if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing()){checkpointVodHistory();vodPlayerDialog.dismiss();}super.onStop();saveLastChannel();resumePlaybackOnStart=(replayWasActive?replayLiveRestored:FullDiscoveryProgressPolicy.shouldResumeAfterBackground(roomFullRebuildCompletedAt,currentVodPanel==null&&selected>=0&&selected<channels.size(),!DECODER_OWNERSHIP.isQuarantined()&&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null)));++liveTuneRequestSerial;revokePendingLiveTune();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();releaseVodPlayerSafely(null);setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
   protected void onDestroy(){com.github.catvod.Runtime.clearActivity(this);abandonReplaySessionForLifecycle();replayProgrammeQuerySerial++;cancelSingleChannelRefresh();activityStarted=false;stopPlaybackNetworkMonitor();++liveTuneRequestSerial;revokePendingLiveTune();clearPendingRemoteZap();closeFullscreenChannelMenu();clearLiveOverlayCallbacks();invalidateVodPosterSession();vodPosterCache.evictAll();revokePendingVodStart();stopLiveUiStallProbe();cancelActiveVodCatalogue();if(vodSpiderSessions!=null)vodSpiderSessions.close();cataloguePersistWorker.shutdown();cancelBufferingFallback();cancelPlaybackWatchdog();cancelAudioTrackCheck();if(remoteLockTaskActive){try{stopLockTask();}catch(Exception ignored){}remoteLockTaskActive=false;}if(remoteParentLockManager!=null)remoteParentLockManager.shutdown();if(remoteParentLockDialog!=null&&remoteParentLockDialog.isShowing())remoteParentLockDialog.dismiss();if(childLockTicker!=null)uiHandler.removeCallbacks(childLockTicker);if(childLockDialog!=null&&childLockDialog.isShowing())childLockDialog.dismiss();setLivePlaybackScreenAwake(false);if(vodPlayerDialog!=null&&vodPlayerDialog.isShowing())vodPlayerDialog.dismiss();releaseVodPlayerSafely(null);releaseLivePlayerSafely();releaseLibVlcEngine();releaseVodFallback();if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);super.onDestroy();catalogueFilterGeneration++;catalogueFilterWorker.shutdownNow();startupStatusWorker.shutdownNow();worker.shutdownNow();posterWorker.shutdownNow();vodWorker.shutdownNow();vodMetadataWorker.shutdownNow();vodSourceWorker.shutdownNow();setSourceUpdatePlaybackActive(false);setSourceUpdateActivityActive(false);stopMainThreadAnrSampler();}
 }
