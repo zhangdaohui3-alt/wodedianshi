@@ -5,6 +5,7 @@ import android.os.Build;
 import android.webkit.CookieManager;
 
 import com.github.catvod.net.Net;
+import com.github.catvod.net.NetOptions;
 import com.github.catvod.utils.Local;
 
 import org.json.JSONArray;
@@ -87,9 +88,11 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         }, site.key);
         this.local = new Local(site.key);
 
+        Object createdEngine = null;
         try {
             Class<?> type = Class.forName(QUICK_JS_CLASS);
-            this.engine = type.getConstructor().newInstance();
+            createdEngine = type.getConstructor().newInstance();
+            this.engine = createdEngine;
             bindHost(type);
             String transformed = transformSource(source);
             evaluate("globalThis.__mytvExt=" + JSONObject.quote(site.ext == null ? "" : site.ext) + ";\n"
@@ -104,6 +107,12 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                     Math.min(10000, site.timeoutSeconds * 1000L), "spider-init.js");
             invoke("init", new Object[]{site.ext == null ? "" : site.ext}, Math.min(10000, site.timeoutSeconds * 1000L));
         } catch (Exception failure) {
+            if (createdEngine != null) {
+                try { createdEngine.getClass().getMethod("cancelPending").invoke(createdEngine); }
+                catch (Exception ignored) { }
+                try { createdEngine.getClass().getMethod("close").invoke(createdEngine); }
+                catch (Exception ignored) { }
+            }
             net.close();
             throw failure;
         }
@@ -197,6 +206,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
 
     private String requestJson(String url, String options) {
         try {
+            if (NetOptions.from(options).getBuffer() != 0)
+                throw new IllegalArgumentException("当前 QuickJS Spider 仅支持文本 net.req；二进制与流式响应尚未接入");
             Object[] parts = net.reqParts(url, options);
             JSONObject result = new JSONObject(String.valueOf(parts[0]));
             Object content = parts.length > 1 ? parts[1] : "";
