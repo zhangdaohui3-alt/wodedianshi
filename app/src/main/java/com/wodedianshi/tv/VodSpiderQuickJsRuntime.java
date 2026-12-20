@@ -717,7 +717,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private void closeGeneratorStreams(String id) {
         String owner = "__generator:" + id;
         for (Map.Entry<String, StreamHandle> entry : streams.entrySet()) {
-            if (owner.equals(entry.getValue().ownerSession)) closeStream(entry.getKey());
+            if (owner.equals(entry.getValue().ownerGenerator)) closeStream(entry.getKey());
         }
     }
 
