@@ -239,7 +239,7 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
 
     /** Called only by the shared lifecycle worker, never by the UI. */
     boolean releaseAndConfirm() {
-        revoke();
+        // Every caller revokes on the UI thread before queueing native teardown.
         return engine.release();
     }
 
