@@ -4,6 +4,13 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class VodLibVlcRetryPolicyTest {
+    @Test public void allowsLibVlcOnlyWhenAllRequiredHeadersCanBeForwarded() {
+        assertTrue(VodLibVlcRetryPolicy.canForwardRequestHeaders(""));
+        assertTrue(VodLibVlcRetryPolicy.canForwardRequestHeaders(null));
+        assertFalse(VodLibVlcRetryPolicy.canForwardRequestHeaders("Cookie"));
+        assertFalse(VodLibVlcRetryPolicy.canForwardRequestHeaders("Authorization,Origin"));
+    }
+
     @Test public void allowsOneRetryForHttpRouteWithSupportedHeaders() {
         assertTrue(VodLibVlcRetryPolicy.shouldRetrySoftwareDecoder(
                 false, "https://media.example/movie.m3u8", ""));
