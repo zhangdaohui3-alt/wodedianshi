@@ -123,11 +123,11 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         Method bindAsync = type.getMethod("bindAsync", String.class, asyncType);
         await((Future<?>) bindAsync.invoke(engine, "__mytv_json", asyncFunction(args -> {
             String url = stringArg(args, 0), options = stringArg(args, 1);
-            return async(() -> jsonValue(net.json(url, options)));
+            return async(() -> net.json(url, options));
         })), 5000);
         await((Future<?>) bindAsync.invoke(engine, "__mytv_req", asyncFunction(args -> {
             String url = stringArg(args, 0), options = stringArg(args, 1);
-            return async(() -> jsonValue(requestJson(url, options)));
+            return async(() -> requestJson(url, options));
         })), 5000);
         await((Future<?>) bindAsync.invoke(engine, "__mytv_get", asyncFunction(args -> {
             String url = stringArg(args, 0);
@@ -142,7 +142,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         Method bind = type.getMethod("bind", String.class, functionType);
         await((Future<?>) bind.invoke(engine, "__mytv_local_get", syncFunction(args -> {
             String value = local.get(stringArg(args, 0));
-            return value == null ? null : jsonValue(value);
+            return value;
         })), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_local_set", syncFunction(args -> {
             local.set(stringArg(args, 0), stringArg(args, 1));
