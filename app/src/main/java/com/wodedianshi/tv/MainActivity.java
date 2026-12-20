@@ -10551,7 +10551,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus status=
         com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED;
     if(action==com.wodedianshi.domain.recovery.PlaybackRecoveryPolicy.Action.RETRY_SAME_SOURCE){
-      if(vodRouteRetryPending)return;
+      pendingVodRecoveryDecision=decision;
+      if(vodRouteRetryPending){
+        completePendingVodEngineRecovery(
+            com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
+        return;
+      }
       final long retryGeneration=event.sessionGeneration;
       final VodItem retryItem=activeVodItem;
       final long resume=vodUsingLibVlc
