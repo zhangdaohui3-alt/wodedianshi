@@ -246,8 +246,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
 
     private String requestJson(String url, String options) {
         try {
-            if (NetOptions.from(options).getBuffer() != 0)
-                throw new IllegalArgumentException("当前 QuickJS Spider 仅支持文本 net.req；二进制与流式响应尚未接入");
+            // CatVod buffer=3 returns raw bytes; bridge them as Base64 and decode to ArrayBuffer in QuickJS.
             Object[] parts = net.reqParts(url, options);
             JSONObject result = new JSONObject(String.valueOf(parts[0]));
             Object content = parts.length > 1 ? parts[1] : "";
@@ -346,7 +345,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return "const __mytvNet={"
                 + "options:o=>Object.assign({},o||{},{headers:Object.assign({},globalThis.__mytvDefaultHeaders,(o&&o.headers)||{})}),"
                 + "json:async(u,o={})=>JSON.parse(await __mytv_json(u,JSON.stringify(__mytvNet.options(o)))),"
-                + "req:async(u,o={})=>JSON.parse(await __mytv_req(u,JSON.stringify(__mytvNet.options(o)))),"
+                + "req:async(u,o={})=>{const r=JSON.parse(await __mytv_req(u,JSON.stringify(__mytvNet.options(o))));if(r.encoding==='base64'){const s=r.content||'',a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}r.content=out.buffer;}return r;},"
                 + "get:async(u,h={})=>await __mytv_get(u,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
                 + "post:async(u,b,h={})=>await __mytv_post(u,b,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
                 + "getCookie:u=>__mytv_cookie_get(u),setCookie:(u,c)=>__mytv_cookie_set(u,c),"
