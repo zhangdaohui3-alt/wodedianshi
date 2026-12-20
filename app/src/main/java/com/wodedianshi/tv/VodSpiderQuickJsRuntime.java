@@ -259,22 +259,32 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private static final class StreamHandle {
         final Net.StreamResult response;
         final String ownerSession;
+        final String ownerGenerator;
         // Serialize concurrent reads without holding the response monitor: close() must
         // remain able to disconnect the upstream socket while a read is blocked.
         final Object readLock = new Object();
-        StreamHandle(Net.StreamResult response, String ownerSession) {
+        StreamHandle(Net.StreamResult response, String ownerSession, String ownerGenerator) {
             this.response = response;
             this.ownerSession = ownerSession;
+            this.ownerGenerator = ownerGenerator;
         }
     }
 
     private String openStreamHandle(String owner, String url, String options) throws Exception {
         ensureOpen();
-        Net client = owner.isEmpty() || owner.startsWith("__generator:") ? net : requireSession(owner);
+        String sessionOwner = owner == null ? "" : owner;
+        String generatorOwner = "";
+        if (sessionOwner.startsWith("__generator:")) {
+            String combined = sessionOwner.substring("__generator:".length());
+            int separator = combined.indexOf(':');
+            generatorOwner = separator < 0 ? combined : combined.substring(0, separator);
+            sessionOwner = separator < 0 ? "" : combined.substring(separator + 1);
+        }
+        Net client = sessionOwner.isEmpty() ? net : requireSession(sessionOwner);
         Future<Net.StreamResult> pending = client.requestStreamAsync(url, NetOptions.from(options));
         Net.StreamResult response = (Net.StreamResult) await(pending, 30000);
         String id = Long.toString(streamIds.incrementAndGet());
-        streams.put(id, new StreamHandle(response, owner));
+        streams.put(id, new StreamHandle(response, sessionOwner, generatorOwner));
         JSONObject result = new JSONObject();
         result.put("id", id);
         result.put("code", response.code);
@@ -310,7 +320,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
 
     private void closeStreamsForSession(String owner) {
         for (Map.Entry<String, StreamHandle> entry : streams.entrySet()) {
-            if (owner.equals(entry.getValue().ownerSession)) closeStream(entry.getKey());
+            if (owner.equals(entry.getValue().ownerGenerator)) closeStream(entry.getKey());
         }
     }
 
@@ -530,7 +540,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "const __mytvDecodeBinary=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;"
                 + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}return out.buffer;};"
                 + "let __mytvActiveGeneratorId=null;const __mytvGenerators=new Map();let __mytvGeneratorSequence=0;"
-                + "const __mytvOpenStream=async(owner,u,o={})=>{if(!owner&&__mytvActiveGeneratorId)owner='__generator:'+__mytvActiveGeneratorId;"
+                + "const __mytvOpenStream=async(owner,u,o={})=>{if(__mytvActiveGeneratorId)owner='__generator:'+__mytvActiveGeneratorId+(owner?':'+owner:'');"
                 + "const r=JSON.parse(await __mytv_stream_open(owner,u,JSON.stringify(__mytvNet.options(o))));let closed=false;"
                 + "return {__mytvStreamId:r.id,code:r.code,headers:r.headers||{},contentType:r.contentType||'',read:async(size=65536)=>{if(closed)return null;"
                 + "const v=JSON.parse(await __mytv_stream_read(r.id,size));if(v.eof){closed=true;__mytv_stream_close(r.id);return null;}return __mytvDecodeBinary(v.content||'');},"
