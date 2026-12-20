@@ -2940,7 +2940,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(!entry.enabled&&!VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,true))
                 throw new IOException("无法启用 Spider 配置");
               if(vodSpiderSessions==null)throw new IOException("Spider 运行时尚未初始化");
-              VodSpiderJavaRuntime runtime=vodSpiderSessions.open(entry.site);
+              VodSpiderRuntime runtime=vodSpiderSessions.open(entry.site);
               String home=runtime.homeContent(true);
               int categoryCount=VodSpiderCatalogueParser.parseCategories(home).size();
               int videoCount=0;
@@ -4213,7 +4213,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           try{
             VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
             if(site==null||vodSpiderSessions==null)continue;
-            VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
+            VodSpiderRuntime runtime=vodSpiderSessions.open(site);
             String payload=runtime.detailContent(java.util.Collections.singletonList(vodId));
             List<VodSpiderCatalogueParser.Item> records=VodSpiderCatalogueParser.parseItems(payload);
             VodSpiderCatalogueParser.Item record=null;
@@ -5554,7 +5554,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ArrayList<VodItem> items=new ArrayList<>();
     int requestedPage=Math.max(1,Math.min(9999,page));
     if(site==null||vodSpiderSessions==null)return items;
-    VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
+    VodSpiderRuntime runtime=vodSpiderSessions.open(site);
     String payload;
     if(keyword!=null&&!keyword.trim().isEmpty()){
       payload=runtime.searchContent(keyword,site.quickSearch,String.valueOf(requestedPage));
@@ -6105,7 +6105,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
           if(site==null)throw new IOException("Spider来源已停用或删除");
           if(vodSpiderSessions==null)throw new IOException("Spider运行时未初始化");
-          VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
+          VodSpiderRuntime runtime=vodSpiderSessions.open(site);
           String payload=runtime.detailContent(java.util.Collections.singletonList(vodId));
           List<VodSpiderCatalogueParser.Item> records=VodSpiderCatalogueParser.parseItems(payload);
           VodSpiderCatalogueParser.Item record=null;
@@ -6183,7 +6183,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // open() registers the per-site loopback proxy before Spider.init(),
           // so playerContent/proxyUrl and subsequent proxy(Map) requests share one live route.
           spiderSourceId=VodSpiderSessionManager.sourceId(site);
-          VodSpiderJavaRuntime runtime=vodSpiderSessions.open(site);
+          VodSpiderRuntime runtime=vodSpiderSessions.open(site);
           String payload=runtime.playerContent(flag,episodeId,java.util.Collections.emptyList());
           play=VodSpiderProtocol.parsePlayerContent(payload);
           if(play.kind==VodSpiderProtocol.PlayKind.NEEDS_PARSER){
