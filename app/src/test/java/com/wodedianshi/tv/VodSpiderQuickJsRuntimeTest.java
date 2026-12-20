@@ -17,7 +17,24 @@ public class VodSpiderQuickJsRuntimeTest {
                 + "export default class Demo extends Spider { homeContent(){ return {list: []}; } }";
         String transformed = VodSpiderQuickJsRuntime.transformSource(source);
         assertFalse(transformed.contains("import {Spider"));
+        assertTrue(transformed.contains("const {Spider,page,link}=globalThis.__mytvCatVod;"));
         assertTrue(transformed.contains("globalThis.__MyTVSpiderClass = class Demo extends Spider"));
+    }
+
+    @Test public void rewritesCatVodHelperImportsAndAliases() {
+        String source = "import {Spider, net, local, js, htmlQuery, md5X as digest} from 'catvod';"
+                + "export default class Demo extends Spider {}";
+        String transformed = VodSpiderQuickJsRuntime.transformSource(source);
+        assertTrue(transformed.contains("const {Spider,net,local,js,htmlQuery,md5X:digest}=globalThis.__mytvCatVod;"));
+    }
+
+    @Test public void rejectsUnsupportedCatVodImportsExplicitly() {
+        try {
+            VodSpiderQuickJsRuntime.transformSource("import {Spider, dialog} from 'catvod'; export default class Demo {}");
+            fail("unsupported host helpers must fail during import validation");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("尚不支持 catvod 导入项"));
+        }
     }
 
     @Test public void rejectsExternalImportsInsteadOfSilentlyReturningEmptyData() {
