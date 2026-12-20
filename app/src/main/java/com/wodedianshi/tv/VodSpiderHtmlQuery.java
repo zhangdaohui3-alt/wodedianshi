@@ -46,12 +46,24 @@ public final class VodSpiderHtmlQuery {
             requireName(name, "query");
             JSONObject query = queries.optJSONObject(name);
             if (query == null) throw new IllegalArgumentException("query must be an object: " + name);
+            for (Iterator<String> options = query.keys(); options.hasNext();) {
+                String option = options.next();
+                if (!"selector".equals(option) && !"fields".equals(option) && !"maxRows".equals(option))
+                    throw new IllegalArgumentException("unknown query option: " + option);
+            }
             String selector = requiredString(query, "selector");
             QueryParser.parse(selector);
             JSONObject fields = query.optJSONObject("fields");
             if (fields == null || fields.length() < 1 || fields.length() > MAX_FIELDS)
                 throw new IllegalArgumentException("fields must contain 1..32 entries: " + name);
-            int maxRows = query.has("maxRows") ? query.optInt("maxRows", -1) : MAX_ROWS;
+            Object rawMaxRows = query.opt("maxRows");
+            int maxRows = MAX_ROWS;
+            if (rawMaxRows != null) {
+                if (!(rawMaxRows instanceof Number)
+                        || ((Number) rawMaxRows).doubleValue() != ((Number) rawMaxRows).intValue())
+                    throw new IllegalArgumentException("maxRows must be an integer");
+                maxRows = ((Number) rawMaxRows).intValue();
+            }
             if (maxRows < 1 || maxRows > MAX_ROWS)
                 throw new IllegalArgumentException("maxRows must be 1..1024: " + name);
             ArrayList<FieldPlan> fieldPlans = new ArrayList<>();
@@ -79,6 +91,7 @@ public final class VodSpiderHtmlQuery {
 
         Document document = Jsoup.parse(source);
         JSONObject result = new JSONObject();
+        int resultChars = 0;
         for (QueryPlan query : validated) {
             Elements rows = document.select(query.selector);
             JSONArray values = new JSONArray();
@@ -97,6 +110,10 @@ public final class VodSpiderHtmlQuery {
                                 ? JSONObject.NULL : readField(matches.get(0), field.attribute));
                     }
                 }
+                String rowJson = record.toString();
+                resultChars += rowJson.length() + 1;
+                if (resultChars > MAX_RESULT_CHARS)
+                    throw new IllegalArgumentException("HTML query result exceeds 1 MiB limit");
                 values.put(record);
             }
             result.put(query.name, values);
