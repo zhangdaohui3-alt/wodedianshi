@@ -1,6 +1,7 @@
 package com.wodedianshi.tv;
 
 import android.content.Context;
+import android.os.Build;
 import android.webkit.CookieManager;
 
 import com.github.catvod.net.Net;
@@ -56,6 +57,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private VodSpiderQuickJsRuntime(Context context, VodSpiderSiteConfig site) throws Exception {
         if (context == null || site == null) throw new IllegalArgumentException("QuickJS context and site are required");
         this.site = site;
+        if (Build.VERSION.SDK_INT < 24)
+            throw new IllegalStateException("QuickJS-NG Spider 需要 Android 7.0/API 24 或更高版本");
         com.github.catvod.Runtime.setContext(context.getApplicationContext());
         URI api = VodSpiderHttpClient.validateHttpUrl(site.api);
         VodSpiderHttpClient.Response downloaded = VodSpiderHttpClient.getFollowingRedirects(
@@ -243,7 +246,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
 
     static String transformSource(String source) {
         if (source == null || source.trim().isEmpty()) throw new IllegalArgumentException("QuickJS Spider source is empty");
-        String transformed = source.replaceAll("(?m)^\\s*import\\s*\\{[^}]*}\\s*from\\s*(['\"])catvod\\1\\s*;?\\s*", "");
+        String normalized = source.startsWith("\uFEFF") ? source.substring(1) : source;
+        String transformed = normalized.replaceAll("(?m)^\\s*import\\s*\\{[^}]*}\\s*from\\s*(['\"])catvod\\1\\s*;?\\s*", "");
         if (transformed.matches("(?s).*\\bimport\\s+.*"))
             throw new IllegalArgumentException("当前 QuickJS 适配器只支持 catvod 内建导入；外部模块导入尚未接通");
         transformed = transformed.replaceFirst("\\bexport\\s+default\\s+class\\b",
