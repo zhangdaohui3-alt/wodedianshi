@@ -97,9 +97,10 @@ public class JsTest {
         assertNotNull(QuickJS.lastFuture);
         js.close();
         long closeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        while (!pending.isDone() && System.nanoTime() < closeDeadline) Thread.yield();
+        while ((!pending.isDone() || !QuickJS.lastFuture.isCancelled()
+                || QuickJS.closeCount.get() == 0) && System.nanoTime() < closeDeadline) Thread.yield();
         assertTrue(pending.isCancelled() || pending.isCompletedExceptionally());
-        assertTrue(QuickJS.lastFuture.isCancelled());
+        assertTrue("native evaluation future must observe interruption", QuickJS.lastFuture.isCancelled());
         assertEquals(1, QuickJS.closeCount.get());
         assertNotNull(QuickJS.closeThreadName);
         assertTrue("native QuickJS close must run on its evaluation owner thread",
