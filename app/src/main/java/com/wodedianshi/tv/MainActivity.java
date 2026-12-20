@@ -4146,10 +4146,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * same episode; this avoids silently jumping to a different cut or series.
    */
   private boolean retryNextSpiderSourceAlternative(VodItem item,long resumePosition){
-    if(item==null||item.sourceAlternatives==null||item.sourceAlternatives.isEmpty()
-        ||vodRouteRetryPending)return false;
+    if(item==null||vodRouteRetryPending||!hasAttemptableSpiderSourceAlternative(item))return false;
     String episodeName=spiderEpisodeName(item);
-    if(episodeName.isEmpty())return false;
     final String wanted=normalizeSpiderEpisodeName(episodeName);
     if(wanted.isEmpty())return false;
     final long expectedSession=vodSessionGeneration;
@@ -4160,10 +4158,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     try{
       vodSourceWorker.execute(()->{
         VodItem next=null;
+        final int[] lastExaminedAlternative={-1};
         for(int alternativeIndex=0;alternativeIndex<alternatives.size();alternativeIndex++){
-          VodItem alternative=alternatives.get(alternativeIndex);
           if(Thread.currentThread().isInterrupted())break;
-          if(alternative==null||alternative.identifier==null)continue;
+          lastExaminedAlternative[0]=alternativeIndex;
+          VodItem alternative=alternatives.get(alternativeIndex);
+          if(alternative==null
+              ||!VodSourceAlternativePolicy.isSupportedProviderIdentifier(alternative.identifier))continue;
           // A same-title catalogue pool can contain CMS, T4 and Spider cards.
           // Resolve CMS/T4 alternatives against the exact episode label before
           // falling through to the Java/JAR Spider path.
@@ -4247,12 +4248,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           vodRouteRetryPending=false;
           if(isFinishing()||isDestroyed()||!activityStarted||currentVodPanel==null)return;
           if(selected==null){
+            // Remove only candidates actually examined. An interrupted worker keeps
+            // its unvisited tail, so the next recovery snapshot and executor agree.
+            if(lastExaminedAlternative[0]>=0&&activeVodItem==item){
+              List<VodItem> remaining=VodSourceAlternativePolicy.after(
+                  alternatives,lastExaminedAlternative[0]);
+              item.sourceAlternatives.clear();
+              item.sourceAlternatives.addAll(remaining);
+            }
             saveLiveDiagnostic("VOD_SPIDER_CROSS_SOURCE_EXHAUSTED",
-                "no exact episode match; automatic title-only fallback refused");
-            // This async lookup was accepted as the coordinator's SWITCH_SOURCE
-            // action. If every provider fails the exact-episode check, report
-            // FAILED to the same decision token so the coordinator can exhaust
-            // recovery or stop; otherwise the dead session remains pending forever.
+                "examined="+(lastExaminedAlternative[0]+1)
+                    +" remaining="+(item.sourceAlternatives==null?0:item.sourceAlternatives.size())
+                    +" reason=no exact episode match; title-only fallback refused");
+            // The coordinator is re-evaluated against the reduced candidate set.
             if(pendingVodRecoveryDecision!=null){
               completePendingVodEngineRecovery(
                   com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.FAILED);
@@ -10391,17 +10399,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!hasControl)return true;
       }
     }
-    // The recovery coordinator must see cross-provider alternatives too.
-    // retryNextSpiderSourceAlternative() resolves them against the exact episode;
-    // hiding them here prevents the coordinator from ever requesting that retry.
-    if(item.sourceAlternatives!=null){
-      for(VodItem alternative:item.sourceAlternatives){
-        if(alternative!=null&&alternative.identifier!=null
-            &&!alternative.identifier.trim().isEmpty())return true;
-      }
-    }
+    // Use the same provider/episode eligibility gate as the retry executor.
+    if(hasAttemptableSpiderSourceAlternative(item))return true;
     return item.cmsRouteCandidates!=null
         &&VodEpisodeRoutePolicy.nextCandidateIndex(item.cmsRouteCandidates,item.url)>=0;
+  }
+  private static boolean hasAttemptableSpiderSourceAlternative(VodItem item){
+    if(item==null||item.sourceAlternatives==null||item.sourceAlternatives.isEmpty())return false;
+    String episodeName=spiderEpisodeName(item);
+    ArrayList<String> identifiers=new ArrayList<>(item.sourceAlternatives.size());
+    for(VodItem alternative:item.sourceAlternatives)
+      identifiers.add(alternative==null?null:alternative.identifier);
+    return VodSourceAlternativePolicy.hasAttemptable(identifiers,episodeName);
   }
   private com.wodedianshi.domain.SystemIntelligenceCoordinator.PlaybackSnapshot
       vodRecoverySnapshot(long generation,String mediaId){
