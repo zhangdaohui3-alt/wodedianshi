@@ -9,6 +9,36 @@ public final class VodSourceAlternativePolicy {
     private VodSourceAlternativePolicy() {}
 
     /**
+     * Whether a provider identifier is understood by the cross-source retry executor.
+     * Keep this whitelist aligned with retryNextSpiderSourceAlternative().
+     */
+    public static boolean isSupportedProviderIdentifier(String identifier) {
+        if (identifier == null) return false;
+        String value = identifier.trim();
+        if (value.startsWith("cms:")) return value.length() > 4;
+        if (value.startsWith("t4:")) return value.length() > 3;
+        String[] parts = value.split(":", -1);
+        return parts.length == 3 && "spider".equals(parts[0])
+                && !parts[1].trim().isEmpty() && !parts[2].trim().isEmpty();
+    }
+
+    /**
+     * Snapshot and executor share this exact eligibility test. It only promises
+     * that a lookup can be attempted; the provider must still expose this episode.
+     */
+    public static boolean hasAttemptable(List<String> providerIdentifiers,
+                                         String episodeName) {
+        if (VodEpisodeRoutePolicy.normalizeEpisodeName(episodeName).isEmpty()
+                || providerIdentifiers == null || providerIdentifiers.isEmpty()) {
+            return false;
+        }
+        for (String identifier : providerIdentifiers) {
+            if (isSupportedProviderIdentifier(identifier)) return true;
+        }
+        return false;
+    }
+
+    /**
      * Returns only candidates after the selected provider. Previously attempted
      * providers are intentionally excluded so failover cannot cycle backwards.
      */
