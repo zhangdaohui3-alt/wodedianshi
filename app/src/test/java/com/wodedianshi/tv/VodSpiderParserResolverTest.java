@@ -130,7 +130,7 @@ public class VodSpiderParserResolverTest {
             server.start();
 
             VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
-                    "{\\"parse\\":1,\\"jx\\":\\"https://unused.example/jx?url=\\","
+                    "{\\"parse\\":1,\\"jx\\":\\"1\\","
                             + "\\"url\\":\\"https://page.example/watch\\","
                             + "\\"header\\":{\\"Referer\\":\\"https://site.example/\\"}}");
             java.util.Map<String,String> parserHeaders = new java.util.LinkedHashMap<>();
