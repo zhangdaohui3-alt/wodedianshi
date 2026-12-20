@@ -179,6 +179,12 @@ public final class VodSpiderSiteConfig {
                 searchable,quickSearch,headers,parsers);
     }
 
+    /** Returns the same descriptor with a config-relative script/API URL resolved. */
+    public VodSpiderSiteConfig withApi(String resolvedApi) {
+        return new VodSpiderSiteConfig(key,name,resolvedApi,jar,ext,timeoutSeconds,
+                searchable,quickSearch,headers,parsers);
+    }
+
     /** Stable, non-executable descriptor snapshot for the separate Spider registry. */
     public JSONObject toJson(boolean enabled) throws JSONException {
         JSONObject object = new JSONObject().put("type", 3).put("key", key).put("name", name)
