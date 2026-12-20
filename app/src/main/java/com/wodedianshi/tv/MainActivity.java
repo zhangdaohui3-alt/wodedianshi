@@ -100,7 +100,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }
         }
       });
-    }catch(RuntimeException failure){quarantineMedia3Release("release listener registration failed",expectedLeaseGeneration);}
+    }catch(RuntimeException failure){saveLiveDiagnostic("MEDIA3_RELEASE_LISTENER_ERROR",failure.getClass().getSimpleName());}
   }
   // stop() releases loaded playback resources; release() disposes the player.
   // Clearing the playlist on every successful stop sends an unnecessary
@@ -125,16 +125,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void releaseMedia3Confirmed(ExoPlayer old){
     final long expectedLeaseGeneration=DECODER_OWNERSHIP.generation();
-    long start=android.os.SystemClock.elapsedRealtime();
     try{
       noteUiDecoderStage("Media3 release begin");
       old.release();
       noteUiDecoderStage("Media3 release returned");
-      // The default release timeout is 500ms. A callback may be queued rather
-      // than delivered synchronously; treat reaching that bound conservatively.
-      if(android.os.SystemClock.elapsedRealtime()-start>=
-          androidx.media3.exoplayer.ExoPlayer.Builder.DEFAULT_RELEASE_TIMEOUT_MS)
-        quarantineMedia3Release("release reached timeout budget",expectedLeaseGeneration);
+      // A normally returned release() is confirmation. Only an actual
+      // release/detach timeout reported by the player listener is uncertain;
+      // elapsed wall-clock time alone must not quarantine all future playback.
     }catch(RuntimeException|LinkageError failure){
       quarantineMedia3Release(failure.getClass().getSimpleName(),expectedLeaseGeneration);
     }finally{releaseDecoderOwnershipIfIdle();}
