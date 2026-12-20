@@ -2,6 +2,7 @@ package com.wodedianshi.tv;
 
 import android.content.Context;
 import android.os.Build;
+import android.util.Log;
 import android.webkit.CookieManager;
 
 import com.github.catvod.net.Net;
@@ -175,6 +176,20 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 VodSpiderCrypto.aesX(stringArg(args, 0), booleanArg(args, 1),
                         stringArg(args, 2), booleanArg(args, 3), stringArg(args, 4),
                         stringArg(args, 5), booleanArg(args, 6)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_log", syncFunction(args -> {
+            String level = stringArg(args, 0);
+            StringBuilder message = new StringBuilder();
+            if (args != null) for (int i = 1; i < args.length; i++) {
+                if (i > 1) message.append(' ');
+                message.append(String.valueOf(args[i]));
+            }
+            String value = message.toString();
+            if ("error".equalsIgnoreCase(level)) Log.e("MyTV-QuickJS", value);
+            else if ("warn".equalsIgnoreCase(level)) Log.w("MyTV-QuickJS", value);
+            else if ("info".equalsIgnoreCase(level)) Log.i("MyTV-QuickJS", value);
+            else Log.d("MyTV-QuickJS", value);
+            return null;
+        })), 5000);
     }
 
     private static CompletableFuture<Object> async(java.util.concurrent.Callable<Object> task) {
@@ -332,7 +347,10 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "globalThis.md5X=value=>__mytv_md5(String(value));"
                 + "globalThis.aesX=(mode,encrypt,data,dataBase64,key,iv,outputBase64)=>"
                 + "__mytv_aes(mode,encrypt,data,dataBase64,key,iv,outputBase64);"
-                + "const __mytvLocal={get:k=>{const v=__mytv_local_get(k);return v===null?null:JSON.parse(v);},"
+                + "globalThis.console={log:(...a)=>__mytv_log('log',...a),debug:(...a)=>__mytv_log('debug',...a),"
+                + "info:(...a)=>__mytv_log('info',...a),warn:(...a)=>__mytv_log('warn',...a),error:(...a)=>__mytv_log('error',...a),"
+                + "trace:(...a)=>__mytv_log('debug',...a),assert:(ok,...a)=>{if(!ok)__mytv_log('error',...a);},clear:()=>{}};"
+                + "const __mytvLocal={get:k=>{const v=__mytv_local_get(k);return v===null?null:JSON.parse(v);},
                 + "set:(k,v)=>__mytv_local_set(k,JSON.stringify(v)),delete:k=>__mytv_local_delete(k)};"
                 + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;this.siteKey=globalThis.__mytvSiteKey;"
                 + "this.js={eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}};}"
