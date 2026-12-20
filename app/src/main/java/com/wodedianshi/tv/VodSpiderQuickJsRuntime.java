@@ -714,10 +714,13 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         };
     }
 
+    static boolean belongsToGenerator(String ownerGenerator, String generatorId) {
+        return generatorId != null && generatorId.equals(ownerGenerator);
+    }
+
     private void closeGeneratorStreams(String id) {
-        String owner = "__generator:" + id;
         for (Map.Entry<String, StreamHandle> entry : streams.entrySet()) {
-            if (owner.equals(entry.getValue().ownerGenerator)) closeStream(entry.getKey());
+            if (belongsToGenerator(entry.getValue().ownerGenerator, id)) closeStream(entry.getKey());
         }
     }
 
