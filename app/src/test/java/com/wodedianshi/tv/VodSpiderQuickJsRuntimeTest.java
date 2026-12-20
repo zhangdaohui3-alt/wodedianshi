@@ -70,6 +70,14 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("return __mytvDecodeBinary(v.content||'')"));
     }
 
+    @Test public void proxyPreludeExposesCatVodProxyAndStreamingTuple() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("stream:async(u,o={})"));
+        assertTrue(prelude.contains("return [r.code,r.contentType,r,r.headers]"));
+        assertTrue(prelude.contains("proxyUrl(params={},local=true)"));
+        assertTrue(prelude.contains("__mytvStreamId:r.id"));
+    }
+
     @Test public void boundedMapStopsDispatchAfterMapperFailure() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("let next=0,failed=false"));
