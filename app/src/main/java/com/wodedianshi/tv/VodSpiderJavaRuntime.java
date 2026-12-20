@@ -620,13 +620,19 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
     static String registerExternalProxy(String siteKey,
                                         VodSpiderLocalProxyServer.ProxyHandler handler)
             throws IOException {
+        return registerExternalProxy(siteKey, Collections.emptyMap(), handler);
+    }
+
+    static String registerExternalProxy(String siteKey, Map<String, String> defaultHeaders,
+                                        VodSpiderLocalProxyServer.ProxyHandler handler)
+            throws IOException {
         if (siteKey == null || siteKey.trim().isEmpty() || handler == null)
             throw new IllegalArgumentException("siteKey and proxy handler are required");
         String previous = SITE_PROXY_URLS.get(siteKey);
         if (previous != null && LOCAL_PROXY_SERVER != null) {
             LOCAL_PROXY_SERVER.unregister(previous);
         }
-        String url = localProxyServer().register(handler);
+        String url = localProxyServer().register(defaultHeaders, handler);
         SITE_PROXY_URLS.put(siteKey, url);
         LAST_SITE_KEY = siteKey;
         return url;
