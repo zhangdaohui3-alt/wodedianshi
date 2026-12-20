@@ -97,7 +97,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             String transformed = transformSource(source);
             evaluate("globalThis.__mytvExt=" + JSONObject.quote(site.ext == null ? "" : site.ext) + ";"
                     + "globalThis.__mytvSiteKey=" + JSONObject.quote(site.key) + ";"
-                    + "globalThis.__mytvDefaultHeaders=" + new JSONObject(site.headers).toString() + ";\\n"
+                    + "globalThis.__mytvDefaultHeaders=" + new JSONObject(site.headers).toString() + ";"
+                    + "globalThis.__mytvUserAgent=" + JSONObject.quote(net.getUserAgent()) + ";\\n"
                     + prelude() + "\n" + transformed, Math.min(15000, site.timeoutSeconds * 1000L), "spider.js");
             evaluate("if(typeof globalThis.__MyTVSpiderClass!=='function')throw new Error('脚本必须 default export 一个 Spider 子类');"
                     + "globalThis.__mytvSpider=new globalThis.__MyTVSpiderClass();"
@@ -318,7 +319,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "get:async u=>await __mytv_get(u,JSON.stringify(globalThis.__mytvDefaultHeaders)),"
                 + "post:async(u,b)=>await __mytv_post(u,b,JSON.stringify(globalThis.__mytvDefaultHeaders)),"
                 + "getCookie:u=>__mytv_cookie_get(u),setCookie:(u,c)=>__mytv_cookie_set(u,c),"
-                + "getUserAgent:()=> 'Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Safari/537.36 MyTV'};"
+                + "getUserAgent:()=>globalThis.__mytvUserAgent};"
                 + "const __mytvCache=new Map(),__mytvLoads=new Map(),__mytvEpoch=new Map();"
                 + "const __mytvClone=value=>value==null?value:JSON.parse(JSON.stringify(value));"
                 + "__mytvNet.peek=k=>{const v=__mytvCache.get(k);return v?__mytvClone(v.value):null;};"
