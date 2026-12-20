@@ -154,6 +154,16 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             return async(() -> net.post(url, body, headerMap(headers)));
         })), 5000);
 
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_session_req", asyncFunction(args -> {
+            Net session = requireSession(stringArg(args, 0));
+            String url = stringArg(args, 1), options = stringArg(args, 2);
+            return async(() -> sessionReq(session, url, options));
+        })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_session_json", asyncFunction(args -> {
+            Net session = requireSession(stringArg(args, 0));
+            String url = stringArg(args, 1), options = stringArg(args, 2);
+            return async(() -> session.json(url, options));
+        })), 5000);
         Class<?> functionType = Class.forName(QUICK_JS_CLASS + "$Function");
         Method bind = type.getMethod("bind", String.class, functionType);
         await((Future<?>) bind.invoke(engine, "__mytv_local_get", syncFunction(args -> {
