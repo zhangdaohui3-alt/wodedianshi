@@ -349,7 +349,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return invoke("homeVideoContent", new Object[0], 10000);
     }
     @Override public String categoryContent(String tid, String page, boolean filter,
-                                             java.util.HashMap<String, String> extend) throws Exception {
+                                             Map<String, String> extend) throws Exception {
         return invoke("categoryContent", new Object[]{tid, page, filter, extend == null ? new HashMap<>() : extend}, 15000);
     }
     @Override public String detailContent(List<String> ids) throws Exception {
