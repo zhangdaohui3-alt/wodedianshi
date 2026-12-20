@@ -13,7 +13,7 @@ public class VodSpiderQuickJsRuntimeTest {
     }
 
     @Test public void rewritesCatVodDefaultExportAndRemovesOnlyBuiltinImport() {
-        String source = "import {Spider, page, link} from \"catvod\";\\n"
+        String source = "import {Spider, page, link} from \"catvod\";"
                 + "export default class Demo extends Spider { homeContent(){ return {list: []}; } }";
         String transformed = VodSpiderQuickJsRuntime.transformSource(source);
         assertFalse(transformed.contains("import {Spider"));
