@@ -1,11 +1,15 @@
 package com.wodedianshi.tv;
 
 /**
- * Pure decision policy for the bounded LibVLC same-route software decoder retry.
+ * Pure decision policy for LibVLC VOD fallback and its bounded decoder retry.
  * Decoder changes cannot repair a request that LibVLC cannot authenticate.
  */
 public final class VodLibVlcRetryPolicy {
     private VodLibVlcRetryPolicy() { }
+
+    public static boolean canForwardRequestHeaders(String unsupportedHeaderNames) {
+        return unsupportedHeaderNames == null || unsupportedHeaderNames.trim().isEmpty();
+    }
 
     public static boolean shouldRetrySoftwareDecoder(boolean alreadyRetried,
                                                        String playbackUrl,
@@ -13,6 +17,6 @@ public final class VodLibVlcRetryPolicy {
         return !alreadyRetried
                 && playbackUrl != null
                 && !playbackUrl.trim().isEmpty()
-                && (unsupportedHeaderNames == null || unsupportedHeaderNames.trim().isEmpty());
+                && canForwardRequestHeaders(unsupportedHeaderNames);
     }
 }
