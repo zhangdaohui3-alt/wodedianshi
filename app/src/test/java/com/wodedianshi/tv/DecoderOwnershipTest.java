@@ -19,6 +19,16 @@ public class DecoderOwnershipTest {
         assertFalse(ownership.acquire(first));
     }
 
+    @Test public void quarantineStateIsTheSingleAdmissionSourceOfTruth() {
+        DecoderOwnership ownership = new DecoderOwnership();
+        Object activity = new Object();
+        assertFalse(ownership.isQuarantined());
+        assertTrue(ownership.acquire(activity));
+        assertTrue(ownership.quarantine(activity, ownership.generation()));
+        assertTrue(ownership.isQuarantined());
+        assertFalse(ownership.availableTo(activity));
+    }
+
     @Test public void uncertainReleaseRemainsQuarantined() {
         DecoderOwnership ownership = new DecoderOwnership();
         Object first = new Object(), next = new Object();
