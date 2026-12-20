@@ -267,7 +267,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         StreamHandle handle = streams.get(id);
         if (handle == null) throw new IllegalStateException("QuickJS stream 已关闭或不存在");
         byte[] buffer = new byte[size];
-        int count = handle.response.read(buffer);
+        int count;
+        synchronized (handle.response) { count = handle.response.read(buffer); }
         if (count < 0) return new JSONObject().put("eof", true).toString();
         byte[] chunk = count == buffer.length ? buffer : Arrays.copyOf(buffer, count);
         return new JSONObject().put("eof", false)
@@ -494,10 +495,17 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "options:o=>Object.assign({},o||{},{headers:Object.assign({},globalThis.__mytvDefaultHeaders,(o&&o.headers)||{})}),"
                 + "json:async(u,o={})=>JSON.parse(await __mytv_json(u,JSON.stringify(__mytvNet.options(o)))),"
                 + "req:async(u,o={})=>{const r=JSON.parse(await __mytv_req(u,JSON.stringify(__mytvNet.options(o))));if(r.encoding==='base64'){const s=r.content||'',a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}r.content=out.buffer;}return r;},"
+                + "openStream:(u,o={})=>__mytvOpenStream('',u,o),"
                 + "get:async(u,h={})=>await __mytv_get(u,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
                 + "post:async(u,b,h={})=>await __mytv_post(u,b,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
                 + "getCookie:u=>__mytv_cookie_get(u),setCookie:(u,c)=>__mytv_cookie_set(u,c),"
                 + "getUserAgent:()=>globalThis.__mytvUserAgent};"
+                + "const __mytvDecodeBinary=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;"
+                + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}return out.buffer;};"
+                + "const __mytvOpenStream=async(owner,u,o={})=>{const r=JSON.parse(await __mytv_stream_open(owner,u,JSON.stringify(__mytvNet.options(o))));let closed=false;"
+                + "return {code:r.code,headers:r.headers||{},contentType:r.contentType||'',read:async(size=65536)=>{if(closed)return null;"
+                + "const v=JSON.parse(await __mytv_stream_read(r.id,size));if(v.eof){closed=true;__mytv_stream_close(r.id);return null;}return __mytvDecodeBinary(v.content||'');},"
+                + "close:()=>{if(!closed){closed=true;__mytv_stream_close(r.id);}}};};"
                 + "const __mytvCache=new Map(),__mytvLoads=new Map(),__mytvEpoch=new Map();"
                 + "const __mytvClone=value=>value==null?value:JSON.parse(JSON.stringify(value));"
                 + "__mytvNet.peek=k=>{const v=__mytvCache.get(k);return v?__mytvClone(v.value):null;};"
@@ -527,6 +535,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}r.content=out.buffer;}return r;},"
                 + "json:async(u,o={})=>{check();return JSON.parse(await __mytv_session_json(id,u,JSON.stringify(__mytvNet.options(o))));},"
                 + "getCookie:u=>{check();return __mytv_session_cookie_get(id,u);},setCookie:(u,c)=>{check();return __mytv_session_cookie_set(id,u,c);},"
+                + "openStream:(u,o={})=>{check();return __mytvOpenStream(id,u,o);},"
                 + "close:()=>{if(!closed){closed=true;__mytv_session_close(id);}}};};"
                 + "globalThis.sha256X=value=>__mytv_sha256(String(value));"
                 + "globalThis.md5X=value=>__mytv_md5(String(value));"
