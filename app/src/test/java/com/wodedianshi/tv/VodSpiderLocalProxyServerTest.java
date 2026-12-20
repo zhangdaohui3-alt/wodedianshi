@@ -46,6 +46,53 @@ public class VodSpiderLocalProxyServerTest {
         }
     }
 
+    @Test public void sourceDefaultsReachEveryProxyRequestAndSpecificHeadersOverride() throws Exception {
+        Map<String, String> defaults = new HashMap<>();
+        defaults.put("Cookie", "source-cookie=abc");
+        defaults.put("Origin", "https://source.example");
+        defaults.put("Referer", "https://source.example/home");
+        final AtomicReference<Map<String, String>> segment = new AtomicReference<>();
+        final AtomicReference<Map<String, String>> key = new AtomicReference<>();
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(defaults, request -> {
+                Map<String, String> copy = new HashMap<>(request);
+                if ("segment".equals(request.get("resource"))) segment.set(copy);
+                if ("key".equals(request.get("resource"))) key.set(copy);
+                return VodSpiderProxyResponse.from(new Object[]{
+                        200, "application/octet-stream",
+                        new ByteArrayInputStream(new byte[]{1, 2, 3})});
+            });
+
+            HttpURLConnection segmentRequest = (HttpURLConnection)
+                    new URL(localUrl + "?resource=segment").openConnection();
+            segmentRequest.setRequestProperty("Referer", "https://media.example/master.m3u8");
+            assertEquals(200, segmentRequest.getResponseCode());
+            segmentRequest.getInputStream().close();
+            segmentRequest.disconnect();
+
+            HttpURLConnection keyRequest = (HttpURLConnection)
+                    new URL(localUrl + "?resource=key").openConnection();
+            assertEquals(200, keyRequest.getResponseCode());
+            keyRequest.getInputStream().close();
+            keyRequest.disconnect();
+        }
+
+        assertEquals("source-cookie=abc", header(segment.get(), "cookie"));
+        assertEquals("https://source.example", header(segment.get(), "origin"));
+        assertEquals("https://media.example/master.m3u8", header(segment.get(), "referer"));
+        assertEquals("source-cookie=abc", header(key.get(), "cookie"));
+        assertEquals("https://source.example", header(key.get(), "origin"));
+        assertEquals("https://source.example/home", header(key.get(), "referer"));
+    }
+
+    private static String header(Map<String, String> headers, String name) {
+        if (headers == null) return null;
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (name.equalsIgnoreCase(entry.getKey())) return entry.getValue();
+        }
+        return null;
+    }
+
     @Test public void headPreservesGetRepresentationLengthWithoutBody() throws Exception {
         final CountDownLatch closed = new CountDownLatch(1);
         try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
