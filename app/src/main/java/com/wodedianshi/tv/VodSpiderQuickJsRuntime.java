@@ -629,6 +629,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         ensureOpen();
         Map<String, String> params = new java.util.LinkedHashMap<>();
         if (requestParams != null) params.putAll(requestParams);
+        params.put("do", "js");
         params.put("siteKey", site.key);
         JSONArray tuple = new JSONArray(invoke("proxy", new Object[]{params},
                 Math.max(15000, site.timeoutSeconds * 1000L)));
