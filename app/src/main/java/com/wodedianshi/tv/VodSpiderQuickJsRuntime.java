@@ -105,42 +105,44 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private void bindHost(Class<?> type) throws Exception {
         Class<?> asyncType = Class.forName(QUICK_JS_CLASS + "$AsyncFunction");
         Method bindAsync = type.getMethod("bindAsync", String.class, asyncType);
-        bindAsync.invoke(engine, "__mytv_json", asyncFunction(args -> {
-            String url = stringArg(args, 0), options = stringArg(args, 1);
-            return CompletableFuture.supplyAsync(() -> jsonValue(net.json(url, options)));
-        }));
-        bindAsync.invoke(engine, "__mytv_req", asyncFunction(args -> {
-            String url = stringArg(args, 0), options = stringArg(args, 1);
-            return CompletableFuture.supplyAsync(() -> jsonValue(requestJson(url, options)));
-        }));
-        bindAsync.invoke(engine, "__mytv_get", asyncFunction(args -> {
-            String url = stringArg(args, 0);
-            return CompletableFuture.supplyAsync(() -> net.get(url));
-        }));
-        bindAsync.invoke(engine, "__mytv_post", asyncFunction(args -> {
-            String url = stringArg(args, 0), body = stringArg(args, 1);
-            return CompletableFuture.supplyAsync(() -> net.post(url, body));
-        }));
-        Class<?> functionType = Class.forName(QUICK_JS_CLASS + "$Function");
-        Method bind = type.getMethod("bind", String.class, functionType);
-        bind.invoke(engine, "__mytv_local_get", syncFunction(args -> {
-            String value = local.get(stringArg(args, 0));
-            return value == null ? null : jsonValue(value);
-        }));
-        bind.invoke(engine, "__mytv_local_set", syncFunction(args -> {
-            local.set(stringArg(args, 0), stringArg(args, 1));
-            return true;
-        }));
-        bind.invoke(engine, "__mytv_local_delete", syncFunction(args -> {
-            local.delete(stringArg(args, 0));
-            return true;
-        }));
         await((Future<?>) bindAsync.invoke(engine, "__mytv_json", asyncFunction(args -> {
             String url = stringArg(args, 0), options = stringArg(args, 1);
-            return CompletableFuture.supplyAsync(() -> jsonValue(net.json(url, options)));
+            return async(() -> jsonValue(net.json(url, options)));
         })), 5000);
-        // bindAsync calls above return futures; wait for the remaining registrations as well.
-        // Re-registering the first function is avoided by the duplicate-name guard in QuickJS.
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_req", asyncFunction(args -> {
+            String url = stringArg(args, 0), options = stringArg(args, 1);
+            return async(() -> jsonValue(requestJson(url, options)));
+        })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_get", asyncFunction(args -> {
+            String url = stringArg(args, 0);
+            return async(() -> net.get(url));
+        })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_post", asyncFunction(args -> {
+            String url = stringArg(args, 0), body = stringArg(args, 1);
+            return async(() -> net.post(url, body));
+        })), 5000);
+
+        Class<?> functionType = Class.forName(QUICK_JS_CLASS + "$Function");
+        Method bind = type.getMethod("bind", String.class, functionType);
+        await((Future<?>) bind.invoke(engine, "__mytv_local_get", syncFunction(args -> {
+            String value = local.get(stringArg(args, 0));
+            return value == null ? null : jsonValue(value);
+        })), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_local_set", syncFunction(args -> {
+            local.set(stringArg(args, 0), stringArg(args, 1));
+            return true;
+        })), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_local_delete", syncFunction(args -> {
+            local.delete(stringArg(args, 0));
+            return true;
+        })), 5000);
+    }
+
+    private static CompletableFuture<Object> async(java.util.concurrent.Callable<Object> task) {
+        return CompletableFuture.supplyAsync(() -> {
+            try { return task.call(); }
+            catch (Exception failure) { throw new java.util.concurrent.CompletionException(failure); }
+        }, IO);
     }
 
     private interface HostCall { Object call(Object[] args) throws Exception; }
