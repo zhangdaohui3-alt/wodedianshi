@@ -94,6 +94,13 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("contentType:'application/octet-stream'"));
     }
 
+    @Test public void sessionCleanupMatchesOnlyItsOwnStreams() {
+        assertTrue(VodSpiderQuickJsRuntime.belongsToSession("session-1", "session-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToSession("session-2", "session-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToSession("", "session-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToSession("session-1", null));
+    }
+
     @Test public void generatorCleanupMatchesOnlyItsOwnUpstreamStreams() {
         assertTrue(VodSpiderQuickJsRuntime.belongsToGenerator("gen-1", "gen-1"));
         assertFalse(VodSpiderQuickJsRuntime.belongsToGenerator("gen-2", "gen-1"));
