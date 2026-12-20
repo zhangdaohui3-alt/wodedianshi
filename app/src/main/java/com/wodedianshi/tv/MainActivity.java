@@ -6678,6 +6678,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       });
       return;
     }
+    // Retire any previous VOD fallback before checking the shared release
+    // barrier, so this request is retained instead of being dropped.
+    releaseVodFallback();
     if(libVlcReleaseInProgress){
       final long expectedSession=vodSessionGeneration;
       final LinearLayout expectedPanel=currentVodPanel;
@@ -6692,10 +6695,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     if(PROCESS_VLC_TEARDOWNS.get()>0){toast("旧播放器仍在释放，请稍后重试");return;}
-    // Both live engines were already revoked above. Do not issue redundant
-    // native pause commands from the UI during the ownership handoff.
-    releaseVodFallback();
-    if(libVlcReleaseInProgress||DECODER_OWNERSHIP.isQuarantined()||PROCESS_VLC_TEARDOWNS.get()>0)return;
+    if(DECODER_OWNERSHIP.isQuarantined())return;
     vodSessionGeneration++;vodFallbackAttempted=false;vodRouteRetryPending=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
     final long vodSession=vodSessionGeneration;
     vodPlaybackFailureLedger.begin(vodSession);
