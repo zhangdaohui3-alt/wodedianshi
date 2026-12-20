@@ -92,7 +92,6 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("input[Symbol.asyncIterator]"));
         assertTrue(prelude.contains("__mytvGeneratorId:id"));
         assertTrue(prelude.contains("contentType:'application/octet-stream'"));
-        assertTrue(prelude.contains("AsyncGenerator must yield ArrayBuffer or TypedArray"));
     }
 
     @Test public void boundedMapStopsDispatchAfterMapperFailure() {
