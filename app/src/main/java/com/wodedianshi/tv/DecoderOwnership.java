@@ -23,6 +23,10 @@ final class DecoderOwnership {
         return token != null && owner == token && leaseGeneration == generation;
     }
 
+    synchronized boolean isQuarantined() {
+        return quarantined;
+    }
+
     synchronized boolean availableTo(Object token) {
         return !quarantined && (owner == null || owner == token);
     }
