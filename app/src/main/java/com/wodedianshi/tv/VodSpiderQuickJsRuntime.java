@@ -167,6 +167,15 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             String url = stringArg(args, 1), options = stringArg(args, 2);
             return async(() -> session.json(url, options));
         })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_stream_open", asyncFunction(args -> {
+            String owner = stringArg(args, 0), url = stringArg(args, 1), options = stringArg(args, 2);
+            return async(() -> openStreamHandle(owner, url, options));
+        })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_stream_read", asyncFunction(args -> {
+            String id = stringArg(args, 0);
+            int size = Integer.parseInt(stringArg(args, 1));
+            return async(() -> readStreamHandle(id, size));
+        })), 5000);
         Class<?> functionType = Class.forName(QUICK_JS_CLASS + "$Function");
         Method bind = type.getMethod("bind", String.class, functionType);
         await((Future<?>) bind.invoke(engine, "__mytv_local_get", syncFunction(args -> {
@@ -186,6 +195,10 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         await((Future<?>) bind.invoke(engine, "__mytv_session_create", syncFunction(args -> createSession())), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_session_close", syncFunction(args -> {
             closeSession(stringArg(args, 0));
+            return true;
+        })), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_stream_close", syncFunction(args -> {
+            closeStream(stringArg(args, 0));
             return true;
         })), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_session_cookie_get", syncFunction(args ->
