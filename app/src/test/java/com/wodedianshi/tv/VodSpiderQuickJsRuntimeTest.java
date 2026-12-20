@@ -73,8 +73,10 @@ public class VodSpiderQuickJsRuntimeTest {
     @Test public void proxyPreludeExposesCatVodProxyAndStreamingTuple() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("stream:async(u,o={})"));
-        assertTrue(prelude.contains("return [r.code,r.contentType,r,r.headers]"));
+        assertTrue(prelude.contains("return {code:r.code,contentType:r.contentType,stream:r,headers:r.headers}"));
         assertTrue(prelude.contains("proxyUrl(params={},local=true)"));
+        assertTrue(prelude.contains("globalThis.proxyUrl="));
+        assertTrue(prelude.contains("proxyUrl:globalThis.proxyUrl"));
         assertTrue(prelude.contains("__mytvStreamId:r.id"));
     }
 
