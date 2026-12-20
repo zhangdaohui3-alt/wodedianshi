@@ -28,6 +28,12 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(transformed.contains("const {Spider,net,local,js,htmlQuery,md5X:digest}=globalThis.__mytvCatVod;"));
     }
 
+    @Test public void acceptsCatVodProxyUrlImport() {
+        String source = "import {Spider, proxyUrl} from 'catvod'; export default class Demo extends Spider {}";
+        String transformed = VodSpiderQuickJsRuntime.transformSource(source);
+        assertTrue(transformed.contains("const {Spider,proxyUrl}=globalThis.__mytvCatVod;"));
+    }
+
     @Test public void rejectsUnsupportedCatVodImportsExplicitly() {
         try {
             VodSpiderQuickJsRuntime.transformSource("import {Spider, dialog} from 'catvod'; export default class Demo {}");
