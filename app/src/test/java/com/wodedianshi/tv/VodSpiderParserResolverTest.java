@@ -66,6 +66,30 @@ public class VodSpiderParserResolverTest {
         }
     }
 
+    @Test public void carriesSiteHeadersThroughExternalJxResolutionToMedia() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(200).setBody(
+                    "{\\"data\\":{\\"url\\":\\"https://cdn.example/movie.m3u8\\","
+                            + "\\"headers\\":{\\"Referer\\":\\"https://cdn.example/\\"}}}"));
+            server.start();
+            VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
+                    "{\\"parse\\":1,\\"jx\\":\\"1\\","
+                            + "\\"url\\":\\"https://page.example/watch\\"}");
+            java.util.Map<String,String> siteHeaders = new java.util.LinkedHashMap<>();
+            siteHeaders.put("Cookie","sid=site-session");
+            siteHeaders.put("Origin","https://site.example");
+            siteHeaders.put("Referer","https://site.example/watch");
+            VodSpiderParserResolver.Resolved result = VodSpiderParserResolver.resolve(
+                    play,siteHeaders,5,Collections.singletonList(
+                            new VodSpiderSiteConfig.ParserEndpoint("configured",
+                                    server.url("/jx?url=").toString(),1)));
+            assertEquals("https://cdn.example/movie.m3u8",result.url);
+            assertEquals("sid=site-session",result.headers.get("Cookie"));
+            assertEquals("https://site.example",result.headers.get("Origin"));
+            assertEquals("https://cdn.example/",result.headers.get("Referer"));
+        }
+    }
+
     @Test public void explicitSpiderJxKeepsConfiguredHttpParsersAsFallbacks() throws Exception {
         VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
                 "{\"parse\":1,\"jx\":\"https://spider.example/jx?url=\","
