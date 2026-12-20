@@ -16,6 +16,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.net.CookiePolicy;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -26,6 +27,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * QuickJS-NG CatVod adapter. Uses the paired MIT-licensed QuickJS Java API
@@ -49,6 +52,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private final VodSpiderSiteConfig site;
     private final Net net;
     private final Local local;
+    private final Map<String, Net> sessions = new ConcurrentHashMap<>();
+    private final AtomicLong sessionIds = new AtomicLong();
     private volatile boolean closed;
 
     public static VodSpiderQuickJsRuntime open(Context context, VodSpiderSiteConfig site) throws Exception {
