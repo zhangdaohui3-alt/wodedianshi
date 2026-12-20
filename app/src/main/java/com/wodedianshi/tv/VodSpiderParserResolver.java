@@ -97,6 +97,10 @@ public final class VodSpiderParserResolver {
                     headers.putAll(parsed.headers);
                     routes.add(new Resolved(parsed.url, headers, candidate.name));
                 }
+                // The first parser that returns playable media is enough to start playback.
+                // Do not serialize every configured parser before showing the first frame;
+                // the returned media URLs from this response remain available as failover routes.
+                if (!routes.isEmpty()) return Collections.unmodifiableList(routes);
             } catch (Exception failure) {
                 lastFailure = failure instanceof IOException
                         ? (IOException) failure : new IOException(candidate.name + " 解析失败", failure);
