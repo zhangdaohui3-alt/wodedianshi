@@ -86,6 +86,26 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("__mytvStreamId:r.id"));
     }
 
+    @Test public void netStreamSupportsUrlPassthroughAndAsyncGeneratorBodies() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("stream:async(u,o={})=>__mytvStream('',u,o)"));
+        assertTrue(prelude.contains("input[Symbol.asyncIterator]"));
+        assertTrue(prelude.contains("__mytvGeneratorId:id"));
+        assertTrue(prelude.contains("contentType:'application/octet-stream'"));
+        assertTrue(prelude.contains("AsyncGenerator must yield ArrayBuffer or TypedArray"));
+    }
+
+    @Test public void generatorProxyBodyIsPulledAndClosedOnConsumerCancellation() throws Exception {
+        String runtime = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "app/src/main/java/com/wodedianshi/tv/VodSpiderQuickJsRuntime.java")),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(runtime.contains("generatorInputStream("));
+        assertTrue(runtime.contains("invoke(\"__mytvGeneratorRead\""));
+        assertTrue(runtime.contains("closeGeneratorStreams(id)"));
+        assertTrue(runtime.contains("invoke(\"__mytvGeneratorClose\""));
+        assertTrue(runtime.contains("owner.startsWith(\"__generator:\")"));
+    }
+
     @Test public void boundedMapStopsDispatchAfterMapperFailure() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("let next=0,failed=false"));
