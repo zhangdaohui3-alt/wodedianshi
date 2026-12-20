@@ -350,8 +350,8 @@ public class VodEpisodeRoutePolicyTest {
         base.put("Authorization", "Bearer OLD");
         java.util.List<VodSpiderParserResolver.Resolved> resolved =
                 VodSpiderParserResolver.parseResponses(
-                        "[{\\"url\\":\\"https://cdn.example/a.m3u8\\",\\"header\\":{\\"Authorization\\":\\"Bearer A\\"}},"
-                        + "{\\"url\\":\\"https://cdn.example/b.m3u8\\",\\"header\\":{\\"Authorization\\":\\"Bearer B\\"}}]");
+                        "[{\"url\":\"https://cdn.example/a.m3u8\",\"header\":{\"Authorization\":\"Bearer A\"}},"
+                        + "{\"url\":\"https://cdn.example/b.m3u8\",\"header\":{\"Authorization\":\"Bearer B\"}}]");
         VodEpisodeRoutePolicy.RouteGroup group =
                 VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResults(
                         "provider", "episode", "第1集", resolved, base);
