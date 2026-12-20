@@ -522,6 +522,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         // Stop network work first; give the Spider's own cleanup hook a short,
         // bounded chance to release script-owned resources before native teardown.
         net.close();
+        for (String id : new java.util.ArrayList<>(sessions.keySet())) closeSession(id);
         try { invoke("destroy", new Object[0], 5000); }
         catch (Exception ignored) { }
         closed = true;
