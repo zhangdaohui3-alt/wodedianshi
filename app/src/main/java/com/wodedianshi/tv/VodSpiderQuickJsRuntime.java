@@ -136,6 +136,10 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             local.delete(stringArg(args, 0));
             return true;
         })), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_cookie_get", syncFunction(args ->
+                net.getCookie(stringArg(args, 0)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_cookie_set", syncFunction(args ->
+                net.setCookie(stringArg(args, 0), stringArg(args, 1)))), 5000);
     }
 
     private static CompletableFuture<Object> async(java.util.concurrent.Callable<Object> task) {
@@ -253,10 +257,25 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "json:async(u,o={})=>JSON.parse(await __mytv_json(u,JSON.stringify(o))),"
                 + "req:async(u,o={})=>JSON.parse(await __mytv_req(u,JSON.stringify(o))),"
                 + "get:async u=>await __mytv_get(u),post:async(u,b)=>await __mytv_post(u,b),"
+                + "getCookie:u=>__mytv_cookie_get(u),setCookie:(u,c)=>__mytv_cookie_set(u,c),"
                 + "getUserAgent:()=> 'Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Safari/537.36 MyTV'};"
+                + "const __mytvCache=new Map();"
+                + "__mytvNet.peek=k=>{const v=__mytvCache.get(k);return v&&v.expires>Date.now()?v.value:null;};"
+                + "__mytvNet.cached=async(k,o,loader)=>{const hit=__mytvNet.peek(k);if(hit!==null)return hit;const value=await loader();"
+                + "__mytvCache.set(k,{value,expires:Date.now()+Math.max(0,(o&&o.ttl)||0)});return value;};"
+                + "__mytvNet.refresh=(k,o,loader)=>{Promise.resolve().then(loader).then(value=>__mytvCache.set(k,{value,expires:Date.now()+Math.max(0,(o&&o.ttl)||0)})).catch(()=>{});};"
+                + "__mytvNet.clearCache=k=>{if(k===undefined)__mytvCache.clear();else __mytvCache.delete(k);};"
+                + "__mytvNet.sleep=ms=>new Promise(resolve=>setTimeout(resolve,Math.max(0,ms|0)));"
+                + "__mytvNet.batch=async(rows,limit=4)=>Promise.all(rows.map(row=>__mytvNet.req(row.url,row.options||{})));"
+                + "__mytvNet.map=async(rows,mapper,limit=4)=>Promise.all(rows.map((item,index)=>mapper(item,index)));"
+                + "__mytvNet.session=()=>{throw new Error('net.session 尚未接入');};"
+                + "globalThis.sha256X=async value=>{const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(value)));"
+                + "return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');};"
+                + "globalThis.md5X=()=>{throw new Error('md5X 尚未接入');};"
                 + "const __mytvLocal={get:k=>{const v=__mytv_local_get(k);return v===null?null:JSON.parse(v);},"
                 + "set:(k,v)=>__mytv_local_set(k,JSON.stringify(v)),delete:k=>__mytv_local_delete(k)};"
-                + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;}"
+                + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;"
+                + "this.js={eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}};"}
                 + "async init(ext){} homeContent(filter){return {class:[]};} homeVideoContent(){return {list:[]};}"
                 + "categoryContent(tid,pg,filter,extend){return {list:[]};} detailContent(ids){return {list:[]};}"
                 + "searchContent(key,quick,pg='1'){return {list:[]};} playerContent(flag,id,vipFlags){return {};}"
