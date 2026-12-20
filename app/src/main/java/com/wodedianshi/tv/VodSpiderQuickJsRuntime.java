@@ -95,7 +95,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             bindHost(type);
             String transformed = transformSource(source);
             evaluate("globalThis.__mytvExt=" + JSONObject.quote(site.ext == null ? "" : site.ext) + ";"
-                    + "globalThis.__mytvSiteKey=" + JSONObject.quote(site.key) + ";"+
+                    + "globalThis.__mytvSiteKey=" + JSONObject.quote(site.key) + ";"
                     + "globalThis.__mytvDefaultHeaders=" + new JSONObject(site.headers).toString() + ";\\n"
                     + prelude() + "\n" + transformed, Math.min(15000, site.timeoutSeconds * 1000L), "spider.js");
             evaluate("if(typeof globalThis.__MyTVSpiderClass!=='function')throw new Error('脚本必须 default export 一个 Spider 子类');"
