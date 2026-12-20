@@ -63,7 +63,7 @@ public class VodSpiderQuickJsRuntimeTest {
     @Test public void openStreamExposesBoundedChunkReaderForSiteAndSession() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("openStream:(u,o={})=>__mytvOpenStream('',u,o)"));
-        assertTrue(prelude.contains("openStream:(u,o={})=>{check();return __mytvOpenStream(id,u,o)}"));
+        assertTrue(prelude.contains("openStream:(u,o={})=>{check();return __mytvOpenStream(id,u,o);}"));
         assertTrue(prelude.contains("__mytv_stream_read"));
         assertTrue(prelude.contains("read:async(size=65536)"));
         assertTrue(prelude.contains("if(v.eof)"));
