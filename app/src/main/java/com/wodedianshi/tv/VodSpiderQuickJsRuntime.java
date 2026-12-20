@@ -539,7 +539,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "if(input&&typeof input[Symbol.asyncIterator]==='function'){const id=String(++__mytvGeneratorSequence);__mytvGenerators.set(id,input[Symbol.asyncIterator]());"
                 + "return {code:200,contentType:'application/octet-stream',stream:{__mytvGeneratorId:id},headers:{}};}"
                 + "throw new TypeError('net.stream expects an HTTP URL or AsyncGenerator');};"
-                + "const __mytvCache=new Map(),__mytvLoads=new Map(),__mytvEpoch=new Map();
+                + "const __mytvCache=new Map(),__mytvLoads=new Map(),__mytvEpoch=new Map();"
                 + "const __mytvClone=value=>value==null?value:JSON.parse(JSON.stringify(value));"
                 + "__mytvNet.peek=k=>{const v=__mytvCache.get(k);return v?__mytvClone(v.value):null;};"
                 + "const __mytvLoad=(k,o,loader)=>{if(__mytvLoads.has(k))return __mytvLoads.get(k);"
