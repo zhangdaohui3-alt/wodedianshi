@@ -107,26 +107,35 @@ public final class VodSourceImportParser {
         if (configUrl == null || configUrl.trim().isEmpty()) return parsed;
         ArrayList<VodSpiderSiteConfig> resolved = new ArrayList<>();
         for (VodSpiderSiteConfig site : parsed) {
+            String api = resolveConfigReference(site.api, configUrl);
+            if (api == null) continue;
             String jar = site.jar;
             int marker = jar.toLowerCase(java.util.Locale.ROOT).indexOf(";md5;");
             String suffix = marker < 0 ? "" : jar.substring(marker);
             String reference = marker < 0 ? jar : jar.substring(0, marker);
             if (reference.startsWith("./") || reference.startsWith("../")) {
-                try {
-                    java.net.URI base = java.net.URI.create(configUrl);
-                    java.net.URI target = base.resolve(reference).normalize();
-                    String scheme = target.getScheme();
-                    if (target.getHost() == null || target.getUserInfo() != null
-                            || !("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme)))
-                        continue;
-                    jar = target.toString() + suffix;
-                } catch (RuntimeException invalid) { continue; }
+                String target = resolveConfigReference(reference, configUrl);
+                if (target == null) continue;
+                jar = target + suffix;
             }
-            resolved.add(site.withJar(jar));
+            resolved.add(site.withJar(jar).withApi(api));
         }
         return resolved;
     }
 
+    private static String resolveConfigReference(String reference, String configUrl) {
+        if (reference == null || reference.trim().isEmpty()) return "";
+        String value = reference.trim();
+        if (!value.startsWith("./") && !value.startsWith("../")) return value;
+        try {
+            java.net.URI base = java.net.URI.create(configUrl);
+            java.net.URI target = base.resolve(value).normalize();
+            String scheme = target.getScheme();
+            if (target.getHost() == null || target.getUserInfo() != null
+                    || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) return null;
+            return target.toString();
+        } catch (RuntimeException invalid) { return null; }
+    }
     private static void collectSpiderSites(JSONArray records, List<VodSpiderSiteConfig> result) {
         collectSpiderSites(records, result, "");
     }
