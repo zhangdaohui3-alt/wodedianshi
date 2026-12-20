@@ -15,6 +15,12 @@ import javax.crypto.spec.SecretKeySpec;
 public final class VodSpiderCrypto {
     private VodSpiderCrypto() {}
 
+    public static String sha256X(String value) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest((value == null ? "" : value).getBytes(StandardCharsets.UTF_8));
+        return hex(digest);
+    }
+
     public static String md5X(String value) throws Exception {
         byte[] digest = MessageDigest.getInstance("MD5")
                 .digest((value == null ? "" : value).getBytes(StandardCharsets.UTF_8));
