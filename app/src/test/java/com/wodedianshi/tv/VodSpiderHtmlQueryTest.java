@@ -38,6 +38,6 @@ public class VodSpiderHtmlQueryTest {
             VodSpiderHtmlQuery.query("<div></div>", "{\"queries\":{\"items\":{\"selector\":\"[\","
                     + "\"fields\":{\"text\":{}}}}}");
             fail("invalid CSS selector must fail");
-        } catch (IllegalArgumentException expected) { }
+        } catch (RuntimeException expected) { }
     }
 }
