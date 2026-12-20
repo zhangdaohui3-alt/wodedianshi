@@ -43,6 +43,13 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("post:async(u,b,h={})=>await __mytv_post(u,b,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{})))"));
     }
 
+    @Test public void boundedMapStopsDispatchAfterMapperFailure() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("let next=0,failed=false"));
+        assertTrue(prelude.contains("while(!failed)"));
+        assertTrue(prelude.contains("failed=true;throw e"));
+    }
+
     @Test public void rejectsExternalImportsInsteadOfSilentlyReturningEmptyData() {
         try {
             VodSpiderQuickJsRuntime.transformSource("import helper from './helper.js'; export default class Demo {}");
