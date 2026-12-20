@@ -56,6 +56,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private VodSpiderQuickJsRuntime(Context context, VodSpiderSiteConfig site) throws Exception {
         if (context == null || site == null) throw new IllegalArgumentException("QuickJS context and site are required");
         this.site = site;
+        com.github.catvod.Runtime.setContext(context.getApplicationContext());
         URI api = VodSpiderHttpClient.validateHttpUrl(site.api);
         VodSpiderHttpClient.Response downloaded = VodSpiderHttpClient.getFollowingRedirects(
                 api.toString(), site.headers, Math.min(15, Math.max(1, site.timeoutSeconds)) * 1000,
