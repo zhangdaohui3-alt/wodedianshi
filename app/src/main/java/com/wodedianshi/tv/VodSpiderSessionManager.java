@@ -20,7 +20,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     private static final int MAX_JAR_BYTES = 32 * 1024 * 1024;
     private static final long JAR_REVALIDATE_INTERVAL_MS = 15L * 60L * 1000L;
     private final Context appContext;
-    private final Map<String, VodSpiderJavaRuntime> sessions = new ConcurrentHashMap<>();
+    private final Map<String, VodSpiderRuntime> sessions = new ConcurrentHashMap<>();
     private final Map<String, String> siteKeysBySource = new ConcurrentHashMap<>();
     private final Map<String, String> sessionFingerprints = new ConcurrentHashMap<>();
     private final Map<String, String> sessionJarDigests = new ConcurrentHashMap<>();
@@ -59,7 +59,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
     }
 
-    public VodSpiderJavaRuntime open(VodSpiderSiteConfig site) throws Exception {
+    public VodSpiderRuntime open(VodSpiderSiteConfig site) throws Exception {
         ensureOpen();
         if (site == null) throw new IllegalArgumentException("Spider site is required");
         String sourceId = sourceId(site);
@@ -70,16 +70,36 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
     }
 
-    private VodSpiderJavaRuntime openLocked(VodSpiderSiteConfig site, String sourceId)
+    private VodSpiderRuntime openLocked(VodSpiderSiteConfig site, String sourceId)
             throws Exception {
         final long openGeneration = lifecycleGeneration;
         String fingerprint = runtimeConfigFingerprint(site);
-        VodSpiderJavaRuntime existing = sessions.get(sourceId);
+        VodSpiderRuntime existing = sessions.get(sourceId);
         long now = System.currentTimeMillis();
         boolean sameConfig = existing != null
                 && fingerprint.equals(sessionFingerprints.get(sourceId));
         if (sameConfig && !shouldRevalidateJar(sessionJarCheckedAtMs.get(sourceId), now)) {
             return existing;
+        }
+
+        if (isQuickJsApi(site.api)) {
+            // Build the replacement before retiring the last working script session.
+            VodSpiderQuickJsRuntime replacement = VodSpiderQuickJsRuntime.open(appContext, site);
+            synchronized (this) {
+                if (closed || openGeneration != lifecycleGeneration) {
+                    replacement.close();
+                    throw new IllegalStateException("Spider sessions changed while QuickJS was opening");
+                }
+                sessions.put(sourceId, replacement);
+                siteKeysBySource.put(sourceId, site.key);
+                sessionFingerprints.put(sourceId, fingerprint);
+                sessionJarDigests.put(sourceId, "quickjs");
+                sessionJarCheckedAtMs.put(sourceId, now);
+                sessionSites.put(sourceId, site);
+                sessionJarFiles.remove(sourceId);
+            }
+            if (existing != null) existing.close();
+            return replacement;
         }
 
         String className = site.api;
@@ -135,7 +155,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         // identity only after the replacement JAR is safely available locally.
         for (Map.Entry<String, String> row : siteKeysBySource.entrySet()) {
             if (site.key.equals(row.getValue()) && !sourceId.equals(row.getKey())) {
-                VodSpiderJavaRuntime previous = sessions.remove(row.getKey());
+                VodSpiderRuntime previous = sessions.remove(row.getKey());
                 if (previous != null) previous.close();
                 sessionFingerprints.remove(row.getKey());
                 sessionJarDigests.remove(row.getKey());
@@ -209,7 +229,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 || episodeName == null || episodeName.trim().isEmpty()) {
             throw new IllegalArgumentException("episode identity is required");
         }
-        VodSpiderJavaRuntime runtime = open(site);
+        VodSpiderRuntime runtime = open(site);
         String payload = runtime.playerContent(flag, episodeId, vipFlags);
         VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(payload);
         if (play.kind != VodSpiderProtocol.PlayKind.DIRECT) {
@@ -221,10 +241,10 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 sourceId(site), episodeId, episodeName, play);
     }
 
-    public synchronized VodSpiderJavaRuntime find(VodSpiderSiteConfig site) {
+    public synchronized VodSpiderRuntime find(VodSpiderSiteConfig site) {
         if (site == null || closed) return null;
         String id = sourceId(site);
-        VodSpiderJavaRuntime runtime = sessions.get(id);
+        VodSpiderRuntime runtime = sessions.get(id);
         if (runtime == null) return null;
         return runtimeConfigFingerprint(site).equals(sessionFingerprints.get(id))
                 ? runtime : null;
@@ -239,7 +259,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         // would deadlock against an opening source publishing its new session.
         synchronized (sourceLock) {
             synchronized (this) {
-                VodSpiderJavaRuntime runtime = sessions.remove(sourceId);
+                VodSpiderRuntime runtime = sessions.remove(sourceId);
                 siteKeysBySource.remove(sourceId);
                 sessionFingerprints.remove(sourceId);
                 sessionJarDigests.remove(sourceId);
@@ -253,7 +273,7 @@ public final class VodSpiderSessionManager implements AutoCloseable {
 
     public synchronized void closeAll() {
         lifecycleGeneration++;
-        for (VodSpiderJavaRuntime runtime : sessions.values()) {
+        for (VodSpiderRuntime runtime : sessions.values()) {
             try { runtime.close(); } catch (RuntimeException ignored) { }
         }
         sessions.clear();
@@ -273,6 +293,16 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         if (closed) return;
         closeAll();
         closed = true;
+    }
+
+    static boolean isQuickJsApi(String api) {
+        if (api == null) return false;
+        try {
+            String path = URI.create(api.trim()).getPath();
+            return path != null && path.toLowerCase(java.util.Locale.ROOT).endsWith(".js");
+        } catch (RuntimeException invalid) {
+            return false;
+        }
     }
 
     /** Revalidate same-URL JARs periodically without downloading on every Spider call. */
