@@ -298,10 +298,41 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         }
     }
 
+    private static String replaceCatVodImports(String source) {
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
+                "(?m)^\\s*import\\s*\\{([^}]*)}\\s*from\\s*(['\"])catvod\\1\\s*;?\\s*");
+        java.util.regex.Matcher matcher = pattern.matcher(source);
+        StringBuffer output = new StringBuffer();
+        java.util.Set<String> supported = new java.util.HashSet<>(java.util.Arrays.asList(
+                "Spider", "net", "local", "js", "htmlQuery", "link", "page",
+                "aesX", "md5X", "sha256X", "randomX"));
+        while (matcher.find()) {
+            StringBuilder bindings = new StringBuilder();
+            for (String raw : matcher.group(1).split(",")) {
+                String token = raw.trim();
+                if (token.isEmpty()) continue;
+                String[] alias = token.split("\\s+as\\s+", 2);
+                String imported = alias[0].trim();
+                String localName = alias.length > 1 ? alias[1].trim() : imported;
+                if (!supported.contains(imported)
+                        || !localName.matches("[A-Za-z_$][A-Za-z0-9_$]*")) {
+                    throw new IllegalArgumentException("当前 QuickJS Spider 尚不支持 catvod 导入项: " + token);
+                }
+                if (bindings.length() > 0) bindings.append(',');
+                bindings.append(imported);
+                if (!imported.equals(localName)) bindings.append(':').append(localName);
+            }
+            matcher.appendReplacement(output, java.util.regex.Matcher.quoteReplacement(
+                    "const {" + bindings + "}=globalThis.__mytvCatVod;\n"));
+        }
+        matcher.appendTail(output);
+        return output.toString();
+    }
+
     static String transformSource(String source) {
         if (source == null || source.trim().isEmpty()) throw new IllegalArgumentException("QuickJS Spider source is empty");
         String normalized = source.startsWith("\uFEFF") ? source.substring(1) : source;
-        String transformed = normalized.replaceAll("(?m)^\\s*import\\s*\\{[^}]*}\\s*from\\s*(['\"])catvod\\1\\s*;?\\s*", "");
+        String transformed = replaceCatVodImports(normalized);
         if (transformed.matches("(?s).*\\bimport\\s+.*"))
             throw new IllegalArgumentException("当前 QuickJS 适配器只支持 catvod 内建导入；外部模块导入尚未接通");
         transformed = transformed.replaceFirst("\\bexport\\s+default\\s+class\\b",
@@ -369,7 +400,10 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "return '[a=cr:'+JSON.stringify(target)+'/]'+name+'[/a]';};"
                 + "globalThis.randomX=(n=16)=>Array.from({length:n},()=>Math.floor(Math.random()*16).toString(16)).join('');"
                 + "globalThis.htmlQuery=(source,plan)=>JSON.parse(__mytv_html_query(source,JSON.stringify(plan)));"
-                + "globalThis.aesX=()=>{throw new Error('aesX 尚未接入');};";
+                + "globalThis.__mytvCatVod={Spider:globalThis.Spider,net:__mytvNet,local:__mytvLocal,"
+                + "js:{eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}},"
+                + "htmlQuery:globalThis.htmlQuery,link:globalThis.link,page:globalThis.page,aesX:globalThis.aesX,"
+                + "md5X:globalThis.md5X,sha256X:globalThis.sha256X,randomX:globalThis.randomX};";
     }
 
     private static String stringArg(Object[] args, int index) {
