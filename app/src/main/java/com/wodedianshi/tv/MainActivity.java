@@ -4292,7 +4292,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final LibVlcVodBackend backend=new LibVlcVodBackend(this,vlcLayout,libVlcWorker);vodFallbackBackend=backend;vodUsingLibVlc=true;
       final boolean[] resumeSeekRequested={false};
       final boolean[] fallbackPlaying={false},fallbackVideoOutput={false};
-      final long[] fallbackHealthySince={0L},fallbackLastOutputCounters={-1L,-1L};
+      final long[] fallbackHealthySince={0L},fallbackLastOutputCounters={-1L};
       final Runnable restoreResume=()->{
         if(resumeSeekRequested[0]||session!=vodSessionGeneration||vodPlayerDialog!=dialog
             ||activeVodItem!=item||vodFallbackBackend!=backend||vodHistoryPendingResumeMs<=0L
@@ -4407,7 +4407,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }else fallbackHealthySince[0]=0L;
           fallbackLastOutputCounters[0]=displayed;
            if(now-fallbackStartedAt>=15000L){
-            saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=15000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]+" audio_track_ready="+fallbackAudioTrackReady[0]);
+            saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=15000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]);
             long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()));
             releaseVodFallback();
             if(retryNextCmsVodRoute(item,retryPosition))return;
