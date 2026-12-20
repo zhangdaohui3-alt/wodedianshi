@@ -94,6 +94,13 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("contentType:'application/octet-stream'"));
     }
 
+    @Test public void generatorCleanupMatchesOnlyItsOwnUpstreamStreams() {
+        assertTrue(VodSpiderQuickJsRuntime.belongsToGenerator("gen-1", "gen-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToGenerator("gen-2", "gen-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToGenerator("", "gen-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToGenerator("gen-1", null));
+    }
+
     @Test public void boundedMapStopsDispatchAfterMapperFailure() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("let next=0,failed=false"));
