@@ -407,12 +407,16 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
 
     @Override public synchronized void close() {
         if (closed) return;
+        // Stop network work first; give the Spider's own cleanup hook a short,
+        // bounded chance to release script-owned resources before native teardown.
+        net.close();
+        try { invoke("destroy", new Object[0], 5000); }
+        catch (Exception ignored) { }
         closed = true;
         try {
             Method cancel = engine.getClass().getMethod("cancelPending");
             cancel.invoke(engine);
         } catch (Exception ignored) { }
-        net.close();
         try {
             Method close = engine.getClass().getMethod("close");
             close.invoke(engine);
