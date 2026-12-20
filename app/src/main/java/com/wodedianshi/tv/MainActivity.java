@@ -6716,7 +6716,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Both live engines were already revoked above. Do not issue redundant
     // native pause commands from the UI during the ownership handoff.
     releaseVodFallback();
-    if(libVlcReleaseInProgress||decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0)return;
+    // releaseVodFallback() can start an asynchronous native teardown. Preserve
+    // this exact playback intent and resume it when that teardown completes;
+    // otherwise the first click after a LibVLC fallback is silently discarded.
+    if(libVlcReleaseInProgress){
+      final long expectedSession=vodSessionGeneration;
+      final LinearLayout expectedPanel=currentVodPanel;
+      if(pendingVodStartAfterRelease!=null)libVlcReleaseCallbacks.remove(pendingVodStartAfterRelease);
+      pendingVodStartAfterRelease=()->{
+        pendingVodStartAfterRelease=null;
+        if(request==vodStartRequestGeneration&&activityStarted
+            &&expectedSession==vodSessionGeneration&&currentVodPanel==expectedPanel
+            &&!isAnyPlaybackLockActive())startVodPlayback(item,startPosition);
+      };
+      libVlcReleaseCallbacks.add(pendingVodStartAfterRelease);
+      return;
+    }
+    if(decoderReleaseUnconfirmed||PROCESS_VLC_TEARDOWNS.get()>0)return;
     vodSessionGeneration++;vodFallbackAttempted=false;vodRouteRetryPending=false;vodHistoryEnded=false;vodHistoryPendingResumeMs=Math.max(0L,startPosition);
     final long vodSession=vodSessionGeneration;
     vodPlaybackFailureLedger.begin(vodSession);
