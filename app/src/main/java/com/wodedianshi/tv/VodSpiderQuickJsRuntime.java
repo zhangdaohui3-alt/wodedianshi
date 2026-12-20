@@ -156,6 +156,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 net.getCookie(stringArg(args, 0)))), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_cookie_set", syncFunction(args ->
                 net.setCookie(stringArg(args, 0), stringArg(args, 1)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_html_query", syncFunction(args ->
+                VodSpiderHtmlQuery.query(stringArg(args, 0), stringArg(args, 1)))), 5000);
     }
 
     private static CompletableFuture<Object> async(java.util.concurrent.Callable<Object> task) {
@@ -306,7 +308,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "return {list:list.slice(start,start+n),page:p,pagecount:Math.max(1,Math.ceil(list.length/n)),limit:n,total:list.length};};"
                 + "globalThis.link=(id,name)=>({type_id:id,type_name:name});"
                 + "globalThis.randomX=(n=16)=>Array.from({length:n},()=>Math.floor(Math.random()*16).toString(16)).join('');"
-                + "globalThis.htmlQuery=()=>{throw new Error('htmlQuery 尚未接入');};"
+                + "globalThis.htmlQuery=(source,plan)=>JSON.parse(__mytv_html_query(source,JSON.stringify(plan)));"
                 + "globalThis.aesX=()=>{throw new Error('aesX 尚未接入');};";
     }
 
