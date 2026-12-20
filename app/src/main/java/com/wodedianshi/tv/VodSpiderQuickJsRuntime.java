@@ -129,12 +129,12 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             return async(() -> requestJson(url, options));
         })), 5000);
         await((Future<?>) bindAsync.invoke(engine, "__mytv_get", asyncFunction(args -> {
-            String url = stringArg(args, 0);
-            return async(() -> net.get(url));
+            String url = stringArg(args, 0), headers = stringArg(args, 1);
+            return async(() -> net.get(url, headerMap(headers)));
         })), 5000);
         await((Future<?>) bindAsync.invoke(engine, "__mytv_post", asyncFunction(args -> {
-            String url = stringArg(args, 0), body = stringArg(args, 1);
-            return async(() -> net.post(url, body));
+            String url = stringArg(args, 0), body = stringArg(args, 1), headers = stringArg(args, 2);
+            return async(() -> net.post(url, body, headerMap(headers)));
         })), 5000);
 
         Class<?> functionType = Class.forName(QUICK_JS_CLASS + "$Function");
@@ -207,6 +207,17 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     }
 
 
+    private static Map<String, String> headerMap(String json) throws Exception {
+        JSONObject object = json == null || json.trim().isEmpty() ? new JSONObject() : new JSONObject(json);
+        java.util.LinkedHashMap<String, String> headers = new java.util.LinkedHashMap<>();
+        for (java.util.Iterator<String> keys = object.keys(); keys.hasNext();) {
+            String key = keys.next();
+            Object value = object.opt(key);
+            if (value != null && value != JSONObject.NULL) headers.put(key, String.valueOf(value));
+        }
+        return headers;
+    }
+
     private String requestJson(String url, String options) {
         try {
             if (NetOptions.from(options).getBuffer() != 0)
@@ -276,9 +287,11 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
 
     private static String prelude() {
         return "const __mytvNet={"
-                + "json:async(u,o={})=>JSON.parse(await __mytv_json(u,JSON.stringify(o))),"
-                + "req:async(u,o={})=>JSON.parse(await __mytv_req(u,JSON.stringify(o))),"
-                + "get:async u=>await __mytv_get(u),post:async(u,b)=>await __mytv_post(u,b),"
+                + "options:o=>Object.assign({},o||{},{headers:Object.assign({},globalThis.__mytvDefaultHeaders,(o&&o.headers)||{})}),"
+                + "json:async(u,o={})=>JSON.parse(await __mytv_json(u,JSON.stringify(__mytvNet.options(o)))),"
+                + "req:async(u,o={})=>JSON.parse(await __mytv_req(u,JSON.stringify(__mytvNet.options(o)))),"
+                + "get:async u=>await __mytv_get(u,JSON.stringify(globalThis.__mytvDefaultHeaders)),"
+                + "post:async(u,b)=>await __mytv_post(u,b,JSON.stringify(globalThis.__mytvDefaultHeaders)),"
                 + "getCookie:u=>__mytv_cookie_get(u),setCookie:(u,c)=>__mytv_cookie_set(u,c),"
                 + "getUserAgent:()=> 'Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Safari/537.36 MyTV'};"
                 + "const __mytvCache=new Map();"
