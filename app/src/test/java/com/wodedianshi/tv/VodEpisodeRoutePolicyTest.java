@@ -343,6 +343,33 @@ public class VodEpisodeRoutePolicyTest {
                 candidates, url, mergedActiveHeaders));
     }
 
+    @Test public void spiderParserRoutesKeepProviderDefaultsAndReplaceRouteCredentials() {
+        java.util.Map<String, String> base = new java.util.LinkedHashMap<>();
+        base.put("User-Agent", "ProviderUA");
+        base.put("Referer", "https://provider.example/");
+        base.put("Authorization", "Bearer OLD");
+        java.util.List<VodSpiderParserResolver.Resolved> resolved =
+                java.util.Arrays.asList(
+                        new VodSpiderParserResolver.Resolved("parser A",
+                                "https://cdn.example/a.m3u8",
+                                java.util.Collections.singletonMap("Authorization", "Bearer A")),
+                        new VodSpiderParserResolver.Resolved("parser B",
+                                "https://cdn.example/b.m3u8",
+                                java.util.Collections.singletonMap("Authorization", "Bearer B")));
+        VodEpisodeRoutePolicy.RouteGroup group =
+                VodEpisodeRoutePolicy.Candidate.spiderResolvedPlayResults(
+                        "provider", "episode", "第1集", resolved, base);
+        assertEquals("ProviderUA", group.candidates.get(1).requestHeaders.get("User-Agent"));
+        assertEquals("https://provider.example/",
+                group.candidates.get(1).requestHeaders.get("Referer"));
+        assertEquals("Bearer B", group.candidates.get(1).requestHeaders.get("Authorization"));
+        java.util.Map<String, String> switched =
+                VodEpisodeRoutePolicy.requestHeadersForCandidate(
+                        group.candidates.get(0).requestHeaders, group.candidates.get(1));
+        assertEquals("ProviderUA", switched.get("User-Agent"));
+        assertEquals("Bearer B", switched.get("Authorization"));
+    }
+
     @Test public void spiderRouteSwitchReplacesStaleCredentialsButCmsKeepsDefaults() {
         java.util.Map<String, String> oldHeaders = new java.util.LinkedHashMap<>();
         oldHeaders.put("User-Agent", "MyTV");
