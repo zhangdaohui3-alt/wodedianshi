@@ -300,7 +300,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
 
     private static String replaceCatVodImports(String source) {
         java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
-                "(?m)^\\s*import\\s*\\{([^}]*)}\\s*from\\s*(['\"])catvod\\1\\s*;?\\s*");
+                "(?m)^\\s*import\\s*\\{([^}]*)}\\s*from\\s+['\"]catvod['\"]\\s*;?");
         java.util.regex.Matcher matcher = pattern.matcher(source);
         StringBuffer output = new StringBuffer();
         java.util.Set<String> supported = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -323,7 +323,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 if (!imported.equals(localName)) bindings.append(':').append(localName);
             }
             matcher.appendReplacement(output, java.util.regex.Matcher.quoteReplacement(
-                    "const {" + bindings + "}=globalThis.__mytvCatVod;\n"));
+                    "const {" + bindings + "}=globalThis.__mytvCatVod;"));
         }
         matcher.appendTail(output);
         return output.toString();
