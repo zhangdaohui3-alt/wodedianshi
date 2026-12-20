@@ -108,15 +108,23 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                     Math.min(10000, site.timeoutSeconds * 1000L), "spider-init.js");
             invoke("init", new Object[]{site.ext == null ? "" : site.ext}, Math.min(10000, site.timeoutSeconds * 1000L));
         } catch (Exception failure) {
-            if (createdEngine != null) {
-                try { createdEngine.getClass().getMethod("cancelPending").invoke(createdEngine); }
-                catch (Exception ignored) { }
-                try { createdEngine.getClass().getMethod("close").invoke(createdEngine); }
-                catch (Exception ignored) { }
-            }
+            closeFailedEngine(createdEngine);
             net.close();
             throw failure;
+        } catch (LinkageError unavailableNativeRuntime) {
+            closeFailedEngine(createdEngine);
+            net.close();
+            throw new IllegalStateException("QuickJS-NG 原生运行库不可用；Java/JAR 来源仍可使用",
+                    unavailableNativeRuntime);
         }
+    }
+
+    private static void closeFailedEngine(Object engine) {
+        if (engine == null) return;
+        try { engine.getClass().getMethod("cancelPending").invoke(engine); }
+        catch (Exception ignored) { }
+        try { engine.getClass().getMethod("close").invoke(engine); }
+        catch (Exception ignored) { }
     }
 
     private void bindHost(Class<?> type) throws Exception {
