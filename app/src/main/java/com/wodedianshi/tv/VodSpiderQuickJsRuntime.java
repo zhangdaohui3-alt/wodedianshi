@@ -676,6 +676,15 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             };
         } else if (rawBody instanceof String) {
             body = new ByteArrayInputStream(((String) rawBody).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } else if (rawBody instanceof JSONArray) {
+            JSONArray bytes = (JSONArray) rawBody;
+            byte[] binary = new byte[bytes.length()];
+            for (int i = 0; i < bytes.length(); i++) {
+                int value = bytes.getInt(i);
+                if (value < 0 || value > 255) throw new IllegalArgumentException("proxy binary byte out of range");
+                binary[i] = (byte) value;
+            }
+            body = new ByteArrayInputStream(binary);
         } else if (rawBody instanceof JSONObject && ((JSONObject) rawBody).has("__mytvBinary")) {
             JSONArray bytes = ((JSONObject) rawBody).getJSONArray("__mytvBinary");
             byte[] binary = new byte[bytes.length()];
