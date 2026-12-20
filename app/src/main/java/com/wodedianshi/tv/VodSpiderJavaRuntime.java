@@ -147,6 +147,14 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
     public static VodSpiderJavaRuntime open(Context context, String sourceId, String siteKey,
                                             File jarFile, String className,
                                             String extend) throws Exception {
+        return open(context, sourceId, siteKey, jarFile, className, extend,
+                Collections.emptyMap());
+    }
+
+    /** Opens a Spider and binds its source defaults to the shared proxy route. */
+    public static VodSpiderJavaRuntime open(Context context, String sourceId, String siteKey,
+                                            File jarFile, String className, String extend,
+                                            Map<String, String> defaultHeaders) throws Exception {
         if (context == null) throw new IllegalArgumentException("context is required");
         if (sourceId == null || sourceId.trim().isEmpty())
             throw new IllegalArgumentException("sourceId is required");
@@ -203,7 +211,7 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
             injectCatVodHost(instance, context.getClassLoader(), siteKey);
             VodSpiderJavaRuntime runtime = new VodSpiderJavaRuntime(dex, instance, siteKey);
             // Bind the source before init: Spider.proxyUrl() may be called during init.
-            registeredProxyUrl = runtime.registerLocalProxy(Collections.emptyMap());
+            registeredProxyUrl = runtime.registerLocalProxy(defaultHeaders);
             // CatVod Java contract: init(Context, String). Older TVBox classes may omit init.
             Method init = findMethod(type, "init", new Object[]{context.getApplicationContext(),
                     extend == null ? "" : extend}, false);
@@ -560,9 +568,8 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
         }
         base.put("siteKey", siteKey);
         VodSpiderLocalProxyServer server = localProxyServer();
-        localProxyUrl = server.register(requestParams -> {
-            Map<String, String> merged = new HashMap<>(base);
-            merged.putAll(requestParams);
+        localProxyUrl = server.register(base, requestParams -> {
+            Map<String, String> merged = new HashMap<>(requestParams);
             merged.put("siteKey", siteKey);
             if (base.containsKey("do")) merged.put("do", base.get("do"));
             return proxyResponse(merged);
@@ -613,13 +620,19 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
     static String registerExternalProxy(String siteKey,
                                         VodSpiderLocalProxyServer.ProxyHandler handler)
             throws IOException {
+        return registerExternalProxy(siteKey, Collections.emptyMap(), handler);
+    }
+
+    static String registerExternalProxy(String siteKey, Map<String, String> defaultHeaders,
+                                        VodSpiderLocalProxyServer.ProxyHandler handler)
+            throws IOException {
         if (siteKey == null || siteKey.trim().isEmpty() || handler == null)
             throw new IllegalArgumentException("siteKey and proxy handler are required");
         String previous = SITE_PROXY_URLS.get(siteKey);
         if (previous != null && LOCAL_PROXY_SERVER != null) {
             LOCAL_PROXY_SERVER.unregister(previous);
         }
-        String url = localProxyServer().register(handler);
+        String url = localProxyServer().register(defaultHeaders, handler);
         SITE_PROXY_URLS.put(siteKey, url);
         LAST_SITE_KEY = siteKey;
         return url;

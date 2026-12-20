@@ -116,7 +116,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             createdEngine = type.getConstructor().newInstance();
             this.engine = createdEngine;
             bindHost(type);
-            localProxyUrl = VodSpiderJavaRuntime.registerExternalProxy(site.key,
+            localProxyUrl = VodSpiderJavaRuntime.registerExternalProxy(site.key, site.headers,
                     requestParams -> proxyResponse(requestParams));
             String transformed = transformSource(source);
             evaluate("globalThis.__mytvExt=" + JSONObject.quote(site.ext == null ? "" : site.ext) + ";"

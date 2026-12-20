@@ -59,10 +59,28 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
 
     /** Registers a stream handler and returns a local URL suitable for Media3/LibVLC. */
     public String register(ProxyHandler handler) throws IOException {
+        return register(Collections.emptyMap(), handler);
+    }
+
+    /**
+     * Registers one Spider proxy route with source defaults. Per-request headers
+     * override defaults using HTTP's case-insensitive field-name semantics.
+     */
+    public String register(Map<String, String> defaultHeaders, ProxyHandler handler)
+            throws IOException {
         if (handler == null) throw new IllegalArgumentException("proxy handler is required");
+        final Map<String, String> defaults = new java.util.LinkedHashMap<>();
+        if (defaultHeaders != null) {
+            for (Map.Entry<String, String> entry : defaultHeaders.entrySet()) {
+                if (entry == null || entry.getKey() == null || entry.getValue() == null)
+                    throw new IllegalArgumentException("proxy default headers must be non-null strings");
+                defaults.put(entry.getKey(), entry.getValue());
+            }
+        }
         startServer();
         String token = UUID.randomUUID().toString().replace("-", "");
-        handlers.put(token, handler);
+        handlers.put(token, requestParams -> handler.open(
+                VodRequestHeaders.merge(defaults, requestParams)));
         return "http://127.0.0.1:" + getListeningPort() + PATH_PREFIX + token;
     }
 

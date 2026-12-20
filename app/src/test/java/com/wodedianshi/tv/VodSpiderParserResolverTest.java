@@ -69,12 +69,12 @@ public class VodSpiderParserResolverTest {
     @Test public void carriesSiteHeadersThroughExternalJxResolutionToMedia() throws Exception {
         try (MockWebServer server = new MockWebServer()) {
             server.enqueue(new MockResponse().setResponseCode(200).setBody(
-                    "{\\"data\\":{\\"url\\":\\"https://cdn.example/movie.m3u8\\","
-                            + "\\"headers\\":{\\"Referer\\":\\"https://cdn.example/\\"}}}"));
+                    "{\"data\":{\"url\":\"https://cdn.example/movie.m3u8\","
+                            + "\"headers\":{\"Referer\":\"https://cdn.example/\"}}}"));
             server.start();
             VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
-                    "{\\"parse\\":1,\\"jx\\":\\"1\\","
-                            + "\\"url\\":\\"https://page.example/watch\\"}");
+                    "{\"parse\":1,\"jx\":\"1\","
+                            + "\"url\":\"https://page.example/watch\"}");
             java.util.Map<String,String> siteHeaders = new java.util.LinkedHashMap<>();
             siteHeaders.put("Cookie","sid=site-session");
             siteHeaders.put("Origin","https://site.example");
@@ -148,15 +148,15 @@ public class VodSpiderParserResolverTest {
     @Test public void mergesParserAndMediaHeadersCaseInsensitively() throws Exception {
         try (MockWebServer server = new MockWebServer()) {
             server.enqueue(new MockResponse().setResponseCode(200).setBody(
-                    "{\\"data\\":{\\"url\\":\\"https://cdn.example/movie.m3u8\\","
-                            + "\\"headers\\":{\\"REFERER\\":\\"https://cdn.example/\\","
-                            + "\\"Cookie\\":\\"media=1\\"}}}"));
+                    "{\"data\":{\"url\":\"https://cdn.example/movie.m3u8\","
+                            + "\"headers\":{\"REFERER\":\"https://cdn.example/\","
+                            + "\"Cookie\":\"media=1\"}}}"));
             server.start();
 
             VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
-                    "{\\"parse\\":1,\\"jx\\":\\"1\\","
-                            + "\\"url\\":\\"https://page.example/watch\\","
-                            + "\\"header\\":{\\"Referer\\":\\"https://site.example/\\"}}");
+                    "{\"parse\":1,\"jx\":\"1\","
+                            + "\"url\":\"https://page.example/watch\","
+                            + "\"header\":{\"Referer\":\"https://site.example/\"}}");
             java.util.Map<String,String> parserHeaders = new java.util.LinkedHashMap<>();
             parserHeaders.put("referer", "https://parser.example/");
             parserHeaders.put("Cookie", "parser=1");
