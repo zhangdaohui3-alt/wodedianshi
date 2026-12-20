@@ -57,8 +57,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final Object decoderOwnerToken=new Object();
 
   private boolean acquireDecoderOwnership(){
-    return !DECODER_OWNERSHIP.isQuarantined()&&PROCESS_VLC_TEARDOWNS.get()==0
-        &&DECODER_OWNERSHIP.acquire(decoderOwnerToken);
+    // DecoderOwnership.acquire() checks quarantine atomically with ownership.
+    return PROCESS_VLC_TEARDOWNS.get()==0&&DECODER_OWNERSHIP.acquire(decoderOwnerToken);
   }
   private void releaseDecoderOwnershipIfIdle(){
     if(player==null&&vodPlayer==null&&libVlcEngine==null&&vodFallbackBackend==null
