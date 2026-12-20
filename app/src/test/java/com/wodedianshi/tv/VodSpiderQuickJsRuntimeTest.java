@@ -94,6 +94,24 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("contentType:'application/octet-stream'"));
     }
 
+    @Test public void pendingStreamCancellationMatchesOnlyItsOwner() {
+        assertTrue(VodSpiderQuickJsRuntime.belongsToPendingStreamOwner("", "gen-1", null, "gen-1"));
+        assertTrue(VodSpiderQuickJsRuntime.belongsToPendingStreamOwner("session-1", "gen-1", "session-1", null));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToPendingStreamOwner("session-2", "gen-1", "session-1", null));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToPendingStreamOwner("session-1", "gen-2", null, "gen-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToPendingStreamOwner("", "", "session-1", "gen-1"));
+    }
+
+    @Test public void streamOpenRejectsGeneratorAlreadyClosedBeforeRegistration() {
+        java.util.Set<String> closed = new java.util.HashSet<>();
+        assertFalse(VodSpiderQuickJsRuntime.isGeneratorClosed("gen-1", closed));
+        closed.add("gen-1");
+        assertTrue(VodSpiderQuickJsRuntime.isGeneratorClosed("gen-1", closed));
+        assertFalse(VodSpiderQuickJsRuntime.isGeneratorClosed("gen-2", closed));
+        assertFalse(VodSpiderQuickJsRuntime.isGeneratorClosed("", closed));
+        assertFalse(VodSpiderQuickJsRuntime.isGeneratorClosed(null, closed));
+    }
+
     @Test public void sessionCleanupMatchesOnlyItsOwnStreams() {
         assertTrue(VodSpiderQuickJsRuntime.belongsToSession("session-1", "session-1"));
         assertFalse(VodSpiderQuickJsRuntime.belongsToSession("session-2", "session-1"));
