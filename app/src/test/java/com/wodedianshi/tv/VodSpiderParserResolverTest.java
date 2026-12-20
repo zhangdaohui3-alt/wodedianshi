@@ -121,4 +121,35 @@ public class VodSpiderParserResolverTest {
             throw new AssertionError("non HTTP parser endpoint must be rejected");
         } catch (IllegalArgumentException expected) { }
     }
+    @Test public void mergesParserAndMediaHeadersCaseInsensitively() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(200).setBody(
+                    "{\\"data\\":{\\"url\\":\\"https://cdn.example/movie.m3u8\\","
+                            + "\\"headers\\":{\\"REFERER\\":\\"https://cdn.example/\\","
+                            + "\\"Cookie\\":\\"media=1\\"}}}"));
+            server.start();
+
+            VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
+                    "{\\"parse\\":1,\\"jx\\":\\"https://unused.example/jx?url=\\","
+                            + "\\"url\\":\\"https://page.example/watch\\","
+                            + "\\"header\\":{\\"Referer\\":\\"https://site.example/\\"}}");
+            java.util.Map<String,String> parserHeaders = new java.util.LinkedHashMap<>();
+            parserHeaders.put("referer", "https://parser.example/");
+            parserHeaders.put("Cookie", "parser=1");
+            java.util.List<VodSpiderSiteConfig.ParserEndpoint> parsers = Collections.singletonList(
+                    new VodSpiderSiteConfig.ParserEndpoint("test",server.url("/jx?url=").toString(),
+                            1,Collections.emptyList(),parserHeaders));
+
+            VodSpiderParserResolver.Resolved result = VodSpiderParserResolver.resolve(
+                    play,play.headers,5,parsers);
+            RecordedRequest request = server.takeRequest();
+            assertEquals("https://parser.example/",request.getHeader("Referer"));
+            assertEquals("parser=1",request.getHeader("Cookie"));
+            assertEquals("https://cdn.example/",result.headers.get("REFERER"));
+            assertEquals("media=1",result.headers.get("Cookie"));
+            assertEquals(2,result.headers.size());
+            assertNull(result.headers.get("referer"));
+        }
+    }
+
 }
