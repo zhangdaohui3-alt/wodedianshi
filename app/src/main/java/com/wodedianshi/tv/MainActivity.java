@@ -4291,7 +4291,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
       final LibVlcVodBackend backend=new LibVlcVodBackend(this,vlcLayout,libVlcWorker);vodFallbackBackend=backend;vodUsingLibVlc=true;
       final boolean[] resumeSeekRequested={false};
-      final boolean[] fallbackPlaying={false},fallbackVideoOutput={false},fallbackAudioTrackReady={false};
+      final boolean[] fallbackPlaying={false},fallbackVideoOutput={false};
       final long[] fallbackHealthySince={0L},fallbackLastOutputCounters={-1L,-1L};
       final Runnable restoreResume=()->{
         if(resumeSeekRequested[0]||session!=vodSessionGeneration||vodPlayerDialog!=dialog
@@ -4326,8 +4326,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }}
         @Override public void onAudioTrackState(int count,int selected){
           if(current()){
-            fallbackAudioTrackReady[0]=count>0&&selected>=0;
-            if(!fallbackAudioTrackReady[0])fallbackHealthySince[0]=0L;
+            // Audio-track availability is diagnostic only; video-only media must remain playable.
             saveLiveDiagnostic("VOD_VLC_AUDIO_TRACK_CHECK",
                 "tracks="+count+" selected="+selected+"; selected audio track is not proof of speaker output");
           }
@@ -4383,12 +4382,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           long[] outputCounters=backend.getOutputCounters();
           long displayed=outputCounters!=null&&outputCounters.length>=2?outputCounters[0]:-1L;
           long audioBuffers=outputCounters!=null&&outputCounters.length>=2?outputCounters[1]:-1L;
-          boolean countersValid=displayed>0L&&audioBuffers>0L;
+          boolean countersValid=displayed>0L;
           boolean countersAdvanced=com.wodedianshi.domain.recovery.PlaybackOutputHealthPolicy
-              .hasAdvancingVideoAndAudioOutput(fallbackLastOutputCounters[0],
-                  fallbackLastOutputCounters[1],displayed,audioBuffers);
+              .hasAdvancingVideoOutput(fallbackLastOutputCounters[0],displayed);
           boolean healthy=fallbackPlaying[0]&&fallbackVideoOutput[0]
-              &&fallbackAudioTrackReady[0]&&backend.isPlaying()&&countersValid;
+              &&backend.isPlaying()&&countersValid;
           if(healthy){
             if(fallbackHealthySince[0]==0L)fallbackHealthySince[0]=now;
             if(countersAdvanced&&now-fallbackHealthySince[0]>=5000L){
@@ -4408,8 +4406,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             }
           }else fallbackHealthySince[0]=0L;
           fallbackLastOutputCounters[0]=displayed;
-          fallbackLastOutputCounters[1]=audioBuffers;
-          if(now-fallbackStartedAt>=15000L){
+           if(now-fallbackStartedAt>=15000L){
             saveLiveDiagnostic("VOD_LIBVLC_START_TIMEOUT","session="+session+" timeoutMs=15000; playing_event="+fallbackPlaying[0]+" video_output="+fallbackVideoOutput[0]+" audio_track_ready="+fallbackAudioTrackReady[0]);
             long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,vodPositionMs()));
             releaseVodFallback();
@@ -6937,7 +6934,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(!acquireDecoderOwnership())throw new IllegalStateException("旧播放器仍在使用资源");
       vodPlayer=PlaybackPlayerFactory.createVodPlayer(this,isDecoderFallbackEnabled(),item.playbackHeaders);
       final ExoPlayer vodListenerOwner=vodPlayer;
-      final boolean[] vodHasVideoTrack={false},vodHasAudioTrack={false},vodRenderedFirstFrame={false},vodAudioPositionAdvancing={false};
+      final boolean[] vodHasVideoTrack={false},vodRenderedFirstFrame={false};
       final long[] vodReadySince={0L},vodLastAdvanceAt={0L},vodLastPosition={0L};
        final long[] vodStartupStartedAt={0L};
       final long[] vodOutputProgressSince={0L},vodOutputLastProgressAt={0L};
@@ -6954,10 +6951,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(isCurrentVod()&&format!=null){vodHasVideoTrack[0]=true;saveLiveDiagnostic("VOD_VIDEO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" size="+format.width+"x"+format.height+" fps="+format.frameRate);}
         }
         @Override public void onAudioInputFormatChanged(AnalyticsListener.EventTime eventTime,Format format,androidx.media3.exoplayer.DecoderReuseEvaluation evaluation){
-          if(isCurrentVod()&&format!=null){vodHasAudioTrack[0]=true;saveLiveDiagnostic("VOD_AUDIO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" sampleRate="+format.sampleRate+" channels="+format.channelCount);}
+          if(isCurrentVod()&&format!=null){saveLiveDiagnostic("VOD_AUDIO_FORMAT","mime="+format.sampleMimeType+" codecs="+safeDiagnosticDetail(format.codecs)+" sampleRate="+format.sampleRate+" channels="+format.channelCount);}
         }
         @Override public void onAudioPositionAdvancing(AnalyticsListener.EventTime eventTime,long playoutStartSystemTimeMs){
-          if(isCurrentVod()){vodAudioPositionAdvancing[0]=true;saveLiveDiagnostic("VOD_AUDIO_POSITION_ADVANCING","audio renderer reported advancing output");}
+          if(isCurrentVod())saveLiveDiagnostic("VOD_AUDIO_POSITION_ADVANCING","audio renderer reported advancing output");
         }
         @Override public void onRenderedFirstFrame(AnalyticsListener.EventTime eventTime,Object output,long renderTimeMs){
           if(isCurrentVod()){
@@ -7034,8 +7031,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 vodOutputLastProgressAt[0]=now;
                 if(!vodOutputHealthConfirmed[0]&&vodOutputProgressSince[0]>0L
                     &&com.wodedianshi.domain.recovery.PlaybackOutputHealthPolicy
-                        .hasSustainedMedia3Output(vodHasVideoTrack[0],vodRenderedFirstFrame[0],
-                            vodHasAudioTrack[0],vodAudioPositionAdvancing[0],
+                        .hasSustainedVideoOutput(vodHasVideoTrack[0],vodRenderedFirstFrame[0],
                             now-vodOutputProgressSince[0])){
                   String confirmedSourceId=vodSourceIdFromIdentifier(item.identifier);
                   if(!confirmedSourceId.isEmpty())VodSourceRegistryStore.recordHealth(MainActivity.this,
