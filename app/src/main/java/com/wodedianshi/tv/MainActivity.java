@@ -10513,10 +10513,29 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.CANCELLED);
             return;
           }
+          // Media3's documented retry path is to call prepare() again on the
+          // failed player. Keep its MediaSource, URL, headers and decoder alive;
+          // rebuilding the whole playback dialog needlessly tears down the decoder.
+          if(!vodUsingLibVlc&&vodPlayer!=null){
+            try{
+              ExoPlayer retryPlayer=vodPlayer;
+              retryPlayer.prepare();
+              if(resume>0L)retryPlayer.seekTo(resume);
+              retryPlayer.play();
+              completePendingVodEngineRecovery(
+                  com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
+              saveLiveDiagnostic("VOD_SAME_SOURCE_PREPARE_RETRY",
+                  "attempt="+attempt+" resumeMs="+resume+" reusedMedia3Player=true");
+              return;
+            }catch(RuntimeException retryFailure){
+              saveLiveDiagnostic("VOD_SAME_SOURCE_PREPARE_RETRY_FAILED",
+                  retryFailure.getClass().getSimpleName());
+            }
+          }
+          // LibVLC has no equivalent Media3 prepare() contract here; retain the
+          // existing guarded handoff for that engine and as a failure fallback.
           completePendingVodEngineRecovery(
               com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
-          // Reuse the existing player handoff/release path; preserve the exact
-          // URL and request headers instead of rebuilding or proxying the request.
           startVodPlayback(retryItem,resume);
         }
       };
