@@ -16,8 +16,12 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.net.CookiePolicy;
 import java.util.Collections;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +58,9 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private final Local local;
     private final Map<String, Net> sessions = new ConcurrentHashMap<>();
     private final AtomicLong sessionIds = new AtomicLong();
+    private final AtomicLong streamIds = new AtomicLong();
+    private final Map<String, StreamHandle> streams = new ConcurrentHashMap<>();
+    private String localProxyUrl;
     private volatile boolean closed;
 
     public static VodSpiderQuickJsRuntime open(Context context, VodSpiderSiteConfig site) throws Exception {
@@ -99,6 +106,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             createdEngine = type.getConstructor().newInstance();
             this.engine = createdEngine;
             bindHost(type);
+            localProxyUrl = VodSpiderJavaRuntime.registerExternalProxy(site.key,
+                    requestParams -> proxyResponse(requestParams));
             String transformed = transformSource(source);
             evaluate("globalThis.__mytvExt=" + JSONObject.quote(site.ext == null ? "" : site.ext) + ";"
                     + "globalThis.__mytvSiteKey=" + JSONObject.quote(site.key) + ";"
@@ -107,18 +116,33 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                     + prelude() + "\n" + transformed, Math.min(15000, site.timeoutSeconds * 1000L), "spider.js");
             evaluate("if(typeof globalThis.__MyTVSpiderClass!=='function')throw new Error('脚本必须 default export 一个 Spider 子类');"
                     + "globalThis.__mytvSpider=new globalThis.__MyTVSpiderClass();"
-                    + "globalThis.__mytvCall=async function(name,argsJson){"
+                    + "globalThis.__mytvCall=async function(name,argsJson){var args=JSON.parse(argsJson);"
+                    + "if(name==='__mytvGeneratorRead'){var id=String(args[0]),g=__mytvGenerators.get(id);if(!g)return JSON.stringify({eof:true});"
+                    + "__mytvActiveGeneratorId=id;try{var step=await g.next();if(step.done){__mytvGenerators.delete(id);return JSON.stringify({eof:true});}"
+                    + "var chunk=step.value,bytes;if(chunk instanceof ArrayBuffer)bytes=new Uint8Array(chunk);"
+                    + "else if(ArrayBuffer.isView(chunk))bytes=new Uint8Array(chunk.buffer,chunk.byteOffset,chunk.byteLength);"
+                    + "else throw new TypeError('AsyncGenerator must yield ArrayBuffer or TypedArray');"
+                    + "return JSON.stringify({eof:false,content:Array.from(bytes)});}finally{__mytvActiveGeneratorId=null;}}"
+                    + "if(name==='__mytvGeneratorClose'){var gid=String(args[0]),iterator=__mytvGenerators.get(gid);__mytvGenerators.delete(gid);"
+                    + "if(iterator&&typeof iterator.return==='function')await iterator.return();return '{}';}"
+                    + "if(name==='__mytvGeneratorCloseAll'){var all=Array.from(__mytvGenerators.entries());__mytvGenerators.clear();"
+                    + "for(var entry of all){try{if(entry[1]&&typeof entry[1].return==='function')await entry[1].return();}catch(e){}}return '{}';}"
                     + "var fn=globalThis.__mytvSpider[name];if(typeof fn!=='function')return '{}';"
-                    + "var value=await fn.apply(globalThis.__mytvSpider,JSON.parse(argsJson));"
-                    + "if(value===undefined||value===null)value={};"
-                    + "return JSON.stringify(value,function(k,v){return typeof v==='number'&&!isFinite(v)?null:v;});};",
+                    + "var value=await fn.apply(globalThis.__mytvSpider,args);if(value===undefined||value===null)value={};"
+                    + "return JSON.stringify(value,function(k,v){if(v&&typeof v==='object'&&v.__mytvStreamId)return {__mytvStreamId:v.__mytvStreamId};"
+                    + "if(v&&typeof v==='object'&&v.__mytvGeneratorId)return {__mytvGeneratorId:v.__mytvGeneratorId};"
+                    + "if(v instanceof ArrayBuffer)return {__mytvBinary:Array.from(new Uint8Array(v))};"
+                    + "if(ArrayBuffer.isView(v))return {__mytvBinary:Array.from(new Uint8Array(v.buffer,v.byteOffset,v.byteLength))};"
+                    + "return typeof v==='number'&&!isFinite(v)?null:v;});};",
                     Math.min(10000, site.timeoutSeconds * 1000L), "spider-init.js");
             invoke("init", new Object[]{site.ext == null ? "" : site.ext}, Math.min(10000, site.timeoutSeconds * 1000L));
         } catch (Exception failure) {
+            if (localProxyUrl != null) VodSpiderJavaRuntime.unregisterExternalProxy(site.key, localProxyUrl);
             closeFailedEngine(createdEngine);
             net.close();
             throw failure;
         } catch (LinkageError unavailableNativeRuntime) {
+            if (localProxyUrl != null) VodSpiderJavaRuntime.unregisterExternalProxy(site.key, localProxyUrl);
             closeFailedEngine(createdEngine);
             net.close();
             throw new IllegalStateException("QuickJS-NG 原生运行库不可用；Java/JAR 来源仍可使用",
@@ -164,8 +188,19 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             String url = stringArg(args, 1), options = stringArg(args, 2);
             return async(() -> session.json(url, options));
         })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_stream_open", asyncFunction(args -> {
+            String owner = stringArg(args, 0), url = stringArg(args, 1), options = stringArg(args, 2);
+            return async(() -> openStreamHandle(owner, url, options));
+        })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_stream_read", asyncFunction(args -> {
+            String id = stringArg(args, 0);
+            int size = Integer.parseInt(stringArg(args, 1));
+            return async(() -> readStreamHandle(id, size));
+        })), 5000);
         Class<?> functionType = Class.forName(QUICK_JS_CLASS + "$Function");
         Method bind = type.getMethod("bind", String.class, functionType);
+        await((Future<?>) bind.invoke(engine, "__mytv_proxy_url", syncFunction(args ->
+                buildProxyUrl(stringArg(args, 0), booleanArg(args, 1)))), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_local_get", syncFunction(args -> {
             String value = local.get(stringArg(args, 0));
             return value;
@@ -183,6 +218,10 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         await((Future<?>) bind.invoke(engine, "__mytv_session_create", syncFunction(args -> createSession())), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_session_close", syncFunction(args -> {
             closeSession(stringArg(args, 0));
+            return true;
+        })), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_stream_close", syncFunction(args -> {
+            closeStream(stringArg(args, 0));
             return true;
         })), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_session_cookie_get", syncFunction(args ->
@@ -217,6 +256,82 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         })), 5000);
     }
 
+    private static final class StreamHandle {
+        final Net.StreamResult response;
+        final String ownerSession;
+        final String ownerGenerator;
+        // Serialize concurrent reads without holding the response monitor: close() must
+        // remain able to disconnect the upstream socket while a read is blocked.
+        final Object readLock = new Object();
+        StreamHandle(Net.StreamResult response, String ownerSession, String ownerGenerator) {
+            this.response = response;
+            this.ownerSession = ownerSession;
+            this.ownerGenerator = ownerGenerator;
+        }
+    }
+
+    private String openStreamHandle(String owner, String url, String options) throws Exception {
+        ensureOpen();
+        String sessionOwner = owner == null ? "" : owner;
+        String generatorOwner = "";
+        if (sessionOwner.startsWith("__generator:")) {
+            String combined = sessionOwner.substring("__generator:".length());
+            int separator = combined.indexOf(':');
+            generatorOwner = separator < 0 ? combined : combined.substring(0, separator);
+            sessionOwner = separator < 0 ? "" : combined.substring(separator + 1);
+        }
+        Net client = sessionOwner.isEmpty() ? net : requireSession(sessionOwner);
+        Future<Net.StreamResult> pending = client.requestStreamAsync(url, NetOptions.from(options));
+        Net.StreamResult response = (Net.StreamResult) await(pending, 30000);
+        String id = Long.toString(streamIds.incrementAndGet());
+        streams.put(id, new StreamHandle(response, sessionOwner, generatorOwner));
+        JSONObject result = new JSONObject();
+        result.put("id", id);
+        result.put("code", response.code);
+        result.put("contentType", response.contentType == null ? "" : response.contentType);
+        JSONObject headers = new JSONObject();
+        if (response.headers != null) for (Map.Entry<String, String> entry : response.headers.entrySet()) {
+            String value = entry.getValue();
+            headers.put(entry.getKey(), value == null ? "" : value);
+        }
+        result.put("headers", headers);
+        return result.toString();
+    }
+
+    private String readStreamHandle(String id, int size) throws Exception {
+        if (size < 1 || size > 1048576) throw new IllegalArgumentException("stream read size must be 1..1048576");
+        StreamHandle handle = streams.get(id);
+        if (handle == null) throw new IllegalStateException("QuickJS stream 已关闭或不存在");
+        byte[] buffer = new byte[size];
+        int count;
+        synchronized (handle.readLock) { count = handle.response.read(buffer); }
+        if (count < 0) return new JSONObject().put("eof", true).toString();
+        byte[] chunk = count == buffer.length ? buffer : Arrays.copyOf(buffer, count);
+        return new JSONObject().put("eof", false)
+                .put("content", android.util.Base64.encodeToString(chunk, android.util.Base64.NO_WRAP)).toString();
+    }
+
+    private void closeStream(String id) {
+        StreamHandle handle = streams.remove(id);
+        if (handle != null) {
+            try { handle.response.close(); } catch (Exception ignored) { }
+        }
+    }
+
+    static boolean belongsToSession(String ownerSession, String sessionId) {
+        return sessionId != null && sessionId.equals(ownerSession);
+    }
+
+    private void closeStreamsForSession(String sessionId) {
+        for (Map.Entry<String, StreamHandle> entry : streams.entrySet()) {
+            if (belongsToSession(entry.getValue().ownerSession, sessionId)) closeStream(entry.getKey());
+        }
+    }
+
+    private void closeAllStreams() {
+        for (String id : new java.util.ArrayList<>(streams.keySet())) closeStream(id);
+    }
+
     private Net requireSession(String id) {
         ensureOpen();
         Net value = sessions.get(id);
@@ -232,6 +347,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     }
 
     private void closeSession(String id) {
+        closeStreamsForSession(id);
         Net value = sessions.remove(id);
         if (value != null) value.close();
     }
@@ -344,7 +460,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         await((Future<?>) future, Math.max(2000L, timeout + 1500L));
     }
 
-    private String invoke(String method, Object[] args, long timeout) throws Exception {
+    private synchronized String invoke(String method, Object[] args, long timeout) throws Exception {
         ensureOpen();
         String argsJson = new JSONArray(args == null ? new Object[0] : args).toString();
         String script = "globalThis.__mytvCall(" + JSONObject.quote(method) + "," + JSONObject.quote(argsJson) + ")";
@@ -376,7 +492,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         java.util.regex.Matcher matcher = pattern.matcher(source);
         StringBuffer output = new StringBuffer();
         java.util.Set<String> supported = new java.util.HashSet<>(java.util.Arrays.asList(
-                "Spider", "net", "local", "js", "htmlQuery", "link", "page",
+                "Spider", "net", "local", "js", "htmlQuery", "proxyUrl", "link", "page",
                 "aesX", "md5X", "sha256X", "randomX"));
         while (matcher.find()) {
             StringBuilder bindings = new StringBuilder();
@@ -419,10 +535,24 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "options:o=>Object.assign({},o||{},{headers:Object.assign({},globalThis.__mytvDefaultHeaders,(o&&o.headers)||{})}),"
                 + "json:async(u,o={})=>JSON.parse(await __mytv_json(u,JSON.stringify(__mytvNet.options(o)))),"
                 + "req:async(u,o={})=>{const r=JSON.parse(await __mytv_req(u,JSON.stringify(__mytvNet.options(o))));if(r.encoding==='base64'){const s=r.content||'',a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}r.content=out.buffer;}return r;},"
+                + "openStream:(u,o={})=>__mytvOpenStream('',u,o),"
+                + "stream:async(u,o={})=>__mytvStream('',u,o),"
                 + "get:async(u,h={})=>await __mytv_get(u,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
                 + "post:async(u,b,h={})=>await __mytv_post(u,b,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
                 + "getCookie:u=>__mytv_cookie_get(u),setCookie:(u,c)=>__mytv_cookie_set(u,c),"
                 + "getUserAgent:()=>globalThis.__mytvUserAgent};"
+                + "const __mytvDecodeBinary=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;"
+                + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}return out.buffer;};"
+                + "let __mytvActiveGeneratorId=null;const __mytvGenerators=new Map();let __mytvGeneratorSequence=0;"
+                + "const __mytvOpenStream=async(owner,u,o={})=>{if(__mytvActiveGeneratorId)owner='__generator:'+__mytvActiveGeneratorId+(owner?':'+owner:'');"
+                + "const r=JSON.parse(await __mytv_stream_open(owner,u,JSON.stringify(__mytvNet.options(o))));let closed=false;"
+                + "return {__mytvStreamId:r.id,code:r.code,headers:r.headers||{},contentType:r.contentType||'',read:async(size=65536)=>{if(closed)return null;"
+                + "const v=JSON.parse(await __mytv_stream_read(r.id,size));if(v.eof){closed=true;__mytv_stream_close(r.id);return null;}return __mytvDecodeBinary(v.content||'');},"
+                + "close:()=>{if(!closed){closed=true;__mytv_stream_close(r.id);}}};};"
+                + "const __mytvStream=async(owner,input,o={})=>{if(typeof input==='string'){const r=await __mytvOpenStream(owner,input,o);return {code:r.code,contentType:r.contentType,stream:r,headers:r.headers};}"
+                + "if(input&&typeof input[Symbol.asyncIterator]==='function'){const id=String(++__mytvGeneratorSequence);__mytvGenerators.set(id,input[Symbol.asyncIterator]());"
+                + "return {code:200,contentType:'application/octet-stream',stream:{__mytvGeneratorId:id},headers:{}};}"
+                + "throw new TypeError('net.stream expects an HTTP URL or AsyncGenerator');};"
                 + "const __mytvCache=new Map(),__mytvLoads=new Map(),__mytvEpoch=new Map();"
                 + "const __mytvClone=value=>value==null?value:JSON.parse(JSON.stringify(value));"
                 + "__mytvNet.peek=k=>{const v=__mytvCache.get(k);return v?__mytvClone(v.value):null;};"
@@ -452,6 +582,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}r.content=out.buffer;}return r;},"
                 + "json:async(u,o={})=>{check();return JSON.parse(await __mytv_session_json(id,u,JSON.stringify(__mytvNet.options(o))));},"
                 + "getCookie:u=>{check();return __mytv_session_cookie_get(id,u);},setCookie:(u,c)=>{check();return __mytv_session_cookie_set(id,u,c);},"
+                + "openStream:(u,o={})=>{check();return __mytvOpenStream(id,u,o);}," 
+                + "stream:async(u,o={})=>{check();return __mytvStream(id,u,o);},"
                 + "close:()=>{if(!closed){closed=true;__mytv_session_close(id);}}};};"
                 + "globalThis.sha256X=value=>__mytv_sha256(String(value));"
                 + "globalThis.md5X=value=>__mytv_md5(String(value));"
@@ -464,6 +596,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "set:(k,v)=>__mytv_local_set(k,JSON.stringify(v)),delete:k=>__mytv_local_delete(k)};"
                 + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;this.siteKey=globalThis.__mytvSiteKey;"
                 + "this.js={eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}};}"
+                + "proxyUrl(params={},local=true){return __mytv_proxy_url(JSON.stringify(params||{}),local);} "
                 + "link(name,target){return globalThis.link(name,target);} page(items,pg,limit,total){return globalThis.page(items,pg,limit,total);}"
                 + "async init(ext){} homeContent(filter){return {class:[]};} homeVideoContent(){return {list:[]};}"
                 + "categoryContent(tid,pg,filter,extend){return {list:[]};} detailContent(ids){return {list:[]};}"
@@ -478,7 +611,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "return '[a=cr:'+JSON.stringify(target)+'/]'+name+'[/a]';};"
                 + "globalThis.randomX=(n=16)=>Array.from({length:n},()=>Math.floor(Math.random()*16).toString(16)).join('');"
                 + "globalThis.htmlQuery=(source,plan)=>JSON.parse(__mytv_html_query(source,JSON.stringify(plan)));"
-                + "globalThis.__mytvCatVod={Spider:globalThis.Spider,net:__mytvNet,local:__mytvLocal,"
+                + "globalThis.proxyUrl=(params={},local=true)=>__mytv_proxy_url(JSON.stringify(params||{}),local);"
+                + "globalThis.__mytvCatVod={Spider:globalThis.Spider,net:__mytvNet,local:__mytvLocal,proxyUrl:globalThis.proxyUrl,"
                 + "js:{eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}},"
                 + "htmlQuery:globalThis.htmlQuery,link:globalThis.link,page:globalThis.page,aesX:globalThis.aesX,"
                 + "md5X:globalThis.md5X,sha256X:globalThis.sha256X,randomX:globalThis.randomX};";
@@ -496,6 +630,203 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     }
 
     private void ensureOpen() { if (closed) throw new IllegalStateException("QuickJS Spider 已关闭"); }
+
+    private String buildProxyUrl(String paramsJson, boolean localMode) throws Exception {
+        JSONObject values = paramsJson == null || paramsJson.trim().isEmpty()
+                ? new JSONObject() : new JSONObject(paramsJson);
+        Map<String, String> params = new java.util.LinkedHashMap<>();
+        java.util.Iterator<String> keys = values.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            Object value = values.opt(key);
+            if (!(value instanceof String)) throw new IllegalArgumentException("proxyUrl keys and values must be strings");
+            params.put(key, (String) value);
+        }
+        if (params.containsKey("do") || params.containsKey("siteKey"))
+            throw new IllegalArgumentException("proxyUrl params cannot override do/siteKey");
+        params.put("do", "js");
+        params.put("siteKey", site.key);
+        StringBuilder url = new StringBuilder(VodSpiderJavaRuntime.getProxyBaseUrl(site.key, localMode));
+        boolean first = true;
+        for (Map.Entry<String, String> entry : params.entrySet()) {
+            url.append(first ? '?' : '&');
+            first = false;
+            url.append(URLEncoder.encode(entry.getKey(), "UTF-8"))
+                    .append('=').append(URLEncoder.encode(entry.getValue(), "UTF-8"));
+        }
+        return url.toString();
+    }
+
+    /** Pulls QuickJS AsyncGenerator chunks only when the proxy consumer reads. */
+    private InputStream generatorInputStream(String id) {
+        return new InputStream() {
+            private boolean streamClosed;
+            private byte[] pending = new byte[0];
+            private int pendingOffset;
+
+            @Override public int read() throws java.io.IOException {
+                byte[] one = new byte[1];
+                int count = read(one, 0, 1);
+                return count < 0 ? -1 : one[0] & 0xff;
+            }
+
+            @Override public int read(byte[] target, int offset, int length) throws java.io.IOException {
+                if (streamClosed) return -1;
+                if (target == null) throw new NullPointerException("target");
+                if (offset < 0 || length < 0 || length > target.length - offset)
+                    throw new IndexOutOfBoundsException();
+                if (length == 0) return 0;
+                try {
+                    while (pendingOffset >= pending.length) {
+                        String result = invoke("__mytvGeneratorRead", new Object[]{id},
+                                Math.max(15000, site.timeoutSeconds * 1000L));
+                        JSONObject chunk = new JSONObject(result);
+                        if (chunk.optBoolean("eof", false)) {
+                            close();
+                            return -1;
+                        }
+                        JSONArray values = chunk.getJSONArray("content");
+                        if (values.length() == 0) continue;
+                        pending = new byte[values.length()];
+                        for (int i = 0; i < values.length(); i++) {
+                            int value = values.getInt(i);
+                            if (value < 0 || value > 255)
+                                throw new java.io.IOException("QuickJS generator byte out of range");
+                            pending[i] = (byte) value;
+                        }
+                        pendingOffset = 0;
+                    }
+                    int count = Math.min(length, pending.length - pendingOffset);
+                    System.arraycopy(pending, pendingOffset, target, offset, count);
+                    pendingOffset += count;
+                    return count;
+                } catch (Exception failure) {
+                    close();
+                    throw new java.io.IOException("QuickJS generator stream read failed", failure);
+                }
+            }
+
+            @Override public void close() {
+                if (streamClosed) return;
+                streamClosed = true;
+                closeGeneratorStreams(id);
+                try { invoke("__mytvGeneratorClose", new Object[]{id}, 5000); }
+                catch (Exception ignored) { }
+                pending = new byte[0];
+                pendingOffset = 0;
+            }
+        };
+    }
+
+    static boolean belongsToGenerator(String ownerGenerator, String generatorId) {
+        return generatorId != null && generatorId.equals(ownerGenerator);
+    }
+
+    private void closeGeneratorStreams(String id) {
+        for (Map.Entry<String, StreamHandle> entry : streams.entrySet()) {
+            if (belongsToGenerator(entry.getValue().ownerGenerator, id)) closeStream(entry.getKey());
+        }
+    }
+
+    /** Executes CatVod proxy(params), retaining pull-based streaming bodies. */
+    private VodSpiderProxyResponse proxyResponse(Map<String, String> requestParams) throws Exception {
+        ensureOpen();
+        Map<String, String> params = new java.util.LinkedHashMap<>();
+        if (requestParams != null) params.putAll(requestParams);
+        params.put("do", "js");
+        params.put("siteKey", site.key);
+        JSONArray tuple = new JSONArray(invoke("proxy", new Object[]{params},
+                Math.max(15000, site.timeoutSeconds * 1000L)));
+        if (tuple.length() < 3 || tuple.length() > 4)
+            throw new IllegalArgumentException("CatVod QuickJS proxy must return [status,mime,body,headers]");
+        int status = tuple.getInt(0);
+        String mime = tuple.getString(1);
+        Object rawBody = tuple.get(2);
+        InputStream body;
+        if (rawBody instanceof JSONObject && ((JSONObject) rawBody).has("__mytvGeneratorId")) {
+            body = generatorInputStream(((JSONObject) rawBody).getString("__mytvGeneratorId"));
+        } else if (rawBody instanceof JSONObject && ((JSONObject) rawBody).has("__mytvStreamId")) {
+            String id = ((JSONObject) rawBody).getString("__mytvStreamId");
+            body = new InputStream() {
+                private boolean streamClosed;
+                @Override public int read() throws java.io.IOException {
+                    byte[] one = new byte[1];
+                    int count = read(one, 0, 1);
+                    return count < 0 ? -1 : one[0] & 0xff;
+                }
+                @Override public int read(byte[] target, int offset, int length) throws java.io.IOException {
+                    if (streamClosed) return -1;
+                    if (target == null) throw new NullPointerException("target");
+                    if (offset < 0 || length < 0 || length > target.length - offset)
+                        throw new IndexOutOfBoundsException();
+                    if (length == 0) return 0;
+                    StreamHandle handle = streams.get(id);
+                    if (handle == null) { streamClosed = true; return -1; }
+                    byte[] chunk = new byte[Math.min(length, 65536)];
+                    int count;
+                    try {
+                        synchronized (handle.readLock) { count = handle.response.read(chunk); }
+                    } catch (Exception failure) {
+                        close();
+                        throw new java.io.IOException("QuickJS proxy stream read failed", failure);
+                    }
+                    if (count < 0) { close(); return -1; }
+                    System.arraycopy(chunk, 0, target, offset, count);
+                    return count;
+                }
+                @Override public void close() {
+                    if (streamClosed) return;
+                    streamClosed = true;
+                    closeStream(id);
+                }
+            };
+        } else if (rawBody instanceof String) {
+            body = new ByteArrayInputStream(((String) rawBody).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } else if (rawBody instanceof JSONArray) {
+            JSONArray bytes = (JSONArray) rawBody;
+            byte[] binary = new byte[bytes.length()];
+            for (int i = 0; i < bytes.length(); i++) {
+                int value = bytes.getInt(i);
+                if (value < 0 || value > 255) throw new IllegalArgumentException("proxy binary byte out of range");
+                binary[i] = (byte) value;
+            }
+            body = new ByteArrayInputStream(binary);
+        } else if (rawBody instanceof JSONObject && ((JSONObject) rawBody).has("__mytvBinary")) {
+            JSONArray bytes = ((JSONObject) rawBody).getJSONArray("__mytvBinary");
+            byte[] binary = new byte[bytes.length()];
+            for (int i = 0; i < bytes.length(); i++) {
+                int value = bytes.getInt(i);
+                if (value < 0 || value > 255) throw new IllegalArgumentException("proxy binary byte out of range");
+                binary[i] = (byte) value;
+            }
+            body = new ByteArrayInputStream(binary);
+        } else {
+            throw new IllegalArgumentException("QuickJS proxy body must be a string or net.stream() response");
+        }
+        Map<String, String> headers = new java.util.LinkedHashMap<>();
+        if (tuple.length() == 4 && tuple.opt(3) instanceof JSONObject) {
+            JSONObject rawHeaders = tuple.getJSONObject(3);
+            java.util.Iterator<String> names = rawHeaders.keys();
+            while (names.hasNext()) {
+                String name = names.next();
+                Object value = rawHeaders.opt(name);
+                if (value instanceof String) headers.put(name, (String) value);
+                else if (value instanceof JSONArray) {
+                    JSONArray values = (JSONArray) value;
+                    java.util.List<String> joined = new java.util.ArrayList<>();
+                    for (int i = 0; i < values.length(); i++) {
+                        Object item = values.opt(i);
+                        if (!(item instanceof String)) throw new IllegalArgumentException("proxy header values must be strings");
+                        joined.add((String) item);
+                    }
+                    headers.put(name, String.join(", ", joined));
+                } else if (value != null && value != JSONObject.NULL) {
+                    throw new IllegalArgumentException("proxy header values must be strings or string arrays");
+                }
+            }
+        }
+        return VodSpiderProxyResponse.from(new Object[]{status, mime, body, headers});
+    }
 
     @Override public String homeContent(boolean filter) throws Exception {
         return invoke("homeContent", new Object[]{filter}, 10000);
@@ -519,10 +850,13 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
 
     @Override public synchronized void close() {
         if (closed) return;
+        if (localProxyUrl != null) VodSpiderJavaRuntime.unregisterExternalProxy(site.key, localProxyUrl);
         // Stop network work first; give the Spider's own cleanup hook a short,
         // bounded chance to release script-owned resources before native teardown.
+        closeAllStreams();
         net.close();
         for (String id : new java.util.ArrayList<>(sessions.keySet())) closeSession(id);
+        try { invoke("__mytvGeneratorCloseAll", new Object[0], 5000); } catch (Exception ignored) { }
         try { invoke("destroy", new Object[0], 5000); }
         catch (Exception ignored) { }
         closed = true;

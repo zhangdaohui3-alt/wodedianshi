@@ -28,6 +28,12 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(transformed.contains("const {Spider,net,local,js,htmlQuery,md5X:digest}=globalThis.__mytvCatVod;"));
     }
 
+    @Test public void acceptsCatVodProxyUrlImport() {
+        String source = "import {Spider, proxyUrl} from 'catvod'; export default class Demo extends Spider {}";
+        String transformed = VodSpiderQuickJsRuntime.transformSource(source);
+        assertTrue(transformed.contains("const {Spider,proxyUrl}=globalThis.__mytvCatVod;"));
+    }
+
     @Test public void rejectsUnsupportedCatVodImportsExplicitly() {
         try {
             VodSpiderQuickJsRuntime.transformSource("import {Spider, dialog} from 'catvod'; export default class Demo {}");
@@ -58,6 +64,48 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("__mytv_session_cookie_set"));
         assertTrue(prelude.contains("__mytv_session_close"));
         assertTrue(prelude.contains("close:()=>{if(!closed)"));
+    }
+
+    @Test public void openStreamExposesBoundedChunkReaderForSiteAndSession() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("openStream:(u,o={})=>__mytvOpenStream('',u,o)"));
+        assertTrue(prelude.contains("openStream:(u,o={})=>{check();return __mytvOpenStream(id,u,o);}"));
+        assertTrue(prelude.contains("__mytv_stream_read"));
+        assertTrue(prelude.contains("read:async(size=65536)"));
+        assertTrue(prelude.contains("if(v.eof)"));
+        assertTrue(prelude.contains("return __mytvDecodeBinary(v.content||'')"));
+    }
+
+    @Test public void proxyPreludeExposesCatVodProxyAndStreamingTuple() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("stream:async(u,o={})"));
+        assertTrue(prelude.contains("return {code:r.code,contentType:r.contentType,stream:r,headers:r.headers}"));
+        assertTrue(prelude.contains("proxyUrl(params={},local=true)"));
+        assertTrue(prelude.contains("globalThis.proxyUrl="));
+        assertTrue(prelude.contains("proxyUrl:globalThis.proxyUrl"));
+        assertTrue(prelude.contains("__mytvStreamId:r.id"));
+    }
+
+    @Test public void netStreamSupportsUrlPassthroughAndAsyncGeneratorBodies() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("stream:async(u,o={})=>__mytvStream('',u,o)"));
+        assertTrue(prelude.contains("input[Symbol.asyncIterator]"));
+        assertTrue(prelude.contains("__mytvGeneratorId:id"));
+        assertTrue(prelude.contains("contentType:'application/octet-stream'"));
+    }
+
+    @Test public void sessionCleanupMatchesOnlyItsOwnStreams() {
+        assertTrue(VodSpiderQuickJsRuntime.belongsToSession("session-1", "session-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToSession("session-2", "session-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToSession("", "session-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToSession("session-1", null));
+    }
+
+    @Test public void generatorCleanupMatchesOnlyItsOwnUpstreamStreams() {
+        assertTrue(VodSpiderQuickJsRuntime.belongsToGenerator("gen-1", "gen-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToGenerator("gen-2", "gen-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToGenerator("", "gen-1"));
+        assertFalse(VodSpiderQuickJsRuntime.belongsToGenerator("gen-1", null));
     }
 
     @Test public void boundedMapStopsDispatchAfterMapperFailure() {

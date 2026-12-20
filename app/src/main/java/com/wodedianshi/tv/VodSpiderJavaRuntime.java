@@ -609,6 +609,30 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
         return current;
     }
 
+    /** Registers a non-Java Spider against the same CatVod proxy endpoint. */
+    static String registerExternalProxy(String siteKey,
+                                        VodSpiderLocalProxyServer.ProxyHandler handler)
+            throws IOException {
+        if (siteKey == null || siteKey.trim().isEmpty() || handler == null)
+            throw new IllegalArgumentException("siteKey and proxy handler are required");
+        String previous = SITE_PROXY_URLS.get(siteKey);
+        if (previous != null && LOCAL_PROXY_SERVER != null) {
+            LOCAL_PROXY_SERVER.unregister(previous);
+        }
+        String url = localProxyServer().register(handler);
+        SITE_PROXY_URLS.put(siteKey, url);
+        LAST_SITE_KEY = siteKey;
+        return url;
+    }
+
+    static void unregisterExternalProxy(String siteKey, String url) {
+        if (siteKey == null || url == null) return;
+        SITE_PROXY_URLS.remove(siteKey, url);
+        VodSpiderLocalProxyServer server = LOCAL_PROXY_SERVER;
+        if (server != null) server.unregister(url);
+        if (siteKey.equals(LAST_SITE_KEY)) LAST_SITE_KEY = firstRegisteredSiteKey();
+    }
+
     public synchronized boolean manualVideoCheck() throws Exception {
         ensureOpen();
         return invokeOptionalBoolean(spider, "manualVideoCheck");
