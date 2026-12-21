@@ -106,7 +106,7 @@ public final class VodSpiderProtocol {
         long startPosition=nonNegativeLong(root.opt("position"));
         if(needsParser)
             return new PlayResult(PlayKind.NEEDS_PARSER,"",parser,flag,headers,
-                    media.qualities,media.selected, startPosition,format,description,body);
+                    media.qualities,media.selected, startPosition,format,description,click,body);
         if(media.qualities.isEmpty()) return invalid(body);
         Quality selected=media.qualities.get(media.selected);
         return direct(selected.url,parser,flag,headers,media.qualities,media.selected,
