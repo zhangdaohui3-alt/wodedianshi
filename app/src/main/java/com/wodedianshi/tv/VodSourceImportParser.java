@@ -84,6 +84,8 @@ public final class VodSourceImportParser {
                 if (defaultJar.trim().isEmpty()) defaultJar = root.optString("jar", "");
                 List<VodSpiderSiteConfig.ParserEndpoint> parsers =
                         VodSpiderSiteConfig.parseParsers(root.optJSONArray("parses"));
+                List<VodSpiderSiteConfig.SniffRule> rules =
+                        VodSpiderSiteConfig.parseRules(root.optJSONArray("rules"));
                 JSONArray sites = root.optJSONArray("sites");
                 if (sites == null) sites = root.optJSONArray("sources");
                 if (sites == null) sites = root.optJSONArray("records");
@@ -91,6 +93,9 @@ public final class VodSourceImportParser {
                 else if (root.optInt("type", -1) == 3) addSpiderSite(root, result, defaultJar);
                 if (!parsers.isEmpty()) {
                     for (int i=0;i<result.size();i++) result.set(i,result.get(i).withParsers(parsers));
+                }
+                if (!rules.isEmpty()) {
+                    for (int i=0;i<result.size();i++) result.set(i,result.get(i).withRules(rules));
                 }
             }
         } catch (Exception ignored) {

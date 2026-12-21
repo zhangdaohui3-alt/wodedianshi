@@ -11,6 +11,7 @@ import java.net.URLEncoder;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionService;
 import java.util.concurrent.ExecutionException;
@@ -20,13 +21,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-/** Resolves URL-valued CatVod jx endpoints that return a media URL as text or JSON. */
+/** Resolves TVBox type-0 WebView, type-1 JSON, type-2/3 JAR, and type-4 aggregate parsers. */
 public final class VodSpiderParserResolver {
     public static final class Resolved {
         public final String url;
         public final Map<String, String> headers;
 
-        private Resolved(String url, Map<String, String> headers) {
+        Resolved(String url, Map<String, String> headers) {
             this.url = url;
             this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
         }
@@ -49,12 +50,21 @@ public final class VodSpiderParserResolver {
         return resolve(play,requestHeaders,timeoutSeconds,configuredParsers,null);
     }
 
-    /** Resolves HTTP JSON and JAR extension parsers through the already-open source runtime. */
+    /** Resolves HTTP JSON, JAR extension, and hidden-WebView parser candidates. */
     public static Resolved resolve(VodSpiderProtocol.PlayResult play,
                                    Map<String, String> requestHeaders,
                                    int timeoutSeconds,
                                    java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,
                                    VodSpiderRuntime runtime) throws Exception {
+        return resolve(play,requestHeaders,timeoutSeconds,configuredParsers,runtime,null,null);
+    }
+
+    public static Resolved resolve(VodSpiderProtocol.PlayResult play,
+                                   Map<String, String> requestHeaders,
+                                   int timeoutSeconds,
+                                   java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,
+                                   VodSpiderRuntime runtime,android.app.Activity activity,
+                                   VodSpiderSiteConfig site) throws Exception {
         if (play == null || play.kind != VodSpiderProtocol.PlayKind.NEEDS_PARSER)
             throw new IllegalArgumentException("Spider playback result does not require a parser");
         if (play.qualities.isEmpty())
@@ -85,7 +95,17 @@ public final class VodSpiderParserResolver {
                     return new Resolved(extended.url,VodRequestHeaders.merge(requestHeaders,extended.headers));
                 }
                 if(candidate.type==4){
-                    return resolveAggregateJson(play.flag,pageUrl,requestHeaders,timeoutSeconds,configuredParsers);
+                    return resolveAggregateJson(play.flag,pageUrl,requestHeaders,timeoutSeconds,
+                            configuredParsers,runtime,activity,site,play.click);
+                }
+                if(candidate.type==0&&isHttpUrlTemplate(candidate.url)){
+                    String click=!candidate.click.isEmpty()?candidate.click:
+                            (site!=null&&!site.click.isEmpty()?site.click:play.click);
+                    List<VodSpiderSiteConfig.SniffRule> rules=site==null
+                            ?Collections.emptyList():site.rules;
+                    return VodSpiderWebResolver.resolve(activity,buildWebParseUrl(candidate.url,pageUrl),
+                            VodRequestHeaders.merge(requestHeaders,candidate.headers),click,
+                            rules,timeoutSeconds,runtime);
                 }
                 if(candidate.type!=1||!isHttpUrlTemplate(candidate.url))continue;
                 String requestUrl = buildRequestUrl(candidate.url,pageUrl);
@@ -118,12 +138,16 @@ public final class VodSpiderParserResolver {
         String explicit=play==null||play.parser==null?"":play.parser.trim();
         String namedParser="";
         String explicitEndpoint=explicit;
+        boolean explicitWeb=explicit.startsWith("web:");
         if(explicit.startsWith("json:")) explicitEndpoint=explicit.substring(5).trim();
+        else if(explicitWeb) explicitEndpoint=explicit.substring(4).trim();
         else if(explicit.startsWith("parse:")){
             namedParser=explicit.substring(6).trim();
             explicitEndpoint="";
         }
-        if(isHttpUrlTemplate(explicitEndpoint)){
+        if(explicitWeb&&isHttpUrlTemplate(explicitEndpoint)){
+            candidates.add(new VodSpiderSiteConfig.ParserEndpoint("Spider Web",explicitEndpoint,0));
+        }else if(isHttpUrlTemplate(explicitEndpoint)){
             // A Spider-supplied jx/json endpoint takes priority; configured
             // parsers remain ordered fallbacks when the endpoint is unavailable.
             candidates.add(new VodSpiderSiteConfig.ParserEndpoint(
@@ -131,7 +155,7 @@ public final class VodSpiderParserResolver {
         }
         boolean allowConfiguredFallback=explicit.isEmpty()||"1".equals(explicit)
                 ||"true".equalsIgnoreCase(explicit)||isHttpUrlTemplate(explicitEndpoint)
-                ||!namedParser.isEmpty();
+                ||explicitWeb||!namedParser.isEmpty();
         if(configuredParsers!=null){
             // A named parser may be an HTTP JSON endpoint or a JAR extension.
             if(!namedParser.isEmpty())for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers){
@@ -140,10 +164,11 @@ public final class VodSpiderParserResolver {
             }
             if(allowConfiguredFallback){
                 // TVBox type-2/3 extensions run first; compatible HTTP JSON endpoints are fallbacks.
-                for(int pass=0;pass<3;pass++)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers){
+                for(int pass=0;pass<4;pass++)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers){
                     if(!isSupportedCandidate(parser,play.flag))continue;
                     boolean extension=parser.type==2||parser.type==3;
-                    if(pass==0&&!extension||pass==1&&parser.type!=4||pass==2&&parser.type!=1)continue;
+                    if(pass==0&&!extension||pass==1&&parser.type!=4
+                            ||pass==2&&parser.type!=0||pass==3&&parser.type!=1)continue;
                     boolean alreadyAdded=false;
                     for(VodSpiderSiteConfig.ParserEndpoint existing:candidates)
                         if(existing.name.equalsIgnoreCase(parser.name)
@@ -159,19 +184,34 @@ public final class VodSpiderParserResolver {
     /** TVBox type-4 "super parse": race compatible JSON parsers and keep the first valid URL. */
     private static Resolved resolveAggregateJson(String flag,String pageUrl,
             Map<String,String> requestHeaders,int timeoutSeconds,
-            java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers) throws Exception {
+            java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,
+            VodSpiderRuntime runtime,android.app.Activity activity,VodSpiderSiteConfig site,
+            String resultClick) throws Exception {
         java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> endpoints=new java.util.ArrayList<>();
         if(configuredParsers!=null)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers)
-            if(parser!=null&&parser.type==1&&isHttpUrlTemplate(parser.url)
-                    &&(parser.flags.isEmpty()||parser.flags.contains(flag)))endpoints.add(parser);
-        if(endpoints.isEmpty())throw new IOException("聚合解析没有匹配的HTTP JSON解析器");
+            if(parser!=null&&(parser.type==0||parser.type==1)
+                    &&isHttpUrlTemplate(parser.url)
+                    &&(parser.flags.isEmpty()||parser.flags.contains(flag))
+                    &&(parser.type!=0||activity!=null))endpoints.add(parser);
+        if(endpoints.isEmpty())throw new IOException("聚合解析没有匹配的网页或HTTP JSON解析器");
         int timeoutMs=Math.min(15000,Math.max(500,timeoutSeconds*1000));
         ExecutorService executor=Executors.newFixedThreadPool(Math.min(4,endpoints.size()));
         CompletionService<Resolved> completion=new ExecutorCompletionService<>(executor);
         java.util.ArrayList<Future<Resolved>> futures=new java.util.ArrayList<>();
         try{
-            for(VodSpiderSiteConfig.ParserEndpoint endpoint:endpoints)
-                futures.add(completion.submit(()->resolveJsonEndpoint(endpoint,pageUrl,requestHeaders,timeoutMs)));
+            for(VodSpiderSiteConfig.ParserEndpoint endpoint:endpoints){
+                if(endpoint.type==1)
+                    futures.add(completion.submit(()->resolveJsonEndpoint(endpoint,pageUrl,requestHeaders,timeoutMs)));
+                else{
+                    String click=!endpoint.click.isEmpty()?endpoint.click:
+                            (site!=null&&!site.click.isEmpty()?site.click:resultClick);
+                    List<VodSpiderSiteConfig.SniffRule> rules=site==null
+                            ?Collections.emptyList():site.rules;
+                    futures.add(completion.submit(()->VodSpiderWebResolver.resolve(activity,
+                            buildWebParseUrl(endpoint.url,pageUrl),VodRequestHeaders.merge(requestHeaders,endpoint.headers),
+                            click,rules,timeoutSeconds,runtime)));
+                }
+            }
             long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(timeoutMs);
             IOException lastFailure=null;
             for(int completed=0;completed<futures.size();completed++){
@@ -207,10 +247,21 @@ public final class VodSpiderParserResolver {
         return new Resolved(parsed.url,VodRequestHeaders.merge(requestHeaders,parsed.headers));
     }
 
+    static String buildWebParseUrl(String parser,String pageUrl) throws Exception {
+        if(!isHttpUrlTemplate(parser)||!isHttpUrl(pageUrl))
+            throw new IllegalArgumentException("web parser and page must be HTTP(S)");
+        String value=parser.trim();
+        String encoded=URLEncoder.encode(pageUrl,"UTF-8");
+        if(value.contains("{url}"))return value.replace("{url}",encoded);
+        if(value.contains("%s"))return value.replace("%s",encoded);
+        // Match CatVod ParseJob.startWeb: type-0 parser URL is concatenated with the page URL.
+        return value+pageUrl;
+    }
+
     private static boolean isSupportedCandidate(VodSpiderSiteConfig.ParserEndpoint parser,String flag){
         if(parser==null)return false;
         if(!parser.flags.isEmpty()&&!parser.flags.contains(flag))return false;
-        if(parser.type==1)return isHttpUrlTemplate(parser.url);
+        if(parser.type==0||parser.type==1)return isHttpUrlTemplate(parser.url);
         if(parser.type==2||parser.type==3)return parser.url.matches("[A-Za-z0-9_$.-]{1,128}");
         if(parser.type==4)return parser.url.isEmpty()||isHttpUrlTemplate(parser.url);
         return false;

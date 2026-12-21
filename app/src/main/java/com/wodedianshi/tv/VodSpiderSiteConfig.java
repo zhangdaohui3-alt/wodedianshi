@@ -27,33 +27,57 @@ public final class VodSpiderSiteConfig {
     public final boolean searchable;
     public final boolean quickSearch;
     public final Map<String,String> headers;
+    public final String click;
     /** Ordered TVBox top-level parses endpoints inherited by this Spider source. */
     public final List<ParserEndpoint> parsers;
+    public final List<SniffRule> rules;
+
+    public static final class SniffRule {
+        public final String name;
+        public final List<String> hosts,regex,exclude,scripts;
+        public SniffRule(String name,List<String> hosts,List<String> regex,
+                         List<String> exclude,List<String> scripts){
+            this.name=name==null?"":name;
+            this.hosts=Collections.unmodifiableList(new ArrayList<>(hosts==null?Collections.emptyList():hosts));
+            this.regex=Collections.unmodifiableList(new ArrayList<>(regex==null?Collections.emptyList():regex));
+            this.exclude=Collections.unmodifiableList(new ArrayList<>(exclude==null?Collections.emptyList():exclude));
+            this.scripts=Collections.unmodifiableList(new ArrayList<>(scripts==null?Collections.emptyList():scripts));
+        }
+    }
 
     public static final class ParserEndpoint {
         public final String name,url;
         public final int type;
         public final List<String> flags;
         public final Map<String,String> headers;
+        public final String click;
         public ParserEndpoint(String name,String url,int type){
-            this(name,url,type,Collections.emptyList(),Collections.emptyMap());
+            this(name,url,type,Collections.emptyList(),Collections.emptyMap(),"");
         }
         public ParserEndpoint(String name,String url,int type,List<String> flags,Map<String,String> headers){
+            this(name,url,type,flags,headers,"");
+        }
+        public ParserEndpoint(String name,String url,int type,List<String> flags,
+                              Map<String,String> headers,String click){
             this.name=name==null||name.trim().isEmpty()?"解析器":name.trim();
             this.url=url==null?"":url.trim();this.type=type;
             this.flags=Collections.unmodifiableList(new ArrayList<>(flags==null?Collections.emptyList():flags));
             this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers==null?Collections.emptyMap():headers));
+            this.click=click==null?"":click.trim();
         }
     }
 
     private VodSpiderSiteConfig(String key, String name, String api, String jar, String ext,
                                 int timeoutSeconds, boolean searchable, boolean quickSearch,
-                                Map<String,String> headers,List<ParserEndpoint> parsers) {
+                                Map<String,String> headers,List<ParserEndpoint> parsers,
+                                String click,List<SniffRule> rules) {
         this.key=key; this.name=name; this.api=api; this.jar=jar; this.ext=ext;
         this.timeoutSeconds=timeoutSeconds; this.searchable=searchable;
         this.quickSearch=quickSearch;
         this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));
         this.parsers=Collections.unmodifiableList(new ArrayList<>(parsers));
+        this.click=click==null?"":click;
+        this.rules=Collections.unmodifiableList(new ArrayList<>(rules==null?Collections.emptyList():rules));
     }
 
     public static VodSpiderSiteConfig parse(String json) throws JSONException {
@@ -96,10 +120,11 @@ public final class VodSpiderSiteConfig {
         boolean searchable=site.optInt("searchable",1)!=0;
         boolean quick=site.optInt("quickSearch",1)!=0;
         return new VodSpiderSiteConfig(key,name,api,jar,ext,timeout,searchable,quick,
-                parseHeaders(site.opt("header")),parseParsers(site.optJSONArray("parses")));
+                parseHeaders(site.opt("header")),parseParsers(site.optJSONArray("parses")),
+                clean(site.optString("click","")),parseRules(site.optJSONArray("rules")));
     }
 
-    /** Ordered parser candidates from TVBox config.json; only HTTP(S) endpoints are retained. */
+    /** Ordered TVBox parser descriptors: WebView, HTTP JSON, JAR extension, and aggregate. */
     public static List<ParserEndpoint> parseParsers(org.json.JSONArray raw) {
         ArrayList<ParserEndpoint> result=new ArrayList<>();
         if(raw==null)return result;
@@ -127,14 +152,44 @@ public final class VodSpiderSiteConfig {
                 }
             }
             result.add(new ParserEndpoint(name,url,type,flags,
-                    parseHeaders(item.opt("header"),ext==null?null:ext.opt("header"))));
+                    parseHeaders(item.opt("header"),ext==null?null:ext.opt("header")),
+                    clean(item.optString("click",""))));
         }
         return result;
     }
 
     public VodSpiderSiteConfig withParsers(List<ParserEndpoint> candidates) {
         return new VodSpiderSiteConfig(key,name,api,jar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,candidates==null?Collections.emptyList():candidates);
+                searchable,quickSearch,headers,candidates==null?Collections.emptyList():candidates,click,rules);
+    }
+
+    public VodSpiderSiteConfig withRules(List<SniffRule> candidates) {
+        return new VodSpiderSiteConfig(key,name,api,jar,ext,timeoutSeconds,
+                searchable,quickSearch,headers,parsers,click,candidates);
+    }
+
+    public static List<SniffRule> parseRules(org.json.JSONArray raw){
+        ArrayList<SniffRule> result=new ArrayList<>();
+        if(raw==null)return result;
+        for(int i=0;i<raw.length()&&result.size()<64;i++){
+            JSONObject item=raw.optJSONObject(i);if(item==null)continue;
+            result.add(new SniffRule(clean(item.optString("name","")),
+                    stringList(item.optJSONArray("hosts"),32),
+                    stringList(item.optJSONArray("regex"),64),
+                    stringList(item.optJSONArray("exclude"),64),
+                    stringList(item.optJSONArray("script"),32)));
+        }
+        return result;
+    }
+
+    private static List<String> stringList(org.json.JSONArray raw,int max){
+        ArrayList<String> result=new ArrayList<>();
+        if(raw==null)return result;
+        for(int i=0;i<raw.length()&&result.size()<max;i++){
+            String value=clean(raw.optString(i,""));
+            if(!value.isEmpty()&&value.length()<=2048&&!result.contains(value))result.add(value);
+        }
+        return result;
     }
 
     private static boolean isHttpUrl(String value) {
@@ -190,13 +245,13 @@ public final class VodSpiderSiteConfig {
     /** Returns the same descriptor with a resolved shared/site JAR reference. */
     public VodSpiderSiteConfig withJar(String resolvedJar) {
         return new VodSpiderSiteConfig(key,name,api,resolvedJar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,parsers);
+                searchable,quickSearch,headers,parsers,click,rules);
     }
 
     /** Returns the same descriptor with a config-relative script/API URL resolved. */
     public VodSpiderSiteConfig withApi(String resolvedApi) {
         return new VodSpiderSiteConfig(key,name,resolvedApi,jar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,parsers);
+                searchable,quickSearch,headers,parsers,click,rules);
     }
 
     /** Stable, non-executable descriptor snapshot for the separate Spider registry. */
@@ -204,7 +259,7 @@ public final class VodSpiderSiteConfig {
         JSONObject object = new JSONObject().put("type", 3).put("key", key).put("name", name)
                 .put("api", api).put("jar", jar).put("ext", ext)
                 .put("timeout", timeoutSeconds).put("searchable", searchable)
-                .put("quickSearch", quickSearch).put("enabled", enabled);
+                .put("quickSearch", quickSearch).put("enabled", enabled).put("click",click);
         JSONObject headerObject = new JSONObject();
         for (Map.Entry<String,String> entry : headers.entrySet())
             headerObject.put(entry.getKey(), entry.getValue());
@@ -220,9 +275,19 @@ public final class VodSpiderSiteConfig {
                 parserHeaders.put(entry.getKey(),entry.getValue());
             ext.put("header",parserHeaders);
             parserArray.put(new JSONObject().put("name",parser.name).put("url",parser.url)
-                    .put("type",parser.type).put("ext",ext));
+                    .put("type",parser.type).put("click",parser.click).put("ext",ext));
         }
         object.put("parses",parserArray);
+        org.json.JSONArray ruleArray=new org.json.JSONArray();
+        for(SniffRule rule:rules){
+            JSONObject item=new JSONObject().put("name",rule.name)
+                    .put("hosts",new org.json.JSONArray(rule.hosts))
+                    .put("regex",new org.json.JSONArray(rule.regex))
+                    .put("exclude",new org.json.JSONArray(rule.exclude))
+                    .put("script",new org.json.JSONArray(rule.scripts));
+            ruleArray.put(item);
+        }
+        object.put("rules",ruleArray);
         return object;
     }
 

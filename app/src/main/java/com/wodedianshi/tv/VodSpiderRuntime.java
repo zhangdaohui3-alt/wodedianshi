@@ -17,5 +17,7 @@ public interface VodSpiderRuntime extends AutoCloseable {
                                  List<VodSpiderSiteConfig.ParserEndpoint> parsers) throws Exception {
         throw new UnsupportedOperationException("当前Spider运行时不支持JAR扩展解析器");
     }
+    default boolean manualVideoCheck() throws Exception { return false; }
+    default boolean isVideoFormat(String url) throws Exception { return false; }
     @Override void close();
 }
