@@ -3023,6 +3023,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(keyCode==android.view.KeyEvent.KEYCODE_BACK
                 &&event.getAction()==android.view.KeyEvent.ACTION_DOWN&&selectionMode[0]){
               java.util.Arrays.fill(selected,false);
+              android.widget.ListView sourceList=manager.getListView();
+              for(int i=0;i<selected.length;i++)sourceList.setItemChecked(i,false);
               selectedCount[0]=0;
               selectionMode[0]=false;
               selectAllButton.setVisibility(android.view.View.GONE);
