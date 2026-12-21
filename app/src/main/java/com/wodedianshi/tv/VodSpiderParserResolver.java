@@ -67,7 +67,13 @@ public final class VodSpiderParserResolver {
                     if(runtime==null)throw new IOException("当前Spider运行时未提供JAR扩展解析能力");
                     String payload=runtime.parseExtended(candidate.type,candidate.url,candidate.name,
                             play.flag,pageUrl,configuredParsers);
-                    Resolved extended=parseResponse(payload);
+                    VodSpiderProtocol.PlayResult extensionResult=
+                            VodSpiderProtocol.parsePlayerContent(payload);
+                    if(extensionResult.kind==VodSpiderProtocol.PlayKind.NEEDS_PARSER)
+                        throw new IOException(candidate.name+" 仍要求网页嗅探，当前解析器没有返回直链");
+                    Resolved extended=extensionResult.kind==VodSpiderProtocol.PlayKind.DIRECT
+                            ?new Resolved(extensionResult.url,extensionResult.headers)
+                            :parseResponse(payload);
                     if(extended==null)throw new IOException(candidate.name+" 未返回有效媒体地址");
                     return new Resolved(extended.url,VodRequestHeaders.merge(requestHeaders,extended.headers));
                 }
