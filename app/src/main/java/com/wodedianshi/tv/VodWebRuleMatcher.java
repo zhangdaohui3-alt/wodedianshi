@@ -55,6 +55,8 @@ public final class VodWebRuleMatcher {
             if(raw==null)continue;
             String pattern=raw.trim().toLowerCase(java.util.Locale.ROOT);
             if(pattern.isEmpty())continue;
+            // TVBox uses "*" for rules that apply to every page host.
+            if("*".equals(pattern))return true;
             // TVBox rule files commonly use *.example.com. Treat the wildcard
             // as a subdomain matcher while still accepting the apex domain.
             if(pattern.startsWith("*.")){
