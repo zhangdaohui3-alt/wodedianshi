@@ -19,6 +19,10 @@ public class VodWebRuleMatcherTest {
   assertTrue(r.matches("https://example.com/watch","https://cdn.example.net/a.m3u8"));
   assertFalse(r.matches("https://notexample.com/watch","https://cdn.example.net/a.m3u8"));
  }
+ @Test public void matchesHostEmbeddedInParserUrl(){
+  VodWebRuleMatcher r=VodWebRuleMatcher.fromConfig("{\\"rules\\":[{\\"hosts\\":[\\"video.example.com\\"],\\"regex\\":[\\"parser\\"]}]}");
+  assertTrue(r.matches("https://player.invalid/watch","https://jx.invalid/parse?url=https%3A%2F%2Fvideo.example.com%2Fvip"));
+ }
  @Test public void ignoresInvalidUrlsAndInvalidRegexes(){
   VodWebRuleMatcher r=VodWebRuleMatcher.fromConfig("{\"rules\":[{\"hosts\":[\"example.com\"],\"regex\":[\"[\"]}]}");
   assertFalse(r.matches("file:///tmp/page","https://cdn.example.com/a.m3u8"));
