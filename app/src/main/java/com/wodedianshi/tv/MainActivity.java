@@ -2904,7 +2904,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(source.origin==VodSourceDefinition.Origin.MANUAL)orderedSources.add(source);
         sources.clear();
         sources.addAll(orderedSources);
-        String[] labels=new String[sources.size()+spiderSites.size()];
+        // Index 0 is a real "select all" row; source indices are offset by one.
+        String[] labels=new String[sources.size()+spiderSites.size()+1];
+        labels[0]="全部来源（全选 / 取消全选）";
         boolean[] checked=new boolean[labels.length];
         int enabledCount=0;
         for(int i=0;i<sources.size();i++){
@@ -2930,13 +2932,39 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               +entry.site.name+" · TVBox type=3";
         }
         final int[] selectedCount={0};
+        final boolean[] syncingChecks={false};
         AlertDialog manager=new AlertDialog.Builder(this)
             .setTitle("影视源管理（按质量排序 · 普通源 "+enabledCount+"/"+sources.size()
                 +"；Spider "+spiderEnabled+"/"+spiderSites.size()+"）")
             .setMultiChoiceItems(labels,checked,(dialog,which,isChecked)->{
-              checked[which]=isChecked;
-              if(isChecked)selectedCount[0]++;else selectedCount[0]=Math.max(0,selectedCount[0]-1);
-              ((AlertDialog)dialog).getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(selectedCount[0]>0);
+              if(syncingChecks[0])return;
+              AlertDialog alert=(AlertDialog)dialog;
+              android.widget.ListView list=alert.getListView();
+              if(which==0){
+                selectedCount[0]=0;
+                syncingChecks[0]=true;
+                for(int i=1;i<checked.length;i++){
+                  checked[i]=isChecked;
+                  list.setItemChecked(i,isChecked);
+                  if(isChecked)selectedCount[0]++;
+                }
+                syncingChecks[0]=false;
+              }else{
+                checked[which]=isChecked;
+                selectedCount[0]=0;
+                boolean allSelected=true;
+                for(int i=1;i<checked.length;i++){
+                  if(checked[i])selectedCount[0]++;
+                  else allSelected=false;
+                }
+                if(checked[0]!=allSelected){
+                  syncingChecks[0]=true;
+                  checked[0]=allSelected;
+                  list.setItemChecked(0,allSelected);
+                  syncingChecks[0]=false;
+                }
+              }
+              alert.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(selectedCount[0]>0);
             })
             .setPositiveButton("批量操作",null)
             .setNeutralButton("搜索源",null)
@@ -2945,7 +2973,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           manager.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
           manager.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             ArrayList<Integer> selected=new ArrayList<>();
-            for(int i=0;i<checked.length;i++)if(checked[i])selected.add(i);
+            for(int i=1;i<checked.length;i++)if(checked[i])selected.add(i-1);
             if(selected.isEmpty()){toast("请先勾选要操作的来源");return;}
             ArrayList<String> actions=new ArrayList<>(Arrays.asList("批量启用","批量停用","批量删除"));
             if(selected.size()==1)actions.add("单条操作");
