@@ -2577,6 +2577,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private static final int MAX_VOD_SOURCE_ALTERNATIVES = 256;
   // Keep Spider providers in the first and subsequent catalogue pages consistent.
   private static final int MAX_VOD_SPIDER_CATALOGUE_SOURCES = 32;
+  // Keep a broad but bounded catalogue so a few fast providers cannot crowd out later imports.
+  private static final int MAX_VOD_CATALOGUE_ITEMS = 500;
   private static class VodItem {
     String title,identifier,url,license,posterUrl;
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
@@ -5109,7 +5111,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Prefer official CCTV catalogue for Chinese documentary/animation categories.
         if(Arrays.asList("中国纪录片","中国历史影像","中国经典影像","中国动画","中文动画").contains(category)){
           ArrayList<VodItem> cctvItems=fetchCctvVod(category);
-          for(VodItem item:cctvItems)if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
+          for(VodItem item:cctvItems)if(found.size()<MAX_VOD_CATALOGUE_ITEMS)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
         }
 
         String q=sourceBackedCatalogue?"":"mediatype:movies";
@@ -5239,7 +5241,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         for(Future<org.json.JSONArray> task:pageTasks)if(!task.isDone())task.cancel(true);
         long metadataDeadline=android.os.SystemClock.elapsedRealtime()+16000L;
         int lastProgressCount=0;
-        while(completed<submitted&&found.size()<80&&!Thread.currentThread().isInterrupted()){
+        while(completed<submitted&&found.size()<MAX_VOD_CATALOGUE_ITEMS&&!Thread.currentThread().isInterrupted()){
           long remaining=metadataDeadline-android.os.SystemClock.elapsedRealtime();
           if(remaining<=0)break;
           Future<VodItem> future=completion.poll(Math.min(500L,remaining),TimeUnit.MILLISECONDS);
@@ -5247,7 +5249,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           completed++;
           try{
             VodItem item=future.get();
-            if(item!=null&&found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
+            if(item!=null&&found.size()<MAX_VOD_CATALOGUE_ITEMS)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
             if(found.size()>=6&&found.size()-lastProgressCount>=4){
               lastProgressCount=found.size();
               ArrayList<VodItem> partialBatch=new ArrayList<>(found);
@@ -5306,7 +5308,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(cctvSearch)sourceFutures.add(sourceCompletion.submit(()->fetchCctvSearchVod(searchTerm)));
         else if(Arrays.asList("中国电影","中国老电影","华语经典","中国纪录片","中文纪录片","中国动画","中文动画","中国历史影像","中国经典影像").contains(category))
           sourceFutures.add(sourceCompletion.submit(()->fetchCctvSearchVod(category)));
-         if(commonsQuery!=null&&found.size()<80){final String term=commonsQuery;sourceFutures.add(sourceCompletion.submit(()->fetchCommonsSearchVod(term)));}
+         if(commonsQuery!=null&&found.size()<MAX_VOD_CATALOGUE_ITEMS){final String term=commonsQuery;sourceFutures.add(sourceCompletion.submit(()->fetchCommonsSearchVod(term)));}
         String locQuery=null;
         if("中国电影".equals(category)||"华语经典".equals(category)||"中国老电影".equals(category))locQuery="Chinese film";
         else if("中国经典影像".equals(category))locQuery="Chinese classic feature film";
@@ -5328,7 +5330,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         else if(!Arrays.asList("我的收藏","播放记录","多源精选","精选电影","中国电影","中国老电影","中国经典影像","华语经典","中国历史影像","中国动画","中文动画","中国纪录片","中文纪录片","世界公版电影","欧美经典","默片经典","纪录片","科学纪录片","历史纪录片","自然纪录片","NASA影像","动画","喜剧","科幻","剧情","短片").contains(category))locQuery=category;
         if(titleSearch)locQuery=searchTerm;
         if(sourceBackedCatalogue)locQuery=null;
-         if(locQuery!=null&&found.size()<80){final String term=locQuery;sourceFutures.add(sourceCompletion.submit(()->fetchLocPublicDomainVod(term)));}
+         if(locQuery!=null&&found.size()<MAX_VOD_CATALOGUE_ITEMS){final String term=locQuery;sourceFutures.add(sourceCompletion.submit(()->fetchLocPublicDomainVod(term)));}
         // Query the user's enabled script-free CMS sources alongside the public catalogues.
         // Each provider gets an independent bounded task; a slow source cannot block the others.
         if((titleSearch&&!searchTerm.isEmpty())||sourceBackedCatalogue){
@@ -5434,7 +5436,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(completedSource==null){initialSourceBatchComplete=false;break;}
           try{
             ArrayList<VodItem> sourceItems=completedSource.get();
-            if(sourceItems!=null)for(VodItem item:sourceItems)if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
+            if(sourceItems!=null)for(VodItem item:sourceItems)if(found.size()<MAX_VOD_CATALOGUE_ITEMS)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
           }catch(Exception failedSource){initialSourceBatchComplete=false;}
         }
         // Title search is latency-sensitive: publish the first batch at 6.5s,
@@ -5462,7 +5464,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             try{
               ArrayList<VodItem> sourceItems=completedSource.get();
               if(sourceItems!=null)for(VodItem item:sourceItems)
-                if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
+                if(found.size()<MAX_VOD_CATALOGUE_ITEMS)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
             }catch(Exception failedSource){initialSourceBatchComplete=false;}
           }
         }
@@ -5518,7 +5520,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           renderVodItems(category,result,status,results,false);
           status.setText(sourceBackedCatalogue
               ?("我的影视源".equals(category)
-                  ?"我的影视源 · 已加载 "+result.size()+" 部（最多32路CMS + 32路Spider来源、最多8路并发；每路最多40部）"
+                  ?"我的影视源 · 已加载 "+result.size()+" 部（最多32路CMS + 32路Spider来源、最多8路并发；每路每页最多40部，总目录上限500部）"
                   :"中国影视源 · "+category+" · 已加载 "+result.size()+" 部（最多32路CMS + 32路Spider来源、最多8路并发；每路最多40部）")
               :"「"+category+"」 · 暂无可用影视目录");
           // Continue after publishing the first batch so its usable results
