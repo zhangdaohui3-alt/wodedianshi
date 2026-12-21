@@ -7050,7 +7050,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           this.requestFocus();
         };
         postDelayed(hideVodSeekTask[0],3500);
-        if(controlsWereHidden&&vodSeekHolder[0]!=null)vodSeekHolder[0].requestFocus();
+        // Pointer-triggered control reveal must not steal keyboard/D-pad focus.
       }
       @Override public boolean dispatchKeyEvent(KeyEvent event){
         if(terminalPanelVisible())return super.dispatchKeyEvent(event);
@@ -7098,10 +7098,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         return event.getPointerCount()>0&&event.getToolType(0)==android.view.MotionEvent.TOOL_TYPE_MOUSE;
       }
       @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent event){
-        int action=event.getActionMasked();
-        if(isMouseEvent(event)&&(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE)){
-          revealVodSeekBar();
-        }
+        // Do not reveal the transport overlay for ordinary mouse movement.
+        // Otherwise a pointer crossing the video from either side exposes the
+        // bottom seek bar and Android can redirect hover/focus onto it.
         return super.dispatchGenericMotionEvent(event);
       }
       @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
