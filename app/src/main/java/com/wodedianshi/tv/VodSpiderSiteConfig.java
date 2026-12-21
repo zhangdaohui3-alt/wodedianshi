@@ -33,20 +33,24 @@ public final class VodSpiderSiteConfig {
     public final String rulesJson;
 
     public static final class ParserEndpoint {
-        public final String name,url,ext;
+        public final String name,url,ext,click;
         public final int type;
         public final List<String> flags;
         public final Map<String,String> headers;
         public ParserEndpoint(String name,String url,int type){
-            this(name,url,type,Collections.emptyList(),Collections.emptyMap(),"");
+            this(name,url,type,Collections.emptyList(),Collections.emptyMap(),"","");
         }
         public ParserEndpoint(String name,String url,int type,List<String> flags,Map<String,String> headers){
-            this(name,url,type,flags,headers,"");
+            this(name,url,type,flags,headers,"","");
         }
         public ParserEndpoint(String name,String url,int type,List<String> flags,Map<String,String> headers,String ext){
+            this(name,url,type,flags,headers,ext,"");
+        }
+        public ParserEndpoint(String name,String url,int type,List<String> flags,Map<String,String> headers,String ext,String click){
             this.name=name==null||name.trim().isEmpty()?"解析器":name.trim();
             this.url=url==null?"":url.trim();this.type=type;
             this.ext=ext==null?"":ext.trim();
+            this.click=click==null?"":click.trim();
             this.flags=Collections.unmodifiableList(new ArrayList<>(flags==null?Collections.emptyList():flags));
             this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers==null?Collections.emptyMap():headers));
         }
@@ -143,7 +147,8 @@ public final class VodSpiderSiteConfig {
                 }
             }
             result.add(new ParserEndpoint(name,url,type,flags,
-                    parseHeaders(item.opt("header"),ext==null?null:ext.opt("header")),extText));
+                    parseHeaders(item.opt("header"),ext==null?null:ext.opt("header")),extText,
+                    item.optString("click","")));
         }
         return result;
     }
@@ -236,7 +241,8 @@ public final class VodSpiderSiteConfig {
                 parserHeaders.put(entry.getKey(),entry.getValue());
             ext.put("header",parserHeaders);
             parserArray.put(new JSONObject().put("name",parser.name).put("url",parser.url)
-                    .put("type",parser.type).put("ext",parser.ext.isEmpty()?ext:new org.json.JSONTokener(parser.ext).nextValue()));
+                    .put("type",parser.type).put("click",parser.click)
+                    .put("ext",parser.ext.isEmpty()?ext:new org.json.JSONTokener(parser.ext).nextValue()));
         }
         object.put("parses",parserArray);
         if(!rulesJson.isEmpty()) object.put("rules",new org.json.JSONArray(rulesJson));
