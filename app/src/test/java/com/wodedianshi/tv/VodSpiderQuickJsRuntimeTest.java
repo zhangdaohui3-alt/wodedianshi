@@ -81,6 +81,15 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("ws:async(u,o={})=>{check();return JSON.parse(await __mytv_session_ws"));
     }
 
+    @Test public void persistentWebSocketConnectSupportsSiteAndSessionLifecycle() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("connect:(u,o,cb)=>__mytvConnect('',u,o,cb)"));
+        assertTrue(prelude.contains("__mytv_session_connect(owner,id,u"));
+        assertTrue(prelude.contains("globalThis.__mytvSocketEvent"));
+        assertTrue(prelude.contains("entry.callback(entry.socket,event)"));
+        assertTrue(prelude.contains("send:data=>"));
+    }
+
     @Test public void sessionProvidesIsolatedCookieRequestAndCloseApi() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("__mytv_session_create"));
