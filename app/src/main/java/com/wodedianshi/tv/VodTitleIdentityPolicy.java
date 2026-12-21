@@ -24,6 +24,15 @@ public final class VodTitleIdentityPolicy {
      * quality/language annotations so alternate encodes still merge together.
      */
     public static String normalize(String title) {
+        return normalize(title, "");
+    }
+
+    /**
+     * Includes provider-supplied release year when it is absent from the title.
+     * CMS feeds commonly store the year in a separate field; ignoring it merges
+     * distinct remakes that happen to share the same display title.
+     */
+    public static String normalize(String title, String releaseYear) {
         if (title == null) return "";
         String key = title.toLowerCase(Locale.ROOT);
         Matcher annotations = ANNOTATION.matcher(key);
@@ -44,6 +53,12 @@ public final class VodTitleIdentityPolicy {
         }
         annotations.appendTail(normalized);
         key = EDITION_SUFFIX.matcher(normalized.toString()).replaceAll("");
-        return NON_IDENTITY.matcher(key).replaceAll("");
+        key = NON_IDENTITY.matcher(key).replaceAll("");
+        Matcher suppliedYear = RELEASE_YEAR.matcher(
+                releaseYear == null ? "" : releaseYear);
+        if (suppliedYear.find() && !key.contains(suppliedYear.group())) {
+            key += "year" + suppliedYear.group();
+        }
+        return key;
     }
 }
