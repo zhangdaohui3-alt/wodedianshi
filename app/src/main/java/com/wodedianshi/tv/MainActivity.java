@@ -3518,13 +3518,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }catch(Exception ignored){snapshot.savedAt=0L;}
     return snapshot;
   }
-  private String vodTitleIdentity(String title){
-    return VodTitleIdentityPolicy.normalize(title);
+  private String vodTitleIdentity(VodItem item){
+    return item==null?"":VodTitleIdentityPolicy.normalize(item.title,item.cmsYear);
   }
 
   private boolean addUniqueVodItem(ArrayList<VodItem> items,Set<String> ids,Set<String> titles,VodItem item){
     if(item==null||!isVodItemDisplayable(item)||ids.contains(item.identifier))return false;
-    String titleKey=vodTitleIdentity(item.title);
+    String titleKey=vodTitleIdentity(item);
     boolean incomingPlayable=hasVodPlaybackRoute(item);
     // Very short names are common labels rather than reliable film identities.
     if(titleKey.length()>=6&&titles.contains(titleKey)){
@@ -3532,7 +3532,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // card hide a real direct video that arrives later for the same title.
       for(int i=0;i<items.size();i++){
         VodItem existing=items.get(i);
-        if(!titleKey.equals(vodTitleIdentity(existing.title)))continue;
+        if(!titleKey.equals(vodTitleIdentity(existing)))continue;
         boolean existingPlayable=hasVodPlaybackRoute(existing);
         // Same-title providers are one catalogue card, but their playback records
         // remain selectable alternatives. Promote a real playable route over a
