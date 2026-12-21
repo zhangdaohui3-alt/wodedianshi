@@ -115,6 +115,19 @@ public class VodSpiderLocalProxyServerTest {
         return null;
     }
 
+    @Test public void filtersHeadersNominatedByConnectionField() {
+        Map<String, String> incoming = new HashMap<>();
+        incoming.put("Connection", "keep-alive, X-Internal-Hop");
+        incoming.put("X-Internal-Hop", "must-not-cross-proxy");
+        incoming.put("X-Playback-Token", "provider-token");
+
+        Map<String, String> forwarded = VodSpiderLocalProxyServer.copyRequestHeaders(incoming);
+
+        assertEquals(null, header(forwarded, "connection"));
+        assertEquals(null, header(forwarded, "x-internal-hop"));
+        assertEquals("provider-token", header(forwarded, "x-playback-token"));
+    }
+
     @Test public void headPreservesGetRepresentationLengthWithoutBody() throws Exception {
         final CountDownLatch closed = new CountDownLatch(1);
         try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
