@@ -2908,10 +2908,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(source.origin==VodSourceDefinition.Origin.MANUAL)orderedSources.add(source);
         sources.clear();
         sources.addAll(orderedSources);
-        // Index 0 is a real "select all" row; source indices are offset by one.
-        String[] labels=new String[sources.size()+spiderSites.size()+1];
-        labels[0]="全部来源（全选 / 取消全选）";
-        boolean[] checked=new boolean[labels.length];
+        // TVBox-style contextual selection: tapping a source enters selection mode.
+        // The bulk-select action only appears after the first source is selected.
+        final boolean[] selected=new boolean[sources.size()+spiderSites.size()];
+        final int[] selectedCount={0};
+        final boolean[] selectionMode={false};
+        String[] labels=new String[selected.length];
         int enabledCount=0;
         for(int i=0;i<sources.size();i++){
           VodSourceDefinition source=sources.get(i);
@@ -2926,77 +2928,88 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             coverage=" · 历史去重 "+stats.titleCount+" 部";
           }
           String sourceGroup=source.origin==VodSourceDefinition.Origin.MANUAL?"【手动源】 ":"【自动/导入源】 ";
-          labels[i+1]=sourceGroup+(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
+          labels[i]=sourceGroup+(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
         }
         int spiderEnabled=0;
         for(int i=0;i<spiderSites.size();i++){
           VodSpiderRegistryStore.Entry entry=spiderSites.get(i);
           if(entry.enabled)spiderEnabled++;
-          labels[sources.size()+i+1]="【Spider源】 "+(entry.enabled?"[✓ 启用] ":"[○ 停用] ")
+          labels[sources.size()+i]="【Spider源】 "+(entry.enabled?"[✓ 启用] ":"[○ 停用] ")
               +entry.site.name+" · TVBox type=3";
         }
-        final int[] selectedCount={0};
-        final boolean[] syncingChecks={false};
+        String managerTitle="影视源管理（按质量排序 · 普通源 "+enabledCount+"/"+sources.size()
+            +"；Spider "+spiderEnabled+"/"+spiderSites.size()+"）";
+        android.widget.LinearLayout titleBar=new android.widget.LinearLayout(this);
+        titleBar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        titleBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        titleBar.setPadding((int)(20*getResources().getDisplayMetrics().density),0,
+            (int)(12*getResources().getDisplayMetrics().density),0);
+        android.widget.TextView titleText=new android.widget.TextView(this);
+        titleText.setText(managerTitle);
+        titleText.setTextSize(18);
+        titleText.setSingleLine(true);
+        titleText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titleText.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+            0,android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,1f));
+        android.widget.Button selectAllButton=new android.widget.Button(this);
+        selectAllButton.setText("全选");
+        selectAllButton.setVisibility(android.view.View.GONE);
+        titleBar.addView(titleText);
+        titleBar.addView(selectAllButton);
         AlertDialog manager=new AlertDialog.Builder(this)
-            .setTitle("影视源管理（按质量排序 · 普通源 "+enabledCount+"/"+sources.size()
-                +"；Spider "+spiderEnabled+"/"+spiderSites.size()+"）")
-            .setMultiChoiceItems(labels,checked,(dialog,which,isChecked)->{
-              if(syncingChecks[0])return;
-              AlertDialog alert=(AlertDialog)dialog;
-              android.widget.ListView list=alert.getListView();
-              if(which==0){
-                selectedCount[0]=0;
-                syncingChecks[0]=true;
-                for(int i=1;i<checked.length;i++){
-                  checked[i]=isChecked;
-                  list.setItemChecked(i,isChecked);
-                  if(isChecked)selectedCount[0]++;
-                }
-                syncingChecks[0]=false;
-              }else{
-                checked[which]=isChecked;
-                selectedCount[0]=0;
-                boolean allSelected=true;
-                for(int i=1;i<checked.length;i++){
-                  if(checked[i])selectedCount[0]++;
-                  else allSelected=false;
-                }
-                if(checked[0]!=allSelected){
-                  syncingChecks[0]=true;
-                  checked[0]=allSelected;
-                  list.setItemChecked(0,allSelected);
-                  syncingChecks[0]=false;
-                }
-              }
-              alert.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(selectedCount[0]>0);
+            .setCustomTitle(titleBar)
+            .setMultiChoiceItems(labels,selected,(dialog,which,isChecked)->{
+              if(which<0||which>=selected.length)return;
+              selectionMode[0]=true;
+              selected[which]=isChecked;
+              selectedCount[0]=0;
+              for(boolean value:selected)if(value)selectedCount[0]++;
+              selectAllButton.setVisibility(android.view.View.VISIBLE);
+              boolean allSelected=selected.length>0&&selectedCount[0]==selected.length;
+              selectAllButton.setText(allSelected?"取消全选":"全选");
+              titleText.setText("已选 "+selectedCount[0]+" 条来源");
+              ((AlertDialog)dialog).getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(selectedCount[0]>0);
             })
-            .setPositiveButton("批量操作",null)
+            .setPositiveButton("操作所选",null)
             .setNeutralButton("搜索源",null)
             .setNegativeButton("单条手动添加",null).create();
         manager.setOnShowListener(ignored->{
           manager.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
           manager.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            ArrayList<Integer> selected=new ArrayList<>();
-            for(int i=1;i<checked.length;i++)if(checked[i])selected.add(i-1);
-            if(selected.isEmpty()){toast("请先勾选要操作的来源");return;}
+            ArrayList<Integer> chosen=new ArrayList<>();
+            for(int i=0;i<selected.length;i++)if(selected[i])chosen.add(i);
+            if(chosen.isEmpty()){toast("请先选择来源");return;}
             ArrayList<String> actions=new ArrayList<>(Arrays.asList("批量启用","批量停用","批量删除"));
-            if(selected.size()==1)actions.add("单条操作");
+            if(chosen.size()==1)actions.add("单条操作");
             actions.add("导入配置");
-            new AlertDialog.Builder(this).setTitle("已选择 "+selected.size()+" 条来源")
+            new AlertDialog.Builder(this).setTitle("已选择 "+chosen.size()+" 条来源")
                 .setItems(actions.toArray(new String[0]),(actionDialog,action)->{
-                  if(action==0||action==1)runBulkVodSourceAction(selected,sources,spiderSites,action);
+                  if(action==0||action==1)runBulkVodSourceAction(chosen,sources,spiderSites,action);
                   else if(action==2){
                     new AlertDialog.Builder(this).setTitle("确认批量删除")
-                        .setMessage("将删除选中的 "+selected.size()+" 条来源，不能自动恢复。")
+                        .setMessage("将删除选中的 "+chosen.size()+" 条来源，不能自动恢复。")
                         .setNegativeButton("取消",null)
-                        .setPositiveButton("删除",(confirm,w)->runBulkVodSourceAction(selected,sources,spiderSites,2))
+                        .setPositiveButton("删除",(confirm,w)->runBulkVodSourceAction(chosen,sources,spiderSites,2))
                         .show();
-                  }else if(selected.size()==1&&action==3){
-                    int index=selected.get(0);
+                  }else if(chosen.size()==1&&action==3){
+                    int index=chosen.get(0);
                     if(index<sources.size())showVodSourceActions(sources.get(index));
                     else showVodSpiderActions(spiderSites.get(index-sources.size()));
                   }else openVodSourceImportDialog();
                 }).show();
+          });
+          selectAllButton.setOnClickListener(v->{
+            boolean selectAll=selectedCount[0]!=selected.length;
+            selectedCount[0]=0;
+            android.widget.ListView sourceList=manager.getListView();
+            for(int i=0;i<selected.length;i++){
+              selected[i]=selectAll;
+              sourceList.setItemChecked(i,selectAll);
+              if(selectAll)selectedCount[0]++;
+            }
+            selectAllButton.setText(selectAll?"取消全选":"全选");
+            titleText.setText(selectAll?"已选 "+selectedCount[0]+" 条来源":managerTitle);
+            manager.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(selectedCount[0]>0);
           });
           manager.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
             manager.dismiss();
@@ -3005,6 +3018,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           manager.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{
             manager.dismiss();
             openVodSingleSourceDialog();
+          });
+          manager.setOnKeyListener((dialog,keyCode,event)->{
+            if(keyCode==android.view.KeyEvent.KEYCODE_BACK
+                &&event.getAction()==android.view.KeyEvent.ACTION_DOWN&&selectionMode[0]){
+              java.util.Arrays.fill(selected,false);
+              android.widget.ListView sourceList=manager.getListView();
+              for(int i=0;i<selected.length;i++)sourceList.setItemChecked(i,false);
+              selectedCount[0]=0;
+              selectionMode[0]=false;
+              selectAllButton.setVisibility(android.view.View.GONE);
+              titleText.setText(managerTitle);
+              selectAllButton.setText("全选");
+              manager.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+              return true;
+            }
+            return false;
           });
         });
         manager.show();
