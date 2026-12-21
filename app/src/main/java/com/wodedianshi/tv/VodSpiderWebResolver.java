@@ -223,20 +223,17 @@ public final class VodSpiderWebResolver {
         catch(Throwable ignored){evaluateScripts(view,scripts,index+1);}
     }
 
-    private static Map<String,String> hitHeaders(Map<String,String> intercepted,
+    static Map<String,String> hitHeaders(Map<String,String> intercepted,
             Map<String,String> pageHeaders,String pageUrl){
-        LinkedHashMap<String,String> result=new LinkedHashMap<>();
-        Map<String,String> base=intercepted!=null&&!intercepted.isEmpty()?intercepted:
-                (pageHeaders==null?Collections.emptyMap():pageHeaders);
-        for(Map.Entry<String,String> row:base.entrySet()){
-            if(row.getKey()==null||row.getValue()==null||"range".equalsIgnoreCase(row.getKey()))continue;
-            result.put(row.getKey(),row.getValue());
+        LinkedHashMap<String,String> result=new LinkedHashMap<>(
+                VodRequestHeaders.merge(pageHeaders,intercepted));
+        java.util.Iterator<Map.Entry<String,String>> iterator=result.entrySet().iterator();
+        while(iterator.hasNext()){
+            Map.Entry<String,String> row=iterator.next();
+            if(row.getKey()==null||row.getValue()==null||"range".equalsIgnoreCase(row.getKey()))
+                iterator.remove();
         }
         if(header(result,"Referer").isEmpty())result.put("Referer",pageUrl);
-        if(header(result,"User-Agent").isEmpty()){
-            String ua=header(pageHeaders,"User-Agent");
-            if(!ua.isEmpty())result.put("User-Agent",ua);
-        }
         return result;
     }
 
