@@ -28,7 +28,7 @@ public class VodWebRuleMatcherTest {
   VodWebRuleMatcher r=VodWebRuleMatcher.fromConfig("{\"rules\":[{\"hosts\":[\"video.example.com\"],\"regex\":[\"parser\"]}]}");
   assertTrue(r.matches("https://player.invalid/watch","https://jx.invalid/parse?url=https%3A%2F%2Fvideo.example.com%2Fvip"));
  }
- @Test public void acceptsRawImportedRulesArray(){
+ @Test public void acceptsRawImportedRulesArray() throws org.json.JSONException {
   org.json.JSONObject rule = new org.json.JSONObject();
   rule.put("hosts", new org.json.JSONArray().put("*.example.com"));
   rule.put("regex", new org.json.JSONArray().put("m3u8"));
