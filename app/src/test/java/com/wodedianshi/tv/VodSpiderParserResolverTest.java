@@ -119,7 +119,7 @@ public class VodSpiderParserResolverTest {
 
             String base = server.url("/").toString();
             VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
-                    "{\"parse\":1,\"jx\":\""+base+"jx?url=\","
+                    "{\"parse\":1,\"jx\":\"json:"+base+"jx?url=\","
                             + "\"flag\":\"m3u8\",\"url\":\"https://vip.example/watch\"}");
             java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured = Collections.singletonList(
                     new VodSpiderSiteConfig.ParserEndpoint("configured fallback",base+"fallback?url=",1));
