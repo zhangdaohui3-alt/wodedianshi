@@ -52,4 +52,24 @@ public class VodSpiderWebResolverTest {
                 "window.clickPlay();");
         assertEquals(Arrays.asList("window.clickPlay();","window.ruleOne();"),scripts);
     }
+
+    @Test public void preservesPageCookiesAndAuthorizationWhileOverridingInterceptedHeaders() {
+        java.util.Map<String,String> page=new java.util.LinkedHashMap<>();
+        page.put("Cookie","sid=page");
+        page.put("Authorization","Bearer token");
+        page.put("Referer","https://source.example/watch");
+        page.put("User-Agent","Page-UA");
+        java.util.Map<String,String> intercepted=new java.util.LinkedHashMap<>();
+        intercepted.put("user-agent","Media-UA");
+        intercepted.put("Range","bytes=0-");
+        intercepted.put("Referer","https://cdn.example/");
+        java.util.Map<String,String> result=VodSpiderWebResolver.hitHeaders(
+                intercepted,page,"https://source.example/watch");
+        assertEquals("sid=page",result.get("Cookie"));
+        assertEquals("Bearer token",result.get("Authorization"));
+        assertEquals("Media-UA",result.get("User-Agent"));
+        assertEquals("https://cdn.example/",result.get("Referer"));
+        assertFalse(result.containsKey("Range"));
+    }
+
 }
