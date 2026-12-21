@@ -176,4 +176,43 @@ public class VodSpiderParserResolverTest {
         }
     }
 
+
+    @Test public void selectsNamedJarMixThenJarJsonAndHttpFallbacks() throws Exception {
+        VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"playUrl\":\"parse:MixDemo\","
+                        + "\"flag\":\"qq\",\"url\":\"https://vip.example/watch\"}");
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
+                new VodSpiderSiteConfig.ParserEndpoint("HTTP备用","https://json.example/?url=",1),
+                new VodSpiderSiteConfig.ParserEndpoint("JsonDemo","JsonDemo",2),
+                new VodSpiderSiteConfig.ParserEndpoint("MixDemo","MixDemo",3),
+                new VodSpiderSiteConfig.ParserEndpoint("不匹配","WrongFlag",2,
+                        Collections.singletonList("m3u8"),Collections.emptyMap()));
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
+                VodSpiderParserResolver.selectCandidates(play,configured);
+        assertEquals(3,selected.size());
+        assertEquals("MixDemo",selected.get(0).name);
+        assertEquals(3,selected.get(0).type);
+        assertEquals("JsonDemo",selected.get(1).name);
+        assertEquals(2,selected.get(1).type);
+        assertEquals("HTTP备用",selected.get(2).name);
+        assertEquals(1,selected.get(2).type);
+    }
+
+    @Test public void buildsCatVodMixParserMapWithOriginalTypeAndExtension() throws Exception {
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
+                new VodSpiderSiteConfig.ParserEndpoint("JSON","https://json.example/api?url=",1,
+                        Collections.singletonList("qq"),
+                        Collections.singletonMap("User-Agent","MyTV-UA")),
+                new VodSpiderSiteConfig.ParserEndpoint("JAR Json","ParserA",2));
+        java.util.LinkedHashMap<String,java.util.HashMap<String,String>> map=
+                VodSpiderParserResolver.buildJsonMixMap(configured);
+        assertEquals("1",map.get("JSON").get("type"));
+        assertEquals("https://json.example/api?url=",map.get("JSON").get("url"));
+        org.json.JSONObject ext=new org.json.JSONObject(map.get("JSON").get("ext"));
+        assertEquals("qq",ext.getJSONArray("flag").getString(0));
+        assertEquals("MyTV-UA",ext.getJSONObject("header").getString("User-Agent"));
+        assertEquals("2",map.get("JAR Json").get("type"));
+        assertEquals("ParserA",map.get("JAR Json").get("url"));
+    }
+
 }
