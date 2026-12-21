@@ -11,6 +11,7 @@ import java.net.URLEncoder;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionService;
 import java.util.concurrent.ExecutionException;
@@ -137,12 +138,16 @@ public final class VodSpiderParserResolver {
         String explicit=play==null||play.parser==null?"":play.parser.trim();
         String namedParser="";
         String explicitEndpoint=explicit;
+        boolean explicitWeb=explicit.startsWith("web:");
         if(explicit.startsWith("json:")) explicitEndpoint=explicit.substring(5).trim();
+        else if(explicitWeb) explicitEndpoint=explicit.substring(4).trim();
         else if(explicit.startsWith("parse:")){
             namedParser=explicit.substring(6).trim();
             explicitEndpoint="";
         }
-        if(isHttpUrlTemplate(explicitEndpoint)){
+        if(explicitWeb&&isHttpUrlTemplate(explicitEndpoint)){
+            candidates.add(new VodSpiderSiteConfig.ParserEndpoint("Spider Web",explicitEndpoint,0));
+        }else if(isHttpUrlTemplate(explicitEndpoint)){
             // A Spider-supplied jx/json endpoint takes priority; configured
             // parsers remain ordered fallbacks when the endpoint is unavailable.
             candidates.add(new VodSpiderSiteConfig.ParserEndpoint(
@@ -150,7 +155,7 @@ public final class VodSpiderParserResolver {
         }
         boolean allowConfiguredFallback=explicit.isEmpty()||"1".equals(explicit)
                 ||"true".equalsIgnoreCase(explicit)||isHttpUrlTemplate(explicitEndpoint)
-                ||!namedParser.isEmpty();
+                ||explicitWeb||!namedParser.isEmpty();
         if(configuredParsers!=null){
             // A named parser may be an HTTP JSON endpoint or a JAR extension.
             if(!namedParser.isEmpty())for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers){
