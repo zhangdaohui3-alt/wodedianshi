@@ -204,6 +204,10 @@ public final class VodWebViewSniffer {
                     || normalized.endsWith("."+pattern)
                     || (pattern.startsWith("*.") && (normalized.equals(pattern.substring(2))
                     || normalized.endsWith(pattern.substring(1))))) return true;
+            try {
+                if (java.util.regex.Pattern.compile(pattern,
+                        java.util.regex.Pattern.CASE_INSENSITIVE).matcher(normalized).find()) return true;
+            } catch (java.util.regex.PatternSyntaxException ignored) { }
         }
         return false;
     }
