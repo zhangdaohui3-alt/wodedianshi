@@ -29,7 +29,7 @@ public final class VodM3uParser {
         final HashSet<String> urls = new HashSet<>();
         // The HTTP reader already caps a playlist at 2 MiB. Allow a larger but still
         // bounded entry scan so a matching film near the end is not silently missed.
-        PlaylistParser.parseEach(playlist, 20000, entry -> {
+        PlaylistParser.parseEach(playlist, 100000, entry -> {
             if (result.size() >= maxItems || entry == null || entry.url == null) return;
             String title = entry.name == null ? "" : entry.name.trim();
             String url = entry.url.trim();
@@ -61,7 +61,7 @@ public final class VodM3uParser {
         final ArrayList<Item> result = new ArrayList<>();
         final HashSet<String> urls = new HashSet<>();
         final int[] matched = {0};
-        PlaylistParser.parseEach(playlist, 20000, entry -> {
+        PlaylistParser.parseEach(playlist, 100000, entry -> {
             if (result.size() >= maxItems || entry == null || entry.url == null) return;
             String title = entry.name == null ? "" : entry.name.trim();
             String url = entry.url.trim();
