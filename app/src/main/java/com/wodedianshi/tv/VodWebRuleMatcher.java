@@ -19,8 +19,11 @@ public final class VodWebRuleMatcher {
     private VodWebRuleMatcher(List<Rule> rules){this.rules=Collections.unmodifiableList(rules);}
     public static VodWebRuleMatcher fromConfig(String json){
         if(json==null||json.trim().isEmpty())return new VodWebRuleMatcher(Collections.emptyList());
-        try{return fromArray(new JSONObject(json).optJSONArray("rules"));}
-        catch(Exception invalid){return new VodWebRuleMatcher(Collections.emptyList());}
+        try {
+            String value=json.trim();
+            if(value.startsWith("["))return fromArray(new JSONArray(value));
+            return fromArray(new JSONObject(value).optJSONArray("rules"));
+        } catch(Exception invalid) { return new VodWebRuleMatcher(Collections.emptyList()); }
     }
     public static VodWebRuleMatcher fromArray(JSONArray array){
         ArrayList<Rule> rules=new ArrayList<>();
