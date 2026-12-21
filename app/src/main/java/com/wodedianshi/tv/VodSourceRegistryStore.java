@@ -344,26 +344,50 @@ public final class VodSourceRegistryStore {
     }
 
     /** Stable order: distinct catalogue titles, observed request success rate, recency, latency. */
+    /** Quality queue: prefer healthy API/output history, then reliable and fast catalogues.
+     * Catalogue size is deliberately a tie-breaker, not the primary quality signal. */
     static void sortByCatalogueStats(Context context, ArrayList<VodSourceDefinition> sources) {
         if (sources == null || sources.size() < 2) return;
         final java.util.HashMap<String, CatalogueStats> stats = new java.util.HashMap<>();
-        for (VodSourceDefinition source : sources)
-            if (source != null) stats.put(source.id, loadCatalogueStats(context, source.id));
+        final java.util.HashMap<String, VodSourceHealthPolicy.Snapshot> apiHealth = new java.util.HashMap<>();
+        final java.util.HashMap<String, VodSourceHealthPolicy.Snapshot> outputHealth = new java.util.HashMap<>();
+        for (VodSourceDefinition source : sources) {
+            if (source == null) continue;
+            stats.put(source.id, loadCatalogueStats(context, source.id));
+            apiHealth.put(source.id, loadHealth(context, source.id, HealthDimension.API));
+            outputHealth.put(source.id, loadHealth(context, source.id, HealthDimension.PLAYBACK_OUTPUT));
+        }
         java.util.Collections.sort(sources, (left, right) -> {
             CatalogueStats a = stats.get(left.id);
             CatalogueStats b = stats.get(right.id);
             if (a == null) a = new CatalogueStats(0, 0, 0, 0, false, 0L, 0L, 0L);
             if (b == null) b = new CatalogueStats(0, 0, 0, 0, false, 0L, 0L, 0L);
-            int compare = Integer.compare(b.titleCount, a.titleCount);
+            VodSourceHealthPolicy.Snapshot apiA = apiHealth.get(left.id);
+            VodSourceHealthPolicy.Snapshot apiB = apiHealth.get(right.id);
+            VodSourceHealthPolicy.Snapshot outA = outputHealth.get(left.id);
+            VodSourceHealthPolicy.Snapshot outB = outputHealth.get(right.id);
+            int compare = Integer.compare(healthRank(apiA), healthRank(apiB));
+            if (compare != 0) return compare;
+            compare = Integer.compare(healthRank(outA), healthRank(outB));
             if (compare != 0) return compare;
             compare = Double.compare(b.successRate(), a.successRate());
+            if (compare != 0) return compare;
+            compare = Boolean.compare(b.lastSuccess, a.lastSuccess);
             if (compare != 0) return compare;
             compare = Long.compare(b.lastScanAtMs, a.lastScanAtMs);
             if (compare != 0) return compare;
             if (a.averageResponseMs == 0L && b.averageResponseMs != 0L) return 1;
             if (b.averageResponseMs == 0L && a.averageResponseMs != 0L) return -1;
-            return Long.compare(a.averageResponseMs, b.averageResponseMs);
+            compare = Long.compare(a.averageResponseMs, b.averageResponseMs);
+            if (compare != 0) return compare;
+            return Integer.compare(b.titleCount, a.titleCount);
         });
+    }
+
+    private static int healthRank(VodSourceHealthPolicy.Snapshot snapshot) {
+        if (snapshot == null || snapshot.state == VodSourceHealthPolicy.State.HEALTHY) return 0;
+        if (snapshot.state == VodSourceHealthPolicy.State.DEGRADED) return 1;
+        return 2;
     }
 
     public static boolean setEnabled(Context context, String sourceId, boolean enabled) {

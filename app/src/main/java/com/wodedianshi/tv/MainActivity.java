@@ -2703,6 +2703,62 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return category!=null&&!Arrays.asList("我的收藏","播放记录","正版平台").contains(category);
   }
 
+  /** Add one ordinary CMS/M3U source without requiring a bulk TVBox config paste. */
+  private void openVodSingleSourceDialog(){
+    LinearLayout wrap=new LinearLayout(this);
+    wrap.setOrientation(1);
+    wrap.setPadding(dp(18),dp(8),dp(18),dp(4));
+    EditText nameInput=new EditText(this);
+    nameInput.setSingleLine(true);
+    nameInput.setTextColor(Color.WHITE);
+    nameInput.setHintTextColor(Color.LTGRAY);
+    nameInput.setHint("来源名称（可不填）");
+    EditText urlInput=new EditText(this);
+    urlInput.setSingleLine(true);
+    urlInput.setTextColor(Color.WHITE);
+    urlInput.setHintTextColor(Color.LTGRAY);
+    urlInput.setHint("粘贴一个 CMS API 或 M3U/M3U8 地址");
+    urlInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+        |android.text.InputType.TYPE_TEXT_VARIATION_URI);
+    TextView note=new TextView(this);
+    note.setText("单条添加会保存到本机来源列表；添加后可在来源管理中查看、启用或停用。");
+    note.setTextColor(Color.LTGRAY);
+    note.setTextSize(12);
+    wrap.addView(note,new LinearLayout.LayoutParams(-1,-2));
+    wrap.addView(nameInput,new LinearLayout.LayoutParams(-1,dp(48)));
+    wrap.addView(urlInput,new LinearLayout.LayoutParams(-1,dp(52)));
+    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("手动添加单个影视源")
+        .setView(wrap).setNegativeButton("取消",null)
+        .setPositiveButton("添加",null).create();
+    dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+      String url=urlInput.getText().toString().trim();
+      if(url.isEmpty()){toast("请先填写来源地址");urlInput.requestFocus();return;}
+      org.json.JSONObject record=new org.json.JSONObject();
+      try{
+        record.put("api",url);
+        record.put("name",nameInput.getText().toString().trim());
+      }catch(org.json.JSONException invalid){toast("来源信息无效");return;}
+      VodSourceImportParser.Result parsed=VodSourceImportParser.parse(record.toString());
+      if(parsed.sources.isEmpty()){
+        toast("添加失败："+(parsed.rejected.isEmpty()?"不支持的来源地址":parsed.rejected.get(0)));
+        return;
+      }
+      dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+      worker.execute(()->{
+        int added=VodSourceRegistryStore.merge(getApplicationContext(),parsed.sources);
+        uiHandler.post(()->{
+          if(isFinishing()||isDestroyed())return;
+          if(added<0){toast("保存失败，原有来源未改动");dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);return;}
+          dialog.dismiss();
+          toast(added>0?"已添加来源："+parsed.sources.get(0).name:"该来源已存在，无需重复添加");
+          manageVodSources();
+          refreshConfiguredVodCatalogueIfVisible();
+        });
+      });
+    }));
+    dialog.show();
+  }
+
   private void openVodSourceImportDialog(){
     EditText input=new EditText(this);
     input.setTextColor(Color.WHITE);
@@ -2832,8 +2888,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new AlertDialog.Builder(this).setTitle("影视源管理")
               .setMessage(message)
               .setNegativeButton("关闭",null)
-              .setNeutralButton("手动添加",(dialog,which)->openVodSourceImportDialog())
-              .setPositiveButton("立即搜索 GitHub",(dialog,which)->startManualVodGitHubSearch())
+              .setNeutralButton("单条手动添加",(dialog,which)->openVodSingleSourceDialog())
+              .setPositiveButton("批量导入配置",(dialog,which)->openVodSourceImportDialog())
               .show();
           return;
         }
@@ -2861,7 +2917,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               +entry.site.name+" · TVBox type=3";
         }
         final int disabledCount=sources.size()-enabledCount;
-        new AlertDialog.Builder(this).setTitle("影视源管理（普通源 "+enabledCount+"/"+sources.size()
+        new AlertDialog.Builder(this).setTitle("影视源管理（按质量排序 · 普通源 "+enabledCount+"/"+sources.size()
                 +"；Spider "+spiderEnabled+"/"+spiderSites.size()+"）")
             .setItems(labels,(dialog,which)->{
               if(which<0)return;
@@ -2870,7 +2926,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 int spiderIndex=which-sources.size();
                 if(spiderIndex<spiderSites.size())showVodSpiderActions(spiderSites.get(spiderIndex));
               }
-            }).setNeutralButton("立即搜索 GitHub", (dialog,which)->startManualVodGitHubSearch())
+            }).setNeutralButton("单条手动添加",(dialog,which)->openVodSingleSourceDialog())
+            .setPositiveButton("批量导入",(dialog,which)->openVodSourceImportDialog())
             .setNegativeButton("关闭",null).show();
       });
     });
@@ -3130,7 +3187,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
-    String[] categories={"我的收藏","播放记录","电影","电视剧","综艺","纪录片","动漫","我的影视源","正版平台"};
+    String[] categories={"我的收藏","播放记录","电影","播放测试","电视剧","综艺","纪录片","动漫","我的影视源","正版平台"};
     // Hover is tracked by the dialog root so leaving the strip is observable.
     HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
     categoryScroll.setHorizontalScrollBarEnabled(false);categoryScroll.addView(filters);
@@ -4775,10 +4832,39 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return items;
   }
 
+  private ArrayList<VodItem> builtinVodPlaybackTestItems(){
+    ArrayList<VodItem> items=new ArrayList<>();
+    // Public engineering samples only; these verify the real Media3/LibVLC path,
+    // not the availability of commercial Chinese film providers.
+    items.add(new VodItem("Big Buck Bunny · HLS（Mux）","builtin-test:mux-bbb",
+        "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8","公开 HLS 测试流 · Mux"));
+    items.add(new VodItem("Tears of Steel · HLS（Unified）","builtin-test:unified-tos",
+        "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+        "公开 HLS 测试流 · Unified Streaming"));
+    items.add(new VodItem("BipBop · HLS（Apple）","builtin-test:apple-bipbop",
+        "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8",
+        "公开 HLS 测试流 · Apple"));
+    items.add(new VodItem("Big Buck Bunny · MP4（Google）","builtin-test:google-bbb",
+        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+        "公开 MP4 测试文件 · Google Storage"));
+    return items;
+  }
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results){
     loadVodCatalogue(category,panel,status,results,false);
   }
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results,boolean forceRefresh){
+    if("播放测试".equals(category)){
+      clearVodPaginationPendingUiState();
+      Future<?> previous=activeVodCatalogueTask;
+      if(previous!=null)previous.cancel(true);
+      purgeCancelledTasks(vodWorker);
+      ++vodRequestId;
+      if(panel!=currentVodPanel||isFinishing()||isDestroyed())return;
+      ArrayList<VodItem> samples=builtinVodPlaybackTestItems();
+      renderVodItems(category,samples,status,results,false);
+      status.setText("内置公开测试源 · 4 条（3 条 HLS + 1 条 MP4）；用于验证播放器链路，不代表影视片库可用性");
+      return;
+    }
     // A new catalogue request supersedes any pending "load more" UI ownership.
     // Otherwise a cancelled/stale page completion can leave the button disabled
     // or its remote-focus restoration attached to a view that has been replaced.
@@ -5076,8 +5162,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(sourceBackedCatalogue&&!registry.readable){
             error="影视源配置暂时无法读取。为保护已有来源，未执行目录加载或覆盖操作。";
           }else{
-            List<VodSourceDefinition> configuredSources=sourceBackedCatalogue
-                ?registry.sources:VodSourceRegistryStore.load(this);
+            ArrayList<VodSourceDefinition> configuredSources=new ArrayList<>(sourceBackedCatalogue
+                ?registry.sources:VodSourceRegistryStore.load(this));
+            // Rank the entire enabled-source queue before taking the first 32 entries.
+            VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),configuredSources);
             for(VodSourceDefinition configuredSource:configuredSources){
               if(configuredSource==null||!configuredSource.enabled
                   ||(configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON
@@ -5379,6 +5467,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           eligibleSources.add(source);
           eligibleSourceIds.add(source.id);
         }
+        // Quality-first queue: proven healthy and responsive sources are tried first.
+        VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),eligibleSources);
+        eligibleSourceIds.clear();
+        for(VodSourceDefinition source:eligibleSources)eligibleSourceIds.add(source.id);
         int sourceStart=VodSourceCursorPolicy.startIndex(
             eligibleSourceIds,vodSourceCatalogueNextSourceId);
         // Once the CMS cursor has wrapped but Spider still has unseen providers,
