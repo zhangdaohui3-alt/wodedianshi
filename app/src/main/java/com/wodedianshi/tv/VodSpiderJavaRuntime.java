@@ -702,15 +702,37 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
     
 
     static boolean isProxyNotFound(Object response) {
+        Object status = null;
         if (response instanceof Object[]) {
             Object[] values = (Object[]) response;
-            return values.length > 0 && values[0] instanceof Number
-                    && ((Number) values[0]).intValue() == 404;
-        }
-        if (response instanceof List) {
+            if (values.length == 0) return false;
+            status = values[0];
+        } else if (response instanceof List) {
             List<?> values = (List<?>) response;
-            return !values.isEmpty() && values.get(0) instanceof Number
-                    && ((Number) values.get(0)).intValue() == 404;
+            if (values.isEmpty()) return false;
+            status = values.get(0);
+        } else if (response != null) {
+            // CatVod-compatible legacy spiders may return NanoHTTPD.Response
+            // instead of the documented tuple. Its getStatus() returns an
+            // IStatus object, whose getRequestStatus() carries the HTTP code.
+            try {
+                Method getter = response.getClass().getMethod("getStatus");
+                status = getter.invoke(response);
+            } catch (Exception unsupportedResponse) {
+                return false;
+            }
+        }
+        if (status instanceof Number) {
+            return ((Number) status).intValue() == 404;
+        }
+        if (status != null) {
+            try {
+                Method codeGetter = status.getClass().getMethod("getRequestStatus");
+                Object code = codeGetter.invoke(status);
+                return code instanceof Number && ((Number) code).intValue() == 404;
+            } catch (Exception unsupportedStatus) {
+                return false;
+            }
         }
         return false;
     }
