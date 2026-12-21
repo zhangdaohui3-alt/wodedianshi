@@ -496,7 +496,7 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
             Method parse=parserClass.getMethod("parse",LinkedHashMap.class,String.class,
                     String.class,String.class);
             result=invokeStaticResolved(parse,VodSpiderParserResolver.buildJsonMixMap(parsers),
-                    parserName==null?"":parserName,flag==null?"":flag,webUrl);
+                    flag==null?"":flag,parserName==null?"":parserName,webUrl);
         }
         if(result instanceof JSONObject)return ((JSONObject)result).toString();
         if(result instanceof String)return (String)result;
