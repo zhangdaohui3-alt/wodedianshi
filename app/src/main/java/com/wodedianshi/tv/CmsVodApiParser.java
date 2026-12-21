@@ -68,13 +68,21 @@ public final class CmsVodApiParser {
         public final int pageCount;
         public final int limit;
         public final int total;
+        /** True only when the provider supplied enough pagination metadata to bound pages. */
+        public final boolean pageCountDeclared;
         public final List<Item> items;
 
         Page(int page, int pageCount, int limit, int total, List<Item> items) {
+            this(page, pageCount, limit, total, items, false);
+        }
+
+        Page(int page, int pageCount, int limit, int total, List<Item> items,
+             boolean pageCountDeclared) {
             this.page = Math.max(1, page);
             this.pageCount = Math.max(1, pageCount);
             this.limit = Math.max(0, limit);
             this.total = Math.max(0, total);
+            this.pageCountDeclared = pageCountDeclared;
             this.items = Collections.unmodifiableList(items);
         }
     }
@@ -225,6 +233,9 @@ public final class CmsVodApiParser {
         int page = firstInt(root, data, result, "page", 1);
         int limit = firstInt(root, data, result, "limit", rows.length());
         int total = firstInt(root, data, result, "total", rows.length());
+        boolean explicitPageCount = hasAny(root, data, result, "pagecount", "page_count");
+        boolean totalAndLimit = hasAny(root, data, result, "total")
+                && hasAny(root, data, result, "limit");
         int inferredPageCount = inferPageCount(total, limit);
         int pageCount = firstInt(root, data, result, "pagecount",
                 firstInt(root, data, result, "page_count", inferredPageCount));
@@ -247,7 +258,8 @@ public final class CmsVodApiParser {
                     first(row, "vod_lang", "lang", "language", "vod_language"),
                     first(row, "type_name", "typeName", "category_name")));
         }
-        return new Page(page, pageCount, limit, total, items);
+        return new Page(page, pageCount, limit, total, items,
+                explicitPageCount || totalAndLimit);
     }
 
     /** Derives pagination when a CMS omits pagecount but reports total and limit. */
@@ -255,6 +267,15 @@ public final class CmsVodApiParser {
         if (total <= 0 || limit <= 0) return 1;
         long pages = ((long) total + (long) limit - 1L) / (long) limit;
         return (int) Math.max(1L, Math.min((long) Integer.MAX_VALUE, pages));
+    }
+
+    private static boolean hasAny(JSONObject root, JSONObject data, JSONObject result,
+                                  String... keys) {
+        for (String key : keys) {
+            if ((root != null && root.has(key)) || (data != null && data.has(key))
+                    || (result != null && result.has(key))) return true;
+        }
+        return false;
     }
 
     private static int firstInt(JSONObject root, JSONObject data, JSONObject result,

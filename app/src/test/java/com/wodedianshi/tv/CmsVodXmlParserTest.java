@@ -59,4 +59,20 @@ public class CmsVodXmlParserTest {
             assertTrue(expected.getMessage().contains("XML"));
         }
     }
+
+    @Test public void xmlPageCountMetadataIsPreservedForPagination() throws Exception {
+        String xml = "<rss><list page=\"2\" pagecount=\"8\" pagesize=\"20\" "
+                + "recordcount=\"151\"><video><id>2</id><name>第二页</name></video>"
+                + "</list></rss>";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(xml);
+        assertTrue(page.pageCountDeclared);
+        assertEquals(8, page.pageCount);
+    }
+
+    @Test public void xmlWithoutPageCountMetadataIsNotMarkedAuthoritative() throws Exception {
+        String xml = "<rss><list><video><id>1</id><name>影片</name></video></list></rss>";
+        CmsVodApiParser.Page page = CmsVodApiParser.parse(xml);
+        assertFalse(page.pageCountDeclared);
+    }
+
 }
