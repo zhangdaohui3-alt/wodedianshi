@@ -216,6 +216,20 @@ public class VodSpiderParserResolverTest {
     }
 
 
+    @Test public void preservesUnknownTvBoxExtensionFieldsForJarParsers() throws Exception {
+        VodSpiderSiteConfig.ParserEndpoint parser=new VodSpiderSiteConfig.ParserEndpoint(
+                "JAR","ParserA",2,Collections.singletonList("qq"),
+                Collections.singletonMap("User-Agent","MyTV-UA"),
+                "{\"flag\":[\"qq\"],\"header\":{\"User-Agent\":\"old\"},"
+                        +"\"token\":\"site-token\",\"options\":{\"quality\":\"4k\"}}");
+        org.json.JSONObject ext=new org.json.JSONObject(
+                VodSpiderParserResolver.parserExtJson(parser));
+        assertEquals("site-token",ext.getString("token"));
+        assertEquals("4k",ext.getJSONObject("options").getString("quality"));
+        assertEquals("qq",ext.getJSONArray("flag").getString(0));
+        assertEquals("MyTV-UA",ext.getJSONObject("header").getString("User-Agent"));
+    }
+
     @Test public void typeFourRacesMatchingJsonParsersAndReturnsFirstValidUrl() throws Exception {
         try(MockWebServer server=new MockWebServer()){
             server.enqueue(new MockResponse().setResponseCode(503).setBody("unavailable"));

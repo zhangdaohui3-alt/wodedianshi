@@ -246,6 +246,13 @@ public final class VodSpiderParserResolver {
     static String parserExtJson(VodSpiderSiteConfig.ParserEndpoint parser){
         JSONObject ext=new JSONObject();
         try{
+            // CatVod JAR parsers receive the complete ext object, not just flag/header.
+            // Keep custom keys (for example parse parameters and site-specific options)
+            // intact while normalizing the fields that this app also exposes separately.
+            if(parser!=null&&!parser.ext.isEmpty()){
+                Object original=new JSONTokener(parser.ext).nextValue();
+                if(original instanceof JSONObject)ext=(JSONObject)original;
+            }
             if(parser!=null&&!parser.flags.isEmpty())ext.put("flag",new JSONArray(parser.flags));
             if(parser!=null&&!parser.headers.isEmpty())ext.put("header",new JSONObject(parser.headers));
         }catch(JSONException ignored){ }
