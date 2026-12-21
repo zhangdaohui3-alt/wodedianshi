@@ -17,7 +17,7 @@ public class VodSpiderWebResolverTest {
     @Test public void usesTvBoxHostRegexAndExcludeRulesBeforeDefaultSniffer() {
         VodSpiderSiteConfig.SniffRule rule=new VodSpiderSiteConfig.SniffRule(
                 "demo",Collections.singletonList("video.example"),
-                Collections.singletonList("/stream/.*\\\\.m3u8"),
+                Collections.singletonList("/stream/.*\\.m3u8"),
                 Collections.singletonList("/ads/"),
                 Collections.emptyList());
         List<VodSpiderSiteConfig.SniffRule> rules=Collections.singletonList(rule);
