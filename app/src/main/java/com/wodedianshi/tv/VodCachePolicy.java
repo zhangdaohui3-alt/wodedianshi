@@ -2,8 +2,8 @@ package com.wodedianshi.tv;
 
 /** Freshness policy for completed VOD catalogue aggregates. */
 public final class VodCachePolicy {
-    static final int MAX_CACHE_ITEMS = 300;
-    static final int MAX_CACHE_BYTES = 1536 * 1024;
+    static final int MAX_CACHE_ITEMS = 500;
+    static final int MAX_CACHE_BYTES = 3 * 1024 * 1024;
 
     private VodCachePolicy() {}
 
