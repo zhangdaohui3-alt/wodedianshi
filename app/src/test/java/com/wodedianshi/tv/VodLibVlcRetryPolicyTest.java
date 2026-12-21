@@ -11,6 +11,16 @@ public class VodLibVlcRetryPolicyTest {
         assertFalse(VodLibVlcRetryPolicy.canForwardRequestHeaders("Authorization,Origin"));
     }
 
+    @Test public void triesAlternateEpisodeRouteBeforeEngineFallbackForDefinitiveHttpFailures() {
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(401));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(403));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(404));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(410));
+        assertFalse(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(0));
+        assertFalse(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(200));
+        assertFalse(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(500));
+    }
+
     @Test public void allowsOneRetryForHttpRouteWithSupportedHeaders() {
         assertTrue(VodLibVlcRetryPolicy.shouldRetrySoftwareDecoder(
                 false, "https://media.example/movie.m3u8", ""));
