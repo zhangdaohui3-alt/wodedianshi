@@ -81,20 +81,39 @@ public final class VodSpiderParserResolver {
             java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers) {
         java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> candidates=new java.util.ArrayList<>();
         String explicit=play==null||play.parser==null?"":play.parser.trim();
-        if(isHttpUrlTemplate(explicit)){
-            // Try the Spider's own JX endpoint first, then compatible configured
-            // HTTP parsers as recovery alternatives if that endpoint is down.
-            candidates.add(new VodSpiderSiteConfig.ParserEndpoint("Spider JX",explicit,1));
+        String namedParser="";
+        String explicitEndpoint=explicit;
+        if(explicit.startsWith("json:")) explicitEndpoint=explicit.substring(5).trim();
+        else if(explicit.startsWith("parse:")){
+            namedParser=explicit.substring(6).trim();
+            explicitEndpoint="";
         }
-        if(explicit.isEmpty()||"1".equals(explicit)||"true".equalsIgnoreCase(explicit)
-                ||isHttpUrlTemplate(explicit)){
-            if(configuredParsers!=null)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers) {
-                // TVBox type 1 is the HTTP JSON contract handled here.
-                // type 0 needs WebView sniffing; types 2/3 need JAR extensions; type 4 aggregates.
+        if(isHttpUrlTemplate(explicitEndpoint)){
+            // A Spider-supplied jx/json endpoint takes priority; configured
+            // parsers remain ordered fallbacks when the endpoint is unavailable.
+            candidates.add(new VodSpiderSiteConfig.ParserEndpoint(
+                    explicit.startsWith("json:")?"Spider JSON":"Spider JX",explicitEndpoint,1));
+        }
+        boolean allowConfiguredFallback=explicit.isEmpty()||"1".equals(explicit)
+                ||"true".equalsIgnoreCase(explicit)||isHttpUrlTemplate(explicitEndpoint)
+                ||!namedParser.isEmpty();
+        if(configuredParsers!=null){
+            // TVBox playUrl=parse:<name> selects the named endpoint first.
+            // Other compatible HTTP JSON endpoints remain recovery alternatives.
+            if(!namedParser.isEmpty())for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers){
                 if(parser==null||parser.type!=1||!isHttpUrlTemplate(parser.url))continue;
                 if(!parser.flags.isEmpty()&&!parser.flags.contains(play.flag))continue;
-                if(isHttpUrlTemplate(explicit)&&explicit.equals(parser.url))continue;
-                candidates.add(parser);
+                if(parser.name.equalsIgnoreCase(namedParser)) candidates.add(parser);
+            }
+            if(allowConfiguredFallback)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers) {
+                // type 0 requires WebView sniffing; types 2/3 require JAR parsers;
+                // type 4 aggregates and is not an individual HTTP JSON endpoint.
+                if(parser==null||parser.type!=1||!isHttpUrlTemplate(parser.url))continue;
+                if(!parser.flags.isEmpty()&&!parser.flags.contains(play.flag))continue;
+                boolean alreadyAdded=false;
+                for(VodSpiderSiteConfig.ParserEndpoint existing:candidates)
+                    if(existing.url.equals(parser.url)) { alreadyAdded=true; break; }
+                if(!alreadyAdded)candidates.add(parser);
             }
         }
         return candidates;

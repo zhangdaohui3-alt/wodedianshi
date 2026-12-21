@@ -240,4 +240,51 @@ public class VodSpiderProtocolTest {
         assertEquals("https://cdn.example/127.m3u8", result.url);
     }
 
+    @Test public void supportsTvBoxJsonPlayUrlDirective() throws Exception {
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
+                "{\"url\":\"https://vip.example/watch\","
+                + "\"playUrl\":\"json:https://json-jx.example/api?url=\"}");
+        assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,result.kind);
+        assertEquals("json:https://json-jx.example/api?url=",result.parser);
+        assertEquals(1,result.qualities.size());
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> candidates=
+                VodSpiderParserResolver.selectCandidates(result,java.util.Collections.emptyList());
+        assertEquals(1,candidates.size());
+        assertEquals("https://json-jx.example/api?url=",candidates.get(0).url);
+    }
+
+    @Test public void supportsTvBoxNamedParsePlayUrlDirectiveAndFallback() throws Exception {
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
+                "{\"url\":\"https://vip.example/watch\","
+                + "\"playUrl\":\"parse:指定解析器\",\"flag\":\"qq\"}");
+        assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,result.kind);
+        assertEquals("parse:指定解析器",result.parser);
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
+                new VodSpiderSiteConfig.ParserEndpoint("备用A","https://a.example/?url=",1),
+                new VodSpiderSiteConfig.ParserEndpoint("指定解析器","https://named.example/?url=",1,
+                        java.util.Collections.singletonList("qq"),java.util.Collections.emptyMap()),
+                new VodSpiderSiteConfig.ParserEndpoint("备用B","https://b.example/?url=",1));
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> candidates=
+                VodSpiderParserResolver.selectCandidates(result,configured);
+        assertEquals(3,candidates.size());
+        assertEquals("指定解析器",candidates.get(0).name);
+        assertEquals("https://named.example/?url=",candidates.get(0).url);
+        assertEquals("备用A",candidates.get(1).name);
+        assertEquals("备用B",candidates.get(2).name);
+    }
+
+    @Test public void unknownNamedParserFallsBackOnlyToCompatibleHttpParsers() throws Exception {
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
+                "{\"url\":\"https://vip.example/watch\","
+                + "\"playUrl\":\"parse:不存在\",\"flag\":\"qq\"}");
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
+                new VodSpiderSiteConfig.ParserEndpoint("Web嗅探","https://sniff.example/",0),
+                new VodSpiderSiteConfig.ParserEndpoint("JSON备用","https://json.example/?url=",1),
+                new VodSpiderSiteConfig.ParserEndpoint("JAR解析","https://jar.example/parser.jar",3));
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> candidates=
+                VodSpiderParserResolver.selectCandidates(result,configured);
+        assertEquals(1,candidates.size());
+        assertEquals("JSON备用",candidates.get(0).name);
+    }
+
 }
