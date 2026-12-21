@@ -99,10 +99,11 @@ public class VodEpisodeRoutePolicyTest {
         assertNotEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第10集"),
                 VodEpisodeRoutePolicy.normalizeEpisodeName("第1集"));
 
+        String lineSeparator = "$" + "$" + "$";
         VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
-                "来源A$$来源B",
-                "第01集$https://a.example/1.m3u8"
-                        + "$$第1集$https://b.example/1.m3u8");
+                "来源A" + lineSeparator + "来源B",
+                "第01集$https://a.example/1.m3u8" + lineSeparator
+                        + "第1集$https://b.example/1.m3u8");
         VodEpisodeRoutePolicy.RouteGroup group =
                 VodEpisodeRoutePolicy.findExactEpisode(parsed, "第001集");
         assertNotNull(group);
