@@ -29,6 +29,8 @@ public final class VodSpiderSiteConfig {
     public final Map<String,String> headers;
     /** Ordered TVBox top-level parses endpoints inherited by this Spider source. */
     public final List<ParserEndpoint> parsers;
+    /** Raw TVBox top-level rules array, retained for the WebView sniffing stage. */
+    public final String rulesJson;
 
     public static final class ParserEndpoint {
         public final String name,url,ext;
@@ -52,12 +54,13 @@ public final class VodSpiderSiteConfig {
 
     private VodSpiderSiteConfig(String key, String name, String api, String jar, String ext,
                                 int timeoutSeconds, boolean searchable, boolean quickSearch,
-                                Map<String,String> headers,List<ParserEndpoint> parsers) {
+                                Map<String,String> headers,List<ParserEndpoint> parsers,String rulesJson) {
         this.key=key; this.name=name; this.api=api; this.jar=jar; this.ext=ext;
         this.timeoutSeconds=timeoutSeconds; this.searchable=searchable;
         this.quickSearch=quickSearch;
         this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));
         this.parsers=Collections.unmodifiableList(new ArrayList<>(parsers));
+        this.rulesJson=rulesJson==null?"":rulesJson;
     }
 
     public static VodSpiderSiteConfig parse(String json) throws JSONException {
@@ -66,7 +69,7 @@ public final class VodSpiderSiteConfig {
     }
 
     public static VodSpiderSiteConfig parse(JSONObject site) {
-        return parse(site, "");
+        return parse(site, "", null);
     }
 
     /**
@@ -76,6 +79,11 @@ public final class VodSpiderSiteConfig {
      * downloader can verify exactly the bytes the config intended.
      */
     public static VodSpiderSiteConfig parse(JSONObject site, String defaultJar) {
+        return parse(site, defaultJar, null);
+    }
+
+    /** Parse a Spider site while inheriting the config-root TVBox rules array. */
+    public static VodSpiderSiteConfig parse(JSONObject site, String defaultJar, org.json.JSONArray topLevelRules) {
         if(site==null) throw new IllegalArgumentException("Spider site is required");
         if(site.optInt("type",-1)!=3)
             throw new IllegalArgumentException("only TVBox type=3 Spider sites are accepted");
@@ -100,7 +108,8 @@ public final class VodSpiderSiteConfig {
         boolean searchable=site.optInt("searchable",1)!=0;
         boolean quick=site.optInt("quickSearch",1)!=0;
         return new VodSpiderSiteConfig(key,name,api,jar,ext,timeout,searchable,quick,
-                parseHeaders(site.opt("header")),parseParsers(site.optJSONArray("parses")));
+                parseHeaders(site.opt("header")),parseParsers(site.optJSONArray("parses")),
+                topLevelRules==null?"":topLevelRules.toString());
     }
 
     /** Ordered parser candidates from TVBox config.json; only HTTP(S) endpoints are retained. */
@@ -141,7 +150,7 @@ public final class VodSpiderSiteConfig {
 
     public VodSpiderSiteConfig withParsers(List<ParserEndpoint> candidates) {
         return new VodSpiderSiteConfig(key,name,api,jar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,candidates==null?Collections.emptyList():candidates);
+                searchable,quickSearch,headers,candidates==null?Collections.emptyList():candidates,rulesJson);
     }
 
     private static boolean isHttpUrl(String value) {
@@ -197,13 +206,13 @@ public final class VodSpiderSiteConfig {
     /** Returns the same descriptor with a resolved shared/site JAR reference. */
     public VodSpiderSiteConfig withJar(String resolvedJar) {
         return new VodSpiderSiteConfig(key,name,api,resolvedJar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,parsers);
+                searchable,quickSearch,headers,parsers,rulesJson);
     }
 
     /** Returns the same descriptor with a config-relative script/API URL resolved. */
     public VodSpiderSiteConfig withApi(String resolvedApi) {
         return new VodSpiderSiteConfig(key,name,resolvedApi,jar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,parsers);
+                searchable,quickSearch,headers,parsers,rulesJson);
     }
 
     /** Stable, non-executable descriptor snapshot for the separate Spider registry. */
@@ -230,6 +239,7 @@ public final class VodSpiderSiteConfig {
                     .put("type",parser.type).put("ext",parser.ext.isEmpty()?ext:new org.json.JSONTokener(parser.ext).nextValue()));
         }
         object.put("parses",parserArray);
+        if(!rulesJson.isEmpty()) object.put("rules",new org.json.JSONArray(rulesJson));
         return object;
     }
 
