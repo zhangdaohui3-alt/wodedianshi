@@ -2933,6 +2933,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             .setTitle("影视源管理（按质量排序 · 普通源 "+enabledCount+"/"+sources.size()
                 +"；Spider "+spiderEnabled+"/"+spiderSites.size()+"）")
             .setMultiChoiceItems(labels,checked,(dialog,which,isChecked)->{
+              checked[which]=isChecked;
               if(isChecked)selectedCount[0]++;else selectedCount[0]=Math.max(0,selectedCount[0]-1);
               ((AlertDialog)dialog).getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(selectedCount[0]>0);
             })
@@ -2945,16 +2946,23 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             ArrayList<Integer> selected=new ArrayList<>();
             for(int i=0;i<checked.length;i++)if(checked[i])selected.add(i);
             if(selected.isEmpty()){toast("请先勾选要操作的来源");return;}
-            String[] actions={"批量启用","批量停用","批量删除"};
+            ArrayList<String> actions=new ArrayList<>(Arrays.asList("批量启用","批量停用","批量删除"));
+            if(selected.size()==1)actions.add("单条操作");
+            actions.add("导入配置");
             new AlertDialog.Builder(this).setTitle("已选择 "+selected.size()+" 条来源")
-                .setItems(actions,(actionDialog,action)->{
-                  if(action==2){
+                .setItems(actions.toArray(new String[0]),(actionDialog,action)->{
+                  if(action==0||action==1)runBulkVodSourceAction(selected,sources,spiderSites,action);
+                  else if(action==2){
                     new AlertDialog.Builder(this).setTitle("确认批量删除")
                         .setMessage("将删除选中的 "+selected.size()+" 条来源，不能自动恢复。")
                         .setNegativeButton("取消",null)
                         .setPositiveButton("删除",(confirm,w)->runBulkVodSourceAction(selected,sources,spiderSites,2))
                         .show();
-                  }else runBulkVodSourceAction(selected,sources,spiderSites,action);
+                  }else if(selected.size()==1&&action==3){
+                    int index=selected.get(0);
+                    if(index<sources.size())showVodSourceActions(sources.get(index));
+                    else showVodSpiderActions(spiderSites.get(index-sources.size()));
+                  }else openVodSourceImportDialog();
                 }).show();
           });
           manager.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
