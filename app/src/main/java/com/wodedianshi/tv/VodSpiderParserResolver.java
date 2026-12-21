@@ -27,7 +27,7 @@ public final class VodSpiderParserResolver {
         public final String url;
         public final Map<String, String> headers;
 
-        private Resolved(String url, Map<String, String> headers) {
+        Resolved(String url, Map<String, String> headers) {
             this.url = url;
             this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
         }
