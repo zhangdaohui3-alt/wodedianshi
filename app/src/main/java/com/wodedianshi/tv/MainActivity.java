@@ -2902,7 +2902,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(source.origin!=VodSourceDefinition.Origin.MANUAL)orderedSources.add(source);
         for(VodSourceDefinition source:sources)
           if(source.origin==VodSourceDefinition.Origin.MANUAL)orderedSources.add(source);
-        sources=orderedSources;
+        sources.clear();
+        sources.addAll(orderedSources);
         String[] labels=new String[sources.size()+spiderSites.size()];
         boolean[] checked=new boolean[labels.length];
         int enabledCount=0;
