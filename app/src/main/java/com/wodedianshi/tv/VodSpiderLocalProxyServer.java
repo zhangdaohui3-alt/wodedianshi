@@ -240,13 +240,31 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         return false;
     }
 
-    private static Map<String, String> copyRequestHeaders(Map<String, String> source) {
+    // RFC 9110: Connection can nominate additional fields that are hop-by-hop.
+    private static java.util.Set<String> connectionNominatedHeaders(Map<String, String> headers) {
+        java.util.Set<String> nominated = new java.util.HashSet<>();
+        if (headers == null) return nominated;
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (!"connection".equalsIgnoreCase(entry.getKey()) || entry.getValue() == null) continue;
+            for (String token : entry.getValue().split(",")) {
+                String name = token.trim();
+                if (!name.isEmpty() && name.matches("[-A-Za-z0-9!#$%&'*+.^_|~]+")) {
+                    nominated.add(name.toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+        return nominated;
+    }
+
+    static Map<String, String> copyRequestHeaders(Map<String, String> source) {
         if (source == null || source.isEmpty()) return Collections.emptyMap();
+        java.util.Set<String> nominated = connectionNominatedHeaders(source);
         Map<String, String> result = new java.util.LinkedHashMap<>();
         for (Map.Entry<String, String> entry : source.entrySet()) {
             String name = entry.getKey();
             String value = entry.getValue();
             if (name == null || value == null || isHopByHop(name)
+                    || nominated.contains(name.toLowerCase(Locale.ROOT))
                     || "host".equalsIgnoreCase(name)
                     || name.length() > 128 || value.length() > MAX_REQUEST_HEADER_VALUE_CHARS
                     || !name.matches("[-A-Za-z0-9!#$%&'*+.^_|~]+")
