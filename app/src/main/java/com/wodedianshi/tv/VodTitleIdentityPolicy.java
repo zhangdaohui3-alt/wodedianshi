@@ -57,7 +57,7 @@ public final class VodTitleIdentityPolicy {
         Matcher suppliedYear = RELEASE_YEAR.matcher(
                 releaseYear == null ? "" : releaseYear);
         if (suppliedYear.find() && !key.contains(suppliedYear.group())) {
-            key += "year" + suppliedYear.group();
+            key += suppliedYear.group();
         }
         return key;
     }
