@@ -34,9 +34,15 @@ public final class VodWebRuleMatcher {
     }
     public boolean matches(String pageUrl,String requestUrl){
         if(!isHttp(requestUrl))return false;
-        String pageHost=host(pageUrl);if(pageHost.isEmpty())return false;
+        ArrayList<String> scopeHosts=new ArrayList<>();
+        addHost(scopeHosts,pageUrl);
+        addHost(scopeHosts,requestUrl);
+        addEmbeddedUrlHosts(scopeHosts,requestUrl);
+        if(scopeHosts.isEmpty())return false;
         for(Rule rule:rules){
-            if(!matchesAnyHost(rule.hosts,pageHost)||matchesAny(rule.exclude,requestUrl))continue;
+            boolean hostMatched=false;
+            for(String scopeHost:scopeHosts)if(matchesAnyHost(rule.hosts,scopeHost)){hostMatched=true;break;}
+            if(!hostMatched||matchesAny(rule.exclude,requestUrl))continue;
             if(matchesAny(rule.regex,requestUrl))return true;
         }
         return false;
@@ -71,6 +77,27 @@ public final class VodWebRuleMatcher {
         if(array==null)return Collections.emptyList();ArrayList<String> result=new ArrayList<>();
         for(int i=0;i<array.length()&&result.size()<max;i++){String value=array.optString(i,"").trim();if(!value.isEmpty()&&value.length()<=2048&&!result.contains(value))result.add(value);}
         return Collections.unmodifiableList(result);
+    }
+    private static void addHost(List<String> hosts,String value){
+        String parsed=host(value);
+        if(!parsed.isEmpty()&&!hosts.contains(parsed))hosts.add(parsed);
+    }
+    /** TVBox rules also scope parser URLs by the host embedded in their url= parameter. */
+    private static void addEmbeddedUrlHosts(List<String> hosts,String requestUrl){
+        try{
+            URI uri=URI.create(requestUrl);
+            String query=uri.getRawQuery();
+            if(query==null)return;
+            for(String pair:query.split("&",32)){
+                int split=pair.indexOf('=');
+                if(split<0)continue;
+                String key=java.net.URLDecoder.decode(pair.substring(0,split),"UTF-8");
+                if(!("url".equalsIgnoreCase(key)||"webUrl".equalsIgnoreCase(key)
+                        ||"target".equalsIgnoreCase(key)))continue;
+                String nested=java.net.URLDecoder.decode(pair.substring(split+1),"UTF-8");
+                addHost(hosts,nested);
+            }
+        }catch(Exception ignored){ }
     }
     private static String host(String value){
         try{URI uri=URI.create(value);return uri.getHost()==null?"":uri.getHost().toLowerCase(java.util.Locale.ROOT);}
