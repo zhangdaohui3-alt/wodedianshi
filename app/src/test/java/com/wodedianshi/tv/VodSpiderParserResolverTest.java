@@ -215,4 +215,27 @@ public class VodSpiderParserResolverTest {
         assertEquals("ParserA",map.get("JAR Json").get("url"));
     }
 
+
+    @Test public void typeFourRacesMatchingJsonParsersAndReturnsFirstValidUrl() throws Exception {
+        try(MockWebServer server=new MockWebServer()){
+            server.enqueue(new MockResponse().setResponseCode(503).setBody("unavailable"));
+            server.enqueue(new MockResponse().setResponseCode(200).setBody(
+                    "{\"data\":{\"url\":\"https://cdn.example/super.m3u8\"}}"));
+            server.start();
+            VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                    "{\"parse\":1,\"flag\":\"qq\",\"url\":\"https://vip.example/watch\"}");
+            java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
+                    new VodSpiderSiteConfig.ParserEndpoint("超级解析","",4),
+                    new VodSpiderSiteConfig.ParserEndpoint("A",server.url("/a?url=").toString(),1),
+                    new VodSpiderSiteConfig.ParserEndpoint("B",server.url("/b?url=").toString(),1,
+                            Collections.singletonList("qq"),Collections.emptyMap()),
+                    new VodSpiderSiteConfig.ParserEndpoint("不匹配",server.url("/c?url=").toString(),1,
+                            Collections.singletonList("m3u8"),Collections.emptyMap()));
+            VodSpiderParserResolver.Resolved resolved=VodSpiderParserResolver.resolve(
+                    play,Collections.emptyMap(),5,configured);
+            assertEquals("https://cdn.example/super.m3u8",resolved.url);
+            assertEquals(2,server.getRequestCount());
+        }
+    }
+
 }
