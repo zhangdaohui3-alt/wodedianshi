@@ -495,8 +495,9 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
         }else{
             Method parse=parserClass.getMethod("parse",LinkedHashMap.class,String.class,
                     String.class,String.class);
+            // CatVod's actual JarLoader invokes Mix.parse(jxs, name, flag, url).
             result=invokeStaticResolved(parse,VodSpiderParserResolver.buildJsonMixMap(parsers),
-                    flag==null?"":flag,parserName==null?"":parserName,webUrl);
+                    parserName==null?"":parserName,flag==null?"":flag,webUrl);
         }
         if(result instanceof JSONObject)return ((JSONObject)result).toString();
         if(result instanceof String)return (String)result;
