@@ -4019,7 +4019,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final VodGridAdapter renderedAdapter=new VodGridAdapter(firstPageItems);
     final int renderedRequest=vodRequestId;
     grid.setAdapter(renderedAdapter);
-    bindVodPosterPage(grid,allRenderedItems,0,pageIndicator,previousPage,nextPage,results);
+    int initialPageCount=Math.max(1,(allRenderedItems.size()+VOD_POSTERS_PER_PAGE-1)/VOD_POSTERS_PER_PAGE);
+    pageIndicator.setText("第 1 / "+initialPageCount+" 页");
+    previousPage.setEnabled(false);previousPage.setAlpha(0.42f);
+    nextPage.setEnabled(initialPageCount>1);nextPage.setAlpha(initialPageCount>1?1f:0.42f);
     previousPage.setOnClickListener(v->{
       int current=parseVodPageNumber(pageIndicator.getText().toString());
       bindVodPosterPage(grid,allRenderedItems,current-2,pageIndicator,previousPage,nextPage,results);
