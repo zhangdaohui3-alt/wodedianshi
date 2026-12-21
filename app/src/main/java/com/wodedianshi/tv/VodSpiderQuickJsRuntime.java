@@ -52,6 +52,11 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         thread.setDaemon(true);
         return thread;
     });
+    private static final ExecutorService SOCKET_CALLBACKS = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "MyTV QuickJS WebSocket callbacks");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private final Object engine;
     private final VodSpiderSiteConfig site;
@@ -302,7 +307,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private String openSocket(Net owner, String id, String url, String options) throws Exception {
         ensureOpen();
         if (id == null || id.isEmpty()) throw new IllegalArgumentException("WebSocket callback id is required");
-        NetSocket socket = owner.connect(url, options, (handle, event) -> dispatchSocketEvent(id, event));
+        NetSocket socket = owner.connect(url, options,
+                (handle, event) -> SOCKET_CALLBACKS.execute(() -> dispatchSocketEvent(id, event)));
         if (socketHandles.putIfAbsent(id, socket) != null) {
             socket.cancel();
             throw new IllegalStateException("Duplicate WebSocket callback id");
