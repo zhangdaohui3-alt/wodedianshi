@@ -21,7 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-/** Resolves URL-valued CatVod jx endpoints that return a media URL as text or JSON. */
+/** Resolves TVBox type-0 WebView, type-1 JSON, type-2/3 JAR, and type-4 aggregate parsers. */
 public final class VodSpiderParserResolver {
     public static final class Resolved {
         public final String url;
@@ -103,7 +103,7 @@ public final class VodSpiderParserResolver {
                             (site!=null&&!site.click.isEmpty()?site.click:play.click);
                     List<VodSpiderSiteConfig.SniffRule> rules=site==null
                             ?Collections.emptyList():site.rules;
-                    return VodSpiderWebResolver.resolve(activity,candidate.url+pageUrl,
+                    return VodSpiderWebResolver.resolve(activity,buildWebParseUrl(candidate.url,pageUrl),
                             VodRequestHeaders.merge(requestHeaders,candidate.headers),click,
                             rules,timeoutSeconds,runtime);
                 }
@@ -208,7 +208,7 @@ public final class VodSpiderParserResolver {
                     List<VodSpiderSiteConfig.SniffRule> rules=site==null
                             ?Collections.emptyList():site.rules;
                     futures.add(completion.submit(()->VodSpiderWebResolver.resolve(activity,
-                            endpoint.url+pageUrl,VodRequestHeaders.merge(requestHeaders,endpoint.headers),
+                            buildWebParseUrl(endpoint.url,pageUrl),VodRequestHeaders.merge(requestHeaders,endpoint.headers),
                             click,rules,timeoutSeconds,runtime)));
                 }
             }
@@ -245,6 +245,17 @@ public final class VodSpiderParserResolver {
         Resolved parsed=parseResponse(response.bodyUtf8());
         if(parsed==null)throw new IOException(endpoint.name+" 未返回可播放地址");
         return new Resolved(parsed.url,VodRequestHeaders.merge(requestHeaders,parsed.headers));
+    }
+
+    static String buildWebParseUrl(String parser,String pageUrl) throws Exception {
+        if(!isHttpUrlTemplate(parser)||!isHttpUrl(pageUrl))
+            throw new IllegalArgumentException("web parser and page must be HTTP(S)");
+        String value=parser.trim();
+        String encoded=URLEncoder.encode(pageUrl,"UTF-8");
+        if(value.contains("{url}"))return value.replace("{url}",encoded);
+        if(value.contains("%s"))return value.replace("%s",encoded);
+        // Match CatVod ParseJob.startWeb: type-0 parser URL is concatenated with the page URL.
+        return value+pageUrl;
     }
 
     private static boolean isSupportedCandidate(VodSpiderSiteConfig.ParserEndpoint parser,String flag){
