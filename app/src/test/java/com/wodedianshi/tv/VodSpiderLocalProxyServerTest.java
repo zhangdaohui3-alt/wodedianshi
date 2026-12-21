@@ -85,6 +85,28 @@ public class VodSpiderLocalProxyServerTest {
         assertEquals("https://source.example/home", header(key.get(), "referer"));
     }
 
+    @Test public void forwardsProviderSpecificPlaybackHeadersButNotHopByHopHeaders() throws Exception {
+        final AtomicReference<Map<String, String>> forwarded = new AtomicReference<>();
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(request -> {
+                forwarded.set(new HashMap<>(request));
+                return VodSpiderProxyResponse.from(new Object[]{
+                        200, "video/mp4", new ByteArrayInputStream(new byte[]{4, 5})});
+            });
+            HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
+            connection.setRequestProperty("X-Playback-Token", "provider-token");
+            connection.setRequestProperty("X-Device-ID", "tv-box-7");
+            assertEquals(200, connection.getResponseCode());
+            connection.getInputStream().close();
+            connection.disconnect();
+        }
+        assertEquals("provider-token", header(forwarded.get(), "x-playback-token"));
+        assertEquals("tv-box-7", header(forwarded.get(), "x-device-id"));
+        assertEquals(null, header(forwarded.get(), "host"));
+        assertEquals(null, header(forwarded.get(), "content-length"));
+        assertEquals(null, header(forwarded.get(), "connection"));
+    }
+
     private static String header(Map<String, String> headers, String name) {
         if (headers == null) return null;
         for (Map.Entry<String, String> entry : headers.entrySet()) {
