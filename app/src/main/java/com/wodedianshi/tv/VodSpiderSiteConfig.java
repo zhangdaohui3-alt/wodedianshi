@@ -31,16 +31,20 @@ public final class VodSpiderSiteConfig {
     public final List<ParserEndpoint> parsers;
 
     public static final class ParserEndpoint {
-        public final String name,url;
+        public final String name,url,ext;
         public final int type;
         public final List<String> flags;
         public final Map<String,String> headers;
         public ParserEndpoint(String name,String url,int type){
-            this(name,url,type,Collections.emptyList(),Collections.emptyMap());
+            this(name,url,type,Collections.emptyList(),Collections.emptyMap(),"");
         }
         public ParserEndpoint(String name,String url,int type,List<String> flags,Map<String,String> headers){
+            this(name,url,type,flags,headers,"");
+        }
+        public ParserEndpoint(String name,String url,int type,List<String> flags,Map<String,String> headers,String ext){
             this.name=name==null||name.trim().isEmpty()?"解析器":name.trim();
             this.url=url==null?"":url.trim();this.type=type;
+            this.ext=ext==null?"":ext.trim();
             this.flags=Collections.unmodifiableList(new ArrayList<>(flags==null?Collections.emptyList():flags));
             this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers==null?Collections.emptyMap():headers));
         }
@@ -117,7 +121,10 @@ public final class VodSpiderSiteConfig {
                 if(!url.isEmpty()&&!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder")))continue;
             }else continue;
             String name=clean(item.optString("name","解析器 "+(i+1)));
-            JSONObject ext=item.optJSONObject("ext");
+            Object rawExt=item.opt("ext");
+            String extText=rawExt==null||rawExt==JSONObject.NULL?"":rawExt.toString();
+            if(extText.length()>16384)extText="";
+            JSONObject ext=rawExt instanceof JSONObject?(JSONObject)rawExt:null;
             ArrayList<String> flags=new ArrayList<>();
             if(ext!=null){
                 org.json.JSONArray flagArray=ext.optJSONArray("flag");
@@ -127,7 +134,7 @@ public final class VodSpiderSiteConfig {
                 }
             }
             result.add(new ParserEndpoint(name,url,type,flags,
-                    parseHeaders(item.opt("header"),ext==null?null:ext.opt("header"))));
+                    parseHeaders(item.opt("header"),ext==null?null:ext.opt("header")),extText));
         }
         return result;
     }
@@ -220,7 +227,7 @@ public final class VodSpiderSiteConfig {
                 parserHeaders.put(entry.getKey(),entry.getValue());
             ext.put("header",parserHeaders);
             parserArray.put(new JSONObject().put("name",parser.name).put("url",parser.url)
-                    .put("type",parser.type).put("ext",ext));
+                    .put("type",parser.type).put("ext",parser.ext.isEmpty()?ext:new org.json.JSONTokener(parser.ext).nextValue()));
         }
         object.put("parses",parserArray);
         return object;

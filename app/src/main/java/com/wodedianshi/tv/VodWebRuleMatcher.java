@@ -1,0 +1,70 @@
+package com.wodedianshi.tv;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+
+/** TVBox-compatible, non-executable URL matching rules for WebView media sniffing. */
+public final class VodWebRuleMatcher {
+    private final List<Rule> rules;
+    private static final class Rule {
+        final List<String> hosts, regex, exclude;
+        Rule(List<String> hosts,List<String> regex,List<String> exclude){this.hosts=hosts;this.regex=regex;this.exclude=exclude;}
+    }
+    private VodWebRuleMatcher(List<Rule> rules){this.rules=Collections.unmodifiableList(rules);}
+    public static VodWebRuleMatcher fromConfig(String json){
+        if(json==null||json.trim().isEmpty())return new VodWebRuleMatcher(Collections.emptyList());
+        try{return fromArray(new JSONObject(json).optJSONArray("rules"));}
+        catch(Exception invalid){return new VodWebRuleMatcher(Collections.emptyList());}
+    }
+    public static VodWebRuleMatcher fromArray(JSONArray array){
+        ArrayList<Rule> rules=new ArrayList<>();
+        if(array==null)return new VodWebRuleMatcher(rules);
+        for(int i=0;i<array.length()&&rules.size()<128;i++){
+            JSONObject item=array.optJSONObject(i);if(item==null)continue;
+            List<String> hosts=strings(item.optJSONArray("hosts"),32), regex=strings(item.optJSONArray("regex"),64), exclude=strings(item.optJSONArray("exclude"),64);
+            if(!hosts.isEmpty()&&(!regex.isEmpty()||!exclude.isEmpty()))rules.add(new Rule(hosts,regex,exclude));
+        }
+        return new VodWebRuleMatcher(rules);
+    }
+    public boolean matches(String pageUrl,String requestUrl){
+        if(!isHttp(requestUrl))return false;
+        String pageHost=host(pageUrl);if(pageHost.isEmpty())return false;
+        for(Rule rule:rules){
+            if(!matchesAnyHost(rule.hosts,pageHost)||matchesAny(rule.exclude,requestUrl))continue;
+            if(matchesAny(rule.regex,requestUrl))return true;
+        }
+        return false;
+    }
+    public int size(){return rules.size();}
+    private static boolean matchesAnyHost(List<String> patterns,String host){
+        for(String pattern:patterns)if(host.equalsIgnoreCase(pattern)||host.endsWith("."+pattern)||regex(pattern,host))return true;
+        return false;
+    }
+    private static boolean matchesAny(List<String> patterns,String value){
+        for(String pattern:patterns)if(value.contains(pattern)||regex(pattern,value))return true;
+        return false;
+    }
+    private static boolean regex(String expression,String value){
+        try{return Pattern.compile(expression,Pattern.CASE_INSENSITIVE).matcher(value).find();}
+        catch(PatternSyntaxException invalid){return false;}
+    }
+    private static List<String> strings(JSONArray array,int max){
+        if(array==null)return Collections.emptyList();ArrayList<String> result=new ArrayList<>();
+        for(int i=0;i<array.length()&&result.size()<max;i++){String value=array.optString(i,"").trim();if(!value.isEmpty()&&value.length()<=2048&&!result.contains(value))result.add(value);}
+        return Collections.unmodifiableList(result);
+    }
+    private static String host(String value){
+        try{URI uri=URI.create(value);return uri.getHost()==null?"":uri.getHost().toLowerCase(java.util.Locale.ROOT);}
+        catch(Exception invalid){return "";}
+    }
+    private static boolean isHttp(String value){
+        try{URI uri=URI.create(value);String scheme=uri.getScheme();return uri.getHost()!=null&&("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme));}
+        catch(Exception invalid){return false;}
+    }
+}

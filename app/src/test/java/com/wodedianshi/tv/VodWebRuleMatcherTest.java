@@ -1,0 +1,21 @@
+package com.wodedianshi.tv;
+import org.junit.Test;
+import static org.junit.Assert.*;
+public class VodWebRuleMatcherTest {
+ @Test public void matchesOnlyConfiguredHostAndMediaPattern(){
+  VodWebRuleMatcher r=VodWebRuleMatcher.fromConfig("{\"rules\":[{\"hosts\":[\"video.example.com\"],\"regex\":[\"\\\\.m3u8(?:\\\\?|$)\"]}]}");
+  assertTrue(r.matches("https://video.example.com/watch","https://cdn.example.net/a.m3u8?token=1"));
+  assertFalse(r.matches("https://other.example.com/watch","https://cdn.example.net/a.m3u8"));
+  assertFalse(r.matches("https://video.example.com/watch","https://cdn.example.net/poster.jpg"));
+ }
+ @Test public void excludesAdsAndSupportsSubdomains(){
+  VodWebRuleMatcher r=VodWebRuleMatcher.fromConfig("{\"rules\":[{\"hosts\":[\"example.com\"],\"regex\":[\"m3u8\"],\"exclude\":[\"/ad/\"]}]}");
+  assertTrue(r.matches("https://www.example.com/watch","https://cdn.example.com/video.m3u8"));
+  assertFalse(r.matches("https://www.example.com/watch","https://cdn.example.com/ad/video.m3u8"));
+ }
+ @Test public void ignoresInvalidUrlsAndInvalidRegexes(){
+  VodWebRuleMatcher r=VodWebRuleMatcher.fromConfig("{\"rules\":[{\"hosts\":[\"example.com\"],\"regex\":[\"[\"]}]}");
+  assertFalse(r.matches("file:///tmp/page","https://cdn.example.com/a.m3u8"));
+  assertFalse(r.matches("https://example.com","javascript:alert(1)"));
+ }
+}
