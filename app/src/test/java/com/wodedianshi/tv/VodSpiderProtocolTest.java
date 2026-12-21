@@ -287,4 +287,19 @@ public class VodSpiderProtocolTest {
         assertEquals("JSON备用",candidates.get(0).name);
     }
 
+
+    @Test public void plainPlayUrlIsRecognizedAsTvBoxTypeZeroWebParser() throws Exception {
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
+                "{\"url\":\"https://vip.example/watch?id=7\","
+                        + "\"playUrl\":\"https://parse.example/player?url=\"}");
+        assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,result.kind);
+        assertEquals("web:https://parse.example/player?url=",result.parser);
+        assertEquals("https://vip.example/watch?id=7",result.qualities.get(0).url);
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> candidates=
+                VodSpiderParserResolver.selectCandidates(result,java.util.Collections.emptyList());
+        assertEquals(1,candidates.size());
+        assertEquals(0,candidates.get(0).type);
+        assertEquals("https://parse.example/player?url=",candidates.get(0).url);
+    }
+
 }
