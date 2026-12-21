@@ -56,6 +56,16 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("r.content=out.buffer"));
     }
 
+    @Test public void persistentTtlCacheUsesPerSiteLocalStorageAndSupportsInvalidation() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("__mytv_net_cache_v1:"));
+        assertTrue(prelude.contains("if(o.persist)__mytvPersistentWrite(k,value,o.ttl)"));
+        assertTrue(prelude.contains("const persisted=o.persist?__mytvPersistentRead(k):null"));
+        assertTrue(prelude.contains("__mytvPersistentDelete(k)"));
+        assertTrue(prelude.contains("persistent"));
+        assertFalse(prelude.contains("persistent TTL cache is not yet supported"));
+    }
+
     @Test public void sessionProvidesIsolatedCookieRequestAndCloseApi() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("__mytv_session_create"));
