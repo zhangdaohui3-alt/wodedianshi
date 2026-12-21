@@ -241,10 +241,17 @@ public class VodSourceImportParserTest {
     }
 
     @Test public void importsTopLevelRulesIntoEverySpiderDescriptor() throws Exception {
-        String json = "{\\"rules\\":[{\\"name\\":\\"media\\",\\"hosts\\":[\\"*.media.example\\"],"
-                + "\\"regex\\":[\\".m3u8(?:\\\\?|$)\\"]}],"
-                + "\\"sites\\":[{\\"type\\":3,\\"key\\":\\"one\\",\\"name\\":\\"One\\",\\"api\\":\\"csp_One\\"},"
-                + "{\\"type\\":3,\\"key\\":\\"two\\",\\"name\\":\\"Two\\",\\"api\\":\\"csp_Two\\"}]}";
+        org.json.JSONObject rule = new org.json.JSONObject()
+                .put("name", "media")
+                .put("hosts", new org.json.JSONArray().put("*.media.example"))
+                .put("regex", new org.json.JSONArray().put(".m3u8(?:\\\\?|$)"));
+        org.json.JSONArray sitesJson = new org.json.JSONArray()
+                .put(new org.json.JSONObject().put("type", 3).put("key", "one")
+                        .put("name", "One").put("api", "csp_One"))
+                .put(new org.json.JSONObject().put("type", 3).put("key", "two")
+                        .put("name", "Two").put("api", "csp_Two"));
+        String json = new org.json.JSONObject().put("rules", new org.json.JSONArray().put(rule))
+                .put("sites", sitesJson).toString();
         java.util.List<VodSpiderSiteConfig> sites = VodSourceImportParser.parseSpiderSites(json);
         assertEquals(2, sites.size());
         for (VodSpiderSiteConfig site : sites) {
@@ -253,5 +260,4 @@ public class VodSourceImportParserTest {
             assertTrue(site.rulesJson.contains("m3u8"));
         }
     }
-
 }
