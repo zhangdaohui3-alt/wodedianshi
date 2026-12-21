@@ -5162,8 +5162,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(sourceBackedCatalogue&&!registry.readable){
             error="影视源配置暂时无法读取。为保护已有来源，未执行目录加载或覆盖操作。";
           }else{
-            List<VodSourceDefinition> configuredSources=sourceBackedCatalogue
-                ?registry.sources:VodSourceRegistryStore.load(this);
+            ArrayList<VodSourceDefinition> configuredSources=new ArrayList<>(sourceBackedCatalogue
+                ?registry.sources:VodSourceRegistryStore.load(this));
+            // Rank the entire enabled-source queue before taking the first 32 entries.
+            VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),configuredSources);
             for(VodSourceDefinition configuredSource:configuredSources){
               if(configuredSource==null||!configuredSource.enabled
                   ||(configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON
