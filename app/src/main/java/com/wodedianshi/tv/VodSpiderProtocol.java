@@ -38,18 +38,19 @@ public final class VodSpiderProtocol {
         public final long startPositionMs;
         public final String format;
         public final String description;
+        public final String click;
         /** Original response retained for later subtitle/DRM/skip/detail adaptation. */
         public final String rawPayload;
 
         private PlayResult(PlayKind kind, String url, String parser, String flag,
                            Map<String,String> headers, List<Quality> qualities,
                            int selectedQuality, long startPositionMs, String format,
-                           String description, String rawPayload) {
+                           String description, String click, String rawPayload) {
             this.kind=kind; this.url=url; this.parser=parser; this.flag=flag;
             this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));
             this.qualities=Collections.unmodifiableList(new ArrayList<>(qualities));
             this.selectedQuality=selectedQuality; this.startPositionMs=startPositionMs;
-            this.format=format; this.description=description; this.rawPayload=rawPayload;
+            this.format=format; this.description=description; this.click=click==null?"":click; this.rawPayload=rawPayload;
         }
     }
 
@@ -67,7 +68,7 @@ public final class VodSpiderProtocol {
         String body=payload.trim();
         if(isHttpUrl(body)) {
             List<Quality> single=Collections.singletonList(new Quality("默认",body));
-            return direct(body,"","",Collections.emptyMap(),single,0,0L,"","",body);
+            return direct(body,"","",Collections.emptyMap(),single,0,0L,"","","",body);
         }
         JSONObject root;
         try { root=new JSONObject(body); }
@@ -77,7 +78,7 @@ public final class VodSpiderProtocol {
                 if(decoded instanceof String && isHttpUrl((String)decoded)) {
                     String url=((String)decoded).trim();
                     return direct(url,"","",Collections.emptyMap(),
-                            Collections.singletonList(new Quality("默认",url)),0,0L,"","",body);
+                            Collections.singletonList(new Quality("默认",url)),0,0L,"","","",body);
                 }
             } catch(Exception ignored) { }
             return invalid(body);
@@ -87,12 +88,17 @@ public final class VodSpiderProtocol {
         String playUrlDirective=firstNonEmpty(root,"playUrl");
         boolean playUrlUsesParser=playUrlDirective.startsWith("json:")
                 || playUrlDirective.startsWith("parse:");
+        boolean playUrlUsesWebParser=!playUrlDirective.isEmpty()&&!playUrlUsesParser
+                &&isHttpUrl(playUrlDirective);
         if(parser.isEmpty()&&playUrlUsesParser) parser=playUrlDirective;
+        else if(parser.isEmpty()&&playUrlUsesWebParser) parser="web:"+playUrlDirective;
         String flag=firstNonEmpty(root,"flag");
+        String click=firstNonEmpty(root,"click");
         MediaValue media=parseMediaValue(root.opt("url"));
-        if(media.qualities.isEmpty()&&!playUrlUsesParser) media=parseMediaValue(root.opt("playUrl"));
+        if(media.qualities.isEmpty()&&!playUrlUsesParser&&!playUrlUsesWebParser)
+            media=parseMediaValue(root.opt("playUrl"));
         boolean needsParser=truthy(root.opt("parse")) || truthy(root.opt("jx"))
-                || isHttpUrl(parser) || playUrlUsesParser
+                || isHttpUrl(parser) || playUrlUsesParser || playUrlUsesWebParser
                 || "1".equals(root.optString("parse","").trim());
         Map<String,String> headers=parseHeaders(root.opt("header"),root.opt("headers"));
         String format=firstNonEmpty(root,"format");
@@ -104,7 +110,7 @@ public final class VodSpiderProtocol {
         if(media.qualities.isEmpty()) return invalid(body);
         Quality selected=media.qualities.get(media.selected);
         return direct(selected.url,parser,flag,headers,media.qualities,media.selected,
-                startPosition,format,description,body);
+                startPosition,format,description,click,body);
     }
 
     /** Validates a Spider detail response and reports whether it contains episode groups. */
@@ -177,14 +183,14 @@ public final class VodSpiderProtocol {
     private static PlayResult direct(String url,String parser,String flag,
                                      Map<String,String> headers,List<Quality> qualities,
                                      int selected,long position,String format,String description,
-                                     String raw) {
+                                     String click,String raw) {
         return new PlayResult(PlayKind.DIRECT,url,parser,flag,headers,qualities,
-                selected,position,format,description,raw);
+                selected,position,format,description,click,raw);
     }
 
     private static PlayResult invalid(String raw) {
         return new PlayResult(PlayKind.INVALID,"","","",Collections.emptyMap(),
-                Collections.emptyList(),0,0L,"","",raw);
+                Collections.emptyList(),0,0L,"","","",raw);
     }
 
     private static String firstNonEmpty(JSONObject object,String... keys) {
