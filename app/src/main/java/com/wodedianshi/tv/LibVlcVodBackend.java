@@ -159,9 +159,9 @@ public final class LibVlcVodBackend implements VodPlaybackBackend {
     }
 
     public void play(String url, java.util.Map<String, String> requestHeaders) {
-        final java.util.Map<String, String> headers = requestHeaders == null
-                ? java.util.Collections.emptyMap()
-                : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(requestHeaders));
+        // Remove hop-by-hop transport headers such as Connection before
+        // checking LibVLC compatibility. They are not media-origin requirements.
+        final java.util.Map<String, String> headers = VodRequestHeaders.forLibVlc(requestHeaders);
         currentPlaybackUrl = url;
         currentPlaybackHeaders = headers;
         softwareDecoderRetried = false;
