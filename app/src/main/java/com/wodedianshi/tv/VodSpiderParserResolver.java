@@ -183,7 +183,7 @@ public final class VodSpiderParserResolver {
         if(configuredParsers!=null)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers)
             if(parser!=null&&(parser.type==0||parser.type==1)&&isHttpUrlTemplate(parser.url)
                     &&(parser.flags.isEmpty()||parser.flags.contains(flag)))endpoints.add(parser);
-        if(endpoints.isEmpty())throw new IOException("聚合解析没有匹配的HTTP JSON解析器");
+        if(endpoints.isEmpty())throw new IOException("聚合解析没有匹配的type=0/1解析器");
         int timeoutMs=Math.min(15000,Math.max(500,timeoutSeconds*1000));
         ExecutorService executor=Executors.newFixedThreadPool(Math.min(4,endpoints.size()));
         CompletionService<Resolved> completion=new ExecutorCompletionService<>(executor);
