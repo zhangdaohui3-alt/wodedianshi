@@ -3375,6 +3375,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
        activeVodQuery=q;
        updateVodCategoryHighlight(categoryButtons,null);
        ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(query.getWindowToken(),0);
+       // Search results use the same compact 16-item poster paging as every category.
+       // Collapse both search-only rows after submit so results and details get the space.
+       searchRow.setVisibility(View.GONE);
+       suggestionPanel.setVisibility(View.GONE);
        loadVodCatalogue("搜索："+q,panel,status,results,true);
      });
      query.setOnEditorActionListener((v,actionId,event)->{
@@ -7388,7 +7392,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       };
       uiHandler.postDelayed(vodPlaybackWatchdog,2000L);}
       getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-      d.show();d.getWindow().setLayout(-1,-1);stage.post(()->{if(vodPlayerDialog!=d||endedPanel.getVisibility()==View.VISIBLE||vodSeekBar==null)return;controls.setVisibility(View.VISIBLE);controls.bringToFront();vodSeekBar.requestFocus();});d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);d.getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);if(vodUiUpdater!=null)uiHandler.post(vodUiUpdater);
+      d.show();d.getWindow().setLayout(-1,-1);stage.post(()->{if(vodPlayerDialog!=d||endedPanel.getVisibility()==View.VISIBLE||vodSeekBar==null)return;controls.setVisibility(View.VISIBLE);controls.bringToFront();stage.requestFocus();});d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);d.getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);if(vodUiUpdater!=null)uiHandler.post(vodUiUpdater);
     }catch(Exception|LinkageError e){
       cleanupVodSession.run();
       toast("影片无法播放："+e.getMessage());d.dismiss();
