@@ -123,12 +123,34 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("failed=true;throw e"));
     }
 
-    @Test public void rejectsExternalImportsInsteadOfSilentlyReturningEmptyData() {
+    @Test public void preservesRelativeStaticImportsForNativeModuleLoader() {
+        String transformed = VodSpiderQuickJsRuntime.transformSource(
+                "import helper from './lib/helper.js'; export default class Demo { value(){ return helper(); } }");
+        assertTrue(transformed.contains("import helper from './lib/helper.js'"));
+        assertTrue(transformed.contains("globalThis.__MyTVSpiderClass = class Demo"));
+    }
+
+    @Test public void resolvesRelativeAndParentModulePathsAgainstImporter() {
+        assertEquals("https://example.invalid/spider/lib/helper.js",
+                VodSpiderQuickJsRuntime.resolveModuleName(
+                        "https://example.invalid/spider/main.js", "./lib/helper.js"));
+        assertEquals("https://example.invalid/shared/util.js",
+                VodSpiderQuickJsRuntime.resolveModuleName(
+                        "https://example.invalid/spider/main.js", "../shared/util.js"));
+    }
+
+    @Test public void rejectsBareAndNonHttpModuleSpecifiers() {
         try {
-            VodSpiderQuickJsRuntime.transformSource("import helper from './helper.js'; export default class Demo {}");
-            fail("external module imports must not be silently ignored");
+            VodSpiderQuickJsRuntime.resolveModuleName("https://example.invalid/main.js", "lodash");
+            fail("bare package imports must not be fetched as URLs");
         } catch (IllegalArgumentException expected) {
-            assertTrue(expected.getMessage().contains("外部模块导入"));
+            assertTrue(expected.getMessage().contains("裸模块依赖"));
+        }
+        try {
+            VodSpiderQuickJsRuntime.resolveModuleName("https://example.invalid/main.js", "file:///etc/passwd");
+            fail("local file modules must remain unavailable");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("HTTP(S)"));
         }
     }
 
