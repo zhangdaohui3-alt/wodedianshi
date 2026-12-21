@@ -65,7 +65,7 @@ public final class VodWebViewSniffer {
         MAIN.post(() -> {
             WebView web = null;
             try {
-                web = new WebView(context.getApplicationContext());
+                web = new WebView(context);
                 viewRef.set(web);
                 WebSettings settings = web.getSettings();
                 settings.setJavaScriptEnabled(true);
@@ -153,7 +153,9 @@ public final class VodWebViewSniffer {
         if (rulesJson == null || rulesJson.trim().isEmpty()) return Collections.emptyList();
         ArrayList<String> scripts = new ArrayList<>();
         try {
-            JSONArray rules = new JSONObject(rulesJson).optJSONArray("rules");
+            String value = rulesJson.trim();
+            JSONArray rules = value.startsWith("[") ? new JSONArray(value)
+                    : new JSONObject(value).optJSONArray("rules");
             if (rules == null) return scripts;
             String pageHost = URI.create(pageUrl).getHost();
             if (pageHost == null) return scripts;
