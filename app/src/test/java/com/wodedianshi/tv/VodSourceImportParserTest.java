@@ -240,4 +240,24 @@ public class VodSourceImportParserTest {
         assertEquals("https://example.org/shared.jar",site.jar);
     }
 
+    @Test public void importsTopLevelRulesIntoEverySpiderDescriptor() throws Exception {
+        org.json.JSONObject rule = new org.json.JSONObject()
+                .put("name", "media")
+                .put("hosts", new org.json.JSONArray().put("*.media.example"))
+                .put("regex", new org.json.JSONArray().put(".m3u8"));
+        org.json.JSONArray sitesJson = new org.json.JSONArray()
+                .put(new org.json.JSONObject().put("type", 3).put("key", "one")
+                        .put("name", "One").put("api", "csp_One"))
+                .put(new org.json.JSONObject().put("type", 3).put("key", "two")
+                        .put("name", "Two").put("api", "csp_Two"));
+        String json = new org.json.JSONObject().put("rules", new org.json.JSONArray().put(rule))
+                .put("sites", sitesJson).toString();
+        java.util.List<VodSpiderSiteConfig> sites = VodSourceImportParser.parseSpiderSites(json);
+        assertEquals(2, sites.size());
+        for (VodSpiderSiteConfig site : sites) {
+            assertNotNull(site.rulesJson);
+            assertTrue(site.rulesJson.contains("media.example"));
+            assertTrue(site.rulesJson.contains("m3u8"));
+        }
+    }
 }

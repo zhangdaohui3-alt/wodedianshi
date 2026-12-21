@@ -102,10 +102,12 @@ public class VodSpiderParserResolverTest {
                 new VodSpiderSiteConfig.ParserEndpoint("fallback two", "https://fallback.example/two?url=", 1));
         java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected =
                 VodSpiderParserResolver.selectCandidates(play, configured);
-        assertEquals(3, selected.size());
-        assertEquals("Spider JX", selected.get(0).name);
-        assertEquals("fallback one", selected.get(1).name);
-        assertEquals("fallback two", selected.get(2).name);
+        assertEquals(4, selected.size());
+        assertEquals("Spider Web", selected.get(0).name);
+        assertEquals(0, selected.get(0).type);
+        assertEquals("wrong type", selected.get(1).name);
+        assertEquals("fallback one", selected.get(2).name);
+        assertEquals("fallback two", selected.get(3).name);
     }
 
     @Test public void failedSpiderJxFallsThroughToConfiguredHttpParser() throws Exception {
@@ -117,7 +119,7 @@ public class VodSpiderParserResolverTest {
 
             String base = server.url("/").toString();
             VodSpiderProtocol.PlayResult play = VodSpiderProtocol.parsePlayerContent(
-                    "{\"parse\":1,\"jx\":\""+base+"jx?url=\","
+                    "{\"parse\":1,\"jx\":\"json:"+base+"jx?url=\","
                             + "\"flag\":\"m3u8\",\"url\":\"https://vip.example/watch\"}");
             java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured = Collections.singletonList(
                     new VodSpiderSiteConfig.ParserEndpoint("configured fallback",base+"fallback?url=",1));
@@ -215,6 +217,20 @@ public class VodSpiderParserResolverTest {
         assertEquals("ParserA",map.get("JAR Json").get("url"));
     }
 
+
+    @Test public void preservesUnknownTvBoxExtensionFieldsForJarParsers() throws Exception {
+        VodSpiderSiteConfig.ParserEndpoint parser=new VodSpiderSiteConfig.ParserEndpoint(
+                "JAR","ParserA",2,Collections.singletonList("qq"),
+                Collections.singletonMap("User-Agent","MyTV-UA"),
+                "{\"flag\":[\"qq\"],\"header\":{\"User-Agent\":\"old\"},"
+                        +"\"token\":\"site-token\",\"options\":{\"quality\":\"4k\"}}");
+        org.json.JSONObject ext=new org.json.JSONObject(
+                VodSpiderParserResolver.parserExtJson(parser));
+        assertEquals("site-token",ext.getString("token"));
+        assertEquals("4k",ext.getJSONObject("options").getString("quality"));
+        assertEquals("qq",ext.getJSONArray("flag").getString(0));
+        assertEquals("MyTV-UA",ext.getJSONObject("header").getString("User-Agent"));
+    }
 
     @Test public void typeFourRacesMatchingJsonParsersAndReturnsFirstValidUrl() throws Exception {
         try(MockWebServer server=new MockWebServer()){

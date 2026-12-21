@@ -87,12 +87,14 @@ public final class VodSpiderProtocol {
         String playUrlDirective=firstNonEmpty(root,"playUrl");
         boolean playUrlUsesParser=playUrlDirective.startsWith("json:")
                 || playUrlDirective.startsWith("parse:");
-        if(parser.isEmpty()&&playUrlUsesParser) parser=playUrlDirective;
+        boolean playUrlIsWebParser=isHttpUrl(playUrlDirective);
+        if(parser.isEmpty()&&(playUrlUsesParser||playUrlIsWebParser)) parser=playUrlDirective;
         String flag=firstNonEmpty(root,"flag");
         MediaValue media=parseMediaValue(root.opt("url"));
-        if(media.qualities.isEmpty()&&!playUrlUsesParser) media=parseMediaValue(root.opt("playUrl"));
+        if(media.qualities.isEmpty()&&!playUrlUsesParser&&!playUrlIsWebParser)
+            media=parseMediaValue(root.opt("playUrl"));
         boolean needsParser=truthy(root.opt("parse")) || truthy(root.opt("jx"))
-                || isHttpUrl(parser) || playUrlUsesParser
+                || isHttpUrl(parser) || playUrlUsesParser || playUrlIsWebParser
                 || "1".equals(root.optString("parse","").trim());
         Map<String,String> headers=parseHeaders(root.opt("header"),root.opt("headers"));
         String format=firstNonEmpty(root,"format");
