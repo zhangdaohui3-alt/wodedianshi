@@ -16,9 +16,17 @@ public class VodLibVlcRetryPolicyTest {
         assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(403));
         assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(404));
         assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(410));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(408));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(425));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(429));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(500));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(502));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(503));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(504));
         assertFalse(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(0));
         assertFalse(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(200));
-        assertFalse(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(500));
+        assertFalse(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(301));
+        assertFalse(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(400));
     }
 
     @Test public void allowsOneRetryForHttpRouteWithSupportedHeaders() {
