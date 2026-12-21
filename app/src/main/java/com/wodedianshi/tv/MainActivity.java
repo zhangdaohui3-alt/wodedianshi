@@ -4331,8 +4331,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(isAnyPlaybackLockActive()||!activityStarted||vodHistoryEnded||vodFallbackAttempted||vodPlayerDialog!=dialog||activeVodItem!=item||dialog==null||!dialog.isShowing())return;
     // Do not start a second engine that cannot reproduce the failed HTTP request.
     // Media3 accepts arbitrary headers; LibVLC 3 only forwards User-Agent/Referer.
+    java.util.Map<String,String> vlcRequestHeaders=VodRequestHeaders.forLibVlc(item.playbackHeaders);
     String unsupportedHeaders=android.text.TextUtils.join(",",
-        LibVlcPlaybackEngine.unsupportedRequestHeaderNames(item.playbackHeaders));
+        LibVlcPlaybackEngine.unsupportedRequestHeaderNames(vlcRequestHeaders));
     if(!VodLibVlcRetryPolicy.canForwardRequestHeaders(unsupportedHeaders)){
       long retryPosition=Math.max(vodHistoryPendingResumeMs,Math.max(0L,resumePosition));
       saveLiveDiagnostic("VOD_LIBVLC_SKIPPED_UNSUPPORTED_HEADERS",
