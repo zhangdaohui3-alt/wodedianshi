@@ -3820,11 +3820,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Every GridView cell has the same measured height. Without fixed child
         // heights, Android 9 sizes each row from its tallest wrapped title.
         card.setPadding(dp(6),dp(5),dp(6),dp(5));
-        card.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,dp(154)));
+        card.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,dp(132)));
         card.setBackground(makeButtonBg(Color.rgb(25,39,59),false));card.setFocusable(true);card.setClickable(true);
-        ImageView poster=new ImageView(MainActivity.this);poster.setScaleType(ImageView.ScaleType.CENTER_CROP);poster.setBackgroundColor(Color.rgb(43,61,82));poster.setImageResource(android.R.drawable.ic_media_play);poster.setAdjustViewBounds(false);card.addView(poster,new LinearLayout.LayoutParams(-1,dp(78)));
-        TextView title=new TextView(MainActivity.this);title.setTextColor(Color.WHITE);title.setTextSize(12);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setGravity(Gravity.CENTER_VERTICAL);title.setPadding(dp(4),0,dp(4),0);card.addView(title,new LinearLayout.LayoutParams(-1,dp(42)));
-        TextView meta=new TextView(MainActivity.this);meta.setText("开放授权 · 可尝试播放");meta.setTextColor(Color.rgb(154,190,220));meta.setTextSize(10);meta.setSingleLine(true);meta.setEllipsize(android.text.TextUtils.TruncateAt.END);meta.setGravity(Gravity.CENTER_VERTICAL);meta.setPadding(dp(4),0,dp(4),0);card.addView(meta,new LinearLayout.LayoutParams(-1,dp(24)));
+        ImageView poster=new ImageView(MainActivity.this);poster.setScaleType(ImageView.ScaleType.CENTER_CROP);poster.setBackgroundColor(Color.rgb(43,61,82));poster.setImageResource(android.R.drawable.ic_media_play);poster.setAdjustViewBounds(false);card.addView(poster,new LinearLayout.LayoutParams(-1,dp(62)));
+        TextView title=new TextView(MainActivity.this);title.setTextColor(Color.WHITE);title.setTextSize(12);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setGravity(Gravity.CENTER_VERTICAL);title.setPadding(dp(4),0,dp(4),0);card.addView(title,new LinearLayout.LayoutParams(-1,dp(34)));
+        TextView meta=new TextView(MainActivity.this);meta.setText("开放授权 · 可尝试播放");meta.setTextColor(Color.rgb(154,190,220));meta.setTextSize(10);meta.setSingleLine(true);meta.setEllipsize(android.text.TextUtils.TruncateAt.END);meta.setGravity(Gravity.CENTER_VERTICAL);meta.setPadding(dp(4),0,dp(4),0);card.addView(meta,new LinearLayout.LayoutParams(-1,dp(20)));
         holder=new VodCardHolder(poster,title,meta);card.setTag(holder);
       }
       // Recycled cells must not inherit old foreground rings and text bands.
@@ -3938,6 +3938,36 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return card;
     }
   }
+  private static final int VOD_POSTERS_PER_PAGE=16;
+
+  private int parseVodPageNumber(String label){
+    if(label==null)return 1;
+    int marker=label.indexOf("第 ");
+    int end=label.indexOf(" /",marker);
+    if(marker<0||end<0)return 1;
+    try{return Math.max(1,Integer.parseInt(label.substring(marker+2,end).trim()));}
+    catch(NumberFormatException ignored){return 1;}
+  }
+
+  private void bindVodPosterPage(GridView grid,ArrayList<VodItem> items,int page,
+      TextView indicator,Button previous,Button next,LinearLayout results){
+    if(grid==null||items==null||indicator==null||previous==null||next==null
+        ||currentVodResults!=results||!grid.isAttachedToWindow())return;
+    int pageCount=Math.max(1,(items.size()+VOD_POSTERS_PER_PAGE-1)/VOD_POSTERS_PER_PAGE);
+    int safePage=Math.max(0,Math.min(page,pageCount-1));
+    int start=safePage*VOD_POSTERS_PER_PAGE;
+    int end=Math.min(items.size(),start+VOD_POSTERS_PER_PAGE);
+    ArrayList<VodItem> pageItems=new ArrayList<>();
+    if(start<end)pageItems.addAll(items.subList(start,end));
+    grid.setAdapter(new VodGridAdapter(pageItems));
+    grid.setSelection(0);
+    indicator.setText("第 "+(safePage+1)+" / "+pageCount+" 页");
+    previous.setEnabled(safePage>0);
+    previous.setAlpha(safePage>0?1f:0.42f);
+    next.setEnabled(safePage+1<pageCount);
+    next.setAlpha(safePage+1<pageCount?1f:0.42f);
+  }
+
   private void renderVodItems(String category,ArrayList<VodItem> items,TextView status,LinearLayout results,boolean cached){
     // resetVodGrid removes every non-grid child, including the focused load-more
     // button. Remember that focus explicitly before detaching the old button.
@@ -3953,6 +3983,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     clearVodMouseHover();
     status.setText("「"+category+"」 · "+items.size()+" 部"+(cached?"（缓存秒开，正在后台检查更新）":"影片资料与可播放内容"));
     GridView grid=resetVodGrid(results,4);
+    // Fixed-size poster pages keep the catalogue compact and easy to navigate by remote.
+    LinearLayout pageBar=new LinearLayout(this);
+    pageBar.setOrientation(0);pageBar.setGravity(Gravity.CENTER_VERTICAL);
+    pageBar.setPadding(dp(4),dp(2),dp(4),dp(2));
+    Button previousPage=new Button(this);previousPage.setText("上一页");
+    previousPage.setAllCaps(false);previousPage.setTextSize(12);previousPage.setMinHeight(0);
+    previousPage.setMinimumHeight(0);styleTvButton(previousPage,Color.rgb(35,78,112));
+    TextView pageIndicator=new TextView(this);pageIndicator.setTextColor(Color.WHITE);
+    pageIndicator.setTextSize(13);pageIndicator.setGravity(Gravity.CENTER);
+    Button nextPage=new Button(this);nextPage.setText("下一页");
+    nextPage.setAllCaps(false);nextPage.setTextSize(12);nextPage.setMinHeight(0);
+    nextPage.setMinimumHeight(0);styleTvButton(nextPage,Color.rgb(35,78,112));
+    pageBar.addView(previousPage,new LinearLayout.LayoutParams(0,dp(34),1));
+    pageBar.addView(pageIndicator,new LinearLayout.LayoutParams(0,dp(34),2));
+    pageBar.addView(nextPage,new LinearLayout.LayoutParams(0,dp(34),1));
+    results.addView(pageBar,0,new LinearLayout.LayoutParams(-1,dp(38)));
     int oldFirst=grid.getFirstVisiblePosition();
     View firstChild=grid.getChildAt(0);
     int oldTop=firstChild==null?0:firstChild.getTop();
@@ -3966,9 +4012,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     int oldFocusedTop=oldFocusedCard==null?oldTop:oldFocusedCard.getTop();
     boolean preservePosition=category.equals(currentVodRenderedCategory)&&grid.getAdapter()!=null&&grid.getAdapter().getCount()>0;
-    final VodGridAdapter renderedAdapter=new VodGridAdapter(items);
+    final ArrayList<VodItem> allRenderedItems=items==null?new ArrayList<>():new ArrayList<>(items);
+    final ArrayList<VodItem> firstPageItems=new ArrayList<>();
+    if(!allRenderedItems.isEmpty())
+      firstPageItems.addAll(allRenderedItems.subList(0,Math.min(VOD_POSTERS_PER_PAGE,allRenderedItems.size())));
+    final VodGridAdapter renderedAdapter=new VodGridAdapter(firstPageItems);
     final int renderedRequest=vodRequestId;
     grid.setAdapter(renderedAdapter);
+    bindVodPosterPage(grid,allRenderedItems,0,pageIndicator,previousPage,nextPage,results);
+    previousPage.setOnClickListener(v->{
+      int current=parseVodPageNumber(pageIndicator.getText().toString());
+      bindVodPosterPage(grid,allRenderedItems,current-2,pageIndicator,previousPage,nextPage,results);
+    });
+    nextPage.setOnClickListener(v->{
+      int current=parseVodPageNumber(pageIndicator.getText().toString());
+      bindVodPosterPage(grid,allRenderedItems,current,pageIndicator,previousPage,nextPage,results);
+    });
     if(preservePosition&&items!=null&&!items.isEmpty()){
       final int restorePosition=Math.min(oldFocusedPosition>=0?oldFocusedPosition:oldFirst,items.size()-1);
       final int restoreTop=oldFocusedPosition>=0?oldFocusedTop:oldTop;
