@@ -23,6 +23,19 @@ public class VodSpiderSiteConfigRulesTest {
                 .withApi("https://example.com/new-api").toJson(true).getJSONArray("rules").toString());
     }
 
+    @Test public void retainsParserClickScriptAcrossImportAndSerialization() throws Exception {
+        JSONObject parser = new JSONObject().put("name", "web")
+                .put("type", 0).put("url", "https://parser.example/?url=")
+                .put("click", "document.querySelector('.play').click()");
+        JSONObject site = new JSONObject().put("type", 3).put("key", "csp_demo")
+                .put("name", "Demo").put("api", "csp_Demo")
+                .put("parses", new JSONArray().put(parser));
+        VodSpiderSiteConfig parsed = VodSpiderSiteConfig.parse(site);
+        assertEquals("document.querySelector('.play').click()", parsed.parsers.get(0).click);
+        assertEquals(parsed.parsers.get(0).click,
+                parsed.toJson(true).getJSONArray("parses").getJSONObject(0).getString("click"));
+    }
+
     @Test public void legacyParseWithoutRootRulesRemainsCompatible() throws Exception {
         JSONObject site = new JSONObject()
                 .put("type", 3)
