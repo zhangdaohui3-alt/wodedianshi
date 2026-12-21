@@ -13,7 +13,11 @@ public final class VodLibVlcRetryPolicy {
 
     /** HTTP responses that should exhaust alternate same-episode routes before an engine swap. */
     public static boolean shouldTryAlternateRouteBeforeEngineFallback(int httpStatus) {
-        return httpStatus == 401 || httpStatus == 403 || httpStatus == 404 || httpStatus == 410;
+        // Definitive URL/provider failures and transient server/overload responses
+        // are better handled by another same-episode route than by swapping decoders.
+        return httpStatus == 401 || httpStatus == 403 || httpStatus == 404 || httpStatus == 410
+                || httpStatus == 408 || httpStatus == 425 || httpStatus == 429
+                || (httpStatus >= 500 && httpStatus <= 599);
     }
 
     public static boolean shouldRetrySoftwareDecoder(boolean alreadyRetried,
