@@ -362,6 +362,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Cursor is a stable source ID, not a mutable list index. Reordering the registry
   // cannot silently skip or repeat providers between pagination batches.
   private String vodSourceCatalogueNextSourceId="";
+  // Frozen quality-ranked provider order for one catalogue scan cycle.
+  private ArrayList<String> vodSourceCatalogueSourceOrder=new ArrayList<>();
   // Spider providers use their own stable-key cursor; otherwise registries above 32
   // entries would keep querying only the first page of Spider descriptors.
   private String vodSpiderCatalogueNextSourceKey="";
@@ -5052,6 +5054,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     clearVodPaginationPendingUiState();
     if(!"我的影视源".equals(category)||forceRefresh){
       vodSourceCataloguePage=1;vodSourceCatalogueNextSourceId="";vodSpiderCatalogueNextSourceKey="";vodSourceCataloguePageInProgress=false;vodSourceCataloguePageHadIncompleteBatch=false;
+      vodSourceCatalogueSourceOrder=new ArrayList<>();
       vodSourceCatalogueLoadingMore=false;vodSourceCatalogueHasMore=false;
       currentVodSourceCatalogueItems=new ArrayList<>();
     }
@@ -5100,6 +5103,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       boolean sourceBackedCatalogue=isChinaSourceBackedCategory(category);
       final int[] configuredSourceBatchEnd={0},configuredSourceEligibleCount={0};
       final String[] configuredSourceFirstId={""},configuredSourceNextId={""};
+      final ArrayList<String> configuredSourceOrder=new ArrayList<>();
       final String[] configuredSpiderFirstKey={""},configuredSpiderNextKey={""};
       final int[] configuredSpiderEligibleCount={0};
       final boolean[] configuredSourceBatchComplete={true};
@@ -5347,6 +5351,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 ?registry.sources:VodSourceRegistryStore.load(this));
             // Rank the entire enabled-source queue before taking the first 32 entries.
             VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),configuredSources);
+            if(sourceBackedCatalogue)for(VodSourceDefinition ordered:configuredSources)
+              if(ordered!=null&&ordered.enabled&&(ordered.kind==VodSourceDefinition.Kind.CMS_JSON
+                  ||ordered.kind==VodSourceDefinition.Kind.CMS_XML||ordered.kind==VodSourceDefinition.Kind.T4_HTTP
+                  ||ordered.kind==VodSourceDefinition.Kind.M3U))configuredSourceOrder.add(ordered.id);
             for(VodSourceDefinition configuredSource:configuredSources){
               if(configuredSource==null||!configuredSource.enabled
                   ||(configuredSource.kind!=VodSourceDefinition.Kind.CMS_JSON
@@ -5502,6 +5510,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             boolean initialBatchComplete=configuredSourceBatchComplete[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0]
                 ||configuredSpiderEligibleCount[0]>MAX_VOD_SPIDER_CATALOGUE_SOURCES;
+            vodSourceCatalogueSourceOrder=new ArrayList<>(configuredSourceOrder);
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
                 :configuredSourceFirstId[0];
@@ -5534,6 +5543,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             boolean initialBatchComplete=configuredSourceBatchComplete[0];
             boolean moreInitialSources=configuredSourceEligibleCount[0]>configuredSourceBatchEnd[0]
                 ||configuredSpiderEligibleCount[0]>MAX_VOD_SPIDER_CATALOGUE_SOURCES;
+            vodSourceCatalogueSourceOrder=new ArrayList<>(configuredSourceOrder);
             vodSourceCatalogueNextSourceId=initialBatchComplete
                 ?(moreInitialSources?configuredSourceNextId[0]:configuredSourceFirstId[0])
                 :configuredSourceFirstId[0];
@@ -5586,6 +5596,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     });
   }
   /** Loads the next source-owned page and appends it without replacing prior results. */
+  private void reorderVodSourcesForCurrentCatalogue(ArrayList<VodSourceDefinition> sources){
+    if(sources==null||sources.size()<2)return;
+    if(vodSourceCatalogueSourceOrder.isEmpty()){
+      VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources);
+      for(VodSourceDefinition source:sources)if(source!=null)vodSourceCatalogueSourceOrder.add(source.id);
+      return;
+    }
+    java.util.HashMap<String,VodSourceDefinition> byId=new java.util.HashMap<>();
+    for(VodSourceDefinition source:sources)if(source!=null)byId.put(source.id,source);
+    ArrayList<VodSourceDefinition> ordered=new ArrayList<>(sources.size());
+    for(String id:vodSourceCatalogueSourceOrder){
+      VodSourceDefinition source=byId.remove(id);
+      if(source!=null)ordered.add(source);
+    }
+    // New providers join the tail so they cannot shift an active pagination cursor.
+    for(VodSourceDefinition source:sources)if(source!=null&&byId.containsKey(source.id)){
+      ordered.add(source);byId.remove(source.id);vodSourceCatalogueSourceOrder.add(source.id);
+    }
+    sources.clear();sources.addAll(ordered);
+  }
+
   private void loadMoreVodSourceCatalogue(String category,TextView status,LinearLayout results){
     if(vodSourceCatalogueLoadingMore||!vodSourceCatalogueHasMore
         ||!isChinaSourceBackedCategory(category)||currentVodPanel==null)return;
@@ -5649,7 +5680,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           eligibleSourceIds.add(source.id);
         }
         // Quality-first queue: proven healthy and responsive sources are tried first.
-        VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),eligibleSources);
+        reorderVodSourcesForCurrentCatalogue(eligibleSources);
         eligibleSourceIds.clear();
         for(VodSourceDefinition source:eligibleSources)eligibleSourceIds.add(source.id);
         int sourceStart=VodSourceCursorPolicy.startIndex(
