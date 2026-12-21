@@ -67,7 +67,7 @@ public class VodSpiderWebResolverTest {
                 intercepted,page,"https://source.example/watch");
         assertEquals("sid=page",result.get("Cookie"));
         assertEquals("Bearer token",result.get("Authorization"));
-        assertEquals("Media-UA",result.get("User-Agent"));
+        assertEquals("Media-UA",result.get("user-agent"));
         assertEquals("https://cdn.example/",result.get("Referer"));
         assertFalse(result.containsKey("Range"));
     }
