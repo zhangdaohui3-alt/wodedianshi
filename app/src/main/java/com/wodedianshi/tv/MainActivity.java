@@ -3130,7 +3130,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
-    String[] categories={"我的收藏","播放记录","电影","电视剧","综艺","纪录片","动漫","我的影视源","正版平台"};
+    String[] categories={"我的收藏","播放记录","电影","播放测试","电视剧","综艺","纪录片","动漫","我的影视源","正版平台"};
     // Hover is tracked by the dialog root so leaving the strip is observable.
     HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
     categoryScroll.setHorizontalScrollBarEnabled(false);categoryScroll.addView(filters);
@@ -4775,10 +4775,39 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return items;
   }
 
+  private ArrayList<VodItem> builtinVodPlaybackTestItems(){
+    ArrayList<VodItem> items=new ArrayList<>();
+    // Public engineering samples only; these verify the real Media3/LibVLC path,
+    // not the availability of commercial Chinese film providers.
+    items.add(new VodItem("Big Buck Bunny · HLS（Mux）","builtin-test:mux-bbb",
+        "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8","公开 HLS 测试流 · Mux"));
+    items.add(new VodItem("Tears of Steel · HLS（Unified）","builtin-test:unified-tos",
+        "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+        "公开 HLS 测试流 · Unified Streaming"));
+    items.add(new VodItem("BipBop · HLS（Apple）","builtin-test:apple-bipbop",
+        "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8",
+        "公开 HLS 测试流 · Apple"));
+    items.add(new VodItem("Big Buck Bunny · MP4（Google）","builtin-test:google-bbb",
+        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+        "公开 MP4 测试文件 · Google Storage"));
+    return items;
+  }
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results){
     loadVodCatalogue(category,panel,status,results,false);
   }
   private void loadVodCatalogue(String category,LinearLayout panel,TextView status,LinearLayout results,boolean forceRefresh){
+    if("播放测试".equals(category)){
+      clearVodPaginationPendingUiState();
+      Future<?> previous=activeVodCatalogueTask;
+      if(previous!=null)previous.cancel(true);
+      purgeCancelledTasks(vodWorker);
+      ++vodRequestId;
+      if(panel!=currentVodPanel||isFinishing()||isDestroyed())return;
+      ArrayList<VodItem> samples=builtinVodPlaybackTestItems();
+      renderVodItems(category,samples,status,results,false);
+      status.setText("内置公开测试源 · 4 条（3 条 HLS + 1 条 MP4）；用于验证播放器链路，不代表影视片库可用性");
+      return;
+    }
     // A new catalogue request supersedes any pending "load more" UI ownership.
     // Otherwise a cancelled/stale page completion can leave the button disabled
     // or its remote-focus restoration attached to a view that has been replaced.
