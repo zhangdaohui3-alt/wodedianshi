@@ -138,6 +138,35 @@ public class VodSourceRegistryStoreTest {
         assertTrue(merged.sources.isEmpty());
         assertEquals(0, merged.addedCount);
     }
+    @Test public void manualOriginSurvivesRegistryPersistenceDecode() {
+        VodSourceDefinition manual = VodSourceDefinition.fromUrl(
+                "https://manual.example/api.php", "手动源")
+                .withOrigin(VodSourceDefinition.Origin.MANUAL);
+        String stored = "[{\\"url\\":\\"https://manual.example/api.php\\","
+                + "\\"name\\":\\"手动源\\",\\"kind\\":\\"CMS_JSON\\","
+                + "\\"origin\\":\\"MANUAL\\",\\"enabled\\":true}]";
+        VodSourceRegistryStore.RegistrySnapshot decoded =
+                VodSourceRegistryStore.decodeStored(stored);
+        assertTrue(decoded.readable);
+        assertEquals(VodSourceDefinition.Origin.MANUAL, decoded.sources.get(0).origin);
+        assertEquals(manual.id, decoded.sources.get(0).id);
+    }
+
+    @Test public void legacySourcesDefaultToImportedOriginAndMergePreservesOrigin() {
+        VodSourceRegistryStore.RegistrySnapshot legacy =
+                VodSourceRegistryStore.decodeStored(
+                        "[{\\"url\\":\\"https://legacy.example/api\\",\\"name\\":\\"旧源\\"}]");
+        assertTrue(legacy.readable);
+        assertEquals(VodSourceDefinition.Origin.IMPORTED, legacy.sources.get(0).origin);
+        VodSourceDefinition replacement = VodSourceDefinition.fromUrl(
+                "https://legacy.example/api", "更新名称")
+                .withOrigin(VodSourceDefinition.Origin.MANUAL);
+        VodSourceRegistryStore.RegistrySnapshot merged =
+                VodSourceRegistryStore.mergeSnapshot(legacy,
+                        java.util.Collections.singletonList(replacement));
+        assertEquals(VodSourceDefinition.Origin.IMPORTED, merged.sources.get(0).origin);
+    }
+
     @Test public void catalogueStatsSeparateLatestContributionFromHistoricalUniqueTitles() {
         VodSourceRegistryStore.CatalogueStats stats =
                 VodSourceRegistryStore.decodeCatalogueStats(
