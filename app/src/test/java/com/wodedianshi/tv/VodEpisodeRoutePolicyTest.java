@@ -91,6 +91,25 @@ public class VodEpisodeRoutePolicyTest {
                 VodEpisodeRoutePolicy.normalizeEpisodeName("第01集_上"));
     }
 
+    @Test public void matchesEpisodeLabelsWithDifferentNumericZeroPadding() {
+        assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第01集"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第1集"));
+        assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("S01E003"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("S1E3"));
+        assertNotEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第10集"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第1集"));
+
+        String lineSeparator = "$" + "$" + "$";
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "来源A" + lineSeparator + "来源B",
+                "第01集$https://a.example/1.m3u8" + lineSeparator
+                        + "第1集$https://b.example/1.m3u8");
+        VodEpisodeRoutePolicy.RouteGroup group =
+                VodEpisodeRoutePolicy.findExactEpisode(parsed, "第001集");
+        assertNotNull(group);
+        assertEquals(2, group.candidates.size());
+    }
+
     @Test public void nullOrEmptyInputReturnsNoGroups() {
         assertTrue(VodEpisodeRoutePolicy.group(null).isEmpty());
         assertTrue(VodEpisodeRoutePolicy.group(

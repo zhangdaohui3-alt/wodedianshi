@@ -209,8 +209,12 @@ public final class VodEpisodeRoutePolicy {
     /** Shared strict episode identity normalization for every Spider provider. */
     public static String normalizeEpisodeName(String value) {
         if (value == null) return "";
-        return value.trim().replaceAll("[\\s·•._-]+", "")
+        String normalized = value.trim().replaceAll("[\\s·•._-]+", "")
                 .replace('：', ':').replace('（', '(').replace('）', ')')
                 .toLowerCase(Locale.ROOT);
+        // Providers commonly label the same episode as 第01集 / 第1集 or S01E003 / S1E3.
+        // Strip only padding zeros at the start of numeric runs; keep the digits themselves
+        // and all surrounding season/episode markers so different episodes remain distinct.
+        return normalized.replaceAll("(^|[^0-9])0+([0-9])", "$1$2");
     }
 }
