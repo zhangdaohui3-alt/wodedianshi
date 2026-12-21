@@ -64,8 +64,12 @@ public final class PlaybackPlayerFactory {
 
     public static ExoPlayer createVodPlayer(Context context, boolean decoderFallback,
                                              java.util.Map<String, String> requestHeaders) {
+        // Media3 applies setUserAgent() after default request properties. When a
+        // Spider supplied its own User-Agent, do not let this fallback overwrite it.
+        String userAgent = VodRequestHeaders.containsHeader(requestHeaders, "User-Agent")
+                ? null : "Mozilla/5.0 MyTV/1.17";
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
-                .setUserAgent("Mozilla/5.0 MyTV/1.17")
+                .setUserAgent(userAgent)
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(15000)
                 .setReadTimeoutMs(30000);
