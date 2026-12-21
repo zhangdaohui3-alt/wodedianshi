@@ -105,10 +105,17 @@ public final class VodSpiderSiteConfig {
         if(raw==null)return result;
         for(int i=0;i<raw.length()&&result.size()<32;i++){
             JSONObject item=raw.optJSONObject(i);if(item==null)continue;
+            int type=item.optInt("type",0);
             String url=clean(item.optString("url",""));
-            // CatVod parser URLs may contain {url} or %s substitution templates.
-            // Validate the endpoint shape after replacing only those known placeholders.
-            if(!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder")))continue;
+            // TVBox parser types 0/1 use HTTP endpoints; 2/3 use a JAR parser
+            // class suffix; type 4 is the built-in aggregate resolver.
+            if(type==0||type==1){
+                if(!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder")))continue;
+            }else if(type==2||type==3){
+                if(!url.matches("[A-Za-z0-9_$.-]{1,128}"))continue;
+            }else if(type==4){
+                if(!url.isEmpty()&&!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder")))continue;
+            }else continue;
             String name=clean(item.optString("name","解析器 "+(i+1)));
             JSONObject ext=item.optJSONObject("ext");
             ArrayList<String> flags=new ArrayList<>();
@@ -119,7 +126,7 @@ public final class VodSpiderSiteConfig {
                     if(!flag.isEmpty()&&!flags.contains(flag))flags.add(flag);
                 }
             }
-            result.add(new ParserEndpoint(name,url,item.optInt("type",0),flags,
+            result.add(new ParserEndpoint(name,url,type,flags,
                     parseHeaders(ext==null?null:ext.opt("header"))));
         }
         return result;
