@@ -64,7 +64,7 @@ public final class VodSpiderParserResolver {
         java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> candidates =
                 selectCandidates(play,configuredParsers);
         if (candidates.isEmpty())
-            throw new IOException("Spider要求TVBox解析器列表；当前来源没有可用的HTTP解析地址");
+            throw new IOException("Spider要求TVBox解析器列表；当前来源没有可用的兼容解析器");
         int timeoutMs = Math.min(15000, Math.max(500, timeoutSeconds * 1000));
         IOException lastFailure = null;
         for (VodSpiderSiteConfig.ParserEndpoint candidate : candidates) {
@@ -212,7 +212,7 @@ public final class VodSpiderParserResolver {
         if(!parser.flags.isEmpty()&&!parser.flags.contains(flag))return false;
         if(parser.type==1)return isHttpUrlTemplate(parser.url);
         if(parser.type==2||parser.type==3)return parser.url.matches("[A-Za-z0-9_$.-]{1,128}");
-        if(parser.type==4)return parser.url.isEmpty();
+        if(parser.type==4)return parser.url.isEmpty()||isHttpUrlTemplate(parser.url);
         return false;
     }
 
