@@ -251,4 +251,14 @@ public class VodSpiderParserResolverTest {
         assertEquals("valid",selected.get(0).name);
     }
 
+
+    @Test public void buildsTvBoxWebParserUrlWithLegacyAppendAndExplicitPlaceholders() throws Exception {
+        assertEquals("https://parse.example/?url=https://vip.example/watch?id=7",
+                VodSpiderParserResolver.buildWebParseUrl(
+                        "https://parse.example/?url=","https://vip.example/watch?id=7"));
+        assertEquals("https://parse.example/https%3A%2F%2Fvip.example%2Fwatch%3Fid%3D7",
+                VodSpiderParserResolver.buildWebParseUrl(
+                        "https://parse.example/{url}","https://vip.example/watch?id=7"));
+    }
+
 }
