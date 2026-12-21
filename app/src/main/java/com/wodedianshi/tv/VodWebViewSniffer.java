@@ -143,7 +143,8 @@ public final class VodWebViewSniffer {
                 if (entry == null || entry.getKey() == null || entry.getValue() == null) continue;
                 String name = entry.getKey().trim();
                 String value = entry.getValue().trim();
-                if (validHeader(name, value)) putHeader(headers, name, value);
+                if (validHeader(name, value) && !isTransportHeader(name))
+                    putHeader(headers, name, value);
             }
         }
         try {
@@ -224,7 +225,8 @@ public final class VodWebViewSniffer {
         LinkedHashMap<String,String> result = new LinkedHashMap<>();
         if (source != null) for (Map.Entry<String,String> entry : source.entrySet()) {
             if (entry != null && entry.getKey()!=null && entry.getValue()!=null
-                    && validHeader(entry.getKey(), entry.getValue()))
+                    && validHeader(entry.getKey(), entry.getValue())
+                    && !isTransportHeader(entry.getKey()))
                 putHeader(result, entry.getKey().trim(), entry.getValue().trim());
         }
         return result;
@@ -244,6 +246,12 @@ public final class VodWebViewSniffer {
             if (existing.equalsIgnoreCase(name)) { previous=existing; break; }
         if (previous != null) target.remove(previous);
         target.put(name, value);
+    }
+
+    private static boolean isTransportHeader(String name) {
+        return name.equalsIgnoreCase("Host") || name.equalsIgnoreCase("Content-Length")
+                || name.equalsIgnoreCase("Transfer-Encoding")
+                || name.equalsIgnoreCase("Connection");
     }
 
     private static boolean validHeader(String name, String value) {
