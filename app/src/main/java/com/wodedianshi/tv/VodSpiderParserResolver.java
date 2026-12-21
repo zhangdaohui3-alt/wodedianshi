@@ -162,11 +162,11 @@ public final class VodSpiderParserResolver {
                 if(parser.name.equalsIgnoreCase(namedParser)) candidates.add(parser);
             }
             if(allowConfiguredFallback){
-                // An unresolved named parser falls back only to compatible HTTP JSON endpoints.
-                // The named extension itself, when present, was already added above.
+                // Preserve TVBox's ordered fallback across compatible JAR/Mix, aggregate,
+                // WebView and HTTP parsers. Invalid extension class names are filtered by
+                // isSupportedCandidate; a missing named parser must not disable valid JARs.
                 for(int pass=0;pass<4;pass++)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers){
                     if(!isSupportedCandidate(parser,play.flag))continue;
-                    if(!namedParser.isEmpty()&&parser.type!=1)continue;
                     boolean extension=parser.type==2||parser.type==3;
                     if(pass==0&&!extension||pass==1&&parser.type!=4
                             ||pass==2&&parser.type!=0||pass==3&&parser.type!=1)continue;
