@@ -142,8 +142,9 @@ public final class VodSpiderParserResolver {
         if(isHttpUrlTemplate(explicitEndpoint)){
             // A Spider-supplied jx/json endpoint takes priority; configured
             // parsers remain ordered fallbacks when the endpoint is unavailable.
+            int explicitType=explicit.startsWith("json:")?1:0;
             candidates.add(new VodSpiderSiteConfig.ParserEndpoint(
-                    explicit.startsWith("json:")?"Spider JSON":"Spider JX",explicitEndpoint,1));
+                    explicitType==1?"Spider JSON":"Spider Web",explicitEndpoint,explicitType));
         }
         boolean allowConfiguredFallback=explicit.isEmpty()||"1".equals(explicit)
                 ||"true".equalsIgnoreCase(explicit)||isHttpUrlTemplate(explicitEndpoint)
