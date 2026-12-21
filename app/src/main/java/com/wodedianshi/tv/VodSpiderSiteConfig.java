@@ -275,7 +275,7 @@ public final class VodSpiderSiteConfig {
                 parserHeaders.put(entry.getKey(),entry.getValue());
             ext.put("header",parserHeaders);
             parserArray.put(new JSONObject().put("name",parser.name).put("url",parser.url)
-                    .put("type",parser.type).put("ext",ext));
+                    .put("type",parser.type).put("click",parser.click).put("ext",ext));
         }
         object.put("parses",parserArray);
         org.json.JSONArray ruleArray=new org.json.JSONArray();
