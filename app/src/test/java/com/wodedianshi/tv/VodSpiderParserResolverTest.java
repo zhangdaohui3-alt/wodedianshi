@@ -238,4 +238,17 @@ public class VodSpiderParserResolverTest {
         }
     }
 
+    @Test public void rejectsUnknownJarParserClassNames() throws Exception {
+        VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                "{\\"parse\\":1,\\"playUrl\\":\\"parse:Missing\\","
+                        + "\\"flag\\":\\"qq\\",\\"url\\":\\"https://vip.example/watch\\"}");
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
+                new VodSpiderSiteConfig.ParserEndpoint("bad","../evil",2),
+                new VodSpiderSiteConfig.ParserEndpoint("valid","ParserA",2));
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
+                VodSpiderParserResolver.selectCandidates(play,configured);
+        assertEquals(1,selected.size());
+        assertEquals("valid",selected.get(0).name);
+    }
+
 }
