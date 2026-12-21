@@ -5940,7 +5940,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String requestUrl=VodCmsSourceAdapter.buildSearchUrl(source.url,keyword,pageNumber);
       String payload=httpGetFast(requestUrl,source.requestHeaders);
       CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
-      if(pageNumber==1)pageLimit=Math.max(1,Math.min(3,page.pageCount));
+      if(pageNumber==1)pageLimit=page.pageCountDeclared
+          ?Math.max(1,Math.min(3,page.pageCount)):3;
       if(page.items.isEmpty())break;
       for(CmsVodApiParser.Item record:page.items){
         if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
@@ -6108,8 +6109,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String payload=pageNumber==firstPage&&firstPayload!=null
           ?firstPayload:httpGetFast(pagedUrl,source.requestHeaders);
       CmsVodApiParser.Page page=CmsVodApiParser.parse(payload);
-      if(pageNumber==firstPage)pageLimit=VodT4HttpAdapter.boundedPageEnd(
-          firstPage,pageCount,page.pageCount);
+      if(pageNumber==firstPage)pageLimit=page.pageCountDeclared
+          ?VodT4HttpAdapter.boundedPageEnd(firstPage,pageCount,page.pageCount)
+          :firstPage+Math.max(1,Math.min(3,pageCount))-1;
       if(page.items.isEmpty())break;
       for(CmsVodApiParser.Item record:page.items){
         if(filterByDeclaredType&&!CmsVodApiParser.matchesDisplayCategory(category,record.typeName))continue;
