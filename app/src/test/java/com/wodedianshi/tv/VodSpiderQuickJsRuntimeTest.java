@@ -66,6 +66,15 @@ public class VodSpiderQuickJsRuntimeTest {
         assertFalse(prelude.contains("persistent TTL cache is not yet supported"));
     }
 
+    @Test public void ttlCacheExposesPeekAndSessionScopedCacheWithoutPersistence() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("__mytvNet.peek=k=>"));
+        assertTrue(prelude.contains("const cache=new Map(),loads=new Map(),epochs=new Map()"));
+        assertTrue(prelude.contains("return {cached,peek:k=>"));
+        assertTrue(prelude.contains("clearCache:k=>{if(k===undefined)"));
+        assertTrue(prelude.contains("cache.clear();loads.clear();__mytv_session_close(id)"));
+    }
+
     @Test public void sessionProvidesIsolatedCookieRequestAndCloseApi() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("__mytv_session_create"));
