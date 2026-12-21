@@ -105,7 +105,7 @@ public final class VodWebViewSniffer {
                     @Override public android.webkit.WebResourceResponse shouldInterceptRequest(
                             WebView v, String url) {
                         capture(url, Collections.emptyMap(), pageUrl, matcher,
-                                requestHeaders, result, completed);
+                                requestHeaders, result, completed, settleCapture);
                         return null;
                     }
                     // Some WebView versions expose only the pre-redirect URL to
@@ -115,7 +115,7 @@ public final class VodWebViewSniffer {
                         // This callback has no request-header argument. Reconstruct only
                         // the missing browser context; keep explicit Spider headers intact.
                         capture(url, resourceFallbackHeaders(v, requestHeaders), pageUrl, matcher,
-                                requestHeaders, result, completed);
+                                requestHeaders, result, completed, settleCapture);
                     }
                 });
                 Map<String,String> loadHeaders = safeHeaders(requestHeaders);
