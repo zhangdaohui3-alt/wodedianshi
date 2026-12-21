@@ -127,7 +127,7 @@ public final class VodSpiderSiteConfig {
                 }
             }
             result.add(new ParserEndpoint(name,url,type,flags,
-                    parseHeaders(ext==null?null:ext.opt("header"))));
+                    parseHeaders(item.opt("header"),ext==null?null:ext.opt("header"))));
         }
         return result;
     }
@@ -160,22 +160,29 @@ public final class VodSpiderSiteConfig {
         }
     }
 
-    private static Map<String,String> parseHeaders(Object raw) {
-        JSONObject object=raw instanceof JSONObject?(JSONObject)raw:null;
-        if(object==null && raw instanceof String) {
-            try { object=new JSONObject((String)raw); } catch(JSONException ignored) { }
-        }
-        if(object==null) return Collections.emptyMap();
+    private static Map<String,String> parseHeaders(Object... values) {
         LinkedHashMap<String,String> result=new LinkedHashMap<>();
-        org.json.JSONArray names=object.names();
-        if(names==null) return result;
-        for(int i=0;i<names.length() && result.size()<32;i++) {
-            String name=clean(names.optString(i,""));
-            String value=clean(object.optString(name,""));
-            if(name.isEmpty() || name.length()>128 || value.length()>4096
-                    || !name.matches("[-A-Za-z0-9!#$%&'*+.^_|~]+")
-                    || hasControl(name) || hasControl(value)) continue;
-            result.put(name,value);
+        if(values==null)return result;
+        for(Object raw:values){
+            JSONObject object=raw instanceof JSONObject?(JSONObject)raw:null;
+            if(object==null && raw instanceof String) {
+                try { object=new JSONObject((String)raw); } catch(JSONException ignored) { }
+            }
+            if(object==null)continue;
+            org.json.JSONArray names=object.names();
+            if(names==null)continue;
+            for(int i=0;i<names.length() && result.size()<32;i++) {
+                String name=clean(names.optString(i,""));
+                String value=clean(object.optString(name,""));
+                if(name.isEmpty() || name.length()>128 || value.length()>4096
+                        || !name.matches("[-A-Za-z0-9!#$%&'*+.^_|~]+")
+                        || hasControl(name) || hasControl(value)) continue;
+                String previous=null;
+                for(String existing:result.keySet())
+                    if(existing.equalsIgnoreCase(name)){previous=existing;break;}
+                if(previous!=null)result.remove(previous);
+                result.put(name,value);
+            }
         }
         return result;
     }
