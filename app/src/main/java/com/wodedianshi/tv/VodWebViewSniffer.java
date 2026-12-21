@@ -105,6 +105,13 @@ public final class VodWebViewSniffer {
                                 requestHeaders, result, completed);
                         return null;
                     }
+                    // Some WebView versions expose only the pre-redirect URL to
+                    // shouldInterceptRequest. Observe loaded resources as a fallback
+                    // so a rule matching the final redirected media URL can still win.
+                    @Override public void onLoadResource(WebView v, String url) {
+                        capture(url, Collections.emptyMap(), pageUrl, matcher,
+                                requestHeaders, result, completed);
+                    }
                 });
                 Map<String,String> loadHeaders = safeHeaders(requestHeaders);
                 web.loadUrl(target, loadHeaders);
