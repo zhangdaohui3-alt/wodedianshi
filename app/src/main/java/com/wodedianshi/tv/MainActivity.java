@@ -2968,7 +2968,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               boolean allSelected=selected.length>0&&selectedCount[0]==selected.length;
               selectAllButton.setText(allSelected?"取消全选":"全选");
               titleText.setText("已选 "+selectedCount[0]+" 条来源");
-              manager.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(selectedCount[0]>0);
+              ((AlertDialog)dialog).getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(selectedCount[0]>0);
             })
             .setPositiveButton("操作所选",null)
             .setNeutralButton("搜索源",null)
