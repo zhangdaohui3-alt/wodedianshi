@@ -184,6 +184,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private void bindHost(Class<?> type) throws Exception {
         Class<?> asyncType = Class.forName(QUICK_JS_CLASS + "$AsyncFunction");
         Method bindAsync = type.getMethod("bindAsync", String.class, asyncType);
+        Class<?> functionType = Class.forName(QUICK_JS_CLASS + "$Function");
+        Method bind = type.getMethod("bind", String.class, functionType);
         await((Future<?>) bindAsync.invoke(engine, "__mytv_json", asyncFunction(args -> {
             String url = stringArg(args, 0), options = stringArg(args, 1);
             return async(() -> net.json(url, options));
@@ -245,8 +247,6 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             int size = Integer.parseInt(stringArg(args, 1));
             return async(() -> readStreamHandle(id, size));
         })), 5000);
-        Class<?> functionType = Class.forName(QUICK_JS_CLASS + "$Function");
-        Method bind = type.getMethod("bind", String.class, functionType);
         await((Future<?>) bind.invoke(engine, "__mytv_proxy_url", syncFunction(args ->
                 buildProxyUrl(stringArg(args, 0), booleanArg(args, 1)))), 5000);
         await((Future<?>) bind.invoke(engine, "__mytv_local_get", syncFunction(args -> {
