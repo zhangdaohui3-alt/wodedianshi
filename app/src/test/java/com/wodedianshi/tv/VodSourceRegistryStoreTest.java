@@ -142,9 +142,9 @@ public class VodSourceRegistryStoreTest {
         VodSourceDefinition manual = VodSourceDefinition.fromUrl(
                 "https://manual.example/api.php", "手动源")
                 .withOrigin(VodSourceDefinition.Origin.MANUAL);
-        String stored = "[{\\"url\\":\\"https://manual.example/api.php\\","
-                + "\\"name\\":\\"手动源\\",\\"kind\\":\\"CMS_JSON\\","
-                + "\\"origin\\":\\"MANUAL\\",\\"enabled\\":true}]";
+        String stored = "[{\"url\":\"https://manual.example/api.php\","
+                + "\"name\":\"手动源\",\"kind\":\"CMS_JSON\","
+                + "\"origin\":\"MANUAL\",\"enabled\":true}]";
         VodSourceRegistryStore.RegistrySnapshot decoded =
                 VodSourceRegistryStore.decodeStored(stored);
         assertTrue(decoded.readable);
@@ -155,7 +155,7 @@ public class VodSourceRegistryStoreTest {
     @Test public void legacySourcesDefaultToImportedOriginAndMergePreservesOrigin() {
         VodSourceRegistryStore.RegistrySnapshot legacy =
                 VodSourceRegistryStore.decodeStored(
-                        "[{\\"url\\":\\"https://legacy.example/api\\",\\"name\\":\\"旧源\\"}]");
+                        "[{\"url\":\"https://legacy.example/api\",\"name\":\"旧源\"}]");
         assertTrue(legacy.readable);
         assertEquals(VodSourceDefinition.Origin.IMPORTED, legacy.sources.get(0).origin);
         VodSourceDefinition replacement = VodSourceDefinition.fromUrl(
