@@ -38,7 +38,7 @@ public final class VodWebViewSniffer {
 
     public static VodSpiderParserResolver.Resolved resolve(Context context,
             String parserUrl, String pageUrl, Map<String,String> requestHeaders,
-            String rulesJson, int timeoutSeconds) throws Exception {
+            String rulesJson, String clickScript, int timeoutSeconds) throws Exception {
         if (context == null) throw new IllegalArgumentException("WebView context is required");
         if (Looper.myLooper() == Looper.getMainLooper())
             throw new IllegalStateException("WebView sniffing must run off the main thread");
@@ -90,7 +90,7 @@ public final class VodWebViewSniffer {
                     }
                     @Override public void onPageStarted(WebView v, String url, Bitmap icon) { }
                     @Override public void onPageFinished(WebView v, String url) {
-                        runScripts(v, scriptsForPage(rulesJson, pageUrl), 0);
+                        runScripts(v, scriptsForPage(rulesJson, pageUrl, clickScript), 0);
                     }
                     @Override public android.webkit.WebResourceResponse shouldInterceptRequest(
                             WebView v, WebResourceRequest request) {
@@ -166,7 +166,7 @@ public final class VodWebViewSniffer {
         }
     }
 
-    private static List<String> scriptsForPage(String rulesJson, String pageUrl) {
+    private static List<String> scriptsForPage(String rulesJson, String pageUrl, String clickScript) {
         if (rulesJson == null || rulesJson.trim().isEmpty()) return Collections.emptyList();
         ArrayList<String> scripts = new ArrayList<>();
         try {
@@ -188,6 +188,9 @@ public final class VodWebViewSniffer {
                 }
             }
         } catch (Exception ignored) { }
+        if (clickScript != null && !clickScript.trim().isEmpty()
+                && clickScript.length() <= MAX_SCRIPT_CHARS && scripts.size() < MAX_RULE_SCRIPTS)
+            scripts.add(clickScript.trim());
         return scripts;
     }
 
