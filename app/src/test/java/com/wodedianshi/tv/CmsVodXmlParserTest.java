@@ -61,8 +61,8 @@ public class CmsVodXmlParserTest {
     }
 
     @Test public void xmlPageCountMetadataIsPreservedForPagination() throws Exception {
-        String xml = "<rss><list page=\\"2\\" pagecount=\\"8\\" pagesize=\\"20\\" "
-                + "recordcount=\\"151\\"><video><id>2</id><name>第二页</name></video>"
+        String xml = "<rss><list page=\"2\" pagecount=\"8\" pagesize=\"20\" "
+                + "recordcount=\"151\"><video><id>2</id><name>第二页</name></video>"
                 + "</list></rss>";
         CmsVodApiParser.Page page = CmsVodApiParser.parse(xml);
         assertTrue(page.pageCountDeclared);
