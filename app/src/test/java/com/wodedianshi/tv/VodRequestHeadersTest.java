@@ -23,6 +23,14 @@ public class VodRequestHeadersTest {
         assertEquals("MyTV", merged.get("User-Agent"));
     }
 
+    @Test public void detectsUserAgentHeaderCaseInsensitively() {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("uSeR-aGeNt", "SpiderAgent/1.0");
+        assertTrue(VodRequestHeaders.containsHeader(headers, "User-Agent"));
+        assertFalse(VodRequestHeaders.containsHeader(headers, "Referer"));
+        assertFalse(VodRequestHeaders.containsHeader(null, "User-Agent"));
+    }
+
     @Test public void nullMapsAndNullEntriesAreSafe() {
         assertTrue(VodRequestHeaders.merge(null, null).isEmpty());
         Map<String, String> values = new LinkedHashMap<>();
