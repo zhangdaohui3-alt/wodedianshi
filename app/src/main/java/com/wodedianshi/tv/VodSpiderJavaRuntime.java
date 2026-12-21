@@ -505,16 +505,6 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
         return String.valueOf(result);
     }
 
-    @Override public synchronized boolean manualVideoCheck() throws Exception {
-        ensureOpen();
-        return invokeOptionalBoolean(spider,"manualVideoCheck");
-    }
-
-    @Override public synchronized boolean isVideoFormat(String url) throws Exception {
-        ensureOpen();
-        return invokeOptionalBoolean(spider,"isVideoFormat",url);
-    }
-
     public synchronized String action(String action) throws Exception {
         return invokeString("action", action);
     }
