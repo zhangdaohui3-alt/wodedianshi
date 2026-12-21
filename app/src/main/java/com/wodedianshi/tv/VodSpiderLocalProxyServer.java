@@ -161,13 +161,14 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
             requestParams.putAll(copyRequestHeaders(session.getHeaders()));
             VodSpiderProxyResponse upstream = handler.open(Collections.unmodifiableMap(requestParams));
             if (upstream == null) return textResponse(Response.Status.INTERNAL_ERROR, "empty Spider response");
-            return adapt(upstream, session.getMethod() == Method.HEAD);
+            return adapt(upstream, session.getMethod() == Method.HEAD, requestParams);
         } catch (Exception failure) {
             return textResponse(statusFor(502), "Spider proxy request failed");
         }
     }
 
-    private static Response adapt(VodSpiderProxyResponse upstream, boolean head) throws IOException {
+    private static Response adapt(VodSpiderProxyResponse upstream, boolean head,
+                                  Map<String, String> requestParams) throws IOException {
         Response.IStatus status = statusFor(upstream.getStatusCode());
         if (status == null) {
             upstream.close();
@@ -199,13 +200,65 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         // Apply RFC 9110 hop-by-hop filtering symmetrically to upstream
         // response headers; Connection may nominate extension fields too.
         java.util.Set<String> nominated = connectionNominatedHeaders(upstream.getHeaders());
+        String redirectLocation = resolveRedirectLocation(
+                upstream.getStatusCode(), findHeader(upstream.getHeaders(), "Location"),
+                findParameter(requestParams, "url"));
         for (Map.Entry<String, String> header : upstream.getHeaders().entrySet()) {
             String name = header.getKey();
             if (!isHopByHop(name) && !nominated.contains(name.toLowerCase(Locale.ROOT))) {
-                response.addHeader(name, header.getValue());
+                response.addHeader(name, "location".equalsIgnoreCase(name)
+                        && redirectLocation != null ? redirectLocation : header.getValue());
             }
         }
         return response;
+    }
+
+    /**
+     * Spider proxy redirects may use relative Location values. The player sees
+     * the loopback proxy URL as its request URI, not the upstream resource URL,
+     * so it cannot resolve those references correctly. Resolve against the
+     * original CatVod proxy url parameter before exposing the redirect.
+     *
+     * Absolute locations and non-HTTP schemes are left untouched; malformed or
+     * missing bases never turn an otherwise valid Spider response into a 502.
+     */
+    static String resolveRedirectLocation(int statusCode, String location, String baseUrl) {
+        if (statusCode < 300 || statusCode >= 400 || location == null || location.trim().isEmpty())
+            return location;
+        try {
+            URI target = new URI(location.trim());
+            if (target.isAbsolute()) return location;
+            if (baseUrl == null || baseUrl.trim().isEmpty()) return location;
+            URI base = new URI(baseUrl.trim());
+            String scheme = base.getScheme();
+            if (scheme == null || !("http".equalsIgnoreCase(scheme)
+                    || "https".equalsIgnoreCase(scheme)) || base.getHost() == null)
+                return location;
+            URI resolved = base.resolve(target);
+            String resolvedScheme = resolved.getScheme();
+            if (resolvedScheme == null || !("http".equalsIgnoreCase(resolvedScheme)
+                    || "https".equalsIgnoreCase(resolvedScheme)) || resolved.getHost() == null)
+                return location;
+            return resolved.toString();
+        } catch (URISyntaxException | IllegalArgumentException ignored) {
+            return location;
+        }
+    }
+
+    private static String findHeader(Map<String, String> headers, String name) {
+        if (headers == null) return null;
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry.getKey() != null && name.equalsIgnoreCase(entry.getKey())) return entry.getValue();
+        }
+        return null;
+    }
+
+    private static String findParameter(Map<String, String> params, String name) {
+        if (params == null) return null;
+        for (Map.Entry<String, String> entry : params.entrySet()) {
+            if (entry.getKey() != null && name.equalsIgnoreCase(entry.getKey())) return entry.getValue();
+        }
+        return null;
     }
 
     private static Response.IStatus statusFor(int code) {

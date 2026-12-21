@@ -164,6 +164,34 @@ public class VodSpiderLocalProxyServerTest {
         }
     }
 
+    @Test public void resolvesRelativeSpiderRedirectAgainstOriginalMediaUrl() throws Exception {
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(request -> {
+                assertEquals("https://origin.example/videos/season/master.m3u8", request.get("url"));
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Location", "../segments/segment-01.ts?token=abc");
+                return VodSpiderProxyResponse.from(new Object[]{
+                        302, "text/plain", new ByteArrayInputStream(new byte[0]), headers});
+            });
+            String encoded = java.net.URLEncoder.encode(
+                    "https://origin.example/videos/season/master.m3u8", "UTF-8");
+            HttpURLConnection connection = (HttpURLConnection)
+                    new URL(localUrl + "?url=" + encoded).openConnection();
+            connection.setInstanceFollowRedirects(false);
+            assertEquals(302, connection.getResponseCode());
+            assertEquals("https://origin.example/videos/segments/segment-01.ts?token=abc",
+                    connection.getHeaderField("Location"));
+            connection.disconnect();
+        }
+    }
+
+    @Test public void leavesAbsoluteSpiderRedirectUnchanged() {
+        assertEquals("https://cdn.example/video.m3u8",
+                VodSpiderLocalProxyServer.resolveRedirectLocation(302,
+                        "https://cdn.example/video.m3u8",
+                        "https://origin.example/master.m3u8"));
+    }
+
     @Test public void headPreservesGetRepresentationLengthWithoutBody() throws Exception {
         final CountDownLatch closed = new CountDownLatch(1);
         try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
