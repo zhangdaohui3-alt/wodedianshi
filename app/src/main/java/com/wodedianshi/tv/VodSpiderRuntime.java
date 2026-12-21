@@ -11,5 +11,11 @@ public interface VodSpiderRuntime extends AutoCloseable {
     String detailContent(List<String> ids) throws Exception;
     String searchContent(String key, boolean quick, String page) throws Exception;
     String playerContent(String flag, String id, List<String> vipFlags) throws Exception;
+    /** Optional TVBox type-2/3 parser hook; only Java/JAR runtimes can execute it. */
+    default String parseExtended(int type, String parserKey, String parserName, String flag,
+                                 String webUrl,
+                                 List<VodSpiderSiteConfig.ParserEndpoint> parsers) throws Exception {
+        throw new UnsupportedOperationException("当前Spider运行时不支持JAR扩展解析器");
+    }
     @Override void close();
 }
