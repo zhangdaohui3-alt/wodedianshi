@@ -124,7 +124,7 @@ public final class VodSpiderSiteConfig {
                 clean(site.optString("click","")),parseRules(site.optJSONArray("rules")));
     }
 
-    /** Ordered parser candidates from TVBox config.json; only HTTP(S) endpoints are retained. */
+    /** Ordered TVBox parser descriptors: WebView, HTTP JSON, JAR extension, and aggregate. */
     public static List<ParserEndpoint> parseParsers(org.json.JSONArray raw) {
         ArrayList<ParserEndpoint> result=new ArrayList<>();
         if(raw==null)return result;
