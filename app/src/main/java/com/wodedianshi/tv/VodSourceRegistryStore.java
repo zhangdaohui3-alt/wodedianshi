@@ -70,7 +70,7 @@ public final class VodSourceRegistryStore {
                     }
                 }
                 VodSourceDefinition source = VodSourceDefinition.fromUrl(
-                        url, item.optString("name", ""), kind, item.optString("ext", ""),requestHeaders);
+                        url, item.optString("name", ""), kind, item.optString("ext", ""),requestHeaders).withOrigin(parseOrigin(item.optString("origin", "IMPORTED")));
                 source = source.withEnabled(item.optBoolean("enabled", true));
                 decoded.put(source.id, source);
             }
@@ -78,6 +78,11 @@ public final class VodSourceRegistryStore {
         } catch (Exception ignored) {
             return unreadableSnapshot();
         }
+    }
+
+    private static VodSourceDefinition.Origin parseOrigin(String value) {
+        try { return VodSourceDefinition.Origin.valueOf(value); }
+        catch (Exception ignored) { return VodSourceDefinition.Origin.IMPORTED; }
     }
 
     private static RegistrySnapshot unreadableSnapshot() {
@@ -351,11 +356,13 @@ public final class VodSourceRegistryStore {
         final java.util.HashMap<String, CatalogueStats> stats = new java.util.HashMap<>();
         final java.util.HashMap<String, VodSourceHealthPolicy.Snapshot> apiHealth = new java.util.HashMap<>();
         final java.util.HashMap<String, VodSourceHealthPolicy.Snapshot> outputHealth = new java.util.HashMap<>();
+        final java.util.HashMap<String, VodSourceHealthPolicy.Snapshot> resolutionHealth = new java.util.HashMap<>();
         for (VodSourceDefinition source : sources) {
             if (source == null) continue;
             stats.put(source.id, loadCatalogueStats(context, source.id));
             apiHealth.put(source.id, loadHealth(context, source.id, HealthDimension.API));
             outputHealth.put(source.id, loadHealth(context, source.id, HealthDimension.PLAYBACK_OUTPUT));
+            resolutionHealth.put(source.id, loadHealth(context, source.id, HealthDimension.PLAYBACK_RESOLUTION));
         }
         java.util.Collections.sort(sources, (left, right) -> {
             CatalogueStats a = stats.get(left.id);
@@ -366,9 +373,13 @@ public final class VodSourceRegistryStore {
             VodSourceHealthPolicy.Snapshot apiB = apiHealth.get(right.id);
             VodSourceHealthPolicy.Snapshot outA = outputHealth.get(left.id);
             VodSourceHealthPolicy.Snapshot outB = outputHealth.get(right.id);
+            VodSourceHealthPolicy.Snapshot resA = resolutionHealth.get(left.id);
+            VodSourceHealthPolicy.Snapshot resB = resolutionHealth.get(right.id);
             int compare = Integer.compare(healthRank(apiA), healthRank(apiB));
             if (compare != 0) return compare;
             compare = Integer.compare(healthRank(outA), healthRank(outB));
+            if (compare != 0) return compare;
+            compare = Integer.compare(healthRank(resA), healthRank(resB));
             if (compare != 0) return compare;
             compare = Double.compare(b.successRate(), a.successRate());
             if (compare != 0) return compare;
@@ -385,7 +396,8 @@ public final class VodSourceRegistryStore {
     }
 
     private static int healthRank(VodSourceHealthPolicy.Snapshot snapshot) {
-        if (snapshot == null || snapshot.state == VodSourceHealthPolicy.State.HEALTHY) return 0;
+        if (snapshot == null || (snapshot.lastSuccessAtMs == 0L && snapshot.lastFailureAtMs == 0L)) return 1;
+        if (snapshot.state == VodSourceHealthPolicy.State.HEALTHY) return 0;
         if (snapshot.state == VodSourceHealthPolicy.State.DEGRADED) return 1;
         return 2;
     }
@@ -435,6 +447,7 @@ public final class VodSourceRegistryStore {
                 item.put("kind", source.kind.name());
                 item.put("ext", source.extension);
                 item.put("headers", new JSONObject(source.requestHeaders));
+                item.put("origin", source.origin.name());
                 item.put("enabled", source.enabled);
                 array.put(item);
             }
@@ -461,7 +474,7 @@ public final class VodSourceRegistryStore {
                     merged.put(candidate.id, candidate);
                     added++;
                 } else {
-                    merged.put(candidate.id, candidate.withEnabled(existing.enabled));
+                    merged.put(candidate.id, candidate.withEnabled(existing.enabled).withOrigin(existing.origin));
                 }
             }
         }

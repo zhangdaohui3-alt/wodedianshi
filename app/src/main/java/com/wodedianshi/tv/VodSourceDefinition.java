@@ -10,6 +10,7 @@ import java.util.Collections;
 /** Immutable, script-free description of one VOD catalogue source. */
 public final class VodSourceDefinition {
     public enum Kind { CMS_JSON, CMS_XML, T4_HTTP, M3U, GITHUB_RAW, GITHUB_REPOSITORY }
+    public enum Origin { BUILTIN, IMPORTED, MANUAL }
 
     public final String id;
     public final String name;
@@ -20,9 +21,10 @@ public final class VodSourceDefinition {
     public final String extension;
     /** Non-executable HTTP request headers from the imported site configuration. */
     public final Map<String, String> requestHeaders;
+    public final Origin origin;
 
     private VodSourceDefinition(String id, String name, String url, Kind kind, boolean enabled,
-                                String extension, Map<String, String> requestHeaders) {
+                                String extension, Map<String, String> requestHeaders, Origin origin) {
         this.id = id;
         this.name = name;
         this.url = url;
@@ -31,6 +33,7 @@ public final class VodSourceDefinition {
         this.extension = extension == null ? "" : extension;
         this.requestHeaders = requestHeaders == null ? Collections.emptyMap()
                 : Collections.unmodifiableMap(new LinkedHashMap<>(requestHeaders));
+        this.origin = origin == null ? Origin.IMPORTED : origin;
     }
 
     public static VodSourceDefinition fromUrl(String rawUrl, String displayName) {
@@ -88,11 +91,16 @@ public final class VodSourceDefinition {
             name = leaf.isEmpty() ? host : leaf;
         }
         return new VodSourceDefinition(stableId(normalized), name, normalized, kind, true,
-                extension, requestHeaders);
+                extension, requestHeaders, Origin.IMPORTED);
     }
 
     public VodSourceDefinition withEnabled(boolean value) {
-        return new VodSourceDefinition(id, name, url, kind, value, extension, requestHeaders);
+        return new VodSourceDefinition(id, name, url, kind, value, extension, requestHeaders, origin);
+    }
+
+    public VodSourceDefinition withOrigin(Origin value) {
+        return new VodSourceDefinition(id, name, url, kind, enabled, extension, requestHeaders,
+                value == null ? Origin.IMPORTED : value);
     }
 
     public static String normalizeUrl(String raw) {
