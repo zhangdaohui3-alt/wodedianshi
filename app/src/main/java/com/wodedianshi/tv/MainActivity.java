@@ -2958,10 +2958,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         titleBar.addView(selectAllButton);
         AlertDialog manager=new AlertDialog.Builder(this)
             .setCustomTitle(titleBar)
-            .setItems(labels,(dialog,which)->{
+            .setMultiChoiceItems(labels,selected,(dialog,which,isChecked)->{
               if(which<0||which>=selected.length)return;
               selectionMode[0]=true;
-              selected[which]=!selected[which];
+              selected[which]=isChecked;
               selectedCount[0]=0;
               for(boolean value:selected)if(value)selectedCount[0]++;
               selectAllButton.setVisibility(android.view.View.VISIBLE);
@@ -3001,8 +3001,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           selectAllButton.setOnClickListener(v->{
             boolean selectAll=selectedCount[0]!=selected.length;
             selectedCount[0]=0;
+            android.widget.ListView sourceList=manager.getListView();
             for(int i=0;i<selected.length;i++){
               selected[i]=selectAll;
+              sourceList.setItemChecked(i,selectAll);
               if(selectAll)selectedCount[0]++;
             }
             selectAllButton.setText(selectAll?"取消全选":"全选");
