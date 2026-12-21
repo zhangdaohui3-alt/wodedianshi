@@ -242,8 +242,8 @@ public class VodSpiderProtocolTest {
 
     @Test public void supportsTvBoxJsonPlayUrlDirective() throws Exception {
         VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
-                "{\\"url\\":\\"https://vip.example/watch\\","
-                + "\\"playUrl\\":\\"json:https://json-jx.example/api?url=\\"}");
+                "{\"url\":\"https://vip.example/watch\","
+                + "\"playUrl\":\"json:https://json-jx.example/api?url=\"}");
         assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,result.kind);
         assertEquals("json:https://json-jx.example/api?url=",result.parser);
         assertEquals(1,result.qualities.size());
@@ -255,8 +255,8 @@ public class VodSpiderProtocolTest {
 
     @Test public void supportsTvBoxNamedParsePlayUrlDirectiveAndFallback() throws Exception {
         VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
-                "{\\"url\\":\\"https://vip.example/watch\\","
-                + "\\"playUrl\\":\\"parse:指定解析器\\",\\"flag\\":\\"qq\\"}");
+                "{\"url\":\"https://vip.example/watch\","
+                + "\"playUrl\":\"parse:指定解析器\",\"flag\":\"qq\"}");
         assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,result.kind);
         assertEquals("parse:指定解析器",result.parser);
         java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
@@ -275,8 +275,8 @@ public class VodSpiderProtocolTest {
 
     @Test public void unknownNamedParserFallsBackOnlyToCompatibleHttpParsers() throws Exception {
         VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
-                "{\\"url\\":\\"https://vip.example/watch\\","
-                + "\\"playUrl\\":\\"parse:不存在\\",\\"flag\\":\\"qq\\"}");
+                "{\"url\":\"https://vip.example/watch\","
+                + "\"playUrl\":\"parse:不存在\",\"flag\":\"qq\"}");
         java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
                 new VodSpiderSiteConfig.ParserEndpoint("Web嗅探","https://sniff.example/",0),
                 new VodSpiderSiteConfig.ParserEndpoint("JSON备用","https://json.example/?url=",1),
