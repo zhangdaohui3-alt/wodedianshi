@@ -124,12 +124,12 @@ public class VodM3uParserTest {
 
 
     @Test public void browseFindsVodEntriesAfterTwentyThousandLeadingLiveRows() {
-        StringBuilder m3u = new StringBuilder("#EXTM3U\\n");
+        StringBuilder m3u = new StringBuilder("#EXTM3U\n");
         for (int i = 0; i < 20005; i++) {
-            m3u.append("#EXTINF:-1 group-title=\\\"直播\\\",频道").append(i).append('\\n')
-                    .append("https://cdn.example/live/").append(i).append(".m3u8\\n");
+            m3u.append("#EXTINF:-1 group-title=\"直播\",频道").append(i).append('\n')
+                    .append("https://cdn.example/live/").append(i).append(".m3u8\n");
         }
-        m3u.append("#EXTINF:-1 group-title=\\\"电影\\\",末尾目标影片\\n")
+        m3u.append("#EXTINF:-1 group-title=\"电影\",末尾目标影片\n")
                 .append("https://cdn.example/target.mp4");
         List<VodM3uParser.Item> items = VodM3uParser.browse(m3u.toString(), 10);
         assertEquals(1, items.size());
