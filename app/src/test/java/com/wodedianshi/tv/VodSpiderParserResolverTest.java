@@ -102,10 +102,12 @@ public class VodSpiderParserResolverTest {
                 new VodSpiderSiteConfig.ParserEndpoint("fallback two", "https://fallback.example/two?url=", 1));
         java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected =
                 VodSpiderParserResolver.selectCandidates(play, configured);
-        assertEquals(3, selected.size());
-        assertEquals("Spider JX", selected.get(0).name);
-        assertEquals("fallback one", selected.get(1).name);
-        assertEquals("fallback two", selected.get(2).name);
+        assertEquals(4, selected.size());
+        assertEquals("Spider Web", selected.get(0).name);
+        assertEquals(0, selected.get(0).type);
+        assertEquals("wrong type", selected.get(1).name);
+        assertEquals("fallback one", selected.get(2).name);
+        assertEquals("fallback two", selected.get(3).name);
     }
 
     @Test public void failedSpiderJxFallsThroughToConfiguredHttpParser() throws Exception {
