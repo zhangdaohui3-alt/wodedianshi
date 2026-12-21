@@ -49,16 +49,18 @@ public class VodSpiderProtocolTest {
                 new VodSpiderSiteConfig.ParserEndpoint("B","https://b.example/?url=",1));
         java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
                 VodSpiderParserResolver.selectCandidates(fallback,configured);
-        assertEquals(1,selected.size());
-        assertEquals("B",selected.get(0).name);
+        assertEquals(2,selected.size());
+        assertEquals("A",selected.get(0).name);
+        assertEquals("B",selected.get(1).name);
 
         VodSpiderProtocol.PlayResult explicit=VodSpiderProtocol.parsePlayerContent(
                 "{\"parse\":1,\"jx\":\"https://direct.example/?url=\",\"url\":\"https://vip.example/watch\"}");
         selected=VodSpiderParserResolver.selectCandidates(explicit,configured);
-        assertEquals(2,selected.size());
-        assertEquals("Spider JX",selected.get(0).name);
-        assertEquals("B",selected.get(1).name);
+        assertEquals(3,selected.size());
+        assertEquals("Spider Web",selected.get(0).name);
         assertEquals("https://direct.example/?url=",selected.get(0).url);
+        assertEquals("A",selected.get(1).name);
+        assertEquals("B",selected.get(2).name);
     }
 
     @Test public void ignoresUnsafeTopLevelParserEntriesWithoutDroppingValidOnes() {
@@ -133,6 +135,15 @@ public class VodSpiderProtocolTest {
         assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,result.kind);
         assertTrue(result.url.isEmpty());
         assertEquals("https://parser.example/?url=",result.parser);
+    }
+
+    @Test public void rawPlayUrlPrefixUsesTvBoxTypeZeroWebParser() throws Exception {
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
+                "{\\"playUrl\\":\\"https://parser.example/?url=\\","
+                        + "\\"url\\":\\"https://vip.example/watch/123\\"}");
+        assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,result.kind);
+        assertEquals("https://parser.example/?url=",result.parser);
+        assertEquals("https://vip.example/watch/123",result.qualities.get(0).url);
     }
 
     @Test public void rejectsMalformedAndNonHttpPlayerResults() throws Exception {
