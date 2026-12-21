@@ -2890,8 +2890,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(!autoStatus.isEmpty())message+="\n自动验源："+autoStatus;
           new AlertDialog.Builder(this).setTitle("影视源管理")
               .setMessage(message)
-              .setNegativeButton("关闭",null)
-              .setNeutralButton("单条手动添加",(dialog,which)->openVodSingleSourceDialog())
+              .setNegativeButton("单条手动添加",(dialog,which)->openVodSingleSourceDialog())
+              .setNeutralButton("搜索源",(dialog,which)->startManualVodGitHubSearch())
               .setPositiveButton("批量导入配置",(dialog,which)->openVodSourceImportDialog())
               .show();
           return;
@@ -2922,13 +2922,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             coverage=" · 历史去重 "+stats.titleCount+" 部";
           }
           String sourceGroup=source.origin==VodSourceDefinition.Origin.MANUAL?"【手动源】 ":"【自动/导入源】 ";
-          labels[i]=sourceGroup+(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
+          labels[i+1]=sourceGroup+(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
         }
         int spiderEnabled=0;
         for(int i=0;i<spiderSites.size();i++){
           VodSpiderRegistryStore.Entry entry=spiderSites.get(i);
           if(entry.enabled)spiderEnabled++;
-          labels[sources.size()+i]="【Spider源】 "+(entry.enabled?"[✓ 启用] ":"[○ 停用] ")
+          labels[sources.size()+i+1]="【Spider源】 "+(entry.enabled?"[✓ 启用] ":"[○ 停用] ")
               +entry.site.name+" · TVBox type=3";
         }
         final int[] selectedCount={0};
