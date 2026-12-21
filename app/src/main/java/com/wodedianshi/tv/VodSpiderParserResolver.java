@@ -76,8 +76,12 @@ public final class VodSpiderParserResolver {
             throw new IOException("Spider要求TVBox解析器列表；当前来源没有可用的兼容解析器");
         int timeoutMs = Math.min(15000, Math.max(500, timeoutSeconds * 1000));
         IOException lastFailure = null;
+        boolean aggregateAttempted = false;
         for (VodSpiderSiteConfig.ParserEndpoint candidate : candidates) {
             if (candidate == null) continue;
+            // Type-4 already races every flag-compatible type-0/1 parser.
+            // Do not repeat those same requests sequentially after the race fails.
+            if (aggregateAttempted && (candidate.type == 0 || candidate.type == 1)) continue;
             try {
                 if(candidate.type==0){
                     if(context==null)throw new IOException("type=0网页解析需要Android WebView上下文");
@@ -101,6 +105,7 @@ public final class VodSpiderParserResolver {
                     return new Resolved(extended.url,VodRequestHeaders.merge(requestHeaders,extended.headers));
                 }
                 if(candidate.type==4){
+                    aggregateAttempted = true;
                     return resolveAggregate(play.flag,pageUrl,requestHeaders,timeoutSeconds,
                             configuredParsers,context,rulesJson);
                 }
