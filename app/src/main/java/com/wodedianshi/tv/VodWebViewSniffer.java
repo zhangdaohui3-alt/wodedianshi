@@ -71,6 +71,16 @@ public final class VodWebViewSniffer {
                 settings.setJavaScriptEnabled(true);
                 settings.setDomStorageEnabled(true);
                 settings.setMediaPlaybackRequiresUserGesture(false);
+                String configuredAgent = headerValue(requestHeaders, "User-Agent");
+                if (!configuredAgent.isEmpty()) settings.setUserAgentString(configuredAgent);
+                String configuredCookie = headerValue(requestHeaders, "Cookie");
+                if (!configuredCookie.isEmpty()) {
+                    try {
+                        CookieManager.getInstance().setAcceptCookie(true);
+                        CookieManager.getInstance().setCookie(target, configuredCookie);
+                        CookieManager.getInstance().flush();
+                    } catch (RuntimeException ignored) { }
+                }
                 web.setWebViewClient(new WebViewClient() {
                     @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
                         return false;
@@ -107,7 +117,14 @@ public final class VodWebViewSniffer {
                 }
             }
         });
-        boolean found = completed.await(timeoutMs, TimeUnit.MILLISECONDS);
+        final boolean found;
+        try {
+            found = completed.await(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            MAIN.post(destroy);
+            Thread.currentThread().interrupt();
+            throw interrupted;
+        }
         MAIN.post(destroy);
         if (!found) throw new IOException("TVBox type=0网页嗅探超时（"+timeoutMs+"ms）");
         if (failure.get() != null) throw failure.get();
@@ -208,6 +225,14 @@ public final class VodWebViewSniffer {
                 putHeader(result, entry.getKey().trim(), entry.getValue().trim());
         }
         return result;
+    }
+
+    private static String headerValue(Map<String,String> headers, String wanted) {
+        if (headers == null) return "";
+        for (Map.Entry<String,String> entry : headers.entrySet())
+            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(wanted)
+                    && entry.getValue() != null) return entry.getValue();
+        return "";
     }
 
     private static void putHeader(Map<String,String> target, String name, String value) {
