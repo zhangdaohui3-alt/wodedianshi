@@ -84,11 +84,15 @@ public final class VodSourceImportParser {
                 if (defaultJar.trim().isEmpty()) defaultJar = root.optString("jar", "");
                 List<VodSpiderSiteConfig.ParserEndpoint> parsers =
                         VodSpiderSiteConfig.parseParsers(root.optJSONArray("parses"));
+                // TVBox rules are global to the config and must travel with every
+                // imported Spider descriptor, not merely survive descriptor copies.
+                JSONArray topLevelRules = root.optJSONArray("rules");
                 JSONArray sites = root.optJSONArray("sites");
                 if (sites == null) sites = root.optJSONArray("sources");
                 if (sites == null) sites = root.optJSONArray("records");
-                if (sites != null) collectSpiderSites(sites, result, defaultJar);
-                else if (root.optInt("type", -1) == 3) addSpiderSite(root, result, defaultJar);
+                if (sites != null) collectSpiderSites(sites, result, defaultJar, topLevelRules);
+                else if (root.optInt("type", -1) == 3)
+                    addSpiderSite(root, result, defaultJar, topLevelRules);
                 if (!parsers.isEmpty()) {
                     for (int i=0;i<result.size();i++) result.set(i,result.get(i).withParsers(parsers));
                 }
@@ -142,13 +146,18 @@ public final class VodSourceImportParser {
 
     private static void collectSpiderSites(JSONArray records, List<VodSpiderSiteConfig> result,
                                            String defaultJar) {
+        collectSpiderSites(records, result, defaultJar, null);
+    }
+
+    private static void collectSpiderSites(JSONArray records, List<VodSpiderSiteConfig> result,
+                                           String defaultJar, JSONArray topLevelRules) {
         for (int i = 0; i < records.length(); i++) {
             JSONObject record = records.optJSONObject(i);
             if (record == null) continue;
             JSONObject site = record.optJSONObject("site");
             if (site != null) {
-                if (site.optInt("type", -1) == 3) addSpiderSite(site, result, defaultJar);
-            } else if (record.optInt("type", -1) == 3) addSpiderSite(record, result, defaultJar);
+                if (site.optInt("type", -1) == 3) addSpiderSite(site, result, defaultJar, topLevelRules);
+            } else if (record.optInt("type", -1) == 3) addSpiderSite(record, result, defaultJar, topLevelRules);
         }
     }
 
@@ -158,7 +167,12 @@ public final class VodSourceImportParser {
 
     private static void addSpiderSite(JSONObject site, List<VodSpiderSiteConfig> result,
                                       String defaultJar) {
-        try { result.add(VodSpiderSiteConfig.parse(site, defaultJar)); }
+        addSpiderSite(site, result, defaultJar, null);
+    }
+
+    private static void addSpiderSite(JSONObject site, List<VodSpiderSiteConfig> result,
+                                      String defaultJar, JSONArray topLevelRules) {
+        try { result.add(VodSpiderSiteConfig.parse(site, defaultJar, topLevelRules)); }
         catch (RuntimeException invalid) { /* Reject malformed descriptors individually. */ }
     }
 
