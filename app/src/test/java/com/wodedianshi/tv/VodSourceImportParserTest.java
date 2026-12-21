@@ -240,4 +240,31 @@ public class VodSourceImportParserTest {
         assertEquals("https://example.org/shared.jar",site.jar);
     }
 
+
+    @Test public void importsTvBoxClickScriptsAndHostSniffRules() throws Exception {
+        String json="{\"spider\":\"https://example.org/shared.jar\","
+                + "\"rules\":[{\"name\":\"Demo rule\",\"hosts\":[\"video.example\"],"
+                + "\"regex\":[\"/stream/.*\\\\.m3u8\"],\"exclude\":[\"/ad/\"],"
+                + "\"script\":[\"window.playerReady=true;\"]}],"
+                + "\"parses\":[{\"name\":\"Web\",\"type\":0,"
+                + "\"url\":\"https://parse.example/?url=\",\"click\":\"window.play();\"}],"
+                + "\"sites\":[{\"type\":3,\"key\":\"demo\",\"name\":\"Demo\","
+                + "\"api\":\"csp_Demo\",\"click\":\"window.siteClick();\"}]}";
+        java.util.List<VodSpiderSiteConfig> sites=VodSourceImportParser.parseSpiderSites(json);
+        assertEquals(1,sites.size());
+        VodSpiderSiteConfig site=sites.get(0);
+        assertEquals("window.siteClick();",site.click);
+        assertEquals(1,site.rules.size());
+        assertEquals("video.example",site.rules.get(0).hosts.get(0));
+        assertEquals("/ad/",site.rules.get(0).exclude.get(0));
+        assertEquals("window.playerReady=true;",site.rules.get(0).scripts.get(0));
+        assertEquals(1,site.parsers.size());
+        assertEquals(0,site.parsers.get(0).type);
+        assertEquals("window.play();",site.parsers.get(0).click);
+        VodSpiderSiteConfig restored=VodSpiderSiteConfig.parse(site.toJson(true));
+        assertEquals(site.click,restored.click);
+        assertEquals(site.rules.get(0).hosts,restored.rules.get(0).hosts);
+        assertEquals(site.parsers.get(0).click,restored.parsers.get(0).click);
+    }
+
 }
