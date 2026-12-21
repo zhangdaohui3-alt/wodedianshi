@@ -205,7 +205,7 @@ public final class VodWebViewSniffer {
     }
 
     private static String buildTargetUrl(String parserUrl, String pageUrl) throws Exception {
-        if (!isHttp(parserUrl) || !isHttp(pageUrl))
+        if (!isHttpTemplate(parserUrl) || !isHttp(pageUrl))
             throw new IllegalArgumentException("type-0 parser and page must be HTTP(S)");
         String base = parserUrl.trim();
         String page = pageUrl.trim();
@@ -253,6 +253,11 @@ public final class VodWebViewSniffer {
         for (int i=0;i<value.length();i++) if (Character.isISOControl(value.charAt(i))) return true;
         return false;
     }
+    private static boolean isHttpTemplate(String value) {
+        if (value == null) return false;
+        return isHttp(value.replace("{url}", "placeholder").replace("%s", "placeholder"));
+    }
+
     private static boolean isHttp(String value) {
         try {
             URI uri=URI.create(value.trim());
