@@ -244,7 +244,7 @@ public class VodSourceImportParserTest {
         org.json.JSONObject rule = new org.json.JSONObject()
                 .put("name", "media")
                 .put("hosts", new org.json.JSONArray().put("*.media.example"))
-                .put("regex", new org.json.JSONArray().put(".m3u8(?:\\\\?|$)"));
+                .put("regex", new org.json.JSONArray().put(".m3u8"));
         org.json.JSONArray sitesJson = new org.json.JSONArray()
                 .put(new org.json.JSONObject().put("type", 3).put("key", "one")
                         .put("name", "One").put("api", "csp_One"))
