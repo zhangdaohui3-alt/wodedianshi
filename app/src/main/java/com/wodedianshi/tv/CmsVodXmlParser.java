@@ -47,10 +47,15 @@ public final class CmsVodXmlParser {
         Element list = firstElement(document.getDocumentElement(), "list");
         if (list == null) return emptyPage();
 
+        String declaredPageCount = attribute(list, "pagecount");
+        String declaredLimit = attribute(list, "pagesize");
+        String declaredTotal = attribute(list, "recordcount");
         int page = positiveInt(attribute(list, "page"), 1);
-        int pageCount = positiveInt(attribute(list, "pagecount"), 1);
-        int limit = positiveInt(attribute(list, "pagesize"), 0);
-        int total = positiveInt(attribute(list, "recordcount"), 0);
+        int pageCount = positiveInt(declaredPageCount, 1);
+        int limit = positiveInt(declaredLimit, 0);
+        int total = positiveInt(declaredTotal, 0);
+        boolean pageCountDeclared = !declaredPageCount.isEmpty()
+                || (!declaredLimit.isEmpty() && !declaredTotal.isEmpty());
         ArrayList<CmsVodApiParser.Item> items = new ArrayList<>();
         NodeList videos = list.getElementsByTagName("video");
         for (int i = 0; i < videos.getLength(); i++) {
@@ -83,7 +88,8 @@ public final class CmsVodXmlParser {
                     join(flags, "$$$"), join(playLines, "$$$"),
                     childText(video, "area"), childText(video, "lang"), childText(video, "type")));
         }
-        return new CmsVodApiParser.Page(page, pageCount, limit, total, items);
+        return new CmsVodApiParser.Page(page, pageCount, limit, total, items,
+                pageCountDeclared);
     }
 
     private static org.w3c.dom.Document parseDocument(String xml) throws Exception {
