@@ -7,6 +7,7 @@ import android.webkit.CookieManager;
 
 import com.github.catvod.net.Net;
 import com.github.catvod.net.NetOptions;
+import com.github.catvod.net.NetSocket;
 import com.github.catvod.utils.Local;
 
 import org.json.JSONArray;
@@ -57,6 +58,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private final Net net;
     private final Local local;
     private final Map<String, Net> sessions = new ConcurrentHashMap<>();
+    private final Map<String, NetSocket> socketHandles = new ConcurrentHashMap<>();
     private final Map<String, String> moduleSources = new ConcurrentHashMap<>();
     private final AtomicLong moduleSourceBytes = new AtomicLong();
     private static final int MAX_MODULE_COUNT = 64;
@@ -213,6 +215,22 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             String url = stringArg(args, 1), options = stringArg(args, 2);
             return async(() -> session.ws(url, options));
         })), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_connect", syncFunction(args ->
+                openSocket(net, stringArg(args, 0), stringArg(args, 1), stringArg(args, 2)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_session_connect", syncFunction(args ->
+                openSocket(requireSession(stringArg(args, 0)), stringArg(args, 1), stringArg(args, 2), stringArg(args, 3)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_socket_send", syncFunction(args ->
+                sendSocket(stringArg(args, 0), stringArg(args, 1), booleanArg(args, 2)))), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_socket_close", syncFunction(args -> {
+            NetSocket socket = socketHandles.get(stringArg(args, 0));
+            if (socket != null) socket.close();
+            return socket != null;
+        })), 5000);
+        await((Future<?>) bind.invoke(engine, "__mytv_socket_cancel", syncFunction(args -> {
+            NetSocket socket = socketHandles.get(stringArg(args, 0));
+            if (socket != null) socket.cancel();
+            return socket != null;
+        })), 5000);
         await((Future<?>) bindAsync.invoke(engine, "__mytv_stream_open", asyncFunction(args -> {
             String owner = stringArg(args, 0), url = stringArg(args, 1), options = stringArg(args, 2);
             return async(() -> openStreamHandle(owner, url, options));
@@ -279,6 +297,47 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             else Log.d("MyTV-QuickJS", value);
             return null;
         })), 5000);
+    }
+
+    private String openSocket(Net owner, String id, String url, String options) throws Exception {
+        ensureOpen();
+        if (id == null || id.isEmpty()) throw new IllegalArgumentException("WebSocket callback id is required");
+        NetSocket socket = owner.connect(url, options, (handle, event) -> dispatchSocketEvent(id, event));
+        if (socketHandles.putIfAbsent(id, socket) != null) {
+            socket.cancel();
+            throw new IllegalStateException("Duplicate WebSocket callback id");
+        }
+        return id;
+    }
+
+    private boolean sendSocket(String id, String payload, boolean binary) throws Exception {
+        NetSocket socket = socketHandles.get(id);
+        if (socket == null) return false;
+        if (!binary) return socket.send(payload);
+        JSONArray values = new JSONArray(payload);
+        byte[] bytes = new byte[values.length()];
+        for (int i = 0; i < values.length(); i++) {
+            int value = values.getInt(i);
+            if (value < 0 || value > 255) throw new IllegalArgumentException("WebSocket byte out of range");
+            bytes[i] = (byte) value;
+        }
+        return socket.send(bytes);
+    }
+
+    private void dispatchSocketEvent(String id, NetSocket.Event event) {
+        try {
+            JSONObject value = new JSONObject().put("type", event.type).put("code", event.code)
+                    .put("binary", event.binary);
+            if (event.reason != null) value.put("reason", event.reason);
+            if (event.error != null) value.put("error", event.error);
+            if (event.content instanceof byte[])
+                value.put("content", android.util.Base64.encodeToString((byte[]) event.content, android.util.Base64.NO_WRAP));
+            else if (event.content != null) value.put("content", String.valueOf(event.content));
+            if (!closed) invoke("__mytvSocketEvent", new Object[]{id, value.toString()}, 5000);
+        } catch (Exception ignored) {
+        } finally {
+            if ("close".equals(event.type)) socketHandles.remove(id);
+        }
     }
 
     private static final class StreamHandle {
@@ -697,7 +756,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return "const __mytvNet={"
                 + "options:o=>Object.assign({},o||{},{headers:Object.assign({},globalThis.__mytvDefaultHeaders,(o&&o.headers)||{})}),"
                 + "json:async(u,o={})=>JSON.parse(await __mytv_json(u,JSON.stringify(__mytvNet.options(o)))),"
-                + "ws:async(u,o={})=>JSON.parse(await __mytv_ws(u,JSON.stringify(__mytvNet.options(o)))),"
+                + "ws:async(u,o={})=>JSON.parse(await __mytv_ws(u,JSON.stringify(__mytvNet.options(o)))),connect:(u,o,cb)=>__mytvConnect('',u,o,cb),"
                 + "req:async(u,o={})=>{const r=JSON.parse(await __mytv_req(u,JSON.stringify(__mytvNet.options(o))));if(r.encoding==='base64'){const s=r.content||'',a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}r.content=out.buffer;}return r;},"
                 + "openStream:(u,o={})=>__mytvOpenStream('',u,o),"
                 + "stream:async(u,o={})=>__mytvStream('',u,o),"
@@ -705,7 +764,16 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "post:async(u,b,h={})=>await __mytv_post(u,b,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
                 + "getCookie:u=>__mytv_cookie_get(u),setCookie:(u,c)=>__mytv_cookie_set(u,c),"
                 + "getUserAgent:()=>globalThis.__mytvUserAgent};"
-                + "const __mytvDecodeBinary=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;"
+                + "let __mytvSocketSequence=0;const __mytvSocketCallbacks=new Map();"
+                 + "const __mytvConnect=(owner,u,o,callback)=>{if(typeof callback!=='function')throw new TypeError('net.connect requires a callback');"
+                 + "const id=String(++__mytvSocketSequence);if(owner)__mytv_session_connect(owner,id,u,JSON.stringify(__mytvNet.options(o)));else __mytv_connect(id,u,JSON.stringify(__mytvNet.options(o)));"
+                 + "const socket={send:data=>{if(typeof data==='string')return __mytv_socket_send(id,data,false);"
+                 + "const bytes=data instanceof ArrayBuffer?new Uint8Array(data):ArrayBuffer.isView(data)?new Uint8Array(data.buffer,data.byteOffset,data.byteLength):null;"
+                 + "if(!bytes)throw new TypeError('WebSocket send expects text or binary data');return __mytv_socket_send(id,JSON.stringify(Array.from(bytes)),true);},"
+                 + "close:()=>__mytv_socket_close(id),cancel:()=>__mytv_socket_cancel(id)};__mytvSocketCallbacks.set(id,{callback,socket});return socket;};"
+                 + "globalThis.__mytvSocketEvent=(id,json)=>{const entry=__mytvSocketCallbacks.get(String(id));if(!entry)return;const event=JSON.parse(json);"
+                 + "if(event.binary)event.content=__mytvDecodeBinary(event.content||'');try{entry.callback(entry.socket,event);}finally{if(event.type==='close')__mytvSocketCallbacks.delete(String(id));}};"
+                 + "const __mytvDecodeBinary=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;"
                 + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}return out.buffer;};"
                 + "let __mytvActiveGeneratorId=null;const __mytvGenerators=new Map();let __mytvGeneratorSequence=0;"
                 + "const __mytvOpenStream=async(owner,u,o={})=>{if(__mytvActiveGeneratorId)owner='__generator:'+__mytvActiveGeneratorId+(owner?':'+owner:'');"
@@ -742,7 +810,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "if(r.encoding==='base64'){const s=r.content||'',a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;"
                 + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}r.content=out.buffer;}return r;},"
                 + "json:async(u,o={})=>{check();return JSON.parse(await __mytv_session_json(id,u,JSON.stringify(__mytvNet.options(o))));},"
-                + "ws:async(u,o={})=>{check();return JSON.parse(await __mytv_session_ws(id,u,JSON.stringify(__mytvNet.options(o))));},"
+                + "ws:async(u,o={})=>{check();return JSON.parse(await __mytv_session_ws(id,u,JSON.stringify(__mytvNet.options(o))));},connect:(u,o,cb)=>{check();return __mytvConnect(id,u,o,cb)},"
                 + "getCookie:u=>{check();return __mytv_session_cookie_get(id,u);},setCookie:(u,c)=>{check();return __mytv_session_cookie_set(id,u,c);},"
                 + "openStream:(u,o={})=>{check();return __mytvOpenStream(id,u,o);}," 
                 + "stream:async(u,o={})=>{check();return __mytvStream(id,u,o);},"
