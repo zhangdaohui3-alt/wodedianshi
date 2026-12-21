@@ -129,7 +129,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                     + "globalThis.__mytvSiteKey=" + JSONObject.quote(site.key) + ";"
                     + "globalThis.__mytvDefaultHeaders=" + new JSONObject(site.headers).toString() + ";"
                     + "globalThis.__mytvUserAgent=" + JSONObject.quote(net.getUserAgent()) + ";\\n"
-                    + prelude() + "\n" + transformed, Math.min(15000, site.timeoutSeconds * 1000L), "spider.js");
+                    + prelude() + "\n" + transformed, Math.min(15000, site.timeoutSeconds * 1000L), api.toString());
             evaluate("if(typeof globalThis.__MyTVSpiderClass!=='function')throw new Error('脚本必须 default export 一个 Spider 子类');"
                     + "globalThis.__mytvSpider=new globalThis.__MyTVSpiderClass();"
                     + "globalThis.__mytvCall=async function(name,argsJson){var args=JSON.parse(argsJson);"
