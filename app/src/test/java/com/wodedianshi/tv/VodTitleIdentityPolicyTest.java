@@ -11,6 +11,15 @@ public class VodTitleIdentityPolicyTest {
                 VodTitleIdentityPolicy.normalize("Movie (2024)"));
     }
 
+    @Test public void usesProviderReleaseYearWhenTitleOmitsIt() {
+        assertNotEquals(VodTitleIdentityPolicy.normalize("King Kong", "1933"),
+                VodTitleIdentityPolicy.normalize("King Kong", "2005"));
+        assertEquals(VodTitleIdentityPolicy.normalize("King Kong (2005)", "2005"),
+                VodTitleIdentityPolicy.normalize("King Kong", "2005"));
+        assertEquals(VodTitleIdentityPolicy.normalize("King Kong", ""),
+                VodTitleIdentityPolicy.normalize("King Kong", "unknown"));
+    }
+
     @Test public void preservesDifferentSeasonsOfTheSameSeries() {
         assertNotEquals(VodTitleIdentityPolicy.normalize("三体（第1季）"),
                 VodTitleIdentityPolicy.normalize("三体（第2季）"));
