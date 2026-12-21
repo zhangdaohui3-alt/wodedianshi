@@ -13,6 +13,15 @@ import java.util.Map;
 public final class VodRequestHeaders {
     private VodRequestHeaders() { }
 
+    /** Returns whether a header exists using HTTP case-insensitive name matching. */
+    public static boolean containsHeader(Map<String, String> headers, String name) {
+        if (headers == null || name == null || name.trim().isEmpty()) return false;
+        for (String existing : headers.keySet()) {
+            if (existing != null && existing.equalsIgnoreCase(name)) return true;
+        }
+        return false;
+    }
+
     public static Map<String, String> merge(Map<String, String> defaults,
                                              Map<String, String> resolved) {
         LinkedHashMap<String, String> merged = new LinkedHashMap<>();
