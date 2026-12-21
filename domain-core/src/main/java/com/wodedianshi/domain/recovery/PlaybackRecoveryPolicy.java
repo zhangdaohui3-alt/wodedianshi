@@ -159,15 +159,16 @@ public final class PlaybackRecoveryPolicy {
 
         switch (input.failure) {
             case NETWORK:
-                // Match the proven TV-player retry ladder: briefly retry the same
-                // URL for transient network faults before advancing to another line.
-                // HTTP 401/403/404 are SOURCE failures and never enter this branch.
+                // TVBox-style VOD failover: when another URL for this exact episode
+                // is already known, advance immediately instead of spending seconds
+                // replaying a failed endpoint. Retry the same URL only when no
+                // alternate route exists; offline handling was decided above.
+                if (input.alternateSourceAvailable) {
+                    return decision(Action.SWITCH_SOURCE, 0, "connected network; advance to another route for the same episode");
+                }
                 if (input.sameSourceRetrySupported
                         && input.sameSourceAttempts < MAX_SAME_SOURCE_RETRIES) {
-                    return retryOrStop(input, "transient network failure on current endpoint");
-                }
-                if (input.alternateSourceAvailable) {
-                    return decision(Action.SWITCH_SOURCE, 0, "connected network; switch away from the failed endpoint");
+                    return retryOrStop(input, "transient network failure with no alternate route");
                 }
                 if (input.alternateChannelAvailable) {
                     return decision(Action.SWITCH_CHANNEL, 0, "no available backup candidate; continue bounded recovery on the next channel");
