@@ -229,4 +229,19 @@ public class CmsVodApiParserTest {
     }
 
 
+
+    @Test public void missingPaginationMetadataDoesNotPretendCatalogueHasOnePage() throws Exception {
+        CmsVodApiParser.Page page = CmsVodApiParser.parse("{\\"list\\":["
+                + "{\\"id\\":\\"1\\",\\"title\\":\\"第一页影片\\"}]}");
+        assertEquals(1, page.pageCount);
+        assertFalse(page.pageCountDeclared);
+    }
+
+    @Test public void explicitPaginationMetadataIsMarkedAsAuthoritative() throws Exception {
+        CmsVodApiParser.Page page = CmsVodApiParser.parse("{\\"total\\":173,\\"limit\\":20,"
+                + "\\"list\\":[{\\"id\\":\\"1\\",\\"title\\":\\"影片\\"}]}");
+        assertTrue(page.pageCountDeclared);
+        assertEquals(9, page.pageCount);
+    }
+
 }
