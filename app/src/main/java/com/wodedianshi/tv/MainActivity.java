@@ -2745,7 +2745,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
       dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
       worker.execute(()->{
-        int added=VodSourceRegistryStore.merge(getApplicationContext(),parsed.sources);
+        ArrayList<VodSourceDefinition> manualSources=new ArrayList<>();
+        for(VodSourceDefinition source:parsed.sources)
+          manualSources.add(source.withOrigin(VodSourceDefinition.Origin.MANUAL));
+        int added=VodSourceRegistryStore.merge(getApplicationContext(),manualSources);
         uiHandler.post(()->{
           if(isFinishing()||isDestroyed())return;
           if(added<0){toast("保存失败，原有来源未改动");dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);return;}
@@ -2907,7 +2910,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }else if(stats!=null&&stats.titleCount>0){
             coverage=" · 历史去重 "+stats.titleCount+" 部";
           }
-          labels[i]=(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
+          String sourceGroup=source.origin==VodSourceDefinition.Origin.MANUAL?"[手动源] ":"[导入源] ";
+          labels[i]=sourceGroup+(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
         }
         int spiderEnabled=0;
         for(int i=0;i<spiderSites.size();i++){
