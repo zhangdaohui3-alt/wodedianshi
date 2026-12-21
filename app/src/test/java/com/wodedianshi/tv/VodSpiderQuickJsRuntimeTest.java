@@ -75,6 +75,12 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("cache.clear();loads.clear();__mytv_session_close(id)"));
     }
 
+    @Test public void oneShotWebSocketIsAvailableForSiteAndSession() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("ws:async(u,o={})=>JSON.parse(await __mytv_ws"));
+        assertTrue(prelude.contains("ws:async(u,o={})=>{check();return JSON.parse(await __mytv_session_ws"));
+    }
+
     @Test public void sessionProvidesIsolatedCookieRequestAndCloseApi() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("__mytv_session_create"));

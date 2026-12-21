@@ -204,6 +204,15 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             String url = stringArg(args, 1), options = stringArg(args, 2);
             return async(() -> session.json(url, options));
         })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_ws", asyncFunction(args -> {
+            String url = stringArg(args, 0), options = stringArg(args, 1);
+            return async(() -> net.ws(url, options));
+        })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_session_ws", asyncFunction(args -> {
+            Net session = requireSession(stringArg(args, 0));
+            String url = stringArg(args, 1), options = stringArg(args, 2);
+            return async(() -> session.ws(url, options));
+        })), 5000);
         await((Future<?>) bindAsync.invoke(engine, "__mytv_stream_open", asyncFunction(args -> {
             String owner = stringArg(args, 0), url = stringArg(args, 1), options = stringArg(args, 2);
             return async(() -> openStreamHandle(owner, url, options));
@@ -688,6 +697,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return "const __mytvNet={"
                 + "options:o=>Object.assign({},o||{},{headers:Object.assign({},globalThis.__mytvDefaultHeaders,(o&&o.headers)||{})}),"
                 + "json:async(u,o={})=>JSON.parse(await __mytv_json(u,JSON.stringify(__mytvNet.options(o)))),"
+                + "ws:async(u,o={})=>JSON.parse(await __mytv_ws(u,JSON.stringify(__mytvNet.options(o)))),"
                 + "req:async(u,o={})=>{const r=JSON.parse(await __mytv_req(u,JSON.stringify(__mytvNet.options(o))));if(r.encoding==='base64'){const s=r.content||'',a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}r.content=out.buffer;}return r;},"
                 + "openStream:(u,o={})=>__mytvOpenStream('',u,o),"
                 + "stream:async(u,o={})=>__mytvStream('',u,o),"
@@ -732,6 +742,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "if(r.encoding==='base64'){const s=r.content||'',a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;"
                 + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}r.content=out.buffer;}return r;},"
                 + "json:async(u,o={})=>{check();return JSON.parse(await __mytv_session_json(id,u,JSON.stringify(__mytvNet.options(o))));},"
+                + "ws:async(u,o={})=>{check();return JSON.parse(await __mytv_session_ws(id,u,JSON.stringify(__mytvNet.options(o))));},"
                 + "getCookie:u=>{check();return __mytv_session_cookie_get(id,u);},setCookie:(u,c)=>{check();return __mytv_session_cookie_set(id,u,c);},"
                 + "openStream:(u,o={})=>{check();return __mytvOpenStream(id,u,o);}," 
                 + "stream:async(u,o={})=>{check();return __mytvStream(id,u,o);},"
