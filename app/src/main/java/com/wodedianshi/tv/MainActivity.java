@@ -5159,7 +5159,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         long sourceDeadline=android.os.SystemClock.elapsedRealtime()+(sourceBackedCatalogue?15000L:6500L);
         boolean initialSourceBatchComplete=true;
-        for(int completedSources=0;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
+        int completedSources=0;
+        for(;completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted();completedSources++){
           long remaining=sourceDeadline-android.os.SystemClock.elapsedRealtime();
           if(remaining<=0L){initialSourceBatchComplete=false;break;}
           Future<ArrayList<VodItem>> completedSource=sourceCompletion.poll(remaining,TimeUnit.MILLISECONDS);
@@ -5168,6 +5169,35 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             ArrayList<VodItem> sourceItems=completedSource.get();
             if(sourceItems!=null)for(VodItem item:sourceItems)if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
           }catch(Exception failedSource){initialSourceBatchComplete=false;}
+        }
+        // Title search is latency-sensitive: publish the first batch at 6.5s,
+        // but do not throw away slow providers yet. Let the remaining providers
+        // contribute same-title playback alternatives in the background window.
+        if(titleSearch&&!sourceBackedCatalogue&&completedSources<sourceFutures.size()
+            &&!Thread.currentThread().isInterrupted()){
+          if(!found.isEmpty()){
+            ArrayList<VodItem> earlySourceBatch=new ArrayList<>(found);
+            uiHandler.post(()->{
+              if(!isFinishing()&&request==vodRequestId){
+                writeVodCache(cacheKey,earlySourceBatch,false);
+                renderVodItems(category,earlySourceBatch,status,results,false);
+                status.setText("「"+category+"」 · 已先显示 "+earlySourceBatch.size()+" 部，继续补齐其他影视源线路…");
+              }
+            });
+          }
+          long backgroundSourceDeadline=android.os.SystemClock.elapsedRealtime()+8500L;
+          while(completedSources<sourceFutures.size()&&!Thread.currentThread().isInterrupted()){
+            long remaining=backgroundSourceDeadline-android.os.SystemClock.elapsedRealtime();
+            if(remaining<=0L)break;
+            Future<ArrayList<VodItem>> completedSource=sourceCompletion.poll(remaining,TimeUnit.MILLISECONDS);
+            if(completedSource==null)break;
+            completedSources++;
+            try{
+              ArrayList<VodItem> sourceItems=completedSource.get();
+              if(sourceItems!=null)for(VodItem item:sourceItems)
+                if(found.size()<80)addUniqueVodItem(found,foundIds,foundTitleKeys,item);
+            }catch(Exception failedSource){initialSourceBatchComplete=false;}
+          }
         }
         for(Future<ArrayList<VodItem>> pendingSource:sourceFutures)
           if(!pendingSource.isDone())initialSourceBatchComplete=false;
