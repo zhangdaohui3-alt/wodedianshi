@@ -109,7 +109,9 @@ public final class VodWebViewSniffer {
                     // shouldInterceptRequest. Observe loaded resources as a fallback
                     // so a rule matching the final redirected media URL can still win.
                     @Override public void onLoadResource(WebView v, String url) {
-                        capture(url, Collections.emptyMap(), pageUrl, matcher,
+                        // This callback has no request-header argument. Reconstruct only
+                        // the missing browser context; keep explicit Spider headers intact.
+                        capture(url, resourceFallbackHeaders(v, requestHeaders), pageUrl, matcher,
                                 requestHeaders, result, completed);
                     }
                 });
@@ -162,6 +164,24 @@ public final class VodWebViewSniffer {
         } catch (RuntimeException ignored) { }
         if (result.compareAndSet(null, new VodSpiderParserResolver.Resolved(url, headers)))
             done.countDown();
+    }
+
+    private static Map<String,String> resourceFallbackHeaders(WebView view,
+            Map<String,String> defaults) {
+        LinkedHashMap<String,String> fallback = new LinkedHashMap<>();
+        if (view == null) return fallback;
+        if (!VodRequestHeaders.containsHeader(defaults, "Referer")) {
+            String referer = view.getUrl();
+            if (isHttp(referer)) putHeader(fallback, "Referer", referer);
+        }
+        if (!VodRequestHeaders.containsHeader(defaults, "User-Agent")) {
+            try {
+                String agent = view.getSettings().getUserAgentString();
+                if (agent != null && !agent.trim().isEmpty())
+                    putHeader(fallback, "User-Agent", agent.trim());
+            } catch (RuntimeException ignored) { }
+        }
+        return fallback;
     }
 
     private static void runScripts(WebView view, List<String> scripts, int index) {
