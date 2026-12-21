@@ -125,7 +125,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             localProxyUrl = VodSpiderJavaRuntime.registerExternalProxy(site.key, site.headers,
                     requestParams -> proxyResponse(requestParams));
             String transformed = transformSource(source);
-            evaluate("globalThis.__mytvExt=" + JSONObject.quote(site.ext == null ? "" : site.ext) + ";"
+            evaluateModule("globalThis.__mytvExt=" + JSONObject.quote(site.ext == null ? "" : site.ext) + ";"
                     + "globalThis.__mytvSiteKey=" + JSONObject.quote(site.key) + ";"
                     + "globalThis.__mytvDefaultHeaders=" + new JSONObject(site.headers).toString() + ";"
                     + "globalThis.__mytvUserAgent=" + JSONObject.quote(net.getUserAgent()) + ";\\n"
@@ -597,6 +597,14 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private static boolean containsHeader(Map<String, String> headers, String name) {
         for (String key : headers.keySet()) if (name.equalsIgnoreCase(key)) return true;
         return false;
+    }
+
+
+    private void evaluateModule(String source, long timeout, String name) throws Exception {
+        ensureOpen();
+        Method method = engine.getClass().getMethod("evaluateModule", String.class, String.class);
+        Object future = method.invoke(engine, source, name);
+        await((Future<?>) future, Math.max(2000L, timeout + 1500L));
     }
 
     private void evaluate(String source, long timeout, String name) throws Exception {
