@@ -196,8 +196,14 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
                     : newChunkedResponse(status, upstream.getContentType(), owned);
         }
 
+        // Apply RFC 9110 hop-by-hop filtering symmetrically to upstream
+        // response headers; Connection may nominate extension fields too.
+        java.util.Set<String> nominated = connectionNominatedHeaders(upstream.getHeaders());
         for (Map.Entry<String, String> header : upstream.getHeaders().entrySet()) {
-            if (!isHopByHop(header.getKey())) response.addHeader(header.getKey(), header.getValue());
+            String name = header.getKey();
+            if (!isHopByHop(name) && !nominated.contains(name.toLowerCase(Locale.ROOT))) {
+                response.addHeader(name, header.getValue());
+            }
         }
         return response;
     }
