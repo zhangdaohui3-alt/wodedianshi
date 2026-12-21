@@ -176,4 +176,79 @@ public class VodSpiderParserResolverTest {
         }
     }
 
+
+    @Test public void selectsNamedJarMixThenJarJsonAndHttpFallbacks() throws Exception {
+        VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"playUrl\":\"parse:MixDemo\","
+                        + "\"flag\":\"qq\",\"url\":\"https://vip.example/watch\"}");
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
+                new VodSpiderSiteConfig.ParserEndpoint("HTTP备用","https://json.example/?url=",1),
+                new VodSpiderSiteConfig.ParserEndpoint("JsonDemo","JsonDemo",2),
+                new VodSpiderSiteConfig.ParserEndpoint("MixDemo","MixDemo",3),
+                new VodSpiderSiteConfig.ParserEndpoint("不匹配","WrongFlag",2,
+                        Collections.singletonList("m3u8"),Collections.emptyMap()));
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
+                VodSpiderParserResolver.selectCandidates(play,configured);
+        assertEquals(3,selected.size());
+        assertEquals("MixDemo",selected.get(0).name);
+        assertEquals(3,selected.get(0).type);
+        assertEquals("JsonDemo",selected.get(1).name);
+        assertEquals(2,selected.get(1).type);
+        assertEquals("HTTP备用",selected.get(2).name);
+        assertEquals(1,selected.get(2).type);
+    }
+
+    @Test public void buildsCatVodMixParserMapWithOriginalTypeAndExtension() throws Exception {
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
+                new VodSpiderSiteConfig.ParserEndpoint("JSON","https://json.example/api?url=",1,
+                        Collections.singletonList("qq"),
+                        Collections.singletonMap("User-Agent","MyTV-UA")),
+                new VodSpiderSiteConfig.ParserEndpoint("JAR Json","ParserA",2));
+        java.util.LinkedHashMap<String,java.util.HashMap<String,String>> map=
+                VodSpiderParserResolver.buildJsonMixMap(configured);
+        assertEquals("1",map.get("JSON").get("type"));
+        assertEquals("https://json.example/api?url=",map.get("JSON").get("url"));
+        org.json.JSONObject ext=new org.json.JSONObject(map.get("JSON").get("ext"));
+        assertEquals("qq",ext.getJSONArray("flag").getString(0));
+        assertEquals("MyTV-UA",ext.getJSONObject("header").getString("User-Agent"));
+        assertEquals("2",map.get("JAR Json").get("type"));
+        assertEquals("ParserA",map.get("JAR Json").get("url"));
+    }
+
+
+    @Test public void typeFourRacesMatchingJsonParsersAndReturnsFirstValidUrl() throws Exception {
+        try(MockWebServer server=new MockWebServer()){
+            server.enqueue(new MockResponse().setResponseCode(503).setBody("unavailable"));
+            server.enqueue(new MockResponse().setResponseCode(200).setBody(
+                    "{\"data\":{\"url\":\"https://cdn.example/super.m3u8\"}}"));
+            server.start();
+            VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                    "{\"parse\":1,\"flag\":\"qq\",\"url\":\"https://vip.example/watch\"}");
+            java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
+                    new VodSpiderSiteConfig.ParserEndpoint("超级解析","",4),
+                    new VodSpiderSiteConfig.ParserEndpoint("A",server.url("/a?url=").toString(),1),
+                    new VodSpiderSiteConfig.ParserEndpoint("B",server.url("/b?url=").toString(),1,
+                            Collections.singletonList("qq"),Collections.emptyMap()),
+                    new VodSpiderSiteConfig.ParserEndpoint("不匹配",server.url("/c?url=").toString(),1,
+                            Collections.singletonList("m3u8"),Collections.emptyMap()));
+            VodSpiderParserResolver.Resolved resolved=VodSpiderParserResolver.resolve(
+                    play,Collections.emptyMap(),5,configured);
+            assertEquals("https://cdn.example/super.m3u8",resolved.url);
+            assertEquals(2,server.getRequestCount());
+        }
+    }
+
+    @Test public void rejectsUnknownJarParserClassNames() throws Exception {
+        VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"playUrl\":\"parse:Missing\","
+                        + "\"flag\":\"qq\",\"url\":\"https://vip.example/watch\"}");
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> configured=java.util.Arrays.asList(
+                new VodSpiderSiteConfig.ParserEndpoint("bad","../evil",2),
+                new VodSpiderSiteConfig.ParserEndpoint("valid","ParserA",2));
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
+                VodSpiderParserResolver.selectCandidates(play,configured);
+        assertEquals(1,selected.size());
+        assertEquals("valid",selected.get(0).name);
+    }
+
 }

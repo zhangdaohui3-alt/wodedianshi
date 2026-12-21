@@ -17,6 +17,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -475,6 +476,33 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
                                               List<String> vipFlags) throws Exception {
         return invokeString("playerContent", flag, id, new ArrayList<>(vipFlags == null
                 ? new ArrayList<>() : vipFlags));
+    }
+
+    /** Executes the TVBox CatVod type-2 Json{key} or type-3 Mix{key} JAR parser. */
+    @Override public synchronized String parseExtended(
+            int type,String parserKey,String parserName,String flag,String webUrl,
+            List<VodSpiderSiteConfig.ParserEndpoint> parsers) throws Exception {
+        ensureOpen();
+        if(type!=2&&type!=3)throw new IllegalArgumentException("unsupported JAR parser type");
+        if(parserKey==null||!parserKey.matches("[A-Za-z0-9_$.-]{1,128}"))
+            throw new IllegalArgumentException("invalid JAR parser key");
+        String prefix=type==2?"com.github.catvod.parser.Json":"com.github.catvod.parser.Mix";
+        Class<?> parserClass=loader.loadClass(prefix+parserKey);
+        Object result;
+        if(type==2){
+            Method parse=parserClass.getMethod("parse",LinkedHashMap.class,String.class);
+            result=invokeStaticResolved(parse,VodSpiderParserResolver.buildJsonExtMap(parsers),webUrl);
+        }else{
+            Method parse=parserClass.getMethod("parse",LinkedHashMap.class,String.class,
+                    String.class,String.class);
+            // CatVod's actual JarLoader invokes Mix.parse(jxs, name, flag, url).
+            result=invokeStaticResolved(parse,VodSpiderParserResolver.buildJsonMixMap(parsers),
+                    parserName==null?"":parserName,flag==null?"":flag,webUrl);
+        }
+        if(result instanceof JSONObject)return ((JSONObject)result).toString();
+        if(result instanceof String)return (String)result;
+        if(result==null)throw new IllegalStateException("JAR扩展解析器返回空结果");
+        return String.valueOf(result);
     }
 
     public synchronized String action(String action) throws Exception {

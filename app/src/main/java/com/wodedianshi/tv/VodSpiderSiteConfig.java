@@ -105,10 +105,17 @@ public final class VodSpiderSiteConfig {
         if(raw==null)return result;
         for(int i=0;i<raw.length()&&result.size()<32;i++){
             JSONObject item=raw.optJSONObject(i);if(item==null)continue;
+            int type=item.optInt("type",0);
             String url=clean(item.optString("url",""));
-            // CatVod parser URLs may contain {url} or %s substitution templates.
-            // Validate the endpoint shape after replacing only those known placeholders.
-            if(!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder")))continue;
+            // TVBox parser types 0/1 use HTTP endpoints; 2/3 use a JAR parser
+            // class suffix; type 4 is the built-in aggregate resolver.
+            if(type==0||type==1){
+                if(!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder")))continue;
+            }else if(type==2||type==3){
+                if(!url.matches("[A-Za-z0-9_$.-]{1,128}"))continue;
+            }else if(type==4){
+                if(!url.isEmpty()&&!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder")))continue;
+            }else continue;
             String name=clean(item.optString("name","解析器 "+(i+1)));
             JSONObject ext=item.optJSONObject("ext");
             ArrayList<String> flags=new ArrayList<>();
@@ -119,8 +126,8 @@ public final class VodSpiderSiteConfig {
                     if(!flag.isEmpty()&&!flags.contains(flag))flags.add(flag);
                 }
             }
-            result.add(new ParserEndpoint(name,url,item.optInt("type",0),flags,
-                    parseHeaders(ext==null?null:ext.opt("header"))));
+            result.add(new ParserEndpoint(name,url,type,flags,
+                    parseHeaders(item.opt("header"),ext==null?null:ext.opt("header"))));
         }
         return result;
     }
@@ -153,22 +160,29 @@ public final class VodSpiderSiteConfig {
         }
     }
 
-    private static Map<String,String> parseHeaders(Object raw) {
-        JSONObject object=raw instanceof JSONObject?(JSONObject)raw:null;
-        if(object==null && raw instanceof String) {
-            try { object=new JSONObject((String)raw); } catch(JSONException ignored) { }
-        }
-        if(object==null) return Collections.emptyMap();
+    private static Map<String,String> parseHeaders(Object... values) {
         LinkedHashMap<String,String> result=new LinkedHashMap<>();
-        org.json.JSONArray names=object.names();
-        if(names==null) return result;
-        for(int i=0;i<names.length() && result.size()<32;i++) {
-            String name=clean(names.optString(i,""));
-            String value=clean(object.optString(name,""));
-            if(name.isEmpty() || name.length()>128 || value.length()>4096
-                    || !name.matches("[-A-Za-z0-9!#$%&'*+.^_|~]+")
-                    || hasControl(name) || hasControl(value)) continue;
-            result.put(name,value);
+        if(values==null)return result;
+        for(Object raw:values){
+            JSONObject object=raw instanceof JSONObject?(JSONObject)raw:null;
+            if(object==null && raw instanceof String) {
+                try { object=new JSONObject((String)raw); } catch(JSONException ignored) { }
+            }
+            if(object==null)continue;
+            org.json.JSONArray names=object.names();
+            if(names==null)continue;
+            for(int i=0;i<names.length() && result.size()<32;i++) {
+                String name=clean(names.optString(i,""));
+                String value=clean(object.optString(name,""));
+                if(name.isEmpty() || name.length()>128 || value.length()>4096
+                        || !name.matches("[-A-Za-z0-9!#$%&'*+.^_|~]+")
+                        || hasControl(name) || hasControl(value)) continue;
+                String previous=null;
+                for(String existing:result.keySet())
+                    if(existing.equalsIgnoreCase(name)){previous=existing;break;}
+                if(previous!=null)result.remove(previous);
+                result.put(name,value);
+            }
         }
         return result;
     }
