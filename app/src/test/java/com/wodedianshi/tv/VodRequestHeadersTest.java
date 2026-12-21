@@ -41,6 +41,32 @@ public class VodRequestHeadersTest {
         assertEquals(1, VodRequestHeaders.merge(values, null).size());
     }
 
+    @Test public void stripsHopByHopHeadersButKeepsOriginRequirements() {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("User-Agent", "Spider/1.0");
+        headers.put("Referer", "https://site.example/");
+        headers.put("Cookie", "sid=secret");
+        headers.put("Connection", "keep-alive, X-Connection-Only");
+        headers.put("X-Connection-Only", "discard");
+        headers.put("Keep-Alive", "timeout=5");
+        headers.put("Range", "bytes=0-");
+
+        Map<String, String> filtered = VodRequestHeaders.forLibVlc(headers);
+        assertEquals(4, filtered.size());
+        assertEquals("Spider/1.0", filtered.get("User-Agent"));
+        assertEquals("https://site.example/", filtered.get("Referer"));
+        assertEquals("sid=secret", filtered.get("Cookie"));
+        assertEquals("bytes=0-", filtered.get("Range"));
+        assertFalse(VodRequestHeaders.containsHeader(filtered, "Connection"));
+        assertFalse(VodRequestHeaders.containsHeader(filtered, "X-Connection-Only"));
+        assertFalse(VodRequestHeaders.containsHeader(filtered, "Keep-Alive"));
+    }
+
+    @Test public void nullOrEmptyHeadersRemainEmptyForLibVlc() {
+        assertTrue(VodRequestHeaders.forLibVlc(null).isEmpty());
+        assertTrue(VodRequestHeaders.forLibVlc(java.util.Collections.emptyMap()).isEmpty());
+    }
+
     @Test(expected = UnsupportedOperationException.class)
     public void resultIsImmutable() {
         VodRequestHeaders.merge(null, null).put("X-Test", "no");
