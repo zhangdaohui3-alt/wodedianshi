@@ -57,6 +57,11 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private final Net net;
     private final Local local;
     private final Map<String, Net> sessions = new ConcurrentHashMap<>();
+    private final Map<String, String> moduleSources = new ConcurrentHashMap<>();
+    private final AtomicLong moduleSourceBytes = new AtomicLong();
+    private static final int MAX_MODULE_COUNT = 64;
+    private static final int MAX_MODULE_BYTES = 1024 * 1024;
+    private static final long MAX_TOTAL_MODULE_BYTES = 4L * 1024 * 1024;
     private final AtomicLong sessionIds = new AtomicLong();
     private final AtomicLong streamIds = new AtomicLong();
     private final Map<String, StreamHandle> streams = new ConcurrentHashMap<>();
@@ -115,6 +120,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             Class<?> type = Class.forName(QUICK_JS_CLASS);
             createdEngine = type.getConstructor().newInstance();
             this.engine = createdEngine;
+            installModuleLoader(type, api);
             bindHost(type);
             localProxyUrl = VodSpiderJavaRuntime.registerExternalProxy(site.key, site.headers,
                     requestParams -> proxyResponse(requestParams));
@@ -496,6 +502,103 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         }
     }
 
+
+    private void installModuleLoader(Class<?> quickJsType, URI rootApi) throws Exception {
+        Class<?> loaderType = Class.forName(QUICK_JS_CLASS + "$ModuleLoader");
+        Object loader = Proxy.newProxyInstance(loaderType.getClassLoader(),
+                new Class<?>[]{loaderType}, (proxy, method, args) -> {
+                    String name = args != null && args.length > 0 ? String.valueOf(args[args.length - 1]) : "";
+                    if ("normalize".equals(method.getName())) {
+                        String base = args == null || args.length < 2 ? rootApi.toString() : String.valueOf(args[0]);
+                        return resolveModuleName(base, name);
+                    }
+                    if ("load".equals(method.getName())) return loadModuleSource(name, rootApi);
+                    if ("url".equals(method.getName())) return name;
+                    if ("toString".equals(method.getName())) return "MyTV CatVod QuickJS module loader";
+                    if ("hashCode".equals(method.getName())) return System.identityHashCode(proxy);
+                    if ("equals".equals(method.getName())) return proxy == (args == null ? null : args[0]);
+                    throw new UnsupportedOperationException("Unsupported QuickJS module loader method: " + method.getName());
+                });
+        Method setter = quickJsType.getMethod("setModuleLoader", loaderType);
+        await((Future<?>) setter.invoke(engine, loader), 5000);
+    }
+
+    static String resolveModuleName(String base, String specifier) {
+        if (specifier == null || specifier.trim().isEmpty())
+            throw new IllegalArgumentException("QuickJS 模块路径为空");
+        String value = specifier.trim();
+        URI requested = URI.create(value);
+        if (!requested.isAbsolute() && !(value.startsWith("./") || value.startsWith("../") || value.startsWith("/")))
+            throw new IllegalArgumentException("不支持未声明的裸模块依赖: " + value);
+        URI parent = URI.create(base);
+        URI resolved = (requested.isAbsolute() ? requested : parent.resolve(requested)).normalize();
+        String scheme = resolved.getScheme();
+        if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                || resolved.getHost() == null || resolved.getUserInfo() != null)
+            throw new IllegalArgumentException("QuickJS 模块只允许 HTTP(S) URL: " + value);
+        return resolved.toString();
+    }
+
+    private String loadModuleSource(String moduleUrl, URI rootApi) throws Exception {
+        String cached = moduleSources.get(moduleUrl);
+        if (cached != null) return cached;
+        synchronized (moduleSources) {
+            cached = moduleSources.get(moduleUrl);
+            if (cached != null) return cached;
+            if (moduleSources.size() >= MAX_MODULE_COUNT)
+                throw new IllegalStateException("QuickJS Spider 模块数量超过限制");
+            Map<String, String> headers = new java.util.LinkedHashMap<>();
+            boolean sameOrigin = sameOrigin(rootApi, URI.create(moduleUrl));
+            if (site.headers != null) {
+                for (Map.Entry<String, String> entry : site.headers.entrySet()) {
+                    String key = entry.getKey();
+                    if (key == null || entry.getValue() == null) continue;
+                    if (sameOrigin || "User-Agent".equalsIgnoreCase(key)
+                            || "Accept".equalsIgnoreCase(key)
+                            || "Accept-Language".equalsIgnoreCase(key)) {
+                        headers.put(key, entry.getValue());
+                    }
+                }
+            }
+            if (!containsHeader(headers, "Accept"))
+                headers.put("Accept", "application/javascript, text/javascript, */*;q=0.8");
+            VodSpiderHttpClient.Response response = VodSpiderHttpClient.getFollowingRedirects(
+                    moduleUrl, headers, Math.min(15, Math.max(1, site.timeoutSeconds)) * 1000,
+                    MAX_MODULE_BYTES);
+            if (response.statusCode != 200)
+                throw new java.io.IOException("QuickJS 依赖模块下载失败，HTTP "
+                        + response.statusCode + ": " + moduleUrl);
+            String source = response.bodyUtf8();
+            if (source.trim().isEmpty())
+                throw new java.io.IOException("QuickJS 依赖模块为空: " + moduleUrl);
+            int bytes = source.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            long total = moduleSourceBytes.addAndGet(bytes);
+            if (total > MAX_TOTAL_MODULE_BYTES) {
+                moduleSourceBytes.addAndGet(-bytes);
+                throw new IllegalStateException("QuickJS Spider 依赖总大小超过 4 MiB");
+            }
+            moduleSources.put(moduleUrl, source);
+            return source;
+        }
+    }
+
+    private static boolean sameOrigin(URI left, URI right) {
+        return left != null && right != null
+                && left.getScheme() != null && left.getScheme().equalsIgnoreCase(right.getScheme())
+                && left.getHost() != null && left.getHost().equalsIgnoreCase(right.getHost())
+                && effectivePort(left) == effectivePort(right);
+    }
+
+    private static int effectivePort(URI uri) {
+        if (uri.getPort() >= 0) return uri.getPort();
+        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+    }
+
+    private static boolean containsHeader(Map<String, String> headers, String name) {
+        for (String key : headers.keySet()) if (name.equalsIgnoreCase(key)) return true;
+        return false;
+    }
+
     private void evaluate(String source, long timeout, String name) throws Exception {
         ensureOpen();
         Method method = engine.getClass().getMethod("evaluateTimed", long.class, String.class, String.class);
@@ -564,8 +667,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         if (source == null || source.trim().isEmpty()) throw new IllegalArgumentException("QuickJS Spider source is empty");
         String normalized = source.startsWith("\uFEFF") ? source.substring(1) : source;
         String transformed = replaceCatVodImports(normalized);
-        if (transformed.matches("(?s).*\\bimport\\s+.*"))
-            throw new IllegalArgumentException("当前 QuickJS 适配器只支持 catvod 内建导入；外部模块导入尚未接通");
+        // External static imports are resolved by the native QuickJS ModuleLoader.
+        // Bare package names remain unsupported because this runtime has no Node package resolver.
         transformed = transformed.replaceFirst("\\bexport\\s+default\\s+class\\b",
                 "globalThis.__MyTVSpiderClass = class");
         if (!transformed.contains("__MyTVSpiderClass"))
@@ -898,6 +1001,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         // Stop network work first; give the Spider's own cleanup hook a short,
         // bounded chance to release script-owned resources before native teardown.
         closeAllStreams();
+        moduleSources.clear();
+        moduleSourceBytes.set(0);
         net.close();
         for (String id : new java.util.ArrayList<>(sessions.keySet())) closeSession(id);
         try { invoke("__mytvGeneratorCloseAll", new Object[0], 5000); } catch (Exception ignored) { }
