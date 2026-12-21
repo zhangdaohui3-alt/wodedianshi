@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.webkit.CookieManager;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -14,6 +15,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -122,7 +124,9 @@ public final class VodSpiderWebResolver {
                         Map<String,String> intercepted=request.getRequestHeaders();
                         Map<String,String> mediaHeaders=hitHeaders(intercepted,pageHeaders,pageUrl);
                         succeed.accept(new VodSpiderParserResolver.Resolved(candidate,mediaHeaders));
-                        return super.shouldInterceptRequest(web,request);
+                        // Stop WebView from downloading the actual media; only the URL and headers are needed.
+                        return new WebResourceResponse("text/plain","utf-8",
+                                new ByteArrayInputStream(new byte[0]));
                     }
 
                     @Override public void onPageFinished(WebView web,String url){
@@ -167,7 +171,7 @@ public final class VodSpiderWebResolver {
         throw new IOException("网页解析失败",error);
     }
 
-    private static boolean isMediaRequest(String url,List<VodSpiderSiteConfig.SniffRule> rules,
+    static boolean isMediaRequest(String url,List<VodSpiderSiteConfig.SniffRule> rules,
                                           VodSpiderRuntime runtime){
         try{
             if(runtime!=null&&runtime.manualVideoCheck())return runtime.isVideoFormat(url);
@@ -198,7 +202,7 @@ public final class VodSpiderWebResolver {
         return null;
     }
 
-    private static List<String> sniffScripts(String url,List<VodSpiderSiteConfig.SniffRule> rules,
+    static List<String> sniffScripts(String url,List<VodSpiderSiteConfig.SniffRule> rules,
                                              String click){
         ArrayList<String> result=new ArrayList<>();
         VodSpiderSiteConfig.SniffRule rule=findRule(url,rules);
