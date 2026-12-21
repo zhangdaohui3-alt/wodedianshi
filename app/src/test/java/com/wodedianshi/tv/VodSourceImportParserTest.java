@@ -190,4 +190,27 @@ public class VodSourceImportParserTest {
         assertEquals("https://cdn.example/config/tvbox/javascript/spider.js", sites.get(0).api);
         assertEquals("https://cdn.example/config/jar/shared.jar", sites.get(0).jar);
     }
+
+    @Test public void importsTopLevelTvBoxParsesIncludingJarExtensionTypes() {
+        String json="{\"spider\":\"https://example.org/shared.jar\","
+                + "\"parses\":["
+                + "{\"name\":\"JSON\",\"type\":1,\"url\":\"https://json.example/?url=\","
+                + "\"ext\":{\"flag\":[\"qq\"],\"header\":{\"User-Agent\":\"MyTV-UA\"}}},"
+                + "{\"name\":\"JarJson\",\"type\":2,\"url\":\"ParserA\"},"
+                + "{\"name\":\"JarMix\",\"type\":3,\"url\":\"ParserB\"}],"
+                + "\"sites\":[{\"type\":3,\"key\":\"demo\",\"name\":\"Demo\","
+                + "\"api\":\"csp_Demo\"}]}";
+        java.util.List<VodSpiderSiteConfig> sites=VodSourceImportParser.parseSpiderSites(json);
+        assertEquals(1,sites.size());
+        VodSpiderSiteConfig site=sites.get(0);
+        assertEquals(3,site.parsers.size());
+        assertEquals(1,site.parsers.get(0).type);
+        assertEquals(2,site.parsers.get(1).type);
+        assertEquals("ParserA",site.parsers.get(1).url);
+        assertEquals(3,site.parsers.get(2).type);
+        assertEquals("ParserB",site.parsers.get(2).url);
+        assertEquals("MyTV-UA",site.parsers.get(0).headers.get("User-Agent"));
+        assertEquals("https://example.org/shared.jar",site.jar);
+    }
+
 }
