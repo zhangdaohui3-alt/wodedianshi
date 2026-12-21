@@ -6145,7 +6145,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                                                        int requestedPage)throws Exception{
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.M3U)return items;
-    String playlist=httpGetFast(source.url,source.requestHeaders);
+    String playlist=httpGetFast(source.url,source.requestHeaders,8*1024*1024);
     if(Thread.currentThread().isInterrupted())
       throw new java.io.InterruptedIOException("影视目录加载已取消");
     String groupCategory="我的影视源".equals(category)?"":category;
@@ -6166,7 +6166,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ArrayList<VodItem> items=new ArrayList<>();
     if(source==null||!source.enabled||source.kind!=VodSourceDefinition.Kind.M3U
         ||keyword==null||keyword.trim().isEmpty())return items;
-    String playlist=httpGetFast(source.url,source.requestHeaders);
+    String playlist=httpGetFast(source.url,source.requestHeaders,8*1024*1024);
     if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
     List<VodM3uParser.Item> parsed=VodM3uParser.parse(playlist,keyword,40);
     for(VodM3uParser.Item record:parsed){
@@ -6183,6 +6183,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return httpGetFast(address,java.util.Collections.emptyMap());
   }
   private String httpGetFast(String address,java.util.Map<String,String> requestHeaders)throws Exception{
+    return httpGetFast(address,requestHeaders,2*1024*1024);
+  }
+  private String httpGetFast(String address,java.util.Map<String,String> requestHeaders,int maxBytes)throws Exception{
     // Future.cancel(true) interrupts catalogue workers. Check that signal before
     // opening a socket and between reads so stale searches release resources
     // promptly instead of continuing to parse responses no longer requested.
@@ -6199,13 +6202,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       try{c.setRequestProperty(key,value);}catch(IllegalArgumentException ignored){}
     }
     try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-      byte[] buf=new byte[8192];int n,total=0;final int maxBytes=2*1024*1024;
+      byte[] buf=new byte[8192];int n,total=0;final int responseLimit=Math.max(1024,Math.min(maxBytes,8*1024*1024));
       while(true){
         if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
         n=in.read(buf);
         if(n==-1)break;
         if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
-        total+=n;if(total>maxBytes)throw new IOException("点播目录响应超过2MB，已停止读取以保护设备内存");
+        total+=n;if(total>responseLimit)throw new IOException("点播目录响应超过"+(responseLimit/(1024*1024))+"MB，已停止读取以保护设备内存");
         out.write(buf,0,n);
       }
       if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("点播检索已取消");
