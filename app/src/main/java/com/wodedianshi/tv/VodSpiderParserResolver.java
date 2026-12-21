@@ -12,6 +12,13 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletionService;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /** Resolves URL-valued CatVod jx endpoints that return a media URL as text or JSON. */
 public final class VodSpiderParserResolver {
@@ -77,6 +84,9 @@ public final class VodSpiderParserResolver {
                     if(extended==null)throw new IOException(candidate.name+" 未返回有效媒体地址");
                     return new Resolved(extended.url,VodRequestHeaders.merge(requestHeaders,extended.headers));
                 }
+                if(candidate.type==4){
+                    return resolveAggregateJson(play.flag,pageUrl,requestHeaders,timeoutSeconds,configuredParsers);
+                }
                 if(candidate.type!=1||!isHttpUrlTemplate(candidate.url))continue;
                 String requestUrl = buildRequestUrl(candidate.url,pageUrl);
                 Map<String,String> parserHeaders=VodRequestHeaders.merge(requestHeaders,candidate.headers);
@@ -130,10 +140,10 @@ public final class VodSpiderParserResolver {
             }
             if(allowConfiguredFallback){
                 // TVBox type-2/3 extensions run first; compatible HTTP JSON endpoints are fallbacks.
-                for(int pass=0;pass<2;pass++)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers){
+                for(int pass=0;pass<3;pass++)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers){
                     if(!isSupportedCandidate(parser,play.flag))continue;
                     boolean extension=parser.type==2||parser.type==3;
-                    if(pass==0&&!extension||pass==1&&parser.type!=1)continue;
+                    if(pass==0&&!extension||pass==1&&parser.type!=4||pass==2&&parser.type!=1)continue;
                     boolean alreadyAdded=false;
                     for(VodSpiderSiteConfig.ParserEndpoint existing:candidates)
                         if(existing.name.equalsIgnoreCase(parser.name)
@@ -146,11 +156,63 @@ public final class VodSpiderParserResolver {
         }
         return candidates;
     }
+    /** TVBox type-4 "super parse": race compatible JSON parsers and keep the first valid URL. */
+    private static Resolved resolveAggregateJson(String flag,String pageUrl,
+            Map<String,String> requestHeaders,int timeoutSeconds,
+            java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers) throws Exception {
+        java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> endpoints=new java.util.ArrayList<>();
+        if(configuredParsers!=null)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers)
+            if(parser!=null&&parser.type==1&&isHttpUrlTemplate(parser.url)
+                    &&(parser.flags.isEmpty()||parser.flags.contains(flag)))endpoints.add(parser);
+        if(endpoints.isEmpty())throw new IOException("聚合解析没有匹配的HTTP JSON解析器");
+        int timeoutMs=Math.min(15000,Math.max(500,timeoutSeconds*1000));
+        ExecutorService executor=Executors.newFixedThreadPool(Math.min(4,endpoints.size()));
+        CompletionService<Resolved> completion=new ExecutorCompletionService<>(executor);
+        java.util.ArrayList<Future<Resolved>> futures=new java.util.ArrayList<>();
+        try{
+            for(VodSpiderSiteConfig.ParserEndpoint endpoint:endpoints)
+                futures.add(completion.submit(()->resolveJsonEndpoint(endpoint,pageUrl,requestHeaders,timeoutMs)));
+            long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+            IOException lastFailure=null;
+            for(int completed=0;completed<futures.size();completed++){
+                long remaining=deadline-System.nanoTime();
+                if(remaining<=0L)break;
+                Future<Resolved> ready=completion.poll(remaining,TimeUnit.NANOSECONDS);
+                if(ready==null)break;
+                try{return ready.get();}
+                catch(ExecutionException failure){
+                    Throwable cause=failure.getCause();
+                    lastFailure=cause instanceof IOException?(IOException)cause:
+                            new IOException("聚合解析候选失败",cause);
+                }
+            }
+            if(lastFailure!=null)throw new IOException("聚合解析未找到可用线路："+lastFailure.getMessage(),lastFailure);
+            throw new IOException("聚合解析超时或没有返回有效媒体地址");
+        }finally{
+            for(Future<Resolved> future:futures)future.cancel(true);
+            executor.shutdownNow();
+        }
+    }
+
+    private static Resolved resolveJsonEndpoint(VodSpiderSiteConfig.ParserEndpoint endpoint,
+            String pageUrl,Map<String,String> requestHeaders,int timeoutMs) throws Exception {
+        String requestUrl=buildRequestUrl(endpoint.url,pageUrl);
+        Map<String,String> parserHeaders=VodRequestHeaders.merge(requestHeaders,endpoint.headers);
+        VodSpiderHttpClient.Response response=VodSpiderHttpClient.getFollowingRedirects(
+                requestUrl,parserHeaders,timeoutMs,2*1024*1024);
+        if(response.statusCode<200||response.statusCode>=300)
+            throw new IOException(endpoint.name+" 返回HTTP "+response.statusCode);
+        Resolved parsed=parseResponse(response.bodyUtf8());
+        if(parsed==null)throw new IOException(endpoint.name+" 未返回可播放地址");
+        return new Resolved(parsed.url,VodRequestHeaders.merge(requestHeaders,parsed.headers));
+    }
+
     private static boolean isSupportedCandidate(VodSpiderSiteConfig.ParserEndpoint parser,String flag){
         if(parser==null)return false;
         if(!parser.flags.isEmpty()&&!parser.flags.contains(flag))return false;
         if(parser.type==1)return isHttpUrlTemplate(parser.url);
         if(parser.type==2||parser.type==3)return parser.url.matches("[A-Za-z0-9_$.-]{1,128}");
+        if(parser.type==4)return parser.url.isEmpty();
         return false;
     }
 
