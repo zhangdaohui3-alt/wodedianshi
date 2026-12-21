@@ -2896,7 +2896,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               .show();
           return;
         }
+        // Keep manually-added sources in their own visible group; each group retains quality order.
+        ArrayList<VodSourceDefinition> orderedSources=new ArrayList<>();
+        for(VodSourceDefinition source:sources)
+          if(source.origin!=VodSourceDefinition.Origin.MANUAL)orderedSources.add(source);
+        for(VodSourceDefinition source:sources)
+          if(source.origin==VodSourceDefinition.Origin.MANUAL)orderedSources.add(source);
+        sources=orderedSources;
         String[] labels=new String[sources.size()+spiderSites.size()];
+        boolean[] checked=new boolean[labels.length];
         int enabledCount=0;
         for(int i=0;i<sources.size();i++){
           VodSourceDefinition source=sources.get(i);
@@ -2910,29 +2918,92 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }else if(stats!=null&&stats.titleCount>0){
             coverage=" · 历史去重 "+stats.titleCount+" 部";
           }
-          String sourceGroup=source.origin==VodSourceDefinition.Origin.MANUAL?"[手动源] ":"[导入源] ";
+          String sourceGroup=source.origin==VodSourceDefinition.Origin.MANUAL?"【手动源】 ":"【自动/导入源】 ";
           labels[i]=sourceGroup+(source.enabled?"[✓ 启用] ":"[○ 停用] ")+source.name+" · "+source.kind.name()+coverage;
         }
         int spiderEnabled=0;
         for(int i=0;i<spiderSites.size();i++){
           VodSpiderRegistryStore.Entry entry=spiderSites.get(i);
           if(entry.enabled)spiderEnabled++;
-          labels[sources.size()+i]=(entry.enabled?"[✓ Spider启用] ":"[○ Spider停用] ")
+          labels[sources.size()+i]="【Spider源】 "+(entry.enabled?"[✓ 启用] ":"[○ 停用] ")
               +entry.site.name+" · TVBox type=3";
         }
-        final int disabledCount=sources.size()-enabledCount;
-        new AlertDialog.Builder(this).setTitle("影视源管理（按质量排序 · 普通源 "+enabledCount+"/"+sources.size()
+        final int[] selectedCount={0};
+        AlertDialog manager=new AlertDialog.Builder(this)
+            .setTitle("影视源管理（按质量排序 · 普通源 "+enabledCount+"/"+sources.size()
                 +"；Spider "+spiderEnabled+"/"+spiderSites.size()+"）")
-            .setItems(labels,(dialog,which)->{
-              if(which<0)return;
-              if(which<sources.size())showVodSourceActions(sources.get(which));
-              else{
-                int spiderIndex=which-sources.size();
-                if(spiderIndex<spiderSites.size())showVodSpiderActions(spiderSites.get(spiderIndex));
-              }
-            }).setNeutralButton("单条手动添加",(dialog,which)->openVodSingleSourceDialog())
-            .setPositiveButton("批量导入",(dialog,which)->openVodSourceImportDialog())
-            .setNegativeButton("关闭",null).show();
+            .setMultiChoiceItems(labels,checked,(dialog,which,isChecked)->{
+              if(isChecked)selectedCount[0]++;else selectedCount[0]=Math.max(0,selectedCount[0]-1);
+              ((AlertDialog)dialog).getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(selectedCount[0]>0);
+            })
+            .setPositiveButton("批量操作",null)
+            .setNeutralButton("搜索源",null)
+            .setNegativeButton("单条手动添加",null).create();
+        manager.setOnShowListener(ignored->{
+          manager.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+          manager.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            ArrayList<Integer> selected=new ArrayList<>();
+            for(int i=0;i<checked.length;i++)if(checked[i])selected.add(i);
+            if(selected.isEmpty()){toast("请先勾选要操作的来源");return;}
+            String[] actions={"批量启用","批量停用","批量删除"};
+            new AlertDialog.Builder(this).setTitle("已选择 "+selected.size()+" 条来源")
+                .setItems(actions,(actionDialog,action)->{
+                  if(action==2){
+                    new AlertDialog.Builder(this).setTitle("确认批量删除")
+                        .setMessage("将删除选中的 "+selected.size()+" 条来源，不能自动恢复。")
+                        .setNegativeButton("取消",null)
+                        .setPositiveButton("删除",(confirm,w)->runBulkVodSourceAction(selected,sources,spiderSites,2))
+                        .show();
+                  }else runBulkVodSourceAction(selected,sources,spiderSites,action);
+                }).show();
+          });
+          manager.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
+            manager.dismiss();
+            startManualVodGitHubSearch();
+          });
+          manager.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{
+            manager.dismiss();
+            openVodSingleSourceDialog();
+          });
+        });
+        manager.show();
+      });
+    });
+  }
+
+  private void runBulkVodSourceAction(List<Integer> selected,
+      List<VodSourceDefinition> sources,List<VodSpiderRegistryStore.Entry> spiderSites,int action){
+    worker.execute(()->{
+      int changed=0;
+      for(Integer boxed:selected){
+        if(boxed==null)continue;
+        int index=boxed;
+        boolean ok=false;
+        if(index<sources.size()){
+          VodSourceDefinition source=sources.get(index);
+          if(action==2)ok=VodSourceRegistryStore.remove(this,source.id);
+          else ok=VodSourceRegistryStore.setEnabled(this,source.id,action==0);
+        }else{
+          int spiderIndex=index-sources.size();
+          if(spiderIndex<0||spiderIndex>=spiderSites.size())continue;
+          VodSpiderRegistryStore.Entry entry=spiderSites.get(spiderIndex);
+          if(action==2){
+            if(vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
+            ok=VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api);
+          }else{
+            boolean enable=action==0;
+            ok=VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,enable);
+            if(ok&&!enable&&vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
+          }
+        }
+        if(ok)changed++;
+      }
+      final int completed=changed;
+      uiHandler.post(()->{
+        if(isFinishing()||isDestroyed())return;
+        toast("批量操作完成："+completed+"/"+selected.size()+" 条");
+        refreshConfiguredVodCatalogueIfVisible();
+        manageVodSources();
       });
     });
   }
