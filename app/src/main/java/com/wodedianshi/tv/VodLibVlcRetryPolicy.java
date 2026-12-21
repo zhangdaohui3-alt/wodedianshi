@@ -11,6 +11,11 @@ public final class VodLibVlcRetryPolicy {
         return unsupportedHeaderNames == null || unsupportedHeaderNames.trim().isEmpty();
     }
 
+    /** HTTP responses that should exhaust alternate same-episode routes before an engine swap. */
+    public static boolean shouldTryAlternateRouteBeforeEngineFallback(int httpStatus) {
+        return httpStatus == 401 || httpStatus == 403 || httpStatus == 404 || httpStatus == 410;
+    }
+
     public static boolean shouldRetrySoftwareDecoder(boolean alreadyRetried,
                                                        String playbackUrl,
                                                        String unsupportedHeaderNames) {
