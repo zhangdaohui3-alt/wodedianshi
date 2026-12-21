@@ -43,7 +43,20 @@ public final class VodWebRuleMatcher {
     }
     public int size(){return rules.size();}
     private static boolean matchesAnyHost(List<String> patterns,String host){
-        for(String pattern:patterns)if(host.equalsIgnoreCase(pattern)||host.endsWith("."+pattern)||regex(pattern,host))return true;
+        String normalized=host==null?"":host.trim().toLowerCase(java.util.Locale.ROOT);
+        while(normalized.endsWith("."))normalized=normalized.substring(0,normalized.length()-1);
+        for(String raw:patterns){
+            if(raw==null)continue;
+            String pattern=raw.trim().toLowerCase(java.util.Locale.ROOT);
+            if(pattern.isEmpty())continue;
+            // TVBox rule files commonly use *.example.com. Treat the wildcard
+            // as a subdomain matcher while still accepting the apex domain.
+            if(pattern.startsWith("*.")){
+                String suffix=pattern.substring(2);
+                if(normalized.equals(suffix)||normalized.endsWith("."+suffix))return true;
+            }else if(normalized.equals(pattern)||normalized.endsWith("."+pattern)
+                    ||regex(pattern,normalized))return true;
+        }
         return false;
     }
     private static boolean matchesAny(List<String> patterns,String value){
