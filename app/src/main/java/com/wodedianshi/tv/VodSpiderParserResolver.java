@@ -82,7 +82,8 @@ public final class VodSpiderParserResolver {
                 if(candidate.type==0){
                     if(context==null)throw new IOException("type=0网页解析需要Android WebView上下文");
                     Resolved sniffed=VodWebViewSniffer.resolve(context,candidate.url,pageUrl,
-                            VodRequestHeaders.merge(requestHeaders,candidate.headers),rulesJson,timeoutSeconds);
+                            VodRequestHeaders.merge(requestHeaders,candidate.headers),rulesJson,
+                            candidate.click,timeoutSeconds);
                     return new Resolved(sniffed.url,VodRequestHeaders.merge(requestHeaders,sniffed.headers));
                 }
                 if(candidate.type==2||candidate.type==3){
@@ -194,7 +195,7 @@ public final class VodSpiderParserResolver {
                     if(endpoint.type==0){
                         if(context==null)throw new IOException("type=4网页候选缺少WebView上下文");
                         return VodWebViewSniffer.resolve(context,endpoint.url,pageUrl,
-                                VodRequestHeaders.merge(requestHeaders,endpoint.headers),rulesJson,
+                                VodRequestHeaders.merge(requestHeaders,endpoint.headers),rulesJson,endpoint.click,
                                 Math.max(1,timeoutMs/1000));
                     }
                     return resolveJsonEndpoint(endpoint,pageUrl,requestHeaders,timeoutMs);
