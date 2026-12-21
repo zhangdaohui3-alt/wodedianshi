@@ -49,6 +49,9 @@ public final class VodWebViewSniffer {
             throw new IOException("type=0网页解析缺少可用的TVBox hosts/regex嗅探规则");
         CountDownLatch completed = new CountDownLatch(1);
         AtomicReference<VodSpiderParserResolver.Resolved> result = new AtomicReference<>();
+        // Let redirect/resource callbacks settle before returning the first match.
+        // Reusing one runnable makes the quiet window restart for every later match.
+        Runnable settleCapture = completed::countDown;
         AtomicReference<Exception> failure = new AtomicReference<>();
         AtomicReference<WebView> viewRef = new AtomicReference<>();
         AtomicBoolean destroyed = new AtomicBoolean(false);
@@ -96,7 +99,7 @@ public final class VodWebViewSniffer {
                             WebView v, WebResourceRequest request) {
                         if (request != null) capture(request.getUrl().toString(),
                                 request.getRequestHeaders(), pageUrl, matcher,
-                                requestHeaders, result, completed);
+                                requestHeaders, result, completed, settleCapture);
                         return null;
                     }
                     @Override public android.webkit.WebResourceResponse shouldInterceptRequest(
@@ -144,7 +147,8 @@ public final class VodWebViewSniffer {
 
     private static void capture(String url, Map<String,String> observedHeaders,
             String pageUrl, VodWebRuleMatcher matcher, Map<String,String> defaults,
-            AtomicReference<VodSpiderParserResolver.Resolved> result, CountDownLatch done) {
+            AtomicReference<VodSpiderParserResolver.Resolved> result, CountDownLatch done,
+            Runnable settleCapture) {
         if (url == null || !matcher.matches(pageUrl, url)) return;
         LinkedHashMap<String,String> headers = new LinkedHashMap<>(safeHeaders(defaults));
         if (observedHeaders != null) {
@@ -162,8 +166,14 @@ public final class VodWebViewSniffer {
                     && !VodRequestHeaders.containsHeader(headers, "Cookie"))
                 putHeader(headers, "Cookie", cookie);
         } catch (RuntimeException ignored) { }
-        if (result.compareAndSet(null, new VodSpiderParserResolver.Resolved(url, headers)))
-            done.countDown();
+        // Do not return the first matching request immediately: on some WebView
+        // versions it is the pre-redirect URL. Prefer the latest matching resource
+        // observed during a short quiet window so the final media URL can replace it.
+        result.set(new VodSpiderParserResolver.Resolved(url, headers));
+        MAIN.post(() -> {
+            MAIN.removeCallbacks(settleCapture);
+            MAIN.postDelayed(settleCapture, 650L);
+        });
     }
 
     private static Map<String,String> resourceFallbackHeaders(WebView view,
