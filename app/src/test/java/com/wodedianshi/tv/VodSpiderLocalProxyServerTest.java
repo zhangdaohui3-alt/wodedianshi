@@ -128,6 +128,42 @@ public class VodSpiderLocalProxyServerTest {
         assertEquals("provider-token", header(forwarded, "x-playback-token"));
     }
 
+    @Test public void filtersConnectionNominatedUpstreamResponseHeaders() throws Exception {
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String localUrl = server.register(request -> {
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Connection", "X-Internal-Hop");
+                headers.put("X-Internal-Hop", "must-not-reach-player");
+                headers.put("X-Playback-Info", "ok");
+                return VodSpiderProxyResponse.from(new Object[]{
+                        200, "video/mp4", new ByteArrayInputStream(new byte[]{1}), headers});
+            });
+            HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
+            assertEquals(200, connection.getResponseCode());
+            assertEquals(null, connection.getHeaderField("X-Internal-Hop"));
+            assertEquals("ok", connection.getHeaderField("X-Playback-Info"));
+            connection.getInputStream().close();
+            connection.disconnect();
+        }
+    }
+
+    @Test public void preservesUpstreamRedirectLocationWithoutFollowingIt() throws Exception {
+        try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
+            String location = "https://media.example/redirected/master.m3u8";
+            String localUrl = server.register(request -> {
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Location", location);
+                return VodSpiderProxyResponse.from(new Object[]{
+                        302, "text/plain", new ByteArrayInputStream(new byte[0]), headers});
+            });
+            HttpURLConnection connection = (HttpURLConnection) new URL(localUrl).openConnection();
+            connection.setInstanceFollowRedirects(false);
+            assertEquals(302, connection.getResponseCode());
+            assertEquals(location, connection.getHeaderField("Location"));
+            connection.disconnect();
+        }
+    }
+
     @Test public void headPreservesGetRepresentationLengthWithoutBody() throws Exception {
         final CountDownLatch closed = new CountDownLatch(1);
         try (VodSpiderLocalProxyServer server = new VodSpiderLocalProxyServer()) {
