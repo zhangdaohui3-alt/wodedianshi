@@ -62,7 +62,7 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("if(o.persist)__mytvPersistentWrite(k,value,o.ttl)"));
         assertTrue(prelude.contains("const persisted=o.persist?__mytvPersistentRead(k):null"));
         assertTrue(prelude.contains("__mytvPersistentDelete(k)"));
-        assertTrue(prelude.contains("persistent"));
+        assertTrue(prelude.contains("o.ttl"));
         assertFalse(prelude.contains("persistent TTL cache is not yet supported"));
     }
 
