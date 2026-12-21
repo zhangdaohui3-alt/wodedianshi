@@ -2,7 +2,10 @@ package com.wodedianshi.tv;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 
 /**
  * Merges provider and playerContent request headers using HTTP's
@@ -11,6 +14,13 @@ import java.util.Map;
  * fields such as Referer and referer.
  */
 public final class VodRequestHeaders {
+    private static final Set<String> HOP_BY_HOP = new HashSet<>();
+    static {
+        Collections.addAll(HOP_BY_HOP,
+                "connection", "keep-alive", "proxy-connection", "transfer-encoding",
+                "te", "trailer", "upgrade", "http2-settings");
+    }
+
     private VodRequestHeaders() { }
 
     /** Returns whether a header exists using HTTP case-insensitive name matching. */
@@ -28,6 +38,35 @@ public final class VodRequestHeaders {
         putAllCaseInsensitive(merged, defaults);
         putAllCaseInsensitive(merged, resolved);
         return Collections.unmodifiableMap(merged);
+    }
+
+    /**
+     * Removes HTTP hop-by-hop fields before handing an origin request to LibVLC.
+     * These fields describe one transport connection, not the media resource,
+     * and must never be treated as provider authentication requirements.
+     * Also removes fields explicitly nominated by the Connection header.
+     */
+    public static Map<String, String> forLibVlc(Map<String, String> headers) {
+        if (headers == null || headers.isEmpty()) return Collections.emptyMap();
+        Set<String> excluded = new HashSet<>(HOP_BY_HOP);
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry == null || entry.getKey() == null
+                    || !"connection".equalsIgnoreCase(entry.getKey().trim())
+                    || entry.getValue() == null) continue;
+            for (String token : entry.getValue().split(",")) {
+                String name = token.trim().toLowerCase(Locale.ROOT);
+                if (!name.isEmpty()) excluded.add(name);
+            }
+        }
+        LinkedHashMap<String, String> filtered = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry == null || entry.getKey() == null || entry.getValue() == null) continue;
+            String name = entry.getKey().trim();
+            if (!name.isEmpty() && !excluded.contains(name.toLowerCase(Locale.ROOT))) {
+                filtered.put(name, entry.getValue());
+            }
+        }
+        return Collections.unmodifiableMap(filtered);
     }
 
     private static void putAllCaseInsensitive(LinkedHashMap<String, String> target,
