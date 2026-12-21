@@ -128,17 +128,20 @@ public final class VodSpiderParserResolver {
                 if(!isSupportedCandidate(parser,play.flag))continue;
                 if(parser.name.equalsIgnoreCase(namedParser)) candidates.add(parser);
             }
-            if(allowConfiguredFallback)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers) {
-                // Keep TVBox's practical order: JAR extensions first, HTTP JSON fallbacks after.
-                if(!isSupportedCandidate(parser,play.flag))continue;
-                if(parser.type!=1&&parser.type!=2&&parser.type!=3)continue;
-                boolean alreadyAdded=false;
-                for(VodSpiderSiteConfig.ParserEndpoint existing:candidates)
-                    if(existing.name.equalsIgnoreCase(parser.name)
-                            &&existing.type==parser.type&&existing.url.equals(parser.url)) {
-                        alreadyAdded=true; break;
-                    }
-                if(!alreadyAdded)candidates.add(parser);
+            if(allowConfiguredFallback){
+                // TVBox type-2/3 extensions run first; compatible HTTP JSON endpoints are fallbacks.
+                for(int pass=0;pass<2;pass++)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers){
+                    if(!isSupportedCandidate(parser,play.flag))continue;
+                    boolean extension=parser.type==2||parser.type==3;
+                    if(pass==0&&!extension||pass==1&&parser.type!=1)continue;
+                    boolean alreadyAdded=false;
+                    for(VodSpiderSiteConfig.ParserEndpoint existing:candidates)
+                        if(existing.name.equalsIgnoreCase(parser.name)
+                                &&existing.type==parser.type&&existing.url.equals(parser.url)) {
+                            alreadyAdded=true; break;
+                        }
+                    if(!alreadyAdded)candidates.add(parser);
+                }
             }
         }
         return candidates;
