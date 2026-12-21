@@ -138,13 +138,15 @@ public class VodSpiderProtocolTest {
     }
 
     @Test public void rawPlayUrlPrefixUsesTvBoxTypeZeroWebParser() throws Exception {
-        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
-                "{\\"playUrl\\":\\"https://parser.example/?url=\\","
-                        + "\\"url\\":\\"https://vip.example/watch/123\\"}");
+        org.json.JSONObject payload = new org.json.JSONObject()
+                .put("playUrl", "https://parser.example/?url=")
+                .put("url", "https://vip.example/watch/123");
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(payload.toString());
         assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,result.kind);
         assertEquals("https://parser.example/?url=",result.parser);
         assertEquals("https://vip.example/watch/123",result.qualities.get(0).url);
     }
+
 
     @Test public void rejectsMalformedAndNonHttpPlayerResults() throws Exception {
         assertEquals(VodSpiderProtocol.PlayKind.INVALID,
