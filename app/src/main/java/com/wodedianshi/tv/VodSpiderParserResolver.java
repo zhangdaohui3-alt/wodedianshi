@@ -463,9 +463,14 @@ public final class VodSpiderParserResolver {
         }
         // FongMi ParseJob.getHeader also accepts response-level aliases, not
         // only a nested header/headers object. "ua" is normalized to User-Agent.
-        for(String name:new String[]{"User-Agent","ua","Referer","Cookie"}){
-            if(object.has(name)&&!object.isNull(name))
-                putResolvedHeader(result,name,object.optString(name,""));
+        JSONArray responseNames=object.names();
+        if(responseNames!=null)for(int i=0;i<responseNames.length();i++){
+            String actual=responseNames.optString(i,"");
+            String normalized=actual.toLowerCase(java.util.Locale.ROOT);
+            if("user-agent".equals(normalized)||"ua".equals(normalized)
+                    ||"referer".equals(normalized)||"cookie".equals(normalized))
+                if(!object.isNull(actual))
+                    putResolvedHeader(result,actual,object.optString(actual,""));
         }
         return result;
     }
