@@ -26,6 +26,8 @@ public final class VodSpiderSiteConfig {
     public final int timeoutSeconds;
     public final boolean searchable;
     public final boolean quickSearch;
+    /** FongMi/TVBox site mutability mode: 0 keep existing, 1 editable, 2 fixed. */
+    public final int changeable;
     public final Map<String,String> headers;
     /** Ordered TVBox top-level parses endpoints inherited by this Spider source. */
     public final List<ParserEndpoint> parsers;
@@ -57,11 +59,11 @@ public final class VodSpiderSiteConfig {
     }
 
     private VodSpiderSiteConfig(String key, String name, String api, String jar, String ext,
-                                int timeoutSeconds, boolean searchable, boolean quickSearch,
+                                int timeoutSeconds, boolean searchable, boolean quickSearch, int changeable,
                                 Map<String,String> headers,List<ParserEndpoint> parsers,String rulesJson) {
         this.key=key; this.name=name; this.api=api; this.jar=jar; this.ext=ext;
         this.timeoutSeconds=timeoutSeconds; this.searchable=searchable;
-        this.quickSearch=quickSearch;
+        this.quickSearch=quickSearch; this.changeable=normalizeChangeable(changeable);
         this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));
         this.parsers=Collections.unmodifiableList(new ArrayList<>(parsers));
         this.rulesJson=rulesJson==null?"":rulesJson;
@@ -111,7 +113,8 @@ public final class VodSpiderSiteConfig {
         timeout=Math.max(1,Math.min(30,timeout));
         boolean searchable=site.optInt("searchable",1)!=0;
         boolean quick=site.optInt("quickSearch",1)!=0;
-        return new VodSpiderSiteConfig(key,name,api,jar,ext,timeout,searchable,quick,
+        int changeable=normalizeChangeable(site.optInt("changeable",1));
+        return new VodSpiderSiteConfig(key,name,api,jar,ext,timeout,searchable,quick,changeable,
                 parseHeaders(site.opt("header")),parseParsers(site.optJSONArray("parses")),
                 topLevelRules==null?"":topLevelRules.toString());
     }
@@ -157,7 +160,7 @@ public final class VodSpiderSiteConfig {
 
     public VodSpiderSiteConfig withParsers(List<ParserEndpoint> candidates) {
         return new VodSpiderSiteConfig(key,name,api,jar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,candidates==null?Collections.emptyList():candidates,rulesJson);
+                searchable,quickSearch,changeable,headers,candidates==null?Collections.emptyList():candidates,rulesJson);
     }
 
     private static boolean isRelativeConfigReference(String value) {
@@ -219,18 +222,18 @@ public final class VodSpiderSiteConfig {
     public VodSpiderSiteConfig withName(String repositoryName) {
         String prefix=repositoryName==null||repositoryName.trim().isEmpty()?"":repositoryName.trim()+" · ";
         return new VodSpiderSiteConfig(key,prefix+name,api,jar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,parsers,rulesJson);
+                searchable,quickSearch,changeable,headers,parsers,rulesJson);
     }
 
     public VodSpiderSiteConfig withJar(String resolvedJar) {
         return new VodSpiderSiteConfig(key,name,api,resolvedJar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,parsers,rulesJson);
+                searchable,quickSearch,changeable,headers,parsers,rulesJson);
     }
 
     /** Returns the same descriptor with a config-relative script/API URL resolved. */
     public VodSpiderSiteConfig withApi(String resolvedApi) {
         return new VodSpiderSiteConfig(key,name,resolvedApi,jar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,parsers,rulesJson);
+                searchable,quickSearch,changeable,headers,parsers,rulesJson);
     }
 
     /** Stable, non-executable descriptor snapshot for the separate Spider registry. */
@@ -238,7 +241,7 @@ public final class VodSpiderSiteConfig {
         JSONObject object = new JSONObject().put("type", 3).put("key", key).put("name", name)
                 .put("api", api).put("jar", jar).put("ext", ext)
                 .put("timeout", timeoutSeconds).put("searchable", searchable)
-                .put("quickSearch", quickSearch).put("enabled", enabled);
+                .put("quickSearch", quickSearch).put("changeable", changeable).put("enabled", enabled);
         JSONObject headerObject = new JSONObject();
         for (Map.Entry<String,String> entry : headers.entrySet())
             headerObject.put(entry.getKey(), entry.getValue());
@@ -261,6 +264,8 @@ public final class VodSpiderSiteConfig {
         if(!rulesJson.isEmpty()) object.put("rules",new org.json.JSONArray(rulesJson));
         return object;
     }
+
+    private static int normalizeChangeable(int value) { return value>=0 && value<=2 ? value : 1; }
 
     private static String clean(String value) { return value==null?"":value.trim(); }
     private static boolean hasControl(String value) {
