@@ -575,6 +575,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   public void onCreate(Bundle b) {
     super.onCreate(b);
     com.github.catvod.Runtime.setContext(getApplicationContext());
+    com.github.catvod.Runtime.setDialog(VodSpiderDialogBridge::show);
     vodSpiderSessions=new VodSpiderSessionManager(getApplicationContext());
     installCrashDiagnosticsHandler();
      enqueueConfiguredEpgFeed();
