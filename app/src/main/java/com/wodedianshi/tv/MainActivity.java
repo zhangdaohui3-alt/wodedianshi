@@ -2801,7 +2801,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     wrap.addView(input,new LinearLayout.LayoutParams(-1,dp(150)));
     AlertDialog dialog=new AlertDialog.Builder(this).setTitle("导入影视源")
         .setView(wrap).setNeutralButton("管理已有源",(d,w)->manageVodSources())
-        .setNegativeButton("取消",null).setPositiveButton("导入",null).create();
+        .setNegativeButton("添加手动源",(d,w)->openVodSingleSourceDialog())
+        .setPositiveButton("导入",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
       String pastedConfig=input.getText().toString();
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
@@ -2873,7 +2874,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       loadVodCatalogue(activeVodCategory,currentVodPanel,currentVodStatus,currentVodResults,true);
   }
 
-  private void manageVodSources(){
+  private void manageVodSources(){manageVodSources(-1);}
+
+  private void manageVodSources(int category){
     worker.execute(()->{
       VodSourceRegistryStore.RegistrySnapshot snapshot=
           VodSourceRegistryStore.readRegistry(getApplicationContext());
@@ -2904,7 +2907,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(!autoStatus.isEmpty())message+="\n自动验源："+autoStatus;
           new AlertDialog.Builder(this).setTitle("影视源管理")
               .setMessage(message)
-              .setNegativeButton("单条手动添加",(dialog,which)->openVodSingleSourceDialog())
               .setNeutralButton("搜索源",(dialog,which)->startManualVodGitHubSearch())
               .setPositiveButton("批量导入配置",(dialog,which)->openVodSourceImportDialog())
               .show();
@@ -2918,6 +2920,41 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(source.origin==VodSourceDefinition.Origin.MANUAL)orderedSources.add(source);
         sources.clear();
         sources.addAll(orderedSources);
+        // Select a source category first; manual sources are a first-class category,
+        // never an "add one source" action inside the existing-source manager.
+        if(category<0){
+          int automaticCount=0,manualCount=0;
+          for(VodSourceDefinition source:sources){
+            if(source.origin==VodSourceDefinition.Origin.MANUAL)manualCount++;
+            else automaticCount++;
+          }
+          String[] categories={
+              "自动 / 导入源（"+automaticCount+"）",
+              "手动源（"+manualCount+"）",
+              "Spider源（"+spiderSites.size()+"）"
+          };
+          new AlertDialog.Builder(this).setTitle("影视源分类")
+              .setItems(categories,(dialog,which)->manageVodSources(which))
+              .setNegativeButton("取消",null).show();
+          return;
+        }
+        if(category==0){
+          sources.removeIf(source->source.origin==VodSourceDefinition.Origin.MANUAL);
+          spiderSites.clear();
+        }else if(category==1){
+          sources.removeIf(source->source.origin!=VodSourceDefinition.Origin.MANUAL);
+          spiderSites.clear();
+        }else if(category==2){
+          sources.clear();
+        }
+        if(sources.isEmpty()&&spiderSites.isEmpty()){
+          String categoryName=category==1?"手动源":category==2?"Spider源":"自动 / 导入源";
+          new AlertDialog.Builder(this).setTitle(categoryName)
+              .setMessage("这个分类还没有来源。")
+              .setPositiveButton("返回分类",(dialog,which)->manageVodSources(-1))
+              .setNegativeButton("关闭",null).show();
+          return;
+        }
         // TVBox-style contextual selection: tapping a source enters selection mode.
         // The bulk-select action only appears after the first source is selected.
         final boolean[] selected=new boolean[sources.size()+spiderSites.size()];
@@ -2947,7 +2984,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           labels[sources.size()+i]="【Spider源】 "+(entry.enabled?"[✓ 启用] ":"[○ 停用] ")
               +entry.site.name+" · TVBox type=3";
         }
-        String managerTitle="影视源管理（按质量排序 · 普通源 "+enabledCount+"/"+sources.size()
+        String categoryTitle=category==1?"手动源":category==2?"Spider源":"自动 / 导入源";
+        String managerTitle=categoryTitle+"（按质量排序 · 已启用 "+enabledCount+"/"+sources.size()
             +"；Spider "+spiderEnabled+"/"+spiderSites.size()+"）";
         android.widget.LinearLayout titleBar=new android.widget.LinearLayout(this);
         titleBar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -2981,8 +3019,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               ((AlertDialog)dialog).getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(selectedCount[0]>0);
             })
             .setPositiveButton("操作所选",null)
-            .setNeutralButton("搜索源",null)
-            .setNegativeButton("单条手动添加",null).create();
+            .setNeutralButton("切换分类",null)
+            .setNegativeButton("关闭",null).create();
         manager.setOnShowListener(ignored->{
           manager.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
           manager.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
@@ -3023,11 +3061,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           });
           manager.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
             manager.dismiss();
-            startManualVodGitHubSearch();
-          });
-          manager.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{
-            manager.dismiss();
-            openVodSingleSourceDialog();
+            manageVodSources(-1);
           });
           manager.setOnKeyListener((dialog,keyCode,event)->{
             if(keyCode==android.view.KeyEvent.KEYCODE_BACK
