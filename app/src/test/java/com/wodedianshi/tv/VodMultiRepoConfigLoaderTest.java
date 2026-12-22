@@ -1,0 +1,43 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.junit.Assert.*;
+
+public class VodMultiRepoConfigLoaderTest {
+    @Test public void loadsEveryDepotEntryAndRetainsRepositoryLabels() {
+        Map<String,String> configs=new HashMap<>();
+        configs.put("https://example.test/a.json",
+                "{\"sites\":[{\"key\":\"a\",\"name\":\"A站\",\"type\":1,\"api\":\"https://a.test/api.php/provide/vod\"}]}");
+        configs.put("https://example.test/b.json",
+                "{\"spider\":\"https://example.test/spider.jar\",\"sites\":[{\"key\":\"b\",\"name\":\"B站\",\"type\":1,\"api\":\"https://b.test/api.php/provide/vod\"},{\"key\":\"csp_demo\",\"name\":\"Spider站\",\"type\":3,\"api\":\"csp_Demo\"}]}");
+        String depot="{\"urls\":[{\"name\":\"仓库甲\",\"url\":\"https://example.test/a.json\"},{\"name\":\"仓库乙\",\"url\":\"https://example.test/b.json\"}]}";
+        VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
+                url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
+        assertEquals(2,result.repositories.size());
+        assertEquals(2,result.sources.size());
+        assertTrue(result.sources.get(0).name.startsWith("仓库甲 · "));
+        assertTrue(result.sources.get(1).name.startsWith("仓库乙 · "));
+        assertEquals(1,result.spiders.size());
+        assertTrue(result.spiders.get(0).name.startsWith("仓库乙 · "));
+        assertEquals("https://example.test/spider.jar",result.spiders.get(0).jar);
+        assertTrue(result.failures.toString(),result.failures.isEmpty());
+    }
+
+    @Test public void expandsNestedDepotsAndStopsUrlLoops() {
+        Map<String,String> configs=new HashMap<>();
+        configs.put("https://example.test/nested.json",
+                "{\"urls\":[{\"name\":\"内层仓\",\"url\":\"https://example.test/a.json\"}]}");
+        configs.put("https://example.test/a.json",
+                "{\"sites\":[{\"key\":\"a\",\"name\":\"A站\",\"type\":1,\"api\":\"https://a.test/api.php/provide/vod\"}]}");
+        String depot="{\"urls\":[{\"name\":\"外层\",\"url\":\"https://example.test/nested.json\"},{\"name\":\"重复\",\"url\":\"https://example.test/nested.json\"}]}";
+        VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
+                url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
+        assertEquals(1,result.sources.size());
+        assertEquals(1,result.repositories.size());
+        assertTrue(result.sources.get(0).name.startsWith("内层仓 · "));
+    }
+}
