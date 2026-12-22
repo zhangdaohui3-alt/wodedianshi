@@ -93,6 +93,18 @@ public final class VodEpisodeRoutePolicy {
                     0, 0, sourceId.trim(), episodeId.trim(), headers);
         }
 
+        /** Creates a validated direct-media fallback candidate (Archive renditions, etc.). */
+        public static Candidate direct(String sourceName, String episodeName, String url,
+                                       int sourceIndex, int episodeIndex) {
+            if (sourceIndex < 0 || episodeIndex < 0 || !SourceSelectionPolicy.isHttpUrl(url))
+                throw new IllegalArgumentException("direct media route and indexes are required");
+            String safeSource = sourceName == null || sourceName.trim().isEmpty()
+                    ? "直接媒体" : sourceName.trim();
+            String safeEpisode = episodeName == null || episodeName.trim().isEmpty()
+                    ? "正片" : episodeName.trim();
+            return new Candidate(safeSource, safeEpisode, url.trim(), sourceIndex, episodeIndex);
+        }
+
         /** Creates a same-episode fallback candidate from a CatVod quality entry. */
         public static Candidate spiderQuality(String qualityName, String url, int qualityIndex) {
             String name = qualityName == null || qualityName.trim().isEmpty()
