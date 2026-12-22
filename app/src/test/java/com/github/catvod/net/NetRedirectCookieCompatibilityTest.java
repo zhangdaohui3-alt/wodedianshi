@@ -65,7 +65,7 @@ public class NetRedirectCookieCompatibilityTest {
             source.enqueue(new MockResponse().setResponseCode(302)
                     .addHeader("Location", target.url("/resource").toString())
                     .addHeader("Set-Cookie", "source=private; Path=/"));
-            target.enqueue(new MockResponse().setBody("target"));
+            target.enqueue(new MockResponse().addHeader("Set-Cookie", "from-target=ok; Path=/").setBody("target"));
 
             try (Net session = owner.session()) {
                 session.setCookie(source.url("/").toString(), "source=private; Path=/");
@@ -82,6 +82,8 @@ public class NetRedirectCookieCompatibilityTest {
                 assertEquals(null, second.getHeader("Authorization"));
                 assertTrue(second.getHeader("Cookie").contains("target=allowed"));
                 assertTrue(!second.getHeader("Cookie").contains("source=private"));
+                assertTrue(session.getCookie(source.url("/").toString()).indexOf("from-target=ok") < 0);
+                assertTrue(session.getCookie(target.url("/").toString()).contains("from-target=ok"));
             }
         }
     }
