@@ -35,9 +35,13 @@ public class CatVodNetCompatibilityTest {
                 requestReceived.countDown();
                 int value = socket.getInputStream().read();
                 cleanDisconnect.set(value == -1);
-            } catch (Exception ignored) {
-                // A reset is also evidence that the client actively disconnected.
+            } catch (java.net.SocketTimeoutException timedOut) {
+                cleanDisconnect.set(false);
+            } catch (java.io.IOException disconnected) {
+                // EOF or a reset is evidence that the client actively disconnected.
                 cleanDisconnect.set(true);
+            } catch (Exception unexpected) {
+                cleanDisconnect.set(false);
             } finally {
                 clientDisconnected.countDown();
             }
