@@ -260,4 +260,24 @@ public class VodSourceImportParserTest {
             assertTrue(site.rulesJson.contains("m3u8"));
         }
     }
+
+    @Test public void resolvesRelativeTvBoxParserEndpointsAgainstChildDepotConfig() {
+        String json = "{\"spider\":\"./spider.jar\","
+                + "\"parses\":["
+                + "{\"name\":\"JSON解析\",\"type\":1,\"url\":\"../parse/json.php?url=\"},"
+                + "{\"name\":\"JAR解析\",\"type\":2,\"url\":\"ParserA\"}],"
+                + "\"sites\":[{\"type\":3,\"key\":\"demo\",\"name\":\"Demo\","
+                + "\"api\":\"csp_Demo\"}]}";
+        java.util.List<VodSpiderSiteConfig> sites = VodSourceImportParser.parseSpiderSites(
+                json, "https://cdn.example/configs/depots/vod/config.json");
+        assertEquals(1, sites.size());
+        VodSpiderSiteConfig site = sites.get(0);
+        assertEquals("https://cdn.example/configs/depots/vod/spider.jar", site.jar);
+        assertEquals(2, site.parsers.size());
+        assertEquals("https://cdn.example/configs/depots/parse/json.php?url=",
+                site.parsers.get(0).url);
+        assertEquals("ParserA", site.parsers.get(1).url);
+    }
+
+
 }
