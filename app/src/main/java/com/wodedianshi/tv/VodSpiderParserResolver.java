@@ -314,7 +314,7 @@ public final class VodSpiderParserResolver {
         if(parsed==null)throw new IOException(endpoint.name+" 未返回可播放地址");
         // Parser-specific headers are part of the playback contract too; do not
         // lose them after using them to fetch the parser response.
-        return new Resolved(parsed.url,VodRequestHeaders.merge(parserHeaders,parsed.headers));
+        return new Resolved(parsed.url,mergeParserResultHeaders(requestHeaders,endpoint.headers,parsed.headers));
     }
 
     private static boolean isSupportedCandidate(VodSpiderSiteConfig.ParserEndpoint parser,String flag){
@@ -418,6 +418,11 @@ public final class VodSpiderParserResolver {
         Resolved parsed=parseResponse(response.bodyUtf8());
         if(parsed==null)throw new IOException("T4外部解析器未返回可播放媒体地址");
         return new Resolved(parsed.url,VodRequestHeaders.merge(requestHeaders,parsed.headers));
+    }
+
+    static Map<String,String> mergeParserResultHeaders(Map<String,String> requestHeaders,
+            Map<String,String> parserHeaders,Map<String,String> responseHeaders) {
+        return VodRequestHeaders.merge(VodRequestHeaders.merge(requestHeaders,parserHeaders),responseHeaders);
     }
 
     static String buildRequestUrl(String parser, String mediaPageUrl) throws Exception {
