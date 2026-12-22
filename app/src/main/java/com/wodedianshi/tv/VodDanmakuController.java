@@ -210,6 +210,7 @@ final class VodDanmakuController {
 
     void release() {
         releaseCurrent();
+        loader.shutdownNow();
     }
 
     private void releaseCurrent() {
