@@ -54,6 +54,38 @@ public class NetRedirectCookieCompatibilityTest {
         }
     }
 
+
+    @Test public void crossOriginRedirectDropsCredentialsAndUsesTargetScopedCookies()
+            throws Exception {
+        try (MockWebServer source = new MockWebServer();
+             MockWebServer target = new MockWebServer();
+             Net owner = new Net()) {
+            source.enqueue(new MockResponse().setResponseCode(302)
+                    .addHeader("Location", target.url("/resource").toString())
+                    .addHeader("Set-Cookie", "source=private; Path=/"));
+            target.enqueue(new MockResponse().setBody("target"));
+            source.start();
+            target.start();
+
+            try (Net session = owner.session()) {
+                session.setCookie(source.url("/").toString(), "source=private; Path=/");
+                session.setCookie(target.url("/").toString(), "target=allowed; Path=/");
+                java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+                headers.put("Authorization", "Bearer private");
+                assertEquals("target", session.get(source.url("/start").toString(), headers));
+
+                RecordedRequest first = source.takeRequest(3, TimeUnit.SECONDS);
+                RecordedRequest second = target.takeRequest(3, TimeUnit.SECONDS);
+                assertNotNull(first);
+                assertNotNull(second);
+                assertEquals("Bearer private", first.getHeader("Authorization"));
+                assertEquals(null, second.getHeader("Authorization"));
+                assertTrue(second.getHeader("Cookie").contains("target=allowed"));
+                assertTrue(!second.getHeader("Cookie").contains("source=private"));
+            }
+        }
+    }
+
     @Test public void postBodyIsPreservedAfter307() throws Exception {
         try (MockWebServer server = new MockWebServer(); Net net = new Net()) {
             server.enqueue(new MockResponse().setResponseCode(307)
