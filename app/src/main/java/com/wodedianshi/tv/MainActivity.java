@@ -4233,10 +4233,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(segment.endMs<0L&&duration<=position)continue;
           long target=segment.endMs<0L?duration:segment.endMs;
           if(target<=position){applied[i]=true;continue;}
-          applied[i]=true;
           if(vodSeekTo(target)){
+            applied[i]=true;
             saveLiveDiagnostic("VOD_SPIDER_SKIP","type="+segment.type
                 +" fromMs="+position+" toMs="+target);
+          }else{
+            // A transient seek rejection must not permanently consume this skip marker.
+            uiHandler.postDelayed(this,1000L);
+            return;
           }
           break;
         }
