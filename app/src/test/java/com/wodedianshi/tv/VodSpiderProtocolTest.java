@@ -220,6 +220,17 @@ public class VodSpiderProtocolTest {
         assertEquals("4K",result.url);
     }
 
+    @Test public void catVodQualityFallbackStartsAfterSelectedThenWrapsOnce() throws Exception {
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
+                "{\\"url\\":{\\"values\\":["
+                + "\\"https://cdn.example/480.m3u8\\","
+                + "\\"https://cdn.example/720.m3u8\\","
+                + "\\"https://cdn.example/4k.m3u8\\"],\\"position\\":1}}");
+        assertEquals(java.util.Arrays.asList(2,0),
+                VodSpiderProtocol.orderedQualityFallbackIndexes(
+                        result.qualities,result.selectedQuality,result.url));
+    }
+
     @Test public void preservesCatVodParserRequiredStateWithoutTreatingPageAsMedia() throws Exception {
         VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
                 "{\"parse\":1,\"jx\":\"https://parser.example/?url=\","
