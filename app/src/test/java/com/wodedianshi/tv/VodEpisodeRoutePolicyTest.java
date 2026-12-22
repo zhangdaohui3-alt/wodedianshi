@@ -162,6 +162,30 @@ public class VodEpisodeRoutePolicyTest {
                 candidates.get(127).url));
     }
 
+    @Test public void directMediaRenditionsAdvanceAfterTheFirstDevicePlaybackFails() {
+        List<VodEpisodeRoutePolicy.Candidate> candidates = java.util.Arrays.asList(
+                VodEpisodeRoutePolicy.Candidate.direct("Internet Archive · h264.mp4",
+                        "正片", "https://archive.example/h264.mp4", 0, 0),
+                VodEpisodeRoutePolicy.Candidate.direct("Internet Archive · mpeg4.mp4",
+                        "正片", "https://archive.example/mpeg4.mp4", 0, 1),
+                VodEpisodeRoutePolicy.Candidate.direct("Internet Archive · webm.webm",
+                        "正片", "https://archive.example/webm.webm", 0, 2));
+        assertEquals(1, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                "https://archive.example/h264.mp4"));
+        assertEquals(2, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                "https://archive.example/mpeg4.mp4"));
+        assertEquals(-1, VodEpisodeRoutePolicy.nextCandidateIndex(candidates,
+                "https://archive.example/webm.webm"));
+    }
+
+    @Test public void directMediaCandidateRejectsInvalidAddress() {
+        try {
+            VodEpisodeRoutePolicy.Candidate.direct("Archive", "正片",
+                    "file:///private/movie.mp4", 0, 0);
+            fail("expected invalid media route rejection");
+        } catch (IllegalArgumentException expected) { }
+    }
+
     @Test public void SpiderQualityCandidatesAdvanceInProviderOrderForAutomaticFailover() {
         List<VodEpisodeRoutePolicy.Candidate> candidates = java.util.Arrays.asList(
                 VodEpisodeRoutePolicy.Candidate.spiderQuality("1080P",
