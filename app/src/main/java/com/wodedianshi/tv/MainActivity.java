@@ -4483,7 +4483,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
         routeLicense,item.posterUrl);
     next.playbackHeaders=VodRequestHeaders.merge(item.playbackHeaders,candidate.requestHeaders);
-    next.spiderResolved=item.spiderResolved;
+    // Spider quality candidates are already-resolved media URLs, but they still
+    // belong to the same CatVod playback session. Preserve the provider metadata
+    // required by Media3 (DRM, subtitles, start offset) and the optional overlays;
+    // dropping these fields made a valid alternate quality fail after the first URL.
+    if(item.spiderResolved){
+      next.spiderResolved=true;
+      next.mediaFormat=item.mediaFormat;
+      next.playbackStartPositionMs=item.playbackStartPositionMs;
+      next.spiderSubtitles.addAll(item.spiderSubtitles);
+      next.spiderSkips.addAll(item.spiderSkips);
+      next.spiderDanmaku.addAll(item.spiderDanmaku);
+      next.spiderDrm=item.spiderDrm;
+    }
     for(int i=nextIndex+1;i<item.cmsRouteCandidates.size();i++)
       next.cmsRouteCandidates.add(item.cmsRouteCandidates.get(i));
     for(VodItem alternative:item.sourceAlternatives)
@@ -4494,7 +4506,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Complete the old engine-switch decision before the new playback session supersedes it.
     completePendingVodEngineRecovery(
         com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
-    startVodPlayback(next,Math.max(0L,resumePosition));
+    long routeResumePosition=Math.max(0L,resumePosition);
+    if(routeResumePosition==0L&&item.spiderResolved)
+      routeResumePosition=Math.max(0L,item.playbackStartPositionMs);
+    startVodPlayback(next,routeResumePosition);
     return true;
   }
 
@@ -7231,6 +7246,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             resolvedItem.t4PlayFlag=requested.t4PlayFlag;
             resolvedItem.t4RouteCandidates.addAll(requested.t4RouteCandidates);
             resolvedItem.cmsRouteCandidates.addAll(requested.cmsRouteCandidates);
+            // Keep the cross-provider pool after T4 playId resolution. Without this
+            // handoff, same-source T4 lines could fail and the exact-episode CMS/Spider
+            // alternatives silently disappeared before the actual media player started.
+            for(VodItem alternative:requested.sourceAlternatives)
+              addVodSourceAlternative(resolvedItem,alternative);
             startVodPlayback(resolvedItem,startPosition);
           });
         });
