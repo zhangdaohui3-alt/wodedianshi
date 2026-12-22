@@ -108,10 +108,15 @@ public final class VodMultiRepoConfigLoader {
                 List<VodSpiderSiteConfig> spiders=VodSourceImportParser.parseSpiderSites(body,entry.url);
                 for(VodSpiderSiteConfig spider:spiders) {
                     VodSpiderSiteConfig labelled=spider.withName(repoName);
-                    uniqueSpiders.putIfAbsent(labelled.key+"|"+labelled.api,labelled);
+                    uniqueSpiders.putIfAbsent(labelled.key+"|"+labelled.api+"|"+labelled.jar,labelled);
                 }
                 result.repositories.add(repoName);
-                for(String rejected:parsed.rejected) result.failures.add(repoName+"："+rejected);
+                for(String rejected:parsed.rejected) {
+                    // type=3 is imported into the separate Spider registry above;
+                    // do not report a successfully imported Spider as a failed CMS source.
+                    if(!spiders.isEmpty() && rejected.contains("TVBox type=3")) continue;
+                    result.failures.add(repoName+"："+rejected);
+                }
                 if(parsed.sources.isEmpty()&&spiders.isEmpty())
                     result.failures.add(repoName+"：未识别到受支持的影视站点");
             } catch(Exception error) {
