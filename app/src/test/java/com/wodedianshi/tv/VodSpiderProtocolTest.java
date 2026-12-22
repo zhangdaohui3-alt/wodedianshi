@@ -205,6 +205,36 @@ public class VodSpiderProtocolTest {
         assertEquals("https://cdn.example/a.mp4",object.url);
     }
 
+    @Test public void catVodPositionUsesOriginalValuesIndexWhenInvalidQualityEntriesAreSkipped() throws Exception {
+        org.json.JSONObject root=new org.json.JSONObject();
+        org.json.JSONObject url=new org.json.JSONObject();
+        org.json.JSONArray values=new org.json.JSONArray();
+        values.put(new org.json.JSONObject().put("n","无效线路").put("v","file:///not-media.mp4"));
+        values.put(new org.json.JSONObject().put("n","标清").put("v","https://cdn.example/480.m3u8"));
+        values.put(new org.json.JSONObject().put("n","4K").put("v","https://cdn.example/4k.m3u8"));
+        url.put("values",values).put("position",2);
+        root.put("url",url);
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(root.toString());
+        assertEquals(2,result.qualities.size());
+        assertEquals(1,result.selectedQuality);
+        assertEquals("https://cdn.example/4k.m3u8",result.url);
+    }
+
+    @Test public void catVodQualityFallbackStartsAfterSelectedThenWrapsOnce() throws Exception {
+        org.json.JSONObject root=new org.json.JSONObject();
+        org.json.JSONObject url=new org.json.JSONObject();
+        org.json.JSONArray values=new org.json.JSONArray();
+        values.put(new org.json.JSONObject().put("n","480P").put("v","https://cdn.example/480.m3u8"));
+        values.put(new org.json.JSONObject().put("n","720P").put("v","https://cdn.example/720.m3u8"));
+        values.put(new org.json.JSONObject().put("n","4K").put("v","https://cdn.example/4k.m3u8"));
+        url.put("values",values).put("position",1);
+        root.put("url",url);
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(root.toString());
+        assertEquals(java.util.Arrays.asList(2,0),
+                VodSpiderProtocol.orderedQualityFallbackIndexes(
+                        result.qualities,result.selectedQuality,result.url));
+    }
+
     @Test public void preservesCatVodParserRequiredStateWithoutTreatingPageAsMedia() throws Exception {
         VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
                 "{\"parse\":1,\"jx\":\"https://parser.example/?url=\","

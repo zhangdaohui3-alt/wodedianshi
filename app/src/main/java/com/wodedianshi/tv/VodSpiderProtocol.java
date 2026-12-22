@@ -313,9 +313,34 @@ public final class VodSpiderProtocol {
         }
     }
 
+    /**
+     * CatVod quality fallback order: try the quality after the selected one first,
+     * wrap once to the beginning, and never retry the selected URL itself.
+     */
+    static java.util.List<Integer> orderedQualityFallbackIndexes(
+            java.util.List<Quality> qualities,int selectedQuality,String selectedUrl) {
+        if(qualities==null||qualities.size()<2)return java.util.Collections.emptyList();
+        int size=qualities.size();
+        int start=selectedQuality>=0&&selectedQuality<size?(selectedQuality+1)%size:0;
+        String selectedKey=SourceSelectionPolicy.endpointKey(selectedUrl);
+        java.util.HashSet<String> seen=new java.util.HashSet<>();
+        seen.add(selectedKey);
+        java.util.ArrayList<Integer> indexes=new java.util.ArrayList<>();
+        for(int offset=0;offset<size;offset++){
+            int index=(start+offset)%size;
+            Quality quality=qualities.get(index);
+            if(quality==null||!SourceSelectionPolicy.isHttpUrl(quality.url))continue;
+            if(!seen.add(SourceSelectionPolicy.endpointKey(quality.url)))continue;
+            indexes.add(index);
+        }
+        return java.util.Collections.unmodifiableList(indexes);
+    }
+
     private static MediaValue parseMediaValue(Object raw) {
         ArrayList<Quality> qualities=new ArrayList<>();
         int requested=0;
+        int selected=0;
+        boolean selectedFound=false;
         if(raw instanceof String) {
             addQuality(qualities,"默认",(String)raw);
         } else if(raw instanceof JSONArray) {
@@ -327,8 +352,13 @@ public final class VodSpiderProtocol {
             } else {
                 for(int i=0;i<array.length() && qualities.size()<MAX_QUALITIES;i++) {
                     Object item=array.opt(i);
+                    int before=qualities.size();
                     if(item instanceof JSONObject) addQualityObject(qualities,(JSONObject)item);
                     else if(item instanceof String) addQuality(qualities,"线路 "+(i+1),(String)item);
+                    if(i==requested && qualities.size()>before) {
+                        selected=before;
+                        selectedFound=true;
+                    }
                 }
             }
         } else if(raw instanceof JSONObject) {
@@ -338,12 +368,19 @@ public final class VodSpiderProtocol {
             if(values!=null) {
                 for(int i=0;i<values.length() && qualities.size()<MAX_QUALITIES;i++) {
                     JSONObject item=values.optJSONObject(i);
+                    int before=qualities.size();
                     if(item!=null) addQualityObject(qualities,item);
+                    // CatVod position indexes the original values array, not the
+                    // compacted list after invalid/non-HTTP entries are discarded.
+                    if(i==requested && qualities.size()>before) {
+                        selected=before;
+                        selectedFound=true;
+                    }
                 }
             }
             if(qualities.isEmpty()) addQuality(qualities,"默认",object.optString("url",""));
         }
-        int selected=qualities.isEmpty()?0:Math.max(0,Math.min(requested,qualities.size()-1));
+        if(!selectedFound) selected=0;
         return new MediaValue(qualities,selected);
     }
 
