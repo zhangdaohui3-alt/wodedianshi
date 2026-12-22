@@ -2805,7 +2805,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setPositiveButton("导入",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
       String pastedConfig=input.getText().toString();
-      boolean remoteConfigUrl=pastedConfig.matches("(?is)^https?://\\\\S+$")
+      boolean remoteConfigUrl=(pastedConfig.startsWith("http://")||pastedConfig.startsWith("https://"))
           &&(pastedConfig.contains("/c/")||pastedConfig.toLowerCase(java.util.Locale.ROOT).contains(".json")
               ||pastedConfig.contains("/dc")||pastedConfig.toLowerCase(java.util.Locale.ROOT).contains("config"));
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
