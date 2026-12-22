@@ -4566,8 +4566,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             break;
           }
           String[] parts=alternative.identifier.split(":",-1);
-          if(parts.length!=3||!parts[0].equals("spider"))continue;
+          if((parts.length!=3&&parts.length!=5)||!parts[0].equals("spider"))continue;
           String siteKey=parts[1],vodId=decodeSpiderPart(parts[2]);
+          String preferredFlag=parts.length==5?decodeSpiderPart(parts[3]):"";
+          String preferredEpisodeId=parts.length==5?decodeSpiderPart(parts[4]):"";
           if(vodId.isEmpty())continue;
           try{
             VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
@@ -4580,8 +4582,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(candidate!=null&&(vodId.equals(candidate.id)||records.size()==1)){record=candidate;break;}
             if(record==null)continue;
             for(VodSpiderEpisodeParser.Line line:VodSpiderEpisodeParser.parse(record.playFrom,record.playUrl)){
+              if(!preferredFlag.isEmpty()&&!preferredFlag.equals(line.name))continue;
               for(VodSpiderEpisodeParser.Episode episode:line.episodes){
                 if(!wanted.equals(normalizeSpiderEpisodeName(episode.name)))continue;
+                if(!preferredEpisodeId.isEmpty()&&!preferredEpisodeId.equals(episode.id))continue;
                 next=new VodItem((record.title.isEmpty()?item.title:record.title)+" · "+episode.name,
                     spiderEpisodeIdentifier(siteKey,vodId,line.name,episode.id),"",
                     "Spider · "+site.name+" · "+line.name+" · "+episode.name,
@@ -6677,10 +6681,31 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     new AlertDialog.Builder(this).setTitle(item.title)
         .setMessage(detail.length()==0?"选择播放线路和剧集":detail.toString())
         .setItems(labels.toArray(new String[0]),(dialog,which)->{
-          if(which>=0&&which<episodes.size())startVodPlayback(episodes.get(which),0);
-        }).setPositiveButton("播放第一集",(dialog,which)->startVodPlayback(episodes.get(0),0))
+          if(which>=0&&which<episodes.size())startSpiderEpisodeWithAlternatives(episodes,which,0);
+        }).setPositiveButton("播放第一集",(dialog,which)->startSpiderEpisodeWithAlternatives(episodes,0,0))
         .setNegativeButton("返回",null).show();
   }
+
+  /** Build a forward-only same-episode route queue across every Spider playFrom line. */
+  private void startSpiderEpisodeWithAlternatives(List<VodItem> episodes,int selectedIndex,long resumePosition){
+    if(episodes==null||selectedIndex<0||selectedIndex>=episodes.size())return;
+    VodItem selected=episodes.get(selectedIndex);
+    String wanted=normalizeSpiderEpisodeName(spiderEpisodeName(selected));
+    // Try lines after the chosen line first, then earlier lines. The selected line
+    // itself is excluded, and each alternative is consumed only once by the retry queue.
+    for(int i=selectedIndex+1;i<episodes.size();i++){
+      VodItem candidate=episodes.get(i);
+      if(candidate!=null&&wanted.equals(normalizeSpiderEpisodeName(spiderEpisodeName(candidate))))
+        addVodSourceAlternative(selected,candidate);
+    }
+    for(int i=0;i<selectedIndex;i++){
+      VodItem candidate=episodes.get(i);
+      if(candidate!=null&&wanted.equals(normalizeSpiderEpisodeName(spiderEpisodeName(candidate))))
+        addVodSourceAlternative(selected,candidate);
+    }
+    startVodPlayback(selected,Math.max(0L,resumePosition));
+  }
+
   private void playSpiderVodEpisode(VodItem item,long startPosition){
     String[] parts=item.identifier.split(":",-1);
     if(parts.length!=5){toast("Spider剧集编号无效");return;}
