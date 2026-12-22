@@ -1103,6 +1103,54 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return invoke("playerContent", new Object[]{flag, id, vipFlags == null ? Collections.emptyList() : vipFlags}, 15000);
     }
 
+    /** Runs the CatVod QuickJS danmaku hook and relays bounded batches to the host. */
+    @Override public synchronized AutoCloseable danmaku(String id, Consumer<JSONObject> emit)
+            throws Exception {
+        ensureOpen();
+        if (id == null || id.trim().isEmpty() || emit == null)
+            throw new IllegalArgumentException("Danmaku ID and emit callback are required");
+        String token = decodeSpiderString(invoke("__mytvStartDanmaku", new Object[]{id}, 10000));
+        if (token.isEmpty()) return null;
+        AtomicBoolean stopped = new AtomicBoolean();
+        final ScheduledFuture<?>[] polling = new ScheduledFuture<?>[1];
+        final AutoCloseable[] ownedReference = new AutoCloseable[1];
+        AutoCloseable owned = () -> {
+            if (!stopped.compareAndSet(false, true)) return;
+            ScheduledFuture<?> task = polling[0];
+            if (task != null) task.cancel(false);
+            danmakuSubscriptions.remove(ownedReference[0]);
+            if (!closed) invoke("__mytvStopDanmaku", new Object[]{token}, 5000);
+        };
+        ownedReference[0] = owned;
+        danmakuSubscriptions.add(owned);
+        try {
+            polling[0] = DANMAKU_POLLERS.scheduleWithFixedDelay(() -> {
+                if (stopped.get() || closed) return;
+                try {
+                    String batch = invoke("__mytvPollDanmaku", new Object[]{token}, 5000);
+                    JSONArray items = new JSONArray(batch == null || batch.trim().isEmpty() ? "[]" : batch);
+                    for (int n = 0; n < items.length(); n++) {
+                        JSONObject item = items.optJSONObject(n);
+                        if (item != null && !stopped.get()) {
+                            try { emit.accept(item); }
+                            catch (RuntimeException callbackFailure) {
+                                Log.w("MyTVSpider", "Danmaku callback failed", callbackFailure);
+                            }
+                        }
+                    }
+                } catch (Exception pollFailure) {
+                    if (!stopped.get() && !closed)
+                        Log.w("MyTVSpider", "QuickJS danmaku poll failed", pollFailure);
+                }
+            }, 0, 250, TimeUnit.MILLISECONDS);
+        } catch (RuntimeException schedulingFailure) {
+            try { owned.close(); } catch (Exception ignored) { }
+            throw schedulingFailure;
+        }
+        return owned;
+    }
+
+
     /** CatVod liveContent returns raw TXT/M3U or JSON text, not a JSON-quoted string. */
     @Override public String liveContent(String url) throws Exception {
         return decodeSpiderString(invoke("liveContent", new Object[]{url == null ? "" : url}, 15000));
