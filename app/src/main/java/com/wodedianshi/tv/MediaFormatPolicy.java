@@ -25,6 +25,34 @@ public final class MediaFormatPolicy {
         }
     }
 
+    /**
+     * Normalizes only explicit streaming-manifest/container hints supplied by a
+     * trusted Spider response. Unknown values deliberately fall back to URL
+     * inference and Media3 extractor sniffing.
+     */
+    public static String normalizeFormatHint(String format) {
+        if (format == null || format.trim().isEmpty()) return null;
+        String value = format.trim().toLowerCase(Locale.ROOT);
+        if (HLS.equalsIgnoreCase(value) || "hls".equals(value)
+                || "m3u8".equals(value) || value.contains("mpegurl")) return HLS;
+        if (DASH.equalsIgnoreCase(value) || "dash".equals(value)
+                || "mpd".equals(value)) return DASH;
+        if (MPEG_TS.equalsIgnoreCase(value) || "ts".equals(value)
+                || "mpegts".equals(value) || "mpeg-ts".equals(value)
+                || "m2ts".equals(value)) return MPEG_TS;
+        if (SMOOTH_STREAMING.equalsIgnoreCase(value) || "ss".equals(value)
+                || "smoothstreaming".equals(value) || "smooth-streaming".equals(value))
+            return SMOOTH_STREAMING;
+        // Do not force progressive formats (MP4/MKV/FLV) into a manifest
+        // parser; let Media3's normal extractor select the right demuxer.
+        return null;
+    }
+
+    public static String inferMimeType(String address, String formatHint) {
+        String explicit = normalizeFormatHint(formatHint);
+        return explicit != null ? explicit : inferMimeType(address);
+    }
+
     public static String inferMimeType(String address) {
         if (address == null || address.trim().isEmpty()) return null;
         String value = address.trim().toLowerCase(Locale.ROOT);
