@@ -7307,7 +7307,33 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     PlayerView pv=new PlayerView(this);pv.setUseController(false);pv.setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER);pv.setFocusable(false);pv.setFocusableInTouchMode(false);int vodAspect=getSharedPreferences("mytv",0).getInt("vod_aspect_mode",0);pv.setResizeMode(vodAspect==1?androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM:vodAspect==2?androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL:androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
     stage.addView(pv,new FrameLayout.LayoutParams(-1,-1));
     VLCVideoLayout vodVlcView=new VLCVideoLayout(this);vodVlcVideoLayout=vodVlcView;vodVlcView.setVisibility(View.GONE);stage.addView(vodVlcView,new FrameLayout.LayoutParams(-1,-1));
-    if(item.spiderDanmaku!=null&&!item.spiderDanmaku.isEmpty()){
+    if(item.spiderResolved){
+      final VodDanmakuController controller=new VodDanmakuController(this);
+      vodDanmakuController[0]=controller;
+      controller.start(stage,item.spiderDanmaku,item.playbackHeaders,startPosition,true);
+      // Reuse the active CatVod site/session and its existing danmaku(id, emit) contract.
+      String[] spiderDanmakuParts=item.identifier==null?new String[0]:item.identifier.split(":",-1);
+      if(spiderDanmakuParts.length==5&&vodSpiderSessions!=null){
+        final String siteKey=spiderDanmakuParts[1];
+        final String episodeId=decodeSpiderPart(spiderDanmakuParts[4]);
+        vodSourceWorker.execute(()->{
+          AutoCloseable subscription=null;
+          try{
+            VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
+            if(site!=null&&episodeId!=null&&!episodeId.isEmpty())
+              subscription=vodSpiderSessions.danmaku(site,episodeId,controller::acceptLive);
+          }catch(Exception ignored){
+            // Optional live danmaku must never fail or delay the video route.
+          }
+          final AutoCloseable result=subscription;
+          uiHandler.post(()->{
+            if(vodDanmakuController[0]==controller&&activeVodItem==item
+                &&vodPlayerDialog==d&&d.isShowing())controller.setLiveSubscription(result);
+            else if(result!=null)try{result.close();}catch(Exception ignored){}
+          });
+        });
+      }
+    }else if(item.spiderDanmaku!=null&&!item.spiderDanmaku.isEmpty()){
       vodDanmakuController[0]=new VodDanmakuController(this);
       vodDanmakuController[0].start(stage,item.spiderDanmaku,item.playbackHeaders,startPosition);
     }
