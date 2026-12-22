@@ -218,6 +218,17 @@ public class VodSpiderParserResolverTest {
     }
 
 
+    @Test public void appendsCatVodExtToParserUrlsWithoutQueryAndBeforeFragment() throws Exception {
+        VodSpiderSiteConfig.ParserEndpoint parser=new VodSpiderSiteConfig.ParserEndpoint(
+                "JSON","https://parser.example/jx#section",1,Collections.emptyList(),
+                Collections.emptyMap(),"{\\"token\\":\\"site-token\\"}");
+        String result=VodSpiderParserResolver.parserExtUrl(parser);
+        assertNotNull(result);
+        assertEquals(true,result.startsWith("https://parser.example/jx?cat_ext="));
+        assertEquals(true,result.endsWith("#section"));
+        assertEquals(true,result.contains("cat_ext="));
+    }
+
     @Test public void preservesUnknownTvBoxExtensionFieldsForJarParsers() throws Exception {
         VodSpiderSiteConfig.ParserEndpoint parser=new VodSpiderSiteConfig.ParserEndpoint(
                 "JAR","ParserA",2,Collections.singletonList("qq"),
