@@ -4222,6 +4222,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(applied[i])continue;
           VodSpiderProtocol.SkipSegment segment=item.spiderSkips.get(i);
           if(segment==null||position<segment.startMs)continue;
+          if(segment.endMs<0L&&duration<=position)continue;
           long target=segment.endMs<0L?duration:segment.endMs;
           if(target<=position){applied[i]=true;continue;}
           applied[i]=true;
