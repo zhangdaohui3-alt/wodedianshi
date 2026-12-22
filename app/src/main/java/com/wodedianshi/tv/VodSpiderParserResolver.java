@@ -454,12 +454,28 @@ public final class VodSpiderParserResolver {
             for (int i = 0; i < names.length() && result.size() < 32; i++) {
                 String name = names.optString(i, "").trim();
                 String value = headers.optString(name, "");
-                if (name.matches("[-A-Za-z0-9!#$%&'*+.^_|~]{1,128}")
-                        && value.length() <= 4096 && !hasControl(name) && !hasControl(value))
-                    result.put(name, value);
+                putResolvedHeader(result,name,value);
             }
         }
+        // FongMi ParseJob.getHeader also accepts response-level aliases, not
+        // only a nested header/headers object. "ua" is normalized to User-Agent.
+        for(String name:new String[]{"User-Agent","ua","Referer","Cookie"}){
+            if(object.has(name)&&!object.isNull(name))
+                putResolvedHeader(result,name,object.optString(name,""));
+        }
         return result;
+    }
+
+    private static void putResolvedHeader(Map<String,String> headers,String rawName,String value){
+        String name=rawName==null?"":rawName.trim();
+        if("ua".equalsIgnoreCase(name))name="User-Agent";
+        if(!name.matches("[-A-Za-z0-9!#$%&'*+.^_|~]{1,128}")
+                ||value==null||value.length()>4096||hasControl(name)||hasControl(value))return;
+        String previous=null;
+        for(String existing:headers.keySet())
+            if(existing.equalsIgnoreCase(name)){previous=existing;break;}
+        if(previous!=null)headers.remove(previous);
+        if(headers.size()<32||previous!=null)headers.put(name,value);
     }
 
     private static boolean isHttpUrlTemplate(String value) {
