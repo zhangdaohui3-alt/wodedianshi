@@ -7018,7 +7018,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         new java.util.LinkedHashMap<>();
     java.util.LinkedHashMap<String,String> displayNames=new java.util.LinkedHashMap<>();
     for(VodT4PlaybackParser.Episode episode:parsed){
-      String key=episode.name.trim().replaceAll("\\s+","").toLowerCase(java.util.Locale.ROOT);
+      String key=VodEpisodeRoutePolicy.normalizeEpisodeName(episode.name);
       ArrayList<VodT4PlaybackParser.Episode> routes=grouped.get(key);
       if(routes==null){routes=new ArrayList<>();grouped.put(key,routes);displayNames.put(key,episode.name);}
       boolean duplicate=false;
