@@ -6,11 +6,26 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public class SingleChannelRefreshPolicyTest {
-    @Test public void fullChannelWithoutConfirmedFailedRoutesSkipsUnusableCandidateSearch(){
-        assertEquals(0,SingleChannelRefreshPolicy.candidateSlotsNeeded(8,8,0));
-        assertEquals(2,SingleChannelRefreshPolicy.candidateSlotsNeeded(8,8,2));
-        assertEquals(2,SingleChannelRefreshPolicy.candidateSlotsNeeded(6,8,0));
-        assertEquals(0,SingleChannelRefreshPolicy.candidateSlotsNeeded(9,8,0));
+    @Test public void formerEightRouteCeilingKeepsFourSafeRecoverySlots(){
+        int maximum=SingleChannelRefreshPolicy.MAX_SOURCES_PER_CHANNEL;
+        assertEquals(12,maximum);
+        assertEquals(4,SingleChannelRefreshPolicy.candidateSlotsNeeded(8,maximum,0));
+        assertEquals(6,SingleChannelRefreshPolicy.candidateSlotsNeeded(8,maximum,2));
+        assertEquals(6,SingleChannelRefreshPolicy.candidateSlotsNeeded(6,maximum,0));
+        assertEquals(0,SingleChannelRefreshPolicy.candidateSlotsNeeded(12,maximum,0));
+        assertEquals(0,SingleChannelRefreshPolicy.candidateSlotsNeeded(13,maximum,0));
+    }
+
+    @Test public void recoveryAddsVerifiedRoutesWithoutEvictingUncertainOldRoutes(){
+        java.util.List<String> old=Arrays.asList("https://a.example/live","https://b.example/live",
+            "https://c.example/live","https://d.example/live","https://e.example/live",
+            "https://f.example/live","https://g.example/live","https://h.example/live");
+        java.util.List<String> recovered=SingleChannelRefreshPolicy.planRefresh(old,
+            Arrays.asList("https://i.example/live","https://j.example/live","https://k.example/live",
+                "https://l.example/live"),SingleChannelRefreshPolicy.MAX_SOURCES_PER_CHANNEL,
+            old.get(0),old.get(0),old.get(0),Collections.emptySet(),null);
+        assertEquals(12,recovered.size());
+        assertEquals(old,recovered.subList(0,8));
     }
 
     @Test public void activePlaybackUsesOneShortProbePerRoute(){
