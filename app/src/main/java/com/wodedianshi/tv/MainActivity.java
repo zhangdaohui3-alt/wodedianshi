@@ -6916,15 +6916,120 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(!item.cmsRemarks.isEmpty())detail.append("备注：").append(item.cmsRemarks).append("\n");
     if(!item.cmsSourceName.isEmpty())detail.append("来源：").append(item.cmsSourceName).append("\n");
     if(!item.cmsSynopsis.isEmpty())detail.append("\n").append(item.cmsSynopsis);
-    new AlertDialog.Builder(this).setTitle(item.title)
-        .setMessage(detail.length()==0?"选择播放线路和剧集":detail.toString())
-        .setItems(labels.toArray(new String[0]),(dialog,which)->{
-          if(which>=0&&which<episodes.size())startSpiderEpisodeWithAlternatives(episodes,which,0);
-        }).setPositiveButton("播放第一集",(dialog,which)->startSpiderEpisodeWithAlternatives(episodes,0,0))
-        .setNegativeButton("返回",null).show();
+    showVodEpisodeSelection(item,labels,"选集 · 同一集的其他线路会在播放失败时自动接续",
+        index->startSpiderEpisodeWithAlternatives(episodes,index,0L));
   }
 
   /** Build a forward-only same-episode route queue across every Spider playFrom line. */
+  private interface VodEpisodeSelectionListener { void onSelect(int index); }
+
+  /**
+   * TV-first VOD detail/episode page, adapted from the FongMi/TV Leanback
+   * pattern: metadata above, a focusable episode grid below, and explicit
+   * Back/Play-first actions. The same-episode route queue stays automatic.
+   */
+  private void showVodEpisodeSelection(VodItem item,List<String> labels,String hint,
+                                       VodEpisodeSelectionListener listener){
+    if(item==null||labels==null||labels.isEmpty()||listener==null)return;
+    Dialog dialog=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+    LinearLayout root=new LinearLayout(this);
+    root.setOrientation(1);
+    root.setPadding(dp(22),dp(12),dp(22),dp(14));
+    root.setBackgroundColor(Color.rgb(12,20,34));
+
+    LinearLayout header=new LinearLayout(this);
+    header.setGravity(Gravity.CENTER_VERTICAL);
+    Button back=new Button(this);
+    back.setText("返回");back.setAllCaps(false);back.setTextSize(13);
+    styleTvButton(back,Color.rgb(55,72,94));
+    header.addView(back,new LinearLayout.LayoutParams(dp(88),dp(42)));
+    TextView title=new TextView(this);
+    title.setText(item.title);title.setTextColor(Color.WHITE);
+    title.setTextSize(21);title.setTypeface(null,android.graphics.Typeface.BOLD);
+    title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    title.setPadding(dp(16),0,dp(12),0);
+    header.addView(title,new LinearLayout.LayoutParams(0,dp(46),1));
+    Button first=new Button(this);
+    first.setText("播放第一集");first.setAllCaps(false);first.setTextSize(13);
+    styleTvButton(first,Color.rgb(26,100,160));
+    header.addView(first,new LinearLayout.LayoutParams(dp(126),dp(42)));
+    root.addView(header,new LinearLayout.LayoutParams(-1,dp(50)));
+
+    LinearLayout summary=new LinearLayout(this);
+    summary.setOrientation(0);summary.setGravity(Gravity.CENTER_VERTICAL);
+    summary.setPadding(0,dp(8),0,dp(8));
+    ImageView poster=new ImageView(this);
+    poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    poster.setBackgroundColor(Color.rgb(35,52,72));
+    summary.addView(poster,new LinearLayout.LayoutParams(dp(142),dp(184)));
+    LinearLayout info=new LinearLayout(this);
+    info.setOrientation(1);info.setGravity(Gravity.CENTER_VERTICAL);
+    info.setPadding(dp(18),0,dp(8),0);
+    StringBuilder metadata=new StringBuilder();
+    if(!item.cmsYear.isEmpty())metadata.append("年份：").append(item.cmsYear).append("    ");
+    if(!item.cmsRemarks.isEmpty())metadata.append("备注：").append(item.cmsRemarks).append("    ");
+    if(!item.cmsSourceName.isEmpty())metadata.append("来源：").append(item.cmsSourceName);
+    TextView meta=new TextView(this);
+    meta.setText(metadata.length()==0?"影视详情":metadata.toString());
+    meta.setTextColor(Color.rgb(164,198,226));meta.setTextSize(13);
+    meta.setMaxLines(2);meta.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    info.addView(meta,new LinearLayout.LayoutParams(-1,dp(38)));
+    TextView synopsis=new TextView(this);
+    synopsis.setText(item.cmsSynopsis.isEmpty()?"选择剧集开始播放。播放失败会按同集线路自动接续，无需逐条手动试播。":item.cmsSynopsis);
+    synopsis.setTextColor(Color.rgb(225,232,241));synopsis.setTextSize(14);
+    synopsis.setMaxLines(5);synopsis.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    synopsis.setGravity(Gravity.TOP);
+    info.addView(synopsis,new LinearLayout.LayoutParams(-1,dp(126)));
+    summary.addView(info,new LinearLayout.LayoutParams(0,dp(184),1));
+    root.addView(summary,new LinearLayout.LayoutParams(-1,dp(200)));
+
+    TextView section=new TextView(this);
+    section.setText(hint+"    ·    共 "+labels.size()+" 集");
+    section.setTextColor(Color.rgb(170,202,230));section.setTextSize(13);
+    section.setGravity(Gravity.CENTER_VERTICAL);
+    root.addView(section,new LinearLayout.LayoutParams(-1,dp(36)));
+
+    GridView episodes=new GridView(this);
+    episodes.setNumColumns(6);
+    episodes.setHorizontalSpacing(dp(8));episodes.setVerticalSpacing(dp(8));
+    episodes.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+    episodes.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+    episodes.setVerticalScrollBarEnabled(false);
+    episodes.setFocusable(true);episodes.setFocusableInTouchMode(true);
+    episodes.setAdapter(new BaseAdapter(){
+      @Override public int getCount(){return labels.size();}
+      @Override public Object getItem(int position){return labels.get(position);}
+      @Override public long getItemId(int position){return position;}
+      @Override public View getView(int position,View convertView,android.view.ViewGroup parent){
+        TextView cell=convertView instanceof TextView?(TextView)convertView:new TextView(MainActivity.this);
+        cell.setText(labels.get(position));cell.setTextColor(Color.WHITE);
+        cell.setTextSize(13);cell.setGravity(Gravity.CENTER);
+        cell.setSingleLine(true);cell.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        cell.setPadding(dp(5),0,dp(5),0);cell.setFocusable(true);cell.setClickable(true);
+        cell.setBackground(makeButtonBg(Color.rgb(28,45,66),cell.hasFocus()));
+        cell.setOnFocusChangeListener((view,focused)->view.setBackground(
+            makeButtonBg(focused?Color.rgb(30,91,139):Color.rgb(28,45,66),focused)));
+        cell.setOnClickListener(view->{int selected=position;dialog.dismiss();listener.onSelect(selected);});
+        cell.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,dp(46)));
+        return cell;
+      }
+    });
+    root.addView(episodes,new LinearLayout.LayoutParams(-1,0,1));
+    back.setOnClickListener(view->dialog.dismiss());
+    first.setOnClickListener(view->{dialog.dismiss();listener.onSelect(0);});
+    dialog.setContentView(root);
+    dialog.setCancelable(true);
+    dialog.show();
+    loadVodPoster(poster,item.identifier,item.title,item.posterUrl);
+    episodes.post(()->{
+      if(dialog.isShowing()){
+        episodes.setSelection(0);
+        if(episodes.getChildCount()>0)episodes.getChildAt(0).requestFocus();
+        else episodes.requestFocus();
+      }
+    });
+  }
+
   private void startSpiderEpisodeWithAlternatives(List<VodItem> episodes,int selectedIndex,long resumePosition){
     if(episodes==null||selectedIndex<0||selectedIndex>=episodes.size())return;
     VodItem selected=episodes.get(selectedIndex);
@@ -7259,12 +7364,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(!item.cmsRemarks.isEmpty())detail.append("备注：").append(item.cmsRemarks).append("\n");
     if(!item.cmsSourceName.isEmpty())detail.append("来源：").append(item.cmsSourceName).append("\n");
     if(!item.cmsSynopsis.isEmpty())detail.append("\n").append(item.cmsSynopsis);
-    new AlertDialog.Builder(this).setTitle(item.title)
-        .setMessage(detail.length()==0?"选择剧集（同一集的多条线路已合并）":detail.toString())
-        .setItems(labels.toArray(new String[0]),(dialog,which)->{
-          if(which>=0&&which<episodes.size())showCmsEpisodeRoutes(episodes.get(which));
-        }).setPositiveButton("播放第一集",(dialog,which)->showCmsEpisodeRoutes(episodes.get(0)))
-        .setNegativeButton("返回",null).show();
+    showVodEpisodeSelection(item,labels,"选集 · 同集多线路已合并，播放失败自动换线",
+        index->showCmsEpisodeRoutes(episodes.get(index)));
   }
   private void showCmsEpisodeRoutes(VodItem episode){
     if(episode==null){return;}
@@ -7329,12 +7430,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(!item.cmsRemarks.isEmpty())detail.append("备注：").append(item.cmsRemarks).append("\n");
     if(!item.cmsSourceName.isEmpty())detail.append("来源：").append(item.cmsSourceName).append("\n");
     if(!item.cmsSynopsis.isEmpty())detail.append("\n").append(item.cmsSynopsis);
-    new AlertDialog.Builder(this).setTitle(item.title)
-        .setMessage(detail.length()==0?"选择剧集（同一集的多条线路已合并）":detail.toString())
-        .setItems(labels.toArray(new String[0]),(dialog,which)->{
-          if(which>=0&&which<choices.size())showT4EpisodeRoutes(item,choices.get(which));
-        }).setPositiveButton("播放第一集",(dialog,which)->showT4EpisodeRoutes(item,choices.get(0)))
-        .setNegativeButton("返回",null).show();
+    showVodEpisodeSelection(item,labels,"选集 · 同集多线路已合并，播放失败自动换线",
+        index->showT4EpisodeRoutes(item,choices.get(index)));
   }
 
   private void showT4EpisodeRoutes(VodItem item,List<VodT4PlaybackParser.Episode> routes){
