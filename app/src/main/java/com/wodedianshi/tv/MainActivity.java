@@ -2586,6 +2586,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String cmsPlayFrom="",cmsPlayUrl="",cmsSynopsis="",cmsYear="",cmsRemarks="",cmsSourceName="";
     String t4Api="",t4Extension="",t4PlayFlag="",t4PlayId="";
     java.util.Map<String,String> playbackHeaders=java.util.Collections.emptyMap();
+    String mediaFormat="";
+    long playbackStartPositionMs=0L;
     boolean spiderResolved=false;
     ArrayList<VodT4PlaybackParser.Episode> t4RouteCandidates=new ArrayList<>();
     ArrayList<VodEpisodeRoutePolicy.Candidate> cmsRouteCandidates=new ArrayList<>();
@@ -2622,7 +2624,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .put("cmsRemarks",item.cmsRemarks).put("cmsSourceName",item.cmsSourceName)
         .put("t4Api",item.t4Api).put("t4Extension",item.t4Extension)
         .put("t4PlayFlag",item.t4PlayFlag).put("t4PlayId",item.t4PlayId)
-        .put("playbackHeaders",new org.json.JSONObject(item.playbackHeaders));
+        .put("playbackHeaders",new org.json.JSONObject(item.playbackHeaders))
+        .put("mediaFormat",item.mediaFormat).put("playbackStartPositionMs",item.playbackStartPositionMs);
     if(includeAlternatives){
       org.json.JSONArray alternatives=new org.json.JSONArray();
       for(VodItem alternative:item.sourceAlternatives)
@@ -2641,6 +2644,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     item.t4Extension=row.optString("t4Extension","");
     item.t4PlayFlag=row.optString("t4PlayFlag","");
     item.t4PlayId=row.optString("t4PlayId","");
+    item.mediaFormat=row.optString("mediaFormat","");
+    item.playbackStartPositionMs=Math.max(0L,row.optLong("playbackStartPositionMs",0L));
     org.json.JSONObject headers=row.optJSONObject("playbackHeaders");
     if(headers!=null){
       java.util.LinkedHashMap<String,String> restored=new java.util.LinkedHashMap<>();
@@ -6582,10 +6587,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     (dialog,which)->{
                       dialog.dismiss();
                       startResolvedSpiderPlayback(item,result.qualities.get(which).url,
-                          mediaHeaders,startPosition,result.qualities,which,mediaSourceId,episodeId);
+                          mediaHeaders,startPosition,result.qualities,which,mediaSourceId,episodeId,
+                          result.format,result.startPositionMs);
                     }).setNegativeButton("取消",null).show();
           }else startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition,
-              result.qualities,result.selectedQuality,mediaSourceId,episodeId);
+              result.qualities,result.selectedQuality,mediaSourceId,episodeId,
+              result.format,result.startPositionMs);
         });
       });
     }catch(Exception rejected){toast("Spider播放任务暂时无法启动");}
@@ -6598,11 +6605,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void startResolvedSpiderPlayback(VodItem requested,String url,
                                            java.util.Map<String,String> headers,long startPosition,
                                            java.util.List<VodSpiderProtocol.Quality> qualities,
-                                           int selectedQuality,String spiderSourceId,String spiderEpisodeId){
+                                           int selectedQuality,String spiderSourceId,String spiderEpisodeId,
+                                           String mediaFormat,long providerStartPositionMs){
     if(!SourceSelectionPolicy.isHttpUrl(url)){toast("Spider返回的播放地址无效");return;}
     VodItem resolved=new VodItem(requested.title,requested.identifier,url,
         requested.license,requested.posterUrl);
     resolved.playbackHeaders=VodRequestHeaders.merge(requested.playbackHeaders,headers);
+    resolved.mediaFormat=mediaFormat==null?"":mediaFormat;
+    resolved.playbackStartPositionMs=Math.max(0L,providerStartPositionMs);
     resolved.sourceAlternatives.addAll(requested.sourceAlternatives);
     resolved.spiderResolved=true;
     // Retain every CatVod quality except the URL already selected for playback.
@@ -6621,7 +6631,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 requested.title,quality.name,quality.url,i,headers));
       }
     }
-    startVodPlayback(resolved,startPosition);
+    long effectiveStart=startPosition>0L?startPosition:resolved.playbackStartPositionMs;
+    startVodPlayback(resolved,effectiveStart);
   }
 
   /** Fetches provider detail metadata lazily when list/search endpoints omit play_url. */
@@ -7381,7 +7392,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       });
       pv.setPlayer(vodPlayer);pv.setKeepScreenOn(true);
-       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier);vodStartupStartedAt[0]=android.os.SystemClock.elapsedRealtime();vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
+       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier,item.mediaFormat);vodStartupStartedAt[0]=android.os.SystemClock.elapsedRealtime();vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
          private boolean isCurrent(){return activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
          private void showEnded(){if(!isCurrent())return;markVodHistoryEnded(item,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}
          @Override public void onPlaybackStateChanged(int state){if(isCurrent()&&state==Player.STATE_ENDED)showEnded();}
