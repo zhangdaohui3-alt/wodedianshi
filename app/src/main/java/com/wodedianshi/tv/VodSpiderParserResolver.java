@@ -184,9 +184,9 @@ public final class VodSpiderParserResolver {
             // configured CatVod Parse descriptor when present. FongMi carries
             // that descriptor's headers/click/ext/flags into ParseJob; dropping
             // them here makes otherwise identical explicit jx URLs behave differently.
-            int explicitType=explicit.startsWith("json:")?1:0;
+            int explicitType=explicit.startsWith("json:")?1:-1;
             VodSpiderSiteConfig.ParserEndpoint configured=findConfiguredEndpoint(
-                    configuredParsers,explicitEndpoint,play.flag);
+                    configuredParsers,explicitEndpoint,explicitType,play.flag);
             candidates.add(configured==null
                     ?new VodSpiderSiteConfig.ParserEndpoint(
                             explicitType==1?"Spider JSON":"Spider Web",explicitEndpoint,explicitType)
@@ -225,13 +225,12 @@ public final class VodSpiderParserResolver {
     }
     private static VodSpiderSiteConfig.ParserEndpoint findConfiguredEndpoint(
             java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,
-            String url,String flag) {
+            String url,int type,String flag) {
         if(configuredParsers==null)return null;
-        // An explicit jx URL identifies the endpoint, not necessarily its parser
-        // implementation type. Reuse the exact configured descriptor (including
-        // type, flags, headers, ext and click) when its URL and flag match.
+        // Plain Spider jx URLs do not declare a parser type, so inherit the
+        // exact configured descriptor. An explicit json: directive remains type 1.
         for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers)
-            if(parser!=null&&parser.url.equals(url)
+            if(parser!=null&&(type<0||parser.type==type)&&parser.url.equals(url)
                     &&(parser.flags.isEmpty()||parser.flags.contains(flag)))
                 return parser;
         return null;
