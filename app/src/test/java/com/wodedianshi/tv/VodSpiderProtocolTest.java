@@ -205,6 +205,17 @@ public class VodSpiderProtocolTest {
         assertEquals("https://cdn.example/a.mp4",object.url);
     }
 
+    @Test public void catVodPositionUsesOriginalValuesIndexWhenInvalidQualityEntriesAreSkipped() throws Exception {
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
+                "{\\"url\\":{\\"values\\":["
+                +"{\\"n\\":\\"无效线路\\",\\"v\\":\\"file:///not-media.mp4\\"},"
+                +"{\\"n\\":\\"标清\\",\\"v\\":\\"https://cdn.example/480.m3u8\\"},"
+                +"{\\"n\\":\\"4K\\",\\"v\\":\\"https://cdn.example/4k.m3u8\\"}],\\"position\\":2}}");
+        assertEquals(2,result.qualities.size());
+        assertEquals(1,result.selectedQuality);
+        assertEquals("4K",result.url);
+    }
+
     @Test public void preservesCatVodParserRequiredStateWithoutTreatingPageAsMedia() throws Exception {
         VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
                 "{\"parse\":1,\"jx\":\"https://parser.example/?url=\","
