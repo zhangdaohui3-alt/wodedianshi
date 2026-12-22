@@ -3550,7 +3550,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(isRemotePlaybackLockActive())return;
     // 点播期间暂停直播，避免目录和电影播放时主频道仍在后台发声/占用解码器。
     if(currentVodPanel!=null||vodCatalogueDialog!=null)return;
-    activeVodCategory="电影";activeVodQuery="";currentVodRenderedCategory="";
+    activeVodCategory=activeVodDepot==null?"电影":"我的影视源";activeVodQuery="";currentVodRenderedCategory="";
     resumeLiveAfterVod=(player!=null&&player.getPlayWhenReady())||libVlcEngine!=null
         ||liveVlcReleaseContinuation!=null;
     // Revoke the live item BEFORE pause: synchronous or queued old Media3
@@ -6780,24 +6780,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(item.identifier.startsWith("cms:"))return "CMS 来源";
     return "来源 "+(index+1);
   }
+  /**
+   * TVBox/FongMi-style aggregate search keeps same-title providers together.
+   * Start with the ranked primary result; the playback recovery chain tries
+   * remaining same-episode routes and then exact-episode alternatives itself.
+   * Never force the viewer to test each provider manually.
+   */
   private void showVodSourceAlternatives(VodItem item){
     if(item==null)return;
-    ArrayList<VodItem> choices=new ArrayList<>();
-    choices.add(item);
-    for(VodItem alternative:item.sourceAlternatives)
-      if(alternative!=null&&choices.size()<MAX_VOD_SOURCE_ALTERNATIVES+1)choices.add(alternative);
-    if(choices.size()==1){openVodItemFromSource(item);return;}
-    ArrayList<String> labels=new ArrayList<>();
-    for(int i=0;i<choices.size();i++){
-      VodItem choice=choices.get(i);
-      labels.add(vodSourceDisplayName(choice,i)+(i==0?" · 当前首选":"")
-          +(choice.identifier.startsWith("t4:")?" · T4":choice.identifier.startsWith("cms:")?" · CMS":""));
-    }
-    new AlertDialog.Builder(this).setTitle(item.title+" · 选择影视源")
-        .setItems(labels.toArray(new String[0]),(dialog,which)->{
-          if(which>=0&&which<choices.size())openVodItemFromSource(choices.get(which));
-        }).setNegativeButton("返回",null).show();
+    saveLiveDiagnostic("VOD_AUTO_SOURCE_START",
+        "title="+safeDiagnosticDetail(item.title)+" alternatives="+item.sourceAlternatives.size());
+    openVodItemFromSource(item);
   }
+
   private void openVodItemFromSource(VodItem item){
     if(item==null)return;
     if(item.identifier.startsWith("spider:")){
