@@ -290,4 +290,41 @@ public class VodSpiderParserResolverTest {
         assertEquals("valid",selected.get(0).name);
     }
 
+
+    @Test public void explicitSpiderJxInheritsMatchingConfiguredParserMetadata() throws Exception {
+        String endpoint="https://parser.example/jx?url=";
+        VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                "{\\"parse\\":1,\\"jx\\":\\""+endpoint+"\\","
+                        + "\\"flag\\":\\"qq\\",\\"url\\":\\"https://vip.example/watch\\"}");
+        java.util.Map<String,String> headers=new java.util.LinkedHashMap<>();
+        headers.put("User-Agent","Configured-Parser-UA");
+        headers.put("Referer","https://parser.example/");
+        VodSpiderSiteConfig.ParserEndpoint configured=new VodSpiderSiteConfig.ParserEndpoint(
+                "Configured JSON",endpoint,1,Collections.singletonList("qq"),headers,
+                "{\\"token\\":\\"site-ext\\"}","configured-click");
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
+                VodSpiderParserResolver.selectCandidates(play,Collections.singletonList(configured));
+        assertEquals(1,selected.size());
+        assertEquals("Configured JSON",selected.get(0).name);
+        assertEquals("Configured-Parser-UA",selected.get(0).headers.get("User-Agent"));
+        assertEquals("configured-click",selected.get(0).click);
+        assertEquals("site-ext",new org.json.JSONObject(selected.get(0).ext).getString("token"));
+    }
+
+    @Test public void explicitSpiderJxDoesNotInheritMetadataFromWrongFlag() throws Exception {
+        String endpoint="https://parser.example/jx?url=";
+        VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                "{\\"parse\\":1,\\"jx\\":\\""+endpoint+"\\","
+                        + "\\"flag\\":\\"qq\\",\\"url\\":\\"https://vip.example/watch\\"}");
+        VodSpiderSiteConfig.ParserEndpoint wrongFlag=new VodSpiderSiteConfig.ParserEndpoint(
+                "Wrong flag",endpoint,1,Collections.singletonList("m3u8"),
+                Collections.singletonMap("User-Agent","Wrong-UA"));
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
+                VodSpiderParserResolver.selectCandidates(play,Collections.singletonList(wrongFlag));
+        assertEquals(2,selected.size());
+        assertEquals("Spider JSON",selected.get(0).name);
+        assertEquals("Wrong flag",selected.get(1).name);
+        assertEquals(Collections.emptyMap(),selected.get(0).headers);
+    }
+
 }
