@@ -184,6 +184,15 @@ public class VodSpiderQuickJsRuntimeTest {
         assertFalse(VodSpiderQuickJsRuntime.belongsToSession("session-1", null));
     }
 
+    @Test public void sessionOwnedAsyncGeneratorsAreClosedWithTheirSession() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("const __mytvGenerators=new Map(),__mytvGeneratorOwners=new Map()"));
+        assertTrue(prelude.contains("if(owner)__mytvGeneratorOwners.set(id,owner)"));
+        assertTrue(prelude.contains("__mytvGeneratorCloseSession(id)"));
+        assertTrue(prelude.contains("if(name==='__mytvGeneratorCloseSession')"));
+        assertTrue(prelude.contains("__mytvGeneratorOwners.delete(id)"));
+    }
+
     @Test public void generatorCleanupMatchesOnlyItsOwnUpstreamStreams() {
         assertTrue(VodSpiderQuickJsRuntime.belongsToGenerator("gen-1", "gen-1"));
         assertFalse(VodSpiderQuickJsRuntime.belongsToGenerator("gen-2", "gen-1"));
