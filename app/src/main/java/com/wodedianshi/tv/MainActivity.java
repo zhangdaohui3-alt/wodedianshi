@@ -6689,7 +6689,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(!SourceSelectionPolicy.isHttpUrl(url)){toast("Spider返回的播放地址无效");return;}
     VodItem resolved=new VodItem(requested.title,requested.identifier,url,
         requested.license,requested.posterUrl);
-    resolved.playbackHeaders=VodRequestHeaders.merge(requested.playbackHeaders,headers);
+    java.util.Map<String,String> mergedHeaders=VodRequestHeaders.merge(
+        requested.playbackHeaders,headers);
+    // Spider runtimes share Android's URL-scoped WebView cookie store. Carry
+    // those cookies into Media3 when playerContent did not return Cookie itself.
+    // Never log cookie values; an explicit Spider Cookie header always wins.
+    String webCookie="";
+    try{
+      String value=android.webkit.CookieManager.getInstance().getCookie(url);
+      if(value!=null)webCookie=value;
+    }catch(RuntimeException ignored){}
+    resolved.playbackHeaders=VodRequestHeaders.withCookieIfAbsent(mergedHeaders,webCookie);
     resolved.mediaFormat=mediaFormat==null?"":mediaFormat;
     resolved.playbackStartPositionMs=Math.max(0L,providerStartPositionMs);
     if(subtitles!=null)resolved.spiderSubtitles.addAll(subtitles);
