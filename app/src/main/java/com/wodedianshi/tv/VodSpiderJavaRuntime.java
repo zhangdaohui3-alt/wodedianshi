@@ -537,7 +537,7 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
     }
 
     /** CatVod Java Spider live-source entry point. */
-    public synchronized String liveContent(String url) throws Exception {
+    @Override public synchronized String liveContent(String url) throws Exception {
         return invokeString("liveContent", url);
     }
 

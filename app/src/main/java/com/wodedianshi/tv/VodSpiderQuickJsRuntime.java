@@ -836,7 +836,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "link(name,target){return globalThis.link(name,target);} page(items,pg,limit,total){return globalThis.page(items,pg,limit,total);}"
                 + "async init(ext){} homeContent(filter){return {class:[]};} homeVideoContent(){return {list:[]};}"
                 + "categoryContent(tid,pg,filter,extend){return {list:[]};} detailContent(ids){return {list:[]};}"
-                + "searchContent(key,quick,pg='1'){return {list:[]};} playerContent(flag,id,vipFlags){return {};}"
+                + "searchContent(key,quick,pg='1'){return {list:[]};} playerContent(flag,id,vipFlags){return {};} liveContent(url){return \"\";}"
                 + "destroy(){}};"
                 + "globalThis.page=(items,pg,limit,total)=>{pg=Math.max(1,Number(pg));"
                 + "if(!Number.isSafeInteger(pg)||!Number.isSafeInteger(limit)||limit<1)throw new RangeError('Invalid page options');"
@@ -1083,6 +1083,11 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     }
     @Override public String playerContent(String flag, String id, List<String> vipFlags) throws Exception {
         return invoke("playerContent", new Object[]{flag, id, vipFlags == null ? Collections.emptyList() : vipFlags}, 15000);
+    }
+
+    /** CatVod liveContent returns raw TXT/M3U or JSON text, not a JSON-quoted string. */
+    @Override public String liveContent(String url) throws Exception {
+        return decodeSpiderString(invoke("liveContent", new Object[]{url == null ? "" : url}, 15000));
     }
 
     /** Preserve CatVod action() parity for interactive QuickJS Spider implementations. */
