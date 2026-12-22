@@ -166,6 +166,14 @@ public class SingleChannelRefreshPolicyTest {
         assertEquals(Arrays.asList(primary,selected,playing,failed,good),old);
     }
 
+    @Test public void activePlaybackUsesOneShortProbePerRoute(){
+        assertEquals(1,SingleChannelRefreshPolicy.routeProbeAttempts(true));
+        assertEquals(5000L,SingleChannelRefreshPolicy.routeProbeTimeoutMs(true));
+        assertEquals(SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT,
+            SingleChannelRefreshPolicy.routeProbeAttempts(false));
+        assertEquals(7500L,SingleChannelRefreshPolicy.routeProbeTimeoutMs(false));
+    }
+
     @Test public void formerEightRouteChannelCanAppendFourVerifiedAlternativesWithoutEviction(){
         java.util.List<String> old=Arrays.asList(
             "https://a.example/live","https://b.example/live","https://c.example/live","https://d.example/live",
