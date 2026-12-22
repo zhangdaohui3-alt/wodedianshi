@@ -42,11 +42,9 @@ import org.xml.sax.helpers.DefaultHandler;
 import master.flame.danmaku.controller.DrawHandler;
 import master.flame.danmaku.danmaku.model.BaseDanmaku;
 import master.flame.danmaku.danmaku.model.IDanmakus;
-import master.flame.danmaku.danmaku.model.IDisplayer;
 import master.flame.danmaku.danmaku.model.android.DanmakuContext;
 import master.flame.danmaku.danmaku.model.android.Danmakus;
 import master.flame.danmaku.danmaku.parser.BaseDanmakuParser;
-import master.flame.danmaku.danmaku.parser.IDataSource;
 import master.flame.danmaku.ui.widget.DanmakuView;
 
 /**
@@ -102,7 +100,8 @@ final class VodDanmakuController {
         liveEnabled = enableLive;
         startPositionMs = Math.max(0L, positionMs);
         sources.clear();
-        for (VodSpiderProtocol.DanmakuSource source : values) {
+        for (VodSpiderProtocol.DanmakuSource source : values == null
+                ? java.util.Collections.<VodSpiderProtocol.DanmakuSource>emptyList() : values) {
             if (source != null && SourceSelectionPolicy.isHttpUrl(source.url))
                 sources.add(source);
         }
