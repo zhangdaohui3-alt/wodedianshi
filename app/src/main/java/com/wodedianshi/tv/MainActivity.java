@@ -5010,12 +5010,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Try a few ranked alternatives: the largest/highest-resolution file can
       // be stale or blocked while a lower rendition of the same title is healthy.
       int attempts=Math.min(4,rankedFiles.size());
+      VodItem selected=null;
+      ArrayList<VodEpisodeRoutePolicy.Candidate> playableRenditions=new ArrayList<>();
       for(int i=0;i<attempts;i++){
         String fileName=rankedFiles.get(i).second;
         String streamUrl="https://archive.org/download/"+URLEncoder.encode(id,"UTF-8")+"/"+encodeArchivePath(fileName);
-        if(VodMediaPreflight.probe(streamUrl))return new VodItem(title,id,streamUrl,license);
+        // Preflight proves that a media payload is reachable, not that the D6
+        // decoder can render it. Keep every verified rendition so playback can
+        // advance to another encoding if the first one fails on the device.
+        if(!VodMediaPreflight.probe(streamUrl))continue;
+        playableRenditions.add(VodEpisodeRoutePolicy.Candidate.direct(
+            "Internet Archive · "+fileName,"正片",streamUrl,0,i));
+        if(selected==null)selected=new VodItem(title,id,streamUrl,license);
       }
-      return null;
+      if(selected!=null)selected.cmsRouteCandidates.addAll(playableRenditions);
+      return selected;
     }catch(Exception ignored){return null;}
   }
   private ArrayList<VodItem> fetchCommonsPublicDomainVod(boolean chineseOnly){
