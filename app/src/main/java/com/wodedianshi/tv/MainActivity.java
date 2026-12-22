@@ -6048,45 +6048,54 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     ArrayList<VodItem> items=new ArrayList<>();
     int requestedPage=Math.max(1,Math.min(9999,page));
     if(site==null||vodSpiderSessions==null)return items;
-    VodSpiderRuntime runtime=vodSpiderSessions.open(site);
-    String payload;
-    if(keyword!=null&&!keyword.trim().isEmpty()){
-      payload=runtime.searchContent(keyword,site.quickSearch,String.valueOf(requestedPage));
-    }else if("我的影视源".equals(category)){
-      if(requestedPage==1)payload=runtime.homeVideoContent();
-      else payload="{\"list\":[]}";
-    }else{
-      String home=runtime.homeContent(true);
-      VodSpiderCatalogueParser.Category selected=VodSpiderCatalogueParser.matchCategory(
-          VodSpiderCatalogueParser.parseCategories(home),category);
-      payload=selected==null?runtime.homeVideoContent()
-          :runtime.categoryContent(selected.id,String.valueOf(requestedPage),true,new java.util.HashMap<>());
-    }
-    List<VodSpiderCatalogueParser.Item> records=VodSpiderCatalogueParser.parseItems(payload);
-    if((records.isEmpty()||requestedPage>1)&&"我的影视源".equals(category)){
-      List<VodSpiderCatalogueParser.Category> categories=
-          VodSpiderCatalogueParser.parseCategories(runtime.homeContent(true));
-      ArrayList<VodSpiderCatalogueParser.Item> combined=new ArrayList<>();
-      java.util.HashSet<String> seen=new java.util.HashSet<>();
-      for(int i=0;i<categories.size()&&i<4&&combined.size()<40;i++){
-        String pagePayload=runtime.categoryContent(categories.get(i).id,
-            String.valueOf(requestedPage),true,new java.util.HashMap<>());
-        for(VodSpiderCatalogueParser.Item record:VodSpiderCatalogueParser.parseItems(pagePayload))
-          if(seen.add(record.id))combined.add(record);
+    String healthId=site.key==null||site.key.trim().isEmpty()?"":"spider:"+site.key.trim();
+    try{
+      VodSpiderRuntime runtime=vodSpiderSessions.open(site);
+      String payload;
+      if(keyword!=null&&!keyword.trim().isEmpty()){
+        payload=runtime.searchContent(keyword,site.quickSearch,String.valueOf(requestedPage));
+      }else if("我的影视源".equals(category)){
+        if(requestedPage==1)payload=runtime.homeVideoContent();
+        else payload="{\"list\":[]}";
+      }else{
+        String home=runtime.homeContent(true);
+        VodSpiderCatalogueParser.Category selected=VodSpiderCatalogueParser.matchCategory(
+            VodSpiderCatalogueParser.parseCategories(home),category);
+        payload=selected==null?runtime.homeVideoContent()
+            :runtime.categoryContent(selected.id,String.valueOf(requestedPage),true,new java.util.HashMap<>());
       }
-      records=combined;
+      List<VodSpiderCatalogueParser.Item> records=VodSpiderCatalogueParser.parseItems(payload);
+      if((records.isEmpty()||requestedPage>1)&&"我的影视源".equals(category)){
+        List<VodSpiderCatalogueParser.Category> categories=
+            VodSpiderCatalogueParser.parseCategories(runtime.homeContent(true));
+        ArrayList<VodSpiderCatalogueParser.Item> combined=new ArrayList<>();
+        java.util.HashSet<String> seen=new java.util.HashSet<>();
+        for(int i=0;i<categories.size()&&i<4&&combined.size()<40;i++){
+          String pagePayload=runtime.categoryContent(categories.get(i).id,
+              String.valueOf(requestedPage),true,new java.util.HashMap<>());
+          for(VodSpiderCatalogueParser.Item record:VodSpiderCatalogueParser.parseItems(pagePayload))
+            if(seen.add(record.id))combined.add(record);
+        }
+        records=combined;
+      }
+      java.util.HashSet<String> seen=new java.util.HashSet<>();
+      for(VodSpiderCatalogueParser.Item record:records){
+        if(items.size()>=40||record==null||!seen.add(record.id))continue;
+        String identifier=spiderCatalogueIdentifier(site.key,record.id);
+        VodItem item=new VodItem(record.title,identifier,"","Spider · "+site.name,
+            record.poster,record.playFrom,record.playUrl,record.synopsis,record.year,
+            record.remarks,site.name);
+        item.playbackHeaders=site.headers;
+        items.add(item);
+      }
+      if(!healthId.isEmpty())VodSourceRegistryStore.recordHealth(this,healthId,true,System.currentTimeMillis());
+      return items;
+    }catch(Exception failure){
+      if(!healthId.isEmpty()&&VodSourceFailurePolicy.shouldRecordFailure(false,
+          Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
+        VodSourceRegistryStore.recordHealth(this,healthId,false,System.currentTimeMillis());
+      throw failure;
     }
-    java.util.HashSet<String> seen=new java.util.HashSet<>();
-    for(VodSpiderCatalogueParser.Item record:records){
-      if(items.size()>=40||record==null||!seen.add(record.id))continue;
-      String identifier=spiderCatalogueIdentifier(site.key,record.id);
-      VodItem item=new VodItem(record.title,identifier,"","Spider · "+site.name,
-          record.poster,record.playFrom,record.playUrl,record.synopsis,record.year,
-          record.remarks,site.name);
-      item.playbackHeaders=site.headers;
-      items.add(item);
-    }
-    return items;
   }
 
   private ArrayList<VodItem> fetchCmsVodSource(VodSourceDefinition source,String keyword)throws Exception{
