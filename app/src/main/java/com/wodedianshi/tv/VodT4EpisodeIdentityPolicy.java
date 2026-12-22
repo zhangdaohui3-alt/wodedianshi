@@ -3,7 +3,6 @@ package com.wodedianshi.tv;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Locale;
 
 /** Stable watch-history identity for one T4 episode, independent of its selected route. */
 public final class VodT4EpisodeIdentityPolicy {
@@ -16,8 +15,7 @@ public final class VodT4EpisodeIdentityPolicy {
         String parent = parentIdentifier.trim();
         int previousEpisode = parent.indexOf(SUFFIX);
         if (previousEpisode >= 0) parent = parent.substring(0, previousEpisode);
-        String normalized = episodeName == null ? "" :
-                episodeName.trim().replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+        String normalized = VodEpisodeRoutePolicy.normalizeEpisodeName(episodeName);
         if (normalized.isEmpty()) return "";
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
