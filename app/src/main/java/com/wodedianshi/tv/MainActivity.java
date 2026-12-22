@@ -4506,7 +4506,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Complete the old engine-switch decision before the new playback session supersedes it.
     completePendingVodEngineRecovery(
         com.wodedianshi.domain.SystemIntelligenceCoordinator.ExecutionStatus.SUCCEEDED);
-    startVodPlayback(next,Math.max(0L,resumePosition));
+    long routeResumePosition=Math.max(0L,resumePosition);
+    if(routeResumePosition==0L&&item.spiderResolved)
+      routeResumePosition=Math.max(0L,item.playbackStartPositionMs);
+    startVodPlayback(next,routeResumePosition);
     return true;
   }
 
