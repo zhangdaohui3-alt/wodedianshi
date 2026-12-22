@@ -2805,10 +2805,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setPositiveButton("导入",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
       String pastedConfig=input.getText().toString();
+      boolean remoteConfigUrl=(pastedConfig.startsWith("http://")||pastedConfig.startsWith("https://"))
+          &&(pastedConfig.contains("/c/")||pastedConfig.toLowerCase(java.util.Locale.ROOT).contains(".json")
+              ||pastedConfig.contains("/dc")||pastedConfig.toLowerCase(java.util.Locale.ROOT).contains("config"));
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
-      java.util.List<VodSpiderSiteConfig> pastedSpiders=
-          VodSourceImportParser.parseSpiderSites(pastedConfig);
-      if(parsed.sources.isEmpty()&&pastedSpiders.isEmpty()){
+      boolean multiRepo=VodMultiRepoConfigLoader.isDepot(pastedConfig);
+      if(parsed.sources.isEmpty()&&!multiRepo&&!remoteConfigUrl){
         String reason=parsed.rejected.isEmpty()?"没有识别到来源":parsed.rejected.get(0);
         toast("未导入："+reason);
         return;
@@ -2819,25 +2821,42 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Spider entries are metadata only, persist disabled, and are never executed here.
       worker.execute(()->{
         ArrayList<VodSourceDefinition> expanded=new ArrayList<>();
-        ArrayList<VodSpiderSiteConfig> spiderExpanded=new ArrayList<>(pastedSpiders);
+        ArrayList<VodSpiderSiteConfig> spiderExpanded=new ArrayList<>();
         int configFailures=0;
-        for(VodSourceDefinition candidate:parsed.sources){
-          if(candidate.kind!=VodSourceDefinition.Kind.GITHUB_RAW) {
-            expanded.add(candidate);
-            continue;
-          }
-          try{
-            String remoteConfig=httpGetFast(candidate.url);
-            VodSourceImportParser.Result remote=VodSourceImportParser.parse(remoteConfig);
-            spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(remoteConfig,candidate.url));
-            for(VodSourceDefinition entry:remote.sources){
-              if(entry.kind==VodSourceDefinition.Kind.CMS_JSON
-                  ||entry.kind==VodSourceDefinition.Kind.CMS_XML
-                  ||entry.kind==VodSourceDefinition.Kind.T4_HTTP
-                  ||entry.kind==VodSourceDefinition.Kind.M3U)expanded.add(entry);
+        String configPayload=pastedConfig;
+        String configBaseUrl="";
+        try{
+          if(remoteConfigUrl){configBaseUrl=pastedConfig.trim();configPayload=httpGetFast(configBaseUrl);}
+        }catch(Exception fetchError){configFailures++;configPayload="";}
+        VodSourceImportParser.Result resolvedParsed=VodSourceImportParser.parse(configPayload);
+        spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(configPayload,configBaseUrl));
+        boolean effectiveMultiRepo=VodMultiRepoConfigLoader.isDepot(configPayload);
+        if(effectiveMultiRepo){
+          VodMultiRepoConfigLoader.Result depot=VodMultiRepoConfigLoader.load(
+              configPayload,configBaseUrl,url->httpGetFast(url));
+          expanded.addAll(depot.sources);
+          spiderExpanded.addAll(depot.spiders);
+          configFailures+=depot.failures.size();
+        }else{
+          configFailures+=resolvedParsed.rejected.size();
+          for(VodSourceDefinition candidate:resolvedParsed.sources){
+            if(candidate.kind!=VodSourceDefinition.Kind.GITHUB_RAW) {
+              expanded.add(candidate);
+              continue;
             }
-            configFailures+=remote.rejected.size();
-          }catch(Exception configError){configFailures++;}
+            try{
+              String remoteConfig=httpGetFast(candidate.url);
+              VodSourceImportParser.Result remote=VodSourceImportParser.parse(remoteConfig);
+              spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(remoteConfig,candidate.url));
+              for(VodSourceDefinition entry:remote.sources){
+                if(entry.kind==VodSourceDefinition.Kind.CMS_JSON
+                    ||entry.kind==VodSourceDefinition.Kind.CMS_XML
+                    ||entry.kind==VodSourceDefinition.Kind.T4_HTTP
+                    ||entry.kind==VodSourceDefinition.Kind.M3U)expanded.add(entry);
+              }
+              configFailures+=remote.rejected.size();
+            }catch(Exception configError){configFailures++;}
+          }
         }
         int added=VodSourceRegistryStore.merge(this,expanded);
         int spiderAdded=VodSpiderRegistryStore.merge(this,spiderExpanded);
@@ -2851,7 +2870,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             toast("影视源配置无法完整保存，本次导入未确认成功；请检查后重试");
             return;
           }
-          String message="识别 "+recognized+" 条普通站点，新增 "+added+" 条";
+          String message=effectiveMultiRepo
+              ?"多仓导入：识别 "+recognized+" 条普通站点，新增 "+added+" 条"
+              :"识别 "+recognized+" 条普通站点，新增 "+added+" 条";
           if(spiderRecognized>0)message+="；Spider 配置 "+spiderRecognized+" 条，新增 "+spiderAdded+" 条（默认停用）";
           if(skipped>0)message+="；跳过 "+skipped+" 条不支持或无法读取的项目";
           toast(message);
@@ -3103,10 +3124,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           VodSpiderRegistryStore.Entry entry=spiderSites.get(spiderIndex);
           if(action==2){
             if(vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
-            ok=VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api);
+            ok=VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api,entry.site.jar);
           }else{
             boolean enable=action==0;
-            ok=VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,enable);
+            ok=VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,entry.site.jar,enable);
             if(ok&&!enable&&vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
           }
         }
@@ -3135,7 +3156,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(which==0){
             worker.execute(()->{
               boolean enable=!entry.enabled;
-              boolean changed=VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,enable);
+              boolean changed=VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,entry.site.jar,enable);
               if(!enable&&vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
               uiHandler.post(()->{
                 if(isFinishing()||isDestroyed())return;
@@ -3148,7 +3169,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(which==2){
             worker.execute(()->{
               if(vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
-              boolean removed=VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api);
+              boolean removed=VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api,entry.site.jar);
               uiHandler.post(()->{
                 if(isFinishing()||isDestroyed())return;
                 toast(removed?"Spider配置已删除":"Spider删除未成功");
@@ -3161,7 +3182,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             String resultText=null;
             String failure=null;
             try{
-              if(!entry.enabled&&!VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,true))
+              if(!entry.enabled&&!VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,entry.site.jar,true))
                 throw new IOException("无法启用 Spider 配置");
               if(vodSpiderSessions==null)throw new IOException("Spider 运行时尚未初始化");
               VodSpiderRuntime runtime=vodSpiderSessions.open(entry.site);

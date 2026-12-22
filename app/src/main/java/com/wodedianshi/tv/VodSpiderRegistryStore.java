@@ -42,8 +42,9 @@ public final class VodSpiderRegistryStore {
                 boolean modified = false;
                 for (VodSpiderSiteConfig site : incoming) {
                     if (site == null) continue;
-                    String identity = identity(site.key, site.api);
-                    if (identity.equals("|")) continue;
+                    if (site.key == null || site.key.trim().isEmpty()
+                            || site.api == null || site.api.trim().isEmpty()) continue;
+                    String identity = identity(site.key, site.api, site.jar);
                     JSONObject previous = indexed.get(identity);
                     if (previous == null) {
                         // Explicit consent is required later; never auto-enable imported remote code.
@@ -103,12 +104,18 @@ public final class VodSpiderRegistryStore {
 
     /** Changes execution eligibility only after an explicit management-screen user action. */
     public static boolean setEnabled(Context context, String key, String api, boolean enabled) {
+        return setEnabled(context, key, api, null, enabled);
+    }
+
+    /** JAR is part of the authorization identity: same key/API with another JAR is distinct. */
+    public static boolean setEnabled(Context context, String key, String api, String jar, boolean enabled) {
         if (context == null) return false;
         synchronized (LOCK) {
             try {
                 LinkedHashMap<String, JSONObject> rows = indexRows(readRows(context));
                 if (rows == null) return false;
-                JSONObject row = rows.get(identity(key, api));
+                String target = findIdentity(rows, key, api, jar);
+                JSONObject row = target == null ? null : rows.get(target);
                 if (row == null) return false;
                 row.put("enabled", enabled);
                 writeRows(context, rows);
@@ -121,11 +128,18 @@ public final class VodSpiderRegistryStore {
 
     /** Removes only the exact key+api identity; never broad-matches by display name. */
     public static boolean remove(Context context, String key, String api) {
+        return remove(context, key, api, null);
+    }
+
+    /** Remove one exact Spider authorization identity without touching sibling repositories. */
+    public static boolean remove(Context context, String key, String api, String jar) {
         if (context == null) return false;
         synchronized (LOCK) {
             try {
                 LinkedHashMap<String, JSONObject> rows = indexRows(readRows(context));
-                if (rows == null || rows.remove(identity(key, api)) == null) return false;
+                if (rows == null) return false;
+                String target = findIdentity(rows, key, api, jar);
+                if (target == null || rows.remove(target) == null) return false;
                 writeRows(context, rows);
                 return true;
             } catch (Exception failure) {
@@ -145,8 +159,8 @@ public final class VodSpiderRegistryStore {
         for (int i = 0; i < rows.length(); i++) {
             JSONObject row = rows.optJSONObject(i);
             if (row == null) return null;
-            String identity = identity(row.optString("key", ""), row.optString("api", ""));
-            if (identity.equals("|") || indexed.containsKey(identity)) return null;
+            String identity = identity(row.optString("key", ""), row.optString("api", ""), row.optString("jar", ""));
+            if (identity.equals("||") || indexed.containsKey(identity)) return null;
             indexed.put(identity, new JSONObject(row.toString()));
         }
         return indexed;
@@ -160,7 +174,21 @@ public final class VodSpiderRegistryStore {
                 .putString(KEY, next.toString()).apply();
     }
 
-    private static String identity(String key, String api) {
-        return (key == null ? "" : key.trim()) + "|" + (api == null ? "" : api.trim());
+    static String identity(String key, String api, String jar) {
+        return (key == null ? "" : key.trim()) + "|" + (api == null ? "" : api.trim())
+                + "|" + (jar == null ? "" : jar.trim());
+    }
+
+    /** Legacy key/API-only calls are safe only when exactly one matching JAR exists. */
+    private static String findIdentity(LinkedHashMap<String, JSONObject> rows,
+                                       String key, String api, String jar) {
+        String prefix=(key == null ? "" : key.trim()) + "|" + (api == null ? "" : api.trim()) + "|";
+        if (jar != null && !jar.trim().isEmpty()) return identity(key, api, jar);
+        String match=null;
+        for(String candidate:rows.keySet()) if(candidate.startsWith(prefix)) {
+            if(match!=null)return null;
+            match=candidate;
+        }
+        return match;
     }
 }

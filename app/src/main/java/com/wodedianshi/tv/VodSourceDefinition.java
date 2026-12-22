@@ -94,6 +94,13 @@ public final class VodSourceDefinition {
                 extension, requestHeaders, Origin.IMPORTED);
     }
 
+    /** Preserve the source identity and protocol while assigning its owning repository label. */
+    public VodSourceDefinition withName(String value) {
+        String label=value==null?"":value.trim();
+        return new VodSourceDefinition(id,label.isEmpty()?name:label,url,kind,enabled,
+                extension,requestHeaders,origin);
+    }
+
     public VodSourceDefinition withEnabled(boolean value) {
         return new VodSourceDefinition(id, name, url, kind, value, extension, requestHeaders, origin);
     }

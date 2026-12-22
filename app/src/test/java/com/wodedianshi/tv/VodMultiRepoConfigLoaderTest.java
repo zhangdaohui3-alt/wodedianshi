@@ -1,0 +1,63 @@
+package com.wodedianshi.tv;
+
+import org.junit.Test;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.junit.Assert.*;
+
+public class VodMultiRepoConfigLoaderTest {
+    @Test public void loadsEveryDepotEntryAndRetainsRepositoryLabels() {
+        Map<String,String> configs=new HashMap<>();
+        configs.put("https://example.test/a.json",
+                "{\"spider\":\"https://example.test/spider-a.jar\",\"sites\":[{\"key\":\"a\",\"name\":\"A站\",\"type\":1,\"api\":\"https://a.test/api.php/provide/vod\"},{\"key\":\"csp_demo\",\"name\":\"Spider站甲\",\"type\":3,\"api\":\"csp_Demo\"}]}");
+        configs.put("https://example.test/b.json",
+                "{\"spider\":\"https://example.test/spider.jar\",\"sites\":[{\"key\":\"b\",\"name\":\"B站\",\"type\":1,\"api\":\"https://b.test/api.php/provide/vod\"},{\"key\":\"csp_demo\",\"name\":\"Spider站\",\"type\":3,\"api\":\"csp_Demo\"}]}");
+        String depot="{\"urls\":[{\"name\":\"仓库甲\",\"url\":\"https://example.test/a.json\"},{\"name\":\"仓库乙\",\"url\":\"https://example.test/b.json\"}]}";
+        VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
+                url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
+        assertEquals(2,result.repositories.size());
+        assertEquals(2,result.sources.size());
+        assertTrue(result.sources.get(0).name.startsWith("仓库甲 · "));
+        assertTrue(result.sources.get(1).name.startsWith("仓库乙 · "));
+        assertEquals(2,result.spiders.size());
+        assertTrue(result.spiders.get(0).name.startsWith("仓库甲 · "));
+        assertEquals("https://example.test/spider-a.jar",result.spiders.get(0).jar);
+        assertTrue(result.spiders.get(1).name.startsWith("仓库乙 · "));
+        assertEquals("https://example.test/spider.jar",result.spiders.get(1).jar);
+        assertTrue(result.failures.toString(),result.failures.isEmpty());
+    }
+
+    @Test public void acceptsLegacyStringAndApiDepotEntries() throws Exception {
+        Map<String,String> configs=new HashMap<>();
+        String child=new org.json.JSONObject().put("sites",new org.json.JSONArray().put(
+                new org.json.JSONObject().put("key","legacy").put("name","Legacy站")
+                        .put("type",1).put("api","https://legacy.test/api.php/provide/vod"))).toString();
+        configs.put("https://example.test/string.json",child);
+        configs.put("https://example.test/api.json",child.replace("legacy","api"));
+        String depot=new org.json.JSONObject().put("urls",new org.json.JSONArray()
+                .put("https://example.test/string.json")
+                .put(new org.json.JSONObject().put("name","API仓").put("api","https://example.test/api.json"))).toString();
+        VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
+                url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
+        assertEquals(2,result.repositories.size());
+        assertEquals(2,result.sources.size());
+        assertTrue(result.sources.get(0).name.startsWith("https://example.test/string.json · "));
+        assertTrue(result.sources.get(1).name.startsWith("API仓 · "));
+    }
+
+    @Test public void expandsNestedDepotsAndStopsUrlLoops() {
+        Map<String,String> configs=new HashMap<>();
+        configs.put("https://example.test/nested.json",
+                "{\"urls\":[{\"name\":\"内层仓\",\"url\":\"https://example.test/a.json\"}]}");
+        configs.put("https://example.test/a.json",
+                "{\"sites\":[{\"key\":\"a\",\"name\":\"A站\",\"type\":1,\"api\":\"https://a.test/api.php/provide/vod\"}]}");
+        String depot="{\"urls\":[{\"name\":\"外层\",\"url\":\"https://example.test/nested.json\"},{\"name\":\"重复\",\"url\":\"https://example.test/nested.json\"}]}";
+        VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
+                url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
+        assertEquals(1,result.sources.size());
+        assertEquals(1,result.repositories.size());
+        assertTrue(result.sources.get(0).name.startsWith("外层 / 内层仓 · "));
+    }
+}
