@@ -309,11 +309,14 @@ public final class VodSpiderParserResolver {
         String url=parser==null?"":parser.url;
         String ext=parserExtJson(parser);
         if(ext.equals("{}"))return url;
-        int query=url.indexOf('?');
-        if(query<0)return url;
+        int fragment=url.indexOf('#');
+        String suffix=fragment<0?"":url.substring(fragment);
+        String endpoint=fragment<0?url:url.substring(0,fragment);
+        String separator=endpoint.indexOf('?')<0?"?":
+                (endpoint.endsWith("?")||endpoint.endsWith("&")?"":"&");
         String encoded=android.util.Base64.encodeToString(ext.getBytes(java.nio.charset.StandardCharsets.UTF_8),
                 android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP);
-        return url.substring(0,query+1)+"cat_ext="+encoded+"&"+url.substring(query+1);
+        return endpoint+separator+"cat_ext="+encoded+suffix;
     }
 
     /** Resolve a T4 API response that explicitly supplies its own HTTP jx endpoint. */
