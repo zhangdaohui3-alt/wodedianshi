@@ -42,8 +42,9 @@ public final class VodSpiderRegistryStore {
                 boolean modified = false;
                 for (VodSpiderSiteConfig site : incoming) {
                     if (site == null) continue;
+                    if (site.key == null || site.key.trim().isEmpty()
+                            || site.api == null || site.api.trim().isEmpty()) continue;
                     String identity = identity(site.key, site.api, site.jar);
-                    if (identity.equals("|")) continue;
                     JSONObject previous = indexed.get(identity);
                     if (previous == null) {
                         // Explicit consent is required later; never auto-enable imported remote code.
@@ -159,7 +160,7 @@ public final class VodSpiderRegistryStore {
             JSONObject row = rows.optJSONObject(i);
             if (row == null) return null;
             String identity = identity(row.optString("key", ""), row.optString("api", ""), row.optString("jar", ""));
-            if (identity.equals("|") || indexed.containsKey(identity)) return null;
+            if (identity.equals("||") || indexed.containsKey(identity)) return null;
             indexed.put(identity, new JSONObject(row.toString()));
         }
         return indexed;
