@@ -2805,7 +2805,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setPositiveButton("导入",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
       String pastedConfig=input.getText().toString();
-      boolean remoteConfigUrl=pastedConfig.matches("(?is)^https?://\\S+$");
+      boolean remoteConfigUrl=pastedConfig.matches("(?is)^https?://\\S+$")\n          &&pastedConfig.matches("(?is).*(/c/|\\\\.json(?:\\\\?.*)?|/dc(?:\\\\?.*)?|config).*");
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
       java.util.List<VodSpiderSiteConfig> pastedSpiders=
           VodSourceImportParser.parseSpiderSites(pastedConfig);
@@ -2827,7 +2827,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         String configBaseUrl="";
         try{
           if(remoteConfigUrl){configBaseUrl=pastedConfig.trim();configPayload=httpGetFast(configBaseUrl);}
-        }catch(Exception fetchError){configFailures++;}
+        }catch(Exception fetchError){configFailures++;configPayload="";}
         VodSourceImportParser.Result resolvedParsed=VodSourceImportParser.parse(configPayload);
         spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(configPayload,configBaseUrl));
         boolean effectiveMultiRepo=VodMultiRepoConfigLoader.isDepot(configPayload);
