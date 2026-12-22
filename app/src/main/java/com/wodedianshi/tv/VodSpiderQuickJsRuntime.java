@@ -204,9 +204,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         Class<?> functionType = Class.forName(QUICK_JS_CLASS + "$Function");
         Method bind = type.getMethod("bind", String.class, functionType);
         await((Future<?>) bindAsync.invoke(engine, "__mytv_dialog", asyncFunction(args ->
-                async(() -> VodSpiderDialogBridge.show(stringArg(args, 0), null).get(
-                        Math.min(30000L, Math.max(1000L, site.timeoutSeconds * 1000L)),
-                        TimeUnit.MILLISECONDS)))), 5000);
+                VodSpiderDialogBridge.show(stringArg(args, 0), null))), 5000);
         await((Future<?>) bindAsync.invoke(engine, "__mytv_json", asyncFunction(args -> {
             String url = stringArg(args, 0), options = stringArg(args, 1);
             return async(() -> net.json(url, options));
