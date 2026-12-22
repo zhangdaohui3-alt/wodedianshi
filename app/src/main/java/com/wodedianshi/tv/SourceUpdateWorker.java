@@ -217,8 +217,8 @@ public class SourceUpdateWorker extends Worker {
           SourceProbeTimePolicy.checkPaused(paused);
           long now=android.os.SystemClock.elapsedRealtime();
           if(stageDeadline-now<1000L)break;
-          // Three independent short requests let one recovery click identify
-          // clearly dead routes, while slow/time-limited responses stay neutral.
+          // During visible playback, take one short observation only. A timeout stays
+          // neutral; the failure streak accumulates across separate refreshes.
           long addressDeadline=Math.min(stageDeadline,now+SingleChannelRefreshPolicy.routeProbeTimeoutMs(viewing));
           ProbeResult observation=probe(old,addressDeadline,viewing,paused,false,false);
           SourceProbeTimePolicy.checkPaused(paused);
