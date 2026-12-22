@@ -8,6 +8,7 @@ public final class VodGridNavigationPolicy {
     public static final int RIGHT = 3;
     public static final int NATIVE_FOCUS = -1;
     public static final int RETURN_TO_CATEGORIES = -2;
+    public static final int RETURN_TO_PAGE_BAR = -3;
 
     private VodGridNavigationPolicy() {}
 
@@ -20,7 +21,7 @@ public final class VodGridNavigationPolicy {
         int column = current % columns;
         switch (direction) {
             case UP:
-                if (current < columns) return RETURN_TO_CATEGORIES;
+                if (current < columns) return RETURN_TO_PAGE_BAR;
                 return current - columns;
             case DOWN:
                 return current + columns < count ? current + columns : NATIVE_FOCUS;

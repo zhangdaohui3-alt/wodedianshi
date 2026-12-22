@@ -2716,6 +2716,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private Runnable vodProgressSaver;
   private boolean resumeLiveAfterVod=false;
   private View vodCategoryFocusTarget;
+  /** Enabled page-bar action reached by pressing UP from the first poster row. */
+  private View vodPageBarFocusTarget;
   /** Non-null only while browsing a selected top-level depot; null means all enabled sources. */
   private VodDepotRegistryStore.Depot activeVodDepot;
   private boolean isSourceInActiveVodDepot(VodSourceDefinition source){
@@ -4236,7 +4238,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             keyCode==android.view.KeyEvent.KEYCODE_DPAD_RIGHT?VodGridNavigationPolicy.RIGHT:-1;
         int target=VodGridNavigationPolicy.targetPosition(current,count,owner.getNumColumns(),direction);
         final long navigation=++navigationGeneration;
-        if(target==VodGridNavigationPolicy.RETURN_TO_CATEGORIES){
+        if(target==VodGridNavigationPolicy.RETURN_TO_PAGE_BAR){
+          View pageTarget=vodPageBarFocusTarget;
+          if(pageTarget!=null&&pageTarget.isShown()&&pageTarget.isEnabled()){
+            pageTarget.requestFocus();return true;
+          }
           View categoryTarget=vodCategoryFocusTarget;
           if(categoryTarget!=null&&categoryTarget.isShown()){categoryTarget.requestFocus();return true;}
           return false;
@@ -4305,6 +4311,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     previous.setAlpha(safePage>0?1f:0.42f);
     next.setEnabled(safePage+1<pageCount);
     next.setAlpha(safePage+1<pageCount?1f:0.42f);
+    vodPageBarFocusTarget=next.isEnabled()?next:(previous.isEnabled()?previous:null);
   }
 
   private void renderVodItems(String category,ArrayList<VodItem> items,TextView status,LinearLayout results,boolean cached){
@@ -4362,6 +4369,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     pageIndicator.setText("第 1 / "+initialPageCount+" 页");
     previousPage.setEnabled(false);previousPage.setAlpha(0.42f);
     nextPage.setEnabled(initialPageCount>1);nextPage.setAlpha(initialPageCount>1?1f:0.42f);
+    vodPageBarFocusTarget=nextPage.isEnabled()?nextPage:null;
     previousPage.setOnClickListener(v->{
       int current=parseVodPageNumber(pageIndicator.getText().toString());
       bindVodPosterPage(grid,allRenderedItems,current-2,pageIndicator,previousPage,nextPage,results);
