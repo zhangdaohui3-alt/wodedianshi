@@ -2805,11 +2805,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setPositiveButton("导入",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
       String pastedConfig=input.getText().toString();
+      boolean remoteConfigUrl=pastedConfig.matches("(?is)^https?://\\S+$");
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
       java.util.List<VodSpiderSiteConfig> pastedSpiders=
           VodSourceImportParser.parseSpiderSites(pastedConfig);
       boolean multiRepo=VodMultiRepoConfigLoader.isDepot(pastedConfig);
-      if(parsed.sources.isEmpty()&&pastedSpiders.isEmpty()&&!multiRepo){
+      if(parsed.sources.isEmpty()&&pastedSpiders.isEmpty()&&!multiRepo&&!remoteConfigUrl){
         String reason=parsed.rejected.isEmpty()?"没有识别到来源":parsed.rejected.get(0);
         toast("未导入："+reason);
         return;
@@ -2820,16 +2821,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Spider entries are metadata only, persist disabled, and are never executed here.
       worker.execute(()->{
         ArrayList<VodSourceDefinition> expanded=new ArrayList<>();
-        ArrayList<VodSpiderSiteConfig> spiderExpanded=new ArrayList<>(pastedSpiders);
+        ArrayList<VodSpiderSiteConfig> spiderExpanded=new ArrayList<>();
         int configFailures=0;
-        if(multiRepo){
+        String configPayload=pastedConfig;
+        String configBaseUrl="";
+        try{
+          if(remoteConfigUrl){configBaseUrl=pastedConfig.trim();configPayload=httpGetFast(configBaseUrl);}
+        }catch(Exception fetchError){configFailures++;}
+        VodSourceImportParser.Result resolvedParsed=VodSourceImportParser.parse(configPayload);
+        spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(configPayload,configBaseUrl));
+        boolean effectiveMultiRepo=VodMultiRepoConfigLoader.isDepot(configPayload);
+        if(effectiveMultiRepo){
           VodMultiRepoConfigLoader.Result depot=VodMultiRepoConfigLoader.load(
-              pastedConfig,"",url->httpGetFast(url));
+              configPayload,configBaseUrl,url->httpGetFast(url));
           expanded.addAll(depot.sources);
           spiderExpanded.addAll(depot.spiders);
           configFailures+=depot.failures.size();
         }else{
-          for(VodSourceDefinition candidate:parsed.sources){
+          for(VodSourceDefinition candidate:resolvedParsed.sources){
             if(candidate.kind!=VodSourceDefinition.Kind.GITHUB_RAW) {
               expanded.add(candidate);
               continue;
@@ -2860,7 +2869,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             toast("影视源配置无法完整保存，本次导入未确认成功；请检查后重试");
             return;
           }
-          String message=multiRepo
+          String message=effectiveMultiRepo
               ?"多仓导入：识别 "+recognized+" 条普通站点，新增 "+added+" 条"
               :"识别 "+recognized+" 条普通站点，新增 "+added+" 条";
           if(spiderRecognized>0)message+="；Spider 配置 "+spiderRecognized+" 条，新增 "+spiderAdded+" 条（默认停用）";
