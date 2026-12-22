@@ -29,10 +29,14 @@ public class VodMultiRepoConfigLoaderTest {
 
     @Test public void acceptsLegacyStringAndApiDepotEntries() {
         Map<String,String> configs=new HashMap<>();
-        String child="{\\"sites\\":[{\\"key\\":\\"legacy\\",\\"name\\":\\"Legacy站\\",\\"type\\":1,\\"api\\":\\"https://legacy.test/api.php/provide/vod\\"}]}";
+        String child=new org.json.JSONObject().put("sites",new org.json.JSONArray().put(
+                new org.json.JSONObject().put("key","legacy").put("name","Legacy站")
+                        .put("type",1).put("api","https://legacy.test/api.php/provide/vod"))).toString();
         configs.put("https://example.test/string.json",child);
         configs.put("https://example.test/api.json",child.replace("legacy","api"));
-        String depot="{\\"urls\\":[\\"https://example.test/string.json\\",{\\"name\\":\\"API仓\\",\\"api\\":\\"https://example.test/api.json\\"}]}";
+        String depot=new org.json.JSONObject().put("urls",new org.json.JSONArray()
+                .put("https://example.test/string.json")
+                .put(new org.json.JSONObject().put("name","API仓").put("api","https://example.test/api.json"))).toString();
         VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
                 url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
         assertEquals(2,result.repositories.size());
