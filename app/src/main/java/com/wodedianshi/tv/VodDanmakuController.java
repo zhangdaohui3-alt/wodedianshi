@@ -18,6 +18,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -82,6 +83,7 @@ final class VodDanmakuController {
     private DanmakuContext danmakuContext;
     private AutoCloseable liveSubscription;
     private final AtomicInteger pendingLiveEvents = new AtomicInteger();
+    private final ArrayDeque<JSONObject> pendingLiveItems = new ArrayDeque<>();
 
     VodDanmakuController(Context context) {
         this.context = context.getApplicationContext();
@@ -225,6 +227,7 @@ final class VodDanmakuController {
                         return;
                     }
                     view.start(startPositionMs);
+                    drainPendingLive();
                     if (!shouldPlay) view.pause();
                 });
             }
@@ -255,6 +258,7 @@ final class VodDanmakuController {
                 main.post(() -> {
                     if (released || owner != generation || view == null) return;
                     view.start(startPositionMs);
+                    drainPendingLive();
                     if (!shouldPlay) view.pause();
                 });
             }
@@ -281,36 +285,71 @@ final class VodDanmakuController {
         final int color = Math.max(0, Math.min(0xFFFFFF, event.optInt("color", 0xFFFFFF)));
         final int sizeSp = Math.max(0, Math.min(96, event.optInt("size", 0)));
         final int rawType = event.optInt("type", 1);
+        final JSONObject copied;
+        try { copied = new JSONObject(event.toString()); }
+        catch (org.json.JSONException malformed) { pendingLiveEvents.decrementAndGet(); return; }
         main.post(() -> {
+            boolean retained = false;
             try {
-                if (released || !liveEnabled || view == null || !view.isPrepared()
-                        || danmakuContext == null) return;
-                int type;
-                switch (rawType) {
-                    case 4: type = BaseDanmaku.TYPE_FIX_BOTTOM; break;
-                    case 5: type = BaseDanmaku.TYPE_FIX_TOP; break;
-                    case 6: type = BaseDanmaku.TYPE_SCROLL_LR; break;
-                    case 1:
-                    default: type = BaseDanmaku.TYPE_SCROLL_RL; break;
+                if (released || !liveEnabled || view == null || danmakuContext == null) return;
+                if (!view.isPrepared()) {
+                    synchronized (pendingLiveItems) {
+                        if (pendingLiveItems.size() < 256) {
+                            pendingLiveItems.addLast(copied);
+                            retained = true;
+                        }
+                    }
+                    return;
                 }
-                BaseDanmaku item = danmakuContext.mDanmakuFactory.createDanmaku(type, danmakuContext);
-                if (item == null) return;
-                item.text = content;
-                item.padding = 5;
-                item.priority = 1;
-                item.isLive = true;
-                item.setTime(view.getCurrentTime() + 500L);
-                float requested = sizeSp == 0 ? 25f
-                        : TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp,
-                                context.getResources().getDisplayMetrics());
-                item.textSize = Math.max(MIN_TEXT_SIZE_PX, Math.min(MAX_TEXT_SIZE_PX, requested));
-                item.textColor = Color.rgb((color >> 16) & 255, (color >> 8) & 255, color & 255);
-                item.textShadowColor = Color.BLACK;
-                view.addDanmaku(item);
+                renderLive(copied);
+            } finally {
+                if (!retained) pendingLiveEvents.decrementAndGet();
+            }
+        });
+    }
+
+    private void drainPendingLive() {
+        while (true) {
+            JSONObject next;
+            synchronized (pendingLiveItems) { next = pendingLiveItems.pollFirst(); }
+            if (next == null) return;
+            try {
+                if (!released && liveEnabled && view != null && view.isPrepared()) renderLive(next);
             } finally {
                 pendingLiveEvents.decrementAndGet();
             }
-        });
+        }
+    }
+
+    private void renderLive(JSONObject event) {
+        if (event == null || released || view == null || !view.isPrepared()
+                || danmakuContext == null) return;
+        String content = event.optString("text", "").trim();
+        if (content.isEmpty()) return;
+        int color = Math.max(0, Math.min(0xFFFFFF, event.optInt("color", 0xFFFFFF)));
+        int sizeSp = Math.max(0, Math.min(96, event.optInt("size", 0)));
+        int type;
+        switch (event.optInt("type", 1)) {
+            case 4: type = BaseDanmaku.TYPE_FIX_BOTTOM; break;
+            case 5: type = BaseDanmaku.TYPE_FIX_TOP; break;
+            case 6: type = BaseDanmaku.TYPE_SCROLL_LR; break;
+            case 1:
+            default: type = BaseDanmaku.TYPE_SCROLL_RL; break;
+        }
+        BaseDanmaku item = danmakuContext.mDanmakuFactory.createDanmaku(type, danmakuContext);
+        if (item == null) return;
+        item.text = content;
+        item.padding = 5;
+        item.priority = 1;
+        item.isLive = true;
+        item.setTime(view.getCurrentTime() + 500L);
+        float requested = sizeSp == 0 ? 25f
+                : TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp,
+                        context.getResources().getDisplayMetrics());
+        item.textSize = Math.max(MIN_TEXT_SIZE_PX, Math.min(MAX_TEXT_SIZE_PX, requested));
+        item.textColor = Color.rgb((color >> 16) & 255, (color >> 8) & 255, color & 255);
+        item.textShadowColor = Color.BLACK;
+        view.addDanmaku(item);
     }
 
     synchronized void setLiveSubscription(AutoCloseable subscription) {
@@ -373,6 +412,8 @@ final class VodDanmakuController {
             cleanup.start();
         }
         sources.clear();
+        synchronized (pendingLiveItems) { pendingLiveItems.clear(); }
+        pendingLiveEvents.set(0);
         sourceIndex = 0;
     }
 
