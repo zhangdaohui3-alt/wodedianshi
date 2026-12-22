@@ -95,7 +95,7 @@ public class SourceUpdateWorker extends Worker {
   private java.util.function.BooleanSupplier pauseRequested = () -> false;
   private static final int MAX_PROBES_PER_RUN = 24;
   private static final long PROBE_STAGE_DEADLINE_MS = 90_000L;
-  private static final int MAX_SOURCES_PER_CHANNEL = 8;
+  private static final int MAX_SOURCES_PER_CHANNEL = SingleChannelRefreshPolicy.MAX_SOURCES_PER_CHANNEL;
   // The full rebuild reads one fixed-size feed page per worker run and spends
   // its initial probe budget on that page. This prevents large China playlists from being starved
   // by small pages interleaved from every worldwide feed.
