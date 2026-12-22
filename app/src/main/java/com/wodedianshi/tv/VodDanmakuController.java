@@ -119,14 +119,17 @@ final class VodDanmakuController {
             if (view != null && sourceIndex >= sources.size()) view.setVisibility(View.GONE);
             return;
         }
-        final String url = sources.get(sourceIndex++).url;
+        final VodSpiderProtocol.DanmakuSource source = sources.get(sourceIndex++);
+        final String url = source.url;
+        final Map<String,String> requestHeaders = new java.util.LinkedHashMap<>(headers);
+        if (source.headers != null) requestHeaders.putAll(source.headers);
         try {
             loader.execute(() -> {
             byte[] xml = null;
             okhttp3.Call call = null;
             try {
                 Request.Builder request = new Request.Builder().url(url).get();
-                for (Map.Entry<String, String> header : headers.entrySet()) {
+                for (Map.Entry<String, String> header : requestHeaders.entrySet()) {
                     String name = header.getKey(), value = header.getValue();
                     if (name != null && value != null && !name.trim().isEmpty()
                             && name.indexOf('\n') < 0 && name.indexOf('\r') < 0
