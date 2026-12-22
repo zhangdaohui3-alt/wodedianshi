@@ -140,7 +140,6 @@ public final class Net implements AutoCloseable {
             HttpURLConnection connection = open(url, actual);
             try {
                 int code = connection.getResponseCode();
-                updateCookies(connection, url, actual);
                 byte[] body;
                 try (InputStream input = responseStream(connection, code);
                      ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -400,7 +399,6 @@ public final class Net implements AutoCloseable {
         HttpURLConnection connection = open(url, options);
         try {
             int code = connection.getResponseCode();
-            updateCookies(connection, url, options);
             Map<String, String> responseHeaders = responseHeaders(connection);
             String content = readText(responseStream(connection, code));
             JSONObject result = new JSONObject();
@@ -422,7 +420,6 @@ public final class Net implements AutoCloseable {
             try {
                 connection = open(url, actual);
                 int code = connection.getResponseCode();
-                updateCookies(connection, url, actual);
                 InputStream input = responseStream(connection, code);
                 return new StreamResult(this, connection, input, code,
                         connection.getContentType(), responseHeaders(connection));
@@ -492,7 +489,6 @@ public final class Net implements AutoCloseable {
         HttpURLConnection connection = open(url, options);
         try {
             int code = connection.getResponseCode();
-            updateCookies(connection, url, options);
             return readText(responseStream(connection, code));
         } finally {
             release(connection);
@@ -531,38 +527,115 @@ public final class Net implements AutoCloseable {
         ensureOpen();
         if (address == null || !(address.startsWith("http://") || address.startsWith("https://")))
             throw new IllegalArgumentException("Spider HTTP URL must use http or https");
-        String requestUrl = buildHttpUrl(address, options).toString();
-        HttpURLConnection connection = (HttpURLConnection) new URL(requestUrl).openConnection();
-        active.add(connection);
-        connection.setInstanceFollowRedirects(options.isRedirect());
-        connection.setConnectTimeout(options.timeoutMs);
-        connection.setReadTimeout(options.callTimeoutMs);
-        connection.setRequestMethod(options.method);
-        connection.setRequestProperty("User-Agent", getUserAgent());
-        for (java.util.Iterator<String> keys = options.headers.keys(); keys.hasNext();) {
-            String key = keys.next();
-            Object value = options.headers.opt(key);
-            if (value != null && value != JSONObject.NULL) connection.setRequestProperty(key, String.valueOf(value));
-        }
-        if (usesCookies(options)) {
-            String cookie = getCookie(address);
-            if (!cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
-        }
+
+        String currentUrl = buildHttpUrl(address, options).toString();
+        String method = options.method;
         String requestBody = options.message();
-        if (requestBody != null && allowsBody(options.method)) {
-            if (options.getHeader().keySet().stream().noneMatch(key -> "Content-Type".equalsIgnoreCase(key))) {
-                String contentType = "form".equalsIgnoreCase(options.getPostType())
-                        ? "application/x-www-form-urlencoded; charset=utf-8"
-                        : "text".equalsIgnoreCase(options.getPostType())
-                        ? "text/plain; charset=utf-8" : "application/json; charset=utf-8";
-                connection.setRequestProperty("Content-Type", contentType);
+        Map<String, String> headers = new LinkedHashMap<>(options.getHeader());
+
+        // Handle redirects one hop at a time so each response's Set-Cookie is
+        // applied to the URL that issued it before the next request is opened.
+        for (int redirects = 0; ; redirects++) {
+            ensureOpen();
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(currentUrl).openConnection();
+                active.add(connection);
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(options.timeoutMs);
+                connection.setReadTimeout(options.callTimeoutMs);
+                connection.setRequestMethod(method);
+                connection.setRequestProperty("User-Agent", getUserAgent());
+                for (Map.Entry<String, String> header : headers.entrySet()) {
+                    if (header.getKey() != null && header.getValue() != null)
+                        connection.setRequestProperty(header.getKey(), header.getValue());
+                }
+                if (usesCookies(options)) {
+                    String cookie = getCookie(currentUrl);
+                    if (!cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
+                }
+
+                if (requestBody != null && allowsBody(method)) {
+                    if (headers.keySet().stream().noneMatch(key -> "Content-Type".equalsIgnoreCase(key))) {
+                        String contentType = "form".equalsIgnoreCase(options.getPostType())
+                                ? "application/x-www-form-urlencoded; charset=utf-8"
+                                : "text".equalsIgnoreCase(options.getPostType())
+                                ? "text/plain; charset=utf-8" : "application/json; charset=utf-8";
+                        connection.setRequestProperty("Content-Type", contentType);
+                    }
+                    connection.setDoOutput(true);
+                    byte[] bytes = requestBody.getBytes(StandardCharsets.UTF_8);
+                    connection.setFixedLengthStreamingMode(bytes.length);
+                    try (OutputStream output = connection.getOutputStream()) {
+                        output.write(bytes);
+                    }
+                }
+
+                int code = connection.getResponseCode();
+                updateCookies(connection, currentUrl, options);
+                String location = connection.getHeaderField("Location");
+                if (!options.isRedirect() || !isRedirectResponse(code)
+                        || location == null || location.trim().isEmpty()) {
+                    return connection;
+                }
+                if (redirects >= 19)
+                    throw new java.net.ProtocolException("Too many HTTP redirects");
+
+                String nextUrl = new URL(new URL(currentUrl), location).toString();
+                if (!(nextUrl.startsWith("http://") || nextUrl.startsWith("https://")))
+                    throw new java.net.ProtocolException("Redirect target must use HTTP or HTTPS");
+
+                if (!sameOrigin(currentUrl, nextUrl)) {
+                    removeHeader(headers, "Authorization");
+                    removeHeader(headers, "Proxy-Authorization");
+                    removeHeader(headers, "Cookie");
+                    removeHeader(headers, "Host");
+                }
+                if (code == HttpURLConnection.HTTP_SEE_OTHER
+                        || ((code == HttpURLConnection.HTTP_MOVED_PERM
+                        || code == HttpURLConnection.HTTP_MOVED_TEMP) && "POST".equals(method))) {
+                    if (!"HEAD".equals(method)) method = "GET";
+                    requestBody = null;
+                    removeHeader(headers, "Content-Type");
+                    removeHeader(headers, "Content-Length");
+                    removeHeader(headers, "Transfer-Encoding");
+                }
+
+                release(connection);
+                connection = null;
+                currentUrl = nextUrl;
+            } catch (Exception failure) {
+                if (connection != null) release(connection);
+                throw failure;
             }
-            connection.setDoOutput(true);
-            byte[] bytes = requestBody.getBytes(StandardCharsets.UTF_8);
-            connection.setFixedLengthStreamingMode(bytes.length);
-            try (OutputStream output = connection.getOutputStream()) { output.write(bytes); }
         }
-        return connection;
+    }
+
+    private static boolean isRedirectResponse(int code) {
+        return code == HttpURLConnection.HTTP_MOVED_PERM
+                || code == HttpURLConnection.HTTP_MOVED_TEMP
+                || code == HttpURLConnection.HTTP_SEE_OTHER
+                || code == 307 || code == 308;
+    }
+
+    private static boolean sameOrigin(String first, String second) throws Exception {
+        URL a = new URL(first);
+        URL b = new URL(second);
+        return a.getProtocol().equalsIgnoreCase(b.getProtocol())
+                && a.getHost().equalsIgnoreCase(b.getHost())
+                && effectivePort(a) == effectivePort(b);
+    }
+
+    private static int effectivePort(URL url) {
+        if (url.getPort() >= 0) return url.getPort();
+        return "https".equalsIgnoreCase(url.getProtocol()) ? 443 : 80;
+    }
+
+    private static void removeHeader(Map<String, String> headers, String name) {
+        java.util.Iterator<String> iterator = headers.keySet().iterator();
+        while (iterator.hasNext()) {
+            if (name.equalsIgnoreCase(iterator.next())) iterator.remove();
+        }
     }
 
     private static boolean allowsBody(String method) {
