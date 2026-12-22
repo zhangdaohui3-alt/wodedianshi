@@ -180,30 +180,14 @@ public final class VodDepotRegistryStore {
         }
     }
 
-    /** Removes the depot record only; imported sites are retained as ordinary sources. */
+    /** Removes only the depot record; child sites remain independently manageable. */
     public static boolean remove(Context context,String depotId) {
         if(context==null||clean(depotId).isEmpty())return false;
         synchronized(LOCK){
             Snapshot current=read(context);if(!current.readable)return false;
             ArrayList<Depot> next=new ArrayList<>();boolean removed=false;
             for(Depot depot:current.depots){if(depot.id.equals(depotId))removed=true;else next.add(depot);}
-            if(!removed||!write(context,next))return false;
-            for(String sourceId:allIds(current.depots,false)){
-                if(!isReferencedByAnyDepot(next,sourceId,false)){
-                    // Do not delete an imported site: it may also have been added independently.
-                    VodSourceRegistryStore.setEnabled(context,sourceId,true);
-                }else{
-                    VodSourceRegistryStore.setEnabled(context,sourceId,isReferencedByEnabledDepot(next,sourceId,false));
-                }
-            }
-            for(String identity:allIds(current.depots,true)){
-                String[] parts=identity.split("\\|",3);if(parts.length!=3)continue;
-                if(!isReferencedByAnyDepot(next,identity,true))
-                    VodSpiderRegistryStore.setEnabled(context,parts[0],parts[1],parts[2],true);
-                else VodSpiderRegistryStore.setEnabled(context,parts[0],parts[1],parts[2],
-                        isReferencedByEnabledDepot(next,identity,true));
-            }
-            return true;
+            return removed&&write(context,next);
         }
     }
 
