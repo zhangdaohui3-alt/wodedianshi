@@ -40,7 +40,13 @@ public final class VodSpiderProtocol {
     public static final class DanmakuSource {
         public final String url;
         public final String name;
-        private DanmakuSource(String url, String name) { this.url=url; this.name=name; }
+        public final Map<String,String> headers;
+        private DanmakuSource(String url, String name, Map<String,String> headers) {
+            this.url=url;
+            this.name=name;
+            this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(
+                    headers == null ? Collections.<String,String>emptyMap() : headers));
+        }
     }
 
     /** CatVod DRM metadata retained without guessing an unsupported scheme. */
@@ -154,7 +160,7 @@ public final class VodSpiderProtocol {
         long startPosition=nonNegativeLong(root.opt("position"));
         List<Subtitle> subtitles=parseSubtitles(root.optJSONArray("subs"));
         List<SkipSegment> skips=parseSkips(root.optJSONArray("skips"));
-        List<DanmakuSource> danmaku=parseDanmaku(root.optJSONArray("danmaku"));
+        List<DanmakuSource> danmaku=parseDanmaku(root.opt("danmaku"));
         DrmInfo drm=parseDrm(root.opt("drm"));
         if(needsParser)
             return new PlayResult(PlayKind.NEEDS_PARSER,"",parser,flag,headers,
@@ -179,17 +185,43 @@ public final class VodSpiderProtocol {
         } catch(JSONException invalid) { return false; }
     }
 
-    private static List<DanmakuSource> parseDanmaku(JSONArray values) {
-        if (values == null || values.length() == 0) return Collections.emptyList();
+    private static List<DanmakuSource> parseDanmaku(Object raw) {
+        if (raw == null) return Collections.emptyList();
         ArrayList<DanmakuSource> result = new ArrayList<>();
-        for (int i=0; i<values.length() && result.size()<16; i++) {
-            JSONObject item=values.optJSONObject(i);
-            if (item==null) continue;
-            String url=firstNonEmpty(item,"url");
-            if (!isHttpUrl(url)) continue;
-            result.add(new DanmakuSource(url,firstNonEmpty(item,"name")));
+        if (raw instanceof String) {
+            addDanmakuSource(result, (String) raw, "弹幕", Collections.<String,String>emptyMap());
+        } else if (raw instanceof JSONObject) {
+            JSONObject item = (JSONObject) raw;
+            addDanmakuSource(result, firstNonEmpty(item, "url", "src", "v"),
+                    firstNonEmpty(item, "name", "n", "label"),
+                    parseHeaders(item.opt("header"), item.opt("headers")));
+        } else if (raw instanceof JSONArray) {
+            JSONArray values = (JSONArray) raw;
+            for (int i = 0; i < values.length() && result.size() < 16; i++) {
+                Object value = values.opt(i);
+                if (value instanceof String) {
+                    addDanmakuSource(result, (String) value, "弹幕 " + (i + 1), Collections.<String,String>emptyMap());
+                } else if (value instanceof JSONObject) {
+                    JSONObject item = (JSONObject) value;
+                    addDanmakuSource(result, firstNonEmpty(item, "url", "src", "v"),
+                            firstNonEmpty(item, "name", "n", "label"),
+                            parseHeaders(item.opt("header"), item.opt("headers")));
+                }
+            }
         }
         return result;
+    }
+
+    private static void addDanmakuSource(List<DanmakuSource> target, String rawUrl, String name,
+                                         Map<String,String> headers) {
+        if (target.size() >= 16 || rawUrl == null) return;
+        String url = rawUrl.trim();
+        if (!isHttpUrl(url)) return;
+        for (DanmakuSource existing : target) {
+            if (SourceSelectionPolicy.endpointKey(existing.url)
+                    .equals(SourceSelectionPolicy.endpointKey(url))) return;
+        }
+        target.add(new DanmakuSource(url, name, headers));
     }
 
     private static DrmInfo parseDrm(Object raw) {

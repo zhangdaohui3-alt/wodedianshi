@@ -98,6 +98,20 @@ public class VodSpiderProtocolPlaybackMetadataTest {
         assertEquals(null, result.drm);
     }
 
+
+    @Test public void acceptsCatVodDanmakuStringObjectAliasesAndDeduplicates() throws Exception {
+        VodSpiderProtocol.PlayResult result = VodSpiderProtocol.parsePlayerContent(
+                "{\"url\":\"https://cdn.example/movie.mp4\","
+                + "\"danmaku\":[\"https://cdn.example/a.xml\","
+                + "{\"src\":\"https://cdn.example/b.xml\",\"label\":\"备用弹幕\",\"headers\":{\"Referer\":\"https://source.example/\"}},"
+                + "{\"v\":\"https://cdn.example/a.xml\"},"
+                + "{\"url\":\"file:///unsafe.xml\"}]}" );
+        assertEquals(2, result.danmaku.size());
+        assertEquals("https://cdn.example/a.xml", result.danmaku.get(0).url);
+        assertEquals("备用弹幕", result.danmaku.get(1).name);
+        assertEquals("https://source.example/", result.danmaku.get(1).headers.get("Referer"));
+    }
+
     @Test public void negativeProviderPositionIsClampedToZero() throws Exception {
         VodSpiderProtocol.PlayResult result = VodSpiderProtocol.parsePlayerContent(
                 "{\"parse\":0,\"url\":\"https://cdn.example/play?id=1\","
