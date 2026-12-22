@@ -114,16 +114,18 @@ public final class VodSpiderParserResolver {
                         String extensionPage=extensionResult.qualities.get(Math.max(0,
                                 Math.min(extensionResult.selectedQuality,extensionResult.qualities.size()-1))).url;
                         Resolved sniffed=VodWebViewSniffer.resolveDirectPage(context,extensionPage,
-                                VodRequestHeaders.merge(requestHeaders,extensionResult.headers),
+                                VodRequestHeaders.merge(VodRequestHeaders.merge(requestHeaders,candidate.headers),
+                                        extensionResult.headers),
                                 rulesJson,parserClick,timeoutSeconds);
-                        return new Resolved(sniffed.url,
-                                VodRequestHeaders.merge(requestHeaders,sniffed.headers));
+                        return new Resolved(sniffed.url,mergeParserResultHeaders(
+                                requestHeaders,candidate.headers,sniffed.headers));
                     }
                     Resolved extended=extensionResult.kind==VodSpiderProtocol.PlayKind.DIRECT
                             ?new Resolved(extensionResult.url,extensionResult.headers)
                             :parseResponse(payload);
                     if(extended==null)throw new IOException(candidate.name+" 未返回有效媒体地址");
-                    return new Resolved(extended.url,VodRequestHeaders.merge(requestHeaders,extended.headers));
+                    return new Resolved(extended.url,mergeParserResultHeaders(
+                            requestHeaders,candidate.headers,extended.headers));
                 }
                 if(candidate.type==4){
                     aggregateAttempted = true;
