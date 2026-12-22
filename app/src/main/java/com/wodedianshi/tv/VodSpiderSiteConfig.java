@@ -209,6 +209,13 @@ public final class VodSpiderSiteConfig {
     }
 
     /** Returns the same descriptor with a resolved shared/site JAR reference. */
+    /** Preserve Spider metadata while associating it with its source repository. */
+    public VodSpiderSiteConfig withName(String repositoryName) {
+        String prefix=repositoryName==null||repositoryName.trim().isEmpty()?"":repositoryName.trim()+" · ";
+        return new VodSpiderSiteConfig(key,prefix+name,api,jar,ext,timeoutSeconds,
+                searchable,quickSearch,headers,parsers,rulesJson);
+    }
+
     public VodSpiderSiteConfig withJar(String resolvedJar) {
         return new VodSpiderSiteConfig(key,name,api,resolvedJar,ext,timeoutSeconds,
                 searchable,quickSearch,headers,parsers,rulesJson);
