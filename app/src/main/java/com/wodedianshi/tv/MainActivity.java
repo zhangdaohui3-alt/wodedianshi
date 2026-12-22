@@ -6691,17 +6691,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(episodes==null||selectedIndex<0||selectedIndex>=episodes.size())return;
     VodItem selected=episodes.get(selectedIndex);
     String wanted=normalizeSpiderEpisodeName(spiderEpisodeName(selected));
-    // Try lines after the chosen line first, then earlier lines. The selected line
-    // itself is excluded, and each alternative is consumed only once by the retry queue.
-    for(int i=selectedIndex+1;i<episodes.size();i++){
-      VodItem candidate=episodes.get(i);
-      if(candidate!=null&&wanted.equals(normalizeSpiderEpisodeName(spiderEpisodeName(candidate))))
-        addVodSourceAlternative(selected,candidate);
-    }
-    for(int i=0;i<selectedIndex;i++){
-      VodItem candidate=episodes.get(i);
-      if(candidate!=null&&wanted.equals(normalizeSpiderEpisodeName(spiderEpisodeName(candidate))))
-        addVodSourceAlternative(selected,candidate);
+    // An empty episode label is not an identity: never let blank metadata make
+    // unrelated episodes look equivalent and enter the automatic retry queue.
+    if(!wanted.isEmpty()){
+      // Try lines after the chosen line first, then earlier lines. The selected line
+      // itself is excluded, and each alternative is consumed only once by the retry queue.
+      for(int i=selectedIndex+1;i<episodes.size();i++){
+        VodItem candidate=episodes.get(i);
+        if(candidate!=null&&wanted.equals(normalizeSpiderEpisodeName(spiderEpisodeName(candidate))))
+          addVodSourceAlternative(selected,candidate);
+      }
+      for(int i=0;i<selectedIndex;i++){
+        VodItem candidate=episodes.get(i);
+        if(candidate!=null&&wanted.equals(normalizeSpiderEpisodeName(spiderEpisodeName(candidate))))
+          addVodSourceAlternative(selected,candidate);
+      }
     }
     startVodPlayback(selected,Math.max(0L,resumePosition));
   }
