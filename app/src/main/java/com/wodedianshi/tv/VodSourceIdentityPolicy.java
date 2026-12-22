@@ -17,10 +17,16 @@ public final class VodSourceIdentityPolicy {
         int providerSeparator = identifier.indexOf(':');
         if (providerSeparator <= 0 || providerSeparator + 1 >= identifier.length()) return "";
         String provider = identifier.substring(0, providerSeparator);
+        int sourceStart = providerSeparator + 1;
+        if ("spider".equals(provider)) {
+            int sourceEnd = identifier.indexOf(':', sourceStart);
+            if (sourceEnd <= sourceStart) return "";
+            String siteKey = identifier.substring(sourceStart, sourceEnd).trim();
+            return siteKey.isEmpty() ? "" : "spider:" + siteKey;
+        }
         if (!"cms".equals(provider) && !"t4".equals(provider) && !"m3u".equals(provider))
             return "";
 
-        int sourceStart = providerSeparator + 1;
         if (!identifier.startsWith(STABLE_ID_PREFIX, sourceStart)) return "";
         int sourceEnd = sourceStart + STABLE_ID_PREFIX.length() + STABLE_ID_HEX_LENGTH;
         if (sourceEnd >= identifier.length() || identifier.charAt(sourceEnd) != ':') return "";
