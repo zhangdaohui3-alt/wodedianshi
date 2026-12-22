@@ -16,6 +16,7 @@ public final class VodSourceBootstrap {
     private static final Object LOCK = new Object();
     private static final String PREFS = "mytv";
     private static final String LAST_ATTEMPT_KEY = "vod_builtin_sources_last_attempt";
+    private static final String LAST_CHANGE_KEY = "vod_builtin_sources_last_change";
     private static final long RETRY_INTERVAL_MS = 12L * 60L * 60L * 1000L;
     private static final int MAX_CANDIDATES = 32;
 
@@ -57,8 +58,17 @@ public final class VodSourceBootstrap {
             }
             if (candidates.isEmpty()) return 0;
             int added = VodSourceRegistryStore.merge(app, new ArrayList<>(candidates.values()));
+            if (added >= 0 && (added > 0 || prefs.getLong(LAST_CHANGE_KEY, 0L) == 0L))
+                prefs.edit().putLong(LAST_CHANGE_KEY, now).apply();
             return Math.max(0, added);
         }
+    }
+
+    /** Time when the built-in source set last changed; older category caches must be refreshed. */
+    public static long lastChangedAt(Context context) {
+        if (context == null) return 0L;
+        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getLong(LAST_CHANGE_KEY, 0L);
     }
 
     /** Pure parser seam: only searchable CMS JSON/XML providers are eligible for built-in import. */
