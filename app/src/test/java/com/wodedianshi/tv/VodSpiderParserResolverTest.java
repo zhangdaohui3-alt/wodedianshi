@@ -369,4 +369,18 @@ public class VodSpiderParserResolverTest {
         assertEquals("fallback-click",VodSpiderParserResolver.resolveParserClick(play,fallback,"site-click",1));
     }
 
+
+    @Test public void bareSpiderJxWithoutConfiguredDescriptorUsesFongMiWebParser() throws Exception {
+        VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"jx\":\"https://web.example/parse?url=\","
+                        + "\"url\":\"https://vip.example/watch\"}");
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
+                VodSpiderParserResolver.selectCandidates(play,Collections.emptyList());
+        assertEquals(1,selected.size());
+        assertEquals("Spider Web",selected.get(0).name);
+        assertEquals(0,selected.get(0).type);
+        assertEquals("https://web.example/parse?url=",selected.get(0).url);
+    }
+
+
 }
