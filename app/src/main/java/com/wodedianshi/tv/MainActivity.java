@@ -6710,19 +6710,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(retryNextCmsVodRoute(item,startPosition))return;
             toast("Spider播放失败："+errorText);return;
           }
-          if(result.kind==VodSpiderProtocol.PlayKind.DIRECT&&result.qualities.size()>1){
-            String[] names=new String[result.qualities.size()];
-            for(int i=0;i<names.length;i++)names[i]=result.qualities.get(i).name;
-            new AlertDialog.Builder(this).setTitle("选择清晰度")
-                .setSingleChoiceItems(names,Math.max(0,Math.min(result.selectedQuality,names.length-1)),
-                    (dialog,which)->{
-                      dialog.dismiss();
-                      startResolvedSpiderPlayback(item,result.qualities.get(which).url,
-                          mediaHeaders,startPosition,result.qualities,which,mediaSourceId,episodeId,
-                          result.format,result.startPositionMs,result.subtitles,result.skips,
-                          result.danmaku,result.drm);
-                    }).setNegativeButton("取消",null).show();
-          }else startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition,
+          // Do not ask the viewer to test Spider quality URLs one by one.
+          // Respect the provider's selected/default quality, then keep every other
+          // quality in the same-episode route queue for automatic playback failover.
+          startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition,
               result.qualities,result.selectedQuality,mediaSourceId,episodeId,
               result.format,result.startPositionMs,result.subtitles,result.skips,
               result.danmaku,result.drm);
