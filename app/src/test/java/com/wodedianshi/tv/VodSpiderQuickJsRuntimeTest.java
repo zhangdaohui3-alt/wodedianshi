@@ -188,6 +188,20 @@ public class VodSpiderQuickJsRuntimeTest {
         }
     }
 
+    @Test public void decodesOptionalCatVodBooleanHooksAndMissingHookFallback() {
+        assertTrue(VodSpiderQuickJsRuntime.decodeSpiderBoolean("true"));
+        assertFalse(VodSpiderQuickJsRuntime.decodeSpiderBoolean("false"));
+        assertTrue(VodSpiderQuickJsRuntime.decodeSpiderBoolean("1"));
+        assertFalse(VodSpiderQuickJsRuntime.decodeSpiderBoolean("{}"));
+        assertFalse(VodSpiderQuickJsRuntime.decodeSpiderBoolean(null));
+    }
+
+    @Test public void decodesCatVodActionStringWithoutJsonQuotes() {
+        assertEquals("{\"ok\":true}", VodSpiderQuickJsRuntime.decodeSpiderString("\"{\\\"ok\\\":true}\""));
+        assertEquals("{}", VodSpiderQuickJsRuntime.decodeSpiderString("{}"));
+        assertEquals("", VodSpiderQuickJsRuntime.decodeSpiderString(null));
+    }
+
     @Test public void rejectsScriptsWithoutCatVodDefaultSpider() {
         try {
             VodSpiderQuickJsRuntime.transformSource("function notASpider() {}");
