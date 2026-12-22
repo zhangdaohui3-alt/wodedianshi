@@ -1,0 +1,307 @@
+/*
+ * Copyright (C) OpenAI contributors.
+ * Bili XML parsing and rendering are based on Bilibili DanmakuFlameMaster,
+ * Copyright (C) 2013 Chen Hui, Apache License 2.0.
+ */
+package com.wodedianshi.tv;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import javax.xml.parsers.SAXParserFactory;
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+
+import org.xml.sax.Attributes;
+import org.xml.sax.InputSource;
+import org.xml.sax.XMLReader;
+import org.xml.sax.helpers.DefaultHandler;
+
+import master.flame.danmaku.controller.DrawHandler;
+import master.flame.danmaku.danmaku.model.BaseDanmaku;
+import master.flame.danmaku.danmaku.model.IDanmakus;
+import master.flame.danmaku.danmaku.model.IDisplayer;
+import master.flame.danmaku.danmaku.model.android.DanmakuContext;
+import master.flame.danmaku.danmaku.model.android.Danmakus;
+import master.flame.danmaku.danmaku.parser.BaseDanmakuParser;
+import master.flame.danmaku.danmaku.parser.IDataSource;
+import master.flame.danmaku.ui.widget.DanmakuView;
+
+/**
+ * Small lifecycle adapter around the mature DFM renderer. Network loading is
+ * bounded and cancellable; DFM parsing/rendering never runs on the UI thread.
+ */
+final class VodDanmakuController {
+    private static final int MAX_XML_BYTES = 4 * 1024 * 1024;
+    private final Context context;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService loader = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "VOD-danmaku-loader");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final OkHttpClient http = new OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
+            .build();
+    private final ArrayList<VodSpiderProtocol.DanmakuSource> sources = new ArrayList<>();
+    private FrameLayout container;
+    private DanmakuView view;
+    private okhttp3.Call activeCall;
+    private long generation;
+    private long startPositionMs;
+    private int sourceIndex;
+    private boolean shouldPlay = true;
+    private boolean released;
+
+    VodDanmakuController(Context context) {
+        this.context = context.getApplicationContext();
+    }
+
+    void start(FrameLayout target, List<VodSpiderProtocol.DanmakuSource> values,
+               Map<String, String> headers, long positionMs) {
+        releaseCurrent();
+        if (target == null || values == null || values.isEmpty()) return;
+        container = target;
+        startPositionMs = Math.max(0L, positionMs);
+        sources.clear();
+        for (VodSpiderProtocol.DanmakuSource source : values) {
+            if (source != null && SourceSelectionPolicy.isHttpUrl(source.url))
+                sources.add(source);
+        }
+        if (sources.isEmpty()) return;
+        released = false;
+        shouldPlay = true;
+        sourceIndex = 0;
+        final long owner = ++generation;
+        view = new DanmakuView(context);
+        view.setBackgroundColor(Color.TRANSPARENT);
+        view.setFocusable(false);
+        view.setFocusableInTouchMode(false);
+        view.setClickable(false);
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        view.showFPS(false);
+        view.enableDanmakuDrawingCache(true);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER);
+        // Player and VLC output occupy slots 0 and 1. Put the transparent
+        // overlay immediately above video, below playback controls and dialogs.
+        target.addView(view, Math.min(2, target.getChildCount()), params);
+        loadNext(owner, headers == null ? java.util.Collections.emptyMap()
+                : new java.util.LinkedHashMap<>(headers));
+    }
+
+    private void loadNext(long owner, Map<String, String> headers) {
+        if (released || owner != generation || sourceIndex >= sources.size()) {
+            if (view != null && sourceIndex >= sources.size()) view.setVisibility(View.GONE);
+            return;
+        }
+        final String url = sources.get(sourceIndex++).url;
+        loader.execute(() -> {
+            byte[] xml = null;
+            okhttp3.Call call = null;
+            try {
+                Request.Builder request = new Request.Builder().url(url).get();
+                for (Map.Entry<String, String> header : headers.entrySet()) {
+                    String name = header.getKey(), value = header.getValue();
+                    if (name != null && value != null && !name.trim().isEmpty()
+                            && name.indexOf('\n') < 0 && name.indexOf('\r') < 0
+                            && value.indexOf('\n') < 0 && value.indexOf('\r') < 0) {
+                        request.header(name, value);
+                    }
+                }
+                call = http.newCall(request.build());
+                activeCall = call;
+                try (Response response = call.execute()) {
+                    if (!response.isSuccessful()) throw new java.io.IOException(
+                            "danmaku HTTP " + response.code());
+                    ResponseBody body = response.body();
+                    if (body == null) throw new java.io.IOException("empty danmaku response");
+                    try (InputStream input = body.byteStream();
+                         ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                        byte[] buffer = new byte[8192];
+                        int count, total = 0;
+                        while ((count = input.read(buffer)) != -1) {
+                            total += count;
+                            if (total > MAX_XML_BYTES)
+                                throw new java.io.IOException("danmaku XML exceeds size limit");
+                            output.write(buffer, 0, count);
+                        }
+                        xml = output.toByteArray();
+                    }
+                }
+            } catch (Exception ignored) {
+                // One bad danmaku endpoint must not affect video playback.
+            } finally {
+                if (activeCall == call) activeCall = null;
+            }
+            final byte[] result = xml;
+            main.post(() -> {
+                if (released || owner != generation || view == null) return;
+                if (result == null || result.length == 0) {
+                    loadNext(owner, headers);
+                    return;
+                }
+                prepare(result, owner, headers);
+            });
+        });
+    }
+
+    private void prepare(byte[] xml, long owner, Map<String, String> headers) {
+        BiliXmlParser parser = new BiliXmlParser(xml);
+        DanmakuContext config = DanmakuContext.create()
+                .setScrollSpeedFactor(1.15f)
+                .setMaximumVisibleSizeInScreen(28)
+                .setDanmakuMargin(4);
+        view.setCallback(new DrawHandler.Callback() {
+            @Override public void updateTimer(master.flame.danmaku.danmaku.model.DanmakuTimer timer) {}
+            @Override public void drawingFinished() {}
+            @Override public void danmakuShown(BaseDanmaku danmaku) {}
+            @Override public void prepared() {
+                main.post(() -> {
+                    if (released || owner != generation || view == null) return;
+                    if (parser.parsedCount == 0) {
+                        view.stop();
+                        loadNext(owner, headers);
+                        return;
+                    }
+                    view.start(startPositionMs);
+                    if (!shouldPlay) view.pause();
+                });
+            }
+        });
+        view.prepare(parser, config);
+    }
+
+    void pause() {
+        shouldPlay = false;
+        if (view != null && view.isPrepared() && !view.isPaused()) view.pause();
+    }
+
+    void resume() {
+        shouldPlay = true;
+        if (view != null && view.isPrepared() && view.isPaused()) view.resume();
+    }
+
+    void seek(long positionMs) {
+        startPositionMs = Math.max(0L, positionMs);
+        if (view != null && view.isPrepared()) view.seekTo(startPositionMs);
+    }
+
+    void release() {
+        releaseCurrent();
+        loader.shutdownNow();
+    }
+
+    private void releaseCurrent() {
+        released = true;
+        generation++;
+        okhttp3.Call call = activeCall;
+        activeCall = null;
+        if (call != null) call.cancel();
+        DanmakuView old = view;
+        view = null;
+        FrameLayout parent = container;
+        container = null;
+        if (parent != null && old != null) parent.removeView(old);
+        if (old != null) {
+            Thread cleanup = new Thread(old::release, "VOD-danmaku-release");
+            cleanup.setDaemon(true);
+            cleanup.start();
+        }
+        sources.clear();
+        sourceIndex = 0;
+    }
+
+    /** Bilibili XML format subset: scroll, top-fixed and bottom-fixed comments. */
+    private static final class BiliXmlParser extends BaseDanmakuParser {
+        private final byte[] xml;
+        volatile int parsedCount;
+        BiliXmlParser(byte[] xml) { this.xml = xml; }
+
+        @Override protected Danmakus parse() {
+            Danmakus result = new Danmakus(IDanmakus.ST_BY_TIME, false,
+                    mContext.getBaseComparator());
+            try {
+                SAXParserFactory factory = SAXParserFactory.newInstance();
+                factory.setNamespaceAware(false);
+                try {
+                    factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+                    factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                    factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+                } catch (Exception ignored) {}
+                XMLReader reader = factory.newSAXParser().getXMLReader();
+                reader.setContentHandler(new DefaultHandler() {
+                    private BaseDanmaku current;
+                    private StringBuilder text;
+                    @Override public void startElement(String uri, String localName, String qName,
+                                                       Attributes attributes) {
+                        if (!"d".equalsIgnoreCase(localName.isEmpty() ? qName : localName)) return;
+                        String p = attributes.getValue("p");
+                        if (p == null) return;
+                        String[] fields = p.split(",");
+                        if (fields.length < 4) return;
+                        try {
+                            int type = Integer.parseInt(fields[1]);
+                            if (type != BaseDanmaku.TYPE_SCROLL_RL
+                                    && type != BaseDanmaku.TYPE_SCROLL_LR
+                                    && type != BaseDanmaku.TYPE_FIX_TOP
+                                    && type != BaseDanmaku.TYPE_FIX_BOTTOM) return;
+                            current = mContext.mDanmakuFactory.createDanmaku(type, mContext);
+                            if (current == null) return;
+                            current.setTime((long) (Double.parseDouble(fields[0]) * 1000d));
+                            current.textSize = Float.parseFloat(fields[2]) * (mDispDensity - 0.6f);
+                            current.textColor = (int) (Long.parseLong(fields[3]) & 0xffffffffL);
+                            current.textShadowColor = current.textColor <= Color.BLACK
+                                    ? Color.WHITE : Color.BLACK;
+                            text = new StringBuilder();
+                        } catch (RuntimeException malformed) {
+                            current = null;
+                            text = null;
+                        }
+                    }
+                    @Override public void characters(char[] chars, int start, int length) {
+                        if (current != null && text != null && text.length() < 2048)
+                            text.append(chars, start, Math.min(length, 2048 - text.length()));
+                    }
+                    @Override public void endElement(String uri, String localName, String qName) {
+                        if (!"d".equalsIgnoreCase(localName.isEmpty() ? qName : localName)
+                                || current == null || text == null || current.duration == null) return;
+                        master.flame.danmaku.danmaku.util.DanmakuUtils.fillText(current, text.toString());
+                        current.setTimer(mTimer);
+                        current.flags = mContext.mGlobalFlagValues;
+                        result.addItem(current);
+                        parsedCount++;
+                        current = null;
+                        text = null;
+                    }
+                });
+                InputSource input = new InputSource(new ByteArrayInputStream(xml));
+                reader.parse(input);
+            } catch (Exception ignored) {
+                // Malformed provider XML is treated as an unavailable optional track.
+            }
+            return result;
+        }
+    }
+}

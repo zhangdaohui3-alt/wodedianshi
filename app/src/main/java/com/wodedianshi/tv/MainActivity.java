@@ -7193,6 +7193,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final Runnable[] hideVodSeekTask=new Runnable[1];
     final View[] vodTopControls=new View[4];
     final View[] vodTerminalPanel={null};
+    final VodDanmakuController[] vodDanmakuController={null};
     FrameLayout stage=new FrameLayout(this){
       private boolean terminalPanelVisible(){
         return vodTerminalPanel[0]!=null&&vodTerminalPanel[0].getVisibility()==View.VISIBLE;
@@ -7306,6 +7307,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     PlayerView pv=new PlayerView(this);pv.setUseController(false);pv.setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER);pv.setFocusable(false);pv.setFocusableInTouchMode(false);int vodAspect=getSharedPreferences("mytv",0).getInt("vod_aspect_mode",0);pv.setResizeMode(vodAspect==1?androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM:vodAspect==2?androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL:androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
     stage.addView(pv,new FrameLayout.LayoutParams(-1,-1));
     VLCVideoLayout vodVlcView=new VLCVideoLayout(this);vodVlcVideoLayout=vodVlcView;vodVlcView.setVisibility(View.GONE);stage.addView(vodVlcView,new FrameLayout.LayoutParams(-1,-1));
+    if(item.spiderDanmaku!=null&&!item.spiderDanmaku.isEmpty()){
+      vodDanmakuController[0]=new VodDanmakuController(this);
+      vodDanmakuController[0].start(stage,item.spiderDanmaku,item.playbackHeaders,startPosition);
+    }
     // End-of-film overlay: keep the last video frame visible and offer clear
     // remote-friendly actions instead of leaving the viewer on a black screen.
     LinearLayout endedPanel=new LinearLayout(this);vodTerminalPanel[0]=endedPanel;endedPanel.setOrientation(1);endedPanel.setGravity(Gravity.CENTER);
@@ -7411,7 +7416,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);
       vodSeekHolder[0]=null;vodControlsHolder[0]=null;
       if(vodPlayerDialog!=d)return;
-      stopVodTerminalTimers();vodSeekBar=null;vodPositionLabel=null;vodDurationLabel=null;checkpointVodHistory();releaseVodFallback();releaseVodPlayerSafely(pv);
+      stopVodTerminalTimers();vodSeekBar=null;vodPositionLabel=null;vodDurationLabel=null;checkpointVodHistory();
+      if(vodDanmakuController[0]!=null){vodDanmakuController[0].release();vodDanmakuController[0]=null;}
+      releaseVodFallback();releaseVodPlayerSafely(pv);
       // Do not resume live playback here: the VOD catalogue dialog is still
       // visible. Its own dismiss handler restores the channel after the whole
       // nested VOD session has closed.
@@ -7479,7 +7486,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
          private boolean isCurrent(){return activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
          private void showEnded(){if(!isCurrent())return;markVodHistoryEnded(item,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}
          @Override public void onPlaybackStateChanged(int state){if(isCurrent()&&state==Player.STATE_ENDED)showEnded();}
+         @Override public void onIsPlayingChanged(boolean isPlaying){if(!isCurrent()||vodDanmakuController[0]==null)return;if(isPlaying)vodDanmakuController[0].resume();else vodDanmakuController[0].pause();}
+         @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){if(isCurrent()&&vodDanmakuController[0]!=null)vodDanmakuController[0].seek(newPosition.positionMs);}
          @Override public void onPlayerError(PlaybackException error){if(!isCurrent()||vodFallbackAttempted)return;
+           if(vodDanmakuController[0]!=null){vodDanmakuController[0].release();vodDanmakuController[0]=null;}
            long currentPosition=vodListenerOwner.getCurrentPosition();
            final long resume=currentPosition>0L?currentPosition:startPosition;
            String errorName=error.getErrorCodeName();int httpStatus=extractHttpStatusCode(error.getCause());
