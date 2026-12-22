@@ -2588,6 +2588,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     java.util.Map<String,String> playbackHeaders=java.util.Collections.emptyMap();
     String mediaFormat="";
     long playbackStartPositionMs=0L;
+    final ArrayList<VodSpiderProtocol.Subtitle> spiderSubtitles=new ArrayList<>();
+    final ArrayList<VodSpiderProtocol.SkipSegment> spiderSkips=new ArrayList<>();
     boolean spiderResolved=false;
     ArrayList<VodT4PlaybackParser.Episode> t4RouteCandidates=new ArrayList<>();
     ArrayList<VodEpisodeRoutePolicy.Candidate> cmsRouteCandidates=new ArrayList<>();
@@ -2692,6 +2694,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private com.wodedianshi.domain.SystemIntelligenceCoordinator.SystemDecision pendingVodRecoveryDecision;
   private Runnable pendingVodEngineFallbackAction,pendingVodStopAction;
   private Runnable vodPendingSeekTask;
+  private Runnable vodSkipMonitor;
   private Runnable vodPlaybackWatchdog;
   private Runnable vodFallbackStartupWatchdog;
   private Runnable vodUiUpdater;
@@ -4205,12 +4208,53 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     vodHistoryPendingResumeMs=0L;
     saveVodHistory(activeVodItem,position,duration);
   }
+  private void startVodSkipMonitor(VodItem item,long session){
+    if(vodSkipMonitor!=null){uiHandler.removeCallbacks(vodSkipMonitor);vodSkipMonitor=null;}
+    if(item==null||item.spiderSkips.isEmpty())return;
+    final boolean[] applied=new boolean[item.spiderSkips.size()];
+    Runnable monitor=new Runnable(){
+      @Override public void run(){
+        if(vodSkipMonitor!=this||!activityStarted||session!=vodSessionGeneration
+            ||activeVodItem!=item||vodHistoryEnded)return;
+        if(!vodIsPlaying()){
+          uiHandler.postDelayed(this,350L);
+          return;
+        }
+        long position=vodPositionMs();
+        long duration=vodDurationMs();
+        if(duration<=0L){
+          uiHandler.postDelayed(this,350L);
+          return;
+        }
+        for(int i=0;i<item.spiderSkips.size();i++){
+          if(applied[i])continue;
+          VodSpiderProtocol.SkipSegment segment=item.spiderSkips.get(i);
+          if(segment==null||position<segment.startMs)continue;
+          if(segment.endMs<0L&&duration<=position)continue;
+          long target=segment.endMs<0L?duration:segment.endMs;
+          if(target<=position){applied[i]=true;continue;}
+          applied[i]=true;
+          if(vodSeekTo(target)){
+            saveLiveDiagnostic("VOD_SPIDER_SKIP","type="+segment.type
+                +" fromMs="+position+" toMs="+target);
+          }
+          break;
+        }
+        if(vodSkipMonitor==this&&activityStarted&&session==vodSessionGeneration
+            &&activeVodItem==item&&!vodHistoryEnded)uiHandler.postDelayed(this,350L);
+      }
+    };
+    vodSkipMonitor=monitor;
+    uiHandler.postDelayed(monitor,350L);
+  }
+
   private void stopVodTerminalTimers(){
     if(vodProgressSaver!=null){uiHandler.removeCallbacks(vodProgressSaver);vodProgressSaver=null;}
     if(vodUiUpdater!=null){uiHandler.removeCallbacks(vodUiUpdater);vodUiUpdater=null;}
     if(vodPlaybackWatchdog!=null){uiHandler.removeCallbacks(vodPlaybackWatchdog);vodPlaybackWatchdog=null;}
     if(vodFallbackStartupWatchdog!=null){uiHandler.removeCallbacks(vodFallbackStartupWatchdog);vodFallbackStartupWatchdog=null;}
     if(vodPendingSeekTask!=null){uiHandler.removeCallbacks(vodPendingSeekTask);vodPendingSeekTask=null;}
+    if(vodSkipMonitor!=null){uiHandler.removeCallbacks(vodSkipMonitor);vodSkipMonitor=null;}
   }
   private void markVodHistoryEnded(VodItem item,long duration){
     vodHistoryEnded=true;vodHistoryPendingResumeMs=0L;
@@ -6588,11 +6632,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                       dialog.dismiss();
                       startResolvedSpiderPlayback(item,result.qualities.get(which).url,
                           mediaHeaders,startPosition,result.qualities,which,mediaSourceId,episodeId,
-                          result.format,result.startPositionMs);
+                          result.format,result.startPositionMs,result.subtitles,result.skips);
                     }).setNegativeButton("取消",null).show();
           }else startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition,
               result.qualities,result.selectedQuality,mediaSourceId,episodeId,
-              result.format,result.startPositionMs);
+              result.format,result.startPositionMs,result.subtitles,result.skips);
         });
       });
     }catch(Exception rejected){toast("Spider播放任务暂时无法启动");}
@@ -6614,12 +6658,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                                            java.util.List<VodSpiderProtocol.Quality> qualities,
                                            int selectedQuality,String spiderSourceId,String spiderEpisodeId,
                                            String mediaFormat,long providerStartPositionMs){
+    startResolvedSpiderPlayback(requested,url,headers,startPosition,qualities,selectedQuality,
+        spiderSourceId,spiderEpisodeId,mediaFormat,providerStartPositionMs,
+        java.util.Collections.emptyList(),java.util.Collections.emptyList());
+  }
+  private void startResolvedSpiderPlayback(VodItem requested,String url,
+                                           java.util.Map<String,String> headers,long startPosition,
+                                           java.util.List<VodSpiderProtocol.Quality> qualities,
+                                           int selectedQuality,String spiderSourceId,String spiderEpisodeId,
+                                           String mediaFormat,long providerStartPositionMs,
+                                           java.util.List<VodSpiderProtocol.Subtitle> subtitles,
+                                           java.util.List<VodSpiderProtocol.SkipSegment> skips){
     if(!SourceSelectionPolicy.isHttpUrl(url)){toast("Spider返回的播放地址无效");return;}
     VodItem resolved=new VodItem(requested.title,requested.identifier,url,
         requested.license,requested.posterUrl);
     resolved.playbackHeaders=VodRequestHeaders.merge(requested.playbackHeaders,headers);
     resolved.mediaFormat=mediaFormat==null?"":mediaFormat;
     resolved.playbackStartPositionMs=Math.max(0L,providerStartPositionMs);
+    if(subtitles!=null)resolved.spiderSubtitles.addAll(subtitles);
+    if(skips!=null)resolved.spiderSkips.addAll(skips);
     resolved.sourceAlternatives.addAll(requested.sourceAlternatives);
     resolved.spiderResolved=true;
     // Retain every CatVod quality except the URL already selected for playback.
@@ -7399,7 +7456,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       });
       pv.setPlayer(vodPlayer);pv.setKeepScreenOn(true);
-       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier,item.mediaFormat);vodStartupStartedAt[0]=android.os.SystemClock.elapsedRealtime();vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
+       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier,item.mediaFormat,item.spiderSubtitles);vodStartupStartedAt[0]=android.os.SystemClock.elapsedRealtime();vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
          private boolean isCurrent(){return activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
          private void showEnded(){if(!isCurrent())return;markVodHistoryEnded(item,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}
          @Override public void onPlaybackStateChanged(int state){if(isCurrent()&&state==Player.STATE_ENDED)showEnded();}
@@ -7415,7 +7472,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,resume,()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
                ()->{recordVodOutputFailure(item,vodSession);showVodFallbackFailure.run();endedSubtitle.setText("影片地址暂时不可用，请重试或返回影片列表。");});
          }
-       });vodPlayer.play();if(!vodHistoryEnded&&vodPlayerDialog==d&&endedPanel.getVisibility()!=View.VISIBLE){vodProgressSaver=new Runnable(){@Override public void run(){if(vodProgressSaver==this&&activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodPlayerDialog==d&&activeVodItem==item&&d.isShowing()&&!isAnyPlaybackLockActive()&&(vodPlayer!=null||vodFallbackBackend!=null)){checkpointVodHistory();uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
+       });vodPlayer.play();startVodSkipMonitor(item,vodSession);if(!vodHistoryEnded&&vodPlayerDialog==d&&endedPanel.getVisibility()!=View.VISIBLE){vodProgressSaver=new Runnable(){@Override public void run(){if(vodProgressSaver==this&&activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodPlayerDialog==d&&activeVodItem==item&&d.isShowing()&&!isAnyPlaybackLockActive()&&(vodPlayer!=null||vodFallbackBackend!=null)){checkpointVodHistory();uiHandler.postDelayed(this,5000);}}};uiHandler.postDelayed(vodProgressSaver,5000);
       vodPlaybackWatchdog=new Runnable(){
         @Override public void run(){
           if(vodPlaybackWatchdog!=this||!activityStarted||vodHistoryEnded||vodSession!=vodSessionGeneration||vodListenerOwner!=vodPlayer||vodPlayerDialog!=d||activeVodItem!=item||!d.isShowing()||vodFallbackAttempted||vodUsingLibVlc)return;

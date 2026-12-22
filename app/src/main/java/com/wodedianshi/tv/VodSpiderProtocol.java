@@ -24,6 +24,29 @@ public final class VodSpiderProtocol {
         }
     }
 
+    public static final class Subtitle {
+        public final String url;
+        public final String name;
+        public final String language;
+        public final String mimeType;
+        /** CatVod flag 1 selects by default; 2 marks a forced subtitle. */
+        public final int flag;
+        private Subtitle(String url,String name,String language,String mimeType,int flag) {
+            this.url=url; this.name=name; this.language=language;
+            this.mimeType=mimeType; this.flag=flag;
+        }
+    }
+
+    public static final class SkipSegment {
+        public final String type;
+        public final long startMs;
+        /** -1 means an ending segment continues to the end of the media. */
+        public final long endMs;
+        private SkipSegment(String type,long startMs,long endMs) {
+            this.type=type; this.startMs=startMs; this.endMs=endMs;
+        }
+    }
+
     public static final class PlayResult {
         public final PlayKind kind;
         public final String url;
@@ -40,16 +63,21 @@ public final class VodSpiderProtocol {
         public final String description;
         /** Original response retained for later subtitle/DRM/skip/detail adaptation. */
         public final String rawPayload;
+        public final List<Subtitle> subtitles;
+        public final List<SkipSegment> skips;
 
         private PlayResult(PlayKind kind, String url, String parser, String flag,
                            Map<String,String> headers, List<Quality> qualities,
                            int selectedQuality, long startPositionMs, String format,
-                           String description, String rawPayload) {
+                           String description, String rawPayload,
+                           List<Subtitle> subtitles,List<SkipSegment> skips) {
             this.kind=kind; this.url=url; this.parser=parser; this.flag=flag;
             this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));
             this.qualities=Collections.unmodifiableList(new ArrayList<>(qualities));
             this.selectedQuality=selectedQuality; this.startPositionMs=startPositionMs;
             this.format=format; this.description=description; this.rawPayload=rawPayload;
+            this.subtitles=Collections.unmodifiableList(new ArrayList<>(subtitles));
+            this.skips=Collections.unmodifiableList(new ArrayList<>(skips));
         }
     }
 
@@ -100,13 +128,17 @@ public final class VodSpiderProtocol {
         String format=firstNonEmpty(root,"format");
         String description=firstNonEmpty(root,"desc");
         long startPosition=nonNegativeLong(root.opt("position"));
+        List<Subtitle> subtitles=parseSubtitles(root.optJSONArray("subs"));
+        List<SkipSegment> skips=parseSkips(root.optJSONArray("skips"));
         if(needsParser)
             return new PlayResult(PlayKind.NEEDS_PARSER,"",parser,flag,headers,
-                    media.qualities,media.selected, startPosition,format,description,body);
+                    media.qualities,media.selected, startPosition,format,description,body,
+                    subtitles,skips);
         if(media.qualities.isEmpty()) return invalid(body);
         Quality selected=media.qualities.get(media.selected);
-        return direct(selected.url,parser,flag,headers,media.qualities,media.selected,
-                startPosition,format,description,body);
+        return new PlayResult(PlayKind.DIRECT,selected.url,parser,flag,headers,
+                media.qualities,media.selected,startPosition,format,description,body,
+                subtitles,skips);
     }
 
     /** Validates a Spider detail response and reports whether it contains episode groups. */
@@ -119,6 +151,60 @@ public final class VodSpiderProtocol {
             JSONObject first=list.optJSONObject(0);
             return first!=null && (first.has("vod_play_from") || first.has("vod_play_url"));
         } catch(JSONException invalid) { return false; }
+    }
+
+    private static List<Subtitle> parseSubtitles(JSONArray values) {
+        if(values==null||values.length()==0)return Collections.emptyList();
+        ArrayList<Subtitle> result=new ArrayList<>();
+        for(int i=0;i<values.length()&&result.size()<32;i++){
+            JSONObject item=values.optJSONObject(i);
+            if(item==null)continue;
+            String url=firstNonEmpty(item,"url");
+            if(!isHttpUrl(url))continue;
+            String extension=firstNonEmpty(item,"format","ext");
+            String mime=subtitleMime(extension);
+            if(mime.isEmpty())continue;
+            String name=firstNonEmpty(item,"name");
+            String language=firstNonEmpty(item,"lang","language");
+            int flag=item.optInt("flag",0);
+            if(flag!=1&&flag!=2)flag=0;
+            result.add(new Subtitle(url,name,language,mime,flag));
+        }
+        return result;
+    }
+
+    private static String subtitleMime(String value) {
+        if(value==null)return "";
+        String format=value.trim().toLowerCase(java.util.Locale.ROOT);
+        if(format.equals("srt")||format.equals("subrip")||format.equals("application/x-subrip"))
+            return "application/x-subrip";
+        if(format.equals("vtt")||format.equals("webvtt")||format.equals("text/vtt"))
+            return "text/vtt";
+        if(format.equals("ttml")||format.equals("dfxp")||format.equals("application/ttml+xml"))
+            return "application/ttml+xml";
+        if(format.equals("ass")||format.equals("ssa")||format.equals("text/x-ssa"))
+            return "text/x-ssa";
+        return "";
+    }
+
+    private static List<SkipSegment> parseSkips(JSONArray values) {
+        if(values==null||values.length()==0)return Collections.emptyList();
+        ArrayList<SkipSegment> result=new ArrayList<>();
+        for(int i=0;i<values.length()&&result.size()<64;i++){
+            JSONObject item=values.optJSONObject(i);
+            if(item==null)continue;
+            String type=firstNonEmpty(item,"type").toLowerCase(java.util.Locale.ROOT);
+            if(!("opening".equals(type)||"middle".equals(type)||"ending".equals(type)))continue;
+            if(!item.has("start"))continue;
+            long start=strictNonNegativeLong(item.opt("start"));
+            if(start<0L)continue;
+            long end=item.has("end")?strictNonNegativeLong(item.opt("end")):-1L;
+            if(item.has("end")&&end<0L)continue;
+            if(end>=0L&&end<=start)continue;
+            if(end<0L&&!"ending".equals(type))continue;
+            result.add(new SkipSegment(type,start,end));
+        }
+        return result;
     }
 
     private static final class MediaValue {
@@ -181,12 +267,14 @@ public final class VodSpiderProtocol {
                                      int selected,long position,String format,String description,
                                      String raw) {
         return new PlayResult(PlayKind.DIRECT,url,parser,flag,headers,qualities,
-                selected,position,format,description,raw);
+                selected,position,format,description,raw,Collections.emptyList(),
+                Collections.emptyList());
     }
 
     private static PlayResult invalid(String raw) {
         return new PlayResult(PlayKind.INVALID,"","","",Collections.emptyMap(),
-                Collections.emptyList(),0,0L,"","",raw);
+                Collections.emptyList(),0,0L,"","",raw,Collections.emptyList(),
+                Collections.emptyList());
     }
 
     private static String firstNonEmpty(JSONObject object,String... keys) {
@@ -207,6 +295,14 @@ public final class VodSpiderProtocol {
             return "1".equals(text) || "true".equalsIgnoreCase(text);
         }
         return false;
+    }
+
+    private static long strictNonNegativeLong(Object value) {
+        try {
+            long parsed=value instanceof Number ? ((Number)value).longValue()
+                    : Long.parseLong(String.valueOf(value));
+            return parsed<0L?-1L:parsed;
+        } catch(RuntimeException invalid) { return -1L; }
     }
 
     private static long nonNegativeLong(Object value) {
