@@ -8,6 +8,8 @@ import java.util.List;
 /** Conservative bounded refresh plan for an explicit single-station refresh. */
 public final class SingleChannelRefreshPolicy {
     private SingleChannelRefreshPolicy(){}
+    /** Keep four recovery slots beyond the former eight-route ceiling so a full channel can still discover and append verified alternatives. */
+    public static final int MAX_SOURCES_PER_CHANNEL=12;
     /** Number of candidates worth probing after confirmed failed routes are eligible for replacement. */
     static int candidateSlotsNeeded(int existingCount,int maximum,int replaceableCount){
         if(maximum<=0)return 0;
