@@ -7002,7 +7002,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           // Respect the provider's selected/default quality, then keep every other
           // quality in the same-episode route queue for automatic playback failover.
           startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition,
-              result.qualities,result.selectedQuality,mediaSourceId,episodeId,
+              VodSpiderProtocol.directQualityFallbacks(result),result.selectedQuality,mediaSourceId,episodeId,
               result.format,result.startPositionMs,result.subtitles,result.skips,
               result.danmaku,result.drm);
         });
