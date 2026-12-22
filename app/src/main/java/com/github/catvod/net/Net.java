@@ -10,7 +10,10 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -432,18 +435,50 @@ public final class Net implements AutoCloseable {
 
     public Net session() {
         ensureOpen();
-        Map<String, String> jar = new ConcurrentHashMap<>();
-        Cookies isolated = new Cookies() {
-            @Override public String getCookie(String url) { return jar.get(url); }
-            @Override public boolean setCookie(String url, String cookie) {
-                if (url == null || cookie == null) return false;
-                jar.put(url, cookie);
-                return true;
-            }
-        };
-        Net child = new Net(isolated, siteKey, this);
+        // Match browser/OkHttp cookie semantics: scope cookies by host, path,
+        // secure flag and expiry instead of the exact URL string. Each Spider
+        // session still owns an independent jar and is closed with its parent.
+        Net child = new Net(new SessionCookies(), siteKey, this);
         children.add(child);
         return child;
+    }
+
+    private static final class SessionCookies implements Cookies {
+        private final CookieManager manager =
+                new CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER);
+
+        @Override public synchronized String getCookie(String address) {
+            if (address == null || address.trim().isEmpty()) return "";
+            try {
+                Map<String, java.util.List<String>> headers =
+                        manager.get(URI.create(address), Collections.<String, java.util.List<String>>emptyMap());
+                StringBuilder result = new StringBuilder();
+                for (Map.Entry<String, java.util.List<String>> entry : headers.entrySet()) {
+                    if (!"Cookie".equalsIgnoreCase(entry.getKey())
+                            && !"Cookie2".equalsIgnoreCase(entry.getKey())) continue;
+                    for (String value : entry.getValue()) {
+                        if (value == null || value.trim().isEmpty()) continue;
+                        if (result.length() > 0) result.append("; ");
+                        result.append(value);
+                    }
+                }
+                return result.toString();
+            } catch (Exception invalidAddress) {
+                return "";
+            }
+        }
+
+        @Override public synchronized boolean setCookie(String address, String cookie) {
+            if (address == null || address.trim().isEmpty()
+                    || cookie == null || cookie.trim().isEmpty()) return false;
+            try {
+                manager.put(URI.create(address),
+                        Collections.singletonMap("Set-Cookie", Collections.singletonList(cookie)));
+                return true;
+            } catch (Exception invalidCookie) {
+                return false;
+            }
+        }
     }
 
     public void sleep(long milliseconds) throws InterruptedException {
