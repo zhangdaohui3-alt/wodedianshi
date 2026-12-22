@@ -196,6 +196,11 @@ public class VodSpiderQuickJsRuntimeTest {
         assertFalse(VodSpiderQuickJsRuntime.decodeSpiderBoolean(null));
     }
 
+    @Test public void decodesCatVodLiveContentTextWithoutJsonQuotes() {
+        assertEquals("#EXTM3U\\n#EXTINF:-1,Test", VodSpiderQuickJsRuntime.decodeSpiderString("\\\"#EXTM3U\\\\n#EXTINF:-1,Test\\\""));
+        assertEquals("{\\\"groups\\\":[]}", VodSpiderQuickJsRuntime.decodeSpiderString("\\\"{\\\\\\\"groups\\\\\\\":[]}\\\""));
+    }
+
     @Test public void decodesCatVodActionStringWithoutJsonQuotes() {
         assertEquals("{\"ok\":true}", VodSpiderQuickJsRuntime.decodeSpiderString("\"{\\\"ok\\\":true}\""));
         assertEquals("{}", VodSpiderQuickJsRuntime.decodeSpiderString("{}"));
