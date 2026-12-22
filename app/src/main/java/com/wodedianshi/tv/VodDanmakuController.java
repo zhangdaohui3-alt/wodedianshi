@@ -281,13 +281,14 @@ final class VodDanmakuController {
             pendingLiveEvents.decrementAndGet();
             return;
         }
-        final String content = text;
-        final int color = Math.max(0, Math.min(0xFFFFFF, event.optInt("color", 0xFFFFFF)));
-        final int sizeSp = Math.max(0, Math.min(96, event.optInt("size", 0)));
-        final int rawType = event.optInt("type", 1);
         final JSONObject copied;
-        try { copied = new JSONObject(event.toString()); }
-        catch (org.json.JSONException malformed) { pendingLiveEvents.decrementAndGet(); return; }
+        try {
+            copied = new JSONObject(event.toString());
+            copied.put("text", text);
+        } catch (org.json.JSONException malformed) {
+            pendingLiveEvents.decrementAndGet();
+            return;
+        }
         main.post(() -> {
             boolean retained = false;
             try {
@@ -364,7 +365,11 @@ final class VodDanmakuController {
     private synchronized void closeLiveSubscription() {
         AutoCloseable subscription = liveSubscription;
         liveSubscription = null;
-        closeQuietly(subscription);
+        if (subscription != null) {
+            Thread closer = new Thread(() -> closeQuietly(subscription), "VOD-danmaku-subscription-close");
+            closer.setDaemon(true);
+            closer.start();
+        }
     }
 
     private static void closeQuietly(AutoCloseable value) {
@@ -412,8 +417,12 @@ final class VodDanmakuController {
             cleanup.start();
         }
         sources.clear();
-        synchronized (pendingLiveItems) { pendingLiveItems.clear(); }
-        pendingLiveEvents.set(0);
+        synchronized (pendingLiveItems) {
+            while (!pendingLiveItems.isEmpty()) {
+                pendingLiveItems.removeFirst();
+                pendingLiveEvents.decrementAndGet();
+            }
+        }
         sourceIndex = 0;
     }
 
