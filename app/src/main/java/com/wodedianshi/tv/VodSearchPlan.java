@@ -35,6 +35,16 @@ public final class VodSearchPlan {
                 .replaceAll("\\s+", " ").trim();
         if (cleaned.isEmpty()) return Collections.emptyList();
 
+        if (is1080pCategory(raw)) {
+            LinkedHashSet<String> resolutionQueries = new LinkedHashSet<>();
+            String resolution = "mediatype:movies AND (title:1080p OR description:1080p"
+                    + " OR subject:1080p OR title:1920x1080 OR description:1920x1080"
+                    + " OR title:full HD OR description:full HD OR title:fullhd OR description:fullhd)";
+            resolutionQueries.add(resolution + regionClauseFor1080(region, raw));
+            resolutionQueries.add(resolution);
+            return Collections.unmodifiableList(new ArrayList<>(resolutionQueries));
+        }
+
         LinkedHashSet<String> queries = new LinkedHashSet<>();
         String phrase = quote(cleaned);
         String[] terms = cleaned.split(" ");
@@ -106,6 +116,27 @@ public final class VodSearchPlan {
                     + " OR creator:" + phrase + ")" + regionClause);
         }
         return Collections.unmodifiableList(new ArrayList<>(queries));
+    }
+
+    /** Recognizes both the search chip label and its rendered search-category label. */
+    public static boolean is1080pCategory(String value) {
+        if (value == null) return false;
+        String normalized = value.trim();
+        return "1080P高清电影".equalsIgnoreCase(normalized)
+                || "搜索：1080P高清电影".equalsIgnoreCase(normalized);
+    }
+
+    /** CMS providers index resolution tags more reliably than the full Chinese chip label. */
+    public static String sourceSearchKeyword(String category, String keyword) {
+        return is1080pCategory(category) || is1080pCategory(keyword) ? "1080P" : keyword;
+    }
+
+    private static String regionClauseFor1080(String region, String raw) {
+        if (!"中国".equals(region)) return "";
+        return " AND (language:Chinese OR language:chi OR language:zho OR language:Mandarin"
+                + " OR title:Chinese OR title:China OR subject:Chinese OR subject:China"
+                + " OR title:中文 OR title:中国 OR title:华语 OR description:Chinese"
+                + " OR description:China)";
     }
 
     private static int termsCount(String value) { return value.split(" ").length; }
