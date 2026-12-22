@@ -9,8 +9,8 @@ public class VodGridNavigationPolicyTest {
         assertEquals(2, VodGridNavigationPolicy.targetPosition(5, 20, 3, VodGridNavigationPolicy.UP));
     }
 
-    @Test public void firstRowUpReturnsToCategoryStrip() {
-        assertEquals(VodGridNavigationPolicy.RETURN_TO_CATEGORIES,
+    @Test public void firstRowUpReturnsToPageBarBeforeCategoryStrip() {
+        assertEquals(VodGridNavigationPolicy.RETURN_TO_PAGE_BAR,
                 VodGridNavigationPolicy.targetPosition(1, 20, 3, VodGridNavigationPolicy.UP));
     }
 
