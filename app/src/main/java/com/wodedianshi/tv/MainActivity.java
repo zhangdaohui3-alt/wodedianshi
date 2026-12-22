@@ -291,6 +291,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final HashMap<String,Channel> channelsByUrl = new HashMap<>();
   private final HashMap<String,Channel> channelsByIdentity = new HashMap<>();
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  // Source settings must not wait behind startup, catalogue persistence, or live-source work.
+  private final ExecutorService vodSourceManagementWorker = Executors.newSingleThreadExecutor(r->{
+    Thread t=new Thread(r,"mytv-vod-source-settings");
+    t.setPriority(Thread.NORM_PRIORITY);
+    return t;
+  });
   // Keep the small startup progress/status read independent from long catalogue
   // hydration and persistence tasks queued on the general worker.
   private final ExecutorService startupStatusWorker = Executors.newSingleThreadExecutor(r->{
@@ -2898,18 +2904,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void manageVodSources(){manageVodSources(-1);}
 
   private void manageVodSources(int category){
-    worker.execute(()->{
+    vodSourceManagementWorker.execute(()->{
       VodSourceRegistryStore.RegistrySnapshot snapshot=
           VodSourceRegistryStore.readRegistry(getApplicationContext());
       ArrayList<VodSourceDefinition> sources=new ArrayList<>(snapshot.sources);
       ArrayList<VodSpiderRegistryStore.Entry> spiderSites=
           new ArrayList<>(VodSpiderRegistryStore.loadAll(getApplicationContext()));
-      final java.util.HashMap<String,VodSourceRegistryStore.CatalogueStats> catalogueStats=new java.util.HashMap<>();
-      if(snapshot.readable){
-        VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources);
-        for(VodSourceDefinition source:sources)
-          catalogueStats.put(source.id,VodSourceRegistryStore.loadCatalogueStats(getApplicationContext(),source.id));
-      }
+      final java.util.HashMap<String,VodSourceRegistryStore.CatalogueStats> catalogueStats=
+          VodSourceRegistryStore.loadCatalogueStatsSnapshot(getApplicationContext(),sources);
+      if(snapshot.readable)
+        VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources,catalogueStats);
       final boolean registryReadable=snapshot.readable;
       uiHandler.post(()->{
         if(isFinishing()||isDestroyed())return;
