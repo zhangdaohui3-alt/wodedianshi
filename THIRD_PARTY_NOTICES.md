@@ -55,7 +55,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-## Compatibility note
+## FongMi/TV CatVod Spider base class
 
-The CatVod call contract is implemented independently. GPL-3.0 implementation
-files from FongMi/TV are not copied into this application.
+`app/src/main/java/com/github/catvod/crawler/Spider.java` is ported from
+[FongMi/TV](https://github.com/FongMi/TV), branch `fongmi`,
+`catvod/src/main/java/com/github/catvod/crawler/Spider.java`. The original
+copyright and GPL-3.0 license apply. The complete license text is provided in
+`LICENSES/GPL-3.0.txt`. The remaining host runtime and UI bridge remain MyTV
+implementations. The blocking basic-form dialog path is supported; dynamic
+callback buttons and image/QR dialog fields remain unsupported.
