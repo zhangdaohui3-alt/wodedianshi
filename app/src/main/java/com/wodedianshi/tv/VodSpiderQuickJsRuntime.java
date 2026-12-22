@@ -799,6 +799,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                  + "const __mytvDecodeBinary=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;"
                 + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}return out.buffer;};"
                 + "let __mytvActiveGeneratorId=null;const __mytvGenerators=new Map();let __mytvGeneratorSequence=0;"
+                + "const __mytvDanmaku=new Map();let __mytvDanmakuSequence=0;"
                 + "const __mytvOpenStream=async(owner,u,o={})=>{if(__mytvActiveGeneratorId)owner='__generator:'+__mytvActiveGeneratorId+(owner?':'+owner:'');"
                 + "const r=JSON.parse(await __mytv_stream_open(owner,u,JSON.stringify(__mytvNet.options(o))));let closed=false;"
                 + "return {__mytvStreamId:r.id,code:r.code,headers:r.headers||{},contentType:r.contentType||'',read:async(size=65536)=>{if(closed)return null;"
