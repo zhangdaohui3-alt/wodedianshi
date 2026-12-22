@@ -62,14 +62,16 @@ public class NetRedirectCookieCompatibilityTest {
              Net owner = new Net()) {
             source.start();
             target.start();
+            String targetBase = target.url("/").newBuilder().host("127.0.0.1").build().toString();
+            String targetResource = target.url("/resource").newBuilder().host("127.0.0.1").build().toString();
             source.enqueue(new MockResponse().setResponseCode(302)
-                    .addHeader("Location", target.url("/resource").toString())
+                    .addHeader("Location", targetResource)
                     .addHeader("Set-Cookie", "source=private; Path=/"));
             target.enqueue(new MockResponse().addHeader("Set-Cookie", "from-target=ok; Path=/").setBody("target"));
 
             try (Net session = owner.session()) {
                 session.setCookie(source.url("/").toString(), "source=private; Path=/");
-                session.setCookie(target.url("/").toString(), "target=allowed; Path=/");
+                session.setCookie(targetBase, "target=allowed; Path=/");
                 java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
                 headers.put("Authorization", "Bearer private");
                 assertEquals("target", session.get(source.url("/start").toString(), headers));
@@ -83,7 +85,7 @@ public class NetRedirectCookieCompatibilityTest {
                 assertTrue(second.getHeader("Cookie").contains("target=allowed"));
                 assertTrue(!second.getHeader("Cookie").contains("source=private"));
                 assertTrue(session.getCookie(source.url("/").toString()).indexOf("from-target=ok") < 0);
-                assertTrue(session.getCookie(target.url("/").toString()).contains("from-target=ok"));
+                assertTrue(session.getCookie(targetBase).contains("from-target=ok"));
             }
         }
     }
