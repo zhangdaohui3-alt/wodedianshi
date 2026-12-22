@@ -138,8 +138,17 @@ final class VodDanmakuController {
     private void loadNext(long owner, Map<String, String> headers) {
         if (released || owner != generation || sourceIndex >= sources.size()) {
             if (view != null && sourceIndex >= sources.size()) {
-                if (liveEnabled && !view.isPrepared()) prepareLive(owner);
-                else if (!liveEnabled) view.setVisibility(View.GONE);
+                if (liveEnabled) {
+                    if (view.isPrepared()) {
+                        view.start(startPositionMs);
+                        drainPendingLive();
+                        if (!shouldPlay) view.pause();
+                    } else {
+                        prepareLive(owner);
+                    }
+                } else {
+                    view.setVisibility(View.GONE);
+                }
             }
             return;
         }
