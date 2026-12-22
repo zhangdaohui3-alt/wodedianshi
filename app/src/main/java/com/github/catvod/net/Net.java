@@ -6,9 +6,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -409,6 +412,136 @@ public final class Net implements AutoCloseable {
         } finally {
             release(connection);
         }
+    }
+
+    /**
+     * CatVod-compatible file download entrypoint. Writes to a private temporary
+     * file and only replaces the destination after a complete successful response.
+     * The active connection is owned by this Net instance, so close() and future
+     * cancellation both interrupt the transfer.
+     */
+    public void download(String url, String optionsJson, File file) throws IOException {
+        CompletableFuture<String> pending = downloadAsync(url, optionsJson, file);
+        try {
+            pending.get();
+        } catch (InterruptedException error) {
+            pending.cancel(true);
+            Thread.currentThread().interrupt();
+            InterruptedIOException failure = new InterruptedIOException("Spider download interrupted");
+            failure.initCause(error);
+            throw failure;
+        } catch (java.util.concurrent.ExecutionException error) {
+            Throwable cause = error.getCause();
+            if (cause instanceof IOException) throw (IOException) cause;
+            throw new IOException("Spider download failed", cause);
+        }
+    }
+
+    public CompletableFuture<String> downloadAsync(String url, String optionsJson, File file) {
+        if (file == null) throw new IllegalArgumentException("Download destination is required");
+        final NetOptions options;
+        final File target;
+        try {
+            ensureOpen();
+            options = NetOptions.from(optionsJson);
+            target = file.isAbsolute() ? file : new File(Runtime.context().getCacheDir(), file.getPath());
+            if (target.isDirectory()) throw new IOException("Download destination is a directory");
+            File parentDirectory = target.getAbsoluteFile().getParentFile();
+            if (parentDirectory == null || (!parentDirectory.isDirectory() && !parentDirectory.mkdirs()))
+                throw new IOException("Unable to create download directory");
+        } catch (Exception error) {
+            CompletableFuture<String> failed = new CompletableFuture<>();
+            failed.completeExceptionally(error);
+            return failed;
+        }
+
+        AtomicReference<HttpURLConnection> connectionRef = new AtomicReference<>();
+        CompletableFuture<String> future = new CompletableFuture<>();
+        future.whenComplete((result, error) -> {
+            if (future.isCancelled()) {
+                HttpURLConnection connection = connectionRef.get();
+                if (connection != null) connection.disconnect();
+            }
+        });
+        STREAM_EXECUTOR.execute(() -> {
+            HttpURLConnection connection = null;
+            File temporary = null;
+            try {
+                ensureOpen();
+                connection = open(url, options);
+                connectionRef.set(connection);
+                if (future.isCancelled() || closed) {
+                    connection.disconnect();
+                    throw new InterruptedIOException("Spider download cancelled");
+                }
+                int status = connection.getResponseCode();
+                updateCookies(connection, url, options);
+                if (status < 200 || status >= 300) {
+                    String detail = readText(responseStream(connection, status));
+                    throw new IOException("Spider download HTTP " + status
+                            + (detail.isEmpty() ? "" : ": " + detail));
+                }
+                long expected = options.getSize();
+                long contentLength = -1L;
+                try {
+                    String rawLength = connection.getHeaderField("Content-Length");
+                    if (rawLength != null) contentLength = Long.parseLong(rawLength.trim());
+                } catch (NumberFormatException ignored) { }
+                if (expected > 0 && contentLength >= 0 && contentLength != expected)
+                    throw new IOException("Spider download size mismatch: expected "
+                            + expected + " bytes, received " + contentLength);
+                long limit = options.getMaxBytes();
+                if (contentLength > limit)
+                    throw new IOException("Spider download exceeds maxBytes limit");
+                String prefix = target.getName();
+                while (prefix.length() < 3) prefix += "_";
+                temporary = File.createTempFile(prefix, ".part", target.getAbsoluteFile().getParentFile());
+                long total = 0L;
+                try (InputStream input = new java.io.BufferedInputStream(responseStream(connection, status));
+                     FileOutputStream output = new FileOutputStream(temporary, false)) {
+                    byte[] buffer = new byte[32768];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        if (future.isCancelled() || closed || Thread.currentThread().isInterrupted())
+                            throw new InterruptedIOException("Spider download cancelled");
+                        total += count;
+                        if (total > limit) throw new IOException("Spider download exceeds maxBytes limit");
+                        output.write(buffer, 0, count);
+                    }
+                    output.getFD().sync();
+                }
+                if (expected > 0 && total != expected)
+                    throw new IOException("Spider download size mismatch: expected "
+                            + expected + " bytes, received " + total);
+                if (future.isCancelled() || closed)
+                    throw new InterruptedIOException("Spider download cancelled before publish");
+                File backup = null;
+                if (target.exists()) {
+                    backup = File.createTempFile(prefix, ".backup", target.getAbsoluteFile().getParentFile());
+                    if (!backup.delete() || !target.renameTo(backup))
+                        throw new IOException("Unable to preserve previous download");
+                }
+                if (!temporary.renameTo(target)) {
+                    if (backup != null && !backup.renameTo(target))
+                        throw new IOException("Unable to publish download or restore previous file");
+                    throw new IOException("Unable to publish completed download");
+                }
+                temporary = null;
+                if (backup != null && backup.exists() && !backup.delete())
+                    backup.deleteOnExit();
+                future.complete(target.getAbsolutePath());
+            } catch (Exception error) {
+                future.completeExceptionally(error);
+            } finally {
+                connectionRef.set(null);
+                release(connection);
+                if (temporary != null && temporary.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    temporary.delete();
+                }
+            }
+        });
+        return future;
     }
 
     public CompletableFuture<StreamResult> requestStreamAsync(String url, NetOptions options) {
