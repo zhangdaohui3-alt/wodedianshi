@@ -206,11 +206,15 @@ public class VodSpiderProtocolTest {
     }
 
     @Test public void catVodPositionUsesOriginalValuesIndexWhenInvalidQualityEntriesAreSkipped() throws Exception {
-        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
-                "{\\"url\\":{\\"values\\":["
-                +"{\\"n\\":\\"无效线路\\",\\"v\\":\\"file:///not-media.mp4\\"},"
-                +"{\\"n\\":\\"标清\\",\\"v\\":\\"https://cdn.example/480.m3u8\\"},"
-                +"{\\"n\\":\\"4K\\",\\"v\\":\\"https://cdn.example/4k.m3u8\\"}],\\"position\\":2}}");
+        org.json.JSONObject root=new org.json.JSONObject();
+        org.json.JSONObject url=new org.json.JSONObject();
+        org.json.JSONArray values=new org.json.JSONArray();
+        values.put(new org.json.JSONObject().put("n","无效线路").put("v","file:///not-media.mp4"));
+        values.put(new org.json.JSONObject().put("n","标清").put("v","https://cdn.example/480.m3u8"));
+        values.put(new org.json.JSONObject().put("n","4K").put("v","https://cdn.example/4k.m3u8"));
+        url.put("values",values).put("position",2);
+        root.put("url",url);
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(root.toString());
         assertEquals(2,result.qualities.size());
         assertEquals(1,result.selectedQuality);
         assertEquals("4K",result.url);
