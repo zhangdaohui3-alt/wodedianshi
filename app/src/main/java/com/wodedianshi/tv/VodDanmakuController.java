@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.util.TypedValue;
 import android.widget.FrameLayout;
 
 import java.io.ByteArrayInputStream;
@@ -22,6 +23,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.json.JSONObject;
 
 import javax.xml.parsers.SAXParserFactory;
 
@@ -75,6 +78,10 @@ final class VodDanmakuController {
     private int sourceIndex;
     private boolean shouldPlay = true;
     private boolean released;
+    private boolean liveEnabled;
+    private DanmakuContext danmakuContext;
+    private AutoCloseable liveSubscription;
+    private final AtomicInteger pendingLiveEvents = new AtomicInteger();
 
     VodDanmakuController(Context context) {
         this.context = context.getApplicationContext();
@@ -82,16 +89,21 @@ final class VodDanmakuController {
 
     void start(FrameLayout target, List<VodSpiderProtocol.DanmakuSource> values,
                Map<String, String> headers, long positionMs) {
+        start(target, values, headers, positionMs, false);
+    }
+
+    void start(FrameLayout target, List<VodSpiderProtocol.DanmakuSource> values,
+               Map<String, String> headers, long positionMs, boolean enableLive) {
         releaseCurrent();
-        if (target == null || values == null || values.isEmpty()) return;
+        if (target == null) return;
         container = target;
+        liveEnabled = enableLive;
         startPositionMs = Math.max(0L, positionMs);
         sources.clear();
         for (VodSpiderProtocol.DanmakuSource source : values) {
             if (source != null && SourceSelectionPolicy.isHttpUrl(source.url))
                 sources.add(source);
         }
-        if (sources.isEmpty()) return;
         released = false;
         shouldPlay = true;
         sourceIndex = 0;
@@ -110,13 +122,22 @@ final class VodDanmakuController {
         // Player and VLC output occupy slots 0 and 1. Put the transparent
         // overlay immediately above video, below playback controls and dialogs.
         target.addView(view, Math.min(2, target.getChildCount()), params);
-        loadNext(owner, headers == null ? java.util.Collections.emptyMap()
-                : new java.util.LinkedHashMap<>(headers));
+        Map<String,String> baseHeaders = headers == null ? java.util.Collections.emptyMap()
+                : new java.util.LinkedHashMap<>(headers);
+        if (sources.isEmpty()) {
+            if (liveEnabled) prepareLive(owner);
+            else releaseCurrent();
+        } else {
+            loadNext(owner, baseHeaders);
+        }
     }
 
     private void loadNext(long owner, Map<String, String> headers) {
         if (released || owner != generation || sourceIndex >= sources.size()) {
-            if (view != null && sourceIndex >= sources.size()) view.setVisibility(View.GONE);
+            if (view != null && sourceIndex >= sources.size()) {
+                if (liveEnabled && !view.isPrepared()) prepareLive(owner);
+                else if (!liveEnabled) view.setVisibility(View.GONE);
+            }
             return;
         }
         final VodSpiderProtocol.DanmakuSource source = sources.get(sourceIndex++);
@@ -189,10 +210,8 @@ final class VodDanmakuController {
 
     private void prepare(byte[] xml, long owner, Map<String, String> headers) {
         BiliXmlParser parser = new BiliXmlParser(xml);
-        DanmakuContext config = DanmakuContext.create()
-                .setScrollSpeedFactor(1.15f)
-                .setMaximumVisibleSizeInScreen(28)
-                .setDanmakuMargin(4);
+        DanmakuContext config = createContext();
+        danmakuContext = config;
         view.setCallback(new DrawHandler.Callback() {
             @Override public void updateTimer(master.flame.danmaku.danmaku.model.DanmakuTimer timer) {}
             @Override public void drawingFinished() {}
@@ -200,7 +219,7 @@ final class VodDanmakuController {
             @Override public void prepared() {
                 main.post(() -> {
                     if (released || owner != generation || view == null) return;
-                    if (parser.parsedCount == 0) {
+                    if (parser.parsedCount == 0 && !liveEnabled) {
                         view.stop();
                         loadNext(owner, headers);
                         return;
@@ -211,6 +230,107 @@ final class VodDanmakuController {
             }
         });
         view.prepare(parser, config);
+    }
+
+    private DanmakuContext createContext() {
+        return DanmakuContext.create()
+                .setScrollSpeedFactor(1.15f)
+                .setMaximumVisibleSizeInScreen(28)
+                .setDanmakuMargin(4);
+    }
+
+    private void prepareLive(long owner) {
+        if (released || owner != generation || view == null || view.isPrepared()) return;
+        danmakuContext = createContext();
+        BaseDanmakuParser empty = new BaseDanmakuParser() {
+            @Override protected Danmakus parse() {
+                return new Danmakus(IDanmakus.ST_BY_TIME, false, mContext.getBaseComparator());
+            }
+        };
+        view.setCallback(new DrawHandler.Callback() {
+            @Override public void updateTimer(master.flame.danmaku.danmaku.model.DanmakuTimer timer) {}
+            @Override public void drawingFinished() {}
+            @Override public void danmakuShown(BaseDanmaku danmaku) {}
+            @Override public void prepared() {
+                main.post(() -> {
+                    if (released || owner != generation || view == null) return;
+                    view.start(startPositionMs);
+                    if (!shouldPlay) view.pause();
+                });
+            }
+        });
+        view.prepare(empty, danmakuContext);
+    }
+
+    /** Receives the documented CatVod emit(JSONObject) event without blocking the Spider thread. */
+    void acceptLive(JSONObject event) {
+        if (event == null || released || !liveEnabled) return;
+        String state = event.optString("state", "").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!state.isEmpty()) {
+            if ("error".equals(state)) main.post(this::closeLiveSubscription);
+            return; // ready/retrying are lifecycle states, not visible comments.
+        }
+        String text = event.optString("text", "").trim();
+        if (text.isEmpty()) return;
+        if (text.length() > 4096) text = text.substring(0, 4096);
+        if (pendingLiveEvents.incrementAndGet() > 256) {
+            pendingLiveEvents.decrementAndGet();
+            return;
+        }
+        final String content = text;
+        final int color = Math.max(0, Math.min(0xFFFFFF, event.optInt("color", 0xFFFFFF)));
+        final int sizeSp = Math.max(0, Math.min(96, event.optInt("size", 0)));
+        final int rawType = event.optInt("type", 1);
+        main.post(() -> {
+            try {
+                if (released || !liveEnabled || view == null || !view.isPrepared()
+                        || danmakuContext == null) return;
+                int type;
+                switch (rawType) {
+                    case 4: type = BaseDanmaku.TYPE_FIX_BOTTOM; break;
+                    case 5: type = BaseDanmaku.TYPE_FIX_TOP; break;
+                    case 6: type = BaseDanmaku.TYPE_SCROLL_LR; break;
+                    case 1:
+                    default: type = BaseDanmaku.TYPE_SCROLL_RL; break;
+                }
+                BaseDanmaku item = danmakuContext.mDanmakuFactory.createDanmaku(type, danmakuContext);
+                if (item == null) return;
+                item.text = content;
+                item.padding = 5;
+                item.priority = 1;
+                item.isLive = true;
+                item.setTime(view.getCurrentTime() + 500L);
+                float requested = sizeSp == 0 ? 25f
+                        : TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp,
+                                context.getResources().getDisplayMetrics());
+                item.textSize = Math.max(MIN_TEXT_SIZE_PX, Math.min(MAX_TEXT_SIZE_PX, requested));
+                item.textColor = Color.rgb((color >> 16) & 255, (color >> 8) & 255, color & 255);
+                item.textShadowColor = Color.BLACK;
+                view.addDanmaku(item);
+            } finally {
+                pendingLiveEvents.decrementAndGet();
+            }
+        });
+    }
+
+    synchronized void setLiveSubscription(AutoCloseable subscription) {
+        if (released) {
+            closeQuietly(subscription);
+            return;
+        }
+        closeLiveSubscription();
+        liveSubscription = subscription;
+    }
+
+    private synchronized void closeLiveSubscription() {
+        AutoCloseable subscription = liveSubscription;
+        liveSubscription = null;
+        closeQuietly(subscription);
+    }
+
+    private static void closeQuietly(AutoCloseable value) {
+        if (value == null) return;
+        try { value.close(); } catch (Exception ignored) { }
     }
 
     void pause() {
@@ -235,6 +355,9 @@ final class VodDanmakuController {
 
     private void releaseCurrent() {
         released = true;
+        liveEnabled = false;
+        closeLiveSubscription();
+        danmakuContext = null;
         generation++;
         okhttp3.Call call = activeCall;
         activeCall = null;
