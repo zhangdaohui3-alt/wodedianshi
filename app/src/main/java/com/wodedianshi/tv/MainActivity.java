@@ -3628,6 +3628,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     LinearLayout suggestionPanel=new LinearLayout(this);suggestionPanel.setOrientation(1);
     suggestionPanel.setPadding(dp(4),dp(3),dp(4),dp(3));
     suggestionPanel.setBackgroundColor(Color.rgb(16,28,44));
+    ScrollView suggestionScroll=new ScrollView(this);
+    suggestionScroll.setVerticalScrollBarEnabled(false);
+    suggestionScroll.setFillViewport(false);
+    suggestionScroll.setFocusable(false);
+    suggestionScroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    suggestionScroll.addView(suggestionPanel,new ScrollView.LayoutParams(-1,-2));
     EditText query=new EditText(this);
     for(int categoryIndex=0;categoryIndex<categories.length;categoryIndex++){
       String category=categories[categoryIndex];
@@ -3650,7 +3656,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(categoryIndex==0){
         Button searchTab=new Button(this);searchTab.setText("搜索");searchTab.setTextSize(13);searchTab.setAllCaps(false);styleTvButton(searchTab,Color.rgb(26,100,160));
         filters.addView(searchTab,new LinearLayout.LayoutParams(dp(84),dp(40)));
-        searchTab.setOnClickListener(v->{boolean show=searchRow.getVisibility()!=View.VISIBLE;searchRow.setVisibility(show?View.VISIBLE:View.GONE);suggestionPanel.setVisibility(show?View.VISIBLE:View.GONE);if(show){query.requestFocus();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(query,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);}});
+        searchTab.setOnClickListener(v->{boolean show=searchRow.getVisibility()!=View.VISIBLE;searchRow.setVisibility(show?View.VISIBLE:View.GONE);suggestionScroll.setVisibility(show?View.VISIBLE:View.GONE);if(show){query.requestFocus();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(query,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);}});
       }
     }
     panel.addView(categoryScroll,new LinearLayout.LayoutParams(-1,dp(38)));
@@ -3659,7 +3665,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     query.setSingleLine(true);query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);query.setTextColor(Color.WHITE);query.setHintTextColor(Color.LTGRAY);query.setHint("搜索中国电影、电视剧、综艺、纪录片、动漫");searchRow.addView(query,new LinearLayout.LayoutParams(0,dp(40),1));
     Button searchButton=new Button(this);searchButton.setText("搜索");searchButton.setAllCaps(false);styleTvButton(searchButton,Color.rgb(26,100,160));searchRow.addView(searchButton,new LinearLayout.LayoutParams(dp(84),dp(40)));
     panel.addView(searchRow,new LinearLayout.LayoutParams(-1,dp(42)));searchRow.setVisibility(View.GONE);
-    panel.addView(suggestionPanel,new LinearLayout.LayoutParams(-1,dp(166)));suggestionPanel.setVisibility(View.GONE);
+    panel.addView(suggestionScroll,new LinearLayout.LayoutParams(-1,dp(166)));suggestionScroll.setVisibility(View.GONE);
     TextView status=new TextView(this);status.setText("正在载入中国影视源…");status.setTextColor(Color.LTGRAY);status.setTextSize(12);status.setSingleLine(true);status.setEllipsize(android.text.TextUtils.TruncateAt.END);status.setPadding(dp(4),0,dp(4),0);panel.addView(status,new LinearLayout.LayoutParams(-1,dp(20)));
     // No visible previous/next buttons: poster pages are navigated by
     // native GridView scrolling, mouse wheel/gesture and TV D-pad.
@@ -3706,7 +3712,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
        // Search results use the same compact 16-item poster paging as every category.
        // Collapse both search-only rows after submit so results and details get the space.
        searchRow.setVisibility(View.GONE);
-       suggestionPanel.setVisibility(View.GONE);
+       suggestionScroll.setVisibility(View.GONE);
        loadVodCatalogue("搜索："+q,panel,status,results,true);
      });
      query.setOnEditorActionListener((v,actionId,event)->{
