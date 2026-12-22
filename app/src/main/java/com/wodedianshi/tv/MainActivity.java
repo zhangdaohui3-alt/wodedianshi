@@ -4216,8 +4216,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       @Override public void run(){
         if(vodSkipMonitor!=this||!activityStarted||session!=vodSessionGeneration
             ||activeVodItem!=item||vodHistoryEnded)return;
+        if(vodPlayer!=null&&!vodPlayer.isPlaying()){
+          uiHandler.postDelayed(this,350L);
+          return;
+        }
         long position=vodPositionMs();
         long duration=vodDurationMs();
+        if(duration<=0L){
+          uiHandler.postDelayed(this,350L);
+          return;
+        }
         for(int i=0;i<item.spiderSkips.size();i++){
           if(applied[i])continue;
           VodSpiderProtocol.SkipSegment segment=item.spiderSkips.get(i);
