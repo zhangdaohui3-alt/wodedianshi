@@ -2807,8 +2807,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       String pastedConfig=input.getText().toString();
       boolean remoteConfigUrl=pastedConfig.matches("(?is)^https?://\\S+$")\n          &&pastedConfig.matches("(?is).*(/c/|\\\\.json(?:\\\\?.*)?|/dc(?:\\\\?.*)?|config).*");
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
-      java.util.List<VodSpiderSiteConfig> pastedSpiders=
-          VodSourceImportParser.parseSpiderSites(pastedConfig);
       boolean multiRepo=VodMultiRepoConfigLoader.isDepot(pastedConfig);
       if(parsed.sources.isEmpty()&&pastedSpiders.isEmpty()&&!multiRepo&&!remoteConfigUrl){
         String reason=parsed.rejected.isEmpty()?"没有识别到来源":parsed.rejected.get(0);
@@ -2838,6 +2836,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           spiderExpanded.addAll(depot.spiders);
           configFailures+=depot.failures.size();
         }else{
+          configFailures+=resolvedParsed.rejected.size();
           for(VodSourceDefinition candidate:resolvedParsed.sources){
             if(candidate.kind!=VodSourceDefinition.Kind.GITHUB_RAW) {
               expanded.add(candidate);
