@@ -1085,6 +1085,39 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return invoke("playerContent", new Object[]{flag, id, vipFlags == null ? Collections.emptyList() : vipFlags}, 15000);
     }
 
+    /** Preserve CatVod action() parity for interactive QuickJS Spider implementations. */
+    @Override public String action(String action) throws Exception {
+        return decodeSpiderString(invoke("action", new Object[]{action == null ? "" : action}, 10000));
+    }
+
+    /** Optional CatVod parser hint; absent hooks safely default to false. */
+    @Override public boolean manualVideoCheck() throws Exception {
+        return decodeSpiderBoolean(invoke("manualVideoCheck", new Object[0], 5000));
+    }
+
+    /** Optional CatVod media sniffing hook; absent hooks safely default to false. */
+    @Override public boolean isVideoFormat(String url) throws Exception {
+        return decodeSpiderBoolean(invoke("isVideoFormat", new Object[]{url == null ? "" : url}, 5000));
+    }
+
+    static boolean decodeSpiderBoolean(String json) {
+        try {
+            Object value = new org.json.JSONTokener(json == null ? "null" : json).nextValue();
+            if (value instanceof Boolean) return (Boolean) value;
+            if (value instanceof Number) return ((Number) value).doubleValue() != 0d;
+            if (value instanceof String) return Boolean.parseBoolean((String) value);
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    static String decodeSpiderString(String json) {
+        if (json == null || json.trim().isEmpty()) return "";
+        try {
+            Object value = new org.json.JSONTokener(json).nextValue();
+            return value instanceof String ? (String) value : String.valueOf(value);
+        } catch (Exception ignored) { return json; }
+    }
+
     @Override public synchronized void close() {
         if (closed) return;
         if (localProxyUrl != null) VodSpiderJavaRuntime.unregisterExternalProxy(site.key, localProxyUrl);
