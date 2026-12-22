@@ -7603,6 +7603,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             saveLiveDiagnostic("VOD_WATCHDOG_NO_FIRST_FRAME",
                 "startupMs="+(now-vodStartupStartedAt[0])+" timeoutMs=15000 state="+state
                     +" videoTrack="+vodHasVideoTrack[0]);
+            // A silent stall/no-first-frame timeout is also a route failure.
+            // Consume the next exact-episode URL before switching playback engines;
+            // otherwise a healthy alternate URL is skipped and the user sees a false failure.
+            if(retryNextCmsVodRoute(item,Math.max(position,startPosition)))return;
             dispatchVodRecoveryDecision(vodSession,"LIVE_PLAYER_START_FAILED",0,"VOD first-frame timeout",
                 ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
                 ()->{recordVodOutputFailure(item,vodSession);showVodFallbackFailure.run();});
