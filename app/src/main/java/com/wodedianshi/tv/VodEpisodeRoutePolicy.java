@@ -12,13 +12,13 @@ import java.util.regex.Pattern;
 /** Deterministic, side-effect-free grouping of alternate URLs for one VOD episode. */
 public final class VodEpisodeRoutePolicy {
     private static final Pattern PART_SUFFIX_PATTERN =
-            Pattern.compile("(?:\\\\((上|下|前篇|后篇|後篇|part[12])\\\\)|(上|下|前篇|后篇|後篇|part[12]))$");
+            Pattern.compile("(?:\\((上|下|前篇|后篇|後篇|part[12])\\)|(上|下|前篇|后篇|後篇|part[12]))$");
     private static final Pattern SEASON_EPISODE_PATTERN =
-            Pattern.compile("^(?:s0*(\\\\d+)e0*(\\\\d+)|第0*(\\\\d+)季第0*(\\\\d+)(?:集|话|話|回|期))$");
+            Pattern.compile("^(?:s0*(\\d+)e0*(\\d+)|第0*(\\d+)季第0*(\\d+)(?:集|话|話|回|期))$");
     private static final Pattern MARKED_EPISODE_PATTERN =
-            Pattern.compile("^(?:第)?0*(\\\\d+)(?:集|话|話|回|期)$");
+            Pattern.compile("^(?:第)?0*(\\d+)(?:集|话|話|回|期)$");
     private static final Pattern PREFIXED_EPISODE_PATTERN =
-            Pattern.compile("^(?:ep|episode|e)0*(\\\\d+)$");
+            Pattern.compile("^(?:ep|episode|e)0*(\\d+)$");
     private static final Pattern BARE_ORDINAL_PATTERN =
             Pattern.compile("^0*([0-9]{1,3})$");
     public static final class Candidate {
@@ -233,15 +233,13 @@ public final class VodEpisodeRoutePolicy {
         if (normalized.isEmpty()) return "";
 
         String part = "";
-        Matcher partMatcher = Pattern.compile("(?:\\((上|下|前篇|后篇|後篇|part[12])\\)|(上|下|前篇|后篇|後篇|part[12]))$")
-                .matcher(normalized);
+        Matcher partMatcher = PART_SUFFIX_PATTERN.matcher(normalized);
         if (partMatcher.find()) {
             part = partMatcher.group(1) != null ? partMatcher.group(1) : partMatcher.group(2);
             normalized = normalized.substring(0, partMatcher.start());
         }
 
-        Matcher seasonEpisode = Pattern.compile("^(?:s0*(\\d+)e0*(\\d+)|第0*(\\d+)季第0*(\\d+)(?:集|话|話|回|期))$")
-                .matcher(normalized);
+        Matcher seasonEpisode = SEASON_EPISODE_PATTERN.matcher(normalized);
         if (seasonEpisode.matches()) {
             String season = seasonEpisode.group(1) != null
                     ? seasonEpisode.group(1) : seasonEpisode.group(3);
@@ -251,14 +249,12 @@ public final class VodEpisodeRoutePolicy {
                     + canonicalNumber(episode) + partSuffix(part);
         }
 
-        Matcher markedEpisode = Pattern.compile("^(?:第)?0*(\\d+)(?:集|话|話|回|期)$")
-                .matcher(normalized);
+        Matcher markedEpisode = MARKED_EPISODE_PATTERN.matcher(normalized);
         if (markedEpisode.matches()) {
             return "episode:" + canonicalNumber(markedEpisode.group(1)) + partSuffix(part);
         }
 
-        Matcher prefixedEpisode = Pattern.compile("^(?:ep|episode|e)0*(\\d+)$")
-                .matcher(normalized);
+        Matcher prefixedEpisode = PREFIXED_EPISODE_PATTERN.matcher(normalized);
         if (prefixedEpisode.matches()) {
             return "episode:" + canonicalNumber(prefixedEpisode.group(1)) + partSuffix(part);
         }
