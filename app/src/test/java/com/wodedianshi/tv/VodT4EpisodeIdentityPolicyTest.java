@@ -32,6 +32,18 @@ public class VodT4EpisodeIdentityPolicyTest {
                 VodSourceIdentityPolicy.sourceIdFromIdentifier(id));
     }
 
+    @Test public void normalizesZeroPaddingAndFullWidthPunctuationLikeOtherProviders() {
+        assertEquals(VodT4EpisodeIdentityPolicy.buildIdentifier(ITEM, "第001集"),
+                VodT4EpisodeIdentityPolicy.buildIdentifier(ITEM, "第1集"));
+        assertEquals(VodT4EpisodeIdentityPolicy.buildIdentifier(ITEM, "第01集（上）"),
+                VodT4EpisodeIdentityPolicy.buildIdentifier(ITEM, "第1集(上)"));
+    }
+
+    @Test public void differentEpisodeNumbersRemainDistinctAfterNormalization() {
+        assertNotEquals(VodT4EpisodeIdentityPolicy.buildIdentifier(ITEM, "第10集"),
+                VodT4EpisodeIdentityPolicy.buildIdentifier(ITEM, "第1集"));
+    }
+
     @Test public void rejectsMissingEpisodeIdentity() {
         assertEquals("", VodT4EpisodeIdentityPolicy.buildIdentifier(ITEM, "  "));
     }
