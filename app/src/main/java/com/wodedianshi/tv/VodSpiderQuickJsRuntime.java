@@ -1194,6 +1194,12 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         if (localProxyUrl != null) VodSpiderJavaRuntime.unregisterExternalProxy(site.key, localProxyUrl);
         // Stop network work first; give the Spider's own cleanup hook a short,
         // bounded chance to release script-owned resources before native teardown.
+        for (AutoCloseable subscription : new java.util.ArrayList<>(danmakuSubscriptions)) {
+            try { subscription.close(); } catch (Exception failure) {
+                Log.w("MyTVSpider", "QuickJS danmaku close failed", failure);
+            }
+        }
+        danmakuSubscriptions.clear();
         closeAllStreams();
         moduleSources.clear();
         moduleSourceBytes.set(0);
