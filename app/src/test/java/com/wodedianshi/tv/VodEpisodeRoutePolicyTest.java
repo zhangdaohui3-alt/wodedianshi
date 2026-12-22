@@ -118,7 +118,7 @@ public class VodEpisodeRoutePolicyTest {
         assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("S01E003"),
                 VodEpisodeRoutePolicy.normalizeEpisodeName("第1季第3集"));
 
-        String separator = "$$";
+        String separator = "$" + "$" + "$";
         VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
                 "来源A" + separator + "来源B" + separator + "来源C",
                 "第01集$https://a.example/1.m3u8" + separator
