@@ -217,7 +217,7 @@ public class VodSpiderProtocolTest {
         VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(root.toString());
         assertEquals(2,result.qualities.size());
         assertEquals(1,result.selectedQuality);
-        assertEquals("4K",result.url);
+        assertEquals("https://cdn.example/4k.m3u8",result.url);
     }
 
     @Test public void preservesCatVodParserRequiredStateWithoutTreatingPageAsMedia() throws Exception {
