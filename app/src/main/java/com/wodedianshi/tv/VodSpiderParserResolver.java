@@ -162,9 +162,11 @@ public final class VodSpiderParserResolver {
             int explicitType=explicit.startsWith("json:")?1:-1;
             VodSpiderSiteConfig.ParserEndpoint configured=findConfiguredEndpoint(
                     configuredParsers,explicitEndpoint,explicitType,play.flag);
+            int fallbackType=explicitType>=0?explicitType:
+                    configuredEndpointType(configuredParsers,explicitEndpoint);
             candidates.add(configured==null
                     ?new VodSpiderSiteConfig.ParserEndpoint(
-                            explicitType==1?"Spider JSON":"Spider Web",explicitEndpoint,explicitType)
+                            fallbackType==1?"Spider JSON":"Spider Web",explicitEndpoint,fallbackType)
                     :configured);
         }
         boolean allowConfiguredFallback=explicit.isEmpty()||"1".equals(explicit)
@@ -198,6 +200,17 @@ public final class VodSpiderParserResolver {
         }
         return candidates;
     }
+    private static int configuredEndpointType(
+            java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,String url) {
+        if(configuredParsers==null)return 0;
+        // Preserve only the parser kind when this URL is configured for another
+        // flag. Never leak that parser's headers, ext or click into this playback.
+        for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers)
+            if(parser!=null&&parser.url.equals(url)&&(parser.type==0||parser.type==1))
+                return parser.type;
+        return 0;
+    }
+
     private static VodSpiderSiteConfig.ParserEndpoint findConfiguredEndpoint(
             java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,
             String url,int type,String flag) {
