@@ -110,6 +110,41 @@ public class VodEpisodeRoutePolicyTest {
         assertEquals(2, group.candidates.size());
     }
 
+    @Test public void matchesEquivalentExplicitEpisodeOrdinalFormatsAcrossProviders() {
+        assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第01集"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("EP1"));
+        assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第01集"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("01"));
+        assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("S01E003"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第1季第3集"));
+
+        String separator = "$$";
+        VodPlaybackSourceParser.Result parsed = VodPlaybackSourceParser.parse(
+                "来源A" + separator + "来源B" + separator + "来源C",
+                "第01集$https://a.example/1.m3u8" + separator
+                        + "EP1$https://b.example/1.m3u8" + separator
+                        + "第02集$https://c.example/2.m3u8");
+        VodEpisodeRoutePolicy.RouteGroup group =
+                VodEpisodeRoutePolicy.findExactEpisode(parsed, "01");
+        assertNotNull(group);
+        assertEquals(2, group.candidates.size());
+    }
+
+    @Test public void ordinalMatchingKeepsSeasonAndSplitEpisodeIdentityStrict() {
+        assertEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("S01E003"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第1季第3集"));
+        assertNotEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("S01E003"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("S02E003"));
+        assertNotEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第01集（上）"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第01集"));
+        assertNotEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第01集（上）"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第01集（下）"));
+        assertNotEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("第10集"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第1集"));
+        assertNotEquals(VodEpisodeRoutePolicy.normalizeEpisodeName("2024"),
+                VodEpisodeRoutePolicy.normalizeEpisodeName("第24集"));
+    }
+
     @Test public void nullOrEmptyInputReturnsNoGroups() {
         assertTrue(VodEpisodeRoutePolicy.group(null).isEmpty());
         assertTrue(VodEpisodeRoutePolicy.group(
