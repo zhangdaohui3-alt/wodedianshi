@@ -326,4 +326,30 @@ public class VodSpiderParserResolverTest {
         assertEquals(Collections.emptyMap(),selected.get(0).headers);
     }
 
+
+    @Test public void parsesFongMiResponseLevelUaRefererAndCookieAliases() throws Exception {
+        VodSpiderParserResolver.Resolved result=VodSpiderParserResolver.parseResponse(
+                "{\\"url\\":\\"https://cdn.example/movie.m3u8\\","
+                        + "\\"ua\\":\\"FongMi-UA\\","
+                        + "\\"Referer\\":\\"https://cdn.example/watch\\","
+                        + "\\"Cookie\\":\\"sid=123\\"}");
+        assertNotNull(result);
+        assertEquals("FongMi-UA",result.headers.get("User-Agent"));
+        assertEquals("https://cdn.example/watch",result.headers.get("Referer"));
+        assertEquals("sid=123",result.headers.get("Cookie"));
+        assertEquals(3,result.headers.size());
+    }
+
+    @Test public void responseLevelHeaderAliasesOverrideNestedHeadersCaseInsensitively() throws Exception {
+        VodSpiderParserResolver.Resolved result=VodSpiderParserResolver.parseResponse(
+                "{\\"url\\":\\"https://cdn.example/movie.m3u8\\","
+                        + "\\"header\\":{\\"user-agent\\":\\"Nested-UA\\","
+                        + "\\"Referer\\":\\"https://nested.example/\\"},"
+                        + "\\"ua\\":\\"Response-UA\\","
+                        + "\\"referer\\":\\"https://response.example/\\"}");
+        assertEquals(2,result.headers.size());
+        assertEquals("Response-UA",result.headers.get("User-Agent"));
+        assertEquals("https://response.example/",result.headers.get("referer"));
+    }
+
 }
