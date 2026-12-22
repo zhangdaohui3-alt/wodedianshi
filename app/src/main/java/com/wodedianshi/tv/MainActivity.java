@@ -6899,6 +6899,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             spiderEpisodeIdentifier(siteKey,vodId,line.name,episode.id),"",
             "Spider · "+item.cmsSourceName+" · "+line.name+" · "+episode.name,item.posterUrl);
         choice.playbackHeaders=item.playbackHeaders;
+        // Keep other providers for the same title as the final fallback tier.
+        choice.sourceAlternatives.addAll(item.sourceAlternatives);
         episodes.add(choice);
       }
       if(episodes.size()>=200)break;
@@ -6945,7 +6947,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     // Same-site playFrom lines are the cheapest and most relevant fallback.
     // Append other providers only after every exact-episode route in this Spider site.
-    for(VodItem alternative:item.sourceAlternatives)
+    for(VodItem alternative:selected.sourceAlternatives)
       addVodSourceAlternative(selected,alternative);
     startVodPlayback(selected,Math.max(0L,resumePosition));
   }
