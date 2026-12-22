@@ -7,6 +7,8 @@ import android.os.Looper;
 import android.widget.Toast;
 
 import java.lang.ref.WeakReference;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 /** Minimal host context and foreground-Activity bridge for CatVod Java Spider extensions. */
 public final class Runtime {
@@ -40,6 +42,11 @@ public final class Runtime {
         Context value = applicationContext;
         if (value == null) throw new IllegalStateException("Spider host context is not initialized");
         return value;
+    }
+
+    /** Host-owned interactive dialog bridge used by CatVod Java Spider extensions. */
+    public static CompletableFuture<String> dialog(String options, Function<String, CompletableFuture<String>> callback) {
+        return com.wodedianshi.tv.VodSpiderDialogBridge.show(options, callback);
     }
 
     public static void toast(String message) {
