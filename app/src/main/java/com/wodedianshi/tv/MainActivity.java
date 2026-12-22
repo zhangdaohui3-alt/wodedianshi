@@ -2727,6 +2727,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         &&activeVodDepot.spiderIdentities.contains(
             VodSpiderRegistryStore.identity(site.key,site.api,site.jar)));
   }
+  private void reloadActiveVodDepotRecord(){
+    if(activeVodDepot==null)return;
+    String selectedId=activeVodDepot.id;
+    for(VodDepotRegistryStore.Depot depot:VodDepotRegistryStore.load(getApplicationContext())){
+      if(depot.id.equals(selectedId)){activeVodDepot=depot;return;}
+    }
+    activeVodDepot=null;
+  }
   private void enterVodDepot(VodDepotRegistryStore.Depot depot){
     if(depot==null)return;
     if(!depot.enabled){toast("请先启用这个影视仓");return;}
@@ -3082,6 +3090,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(isFinishing()||isDestroyed())return;
         if(failed!=null)toast("影视仓更新失败："+failed);
         else{
+          reloadActiveVodDepotRecord();
           toast("仓库更新完成：普通站点 "+finalSourceCount+" 条（新增 "+finalAdded+"），Spider "+finalSpiderCount+" 条（新增 "+finalSpiderAdded+"）");
           refreshConfiguredVodCatalogueIfVisible();
         }
@@ -3097,6 +3106,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           :VodDepotRegistryStore.setEnabled(getApplicationContext(),depot.id,enabled);
       uiHandler.post(()->{
         if(isFinishing()||isDestroyed())return;
+        if(changed&&activeVodDepot!=null&&activeVodDepot.id.equals(depot.id)){
+          if(remove||!enabled)activeVodDepot=null;
+          else reloadActiveVodDepotRecord();
+        }
         toast(!changed?"影视仓操作未成功":remove?"已移除仓库记录":enabled?"影视仓已启用":"影视仓已停用");
         refreshConfiguredVodCatalogueIfVisible();
         manageVodDepots();
@@ -3603,7 +3616,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Button backToVodCategories=new Button(this);backToVodCategories.setText("返回分类");backToVodCategories.setAllCaps(false);backToVodCategories.setTextSize(12);backToVodCategories.setMinWidth(0);backToVodCategories.setMinHeight(0);backToVodCategories.setPadding(dp(6),0,dp(6),0);styleTvButton(backToVodCategories,Color.rgb(35,78,112));titleBar.addView(backToVodCategories,new LinearLayout.LayoutParams(dp(88),dp(38)));
     Button refreshVodButton=new Button(this);refreshVodButton.setText("重新抓取");refreshVodButton.setAllCaps(false);refreshVodButton.setTextSize(12);refreshVodButton.setMinWidth(0);refreshVodButton.setMinHeight(0);refreshVodButton.setPadding(dp(6),0,dp(6),0);styleTvButton(refreshVodButton,Color.rgb(26,100,160));titleBar.addView(refreshVodButton,new LinearLayout.LayoutParams(dp(88),dp(38)));
     Button sourcesButton=new Button(this);sourcesButton.setText("影视源");sourcesButton.setAllCaps(false);sourcesButton.setTextSize(12);sourcesButton.setMinWidth(0);sourcesButton.setMinHeight(0);sourcesButton.setPadding(dp(6),0,dp(6),0);styleTvButton(sourcesButton,Color.rgb(45,92,112));titleBar.addView(sourcesButton,new LinearLayout.LayoutParams(dp(82),dp(38)));
-    Button depotButton=new Button(this);depotButton.setText(activeVodDepot==null?"影视仓":"仓库："+activeVodDepot.name);depotButton.setAllCaps(false);depotButton.setTextSize(12);depotButton.setMinWidth(0);depotButton.setMinHeight(0);depotButton.setPadding(dp(6),0,dp(6),0);styleTvButton(depotButton,Color.rgb(92,74,130));titleBar.addView(depotButton,new LinearLayout.LayoutParams(dp(112),dp(38)));
+    Button depotButton=new Button(this);depotButton.setText(activeVodDepot==null?"影视仓":"退出仓库");depotButton.setAllCaps(false);depotButton.setTextSize(12);depotButton.setMinWidth(0);depotButton.setMinHeight(0);depotButton.setPadding(dp(6),0,dp(6),0);styleTvButton(depotButton,Color.rgb(92,74,130));titleBar.addView(depotButton,new LinearLayout.LayoutParams(dp(112),dp(38)));
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
@@ -3663,7 +3676,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     vodCatalogueDialog=dialog;
     dialog.setContentView(panel);
     sourcesButton.setOnClickListener(v->openVodSourceImportDialog());
-    depotButton.setOnClickListener(v->manageVodDepots());
+    depotButton.setOnClickListener(v->{
+      if(activeVodDepot!=null){
+        activeVodDepot=null;
+        loadVodCatalogue(activeVodCategory,currentVodPanel,currentVodStatus,currentVodResults,true);
+        toast("已退出影视仓，恢复全部已启用来源");
+      }else manageVodDepots();
+    });
     closeButton.setOnClickListener(v->dialog.dismiss());
     backToVodCategories.setOnClickListener(v->{
       View target=vodCategoryFocusTarget;
