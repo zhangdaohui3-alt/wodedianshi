@@ -31,6 +31,24 @@ public class VodRequestHeadersTest {
         assertFalse(VodRequestHeaders.containsHeader(null, "User-Agent"));
     }
 
+    @Test public void addsWebViewCookieOnlyWhenProviderDidNotSupplyOne() {
+        Map<String, String> defaults = new LinkedHashMap<>();
+        defaults.put("Referer", "https://site.example/");
+        Map<String, String> withCookie =
+                VodRequestHeaders.withCookieIfAbsent(defaults, "sid=webview; token=abc");
+        assertEquals("sid=webview; token=abc", withCookie.get("Cookie"));
+        assertEquals("https://site.example/", withCookie.get("Referer"));
+
+        Map<String, String> explicit = new LinkedHashMap<>();
+        explicit.put("cookie", "sid=spider");
+        Map<String, String> preserved =
+                VodRequestHeaders.withCookieIfAbsent(explicit, "sid=webview");
+        assertEquals(1, preserved.size());
+        assertEquals("sid=spider", preserved.get("cookie"));
+        assertSame(explicit, preserved);
+        assertTrue(VodRequestHeaders.withCookieIfAbsent(null, "").isEmpty());
+    }
+
     @Test public void nullMapsAndNullEntriesAreSafe() {
         assertTrue(VodRequestHeaders.merge(null, null).isEmpty());
         Map<String, String> values = new LinkedHashMap<>();
