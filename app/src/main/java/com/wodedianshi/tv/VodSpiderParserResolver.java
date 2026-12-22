@@ -96,8 +96,17 @@ public final class VodSpiderParserResolver {
                             play.flag,pageUrl,configuredParsers);
                     VodSpiderProtocol.PlayResult extensionResult=
                             VodSpiderProtocol.parsePlayerContent(payload);
-                    if(extensionResult.kind==VodSpiderProtocol.PlayKind.NEEDS_PARSER)
-                        throw new IOException(candidate.name+" 仍要求网页嗅探，当前解析器没有返回直链");
+                    if(extensionResult.kind==VodSpiderProtocol.PlayKind.NEEDS_PARSER){
+                        if(context==null||extensionResult.qualities.isEmpty())
+                            throw new IOException(candidate.name+" 返回网页待嗅探结果，但缺少WebView上下文或网页地址");
+                        String extensionPage=extensionResult.qualities.get(Math.max(0,
+                                Math.min(extensionResult.selectedQuality,extensionResult.qualities.size()-1))).url;
+                        Resolved sniffed=VodWebViewSniffer.resolveDirectPage(context,extensionPage,
+                                VodRequestHeaders.merge(requestHeaders,extensionResult.headers),
+                                rulesJson,candidate.click,timeoutSeconds);
+                        return new Resolved(sniffed.url,
+                                VodRequestHeaders.merge(requestHeaders,sniffed.headers));
+                    }
                     Resolved extended=extensionResult.kind==VodSpiderProtocol.PlayKind.DIRECT
                             ?new Resolved(extensionResult.url,extensionResult.headers)
                             :parseResponse(payload);

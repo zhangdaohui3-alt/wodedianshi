@@ -32,6 +32,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class VodWebViewSniffer {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    /** Internal sentinel: sniff the supplied page itself, as FongMi does after JAR parsing. */
+    private static final String DIRECT_PAGE_TARGET = "mytv-internal-direct-page";
     private static final int MAX_RULE_SCRIPTS = 32;
     private static final int MAX_SCRIPT_CHARS = 8192;
     private VodWebViewSniffer() { }
@@ -249,7 +251,19 @@ public final class VodWebViewSniffer {
         return false;
     }
 
+    /** Runs the same rule-based WebView capture directly on a JAR parser's returned page. */
+    public static VodSpiderParserResolver.Resolved resolveDirectPage(Context context,
+            String pageUrl, Map<String,String> requestHeaders, String rulesJson,
+            String clickScript, int timeoutSeconds) throws Exception {
+        return resolve(context,DIRECT_PAGE_TARGET,pageUrl,requestHeaders,rulesJson,
+                clickScript,timeoutSeconds);
+    }
+
     private static String buildTargetUrl(String parserUrl, String pageUrl) throws Exception {
+        if (DIRECT_PAGE_TARGET.equals(parserUrl)) {
+            if (!isHttp(pageUrl)) throw new IllegalArgumentException("direct sniff page must be HTTP(S)");
+            return pageUrl.trim();
+        }
         if (!isHttpTemplate(parserUrl) || !isHttp(pageUrl))
             throw new IllegalArgumentException("type-0 parser and page must be HTTP(S)");
         String base = parserUrl.trim();
