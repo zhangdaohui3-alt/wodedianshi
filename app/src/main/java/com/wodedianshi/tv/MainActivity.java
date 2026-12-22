@@ -7640,6 +7640,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               }
               if(position==vodLastPosition[0]&&now-vodLastAdvanceAt[0]>=20000L){
                 saveLiveDiagnostic("VOD_WATCHDOG_STALLED","positionMs="+position+" stalledMs="+(now-vodLastAdvanceAt[0]));
+                // A route that rendered one frame can still freeze later. Treat the
+                // sustained no-progress stall like a dead route and try the next
+                // exact-episode candidate before spending time on an engine swap.
+                if(retryNextCmsVodRoute(item,Math.max(position,startPosition)))return;
                 dispatchVodRecoveryDecision(vodSession,"LIVE_PLAYER_START_FAILED",0,"VOD playback position stalled",
                     ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,Math.max(position,startPosition),()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
                     ()->{recordVodOutputFailure(item,vodSession);showVodFallbackFailure.run();});
