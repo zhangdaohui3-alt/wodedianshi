@@ -7,7 +7,7 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public class VodSpiderQuickJsRuntimeTest {
-    @Test public void streamOpenCannotOutliveClosedSessionOrGeneratorOwner() {
+    @Test public void closedStreamOwnerPredicateRejectsSessionGeneratorAndRuntime() {
         java.util.Set<String> closedSessions = Collections.singleton("session-7");
         java.util.Set<String> closedGenerators = Collections.singleton("generator-9");
 
