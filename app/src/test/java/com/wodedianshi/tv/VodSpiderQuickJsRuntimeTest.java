@@ -189,7 +189,7 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("const __mytvGenerators=new Map(),__mytvGeneratorOwners=new Map()"));
         assertTrue(prelude.contains("if(owner)__mytvGeneratorOwners.set(id,owner)"));
         assertTrue(prelude.contains("__mytvGeneratorCloseSession(id)"));
-        assertTrue(prelude.contains("if(name==='__mytvGeneratorCloseSession')"));
+        assertTrue(prelude.contains("const __mytvGeneratorCloseSession=async sid=>"));
         assertTrue(prelude.contains("__mytvGeneratorOwners.delete(id)"));
     }
 
