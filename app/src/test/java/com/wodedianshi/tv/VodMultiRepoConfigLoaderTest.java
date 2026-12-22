@@ -27,7 +27,7 @@ public class VodMultiRepoConfigLoaderTest {
         assertTrue(result.failures.toString(),result.failures.isEmpty());
     }
 
-    @Test public void acceptsLegacyStringAndApiDepotEntries() {
+    @Test public void acceptsLegacyStringAndApiDepotEntries() throws Exception {
         Map<String,String> configs=new HashMap<>();
         String child=new org.json.JSONObject().put("sites",new org.json.JSONArray().put(
                 new org.json.JSONObject().put("key","legacy").put("name","Legacy站")
