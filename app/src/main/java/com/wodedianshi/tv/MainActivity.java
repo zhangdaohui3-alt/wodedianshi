@@ -4483,7 +4483,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     VodItem next=new VodItem(item.title,item.identifier,candidate.url,
         routeLicense,item.posterUrl);
     next.playbackHeaders=VodRequestHeaders.merge(item.playbackHeaders,candidate.requestHeaders);
-    next.spiderResolved=item.spiderResolved;
+    // Spider quality candidates are already-resolved media URLs, but they still
+    // belong to the same CatVod playback session. Preserve the provider metadata
+    // required by Media3 (DRM, subtitles, start offset) and the optional overlays;
+    // dropping these fields made a valid alternate quality fail after the first URL.
+    if(item.spiderResolved){
+      next.spiderResolved=true;
+      next.mediaFormat=item.mediaFormat;
+      next.playbackStartPositionMs=item.playbackStartPositionMs;
+      next.spiderSubtitles.addAll(item.spiderSubtitles);
+      next.spiderSkips.addAll(item.spiderSkips);
+      next.spiderDanmaku.addAll(item.spiderDanmaku);
+      next.spiderDrm=item.spiderDrm;
+    }
     for(int i=nextIndex+1;i<item.cmsRouteCandidates.size();i++)
       next.cmsRouteCandidates.add(item.cmsRouteCandidates.get(i));
     for(VodItem alternative:item.sourceAlternatives)
