@@ -11,6 +11,16 @@ import java.util.regex.Pattern;
 
 /** Deterministic, side-effect-free grouping of alternate URLs for one VOD episode. */
 public final class VodEpisodeRoutePolicy {
+    private static final Pattern PART_SUFFIX_PATTERN =
+            Pattern.compile("(?:\\\\((上|下|前篇|后篇|後篇|part[12])\\\\)|(上|下|前篇|后篇|後篇|part[12]))$");
+    private static final Pattern SEASON_EPISODE_PATTERN =
+            Pattern.compile("^(?:s0*(\\\\d+)e0*(\\\\d+)|第0*(\\\\d+)季第0*(\\\\d+)(?:集|话|話|回|期))$");
+    private static final Pattern MARKED_EPISODE_PATTERN =
+            Pattern.compile("^(?:第)?0*(\\\\d+)(?:集|话|話|回|期)$");
+    private static final Pattern PREFIXED_EPISODE_PATTERN =
+            Pattern.compile("^(?:ep|episode|e)0*(\\\\d+)$");
+    private static final Pattern BARE_ORDINAL_PATTERN =
+            Pattern.compile("^0*([0-9]{1,3})$");
     public static final class Candidate {
         public final String sourceName, episodeName, url;
         /** Stable provider and episode identities survive engine and route handoff. */
@@ -255,8 +265,7 @@ public final class VodEpisodeRoutePolicy {
 
         // A bare one-to-three digit label is commonly used as an episode index.
         // Longer numbers remain ordinary text to avoid interpreting years as episodes.
-        Matcher bareOrdinal = Pattern.compile("^0*([0-9]{1,3})$")
-                .matcher(normalized);
+        Matcher bareOrdinal = BARE_ORDINAL_PATTERN.matcher(normalized);
         if (bareOrdinal.matches()) {
             return "episode:" + canonicalNumber(bareOrdinal.group(1)) + partSuffix(part);
         }
