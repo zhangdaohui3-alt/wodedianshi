@@ -8,6 +8,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Map;
 import java.util.List;
+import java.util.function.Consumer;
+import org.json.JSONObject;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -239,6 +241,13 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         }
         return VodEpisodeRoutePolicy.Candidate.spiderPlayResult(
                 sourceId(site), episodeId, episodeName, play);
+    }
+
+    /** Opens the source session and starts its optional CatVod live-danmaku subscription. */
+    public AutoCloseable danmaku(VodSpiderSiteConfig site, String id,
+                                 Consumer<JSONObject> emit) throws Exception {
+        if (site == null) throw new IllegalArgumentException("Spider site is required");
+        return open(site).danmaku(id, emit);
     }
 
     public synchronized VodSpiderRuntime find(VodSpiderSiteConfig site) {
