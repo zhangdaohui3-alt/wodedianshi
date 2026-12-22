@@ -7052,17 +7052,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     resolved.spiderDrm=drm;
     resolved.sourceAlternatives.addAll(requested.sourceAlternatives);
     resolved.spiderResolved=true;
-    // Retain every CatVod quality except the URL already selected for playback.
-    // Provider order is preserved for fallbacks, including entries before the selected
-    // quality; the former selectedQuality+1 loop silently discarded those routes.
+    // Keep CatVod's selected quality first, then try the next provider quality,
+    // wrapping once to earlier entries; never retry the already selected URL.
     if(qualities!=null){
-      java.util.HashSet<String> seen=new java.util.HashSet<>();
-      seen.add(SourceSelectionPolicy.endpointKey(url));
-      for(int i=0;i<qualities.size();i++){
+      for(int i:VodSpiderProtocol.orderedQualityFallbackIndexes(qualities,selectedQuality,url)){
         VodSpiderProtocol.Quality quality=qualities.get(i);
-        if(quality==null||!SourceSelectionPolicy.isHttpUrl(quality.url))continue;
-        String key=SourceSelectionPolicy.endpointKey(quality.url);
-        if(!seen.add(key))continue;
         resolved.cmsRouteCandidates.add(
             VodEpisodeRoutePolicy.Candidate.spiderQuality(spiderSourceId,spiderEpisodeId,
                 requested.title,quality.name,quality.url,i,headers));
