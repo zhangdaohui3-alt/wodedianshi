@@ -187,9 +187,14 @@ public final class VodSpiderParserResolver {
             int explicitType=explicit.startsWith("json:")?1:-1;
             VodSpiderSiteConfig.ParserEndpoint configured=findConfiguredEndpoint(
                     configuredParsers,explicitEndpoint,explicitType,play.flag);
+            // FongMi's bare HTTP playUrl is a WebView parser (type 0).
+            // CatVod's explicit json: directive is a JSON endpoint (type 1).
+            // A bare jx endpoint defaults to JSON only when no imported descriptor
+            // identifies its actual type; otherwise preserve the configured type.
+            int fallbackType=explicitType>=0?explicitType:0;
             candidates.add(configured==null
                     ?new VodSpiderSiteConfig.ParserEndpoint(
-                            explicitType==1?"Spider JSON":"Spider Web",explicitEndpoint,explicitType)
+                            fallbackType==1?"Spider JSON":"Spider Web",explicitEndpoint,fallbackType)
                     :configured);
         }
         boolean allowConfiguredFallback=explicit.isEmpty()||"1".equals(explicit)
