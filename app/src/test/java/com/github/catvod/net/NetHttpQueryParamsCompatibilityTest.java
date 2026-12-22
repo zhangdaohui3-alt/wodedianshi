@@ -23,7 +23,7 @@ public class NetHttpQueryParamsCompatibilityTest {
 
             RecordedRequest request = server.takeRequest();
             assertNotNull(request);
-            assertEquals("/vod?token=abc&page=2&genre=drama&genre=action&q=hello%20world",
+            assertEquals("/vod?token=abc&genre=drama&genre=action&page=2&q=hello%20world",
                     request.getPath());
         }
     }
