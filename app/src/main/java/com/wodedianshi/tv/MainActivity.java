@@ -3082,8 +3082,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(entry==null||entry.site==null)return;
     String[] actions={entry.enabled?"停用此 Spider":"启用此 Spider",
         "立即运行并检查目录","删除此 Spider","取消"};
-    String warning="Java/JAR Spider 会在本应用进程内执行，可能访问网络和本机数据。"
-        +"启用后直接运行，不再要求逐源授权；只导入你信任的 JAR。JS 运行时仍在接入中。";
+    String warning="Java/JAR Spider 与 QuickJS JavaScript Spider 均在本应用进程内执行，可能访问网络和本机数据。"
+        +"启用后直接运行，不再要求逐源授权；只导入你信任的来源。Python Spider 尚未接入，个别扩展接口仍可能存在兼容差异。";
     new AlertDialog.Builder(this).setTitle(entry.site.name)
         .setMessage(warning)
         .setItems(actions,(dialog,which)->{
@@ -3373,9 +3373,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     panel.addView(searchRow,new LinearLayout.LayoutParams(-1,dp(42)));searchRow.setVisibility(View.GONE);
     panel.addView(suggestionPanel,new LinearLayout.LayoutParams(-1,dp(166)));suggestionPanel.setVisibility(View.GONE);
     TextView status=new TextView(this);status.setText("正在载入中国影视源…");status.setTextColor(Color.LTGRAY);status.setTextSize(12);status.setSingleLine(true);status.setEllipsize(android.text.TextUtils.TruncateAt.END);status.setPadding(dp(4),0,dp(4),0);panel.addView(status,new LinearLayout.LayoutParams(-1,dp(20)));
-    // No visible previous/next buttons: poster pages are navigated by
-    // native GridView scrolling, mouse wheel/gesture and TV D-pad.
-    // GridView recycles off-screen cards while retaining native touch and D-pad navigation.
+    // renderVodItems places the explicit previous/page/next pager above this grid.
+    // GridView handles poster-card recycling, pointer scrolling and D-pad movement within a page.
     LinearLayout results=new LinearLayout(this);results.setOrientation(1);results.setFocusable(false);
     GridView vodGrid=ensureVodGrid(results,3);
     vodGridHoverTarget[0]=vodGrid;
@@ -3857,9 +3856,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Every GridView cell has the same measured height. Without fixed child
         // heights, Android 9 sizes each row from its tallest wrapped title.
         card.setPadding(dp(6),dp(5),dp(6),dp(5));
-        card.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,dp(122)));
+        card.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,dp(114)));
         card.setBackground(makeButtonBg(Color.rgb(25,39,59),false));card.setFocusable(true);card.setClickable(true);
-        ImageView poster=new ImageView(MainActivity.this);poster.setScaleType(ImageView.ScaleType.CENTER_CROP);poster.setBackgroundColor(Color.rgb(43,61,82));poster.setImageResource(android.R.drawable.ic_media_play);poster.setAdjustViewBounds(false);card.addView(poster,new LinearLayout.LayoutParams(-1,dp(52)));
+        ImageView poster=new ImageView(MainActivity.this);poster.setScaleType(ImageView.ScaleType.CENTER_CROP);poster.setBackgroundColor(Color.rgb(43,61,82));poster.setImageResource(android.R.drawable.ic_media_play);poster.setAdjustViewBounds(false);card.addView(poster,new LinearLayout.LayoutParams(-1,dp(44)));
         TextView title=new TextView(MainActivity.this);title.setTextColor(Color.WHITE);title.setTextSize(12);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setGravity(Gravity.CENTER_VERTICAL);title.setPadding(dp(4),0,dp(4),0);card.addView(title,new LinearLayout.LayoutParams(-1,dp(34)));
         TextView meta=new TextView(MainActivity.this);meta.setText("开放授权 · 可尝试播放");meta.setTextColor(Color.rgb(154,190,220));meta.setTextSize(10);meta.setSingleLine(true);meta.setEllipsize(android.text.TextUtils.TruncateAt.END);meta.setGravity(Gravity.CENTER_VERTICAL);meta.setPadding(dp(4),0,dp(4),0);card.addView(meta,new LinearLayout.LayoutParams(-1,dp(20)));
         holder=new VodCardHolder(poster,title,meta);card.setTag(holder);
@@ -3935,6 +3934,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         int target=VodGridNavigationPolicy.targetPosition(current,count,owner.getNumColumns(),direction);
         final long navigation=++navigationGeneration;
         if(target==VodGridNavigationPolicy.RETURN_TO_CATEGORIES){
+          // The pager is a real remote-navigation row above the first poster row.
+          // Prefer an enabled page action; when only one page exists, return to categories.
+          View pageTarget=null;
+          if(owner.getParent() instanceof ViewGroup){
+            View pageBar=((ViewGroup)owner.getParent()).findViewWithTag("vod_paging_bar");
+            if(pageBar instanceof ViewGroup){
+              View previous=((ViewGroup)pageBar).findViewWithTag("vod_page_previous");
+              View next=((ViewGroup)pageBar).findViewWithTag("vod_page_next");
+              if(previous!=null&&previous.isEnabled())pageTarget=previous;
+              else if(next!=null&&next.isEnabled())pageTarget=next;
+            }
+          }
+          if(pageTarget!=null&&pageTarget.isShown()&&pageTarget.requestFocus())return true;
           View categoryTarget=vodCategoryFocusTarget;
           if(categoryTarget!=null&&categoryTarget.isShown()){categoryTarget.requestFocus();return true;}
           return false;
@@ -4022,14 +4034,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     GridView grid=resetVodGrid(results,4);
     // Fixed-size poster pages keep the catalogue compact and easy to navigate by remote.
     LinearLayout pageBar=new LinearLayout(this);
+    pageBar.setTag("vod_paging_bar");
     pageBar.setOrientation(0);pageBar.setGravity(Gravity.CENTER_VERTICAL);
     pageBar.setPadding(dp(4),dp(2),dp(4),dp(2));
-    Button previousPage=new Button(this);previousPage.setText("上一页");
+    Button previousPage=new Button(this);previousPage.setTag("vod_page_previous");previousPage.setText("上一页");
     previousPage.setAllCaps(false);previousPage.setTextSize(12);previousPage.setMinHeight(0);
     previousPage.setMinimumHeight(0);styleTvButton(previousPage,Color.rgb(35,78,112));
     TextView pageIndicator=new TextView(this);pageIndicator.setTextColor(Color.WHITE);
     pageIndicator.setTextSize(13);pageIndicator.setGravity(Gravity.CENTER);
-    Button nextPage=new Button(this);nextPage.setText("下一页");
+    Button nextPage=new Button(this);nextPage.setTag("vod_page_next");nextPage.setText("下一页");
     nextPage.setAllCaps(false);nextPage.setTextSize(12);nextPage.setMinHeight(0);
     nextPage.setMinimumHeight(0);styleTvButton(nextPage,Color.rgb(35,78,112));
     pageBar.addView(previousPage,new LinearLayout.LayoutParams(0,dp(34),1));
@@ -4068,6 +4081,29 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       int current=parseVodPageNumber(pageIndicator.getText().toString());
       bindVodPosterPage(grid,allRenderedItems,current,pageIndicator,previousPage,nextPage,results);
     });
+    View.OnKeyListener pageButtonNavigation=(v,keyCode,event)->{
+      if(event.getAction()!=android.view.KeyEvent.ACTION_DOWN)return false;
+      if(keyCode==android.view.KeyEvent.KEYCODE_DPAD_DOWN){
+        grid.setSelection(0);
+        grid.post(()->{
+          if(currentVodResults!=results||grid.getAdapter()==null||!grid.isShown())return;
+          View first=grid.getChildAt(0);
+          if(first!=null)first.requestFocus();
+        });
+        return true;
+      }
+      if(keyCode==android.view.KeyEvent.KEYCODE_DPAD_LEFT
+          &&v==nextPage&&previousPage.isEnabled()){
+        previousPage.requestFocus();return true;
+      }
+      if(keyCode==android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+          &&v==previousPage&&nextPage.isEnabled()){
+        nextPage.requestFocus();return true;
+      }
+      return false;
+    };
+    previousPage.setOnKeyListener(pageButtonNavigation);
+    nextPage.setOnKeyListener(pageButtonNavigation);
     if(preservePosition&&items!=null&&!items.isEmpty()){
       final int restorePosition=Math.min(oldFocusedPosition>=0?oldFocusedPosition:oldFirst,items.size()-1);
       final int restoreTop=oldFocusedPosition>=0?oldFocusedTop:oldTop;
