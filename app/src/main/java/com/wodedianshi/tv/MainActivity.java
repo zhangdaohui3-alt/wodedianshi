@@ -2944,20 +2944,84 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(which<0||which>=snapshot.depots.size())return;
               VodDepotRegistryStore.Depot depot=snapshot.depots.get(which);
               String toggle=depot.enabled?"停用此仓库":"启用此仓库";
-              String[] actions={toggle,"更新仓库配置","移除仓库记录","取消"};
+              String[] actions={toggle,"管理仓库站点","更新仓库配置","移除仓库记录","取消"};
               new AlertDialog.Builder(this).setTitle(depot.name)
-                  .setMessage(depot.url+"\n\n仓库开关只管理此仓库记录，不会覆盖普通站点各自的开关，也不会自动授权执行 Spider 代码。移除仓库记录不会删除已导入站点。")
+                  .setMessage(depot.url+"\n\n可在这里分别管理本仓库的 CMS 和 Spider 站点。Spider 只有在你手动启用后才允许运行；仓库开关不会覆盖站点自己的开关。移除仓库记录不会删除已导入站点。")
                   .setItems(actions,(ad,action)->{
-                    if(action==3)return;
-                    if(action==2){
+                    if(action==4)return;
+                    if(action==3){
                       new AlertDialog.Builder(this).setTitle("移除影视仓")
                           .setMessage("只移除仓库管理记录，保留已经导入的站点，避免误删其他仓库或手动源共用的地址。")
                           .setNegativeButton("取消",null)
                           .setPositiveButton("移除",(cd,cw)->runDepotManagementAction(depot,false,true)).show();
-                    }else if(action==1)refreshVodDepotConfig(depot);
+                    }else if(action==2)refreshVodDepotConfig(depot);
+                    else if(action==1)manageVodDepotSites(depot);
                     else runDepotManagementAction(depot,!depot.enabled,false);
                   }).show();
             }).setNeutralButton("返回来源分类",(d,w)->manageVodSources())
+            .setNegativeButton("关闭",null).show();
+      });
+    });
+  }
+
+  /** Manage only the child identities recorded for this depot; Spider consent remains explicit. */
+  private void manageVodDepotSites(VodDepotRegistryStore.Depot depot){
+    if(depot==null)return;
+    vodSourceManagementWorker.execute(()->{
+      VodSourceRegistryStore.RegistrySnapshot sourceSnapshot=
+          VodSourceRegistryStore.readRegistry(getApplicationContext());
+      if(!sourceSnapshot.readable){
+        uiHandler.post(()->toast("普通站点列表暂时无法读取"));
+        return;
+      }
+      ArrayList<Object> entries=new ArrayList<>();
+      ArrayList<String> labels=new ArrayList<>();
+      for(VodSourceDefinition source:sourceSnapshot.sources){
+        if(source!=null&&depot.sourceIds.contains(source.id)){
+          entries.add(source);
+          labels.add((source.enabled?"[✓] ":"[○] ")+source.name+" · CMS");
+        }
+      }
+      for(VodSpiderRegistryStore.Entry entry:VodSpiderRegistryStore.loadAll(getApplicationContext())){
+        if(entry!=null&&entry.site!=null&&depot.spiderIdentities.contains(
+            VodSpiderRegistryStore.identity(entry.site.key,entry.site.api,entry.site.jar))){
+          entries.add(entry);
+          labels.add((entry.enabled?"[✓] ":"[○] ")+entry.site.name+" · Spider");
+        }
+      }
+      uiHandler.post(()->{
+        if(isFinishing()||isDestroyed())return;
+        if(entries.isEmpty()){
+          new AlertDialog.Builder(this).setTitle(depot.name+" · 站点管理")
+              .setMessage("这个仓库当前没有可管理的子站点记录。可以更新仓库配置重新导入。")
+              .setPositiveButton("更新仓库",(d,w)->refreshVodDepotConfig(depot))
+              .setNegativeButton("返回",(d,w)->manageVodDepots()).show();
+          return;
+        }
+        new AlertDialog.Builder(this).setTitle(depot.name+" · 站点（"+entries.size()+"）")
+            .setItems(labels.toArray(new String[0]),(d,which)->{
+              if(which<0||which>=entries.size())return;
+              Object selected=entries.get(which);
+              worker.execute(()->{
+                boolean changed;
+                if(selected instanceof VodSourceDefinition){
+                  VodSourceDefinition source=(VodSourceDefinition)selected;
+                  changed=VodSourceRegistryStore.setEnabled(getApplicationContext(),
+                      source.id,!source.enabled);
+                }else{
+                  VodSpiderRegistryStore.Entry entry=(VodSpiderRegistryStore.Entry)selected;
+                  VodSpiderSiteConfig site=entry.site;
+                  changed=VodSpiderRegistryStore.setEnabled(getApplicationContext(),
+                      site.key,site.api,site.jar,!entry.enabled);
+                }
+                uiHandler.post(()->{
+                  if(isFinishing()||isDestroyed())return;
+                  toast(!changed?"站点开关未成功":"站点状态已更新");
+                  refreshConfiguredVodCatalogueIfVisible();
+                  manageVodDepotSites(depot);
+                });
+              });
+            }).setPositiveButton("完成",(d,w)->manageVodDepots())
             .setNegativeButton("关闭",null).show();
       });
     });
