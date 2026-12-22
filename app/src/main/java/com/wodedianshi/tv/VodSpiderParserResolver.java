@@ -155,11 +155,19 @@ public final class VodSpiderParserResolver {
             explicitEndpoint="";
         }
         if(isHttpUrlTemplate(explicitEndpoint)){
-            // A Spider-supplied jx/json endpoint takes priority; configured
-            // parsers remain ordered fallbacks when the endpoint is unavailable.
-            int explicitType=explicit.startsWith("json:")?1:0;
-            candidates.add(new VodSpiderSiteConfig.ParserEndpoint(
-                    explicitType==1?"Spider JSON":"Spider Web",explicitEndpoint,explicitType));
+            // Keep the Spider-supplied endpoint first, but reuse the matching
+            // configured CatVod Parse descriptor when present. FongMi carries
+            // that descriptor's headers/click/ext/flags into ParseJob; dropping
+            // them here makes otherwise identical explicit jx URLs behave differently.
+            int explicitType=explicit.startsWith("json:")?1:-1;
+            VodSpiderSiteConfig.ParserEndpoint configured=findConfiguredEndpoint(
+                    configuredParsers,explicitEndpoint,explicitType,play.flag);
+            int fallbackType=explicitType>=0?explicitType:
+                    configuredEndpointType(configuredParsers,explicitEndpoint);
+            candidates.add(configured==null
+                    ?new VodSpiderSiteConfig.ParserEndpoint(
+                            fallbackType==1?"Spider JSON":"Spider Web",explicitEndpoint,fallbackType)
+                    :configured);
         }
         boolean allowConfiguredFallback=explicit.isEmpty()||"1".equals(explicit)
                 ||"true".equalsIgnoreCase(explicit)||isHttpUrlTemplate(explicitEndpoint)
@@ -183,8 +191,7 @@ public final class VodSpiderParserResolver {
                             ||pass==2&&parser.type!=0||pass==3&&parser.type!=1)continue;
                     boolean alreadyAdded=false;
                     for(VodSpiderSiteConfig.ParserEndpoint existing:candidates)
-                        if(existing.name.equalsIgnoreCase(parser.name)
-                                &&existing.type==parser.type&&existing.url.equals(parser.url)) {
+                        if(existing.type==parser.type&&existing.url.equals(parser.url)) {
                             alreadyAdded=true; break;
                         }
                     if(!alreadyAdded)candidates.add(parser);
@@ -193,6 +200,30 @@ public final class VodSpiderParserResolver {
         }
         return candidates;
     }
+    private static int configuredEndpointType(
+            java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,String url) {
+        if(configuredParsers==null)return 0;
+        // Preserve only the parser kind when this URL is configured for another
+        // flag. Never leak that parser's headers, ext or click into this playback.
+        for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers)
+            if(parser!=null&&parser.url.equals(url)&&(parser.type==0||parser.type==1))
+                return parser.type;
+        return 0;
+    }
+
+    private static VodSpiderSiteConfig.ParserEndpoint findConfiguredEndpoint(
+            java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,
+            String url,int type,String flag) {
+        if(configuredParsers==null)return null;
+        // Plain Spider jx URLs do not declare a parser type, so inherit the
+        // exact configured descriptor. An explicit json: directive remains type 1.
+        for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers)
+            if(parser!=null&&(type<0||parser.type==type)&&parser.url.equals(url)
+                    &&(parser.flags.isEmpty()||parser.flags.contains(flag)))
+                return parser;
+        return null;
+    }
+
     /** TVBox type-4 super parse: race matching type-0 WebView and type-1 JSON parsers. */
     private static Resolved resolveAggregate(String flag,String pageUrl,
             Map<String,String> requestHeaders,int timeoutSeconds,
