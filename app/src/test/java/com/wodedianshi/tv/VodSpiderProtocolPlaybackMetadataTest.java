@@ -67,6 +67,37 @@ public class VodSpiderProtocolPlaybackMetadataTest {
         assertEquals(1, result.skips.size());
     }
 
+    @Test public void parsesCatVodDanmakuAndDrmMetadataForDirectAndParserResults() throws Exception {
+        String payload = "{\"parse\":0,\"url\":\"https://cdn.example/movie.mpd\","
+                + "\"danmaku\":[{\"url\":\"https://cdn.example/comments.xml\",\"name\":\"弹幕\"},"
+                + "{\"url\":\"file:///unsafe.xml\"}],"
+                + "\"drm\":{\"key\":\"0123456789abcdef\",\"type\":\"clearkey\","
+                + "\"header\":{\"Authorization\":\"Bearer token\"},\"forceKey\":true}}";
+        VodSpiderProtocol.PlayResult direct = VodSpiderProtocol.parsePlayerContent(payload);
+        assertEquals(1, direct.danmaku.size());
+        assertEquals("弹幕", direct.danmaku.get(0).name);
+        assertEquals("https://cdn.example/comments.xml", direct.danmaku.get(0).url);
+        assertEquals("clearkey", direct.drm.type);
+        assertEquals("0123456789abcdef", direct.drm.key);
+        assertEquals("Bearer token", direct.drm.headers.get("Authorization"));
+        assertTrue(direct.drm.forceKey);
+
+        VodSpiderProtocol.PlayResult parser = VodSpiderProtocol.parsePlayerContent(
+                payload.replace("\"parse\":0", "\"parse\":1"));
+        assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER, parser.kind);
+        assertEquals(1, parser.danmaku.size());
+        assertEquals("clearkey", parser.drm.type);
+    }
+
+    @Test public void ignoresMalformedOptionalDanmakuAndEmptyDrmMetadata() throws Exception {
+        VodSpiderProtocol.PlayResult result = VodSpiderProtocol.parsePlayerContent(
+                "{\"url\":\"https://cdn.example/movie.mp4\","
+                + "\"danmaku\":[null,{\"url\":\"javascript:alert(1)\"}],"
+                + "\"drm\":{}}");
+        assertTrue(result.danmaku.isEmpty());
+        assertEquals(null, result.drm);
+    }
+
     @Test public void negativeProviderPositionIsClampedToZero() throws Exception {
         VodSpiderProtocol.PlayResult result = VodSpiderProtocol.parsePlayerContent(
                 "{\"parse\":0,\"url\":\"https://cdn.example/play?id=1\","

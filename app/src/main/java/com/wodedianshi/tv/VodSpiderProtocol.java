@@ -37,6 +37,25 @@ public final class VodSpiderProtocol {
         }
     }
 
+    public static final class DanmakuSource {
+        public final String url;
+        public final String name;
+        private DanmakuSource(String url, String name) { this.url=url; this.name=name; }
+    }
+
+    /** CatVod DRM metadata retained without guessing an unsupported scheme. */
+    public static final class DrmInfo {
+        public final String key;
+        public final String type;
+        public final Map<String,String> headers;
+        public final boolean forceKey;
+        private DrmInfo(String key, String type, Map<String,String> headers, boolean forceKey) {
+            this.key=key; this.type=type;
+            this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+            this.forceKey=forceKey;
+        }
+    }
+
     public static final class SkipSegment {
         public final String type;
         public final long startMs;
@@ -65,12 +84,15 @@ public final class VodSpiderProtocol {
         public final String rawPayload;
         public final List<Subtitle> subtitles;
         public final List<SkipSegment> skips;
+        public final List<DanmakuSource> danmaku;
+        public final DrmInfo drm;
 
         private PlayResult(PlayKind kind, String url, String parser, String flag,
                            Map<String,String> headers, List<Quality> qualities,
                            int selectedQuality, long startPositionMs, String format,
                            String description, String rawPayload,
-                           List<Subtitle> subtitles,List<SkipSegment> skips) {
+                           List<Subtitle> subtitles,List<SkipSegment> skips,
+                           List<DanmakuSource> danmaku, DrmInfo drm) {
             this.kind=kind; this.url=url; this.parser=parser; this.flag=flag;
             this.headers=Collections.unmodifiableMap(new LinkedHashMap<>(headers));
             this.qualities=Collections.unmodifiableList(new ArrayList<>(qualities));
@@ -78,6 +100,8 @@ public final class VodSpiderProtocol {
             this.format=format; this.description=description; this.rawPayload=rawPayload;
             this.subtitles=Collections.unmodifiableList(new ArrayList<>(subtitles));
             this.skips=Collections.unmodifiableList(new ArrayList<>(skips));
+            this.danmaku=Collections.unmodifiableList(new ArrayList<>(danmaku));
+            this.drm=drm;
         }
     }
 
@@ -130,15 +154,17 @@ public final class VodSpiderProtocol {
         long startPosition=nonNegativeLong(root.opt("position"));
         List<Subtitle> subtitles=parseSubtitles(root.optJSONArray("subs"));
         List<SkipSegment> skips=parseSkips(root.optJSONArray("skips"));
+        List<DanmakuSource> danmaku=parseDanmaku(root.optJSONArray("danmaku"));
+        DrmInfo drm=parseDrm(root.opt("drm"));
         if(needsParser)
             return new PlayResult(PlayKind.NEEDS_PARSER,"",parser,flag,headers,
                     media.qualities,media.selected, startPosition,format,description,body,
-                    subtitles,skips);
+                    subtitles,skips,danmaku,drm);
         if(media.qualities.isEmpty()) return invalid(body);
         Quality selected=media.qualities.get(media.selected);
         return new PlayResult(PlayKind.DIRECT,selected.url,parser,flag,headers,
                 media.qualities,media.selected,startPosition,format,description,body,
-                subtitles,skips);
+                subtitles,skips,danmaku,drm);
     }
 
     /** Validates a Spider detail response and reports whether it contains episode groups. */
@@ -151,6 +177,30 @@ public final class VodSpiderProtocol {
             JSONObject first=list.optJSONObject(0);
             return first!=null && (first.has("vod_play_from") || first.has("vod_play_url"));
         } catch(JSONException invalid) { return false; }
+    }
+
+    private static List<DanmakuSource> parseDanmaku(JSONArray values) {
+        if (values == null || values.length() == 0) return Collections.emptyList();
+        ArrayList<DanmakuSource> result = new ArrayList<>();
+        for (int i=0; i<values.length() && result.size()<16; i++) {
+            JSONObject item=values.optJSONObject(i);
+            if (item==null) continue;
+            String url=firstNonEmpty(item,"url");
+            if (!isHttpUrl(url)) continue;
+            result.add(new DanmakuSource(url,firstNonEmpty(item,"name")));
+        }
+        return result;
+    }
+
+    private static DrmInfo parseDrm(Object raw) {
+        if (!(raw instanceof JSONObject)) return null;
+        JSONObject item=(JSONObject)raw;
+        String key=firstNonEmpty(item,"key");
+        String type=firstNonEmpty(item,"type");
+        Map<String,String> headers=parseHeaders(item.opt("header"));
+        boolean forceKey=truthy(item.opt("forceKey"));
+        if (key.isEmpty() && type.isEmpty() && headers.isEmpty() && !forceKey) return null;
+        return new DrmInfo(key,type,headers,forceKey);
     }
 
     private static List<Subtitle> parseSubtitles(JSONArray values) {
@@ -268,13 +318,13 @@ public final class VodSpiderProtocol {
                                      String raw) {
         return new PlayResult(PlayKind.DIRECT,url,parser,flag,headers,qualities,
                 selected,position,format,description,raw,Collections.emptyList(),
-                Collections.emptyList());
+                Collections.emptyList(),Collections.emptyList(),null);
     }
 
     private static PlayResult invalid(String raw) {
         return new PlayResult(PlayKind.INVALID,"","","",Collections.emptyMap(),
                 Collections.emptyList(),0,0L,"","",raw,Collections.emptyList(),
-                Collections.emptyList());
+                Collections.emptyList(),Collections.emptyList(),null);
     }
 
     private static String firstNonEmpty(JSONObject object,String... keys) {
