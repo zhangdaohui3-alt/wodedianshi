@@ -2946,7 +2946,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               String toggle=depot.enabled?"停用此仓库":"启用此仓库";
               String[] actions={toggle,"更新仓库配置","移除仓库记录","取消"};
               new AlertDialog.Builder(this).setTitle(depot.name)
-                  .setMessage(depot.url+"\n\n仓库开关会同步调整该仓库导入的站点；共享站点只要仍被其他启用仓库引用，就会继续启用。移除仓库记录不会删除已导入站点。")
+                  .setMessage(depot.url+"\n\n仓库开关只管理此仓库记录，不会覆盖普通站点各自的开关，也不会自动授权执行 Spider 代码。移除仓库记录不会删除已导入站点。")
                   .setItems(actions,(ad,action)->{
                     if(action==3)return;
                     if(action==2){
