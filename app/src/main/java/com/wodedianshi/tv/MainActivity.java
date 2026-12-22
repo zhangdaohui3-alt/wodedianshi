@@ -2810,7 +2810,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               ||pastedConfig.contains("/dc")||pastedConfig.toLowerCase(java.util.Locale.ROOT).contains("config"));
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
       boolean multiRepo=VodMultiRepoConfigLoader.isDepot(pastedConfig);
-      if(parsed.sources.isEmpty()&&pastedSpiders.isEmpty()&&!multiRepo&&!remoteConfigUrl){
+      if(parsed.sources.isEmpty()&&!multiRepo&&!remoteConfigUrl){
         String reason=parsed.rejected.isEmpty()?"没有识别到来源":parsed.rejected.get(0);
         toast("未导入："+reason);
         return;
