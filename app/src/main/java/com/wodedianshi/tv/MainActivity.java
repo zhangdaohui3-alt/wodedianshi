@@ -2590,6 +2590,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     long playbackStartPositionMs=0L;
     final ArrayList<VodSpiderProtocol.Subtitle> spiderSubtitles=new ArrayList<>();
     final ArrayList<VodSpiderProtocol.SkipSegment> spiderSkips=new ArrayList<>();
+    final ArrayList<VodSpiderProtocol.DanmakuSource> spiderDanmaku=new ArrayList<>();
+    VodSpiderProtocol.DrmInfo spiderDrm;
     boolean spiderResolved=false;
     ArrayList<VodT4PlaybackParser.Episode> t4RouteCandidates=new ArrayList<>();
     ArrayList<VodEpisodeRoutePolicy.Candidate> cmsRouteCandidates=new ArrayList<>();
@@ -6636,11 +6638,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                       dialog.dismiss();
                       startResolvedSpiderPlayback(item,result.qualities.get(which).url,
                           mediaHeaders,startPosition,result.qualities,which,mediaSourceId,episodeId,
-                          result.format,result.startPositionMs,result.subtitles,result.skips);
+                          result.format,result.startPositionMs,result.subtitles,result.skips,
+                          result.danmaku,result.drm);
                     }).setNegativeButton("取消",null).show();
           }else startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition,
               result.qualities,result.selectedQuality,mediaSourceId,episodeId,
-              result.format,result.startPositionMs,result.subtitles,result.skips);
+              result.format,result.startPositionMs,result.subtitles,result.skips,
+              result.danmaku,result.drm);
         });
       });
     }catch(Exception rejected){toast("Spider播放任务暂时无法启动");}
@@ -6664,7 +6668,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                                            String mediaFormat,long providerStartPositionMs){
     startResolvedSpiderPlayback(requested,url,headers,startPosition,qualities,selectedQuality,
         spiderSourceId,spiderEpisodeId,mediaFormat,providerStartPositionMs,
-        java.util.Collections.emptyList(),java.util.Collections.emptyList());
+        java.util.Collections.emptyList(),java.util.Collections.emptyList(),
+        java.util.Collections.emptyList(),null);
   }
   private void startResolvedSpiderPlayback(VodItem requested,String url,
                                            java.util.Map<String,String> headers,long startPosition,
@@ -6672,7 +6677,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                                            int selectedQuality,String spiderSourceId,String spiderEpisodeId,
                                            String mediaFormat,long providerStartPositionMs,
                                            java.util.List<VodSpiderProtocol.Subtitle> subtitles,
-                                           java.util.List<VodSpiderProtocol.SkipSegment> skips){
+                                           java.util.List<VodSpiderProtocol.SkipSegment> skips,
+                                           java.util.List<VodSpiderProtocol.DanmakuSource> danmaku,
+                                           VodSpiderProtocol.DrmInfo drm){
     if(!SourceSelectionPolicy.isHttpUrl(url)){toast("Spider返回的播放地址无效");return;}
     VodItem resolved=new VodItem(requested.title,requested.identifier,url,
         requested.license,requested.posterUrl);
@@ -6681,6 +6688,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     resolved.playbackStartPositionMs=Math.max(0L,providerStartPositionMs);
     if(subtitles!=null)resolved.spiderSubtitles.addAll(subtitles);
     if(skips!=null)resolved.spiderSkips.addAll(skips);
+    if(danmaku!=null)resolved.spiderDanmaku.addAll(danmaku);
+    resolved.spiderDrm=drm;
     resolved.sourceAlternatives.addAll(requested.sourceAlternatives);
     resolved.spiderResolved=true;
     // Retain every CatVod quality except the URL already selected for playback.
