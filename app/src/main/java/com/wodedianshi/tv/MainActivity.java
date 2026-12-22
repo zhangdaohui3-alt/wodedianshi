@@ -4591,6 +4591,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void fallbackVodToLibVlc(Dialog dialog,VodItem item,PlayerView media3View,VLCVideoLayout vlcLayout,long resumePosition,Runnable onEnded,Runnable onFailure){
     if(isAnyPlaybackLockActive()||!activityStarted||vodHistoryEnded||vodFallbackAttempted||vodPlayerDialog!=dialog||activeVodItem!=item||dialog==null||!dialog.isShowing())return;
+    // LibVLC does not consume CatVod DRM license metadata; never retry encrypted media without its license policy.
+    if(item!=null&&item.spiderDrm!=null){
+      saveLiveDiagnostic("VOD_LIBVLC_SKIPPED_DRM","CatVod DRM is configured for Media3; LibVLC fallback is not license-compatible");
+      if(onFailure!=null)onFailure.run();
+      return;
+    }
     // Do not start a second engine that cannot reproduce the failed HTTP request.
     // Media3 accepts arbitrary headers; LibVLC 3 only forwards User-Agent/Referer.
     java.util.Map<String,String> vlcRequestHeaders=VodRequestHeaders.forLibVlc(item.playbackHeaders);
@@ -7469,7 +7475,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       });
       pv.setPlayer(vodPlayer);pv.setKeepScreenOn(true);
-       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier,item.mediaFormat,item.spiderSubtitles);vodStartupStartedAt[0]=android.os.SystemClock.elapsedRealtime();vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
+       MediaItem media=PlaybackPlayerFactory.buildMediaItem(item.url,item.identifier,item.mediaFormat,item.spiderSubtitles,item.spiderDrm);vodStartupStartedAt[0]=android.os.SystemClock.elapsedRealtime();vodPlayer.setMediaItem(media);vodPlayer.prepare();if(startPosition>0)vodPlayer.seekTo(startPosition);vodPlayer.addListener(new Player.Listener(){
          private boolean isCurrent(){return activityStarted&&!vodHistoryEnded&&vodSession==vodSessionGeneration&&vodListenerOwner==MainActivity.this.vodPlayer&&vodPlayerDialog==d&&activeVodItem==item;}
          private void showEnded(){if(!isCurrent())return;markVodHistoryEnded(item,vodListenerOwner.getDuration());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();}
          @Override public void onPlaybackStateChanged(int state){if(isCurrent()&&state==Player.STATE_ENDED)showEnded();}
