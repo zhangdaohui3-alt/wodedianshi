@@ -70,7 +70,7 @@ public class VodSpiderProtocolPlaybackMetadataTest {
     @Test public void parsesCatVodDanmakuAndDrmMetadataForDirectAndParserResults() throws Exception {
         String payload = "{\"parse\":0,\"url\":\"https://cdn.example/movie.mpd\","
                 + "\"danmaku\":[{\"url\":\"https://cdn.example/comments.xml\",\"name\":\"弹幕\"},"
-                + "{\"url\":\"file:///unsafe.xml\"}]}");
+                + "{\"url\":\"file:///unsafe.xml\"}],
                 + "\"drm\":{\"key\":\"0123456789abcdef\",\"type\":\"clearkey\","
                 + "\"header\":{\"Authorization\":\"Bearer token\"},\"forceKey\":true}}";
         VodSpiderProtocol.PlayResult direct = VodSpiderProtocol.parsePlayerContent(payload);
@@ -105,7 +105,7 @@ public class VodSpiderProtocolPlaybackMetadataTest {
                 + "\"danmaku\":[\"https://cdn.example/a.xml\","
                 + "{\"src\":\"https://cdn.example/b.xml\",\"label\":\"备用弹幕\",\"headers\":{\"Referer\":\"https://source.example/\"}},"
                 + "{\"v\":\"https://cdn.example/a.xml\"},"
-                + {\"url\":\"file:///unsafe.xml\"}]}" );
+                + "{\"url\":\"file:///unsafe.xml\"}]}" );
         assertEquals(2, result.danmaku.size());
         assertEquals("https://cdn.example/a.xml", result.danmaku.get(0).url);
         assertEquals("备用弹幕", result.danmaku.get(1).name);
