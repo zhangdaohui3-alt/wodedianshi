@@ -64,9 +64,13 @@ public final class PlaybackPlayerFactory {
                     track.setLanguage(subtitle.language);
                 if (subtitle.name != null && !subtitle.name.isEmpty())
                     track.setLabel(subtitle.name);
-                int selectionFlags = subtitle.flag == 1
-                        ? androidx.media3.common.C.SELECTION_FLAG_DEFAULT
-                        : subtitle.flag == 2 ? androidx.media3.common.C.SELECTION_FLAG_FORCED : 0;
+                int selectionFlags = 0;
+                if ((subtitle.flag & 1) != 0)
+                    selectionFlags |= androidx.media3.common.C.SELECTION_FLAG_DEFAULT;
+                if ((subtitle.flag & 2) != 0)
+                    selectionFlags |= androidx.media3.common.C.SELECTION_FLAG_FORCED;
+                if ((subtitle.flag & 4) != 0)
+                    selectionFlags |= androidx.media3.common.C.SELECTION_FLAG_AUTOSELECT;
                 if (selectionFlags != 0) track.setSelectionFlags(selectionFlags);
                 tracks.add(track.build());
             }
