@@ -78,6 +78,7 @@ final class VodDanmakuController {
     private boolean shouldPlay = true;
     private boolean released;
     private boolean liveEnabled;
+    private boolean liveFailed;
     private DanmakuContext danmakuContext;
     private AutoCloseable liveSubscription;
     private final AtomicInteger pendingLiveEvents = new AtomicInteger();
@@ -98,6 +99,7 @@ final class VodDanmakuController {
         if (target == null) return;
         container = target;
         liveEnabled = enableLive;
+        liveFailed = false;
         startPositionMs = Math.max(0L, positionMs);
         sources.clear();
         for (VodSpiderProtocol.DanmakuSource source : values == null
@@ -220,6 +222,11 @@ final class VodDanmakuController {
             @Override public void prepared() {
                 main.post(() -> {
                     if (released || owner != generation || view == null) return;
+                    if (parser.parsedCount == 0 && sourceIndex < sources.size()) {
+                        view.stop();
+                        loadNext(owner, headers);
+                        return;
+                    }
                     if (parser.parsedCount == 0 && !liveEnabled) {
                         view.stop();
                         loadNext(owner, headers);
@@ -267,10 +274,13 @@ final class VodDanmakuController {
 
     /** Receives the documented CatVod emit(JSONObject) event without blocking the Spider thread. */
     void acceptLive(JSONObject event) {
-        if (event == null || released || !liveEnabled) return;
+        if (event == null || released || !liveEnabled || liveFailed) return;
         String state = event.optString("state", "").trim().toLowerCase(java.util.Locale.ROOT);
         if (!state.isEmpty()) {
-            if ("error".equals(state)) main.post(this::closeLiveSubscription);
+            if ("error".equals(state)) {
+                liveFailed = true;
+                main.post(this::closeLiveSubscription);
+            }
             return; // ready/retrying are lifecycle states, not visible comments.
         }
         String text = event.optString("text", "").trim();
@@ -353,7 +363,7 @@ final class VodDanmakuController {
     }
 
     synchronized void setLiveSubscription(AutoCloseable subscription) {
-        if (released) {
+        if (released || liveFailed) {
             closeQuietly(subscription);
             return;
         }
