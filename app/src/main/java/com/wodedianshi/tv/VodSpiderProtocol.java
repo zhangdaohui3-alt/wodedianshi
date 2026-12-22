@@ -204,7 +204,8 @@ public final class VodSpiderProtocol {
                 } else if (value instanceof JSONObject) {
                     JSONObject item = (JSONObject) value;
                     addDanmakuSource(result, firstNonEmpty(item, "url", "src", "v"),
-                            firstNonEmpty(item, "name", "n", "label"));
+                            firstNonEmpty(item, "name", "n", "label"),
+                            parseHeaders(item.opt("header"), item.opt("headers")));
                 }
             }
         }
