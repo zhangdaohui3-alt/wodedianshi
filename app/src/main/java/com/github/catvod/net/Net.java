@@ -140,7 +140,6 @@ public final class Net implements AutoCloseable {
             HttpURLConnection connection = open(url, actual);
             try {
                 int code = connection.getResponseCode();
-                updateCookies(connection, url, actual);
                 byte[] body;
                 try (InputStream input = responseStream(connection, code);
                      ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -400,7 +399,6 @@ public final class Net implements AutoCloseable {
         HttpURLConnection connection = open(url, options);
         try {
             int code = connection.getResponseCode();
-            updateCookies(connection, url, options);
             Map<String, String> responseHeaders = responseHeaders(connection);
             String content = readText(responseStream(connection, code));
             JSONObject result = new JSONObject();
@@ -422,7 +420,6 @@ public final class Net implements AutoCloseable {
             try {
                 connection = open(url, actual);
                 int code = connection.getResponseCode();
-                updateCookies(connection, url, actual);
                 InputStream input = responseStream(connection, code);
                 return new StreamResult(this, connection, input, code,
                         connection.getContentType(), responseHeaders(connection));
@@ -492,7 +489,6 @@ public final class Net implements AutoCloseable {
         HttpURLConnection connection = open(url, options);
         try {
             int code = connection.getResponseCode();
-            updateCookies(connection, url, options);
             return readText(responseStream(connection, code));
         } finally {
             release(connection);
