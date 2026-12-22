@@ -2841,9 +2841,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setPositiveButton("导入",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
       String pastedConfig=input.getText().toString();
-      boolean remoteConfigUrl=(pastedConfig.startsWith("http://")||pastedConfig.startsWith("https://"))
-          &&(pastedConfig.contains("/c/")||pastedConfig.toLowerCase(java.util.Locale.ROOT).contains(".json")
-              ||pastedConfig.contains("/dc")||pastedConfig.toLowerCase(java.util.Locale.ROOT).contains("config"));
+      boolean remoteConfigUrl=VodSourceImportUrlPolicy.shouldFetchRemoteConfig(pastedConfig);
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
       boolean multiRepo=VodMultiRepoConfigLoader.isDepot(pastedConfig);
       if(parsed.sources.isEmpty()&&!multiRepo&&!remoteConfigUrl){
@@ -2866,6 +2864,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }catch(Exception fetchError){configFailures++;configPayload="";}
         VodSourceImportParser.Result resolvedParsed=VodSourceImportParser.parse(configPayload);
         spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(configPayload,configBaseUrl));
+        // Opaque short links are common for TVBox depots. Fetch first, but only
+        // treat a structured, recognized JSON document as a config; otherwise
+        // preserve the original URL as a direct CMS source (including on fetch failure).
+        String fetchedText=configPayload==null?"":configPayload.trim();
+        boolean structuredPayload=fetchedText.startsWith("{")||fetchedText.startsWith("[");
+        boolean recognizedPayload=structuredPayload
+            &&(VodMultiRepoConfigLoader.isDepot(configPayload)
+                ||!resolvedParsed.sources.isEmpty()||!spiderExpanded.isEmpty());
+        if(remoteConfigUrl&&!configBaseUrl.isEmpty()&&!recognizedPayload){
+          configPayload=pastedConfig;
+          configBaseUrl="";
+          resolvedParsed=parsed;
+          spiderExpanded.clear();
+          configFailures=0;
+        }
         boolean effectiveMultiRepo=VodMultiRepoConfigLoader.isDepot(configPayload);
         if(effectiveMultiRepo){
           VodMultiRepoConfigLoader.Result depot=VodMultiRepoConfigLoader.load(
