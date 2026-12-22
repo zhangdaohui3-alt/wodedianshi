@@ -10,8 +10,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * TVBox multi-repository (depot) loader, adapted from bkhq/tvbox
- * client/src/core/config/common.ts and vodConfig.ts (GPL-3.0).
+ * TVBox multi-repository (depot) loader, adapted from the FongMi/TV Depot
+ * model and VodConfig.parseDepot flow, with all-repository expansion informed
+ * by bkhq/tvbox client config loading (both GPL-3.0).
  *
  * Loads every {name,url} entry in the top-level "urls" array, not merely
  * the first repository. Spider entries remain inert descriptors; this class
