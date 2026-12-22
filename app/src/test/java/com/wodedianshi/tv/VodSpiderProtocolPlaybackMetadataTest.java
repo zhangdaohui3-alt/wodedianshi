@@ -70,7 +70,7 @@ public class VodSpiderProtocolPlaybackMetadataTest {
     @Test public void parsesCatVodDanmakuAndDrmMetadataForDirectAndParserResults() throws Exception {
         String payload = "{\"parse\":0,\"url\":\"https://cdn.example/movie.mpd\","
                 + "\"danmaku\":[{\"url\":\"https://cdn.example/comments.xml\",\"name\":\"弹幕\"},"
-                + "{\\\"url\\\":\\\"file:///unsafe.xml\\\"}]}");
+                + "{\"url\":\"file:///unsafe.xml\"}]}");
                 + "\"drm\":{\"key\":\"0123456789abcdef\",\"type\":\"clearkey\","
                 + "\"header\":{\"Authorization\":\"Bearer token\"},\"forceKey\":true}}";
         VodSpiderProtocol.PlayResult direct = VodSpiderProtocol.parsePlayerContent(payload);
