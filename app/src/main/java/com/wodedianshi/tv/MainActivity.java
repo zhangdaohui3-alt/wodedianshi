@@ -9992,6 +9992,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }else if(outcome.status==SourceUpdateWorker.SingleRefreshResult.Status.FULL){
       toast("旧线路通过 "+outcome.savedHealthy+"/"+outcome.savedChecked
           +" 条（有结论 "+outcome.savedConclusive+" 条）；已搜索新线路，但暂未满足替换条件，原线路保留");
+    }else if(outcome.status==SourceUpdateWorker.SingleRefreshResult.Status.NO_CAPACITY){
+      toast("旧线路通过 "+outcome.savedHealthy+"/"+outcome.savedChecked
+          +" 条（有结论 "+outcome.savedConclusive+" 条）；当前线路已满且没有确认失效线路可替换，跳过无效搜索，原线路保留");
     }else{
       toast("旧线路通过 "+outcome.savedHealthy+"/"+outcome.savedChecked
           +" 条（有结论 "+outcome.savedConclusive+" 条）；本轮未发现通过预检的新线路"+(outcome.bounded?"（搜索未全部完成，可再次刷新续查）":"")+"，原线路保留");
