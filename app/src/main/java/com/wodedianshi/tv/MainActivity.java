@@ -6976,7 +6976,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(play.kind==VodSpiderProtocol.PlayKind.NEEDS_PARSER){
             VodSpiderParserResolver.Resolved parsed=VodSpiderParserResolver.resolve(play,
                 VodRequestHeaders.merge(site.headers,play.headers),site.timeoutSeconds,
-                site.parsers,runtime,this,site.rulesJson);
+                site.parsers,runtime,this,site.rulesJson,site.click);
             resolvedUrl=parsed.url;
             resolvedHeaders=parsed.headers;
           }else if(play.kind==VodSpiderProtocol.PlayKind.DIRECT&&!play.url.isEmpty()){
