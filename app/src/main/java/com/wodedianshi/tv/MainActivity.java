@@ -9935,7 +9935,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(active.isEmpty()){toast("当前没有播放线路");return;}
     hideFullscreenControlsNow();
     PendingSingleChannelRefresh request=new PendingSingleChannelRefresh(target,active,
-        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+540000L);
+        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+180000L);
     pendingSingleChannelRefresh=request;
     // Source discovery is network-only. Keep the current decoder/session alive;
     // the worker protects the exact rendered URL during its Room publication.
@@ -9964,7 +9964,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       worker.execute(()->{
         SourceUpdateWorker.SingleRefreshResult result=null;
         Exception failure=null;
+        int originalPriority=android.os.Process.THREAD_PRIORITY_DEFAULT;
+        boolean loweredPriority=false;
         try{
+          // Keep network probing below playback/UI scheduling priority.
+          try{
+            originalPriority=android.os.Process.getThreadPriority(android.os.Process.myTid());
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            loweredPriority=true;
+          }catch(RuntimeException ignored){}
           java.util.function.BooleanSupplier cancelled=()->SingleChannelRefreshPolicy.shouldCancelRequest(
               request.cancelled,admittedPressure,SourceUpdateActivityPolicy.pressureGeneration(),
               android.os.SystemClock.elapsedRealtime(),request.waitUntil);
@@ -9972,6 +9980,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           result=SourceUpdateWorker.refreshSingleChannelForVisibleChannel(getApplicationContext(),
               request.key,request.group,request.tvgId,request.tvgName,request.activeUrl,cancelled);
         }catch(Exception error){failure=error;}
+        finally{
+          if(loweredPriority){
+            try{android.os.Process.setThreadPriority(originalPriority);}
+            catch(RuntimeException ignored){}
+          }
+        }
         final SourceUpdateWorker.SingleRefreshResult outcome=result;
         final Exception error=failure;
         uiHandler.post(()->finishSingleChannelRefresh(request,outcome,error));
