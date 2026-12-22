@@ -2716,6 +2716,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private Runnable vodProgressSaver;
   private boolean resumeLiveAfterVod=false;
   private View vodCategoryFocusTarget;
+  /** Non-null only while browsing a selected top-level depot; null means all enabled sources. */
+  private VodDepotRegistryStore.Depot activeVodDepot;
+  private boolean isSourceInActiveVodDepot(VodSourceDefinition source){
+    return activeVodDepot==null||(source!=null&&activeVodDepot.enabled
+        &&activeVodDepot.sourceIds.contains(source.id));
+  }
+  private boolean isSpiderInActiveVodDepot(VodSpiderSiteConfig site){
+    return activeVodDepot==null||(site!=null&&activeVodDepot.enabled
+        &&activeVodDepot.spiderIdentities.contains(
+            VodSpiderRegistryStore.identity(site.key,site.api,site.jar)));
+  }
+  private void enterVodDepot(VodDepotRegistryStore.Depot depot){
+    if(depot==null)return;
+    if(!depot.enabled){toast("请先启用这个影视仓");return;}
+    activeVodDepot=depot;
+    if(currentVodPanel==null){vodDialog();return;}
+    activeVodCategory="我的影视源";activeVodQuery="";
+    loadVodCatalogue("我的影视源",currentVodPanel,currentVodStatus,currentVodResults,true);
+    toast("已进入影视仓："+depot.name);
+  }
   /** China-first VOD pages use only user-enabled CMS/T4/M3U sources.
    * Favorites, history and official-platform navigation keep their own data paths.
    */
@@ -2944,18 +2964,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(which<0||which>=snapshot.depots.size())return;
               VodDepotRegistryStore.Depot depot=snapshot.depots.get(which);
               String toggle=depot.enabled?"停用此仓库":"启用此仓库";
-              String[] actions={toggle,"管理仓库站点","更新仓库配置","移除仓库记录","取消"};
+              String[] actions={"进入影视仓",toggle,"管理仓库站点","更新仓库配置","移除仓库记录","取消"};
               new AlertDialog.Builder(this).setTitle(depot.name)
                   .setMessage(depot.url+"\n\n可在这里分别管理本仓库的 CMS 和 Spider 站点。Spider 只有在你手动启用后才允许运行；仓库开关不会覆盖站点自己的开关。移除仓库记录不会删除已导入站点。")
                   .setItems(actions,(ad,action)->{
-                    if(action==4)return;
-                    if(action==3){
+                    if(action==5)return;
+                    if(action==0){enterVodDepot(depot);return;}
+                    if(action==4){
                       new AlertDialog.Builder(this).setTitle("移除影视仓")
                           .setMessage("只移除仓库管理记录，保留已经导入的站点，避免误删其他仓库或手动源共用的地址。")
                           .setNegativeButton("取消",null)
                           .setPositiveButton("移除",(cd,cw)->runDepotManagementAction(depot,false,true)).show();
-                    }else if(action==2)refreshVodDepotConfig(depot);
-                    else if(action==1)manageVodDepotSites(depot);
+                    }else if(action==3)refreshVodDepotConfig(depot);
+                    else if(action==2)manageVodDepotSites(depot);
                     else runDepotManagementAction(depot,!depot.enabled,false);
                   }).show();
             }).setNeutralButton("返回来源分类",(d,w)->manageVodSources())
@@ -3582,6 +3603,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     Button backToVodCategories=new Button(this);backToVodCategories.setText("返回分类");backToVodCategories.setAllCaps(false);backToVodCategories.setTextSize(12);backToVodCategories.setMinWidth(0);backToVodCategories.setMinHeight(0);backToVodCategories.setPadding(dp(6),0,dp(6),0);styleTvButton(backToVodCategories,Color.rgb(35,78,112));titleBar.addView(backToVodCategories,new LinearLayout.LayoutParams(dp(88),dp(38)));
     Button refreshVodButton=new Button(this);refreshVodButton.setText("重新抓取");refreshVodButton.setAllCaps(false);refreshVodButton.setTextSize(12);refreshVodButton.setMinWidth(0);refreshVodButton.setMinHeight(0);refreshVodButton.setPadding(dp(6),0,dp(6),0);styleTvButton(refreshVodButton,Color.rgb(26,100,160));titleBar.addView(refreshVodButton,new LinearLayout.LayoutParams(dp(88),dp(38)));
     Button sourcesButton=new Button(this);sourcesButton.setText("影视源");sourcesButton.setAllCaps(false);sourcesButton.setTextSize(12);sourcesButton.setMinWidth(0);sourcesButton.setMinHeight(0);sourcesButton.setPadding(dp(6),0,dp(6),0);styleTvButton(sourcesButton,Color.rgb(45,92,112));titleBar.addView(sourcesButton,new LinearLayout.LayoutParams(dp(82),dp(38)));
+    Button depotButton=new Button(this);depotButton.setText(activeVodDepot==null?"影视仓":"仓库："+activeVodDepot.name);depotButton.setAllCaps(false);depotButton.setTextSize(12);depotButton.setMinWidth(0);depotButton.setMinHeight(0);depotButton.setPadding(dp(6),0,dp(6),0);styleTvButton(depotButton,Color.rgb(92,74,130));titleBar.addView(depotButton,new LinearLayout.LayoutParams(dp(112),dp(38)));
     Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
@@ -3641,6 +3663,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     vodCatalogueDialog=dialog;
     dialog.setContentView(panel);
     sourcesButton.setOnClickListener(v->openVodSourceImportDialog());
+    depotButton.setOnClickListener(v->manageVodDepots());
     closeButton.setOnClickListener(v->dialog.dismiss());
     backToVodCategories.setOnClickListener(v->{
       View target=vodCategoryFocusTarget;
@@ -5717,6 +5740,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }else{
             ArrayList<VodSourceDefinition> configuredSources=new ArrayList<>(sourceBackedCatalogue
                 ?registry.sources:VodSourceRegistryStore.load(this));
+            if(activeVodDepot!=null)configuredSources.removeIf(source->!isSourceInActiveVodDepot(source));
             // Rank the entire enabled-source queue before taking the first 32 entries.
             VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),configuredSources);
             if(sourceBackedCatalogue)for(VodSourceDefinition ordered:configuredSources)
@@ -5777,7 +5801,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // Enabled Java Spider sources share the same VOD catalogue pipeline.
             if((titleSearch&&!searchTerm.isEmpty())||sourceBackedCatalogue){
               for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
-                if(spiderSite==null)continue;
+                if(spiderSite==null||!isSpiderInActiveVodDepot(spiderSite))continue;
                 enabledSpiderSources++;
                 if(sourceBackedCatalogue&&enabledSpiderSources==1)
                   configuredSpiderFirstKey[0]=spiderSite.key;
@@ -6023,7 +6047,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
         ArrayList<VodSpiderSiteConfig> allEligibleSpiderSites=new ArrayList<>();
         for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
-          if(spiderSite==null)continue;
+          if(spiderSite==null||!isSpiderInActiveVodDepot(spiderSite))continue;
           allEligibleSpiderSites.add(spiderSite);
           eligibleSpiderKeys.add(spiderSite.key);
         }
@@ -6038,7 +6062,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         hasEligibleSpiderSites[0]=!eligibleSpiderSites.isEmpty();
         ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
         for(VodSourceDefinition source:registry.sources){
-          if(source==null||!source.enabled
+          if(source==null||!isSourceInActiveVodDepot(source)||!source.enabled
               ||(source.kind!=VodSourceDefinition.Kind.CMS_JSON
                   &&source.kind!=VodSourceDefinition.Kind.CMS_XML
                   &&source.kind!=VodSourceDefinition.Kind.T4_HTTP
