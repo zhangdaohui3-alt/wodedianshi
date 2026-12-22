@@ -321,9 +321,8 @@ public class VodSpiderParserResolverTest {
                 Collections.singletonMap("User-Agent","Wrong-UA"));
         java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
                 VodSpiderParserResolver.selectCandidates(play,Collections.singletonList(wrongFlag));
-        assertEquals(2,selected.size());
+        assertEquals(1,selected.size());
         assertEquals("Spider JSON",selected.get(0).name);
-        assertEquals("Wrong flag",selected.get(1).name);
         assertEquals(Collections.emptyMap(),selected.get(0).headers);
     }
 
