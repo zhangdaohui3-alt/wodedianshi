@@ -113,8 +113,9 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("const cache=new Map(),loads=new Map(),epochs=new Map()"));
         assertTrue(prelude.contains("return {cached,peek:k=>"));
         assertTrue(prelude.contains("clearCache:k=>{if(k===undefined)"));
-        assertTrue(prelude.contains("close:async()=>{if(!closed)"));
-        assertTrue(prelude.contains("await __mytvGeneratorCloseSession(id);__mytv_session_close(id)"));
+        assertTrue(prelude.contains("let closed=false,closePromise=null"));
+        assertTrue(prelude.contains("close:()=>{if(!closePromise)closePromise=(async()=>{await __mytvGeneratorCloseSession(id);closed=true;"));
+        assertTrue(prelude.contains("return closePromise;"));
     }
 
     @Test public void oneShotWebSocketIsAvailableForSiteAndSession() {
