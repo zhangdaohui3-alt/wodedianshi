@@ -18,6 +18,13 @@ public class VodSourceIdentityPolicyTest {
                 "m3u:" + SOURCE_ID + ":https://cdn.example/movie.m3u8"));
     }
 
+    @Test public void extractsSpiderSiteKeyForPersistentPlaybackHealth() {
+        assertEquals("spider:csp_Demo", VodSourceIdentityPolicy.sourceIdFromIdentifier(
+                "spider:csp_Demo:dmVyc2lvbjE="));
+        assertEquals("", VodSourceIdentityPolicy.sourceIdFromIdentifier("spider::dmVyc2lvbjE="));
+        assertEquals("", VodSourceIdentityPolicy.sourceIdFromIdentifier("spider:csp_Demo"));
+    }
+
     @Test public void rejectsUnknownOrMalformedIdentifiers() {
         assertEquals("", VodSourceIdentityPolicy.sourceIdFromIdentifier(null));
         assertEquals("", VodSourceIdentityPolicy.sourceIdFromIdentifier("cctv:abc"));
