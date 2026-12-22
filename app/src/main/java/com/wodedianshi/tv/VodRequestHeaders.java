@@ -40,6 +40,19 @@ public final class VodRequestHeaders {
         return Collections.unmodifiableMap(merged);
     }
 
+    /** Adds URL-scoped WebView cookies only when the provider did not supply Cookie. */
+    public static Map<String, String> withCookieIfAbsent(Map<String, String> headers,
+                                                          String cookie) {
+        if (cookie == null || cookie.trim().isEmpty()
+                || containsHeader(headers, "Cookie")) {
+            return headers == null || headers.isEmpty()
+                    ? Collections.<String, String>emptyMap() : headers;
+        }
+        LinkedHashMap<String, String> cookieHeader = new LinkedHashMap<>();
+        cookieHeader.put("Cookie", cookie.trim());
+        return merge(headers, cookieHeader);
+    }
+
     /**
      * Removes HTTP hop-by-hop fields before handing an origin request to LibVLC.
      * These fields describe one transport connection, not the media resource,
