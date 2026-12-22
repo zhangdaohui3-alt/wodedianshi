@@ -13,6 +13,14 @@ public class SingleChannelRefreshPolicyTest {
         assertEquals(0,SingleChannelRefreshPolicy.candidateSlotsNeeded(9,8,0));
     }
 
+    @Test public void activePlaybackUsesOneShortProbePerRoute(){
+        assertEquals(1,SingleChannelRefreshPolicy.routeProbeAttempts(true));
+        assertEquals(5_000L,SingleChannelRefreshPolicy.routeProbeTimeoutMs(true));
+        assertEquals(SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT,
+            SingleChannelRefreshPolicy.routeProbeAttempts(false));
+        assertEquals(7_500L,SingleChannelRefreshPolicy.routeProbeTimeoutMs(false));
+    }
+
     @org.junit.Test public void refreshDeadlineAppliesThroughoutRequest(){
         org.junit.Assert.assertFalse(SingleChannelRefreshPolicy.requestExpired(89999L,90000L));
         org.junit.Assert.assertTrue(SingleChannelRefreshPolicy.requestExpired(90000L,90000L));
