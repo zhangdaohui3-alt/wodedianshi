@@ -8,6 +8,14 @@ import java.util.List;
 /** Conservative bounded refresh plan for an explicit single-station refresh. */
 public final class SingleChannelRefreshPolicy {
     private SingleChannelRefreshPolicy(){}
+    /** During playback, inspect each route once; failure streaks accumulate across refreshes. */
+    static int routeProbeAttempts(boolean playbackActive){
+        return playbackActive?1:SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT;
+    }
+    /** Bound a stalled route's impact on an interactive refresh. */
+    static long routeProbeTimeoutMs(boolean playbackActive){
+        return playbackActive?5000L:7500L;
+    }
     /** Four verified recovery slots beyond the former eight-route ceiling. */
     public static final int MAX_SOURCES_PER_CHANNEL=12;
     /** The same request deadline applies to queue wait, search, probe and commit. */
