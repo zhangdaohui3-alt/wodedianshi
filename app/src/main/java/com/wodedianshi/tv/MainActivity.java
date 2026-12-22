@@ -7581,7 +7581,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
            String errorName=error.getErrorCodeName();int httpStatus=extractHttpStatusCode(error.getCause());
            // HTTP authorization/not-found responses are route failures, not decoder failures.
            // Advance to another same-episode URL/provider before spending time on LibVLC.
-           if(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(httpStatus)
+           if(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(httpStatus,errorName)
                &&retryNextCmsVodRoute(item,resume))return;
            dispatchVodRecoveryDecision(vodSession,errorName,httpStatus,"Media3 VOD playback error",
                ()->fallbackVodToLibVlc(d,item,pv,vodVlcView,resume,()->{markVodHistoryEnded(item,vodDurationMs());endedPanel.setVisibility(View.VISIBLE);endedPanel.bringToFront();if(hideVodSeekTask[0]!=null)stage.removeCallbacks(hideVodSeekTask[0]);if(vodSeekHolder[0]!=null)vodSeekHolder[0].setVisibility(View.GONE);if(vodControlsHolder[0]!=null)vodControlsHolder[0].setVisibility(View.GONE);for(View top:vodTopControls)if(top!=null)top.setVisibility(View.GONE);replayEnded.requestFocus();},showVodFallbackFailure),
