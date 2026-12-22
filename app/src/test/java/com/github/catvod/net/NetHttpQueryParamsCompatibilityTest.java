@@ -27,7 +27,7 @@ public class NetHttpQueryParamsCompatibilityTest {
 
             RecordedRequest request = server.takeRequest();
             assertNotNull(request);
-            HttpUrl actual = HttpUrl.parse(request.getPath());
+            HttpUrl actual = server.url(request.getPath());
             assertNotNull(actual);
             assertEquals("abc", actual.queryParameter("token"));
             assertEquals(Arrays.asList("drama", "action"),
