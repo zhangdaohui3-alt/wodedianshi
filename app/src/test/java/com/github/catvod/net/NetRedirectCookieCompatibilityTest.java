@@ -60,12 +60,12 @@ public class NetRedirectCookieCompatibilityTest {
         try (MockWebServer source = new MockWebServer();
              MockWebServer target = new MockWebServer();
              Net owner = new Net()) {
+            source.start();
+            target.start();
             source.enqueue(new MockResponse().setResponseCode(302)
                     .addHeader("Location", target.url("/resource").toString())
                     .addHeader("Set-Cookie", "source=private; Path=/"));
             target.enqueue(new MockResponse().setBody("target"));
-            source.start();
-            target.start();
 
             try (Net session = owner.session()) {
                 session.setCookie(source.url("/").toString(), "source=private; Path=/");
