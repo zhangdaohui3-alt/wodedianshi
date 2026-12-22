@@ -227,7 +227,7 @@ public final class VodSpiderSiteConfig {
 
     public VodSpiderSiteConfig withJar(String resolvedJar) {
         return new VodSpiderSiteConfig(key,name,api,resolvedJar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,parsers,rulesJson);
+                searchable,quickSearch,changeable,headers,parsers,rulesJson);
     }
 
     /** Returns the same descriptor with a config-relative script/API URL resolved. */
