@@ -39,6 +39,36 @@ public final class PlaybackPlayerFactory {
         return builder.build();
     }
 
+    /** Builds a MediaItem with validated CatVod external subtitle tracks. */
+    public static MediaItem buildMediaItem(String uri, String mediaId, String formatHint,
+                                           java.util.List<VodSpiderProtocol.Subtitle> subtitles) {
+        MediaItem.Builder builder = new MediaItem.Builder().setUri(uri);
+        String mimeType = MediaFormatPolicy.inferMimeType(uri, formatHint);
+        if (mimeType != null) builder.setMimeType(mimeType);
+        if (mediaId != null && !mediaId.trim().isEmpty()) builder.setMediaId(mediaId);
+        if (subtitles != null && !subtitles.isEmpty()) {
+            java.util.ArrayList<MediaItem.SubtitleConfiguration> tracks = new java.util.ArrayList<>();
+            for (VodSpiderProtocol.Subtitle subtitle : subtitles) {
+                if (subtitle == null || !SourceSelectionPolicy.isHttpUrl(subtitle.url)
+                        || subtitle.mimeType == null || subtitle.mimeType.isEmpty()) continue;
+                MediaItem.SubtitleConfiguration.Builder track =
+                        new MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(subtitle.url))
+                                .setMimeType(subtitle.mimeType);
+                if (subtitle.language != null && !subtitle.language.isEmpty())
+                    track.setLanguage(subtitle.language);
+                if (subtitle.name != null && !subtitle.name.isEmpty())
+                    track.setLabel(subtitle.name);
+                int selectionFlags = subtitle.flag == 1
+                        ? androidx.media3.common.C.SELECTION_FLAG_DEFAULT
+                        : subtitle.flag == 2 ? androidx.media3.common.C.SELECTION_FLAG_FORCED : 0;
+                if (selectionFlags != 0) track.setSelectionFlags(selectionFlags);
+                tracks.add(track.build());
+            }
+            if (!tracks.isEmpty()) builder.setSubtitleConfigurations(tracks);
+        }
+        return builder.build();
+    }
+
     private static DefaultRenderersFactory renderers(Context context, boolean decoderFallback) {
         return new DefaultRenderersFactory(context)
                 .setEnableDecoderFallback(decoderFallback);
