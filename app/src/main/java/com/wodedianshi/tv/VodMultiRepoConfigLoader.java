@@ -128,14 +128,26 @@ public final class VodMultiRepoConfigLoader {
         if(output.size()+urls.length()>MAX_REPOSITORIES)
             failures.add("多仓数量超过 "+MAX_REPOSITORIES+" 个，超出部分未展开");
         for(int i=0;i<urls.length()&&output.size()<MAX_REPOSITORIES;i++) {
+            // FongMi's Depot bean uses {name,url}; TVBox ecosystems also contain
+            // legacy bare strings and {name,api}. Preserve all three wire formats.
             JSONObject item=urls.optJSONObject(i);
-            if(item==null) { failures.add("跳过格式错误的多仓项目"); continue; }
-            String name=item.optString("name","").trim();
-            String url=item.optString("url","").trim();
+            String name="";
+            String url="";
+            if(item!=null) {
+                name=item.optString("name","").trim();
+                url=item.optString("url","").trim();
+                if(url.isEmpty()) url=item.optString("api","").trim();
+            } else {
+                Object raw=urls.opt(i);
+                if(raw instanceof String) url=((String)raw).trim();
+            }
             if(url.isEmpty()) { failures.add("跳过没有地址的仓库："+name); continue; }
             try {
                 url=resolveUrl(url,baseUrl);
-                if(parentName!=null&&!parentName.isEmpty()&&name.isEmpty()) name=parentName;
+                if(parentName!=null&&!parentName.isEmpty()) {
+                    name=name.isEmpty()?parentName:parentName+" / "+name;
+                }
+                if(name.isEmpty()) name=url;
                 output.add(new DepotEntry(name,url));
             } catch(Exception invalid) {
                 failures.add("跳过无效仓库地址："+name);
