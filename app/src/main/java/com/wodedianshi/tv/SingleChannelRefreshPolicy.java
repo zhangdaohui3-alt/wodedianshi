@@ -13,6 +13,14 @@ public final class SingleChannelRefreshPolicy {
         if(maximum<=0)return 0;
         return Math.max(0,maximum-Math.max(0,existingCount)+Math.max(0,replaceableCount));
     }
+    /** During playback, inspect each route once; persistent failure streaks accumulate across separate refreshes. */
+    static int routeProbeAttempts(boolean playbackActive){
+        return playbackActive?1:SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT;
+    }
+    /** Keep a stalled route from monopolizing an interactive refresh. */
+    static long routeProbeTimeoutMs(boolean playbackActive){
+        return playbackActive?5000L:7500L;
+    }
     /** The same request deadline applies to queue wait, search, probe and commit. */
     static boolean requestExpired(long now,long deadline){return now>=deadline;}
     /** Explicit current-channel refresh is user-requested work, not background discovery.

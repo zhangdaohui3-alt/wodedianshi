@@ -205,7 +205,7 @@ public class SourceUpdateWorker extends Worker {
           new HashSet<>(),priorScores,streaks,paused);
       HashSet<String> qualityDirty=new HashSet<>();
       HashSet<String> eligible=new HashSet<>();
-      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+420000L;
+      final long stageDeadline=android.os.SystemClock.elapsedRealtime()+150000L;
       int savedChecked=0,savedConclusive=0,savedHealthy=0;
       for(String old:existing){
         SourceProbeTimePolicy.checkPaused(paused);
@@ -213,14 +213,14 @@ public class SourceUpdateWorker extends Worker {
         savedChecked++;
         String key=StableKey.url(old);
         boolean routeConclusive=false;
-        for(int attempt=0;attempt<SourceMaintenanceRetentionPolicy.FAILURES_BEFORE_RETIREMENT;attempt++){
+        for(int attempt=0;attempt<SingleChannelRefreshPolicy.routeProbeAttempts(viewing);attempt++){
           SourceProbeTimePolicy.checkPaused(paused);
           long now=android.os.SystemClock.elapsedRealtime();
           if(stageDeadline-now<1000L)break;
-          // Three independent short requests let one recovery click identify
-          // clearly dead routes, while slow/time-limited responses stay neutral.
-          long addressDeadline=Math.min(stageDeadline,now+7500L);
-          ProbeResult observation=probe(old,addressDeadline,false,paused,false,false);
+          // During visible playback, take one short observation only. A timeout stays
+          // neutral; the failure streak accumulates across separate refreshes.
+          long addressDeadline=Math.min(stageDeadline,now+SingleChannelRefreshPolicy.routeProbeTimeoutMs(viewing));
+          ProbeResult observation=probe(old,addressDeadline,viewing,paused,false,false);
           SourceProbeTimePolicy.checkPaused(paused);
           if(observation.inconclusive()
               ||android.os.SystemClock.elapsedRealtime()>=addressDeadline)continue;
@@ -263,7 +263,7 @@ public class SourceUpdateWorker extends Worker {
       // bounded recovery deadline is reached (not merely the first eight rows).
       SingleChannelCandidateSearch.SearchResult found=SingleChannelCandidateSearch.searchCached(
           context,channelId,target,existing,SingleChannelCandidateSearch.MAX_CANDIDATES,paused);
-      SingleChannelCandidateSearch.tryOnlineFallback(found,target,existing,false,paused);
+      SingleChannelCandidateSearch.tryOnlineFallback(found,target,existing,viewing,paused);
       final int limit=SingleChannelCandidateSearch.MAX_CANDIDATES;
       int checked=0;
       boolean cachedConclusive=true;
@@ -272,11 +272,13 @@ public class SourceUpdateWorker extends Worker {
       for(SingleChannelCandidateSearch.Candidate candidate:found.candidates){
         SourceProbeTimePolicy.checkPaused(paused);
         if(checked>=limit||passed.size()>=slotsNeeded)break;
-        long addressDeadline=SourceProbeTimePolicy.initialAddressDeadline(
-            stageDeadline,android.os.SystemClock.elapsedRealtime());
+        long candidateNow=android.os.SystemClock.elapsedRealtime();
+        long addressDeadline=Math.min(stageDeadline,Math.min(
+            SourceProbeTimePolicy.initialAddressDeadline(stageDeadline,candidateNow),
+            candidateNow+SingleChannelRefreshPolicy.routeProbeTimeoutMs(viewing)));
         if(addressDeadline==0L)break;
         checked++;
-        ProbeResult observation=probe(candidate.url,addressDeadline,false,paused,false,false);
+        ProbeResult observation=probe(candidate.url,addressDeadline,viewing,paused,false,false);
         SourceProbeTimePolicy.checkPaused(paused);
         if(observation.inconclusive()
             ||android.os.SystemClock.elapsedRealtime()>=addressDeadline){
