@@ -221,11 +221,15 @@ public class VodSpiderProtocolTest {
     }
 
     @Test public void catVodQualityFallbackStartsAfterSelectedThenWrapsOnce() throws Exception {
-        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
-                "{\\"url\\":{\\"values\\":["
-                + "\\"https://cdn.example/480.m3u8\\","
-                + "\\"https://cdn.example/720.m3u8\\","
-                + "\\"https://cdn.example/4k.m3u8\\"],\\"position\\":1}}");
+        org.json.JSONObject root=new org.json.JSONObject();
+        org.json.JSONObject url=new org.json.JSONObject();
+        org.json.JSONArray values=new org.json.JSONArray();
+        values.put("https://cdn.example/480.m3u8");
+        values.put("https://cdn.example/720.m3u8");
+        values.put("https://cdn.example/4k.m3u8");
+        url.put("values",values).put("position",1);
+        root.put("url",url);
+        VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(root.toString());
         assertEquals(java.util.Arrays.asList(2,0),
                 VodSpiderProtocol.orderedQualityFallbackIndexes(
                         result.qualities,result.selectedQuality,result.url));
