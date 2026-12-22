@@ -7246,6 +7246,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             resolvedItem.t4PlayFlag=requested.t4PlayFlag;
             resolvedItem.t4RouteCandidates.addAll(requested.t4RouteCandidates);
             resolvedItem.cmsRouteCandidates.addAll(requested.cmsRouteCandidates);
+            // Keep the cross-provider pool after T4 playId resolution. Without this
+            // handoff, same-source T4 lines could fail and the exact-episode CMS/Spider
+            // alternatives silently disappeared before the actual media player started.
+            for(VodItem alternative:requested.sourceAlternatives)
+              addVodSourceAlternative(resolvedItem,alternative);
             startVodPlayback(resolvedItem,startPosition);
           });
         });
