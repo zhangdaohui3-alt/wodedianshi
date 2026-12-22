@@ -1,6 +1,8 @@
 package com.wodedianshi.tv;
 
 import org.junit.Test;
+
+import java.io.File;
 import static org.junit.Assert.*;
 
 public class VodSpiderQuickJsRuntimeTest {
@@ -47,6 +49,30 @@ public class VodSpiderQuickJsRuntimeTest {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("get:async(u,h={})=>await __mytv_get(u,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{})))"));
         assertTrue(prelude.contains("post:async(u,b,h={})=>await __mytv_post(u,b,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{})))"));
+    }
+
+    @Test public void downloadIsExposedForSiteAndSessionWithDefaultHeaders() {
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("download:async(u,path,o={})=>__mytv_download('',u,path,JSON.stringify(__mytvNet.options(o)))"));
+        assertTrue(prelude.contains("download:async(u,path,o={})=>{check();return __mytv_download(id,u,path,JSON.stringify(__mytvNet.options(o)));}"));
+    }
+
+    @Test public void downloadPathsAreRestrictedToAppCache() throws Exception {
+        File root = new File("/tmp/mytv-cache");
+        assertEquals(new File(root, "spider/movie.bin").getCanonicalFile(),
+                VodSpiderQuickJsRuntime.resolveDownloadTarget(root, "spider/movie.bin"));
+        try {
+            VodSpiderQuickJsRuntime.resolveDownloadTarget(root, "../outside.bin");
+            fail("path traversal must be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("escapes app cache"));
+        }
+        try {
+            VodSpiderQuickJsRuntime.resolveDownloadTarget(root, "/tmp/outside.bin");
+            fail("absolute paths must be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("must be relative"));
+        }
     }
 
     @Test public void binaryReqDecodesBase64BridgePayloadIntoArrayBuffer() {
