@@ -235,6 +235,18 @@ public class VodSpiderProtocolTest {
                         result.qualities,result.selectedQuality,result.url));
     }
 
+    @Test public void parserRequiredPagesNeverBecomeDirectMediaFallbacks() throws Exception {
+        VodSpiderProtocol.PlayResult parsed=VodSpiderProtocol.parsePlayerContent(
+                "{\\"parse\\":1,\\"jx\\":\\"https://parser.example/?url=\\","
+                +"\\"url\\":{\\"values\\":[{\\"n\\":\\"线路一\\",\\"v\\":\\"https://vip.example/watch\\"},"
+                +"{\\"n\\":\\"线路二\\",\\"v\\":\\"https://vip.example/watch2\\"}],\\"position\\":0}}");
+        assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,parsed.kind);
+        assertTrue(VodSpiderProtocol.directQualityFallbacks(parsed).isEmpty());
+        VodSpiderProtocol.PlayResult direct=VodSpiderProtocol.parsePlayerContent(
+                "{\\"url\\":{\\"values\\":[{\\"n\\":\\"720P\\",\\"v\\":\\"https://cdn.example/720.m3u8\\"}]}}");
+        assertEquals(1,VodSpiderProtocol.directQualityFallbacks(direct).size());
+    }
+
     @Test public void preservesCatVodParserRequiredStateWithoutTreatingPageAsMedia() throws Exception {
         VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
                 "{\"parse\":1,\"jx\":\"https://parser.example/?url=\","
