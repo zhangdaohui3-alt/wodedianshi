@@ -5225,6 +5225,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Room may contain a large VOD cache. Read and parse it
     // away from the UI thread; only publish the resulting list on the main thread.
     activeVodCatalogueTask=vodWorker.submit(()->{
+      // Seed built-in sources before trusting a fresh old catalogue cache.
+      int builtinSourcesAdded=isChinaSourceBackedCategory(category)
+          ?VodSourceBootstrap.ensureLoaded(getApplicationContext(),url->httpGetFast(url)):0;
       VodCacheSnapshot cache=readVodCache(cacheKey);
       ArrayList<VodItem> cached=cache.items;
       uiHandler.post(()->{
@@ -5241,7 +5244,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           GridView grid=resetVodGrid(results,4);
           grid.setAdapter(new VodGridAdapter(new ArrayList<>()));
         }
-        if(!forceRefresh&&!cached.isEmpty()&&!"我的影视源".equals(category)
+        if(!forceRefresh&&builtinSourcesAdded==0&&!cached.isEmpty()&&!"我的影视源".equals(category)
             &&VodCachePolicy.isFresh(cache.savedAt,System.currentTimeMillis(),6L*60L*60L*1000L)){
           status.setText("「"+category+"」 · 已缓存 "+cached.size()+" 部，6小时内自动复用");
           return;
@@ -5503,8 +5506,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           int enabledSupportedSources=0;
           int eligibleSources=0;
           int enabledSpiderSources=0;
-          if(sourceBackedCatalogue)
-            VodSourceBootstrap.ensureLoaded(getApplicationContext(),url->httpGetFast(url));
           VodSourceRegistryStore.RegistrySnapshot registry=
               sourceBackedCatalogue?VodSourceRegistryStore.readRegistry(this):null;
           if(sourceBackedCatalogue&&!registry.readable){
