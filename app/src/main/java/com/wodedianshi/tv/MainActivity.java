@@ -5226,9 +5226,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // away from the UI thread; only publish the resulting list on the main thread.
     activeVodCatalogueTask=vodWorker.submit(()->{
       // Seed built-in sources before trusting a fresh old catalogue cache.
-      int builtinSourcesAdded=isChinaSourceBackedCategory(category)
-          ?VodSourceBootstrap.ensureLoaded(getApplicationContext(),url->httpGetFast(url)):0;
+      if(isChinaSourceBackedCategory(category))
+        VodSourceBootstrap.ensureLoaded(getApplicationContext(),url->httpGetFast(url));
       VodCacheSnapshot cache=readVodCache(cacheKey);
+      final long builtinSourcesChangedAt=VodSourceBootstrap.lastChangedAt(getApplicationContext());
       ArrayList<VodItem> cached=cache.items;
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId||panel!=currentVodPanel)return;
@@ -5244,7 +5245,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           GridView grid=resetVodGrid(results,4);
           grid.setAdapter(new VodGridAdapter(new ArrayList<>()));
         }
-        if(!forceRefresh&&builtinSourcesAdded==0&&!cached.isEmpty()&&!"我的影视源".equals(category)
+        if(!forceRefresh&&cache.savedAt>=builtinSourcesChangedAt&&!cached.isEmpty()&&!"我的影视源".equals(category)
             &&VodCachePolicy.isFresh(cache.savedAt,System.currentTimeMillis(),6L*60L*60L*1000L)){
           status.setText("「"+category+"」 · 已缓存 "+cached.size()+" 部，6小时内自动复用");
           return;
