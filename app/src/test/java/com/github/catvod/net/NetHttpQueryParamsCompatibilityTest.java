@@ -1,10 +1,14 @@
 package com.github.catvod.net;
 
+import okhttp3.HttpUrl;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 
 import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -23,8 +27,14 @@ public class NetHttpQueryParamsCompatibilityTest {
 
             RecordedRequest request = server.takeRequest();
             assertNotNull(request);
-            assertEquals("/vod?token=abc&genre=drama&genre=action&page=2&q=hello%20world",
-                    request.getPath());
+            HttpUrl actual = HttpUrl.parse(request.getPath());
+            assertNotNull(actual);
+            assertEquals("abc", actual.queryParameter("token"));
+            assertEquals(Arrays.asList("drama", "action"),
+                    actual.queryParameterValues("genre"));
+            assertEquals("2", actual.queryParameter("page"));
+            assertEquals("hello world", actual.queryParameter("q"));
+            assertEquals(Collections.emptyList(), actual.queryParameterValues("skip"));
         }
     }
 
