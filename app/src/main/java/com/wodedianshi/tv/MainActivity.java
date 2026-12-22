@@ -6648,6 +6648,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                                            java.util.Map<String,String> headers,long startPosition,
                                            java.util.List<VodSpiderProtocol.Quality> qualities,
                                            int selectedQuality,String spiderSourceId,String spiderEpisodeId,
+                                           String mediaFormat,long providerStartPositionMs){
+    startResolvedSpiderPlayback(requested,url,headers,startPosition,qualities,selectedQuality,
+        spiderSourceId,spiderEpisodeId,mediaFormat,providerStartPositionMs,
+        java.util.Collections.emptyList(),java.util.Collections.emptyList());
+  }
+  private void startResolvedSpiderPlayback(VodItem requested,String url,
+                                           java.util.Map<String,String> headers,long startPosition,
+                                           java.util.List<VodSpiderProtocol.Quality> qualities,
+                                           int selectedQuality,String spiderSourceId,String spiderEpisodeId,
                                            String mediaFormat,long providerStartPositionMs,
                                            java.util.List<VodSpiderProtocol.Subtitle> subtitles,
                                            java.util.List<VodSpiderProtocol.SkipSegment> skips){
