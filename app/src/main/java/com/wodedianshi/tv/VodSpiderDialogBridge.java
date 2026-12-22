@@ -41,22 +41,41 @@ public final class VodSpiderDialogBridge {
         final boolean required;
         final EditText edit;
         final Spinner spinner;
+        final TextView multi;
         final List<String> choices;
+        final List<String> selected;
+        final boolean enabled;
 
-        Field(String name, boolean required, EditText edit, Spinner spinner, List<String> choices) {
+        Field(String name, boolean required, EditText edit, Spinner spinner, TextView multi,
+              List<String> choices, List<String> selected, boolean enabled) {
             this.name = name;
             this.required = required;
             this.edit = edit;
             this.spinner = spinner;
+            this.multi = multi;
             this.choices = choices;
+            this.selected = selected;
+            this.enabled = enabled;
         }
 
         Object value() {
+            if (multi != null) return new JSONArray(selected);
             if (spinner != null) {
                 int index = spinner.getSelectedItemPosition();
                 return index >= 0 && index < choices.size() ? choices.get(index) : "";
             }
             return edit.getText().toString();
+        }
+
+        boolean isEmpty() {
+            if (multi != null) return selected.isEmpty();
+            return String.valueOf(value()).trim().isEmpty();
+        }
+
+        void focus() {
+            if (multi != null) multi.requestFocus();
+            else if (edit != null) edit.setError("必填");
+            else if (spinner != null) spinner.requestFocus();
         }
     }
 
@@ -155,10 +174,8 @@ public final class VodSpiderDialogBridge {
                                 JSONObject values = new JSONObject();
                                 for (Field field : fields) {
                                     Object value = field.value();
-                                    String text = String.valueOf(value);
-                                    if (field.required && text.trim().isEmpty()) {
-                                        if (field.edit != null) field.edit.setError("必填");
-                                        else field.spinner.requestFocus();
+                                    if (field.enabled && field.required && field.isEmpty()) {
+                                        field.focus();
                                         return;
                                     }
                                     values.put(field.name, value);
@@ -221,31 +238,81 @@ public final class VodSpiderDialogBridge {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             boolean required = spec.optBoolean("required", false);
-            if ("select".equals(type)) {
+            boolean enabled = spec.optBoolean("enabled", true);
+            if ("select".equals(type) || "multiselect".equals(type)) {
                 JSONArray options = spec.optJSONArray("options");
                 if (options == null || options.length() == 0)
-                    throw new IllegalArgumentException("Dialog select 缺少 options");
+                    throw new IllegalArgumentException("Dialog select/multiselect 缺少 options");
                 ArrayList<String> labels = new ArrayList<>(), values = new ArrayList<>();
-                int selected = 0;
-                String initial = spec.optString("value", "");
                 for (int j = 0; j < options.length(); j++) {
                     JSONObject option = options.getJSONObject(j);
                     String value = option.optString("value", "");
                     String caption = option.optString("label", value);
-                    if (value.isEmpty() || values.contains(value))
-                        throw new IllegalArgumentException("Dialog select 的 value 必须唯一且非空");
+                    if (value.trim().isEmpty() || caption.trim().isEmpty() || values.contains(value))
+                        throw new IllegalArgumentException("Dialog options 的 value 必须唯一且非空");
                     values.add(value);
                     labels.add(caption);
-                    if (value.equals(initial)) selected = j;
                 }
-                Spinner spinner = new Spinner(activity);
-                spinner.setAdapter(new ArrayAdapter<>(activity,
-                        android.R.layout.simple_spinner_dropdown_item, labels));
-                spinner.setSelection(selected);
-                spinner.setEnabled(spec.optBoolean("enabled", true));
-                parent.addView(spinner, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 48)));
-                result.add(new Field(name, required, null, spinner, values));
+                if ("multiselect".equals(type)) {
+                    ArrayList<String> selected = new ArrayList<>();
+                    JSONArray initial = spec.optJSONArray("value");
+                    if (initial != null) {
+                        for (int j = 0; j < initial.length(); j++) {
+                            String value = initial.getString(j);
+                            if (!values.contains(value) || selected.contains(value))
+                                throw new IllegalArgumentException("Dialog multiselect 初始值无效");
+                            selected.add(value);
+                        }
+                    } else if (spec.has("value")) {
+                        throw new IllegalArgumentException("Dialog multiselect value 必须是字符串数组");
+                    }
+                    TextView picker = new TextView(activity);
+                    picker.setFocusable(true);
+                    picker.setClickable(true);
+                    picker.setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12));
+                    picker.setBackgroundResource(android.R.drawable.edit_text);
+                    Runnable updateLabel = () -> {
+                        ArrayList<String> chosen = new ArrayList<>();
+                        for (int k = 0; k < values.size(); k++)
+                            if (selected.contains(values.get(k))) chosen.add(labels.get(k));
+                        picker.setText(chosen.isEmpty() ? "请选择" : String.join("、", chosen));
+                    };
+                    updateLabel.run();
+                    picker.setEnabled(enabled);
+                    picker.setOnClickListener(view -> {
+                        boolean[] checked = new boolean[values.size()];
+                        for (int k = 0; k < values.size(); k++) checked[k] = selected.contains(values.get(k));
+                        new AlertDialog.Builder(activity).setTitle(label)
+                                .setMultiChoiceItems(labels.toArray(new String[0]), checked,
+                                        (dialog, which, isChecked) -> checked[which] = isChecked)
+                                .setNegativeButton("取消", null)
+                                .setPositiveButton("确定", (dialog, which) -> {
+                                    selected.clear();
+                                    for (int k = 0; k < values.size(); k++)
+                                        if (checked[k]) selected.add(values.get(k));
+                                    updateLabel.run();
+                                }).show();
+                    });
+                    parent.addView(picker, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 48)));
+                    result.add(new Field(name, required, null, null, picker, values, selected, enabled));
+                } else {
+                    int selected = 0;
+                    String initial = spec.optString("value", "");
+                    if (!initial.isEmpty()) {
+                        selected = values.indexOf(initial);
+                        if (selected < 0) throw new IllegalArgumentException("Dialog select 初始值不存在");
+                    }
+                    Spinner spinner = new Spinner(activity);
+                    spinner.setAdapter(new ArrayAdapter<>(activity,
+                            android.R.layout.simple_spinner_dropdown_item, labels));
+                    spinner.setSelection(selected);
+                    spinner.setEnabled(enabled);
+                    parent.addView(spinner, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 48)));
+                    result.add(new Field(name, required, null, spinner, null, values,
+                            new ArrayList<>(), enabled));
+                }
             } else {
                 EditText edit = new EditText(activity);
                 edit.setSingleLine(!"textarea".equals(type));
@@ -266,10 +333,11 @@ public final class VodSpiderDialogBridge {
                         throw new IllegalArgumentException("Dialog maxLength 必须为 1 至 65536");
                     edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(maxLength)});
                 }
-                edit.setEnabled(spec.optBoolean("enabled", true));
+                edit.setEnabled(enabled);
                 parent.addView(edit, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, "textarea".equals(type) ? 88 : 48)));
-                result.add(new Field(name, required, edit, null, null));
+                result.add(new Field(name, required, edit, null, null, new ArrayList<>(),
+                        new ArrayList<>(), enabled));
             }
         }
         return result;
