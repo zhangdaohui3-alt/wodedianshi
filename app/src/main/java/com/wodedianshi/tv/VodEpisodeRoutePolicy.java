@@ -6,9 +6,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Deterministic, side-effect-free grouping of alternate URLs for one VOD episode. */
 public final class VodEpisodeRoutePolicy {
+    private static final Pattern PART_SUFFIX_PATTERN =
+            Pattern.compile("(?:\\((上|下|前篇|后篇|後篇|part[12])\\)|(上|下|前篇|后篇|後篇|part[12]))$");
+    private static final Pattern SEASON_EPISODE_PATTERN =
+            Pattern.compile("^(?:s0*(\\d+)e0*(\\d+)|第0*(\\d+)季第0*(\\d+)(?:集|话|話|回|期))$");
+    private static final Pattern MARKED_EPISODE_PATTERN =
+            Pattern.compile("^(?:第)?0*(\\d+)(?:集|话|話|回|期)$");
+    private static final Pattern PREFIXED_EPISODE_PATTERN =
+            Pattern.compile("^(?:ep|episode|e)0*(\\d+)$");
+    private static final Pattern BARE_ORDINAL_PATTERN =
+            Pattern.compile("^0*([0-9]{1,3})$");
     public static final class Candidate {
         public final String sourceName, episodeName, url;
         /** Stable provider and episode identities survive engine and route handoff. */
@@ -206,15 +218,66 @@ public final class VodEpisodeRoutePolicy {
         return normalizeEpisodeName(value);
     }
 
-    /** Shared strict episode identity normalization for every Spider provider. */
+    /**
+     * Shared strict episode identity normalization for every Spider provider.
+     *
+     * Providers often expose the same episode using different explicit ordinal
+     * forms (第01集, EP1, 01, S01E003). Canonicalize only those structured labels;
+     * ordinary title text remains exact and is never promoted to an episode match.
+     */
     public static String normalizeEpisodeName(String value) {
         if (value == null) return "";
         String normalized = value.trim().replaceAll("[\\s·•._-]+", "")
                 .replace('：', ':').replace('（', '(').replace('）', ')')
                 .toLowerCase(Locale.ROOT);
-        // Providers commonly label the same episode as 第01集 / 第1集 or S01E003 / S1E3.
-        // Strip only padding zeros at the start of numeric runs; keep the digits themselves
-        // and all surrounding season/episode markers so different episodes remain distinct.
-        return normalized.replaceAll("(^|[^0-9])0+([0-9])", "$1$2");
+        if (normalized.isEmpty()) return "";
+
+        String part = "";
+        Matcher partMatcher = PART_SUFFIX_PATTERN.matcher(normalized);
+        if (partMatcher.find()) {
+            part = partMatcher.group(1) != null ? partMatcher.group(1) : partMatcher.group(2);
+            normalized = normalized.substring(0, partMatcher.start());
+        }
+
+        Matcher seasonEpisode = SEASON_EPISODE_PATTERN.matcher(normalized);
+        if (seasonEpisode.matches()) {
+            String season = seasonEpisode.group(1) != null
+                    ? seasonEpisode.group(1) : seasonEpisode.group(3);
+            String episode = seasonEpisode.group(2) != null
+                    ? seasonEpisode.group(2) : seasonEpisode.group(4);
+            return "season:" + canonicalNumber(season) + ":episode:"
+                    + canonicalNumber(episode) + partSuffix(part);
+        }
+
+        Matcher markedEpisode = MARKED_EPISODE_PATTERN.matcher(normalized);
+        if (markedEpisode.matches()) {
+            return "episode:" + canonicalNumber(markedEpisode.group(1)) + partSuffix(part);
+        }
+
+        Matcher prefixedEpisode = PREFIXED_EPISODE_PATTERN.matcher(normalized);
+        if (prefixedEpisode.matches()) {
+            return "episode:" + canonicalNumber(prefixedEpisode.group(1)) + partSuffix(part);
+        }
+
+        // A bare one-to-three digit label is commonly used as an episode index.
+        // Longer numbers remain ordinary text to avoid interpreting years as episodes.
+        Matcher bareOrdinal = BARE_ORDINAL_PATTERN.matcher(normalized);
+        if (bareOrdinal.matches()) {
+            return "episode:" + canonicalNumber(bareOrdinal.group(1)) + partSuffix(part);
+        }
+
+        return normalized + partSuffix(part);
+    }
+
+    private static String canonicalNumber(String value) {
+        try {
+            return Long.toString(Long.parseLong(value));
+        } catch (RuntimeException ignored) {
+            return value;
+        }
+    }
+
+    private static String partSuffix(String part) {
+        return part == null || part.isEmpty() ? "" : ":part:" + part;
     }
 }
