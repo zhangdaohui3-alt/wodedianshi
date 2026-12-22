@@ -593,6 +593,7 @@ public final class Net implements AutoCloseable {
                     removeHeader(headers, "Authorization");
                     removeHeader(headers, "Proxy-Authorization");
                     removeHeader(headers, "Cookie");
+                    removeHeader(headers, "Host");
                 }
                 if (code == HttpURLConnection.HTTP_SEE_OTHER
                         || ((code == HttpURLConnection.HTTP_MOVED_PERM
