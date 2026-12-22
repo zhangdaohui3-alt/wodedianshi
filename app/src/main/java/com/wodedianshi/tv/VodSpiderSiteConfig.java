@@ -127,11 +127,13 @@ public final class VodSpiderSiteConfig {
             // TVBox parser types 0/1 use HTTP endpoints; 2/3 use a JAR parser
             // class suffix; type 4 is the built-in aggregate resolver.
             if(type==0||type==1){
-                if(!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder")))continue;
+                if(!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder"))
+                        &&!isRelativeConfigReference(url))continue;
             }else if(type==2||type==3){
                 if(!url.matches("[A-Za-z0-9_$.-]{1,128}"))continue;
             }else if(type==4){
-                if(!url.isEmpty()&&!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder")))continue;
+                if(!url.isEmpty()&&!isHttpUrl(url.replace("{url}","placeholder").replace("%s","placeholder"))
+                        &&!isRelativeConfigReference(url))continue;
             }else continue;
             String name=clean(item.optString("name","解析器 "+(i+1)));
             Object rawExt=item.opt("ext");
@@ -156,6 +158,10 @@ public final class VodSpiderSiteConfig {
     public VodSpiderSiteConfig withParsers(List<ParserEndpoint> candidates) {
         return new VodSpiderSiteConfig(key,name,api,jar,ext,timeoutSeconds,
                 searchable,quickSearch,headers,candidates==null?Collections.emptyList():candidates,rulesJson);
+    }
+
+    private static boolean isRelativeConfigReference(String value) {
+        return value!=null&&(value.startsWith("./")||value.startsWith("../"));
     }
 
     private static boolean isHttpUrl(String value) {

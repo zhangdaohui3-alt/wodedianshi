@@ -122,9 +122,26 @@ public final class VodSourceImportParser {
                 if (target == null) continue;
                 jar = target + suffix;
             }
-            resolved.add(site.withJar(jar).withApi(api));
+            ArrayList<VodSpiderSiteConfig.ParserEndpoint> parsers=new ArrayList<>();
+            for(VodSpiderSiteConfig.ParserEndpoint parser:site.parsers){
+                String parserUrl=parser.url;
+                // TVBox parser endpoints may be relative to the child repository's
+                // config.json, just like the shared Spider JAR and site API.
+                if((parser.type==0||parser.type==1||parser.type==4)
+                        &&isRelativeConfigReference(parserUrl)){
+                    parserUrl=resolveConfigReference(parserUrl,configUrl);
+                    if(parserUrl==null)continue;
+                }
+                parsers.add(new VodSpiderSiteConfig.ParserEndpoint(parser.name,parserUrl,
+                        parser.type,parser.flags,parser.headers,parser.ext,parser.click));
+            }
+            resolved.add(site.withJar(jar).withApi(api).withParsers(parsers));
         }
         return resolved;
+    }
+
+    private static boolean isRelativeConfigReference(String reference) {
+        return reference!=null&&(reference.startsWith("./")||reference.startsWith("../"));
     }
 
     private static String resolveConfigReference(String reference, String configUrl) {
