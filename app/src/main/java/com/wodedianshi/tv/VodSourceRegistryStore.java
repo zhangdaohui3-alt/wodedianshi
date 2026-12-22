@@ -351,18 +351,73 @@ public final class VodSourceRegistryStore {
     /** Stable order: distinct catalogue titles, observed request success rate, recency, latency. */
     /** Quality queue: prefer healthy API/output history, then reliable and fast catalogues.
      * Catalogue size is deliberately a tie-breaker, not the primary quality signal. */
+    static java.util.HashMap<String, CatalogueStats> loadCatalogueStatsSnapshot(
+            Context context, List<VodSourceDefinition> sources) {
+        java.util.HashMap<String, CatalogueStats> result = new java.util.HashMap<>();
+        if (sources == null || sources.isEmpty()) return result;
+        try {
+            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
+                    context.getApplicationContext()).appStateDao().getValue(CATALOGUE_STATS_KEY);
+            JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+            for (VodSourceDefinition source : sources) {
+                if (source != null) result.put(source.id, decodeCatalogueStats(root, source.id));
+            }
+        } catch (Exception ignored) {
+            for (VodSourceDefinition source : sources) {
+                if (source != null) result.put(source.id,
+                        new CatalogueStats(0, 0, 0, 0, false, 0L, 0L, 0L));
+            }
+        }
+        return result;
+    }
+
+    private static CatalogueStats decodeCatalogueStats(JSONObject root, String sourceId) {
+        JSONObject row = root == null ? null : root.optJSONObject(sourceId);
+        if (row == null) return new CatalogueStats(0, 0, 0, 0, false, 0L, 0L, 0L);
+        return new CatalogueStats(row.optInt("titles", 0), row.optInt("lastTitles", 0),
+                row.optInt("successes", 0), row.optInt("failures", 0),
+                row.optBoolean("lastSuccess", false), row.optLong("lastScan", 0L),
+                row.optLong("lastResponseMs", 0L), row.optLong("averageMs", 0L));
+    }
+
+    private static VodSourceHealthPolicy.Snapshot decodeHealthSnapshot(JSONObject root, String key) {
+        JSONObject row = root == null ? null : root.optJSONObject(key);
+        if (row == null) return VodSourceHealthPolicy.initial();
+        VodSourceHealthPolicy.State state;
+        try { state = VodSourceHealthPolicy.State.valueOf(row.optString("state", "HEALTHY")); }
+        catch (Exception ignored) { state = VodSourceHealthPolicy.State.HEALTHY; }
+        return VodSourceHealthPolicy.restore(state, row.optInt("failures", 0),
+                row.optLong("lastSuccess", 0L), row.optLong("lastFailure", 0L),
+                row.optLong("nextAttempt", 0L));
+    }
+
     static void sortByCatalogueStats(Context context, ArrayList<VodSourceDefinition> sources) {
+        sortByCatalogueStats(context, sources, loadCatalogueStatsSnapshot(context, sources));
+    }
+
+    static void sortByCatalogueStats(Context context, ArrayList<VodSourceDefinition> sources,
+                                     java.util.Map<String, CatalogueStats> stats) {
         if (sources == null || sources.size() < 2) return;
-        final java.util.HashMap<String, CatalogueStats> stats = new java.util.HashMap<>();
         final java.util.HashMap<String, VodSourceHealthPolicy.Snapshot> apiHealth = new java.util.HashMap<>();
         final java.util.HashMap<String, VodSourceHealthPolicy.Snapshot> outputHealth = new java.util.HashMap<>();
         final java.util.HashMap<String, VodSourceHealthPolicy.Snapshot> resolutionHealth = new java.util.HashMap<>();
-        for (VodSourceDefinition source : sources) {
-            if (source == null) continue;
-            stats.put(source.id, loadCatalogueStats(context, source.id));
-            apiHealth.put(source.id, loadHealth(context, source.id, HealthDimension.API));
-            outputHealth.put(source.id, loadHealth(context, source.id, HealthDimension.PLAYBACK_OUTPUT));
-            resolutionHealth.put(source.id, loadHealth(context, source.id, HealthDimension.PLAYBACK_RESOLUTION));
+        try {
+            String stored = com.wodedianshi.tv.db.RoomDatabaseProvider.get(
+                    context.getApplicationContext()).appStateDao().getValue(HEALTH_KEY);
+            JSONObject root = new JSONObject(stored == null ? "{}" : stored);
+            for (VodSourceDefinition source : sources) {
+                if (source == null) continue;
+                apiHealth.put(source.id, decodeHealthSnapshot(root, source.id));
+                outputHealth.put(source.id, decodeHealthSnapshot(root, source.id + "::PLAYBACK_OUTPUT"));
+                resolutionHealth.put(source.id, decodeHealthSnapshot(root, source.id + "::PLAYBACK_RESOLUTION"));
+            }
+        } catch (Exception ignored) {
+            for (VodSourceDefinition source : sources) {
+                if (source == null) continue;
+                apiHealth.put(source.id, VodSourceHealthPolicy.initial());
+                outputHealth.put(source.id, VodSourceHealthPolicy.initial());
+                resolutionHealth.put(source.id, VodSourceHealthPolicy.initial());
+            }
         }
         java.util.Collections.sort(sources, (left, right) -> {
             CatalogueStats a = stats.get(left.id);

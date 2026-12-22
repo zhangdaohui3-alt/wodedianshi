@@ -291,6 +291,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private final HashMap<String,Channel> channelsByUrl = new HashMap<>();
   private final HashMap<String,Channel> channelsByIdentity = new HashMap<>();
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  // Source settings must not wait behind startup, catalogue persistence, or live-source work.
+  private final ExecutorService vodSourceManagementWorker = Executors.newSingleThreadExecutor(r->{
+    Thread t=new Thread(r,"mytv-vod-source-settings");
+    t.setPriority(Thread.NORM_PRIORITY);
+    return t;
+  });
   // Keep the small startup progress/status read independent from long catalogue
   // hydration and persistence tasks queued on the general worker.
   private final ExecutorService startupStatusWorker = Executors.newSingleThreadExecutor(r->{
@@ -2898,18 +2904,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void manageVodSources(){manageVodSources(-1);}
 
   private void manageVodSources(int category){
-    worker.execute(()->{
+    vodSourceManagementWorker.execute(()->{
       VodSourceRegistryStore.RegistrySnapshot snapshot=
           VodSourceRegistryStore.readRegistry(getApplicationContext());
       ArrayList<VodSourceDefinition> sources=new ArrayList<>(snapshot.sources);
       ArrayList<VodSpiderRegistryStore.Entry> spiderSites=
           new ArrayList<>(VodSpiderRegistryStore.loadAll(getApplicationContext()));
-      final java.util.HashMap<String,VodSourceRegistryStore.CatalogueStats> catalogueStats=new java.util.HashMap<>();
-      if(snapshot.readable){
-        VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources);
-        for(VodSourceDefinition source:sources)
-          catalogueStats.put(source.id,VodSourceRegistryStore.loadCatalogueStats(getApplicationContext(),source.id));
-      }
+      final java.util.HashMap<String,VodSourceRegistryStore.CatalogueStats> catalogueStats=
+          VodSourceRegistryStore.loadCatalogueStatsSnapshot(getApplicationContext(),sources);
+      if(snapshot.readable)
+        VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources,catalogueStats);
       final boolean registryReadable=snapshot.readable;
       uiHandler.post(()->{
         if(isFinishing()||isDestroyed())return;
@@ -3757,7 +3761,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       grid.setVerticalSpacing(dp(10));grid.setHorizontalSpacing(dp(8));
       grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
       grid.setFocusable(true);grid.setFocusableInTouchMode(true);
-      grid.setVerticalScrollBarEnabled(true);grid.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+      // TV poster navigation keeps native D-pad and wheel scrolling, but hides the desktop-style right-edge scrollbar so pointer movement cannot land on it.
+      grid.setVerticalScrollBarEnabled(false);grid.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
       // Do not consume hover at the GridView level. On some Android 9 TV boxes,
       // a full-grid hover listener makes the hardware cursor disappear over the
       // lower poster rows. Let child cards and the system pointer dispatch normally.
@@ -5005,12 +5010,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // Try a few ranked alternatives: the largest/highest-resolution file can
       // be stale or blocked while a lower rendition of the same title is healthy.
       int attempts=Math.min(4,rankedFiles.size());
+      VodItem selected=null;
+      ArrayList<VodEpisodeRoutePolicy.Candidate> playableRenditions=new ArrayList<>();
       for(int i=0;i<attempts;i++){
         String fileName=rankedFiles.get(i).second;
         String streamUrl="https://archive.org/download/"+URLEncoder.encode(id,"UTF-8")+"/"+encodeArchivePath(fileName);
-        if(VodMediaPreflight.probe(streamUrl))return new VodItem(title,id,streamUrl,license);
+        // Preflight proves that a media payload is reachable, not that the D6
+        // decoder can render it. Keep every verified rendition so playback can
+        // advance to another encoding if the first one fails on the device.
+        if(!VodMediaPreflight.probe(streamUrl))continue;
+        playableRenditions.add(VodEpisodeRoutePolicy.Candidate.direct(
+            "Internet Archive · "+fileName,"正片",streamUrl,0,i));
+        if(selected==null)selected=new VodItem(title,id,streamUrl,license);
       }
-      return null;
+      if(selected!=null)selected.cmsRouteCandidates.addAll(playableRenditions);
+      return selected;
     }catch(Exception ignored){return null;}
   }
   private ArrayList<VodItem> fetchCommonsPublicDomainVod(boolean chineseOnly){
@@ -5211,7 +5225,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Room may contain a large VOD cache. Read and parse it
     // away from the UI thread; only publish the resulting list on the main thread.
     activeVodCatalogueTask=vodWorker.submit(()->{
+      // Seed built-in sources before trusting a fresh old catalogue cache.
+      if(isChinaSourceBackedCategory(category))
+        VodSourceBootstrap.ensureLoaded(getApplicationContext(),url->httpGetFast(url));
       VodCacheSnapshot cache=readVodCache(cacheKey);
+      final long builtinSourcesChangedAt=VodSourceBootstrap.lastChangedAt(getApplicationContext());
       ArrayList<VodItem> cached=cache.items;
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId||panel!=currentVodPanel)return;
@@ -5227,7 +5245,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           GridView grid=resetVodGrid(results,4);
           grid.setAdapter(new VodGridAdapter(new ArrayList<>()));
         }
-        if(!forceRefresh&&!cached.isEmpty()&&!"我的影视源".equals(category)
+        if(!forceRefresh&&cache.savedAt>=builtinSourcesChangedAt&&!cached.isEmpty()&&!"我的影视源".equals(category)
             &&VodCachePolicy.isFresh(cache.savedAt,System.currentTimeMillis(),6L*60L*60L*1000L)){
           status.setText("「"+category+"」 · 已缓存 "+cached.size()+" 部，6小时内自动复用");
           return;
@@ -5254,6 +5272,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final boolean[] configuredSourceBatchComplete={true};
       final int[] configuredSourceCooldownSkipped={0};
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
+      final String sourceSearchTerm=VodSearchPlan.sourceSearchKeyword(category,searchTerm);
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
 
@@ -5382,7 +5401,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(id.isEmpty()||!submittedIds.add(id))continue;
               final org.json.JSONObject candidate=doc;
               pendingVodChecks.add(completion.submit(()->fetchAuthorizedVod(candidate,
-                  "1080P高清电影".equals(category),"4K超清电影".equals(category))));
+                  VodSearchPlan.is1080pCategory(category)||VodSearchPlan.is1080pCategory(searchTerm),
+                  "4K超清电影".equals(category)||"4K超清电影".equals(searchTerm))));
               submitted++;
             }
           }catch(Exception ignored){}
@@ -5534,7 +5554,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     result=titleSearch?fetchT4VodSource(cmsSource,searchTerm)
                         :fetchT4VodCatalogue(cmsSource,category);
                   }else{
-                    result=titleSearch?fetchCmsVodSource(cmsSource,searchTerm)
+                    result=titleSearch?fetchCmsVodSource(cmsSource,sourceSearchTerm)
                         :fetchCmsVodCatalogue(cmsSource,category);
                   }
                   long sourceElapsed=Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt);
@@ -6974,29 +6994,31 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setNegativeButton("返回",null).show();
   }
   private void showCmsEpisodeRoutes(VodItem episode){
-    if(episode==null||episode.cmsRouteCandidates.isEmpty()){playVodInside(episode);return;}
-    if(episode.cmsRouteCandidates.size()==1){playVodInside(episode);return;}
-    ArrayList<String> routeLabels=new ArrayList<>();
-    for(int i=0;i<episode.cmsRouteCandidates.size();i++){
-      VodEpisodeRoutePolicy.Candidate candidate=episode.cmsRouteCandidates.get(i);
-      routeLabels.add(candidate.sourceName+"  ·  线路"+(i+1));
+    if(episode==null){return;}
+    if(episode.cmsRouteCandidates==null||episode.cmsRouteCandidates.isEmpty()){
+      playVodInside(episode);return;
     }
-    new AlertDialog.Builder(this).setTitle(episode.title+" · 选择线路")
-        .setItems(routeLabels.toArray(new String[0]),(dialog,which)->{
-          if(which<0||which>=episode.cmsRouteCandidates.size())return;
-          VodEpisodeRoutePolicy.Candidate candidate=episode.cmsRouteCandidates.get(which);
-          VodItem selected=new VodItem(episode.title,episode.identifier,candidate.url,
-              "CMS · "+candidate.sourceName,episode.posterUrl);
-          selected.playbackHeaders=episode.playbackHeaders;
-          int marker=episode.title==null?-1:episode.title.lastIndexOf(" · ");
-          String episodeLabel=marker>=0?episode.title.substring(marker+3):"";
-          selected.license="CMS · "+candidate.sourceName+" · "+episodeLabel;
-          for(int i=which+1;i<episode.cmsRouteCandidates.size();i++)
-            selected.cmsRouteCandidates.add(episode.cmsRouteCandidates.get(i));
-          for(VodItem alternative:episode.sourceAlternatives)
-            addVodSourceAlternative(selected,alternative);
-          playVodInside(selected);
-        }).setNegativeButton("返回",null).show();
+    // A route list is a failover queue, not a user-facing choice dialog.
+    // Start with the provider's first ranked route and retain every later route
+    // so playback recovery can advance without asking the viewer to test URLs.
+    VodEpisodeRoutePolicy.Candidate first=episode.cmsRouteCandidates.get(0);
+    if(first==null||!SourceSelectionPolicy.isHttpUrl(first.url)){
+      retryNextCmsVodRoute(episode,0L);return;
+    }
+    VodItem selected=new VodItem(episode.title,episode.identifier,first.url,
+        "CMS · "+first.sourceName,episode.posterUrl);
+    selected.playbackHeaders=VodRequestHeaders.merge(
+        episode.playbackHeaders,first.requestHeaders);
+    int marker=episode.title==null?-1:episode.title.lastIndexOf(" · ");
+    String episodeLabel=marker>=0?episode.title.substring(marker+3):"";
+    selected.license="CMS · "+first.sourceName+" · "+episodeLabel;
+    for(int i=1;i<episode.cmsRouteCandidates.size();i++)
+      selected.cmsRouteCandidates.add(episode.cmsRouteCandidates.get(i));
+    for(VodItem alternative:episode.sourceAlternatives)
+      addVodSourceAlternative(selected,alternative);
+    saveLiveDiagnostic("VOD_AUTO_ROUTE_START","sameEpisode=true remainingRoutes="
+        +selected.cmsRouteCandidates.size()+" source="+safeDiagnosticDetail(first.sourceName));
+    playVodInside(selected);
   }
   private void showT4VodDetails(VodItem item){
     List<VodT4PlaybackParser.Episode> parsed=
@@ -7044,21 +7066,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void showT4EpisodeRoutes(VodItem item,List<VodT4PlaybackParser.Episode> routes){
     if(item==null||routes==null||routes.isEmpty())return;
-    if(routes.size()==1){playVodInside(createT4EpisodeItem(item,routes.get(0)));return;}
-    ArrayList<String> labels=new ArrayList<>();
-    for(int i=0;i<routes.size();i++)
-      labels.add(routes.get(i).lineName+"  ·  线路"+(i+1));
-    new AlertDialog.Builder(this).setTitle(item.title+" · 选择线路")
-        .setItems(labels.toArray(new String[0]),(dialog,which)->{
-          if(which>=0&&which<routes.size()){
-            VodItem selected=createT4EpisodeItem(item,routes.get(which));
-            // Only later routes are untried fallbacks; never cycle back to a
-            // route the user explicitly skipped when choosing this episode line.
-            for(int i=which+1;i<routes.size();i++)
-              selected.t4RouteCandidates.add(routes.get(i));
-            playVodInside(selected);
-          }
-        }).setNegativeButton("返回",null).show();
+    // T4 line flags are also an automatic ordered fallback queue. The viewer
+    // selects the episode once; later line flags are tried by playback recovery.
+    VodItem selected=createT4EpisodeItem(item,routes.get(0));
+    for(int i=1;i<routes.size();i++)selected.t4RouteCandidates.add(routes.get(i));
+    saveLiveDiagnostic("VOD_T4_AUTO_ROUTE_START","sameEpisode=true remainingRoutes="
+        +selected.t4RouteCandidates.size()+" source="+safeDiagnosticDetail(routes.get(0).lineName));
+    playVodInside(selected);
   }
 
   private VodItem createT4EpisodeItem(VodItem parent,VodT4PlaybackParser.Episode episode){
@@ -9935,7 +9949,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(active.isEmpty()){toast("当前没有播放线路");return;}
     hideFullscreenControlsNow();
     PendingSingleChannelRefresh request=new PendingSingleChannelRefresh(target,active,
-        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+540000L);
+        liveTuneRequestSerial,android.os.SystemClock.elapsedRealtime()+180000L);
     pendingSingleChannelRefresh=request;
     // Source discovery is network-only. Keep the current decoder/session alive;
     // the worker protects the exact rendered URL during its Room publication.
@@ -9964,7 +9978,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       worker.execute(()->{
         SourceUpdateWorker.SingleRefreshResult result=null;
         Exception failure=null;
+        int originalPriority=android.os.Process.THREAD_PRIORITY_DEFAULT;
+        boolean loweredPriority=false;
         try{
+          // Keep network probing below playback/UI scheduling priority.
+          try{
+            originalPriority=android.os.Process.getThreadPriority(android.os.Process.myTid());
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            loweredPriority=true;
+          }catch(RuntimeException ignored){}
           java.util.function.BooleanSupplier cancelled=()->SingleChannelRefreshPolicy.shouldCancelRequest(
               request.cancelled,admittedPressure,SourceUpdateActivityPolicy.pressureGeneration(),
               android.os.SystemClock.elapsedRealtime(),request.waitUntil);
@@ -9972,6 +9994,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           result=SourceUpdateWorker.refreshSingleChannelForVisibleChannel(getApplicationContext(),
               request.key,request.group,request.tvgId,request.tvgName,request.activeUrl,cancelled);
         }catch(Exception error){failure=error;}
+        finally{
+          if(loweredPriority){
+            try{android.os.Process.setThreadPriority(originalPriority);}
+            catch(RuntimeException ignored){}
+          }
+        }
         final SourceUpdateWorker.SingleRefreshResult outcome=result;
         final Exception error=failure;
         uiHandler.post(()->finishSingleChannelRefresh(request,outcome,error));
