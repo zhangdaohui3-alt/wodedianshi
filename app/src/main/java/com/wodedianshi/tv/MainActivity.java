@@ -2866,6 +2866,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         int added=VodSourceRegistryStore.merge(this,expanded);
         int spiderAdded=VodSpiderRegistryStore.merge(this,spiderExpanded);
+        boolean depotSaved=true;
+        if(effectiveMultiRepo&&!configBaseUrl.isEmpty()&&added>=0&&spiderAdded>=0){
+          depotSaved=VodDepotRegistryStore.recordImport(this,configBaseUrl,configBaseUrl,
+              expanded,spiderExpanded,System.currentTimeMillis());
+        }
+        final boolean depotRecordSaved=depotSaved;
         final int recognized=expanded.size();
         final int spiderRecognized=spiderExpanded.size();
         final int skipped=rejected+configFailures;
@@ -2874,6 +2880,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           dialog.dismiss();
           if(added<0||spiderAdded<0){
             toast("影视源配置无法完整保存，本次导入未确认成功；请检查后重试");
+            return;
+          }
+          if(effectiveMultiRepo&&!configBaseUrl.isEmpty()&&!depotRecordSaved){
+            toast("站点已导入，但影视仓管理记录保存失败；请重新导入仓库地址");
             return;
           }
           String message=effectiveMultiRepo
@@ -2903,13 +2913,78 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void manageVodSources(){manageVodSources(-1);}
 
+  /** TVBox/FongMi-style top-level depot management, separate from child site management. */
+  private void manageVodDepots(){
+    vodSourceManagementWorker.execute(()->{
+      VodDepotRegistryStore.Snapshot snapshot=VodDepotRegistryStore.read(getApplicationContext());
+      uiHandler.post(()->{
+        if(isFinishing()||isDestroyed())return;
+        if(!snapshot.readable){
+          new AlertDialog.Builder(this).setTitle("影视仓管理")
+              .setMessage("仓库配置暂时无法读取。为保护已有记录，已停止管理操作。")
+              .setPositiveButton("知道了",null).show();
+          return;
+        }
+        if(snapshot.depots.isEmpty()){
+          new AlertDialog.Builder(this).setTitle("影视仓管理")
+              .setMessage("还没有登记影视仓。请使用“批量导入配置”，输入影视仓提供的仓库配置地址；导入成功后会自动登记。")
+              .setPositiveButton("去导入",(d,w)->openVodSourceImportDialog())
+              .setNegativeButton("返回",(d,w)->manageVodSources()).show();
+          return;
+        }
+        String[] labels=new String[snapshot.depots.size()];
+        for(int i=0;i<labels.length;i++){
+          VodDepotRegistryStore.Depot depot=snapshot.depots.get(i);
+          labels[i]=(depot.enabled?"[✓ 启用] ":"[○ 停用] ")+depot.name
+              +" · 普通站点 "+depot.cmsSiteCount+" · Spider "+depot.spiderSiteCount;
+        }
+        new AlertDialog.Builder(this).setTitle("影视仓管理（"+labels.length+"）")
+            .setItems(labels,(d,which)->{
+              if(which<0||which>=snapshot.depots.size())return;
+              VodDepotRegistryStore.Depot depot=snapshot.depots.get(which);
+              String toggle=depot.enabled?"停用此仓库":"启用此仓库";
+              String[] actions={toggle,"移除仓库记录","取消"};
+              new AlertDialog.Builder(this).setTitle(depot.name)
+                  .setMessage(depot.url+"\n\n仓库开关会同步调整该仓库导入的站点；共享站点只要仍被其他启用仓库引用，就会继续启用。移除仓库记录不会删除已导入站点。")
+                  .setItems(actions,(ad,action)->{
+                    if(action==2)return;
+                    if(action==1){
+                      new AlertDialog.Builder(this).setTitle("移除影视仓")
+                          .setMessage("只移除仓库管理记录，保留已经导入的站点，避免误删其他仓库或手动源共用的地址。")
+                          .setNegativeButton("取消",null)
+                          .setPositiveButton("移除",(cd,cw)->runDepotManagementAction(depot,false,true)).show();
+                    }else runDepotManagementAction(depot,!depot.enabled,false);
+                  }).show();
+            }).setNeutralButton("返回来源分类",(d,w)->manageVodSources())
+            .setNegativeButton("关闭",null).show();
+      });
+    });
+  }
+
+  private void runDepotManagementAction(VodDepotRegistryStore.Depot depot,boolean enabled,boolean remove){
+    worker.execute(()->{
+      boolean changed=remove
+          ?VodDepotRegistryStore.remove(getApplicationContext(),depot.id)
+          :VodDepotRegistryStore.setEnabled(getApplicationContext(),depot.id,enabled);
+      uiHandler.post(()->{
+        if(isFinishing()||isDestroyed())return;
+        toast(!changed?"影视仓操作未成功":remove?"已移除仓库记录":enabled?"影视仓已启用":"影视仓已停用");
+        refreshConfiguredVodCatalogueIfVisible();
+        manageVodDepots();
+      });
+    });
+  }
+
   private void manageVodSources(int category){
+    if(category==3){manageVodDepots();return;}
     vodSourceManagementWorker.execute(()->{
       VodSourceRegistryStore.RegistrySnapshot snapshot=
           VodSourceRegistryStore.readRegistry(getApplicationContext());
       ArrayList<VodSourceDefinition> sources=new ArrayList<>(snapshot.sources);
       ArrayList<VodSpiderRegistryStore.Entry> spiderSites=
           new ArrayList<>(VodSpiderRegistryStore.loadAll(getApplicationContext()));
+      ArrayList<VodDepotRegistryStore.Depot> depots=
+          new ArrayList<>(VodDepotRegistryStore.load(getApplicationContext()));
       final java.util.HashMap<String,VodSourceRegistryStore.CatalogueStats> catalogueStats=
           VodSourceRegistryStore.loadCatalogueStatsSnapshot(getApplicationContext(),sources);
       if(snapshot.readable)
@@ -2923,7 +2998,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               .setPositiveButton("知道了",null).show();
           return;
         }
-        if(sources.isEmpty()&&spiderSites.isEmpty()){
+        if(sources.isEmpty()&&spiderSites.isEmpty()&&depots.isEmpty()){
           String discoveryStatus=getSharedPreferences("mytv",0)
               .getString("vod_source_registry_status","尚未执行影视源搜索。");
           String autoStatus=getSharedPreferences("mytv",0)
@@ -2956,7 +3031,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           String[] categories={
               "自动 / 导入源（"+automaticCount+"）",
               "手动源（"+manualCount+"）",
-              "Spider源（"+spiderSites.size()+"）"
+              "Spider源（"+spiderSites.size()+"）",
+              "影视仓管理（"+depots.size()+"）"
           };
           new AlertDialog.Builder(this).setTitle("影视源分类")
               .setItems(categories,(dialog,which)->manageVodSources(which))
