@@ -90,6 +90,16 @@ public class VodSpiderProtocolTest {
         assertEquals("site-click-rule",VodSpiderSiteConfig.parse(site.toJson(true)).click);
     }
 
+    @Test public void siteClickSurvivesDescriptorCopyHelpers() throws Exception {
+        VodSpiderSiteConfig site=VodSpiderSiteConfig.parse(
+                "{\"type\":3,\"key\":\"copy\",\"name\":\"Copy\","
+                        + "\"api\":\"csp_Copy\",\"click\":\"click-rule\"}");
+        assertEquals("click-rule",site.withName("Depot").click);
+        assertEquals("click-rule",site.withJar("shared.jar").click);
+        assertEquals("click-rule",site.withApi("csp_Copy2").click);
+        assertEquals("click-rule",site.withParsers(java.util.Collections.emptyList()).click);
+    }
+
     @Test public void parsesJarSpiderSiteWithoutLoadingIt() throws Exception {
         VodSpiderSiteConfig site=VodSpiderSiteConfig.parse(
                 "{\"type\":3,\"key\":\"jar_demo\",\"name\":\"JAR\","
