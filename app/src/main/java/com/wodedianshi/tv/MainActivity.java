@@ -6994,29 +6994,31 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setNegativeButton("返回",null).show();
   }
   private void showCmsEpisodeRoutes(VodItem episode){
-    if(episode==null||episode.cmsRouteCandidates.isEmpty()){playVodInside(episode);return;}
-    if(episode.cmsRouteCandidates.size()==1){playVodInside(episode);return;}
-    ArrayList<String> routeLabels=new ArrayList<>();
-    for(int i=0;i<episode.cmsRouteCandidates.size();i++){
-      VodEpisodeRoutePolicy.Candidate candidate=episode.cmsRouteCandidates.get(i);
-      routeLabels.add(candidate.sourceName+"  ·  线路"+(i+1));
+    if(episode==null){return;}
+    if(episode.cmsRouteCandidates==null||episode.cmsRouteCandidates.isEmpty()){
+      playVodInside(episode);return;
     }
-    new AlertDialog.Builder(this).setTitle(episode.title+" · 选择线路")
-        .setItems(routeLabels.toArray(new String[0]),(dialog,which)->{
-          if(which<0||which>=episode.cmsRouteCandidates.size())return;
-          VodEpisodeRoutePolicy.Candidate candidate=episode.cmsRouteCandidates.get(which);
-          VodItem selected=new VodItem(episode.title,episode.identifier,candidate.url,
-              "CMS · "+candidate.sourceName,episode.posterUrl);
-          selected.playbackHeaders=episode.playbackHeaders;
-          int marker=episode.title==null?-1:episode.title.lastIndexOf(" · ");
-          String episodeLabel=marker>=0?episode.title.substring(marker+3):"";
-          selected.license="CMS · "+candidate.sourceName+" · "+episodeLabel;
-          for(int i=which+1;i<episode.cmsRouteCandidates.size();i++)
-            selected.cmsRouteCandidates.add(episode.cmsRouteCandidates.get(i));
-          for(VodItem alternative:episode.sourceAlternatives)
-            addVodSourceAlternative(selected,alternative);
-          playVodInside(selected);
-        }).setNegativeButton("返回",null).show();
+    // A route list is a failover queue, not a user-facing choice dialog.
+    // Start with the provider's first ranked route and retain every later route
+    // so playback recovery can advance without asking the viewer to test URLs.
+    VodEpisodeRoutePolicy.Candidate first=episode.cmsRouteCandidates.get(0);
+    if(first==null||!SourceSelectionPolicy.isHttpUrl(first.url)){
+      retryNextCmsVodRoute(episode,0L);return;
+    }
+    VodItem selected=new VodItem(episode.title,episode.identifier,first.url,
+        "CMS · "+first.sourceName,episode.posterUrl);
+    selected.playbackHeaders=VodRequestHeaders.merge(
+        episode.playbackHeaders,first.requestHeaders);
+    int marker=episode.title==null?-1:episode.title.lastIndexOf(" · ");
+    String episodeLabel=marker>=0?episode.title.substring(marker+3):"";
+    selected.license="CMS · "+first.sourceName+" · "+episodeLabel;
+    for(int i=1;i<episode.cmsRouteCandidates.size();i++)
+      selected.cmsRouteCandidates.add(episode.cmsRouteCandidates.get(i));
+    for(VodItem alternative:episode.sourceAlternatives)
+      addVodSourceAlternative(selected,alternative);
+    saveLiveDiagnostic("VOD_AUTO_ROUTE_START","sameEpisode=true remainingRoutes="
+        +selected.cmsRouteCandidates.size()+" source="+safeDiagnosticDetail(first.sourceName));
+    playVodInside(selected);
   }
   private void showT4VodDetails(VodItem item){
     List<VodT4PlaybackParser.Episode> parsed=
@@ -7064,21 +7066,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void showT4EpisodeRoutes(VodItem item,List<VodT4PlaybackParser.Episode> routes){
     if(item==null||routes==null||routes.isEmpty())return;
-    if(routes.size()==1){playVodInside(createT4EpisodeItem(item,routes.get(0)));return;}
-    ArrayList<String> labels=new ArrayList<>();
-    for(int i=0;i<routes.size();i++)
-      labels.add(routes.get(i).lineName+"  ·  线路"+(i+1));
-    new AlertDialog.Builder(this).setTitle(item.title+" · 选择线路")
-        .setItems(labels.toArray(new String[0]),(dialog,which)->{
-          if(which>=0&&which<routes.size()){
-            VodItem selected=createT4EpisodeItem(item,routes.get(which));
-            // Only later routes are untried fallbacks; never cycle back to a
-            // route the user explicitly skipped when choosing this episode line.
-            for(int i=which+1;i<routes.size();i++)
-              selected.t4RouteCandidates.add(routes.get(i));
-            playVodInside(selected);
-          }
-        }).setNegativeButton("返回",null).show();
+    // T4 line flags are also an automatic ordered fallback queue. The viewer
+    // selects the episode once; later line flags are tried by playback recovery.
+    VodItem selected=createT4EpisodeItem(item,routes.get(0));
+    for(int i=1;i<routes.size();i++)selected.t4RouteCandidates.add(routes.get(i));
+    saveLiveDiagnostic("VOD_T4_AUTO_ROUTE_START","sameEpisode=true remainingRoutes="
+        +selected.t4RouteCandidates.size()+" source="+safeDiagnosticDetail(routes.get(0).lineName));
+    playVodInside(selected);
   }
 
   private VodItem createT4EpisodeItem(VodItem parent,VodT4PlaybackParser.Episode episode){
