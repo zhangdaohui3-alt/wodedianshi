@@ -2808,7 +2808,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
       java.util.List<VodSpiderSiteConfig> pastedSpiders=
           VodSourceImportParser.parseSpiderSites(pastedConfig);
-      if(parsed.sources.isEmpty()&&pastedSpiders.isEmpty()){
+      boolean multiRepo=VodMultiRepoConfigLoader.isDepot(pastedConfig);
+      if(parsed.sources.isEmpty()&&pastedSpiders.isEmpty()&&!multiRepo){
         String reason=parsed.rejected.isEmpty()?"没有识别到来源":parsed.rejected.get(0);
         toast("未导入："+reason);
         return;
@@ -2821,23 +2822,31 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ArrayList<VodSourceDefinition> expanded=new ArrayList<>();
         ArrayList<VodSpiderSiteConfig> spiderExpanded=new ArrayList<>(pastedSpiders);
         int configFailures=0;
-        for(VodSourceDefinition candidate:parsed.sources){
-          if(candidate.kind!=VodSourceDefinition.Kind.GITHUB_RAW) {
-            expanded.add(candidate);
-            continue;
-          }
-          try{
-            String remoteConfig=httpGetFast(candidate.url);
-            VodSourceImportParser.Result remote=VodSourceImportParser.parse(remoteConfig);
-            spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(remoteConfig,candidate.url));
-            for(VodSourceDefinition entry:remote.sources){
-              if(entry.kind==VodSourceDefinition.Kind.CMS_JSON
-                  ||entry.kind==VodSourceDefinition.Kind.CMS_XML
-                  ||entry.kind==VodSourceDefinition.Kind.T4_HTTP
-                  ||entry.kind==VodSourceDefinition.Kind.M3U)expanded.add(entry);
+        if(multiRepo){
+          VodMultiRepoConfigLoader.Result depot=VodMultiRepoConfigLoader.load(
+              pastedConfig,"",url->httpGetFast(url));
+          expanded.addAll(depot.sources);
+          spiderExpanded.addAll(depot.spiders);
+          configFailures+=depot.failures.size();
+        }else{
+          for(VodSourceDefinition candidate:parsed.sources){
+            if(candidate.kind!=VodSourceDefinition.Kind.GITHUB_RAW) {
+              expanded.add(candidate);
+              continue;
             }
-            configFailures+=remote.rejected.size();
-          }catch(Exception configError){configFailures++;}
+            try{
+              String remoteConfig=httpGetFast(candidate.url);
+              VodSourceImportParser.Result remote=VodSourceImportParser.parse(remoteConfig);
+              spiderExpanded.addAll(VodSourceImportParser.parseSpiderSites(remoteConfig,candidate.url));
+              for(VodSourceDefinition entry:remote.sources){
+                if(entry.kind==VodSourceDefinition.Kind.CMS_JSON
+                    ||entry.kind==VodSourceDefinition.Kind.CMS_XML
+                    ||entry.kind==VodSourceDefinition.Kind.T4_HTTP
+                    ||entry.kind==VodSourceDefinition.Kind.M3U)expanded.add(entry);
+              }
+              configFailures+=remote.rejected.size();
+            }catch(Exception configError){configFailures++;}
+          }
         }
         int added=VodSourceRegistryStore.merge(this,expanded);
         int spiderAdded=VodSpiderRegistryStore.merge(this,spiderExpanded);
@@ -2851,7 +2860,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             toast("影视源配置无法完整保存，本次导入未确认成功；请检查后重试");
             return;
           }
-          String message="识别 "+recognized+" 条普通站点，新增 "+added+" 条";
+          String message=multiRepo
+              ?"多仓导入：识别 "+recognized+" 条普通站点，新增 "+added+" 条"
+              :"识别 "+recognized+" 条普通站点，新增 "+added+" 条";
           if(spiderRecognized>0)message+="；Spider 配置 "+spiderRecognized+" 条，新增 "+spiderAdded+" 条（默认停用）";
           if(skipped>0)message+="；跳过 "+skipped+" 条不支持或无法读取的项目";
           toast(message);
