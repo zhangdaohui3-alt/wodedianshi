@@ -548,19 +548,40 @@ public final class Net implements AutoCloseable {
     public CompletableFuture<StreamResult> requestStreamAsync(String url, NetOptions options) {
         ensureOpen();
         NetOptions actual = options == null ? NetOptions.defaults() : options;
-        return CompletableFuture.supplyAsync(() -> {
+        AtomicReference<HttpURLConnection> connectionRef = new AtomicReference<>();
+        CompletableFuture<StreamResult> future = new CompletableFuture<StreamResult>() {
+            @Override public boolean cancel(boolean mayInterruptIfRunning) {
+                boolean cancelled = super.cancel(mayInterruptIfRunning);
+                if (cancelled) {
+                    // CompletableFuture cancellation does not reliably interrupt
+                    // supplyAsync's blocking HttpURLConnection read. Disconnect the
+                    // exact in-flight hop so closing a Spider stream really stops I/O.
+                    HttpURLConnection connection = connectionRef.getAndSet(null);
+                    if (connection != null) release(connection);
+                }
+                return cancelled;
+            }
+        };
+        STREAM_EXECUTOR.execute(() -> {
             HttpURLConnection connection = null;
             try {
-                connection = open(url, actual);
+                if (future.isCancelled()) return;
+                connection = open(url, actual, connectionRef, future);
                 int code = connection.getResponseCode();
                 InputStream input = responseStream(connection, code);
-                return new StreamResult(this, connection, input, code,
+                StreamResult result = new StreamResult(this, connection, input, code,
                         connection.getContentType(), responseHeaders(connection));
+                // Cancellation can race response-header completion. Never leak a
+                // response body that could not be delivered to the caller.
+                if (!future.complete(result)) result.close();
             } catch (Exception failure) {
                 if (connection != null) release(connection);
-                throw new CompletionException(failure);
+                if (!future.isCancelled()) future.completeExceptionally(failure);
+            } finally {
+                connectionRef.set(null);
             }
-        }, STREAM_EXECUTOR);
+        });
+        return future;
     }
 
     public Net session() {
@@ -657,6 +678,12 @@ public final class Net implements AutoCloseable {
     }
 
     private HttpURLConnection open(String address, NetOptions options) throws Exception {
+        return open(address, options, null, null);
+    }
+
+    private HttpURLConnection open(String address, NetOptions options,
+                                   AtomicReference<HttpURLConnection> connectionRef,
+                                   CompletableFuture<?> cancellation) throws Exception {
         ensureOpen();
         if (address == null || !(address.startsWith("http://") || address.startsWith("https://")))
             throw new IllegalArgumentException("Spider HTTP URL must use http or https");
@@ -670,10 +697,20 @@ public final class Net implements AutoCloseable {
         // applied to the URL that issued it before the next request is opened.
         for (int redirects = 0; ; redirects++) {
             ensureOpen();
+            if (cancellation != null && cancellation.isCancelled())
+                throw new java.util.concurrent.CancellationException("Spider stream request cancelled");
             HttpURLConnection connection = null;
             try {
                 connection = (HttpURLConnection) new URL(currentUrl).openConnection();
                 active.add(connection);
+                if (connectionRef != null) {
+                    connectionRef.set(connection);
+                    if (cancellation.isCancelled()) {
+                        release(connection);
+                        connection = null;
+                        throw new java.util.concurrent.CancellationException("Spider stream request cancelled");
+                    }
+                }
                 connection.setInstanceFollowRedirects(false);
                 connection.setConnectTimeout(options.timeoutMs);
                 connection.setReadTimeout(options.callTimeoutMs);
@@ -735,6 +772,7 @@ public final class Net implements AutoCloseable {
                 }
 
                 release(connection);
+                if (connectionRef != null) connectionRef.compareAndSet(connection, null);
                 connection = null;
                 currentUrl = nextUrl;
             } catch (Exception failure) {
