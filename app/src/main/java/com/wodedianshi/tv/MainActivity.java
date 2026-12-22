@@ -4216,7 +4216,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       @Override public void run(){
         if(vodSkipMonitor!=this||!activityStarted||session!=vodSessionGeneration
             ||activeVodItem!=item||vodHistoryEnded)return;
-        if(vodPlayer!=null&&!vodPlayer.isPlaying()){
+        if(!vodIsPlaying()){
           uiHandler.postDelayed(this,350L);
           return;
         }
