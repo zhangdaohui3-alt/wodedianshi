@@ -6625,7 +6625,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               record.synopsis,record.year,record.remarks,site.name);
           resolved.playbackHeaders=site.headers;
           resolved.sourceAlternatives.addAll(item.sourceAlternatives);
-        }catch(Exception error){failure=error.getMessage()==null?"Spider详情读取失败":error.getMessage();}
+          VodSourceRegistryStore.recordHealth(getApplicationContext(),
+              "spider:"+site.key,true,System.currentTimeMillis());
+        }catch(Exception error){
+          failure=error.getMessage()==null?"Spider详情读取失败":error.getMessage();
+          if(!siteKey.trim().isEmpty()&&VodSourceFailurePolicy.shouldRecordFailure(false,
+              Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
+            VodSourceRegistryStore.recordHealth(getApplicationContext(),"spider:"+siteKey,
+                false,System.currentTimeMillis());
+        }
         final VodItem result=resolved;final String errorText=failure;
         uiHandler.post(()->{
           if(generation!=vodCmsDetailGeneration||isFinishing()||isDestroyed()
