@@ -3761,7 +3761,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       grid.setVerticalSpacing(dp(10));grid.setHorizontalSpacing(dp(8));
       grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
       grid.setFocusable(true);grid.setFocusableInTouchMode(true);
-      grid.setVerticalScrollBarEnabled(true);grid.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+      // TV poster navigation keeps native D-pad and wheel scrolling, but hides the desktop-style right-edge scrollbar so pointer movement cannot land on it.
+      grid.setVerticalScrollBarEnabled(false);grid.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
       // Do not consume hover at the GridView level. On some Android 9 TV boxes,
       // a full-grid hover listener makes the hardware cursor disappear over the
       // lower poster rows. Let child cards and the system pointer dispatch normally.
