@@ -902,7 +902,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "getCookie:u=>{check();return __mytv_session_cookie_get(id,u);},setCookie:(u,c)=>{check();return __mytv_session_cookie_set(id,u,c);},"
                 + "openStream:(u,o={})=>{check();return __mytvOpenStream(id,u,o);}," 
                 + "stream:async(u,o={})=>{check();return __mytvStream(id,u,o);},"
-                + "close:()=>{if(!closed){closed=true;cache.clear();loads.clear();__mytvGeneratorCloseSession(id);__mytv_session_close(id);}}};};"
+                + "close:async()=>{if(!closed){closed=true;cache.clear();loads.clear();await __mytvGeneratorCloseSession(id);__mytv_session_close(id);}}};};"
                 + "globalThis.sha256X=value=>__mytv_sha256(String(value));"
                 + "globalThis.md5X=value=>__mytv_md5(String(value));"
                 + "globalThis.aesX=(mode,encrypt,data,dataBase64,key,iv,outputBase64)=>"
