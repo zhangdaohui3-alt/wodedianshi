@@ -221,7 +221,7 @@ public class VodSpiderParserResolverTest {
     @Test public void appendsCatVodExtToParserUrlsWithoutQueryAndBeforeFragment() throws Exception {
         VodSpiderSiteConfig.ParserEndpoint parser=new VodSpiderSiteConfig.ParserEndpoint(
                 "JSON","https://parser.example/jx#section",1,Collections.emptyList(),
-                Collections.emptyMap(),"{\\"token\\":\\"site-token\\"}");
+                Collections.emptyMap(),new org.json.JSONObject().put("token","site-token").toString());
         String result=VodSpiderParserResolver.parserExtUrl(parser);
         assertNotNull(result);
         assertEquals(true,result.startsWith("https://parser.example/jx?cat_ext="));
