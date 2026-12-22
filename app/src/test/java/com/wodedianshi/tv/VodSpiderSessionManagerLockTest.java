@@ -22,6 +22,12 @@ public class VodSpiderSessionManagerLockTest {
         assertNotSame(firstOpen, otherSource);
     }
 
+    @Test public void exposesManagedDanmakuSubscriptionEntryPoint() throws Exception {
+        java.lang.reflect.Method method = VodSpiderSessionManager.class.getMethod("danmaku",
+                VodSpiderSiteConfig.class, String.class, java.util.function.Consumer.class);
+        assertSame(AutoCloseable.class, method.getReturnType());
+    }
+
     @Test public void invalidSourceIdentityIsRejected() {
         try {
             VodSpiderSessionManager.getOrCreateSourceLock(new HashMap<String, Object>(), " ");

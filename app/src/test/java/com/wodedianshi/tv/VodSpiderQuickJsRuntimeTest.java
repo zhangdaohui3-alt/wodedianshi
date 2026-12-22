@@ -196,6 +196,15 @@ public class VodSpiderQuickJsRuntimeTest {
         assertFalse(VodSpiderQuickJsRuntime.decodeSpiderBoolean(null));
     }
 
+    @Test public void sharedRuntimeExposesCatVodDanmakuSubscription() throws Exception {
+        java.lang.reflect.Method method = VodSpiderRuntime.class.getMethod("danmaku",
+                String.class, java.util.function.Consumer.class);
+        assertEquals(AutoCloseable.class, method.getReturnType());
+        assertTrue(method.isDefault());
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("__mytvDanmaku=new Map()"));
+    }
+
     @Test public void decodesCatVodLiveContentTextWithoutJsonQuotes() {
         assertEquals("#EXTM3U\n#EXTINF:-1,Test", VodSpiderQuickJsRuntime.decodeSpiderString("\"#EXTM3U\\n#EXTINF:-1,Test\""));
         assertEquals("{\"groups\":[]}", VodSpiderQuickJsRuntime.decodeSpiderString("\"{\\\"groups\\\":[]}\""));

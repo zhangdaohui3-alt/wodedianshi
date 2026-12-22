@@ -26,12 +26,17 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -52,6 +57,11 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         thread.setDaemon(true);
         return thread;
     });
+    private static final ScheduledExecutorService DANMAKU_POLLERS = Executors.newScheduledThreadPool(2, task -> {
+        Thread thread = new Thread(task, "MyTV QuickJS danmaku bridge");
+        thread.setDaemon(true);
+        return thread;
+    });
     private static final ExecutorService SOCKET_CALLBACKS = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "MyTV QuickJS WebSocket callbacks");
         thread.setDaemon(true);
@@ -64,6 +74,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private final Local local;
     private final Map<String, Net> sessions = new ConcurrentHashMap<>();
     private final Map<String, NetSocket> socketHandles = new ConcurrentHashMap<>();
+    private final Set<AutoCloseable> danmakuSubscriptions = Collections.newSetFromMap(new ConcurrentHashMap<AutoCloseable, Boolean>());
     private final Map<String, String> moduleSources = new ConcurrentHashMap<>();
     private final AtomicLong moduleSourceBytes = new AtomicLong();
     private static final int MAX_MODULE_COUNT = 64;
@@ -150,6 +161,12 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                     + "if(iterator&&typeof iterator.return==='function')await iterator.return();return '{}';}"
                     + "if(name==='__mytvGeneratorCloseAll'){var all=Array.from(__mytvGenerators.entries());__mytvGenerators.clear();"
                     + "for(var entry of all){try{if(entry[1]&&typeof entry[1].return==='function')await entry[1].return();}catch(e){}}return '{}';}"
+                    + "if(name==='__mytvStartDanmaku'){if(typeof globalThis.__mytvSpider.danmaku!=='function')return JSON.stringify('');"
+                    + "var queue=[],resource=await globalThis.__mytvSpider.danmaku(String(args[0]||''),item=>{if(queue.length>=256)queue.shift();queue.push(item);});"
+                    + "if(resource==null)return JSON.stringify('');var token=String(++__mytvDanmakuSequence);__mytvDanmaku.set(token,{queue,resource});return JSON.stringify(token);}"
+                    + "if(name==='__mytvPollDanmaku'){var entry=__mytvDanmaku.get(String(args[0]));return JSON.stringify(entry?entry.queue.splice(0,64):[]);}"
+                    + "if(name==='__mytvStopDanmaku'){var token=String(args[0]),entry=__mytvDanmaku.get(token);__mytvDanmaku.delete(token);"
+                    + "if(entry&&entry.resource){if(typeof entry.resource.close==='function')await entry.resource.close();else if(typeof entry.resource==='function')await entry.resource();}return JSON.stringify({});}"
                     + "var fn=globalThis.__mytvSpider[name];if(typeof fn!=='function')return '{}';"
                     + "var value=await fn.apply(globalThis.__mytvSpider,args);if(value===undefined||value===null)value={};"
                     + "return JSON.stringify(value,function(k,v){if(v&&typeof v==='object'&&v.__mytvStreamId)return {__mytvStreamId:v.__mytvStreamId};"
@@ -782,6 +799,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                  + "const __mytvDecodeBinary=s=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;"
                 + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}return out.buffer;};"
                 + "let __mytvActiveGeneratorId=null;const __mytvGenerators=new Map();let __mytvGeneratorSequence=0;"
+                + "const __mytvDanmaku=new Map();let __mytvDanmakuSequence=0;"
                 + "const __mytvOpenStream=async(owner,u,o={})=>{if(__mytvActiveGeneratorId)owner='__generator:'+__mytvActiveGeneratorId+(owner?':'+owner:'');"
                 + "const r=JSON.parse(await __mytv_stream_open(owner,u,JSON.stringify(__mytvNet.options(o))));let closed=false;"
                 + "return {__mytvStreamId:r.id,code:r.code,headers:r.headers||{},contentType:r.contentType||'',read:async(size=65536)=>{if(closed)return null;"
@@ -1085,6 +1103,54 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         return invoke("playerContent", new Object[]{flag, id, vipFlags == null ? Collections.emptyList() : vipFlags}, 15000);
     }
 
+    /** Runs the CatVod QuickJS danmaku hook and relays bounded batches to the host. */
+    @Override public synchronized AutoCloseable danmaku(String id, Consumer<JSONObject> emit)
+            throws Exception {
+        ensureOpen();
+        if (id == null || id.trim().isEmpty() || emit == null)
+            throw new IllegalArgumentException("Danmaku ID and emit callback are required");
+        String token = decodeSpiderString(invoke("__mytvStartDanmaku", new Object[]{id}, 10000));
+        if (token.isEmpty()) return null;
+        AtomicBoolean stopped = new AtomicBoolean();
+        final ScheduledFuture<?>[] polling = new ScheduledFuture<?>[1];
+        final AutoCloseable[] ownedReference = new AutoCloseable[1];
+        AutoCloseable owned = () -> {
+            if (!stopped.compareAndSet(false, true)) return;
+            ScheduledFuture<?> task = polling[0];
+            if (task != null) task.cancel(false);
+            danmakuSubscriptions.remove(ownedReference[0]);
+            if (!closed) invoke("__mytvStopDanmaku", new Object[]{token}, 5000);
+        };
+        ownedReference[0] = owned;
+        danmakuSubscriptions.add(owned);
+        try {
+            polling[0] = DANMAKU_POLLERS.scheduleWithFixedDelay(() -> {
+                if (stopped.get() || closed) return;
+                try {
+                    String batch = invoke("__mytvPollDanmaku", new Object[]{token}, 5000);
+                    JSONArray items = new JSONArray(batch == null || batch.trim().isEmpty() ? "[]" : batch);
+                    for (int n = 0; n < items.length(); n++) {
+                        JSONObject item = items.optJSONObject(n);
+                        if (item != null && !stopped.get()) {
+                            try { emit.accept(item); }
+                            catch (RuntimeException callbackFailure) {
+                                Log.w("MyTVSpider", "Danmaku callback failed", callbackFailure);
+                            }
+                        }
+                    }
+                } catch (Exception pollFailure) {
+                    if (!stopped.get() && !closed)
+                        Log.w("MyTVSpider", "QuickJS danmaku poll failed", pollFailure);
+                }
+            }, 0, 250, TimeUnit.MILLISECONDS);
+        } catch (RuntimeException schedulingFailure) {
+            try { owned.close(); } catch (Exception ignored) { }
+            throw schedulingFailure;
+        }
+        return owned;
+    }
+
+
     /** CatVod liveContent returns raw TXT/M3U or JSON text, not a JSON-quoted string. */
     @Override public String liveContent(String url) throws Exception {
         return decodeSpiderString(invoke("liveContent", new Object[]{url == null ? "" : url}, 15000));
@@ -1128,6 +1194,12 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         if (localProxyUrl != null) VodSpiderJavaRuntime.unregisterExternalProxy(site.key, localProxyUrl);
         // Stop network work first; give the Spider's own cleanup hook a short,
         // bounded chance to release script-owned resources before native teardown.
+        for (AutoCloseable subscription : new java.util.ArrayList<>(danmakuSubscriptions)) {
+            try { subscription.close(); } catch (Exception failure) {
+                Log.w("MyTVSpider", "QuickJS danmaku close failed", failure);
+            }
+        }
+        danmakuSubscriptions.clear();
         closeAllStreams();
         moduleSources.clear();
         moduleSourceBytes.set(0);

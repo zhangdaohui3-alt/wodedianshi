@@ -510,7 +510,7 @@ public final class VodSpiderJavaRuntime implements VodSpiderRuntime {
     }
 
     /** Starts the CatVod live-danmaku hook and owns its cancellation lifecycle. */
-    public synchronized AutoCloseable danmaku(String id, Consumer<JSONObject> emit)
+    @Override public synchronized AutoCloseable danmaku(String id, Consumer<JSONObject> emit)
             throws Exception {
         ensureOpen();
         if (id == null || id.trim().isEmpty() || emit == null)

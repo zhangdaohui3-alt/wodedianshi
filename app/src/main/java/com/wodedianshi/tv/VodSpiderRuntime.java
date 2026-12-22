@@ -2,6 +2,8 @@ package com.wodedianshi.tv;
 
 import java.util.Map;
 import java.util.List;
+import java.util.function.Consumer;
+import org.json.JSONObject;
 
 /** Shared CatVod entrypoints implemented by the Java/JAR and QuickJS Spider engines. */
 public interface VodSpiderRuntime extends AutoCloseable {
@@ -11,6 +13,8 @@ public interface VodSpiderRuntime extends AutoCloseable {
     String detailContent(List<String> ids) throws Exception;
     String searchContent(String key, boolean quick, String page) throws Exception;
     String playerContent(String flag, String id, List<String> vipFlags) throws Exception;
+    /** CatVod live-danmaku subscription; null means this Spider has no live source. */
+    default AutoCloseable danmaku(String id, Consumer<JSONObject> emit) throws Exception { return null; }
     /** CatVod live-source playlist hook; VOD-only sources may keep the empty default. */
     default String liveContent(String url) throws Exception { return ""; }
     /** CatVod optional action hook used by interactive Spider sources. */
