@@ -64,6 +64,16 @@ public final class VodSpiderParserResolver {
                                    int timeoutSeconds,
                                    java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,
                                    VodSpiderRuntime runtime, Context context, String rulesJson) throws Exception {
+        return resolve(play,requestHeaders,timeoutSeconds,configuredParsers,runtime,context,rulesJson,"");
+    }
+
+    /** Applies FongMi Site.click to the selected parser; fallback parsers retain their own click. */
+    public static Resolved resolve(VodSpiderProtocol.PlayResult play,
+                                   Map<String, String> requestHeaders,
+                                   int timeoutSeconds,
+                                   java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,
+                                   VodSpiderRuntime runtime, Context context, String rulesJson,
+                                   String siteClick) throws Exception {
         if (play == null || play.kind != VodSpiderProtocol.PlayKind.NEEDS_PARSER)
             throw new IllegalArgumentException("Spider playback result does not require a parser");
         if (play.qualities.isEmpty())
@@ -77,8 +87,10 @@ public final class VodSpiderParserResolver {
         int timeoutMs = Math.min(15000, Math.max(500, timeoutSeconds * 1000));
         IOException lastFailure = null;
         boolean aggregateAttempted = false;
-        for (VodSpiderSiteConfig.ParserEndpoint candidate : candidates) {
+        for (int candidateIndex=0;candidateIndex<candidates.size();candidateIndex++) {
+            VodSpiderSiteConfig.ParserEndpoint candidate=candidates.get(candidateIndex);
             if (candidate == null) continue;
+            String parserClick=resolveParserClick(play,candidate,siteClick,candidateIndex);
             // Type-4 already races every flag-compatible type-0/1 parser.
             // Do not repeat those same requests sequentially after the race fails.
             if (aggregateAttempted && (candidate.type == 0 || candidate.type == 1)) continue;
@@ -87,7 +99,7 @@ public final class VodSpiderParserResolver {
                     if(context==null)throw new IOException("type=0网页解析需要Android WebView上下文");
                     Resolved sniffed=VodWebViewSniffer.resolve(context,candidate.url,pageUrl,
                             VodRequestHeaders.merge(requestHeaders,candidate.headers),rulesJson,
-                            candidate.click,timeoutSeconds);
+                            parserClick,timeoutSeconds);
                     return new Resolved(sniffed.url,VodRequestHeaders.merge(requestHeaders,sniffed.headers));
                 }
                 if(candidate.type==2||candidate.type==3){
@@ -103,7 +115,7 @@ public final class VodSpiderParserResolver {
                                 Math.min(extensionResult.selectedQuality,extensionResult.qualities.size()-1))).url;
                         Resolved sniffed=VodWebViewSniffer.resolveDirectPage(context,extensionPage,
                                 VodRequestHeaders.merge(requestHeaders,extensionResult.headers),
-                                rulesJson,candidate.click,timeoutSeconds);
+                                rulesJson,parserClick,timeoutSeconds);
                         return new Resolved(sniffed.url,
                                 VodRequestHeaders.merge(requestHeaders,sniffed.headers));
                     }
@@ -142,6 +154,19 @@ public final class VodSpiderParserResolver {
         throw new IOException("TVBox解析器列表没有有效的HTTP(S)解析地址");
     }
 
+    static String resolveParserClick(VodSpiderProtocol.PlayResult play,
+                                      VodSpiderSiteConfig.ParserEndpoint candidate,
+                                      String siteClick,int candidateIndex) {
+        if(candidateIndex!=0)return candidate==null?"":candidate.click;
+        String preferred=siteClick==null?"":siteClick.trim();
+        if(!preferred.isEmpty())return preferred;
+        if(play!=null&&!play.rawPayload.isEmpty())try{
+            String resultClick=new JSONObject(play.rawPayload).optString("click","").trim();
+            if(!resultClick.isEmpty())return resultClick;
+        }catch(JSONException ignored){ }
+        return "";
+    }
+
     static java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> selectCandidates(
             VodSpiderProtocol.PlayResult play,
             java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers) {
@@ -162,9 +187,14 @@ public final class VodSpiderParserResolver {
             int explicitType=explicit.startsWith("json:")?1:-1;
             VodSpiderSiteConfig.ParserEndpoint configured=findConfiguredEndpoint(
                     configuredParsers,explicitEndpoint,explicitType,play.flag);
+            // FongMi's bare HTTP playUrl is a WebView parser (type 0).
+            // CatVod's explicit json: directive is a JSON endpoint (type 1).
+            // A bare jx endpoint defaults to JSON only when no imported descriptor
+            // identifies its actual type; otherwise preserve the configured type.
+            int fallbackType=explicitType>=0?explicitType:0;
             candidates.add(configured==null
                     ?new VodSpiderSiteConfig.ParserEndpoint(
-                            explicitType==1?"Spider JSON":"Spider Web",explicitEndpoint,explicitType)
+                            fallbackType==1?"Spider JSON":"Spider Web",explicitEndpoint,fallbackType)
                     :configured);
         }
         boolean allowConfiguredFallback=explicit.isEmpty()||"1".equals(explicit)

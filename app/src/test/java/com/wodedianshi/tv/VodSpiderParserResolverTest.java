@@ -352,4 +352,35 @@ public class VodSpiderParserResolverTest {
         assertEquals("https://response.example/",result.headers.get("referer"));
     }
 
+
+    @Test public void selectedParserUsesSiteClickThenResultClickAndFallbackKeepsParserClick() throws Exception {
+        VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"click\":\"result-click\","
+                        + "\"jx\":\"https://parser.example/?url=\","
+                        + "\"url\":\"https://vip.example/watch\"}");
+        VodSpiderSiteConfig.ParserEndpoint selected=new VodSpiderSiteConfig.ParserEndpoint(
+                "selected","https://parser.example/?url=",0,Collections.emptyList(),
+                Collections.emptyMap(),"","parser-click");
+        VodSpiderSiteConfig.ParserEndpoint fallback=new VodSpiderSiteConfig.ParserEndpoint(
+                "fallback","https://fallback.example/?url=",0,Collections.emptyList(),
+                Collections.emptyMap(),"","fallback-click");
+        assertEquals("site-click",VodSpiderParserResolver.resolveParserClick(play,selected,"site-click",0));
+        assertEquals("result-click",VodSpiderParserResolver.resolveParserClick(play,selected,"",0));
+        assertEquals("fallback-click",VodSpiderParserResolver.resolveParserClick(play,fallback,"site-click",1));
+    }
+
+
+    @Test public void bareSpiderJxWithoutConfiguredDescriptorUsesFongMiWebParser() throws Exception {
+        VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":1,\"jx\":\"https://web.example/parse?url=\","
+                        + "\"url\":\"https://vip.example/watch\"}");
+        java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
+                VodSpiderParserResolver.selectCandidates(play,Collections.emptyList());
+        assertEquals(1,selected.size());
+        assertEquals("Spider Web",selected.get(0).name);
+        assertEquals(0,selected.get(0).type);
+        assertEquals("https://web.example/parse?url=",selected.get(0).url);
+    }
+
+
 }
