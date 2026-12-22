@@ -314,9 +314,31 @@ public final class VodSpiderParserResolver {
         String endpoint=fragment<0?url:url.substring(0,fragment);
         String separator=endpoint.indexOf('?')<0?"?":
                 (endpoint.endsWith("?")||endpoint.endsWith("&")?"":"&");
-        String encoded=android.util.Base64.encodeToString(ext.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP);
+        String encoded=encodeUrlSafeNoPadding(ext.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         return endpoint+separator+"cat_ext="+encoded+suffix;
+    }
+
+    /** Pure-Java URL-safe Base64 encoder: works on API 23 and in local JVM tests. */
+    private static String encodeUrlSafeNoPadding(byte[] input) {
+        final char[] alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".toCharArray();
+        StringBuilder output=new StringBuilder((input.length*4+2)/3);
+        int index=0;
+        while(index+3<=input.length){
+            int value=((input[index]&0xff)<<16)|((input[index+1]&0xff)<<8)|(input[index+2]&0xff);
+            output.append(alphabet[(value>>>18)&63]).append(alphabet[(value>>>12)&63])
+                    .append(alphabet[(value>>>6)&63]).append(alphabet[value&63]);
+            index+=3;
+        }
+        int remaining=input.length-index;
+        if(remaining==1){
+            int value=(input[index]&0xff)<<16;
+            output.append(alphabet[(value>>>18)&63]).append(alphabet[(value>>>12)&63]);
+        }else if(remaining==2){
+            int value=((input[index]&0xff)<<16)|((input[index+1]&0xff)<<8);
+            output.append(alphabet[(value>>>18)&63]).append(alphabet[(value>>>12)&63])
+                    .append(alphabet[(value>>>6)&63]);
+        }
+        return output.toString();
     }
 
     /** Resolve a T4 API response that explicitly supplies its own HTTP jx endpoint. */
