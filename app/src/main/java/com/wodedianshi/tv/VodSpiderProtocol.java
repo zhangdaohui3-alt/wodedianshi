@@ -196,9 +196,10 @@ public final class VodSpiderProtocol {
             String type=firstNonEmpty(item,"type").toLowerCase(java.util.Locale.ROOT);
             if(!("opening".equals(type)||"middle".equals(type)||"ending".equals(type)))continue;
             if(!item.has("start"))continue;
-            long start=nonNegativeLong(item.opt("start"));
+            long start=strictNonNegativeLong(item.opt("start"));
             if(start<0L)continue;
-            long end=item.has("end")?nonNegativeLong(item.opt("end")):-1L;
+            long end=item.has("end")?strictNonNegativeLong(item.opt("end")):-1L;
+            if(item.has("end")&&end<0L)continue;
             if(end>=0L&&end<=start)continue;
             if(end<0L&&!"ending".equals(type))continue;
             result.add(new SkipSegment(type,start,end));
@@ -294,6 +295,14 @@ public final class VodSpiderProtocol {
             return "1".equals(text) || "true".equalsIgnoreCase(text);
         }
         return false;
+    }
+
+    private static long strictNonNegativeLong(Object value) {
+        try {
+            long parsed=value instanceof Number ? ((Number)value).longValue()
+                    : Long.parseLong(String.valueOf(value));
+            return parsed<0L?-1L:parsed;
+        } catch(RuntimeException invalid) { return -1L; }
     }
 
     private static long nonNegativeLong(Object value) {
