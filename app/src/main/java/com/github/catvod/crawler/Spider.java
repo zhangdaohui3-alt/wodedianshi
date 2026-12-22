@@ -69,8 +69,10 @@ public abstract class Spider implements AutoCloseable {
     }
 
     public String proxyUrl(Map<String, String> params, boolean local) {
+        if (siteKey == null || siteKey.trim().isEmpty())
+            throw new IllegalStateException("Spider siteKey is not initialized");
         if (params == null) params = Collections.emptyMap();
-        Uri.Builder url = Uri.parse(Proxy.getUrl(local)).buildUpon();
+        Uri.Builder url = Uri.parse(Proxy.getUrl(siteKey, local)).buildUpon();
         url.appendQueryParameter("do", "jar");
         url.appendQueryParameter("siteKey", siteKey);
         for (Map.Entry<?, ?> entry : params.entrySet()) appendProxyParam(url, entry.getKey(), entry.getValue());
