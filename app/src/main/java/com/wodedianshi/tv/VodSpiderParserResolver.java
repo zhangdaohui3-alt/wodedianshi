@@ -128,7 +128,7 @@ public final class VodSpiderParserResolver {
                 if(candidate.type==4){
                     aggregateAttempted = true;
                     return resolveAggregate(play.flag,pageUrl,requestHeaders,timeoutSeconds,
-                            configuredParsers,context,rulesJson);
+                            configuredParsers,context,rulesJson,siteClick);
                 }
                 if(candidate.type!=1||!isHttpUrlTemplate(candidate.url))continue;
                 String requestUrl = buildRequestUrl(candidate.url,pageUrl);
@@ -257,7 +257,7 @@ public final class VodSpiderParserResolver {
     private static Resolved resolveAggregate(String flag,String pageUrl,
             Map<String,String> requestHeaders,int timeoutSeconds,
             java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,
-            Context context,String rulesJson) throws Exception {
+            Context context,String rulesJson,String siteClick) throws Exception {
         java.util.ArrayList<VodSpiderSiteConfig.ParserEndpoint> endpoints=new java.util.ArrayList<>();
         if(configuredParsers!=null)for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers)
             if(parser!=null&&(parser.type==0||parser.type==1)&&isHttpUrlTemplate(parser.url)
@@ -272,8 +272,10 @@ public final class VodSpiderParserResolver {
                 futures.add(completion.submit(()->{
                     if(endpoint.type==0){
                         if(context==null)throw new IOException("type=4网页候选缺少WebView上下文");
+                        String click=siteClick==null||siteClick.trim().isEmpty()
+                                ?endpoint.click:siteClick.trim();
                         return VodWebViewSniffer.resolve(context,endpoint.url,pageUrl,
-                                VodRequestHeaders.merge(requestHeaders,endpoint.headers),rulesJson,endpoint.click,
+                                VodRequestHeaders.merge(requestHeaders,endpoint.headers),rulesJson,click,
                                 Math.max(1,timeoutMs/1000));
                     }
                     return resolveJsonEndpoint(endpoint,pageUrl,requestHeaders,timeoutMs);
@@ -310,7 +312,9 @@ public final class VodSpiderParserResolver {
             throw new IOException(endpoint.name+" 返回HTTP "+response.statusCode);
         Resolved parsed=parseResponse(response.bodyUtf8());
         if(parsed==null)throw new IOException(endpoint.name+" 未返回可播放地址");
-        return new Resolved(parsed.url,VodRequestHeaders.merge(requestHeaders,parsed.headers));
+        // Parser-specific headers are part of the playback contract too; do not
+        // lose them after using them to fetch the parser response.
+        return new Resolved(parsed.url,mergeParserResultHeaders(requestHeaders,endpoint.headers,parsed.headers));
     }
 
     private static boolean isSupportedCandidate(VodSpiderSiteConfig.ParserEndpoint parser,String flag){
@@ -414,6 +418,11 @@ public final class VodSpiderParserResolver {
         Resolved parsed=parseResponse(response.bodyUtf8());
         if(parsed==null)throw new IOException("T4外部解析器未返回可播放媒体地址");
         return new Resolved(parsed.url,VodRequestHeaders.merge(requestHeaders,parsed.headers));
+    }
+
+    static Map<String,String> mergeParserResultHeaders(Map<String,String> requestHeaders,
+            Map<String,String> parserHeaders,Map<String,String> responseHeaders) {
+        return VodRequestHeaders.merge(VodRequestHeaders.merge(requestHeaders,parserHeaders),responseHeaders);
     }
 
     static String buildRequestUrl(String parser, String mediaPageUrl) throws Exception {
