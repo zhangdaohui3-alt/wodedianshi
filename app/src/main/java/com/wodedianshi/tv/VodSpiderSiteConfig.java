@@ -226,18 +226,18 @@ public final class VodSpiderSiteConfig {
     public VodSpiderSiteConfig withName(String repositoryName) {
         String prefix=repositoryName==null||repositoryName.trim().isEmpty()?"":repositoryName.trim()+" · ";
         return new VodSpiderSiteConfig(key,prefix+name,api,jar,ext,timeoutSeconds,
-                searchable,quickSearch,changeable,headers,parsers,rulesJson);
+                searchable,quickSearch,changeable,click,headers,parsers,rulesJson);
     }
 
     public VodSpiderSiteConfig withJar(String resolvedJar) {
         return new VodSpiderSiteConfig(key,name,api,resolvedJar,ext,timeoutSeconds,
-                searchable,quickSearch,changeable,headers,parsers,rulesJson);
+                searchable,quickSearch,changeable,click,headers,parsers,rulesJson);
     }
 
     /** Returns the same descriptor with a config-relative script/API URL resolved. */
     public VodSpiderSiteConfig withApi(String resolvedApi) {
         return new VodSpiderSiteConfig(key,name,resolvedApi,jar,ext,timeoutSeconds,
-                searchable,quickSearch,changeable,headers,parsers,rulesJson);
+                searchable,quickSearch,changeable,click,headers,parsers,rulesJson);
     }
 
     /** Stable, non-executable descriptor snapshot for the separate Spider registry. */
