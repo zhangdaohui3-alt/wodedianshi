@@ -19,6 +19,8 @@ import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.CookiePolicy;
 import java.util.Collections;
@@ -221,6 +223,13 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             String url = stringArg(args, 0), body = stringArg(args, 1), headers = stringArg(args, 2);
             return async(() -> net.post(url, body, headerMap(headers)));
         })), 5000);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_download", asyncFunction(args -> {
+            String owner = stringArg(args, 0), url = stringArg(args, 1);
+            String path = stringArg(args, 2), options = stringArg(args, 3);
+            Net client = owner.isEmpty() ? net : requireSession(owner);
+            File target = resolveDownloadTarget(com.github.catvod.Runtime.context().getCacheDir(), path);
+            return async(() -> { client.download(url, options, target); return target.getAbsolutePath(); });
+        })), 5000);
 
         await((Future<?>) bindAsync.invoke(engine, "__mytv_session_req", asyncFunction(args -> {
             Net session = requireSession(stringArg(args, 0));
@@ -377,6 +386,19 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
             this.ownerSession = ownerSession;
             this.ownerGenerator = ownerGenerator;
         }
+    }
+
+    static File resolveDownloadTarget(File cacheDirectory, String path) throws IOException {
+        if (cacheDirectory == null || path == null || path.trim().isEmpty())
+            throw new IllegalArgumentException("Spider download path is required");
+        File relative = new File(path.trim());
+        if (relative.isAbsolute()) throw new IllegalArgumentException("Spider download path must be relative to app cache");
+        File root = cacheDirectory.getCanonicalFile();
+        File target = new File(root, path.trim()).getCanonicalFile();
+        String rootPath = root.getPath();
+        if (target.equals(root) || !target.getPath().startsWith(rootPath + File.separator))
+            throw new IllegalArgumentException("Spider download path escapes app cache");
+        return target;
     }
 
     private String openStreamHandle(String owner, String url, String options) throws Exception {
@@ -787,6 +809,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "stream:async(u,o={})=>__mytvStream('',u,o),"
                 + "get:async(u,h={})=>await __mytv_get(u,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
                 + "post:async(u,b,h={})=>await __mytv_post(u,b,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{}))),"
+                + "download:async(u,path,o={})=>__mytv_download('',u,path,JSON.stringify(__mytvNet.options(o))),"
                 + "getCookie:u=>__mytv_cookie_get(u),setCookie:(u,c)=>__mytv_cookie_set(u,c),"
                 + "getUserAgent:()=>globalThis.__mytvUserAgent};"
                 + "let __mytvSocketSequence=0;const __mytvSocketCallbacks=new Map();"
@@ -836,6 +859,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "if(r.encoding==='base64'){const s=r.content||'',a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';const pad=s.endsWith('==')?2:s.endsWith('=')?1:0;"
                 + "const out=new Uint8Array((s.length*3>>2)-pad);let acc=0,bits=0,pos=0;for(let i=0;i<s.length;i++){const c=s.charAt(i);if(c==='=')break;const v=a.indexOf(c);if(v<0)continue;acc=(acc<<6)|v;bits+=6;if(bits>=8){bits-=8;out[pos++]=(acc>>bits)&255;}}r.content=out.buffer;}return r;},"
                 + "json:async(u,o={})=>{check();return JSON.parse(await __mytv_session_json(id,u,JSON.stringify(__mytvNet.options(o))));},"
+                + "download:async(u,path,o={})=>{check();return __mytv_download(id,u,path,JSON.stringify(__mytvNet.options(o)));},"
                 + "ws:async(u,o={})=>{check();return JSON.parse(await __mytv_session_ws(id,u,JSON.stringify(__mytvNet.options(o))));},connect:(u,o,cb)=>{check();return __mytvConnect(id,u,o,cb)},"
                 + "getCookie:u=>{check();return __mytv_session_cookie_get(id,u);},setCookie:(u,c)=>{check();return __mytv_session_cookie_set(id,u,c);},"
                 + "openStream:(u,o={})=>{check();return __mytvOpenStream(id,u,o);}," 
