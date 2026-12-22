@@ -51,6 +51,9 @@ import master.flame.danmaku.ui.widget.DanmakuView;
  */
 final class VodDanmakuController {
     private static final int MAX_XML_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_DANMAKU_ITEMS = 20000;
+    private static final float MIN_TEXT_SIZE_PX = 8f;
+    private static final float MAX_TEXT_SIZE_PX = 48f;
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService loader = Executors.newSingleThreadExecutor(r -> {
@@ -66,7 +69,7 @@ final class VodDanmakuController {
     private final ArrayList<VodSpiderProtocol.DanmakuSource> sources = new ArrayList<>();
     private FrameLayout container;
     private DanmakuView view;
-    private okhttp3.Call activeCall;
+    private volatile okhttp3.Call activeCall;
     private long generation;
     private long startPositionMs;
     private int sourceIndex;
@@ -117,7 +120,8 @@ final class VodDanmakuController {
             return;
         }
         final String url = sources.get(sourceIndex++).url;
-        loader.execute(() -> {
+        try {
+            loader.execute(() -> {
             byte[] xml = null;
             okhttp3.Call call = null;
             try {
@@ -131,7 +135,17 @@ final class VodDanmakuController {
                     }
                 }
                 call = http.newCall(request.build());
+                if (released || owner != generation) {
+                    call.cancel();
+                    return;
+                }
                 activeCall = call;
+                // Close the race where release() runs between the first check and publication.
+                if (released || owner != generation) {
+                    if (activeCall == call) activeCall = null;
+                    call.cancel();
+                    return;
+                }
                 try (Response response = call.execute()) {
                     if (!response.isSuccessful()) throw new java.io.IOException(
                             "danmaku HTTP " + response.code());
@@ -164,7 +178,10 @@ final class VodDanmakuController {
                 }
                 prepare(result, owner, headers);
             });
-        });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException stopped) {
+            // Playback teardown may shut down the loader while a late source fallback is queued.
+        }
     }
 
     private void prepare(byte[] xml, long owner, Map<String, String> headers) {
@@ -239,17 +256,22 @@ final class VodDanmakuController {
         volatile int parsedCount;
         BiliXmlParser(byte[] xml) { this.xml = xml; }
 
+        private static void setFeature(SAXParserFactory factory, String name, boolean value) {
+            try { factory.setFeature(name, value); } catch (Exception ignored) { }
+        }
+
         @Override protected Danmakus parse() {
             Danmakus result = new Danmakus(IDanmakus.ST_BY_TIME, false,
                     mContext.getBaseComparator());
             try {
                 SAXParserFactory factory = SAXParserFactory.newInstance();
                 factory.setNamespaceAware(false);
-                try {
-                    factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-                    factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-                    factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-                } catch (Exception ignored) {}
+                // Treat provider XML as untrusted input: no DTD, external entities or external fetches.
+                setFeature(factory, javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+                setFeature(factory, "http://apache.org/xml/features/disallow-doctype-decl", true);
+                setFeature(factory, "http://xml.org/sax/features/external-general-entities", false);
+                setFeature(factory, "http://xml.org/sax/features/external-parameter-entities", false);
+                setFeature(factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
                 XMLReader reader = factory.newSAXParser().getXMLReader();
                 reader.setContentHandler(new DefaultHandler() {
                     private BaseDanmaku current;
@@ -262,6 +284,7 @@ final class VodDanmakuController {
                         String[] fields = p.split(",");
                         if (fields.length < 4) return;
                         try {
+                            if (parsedCount >= MAX_DANMAKU_ITEMS) return;
                             int type = Integer.parseInt(fields[1]);
                             if (type != BaseDanmaku.TYPE_SCROLL_RL
                                     && type != BaseDanmaku.TYPE_SCROLL_LR
@@ -270,7 +293,9 @@ final class VodDanmakuController {
                             current = mContext.mDanmakuFactory.createDanmaku(type, mContext);
                             if (current == null) return;
                             current.setTime((long) (Double.parseDouble(fields[0]) * 1000d));
-                            current.textSize = Float.parseFloat(fields[2]) * (mDispDensity - 0.6f);
+                            float requestedSize = Float.parseFloat(fields[2]) * (mDispDensity - 0.6f);
+                            current.textSize = Math.max(MIN_TEXT_SIZE_PX,
+                                    Math.min(MAX_TEXT_SIZE_PX, requestedSize));
                             current.textColor = (int) (Long.parseLong(fields[3]) & 0xffffffffL);
                             current.textShadowColor = current.textColor <= Color.BLACK
                                     ? Color.WHITE : Color.BLACK;
