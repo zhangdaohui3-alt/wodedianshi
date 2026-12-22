@@ -53,4 +53,24 @@ public class VodLibVlcRetryPolicyTest {
         assertTrue(VodLibVlcRetryPolicy.shouldRetrySoftwareDecoder(
                 false, "https://media.example/movie.m3u8", null));
     }
+
+    @Test public void networkTransportFailuresTryAnotherRouteBeforeChangingEngine() {
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(
+                0, "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(
+                0, "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT"));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(
+                0, "ERROR_CODE_IO_BAD_HTTP_STATUS"));
+        assertTrue(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(
+                0, "ERROR_CODE_IO_FILE_NOT_FOUND"));
+    }
+
+    @Test public void decoderFailuresKeepSameRouteEngineFallbackAvailable() {
+        assertFalse(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(
+                0, "ERROR_CODE_DECODING_FAILED"));
+        assertFalse(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(
+                0, "ERROR_CODE_AUDIO_TRACK_INIT_FAILED"));
+        assertFalse(VodLibVlcRetryPolicy.shouldTryAlternateRouteBeforeEngineFallback(200,
+                "ERROR_CODE_DECODING_FAILED"));
+    }
 }
