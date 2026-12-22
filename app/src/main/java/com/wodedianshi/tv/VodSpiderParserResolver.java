@@ -186,7 +186,7 @@ public final class VodSpiderParserResolver {
             // them here makes otherwise identical explicit jx URLs behave differently.
             int explicitType=explicit.startsWith("json:")?1:0;
             VodSpiderSiteConfig.ParserEndpoint configured=findConfiguredEndpoint(
-                    configuredParsers,explicitEndpoint,explicitType,play.flag);
+                    configuredParsers,explicitEndpoint,play.flag);
             candidates.add(configured==null
                     ?new VodSpiderSiteConfig.ParserEndpoint(
                             explicitType==1?"Spider JSON":"Spider Web",explicitEndpoint,explicitType)
@@ -225,10 +225,14 @@ public final class VodSpiderParserResolver {
     }
     private static VodSpiderSiteConfig.ParserEndpoint findConfiguredEndpoint(
             java.util.List<VodSpiderSiteConfig.ParserEndpoint> configuredParsers,
-            String url,int type,String flag) {
+            String url,String flag) {
         if(configuredParsers==null)return null;
+        // An explicit jx URL identifies the endpoint, not necessarily its parser
+        // implementation type. Reuse the exact configured descriptor (including
+        // type, flags, headers, ext and click) when its URL and flag match.
         for(VodSpiderSiteConfig.ParserEndpoint parser:configuredParsers)
-            if(isSupportedCandidate(parser,flag)&&parser.type==type&&parser.url.equals(url))
+            if(parser!=null&&parser.url.equals(url)
+                    &&(parser.flags.isEmpty()||parser.flags.contains(flag)))
                 return parser;
         return null;
     }
