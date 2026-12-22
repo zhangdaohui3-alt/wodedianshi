@@ -26,12 +26,17 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -52,6 +57,11 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         thread.setDaemon(true);
         return thread;
     });
+    private static final ScheduledExecutorService DANMAKU_POLLERS = Executors.newScheduledThreadPool(2, task -> {
+        Thread thread = new Thread(task, "MyTV QuickJS danmaku bridge");
+        thread.setDaemon(true);
+        return thread;
+    });
     private static final ExecutorService SOCKET_CALLBACKS = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "MyTV QuickJS WebSocket callbacks");
         thread.setDaemon(true);
@@ -64,6 +74,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
     private final Local local;
     private final Map<String, Net> sessions = new ConcurrentHashMap<>();
     private final Map<String, NetSocket> socketHandles = new ConcurrentHashMap<>();
+    private final Set<AutoCloseable> danmakuSubscriptions = Collections.newSetFromMap(new ConcurrentHashMap<AutoCloseable, Boolean>());
     private final Map<String, String> moduleSources = new ConcurrentHashMap<>();
     private final AtomicLong moduleSourceBytes = new AtomicLong();
     private static final int MAX_MODULE_COUNT = 64;
