@@ -233,7 +233,7 @@ public final class VodSpiderSiteConfig {
     /** Returns the same descriptor with a config-relative script/API URL resolved. */
     public VodSpiderSiteConfig withApi(String resolvedApi) {
         return new VodSpiderSiteConfig(key,name,resolvedApi,jar,ext,timeoutSeconds,
-                searchable,quickSearch,headers,parsers,rulesJson);
+                searchable,quickSearch,changeable,headers,parsers,rulesJson);
     }
 
     /** Stable, non-executable descriptor snapshot for the separate Spider registry. */
