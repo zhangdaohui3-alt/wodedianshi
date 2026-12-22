@@ -203,6 +203,8 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         Method bindAsync = type.getMethod("bindAsync", String.class, asyncType);
         Class<?> functionType = Class.forName(QUICK_JS_CLASS + "$Function");
         Method bind = type.getMethod("bind", String.class, functionType);
+        await((Future<?>) bindAsync.invoke(engine, "__mytv_dialog", asyncFunction(args ->
+                VodSpiderDialogBridge.show(stringArg(args, 0), null))), 5000);
         await((Future<?>) bindAsync.invoke(engine, "__mytv_json", asyncFunction(args -> {
             String url = stringArg(args, 0), options = stringArg(args, 1);
             return async(() -> net.json(url, options));
@@ -738,7 +740,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         StringBuffer output = new StringBuffer();
         java.util.Set<String> supported = new java.util.HashSet<>(java.util.Arrays.asList(
                 "Spider", "net", "local", "js", "htmlQuery", "proxyUrl", "link", "page",
-                "aesX", "md5X", "sha256X", "randomX"));
+                "aesX", "md5X", "sha256X", "randomX", "dialog"));
         while (matcher.find()) {
             StringBuilder bindings = new StringBuilder();
             for (String raw : matcher.group(1).split(",")) {
@@ -848,7 +850,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "trace:(...a)=>__mytv_log('debug',...a),assert:(ok,...a)=>{if(!ok)__mytv_log('error',...a);},clear:()=>{}};"
                 + "const __mytvLocal={get:k=>{const v=__mytv_local_get(k);return v===null?null:JSON.parse(v);},"
                 + "set:(k,v)=>__mytv_local_set(k,JSON.stringify(v)),delete:k=>__mytv_local_delete(k)};"
-                + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;this.siteKey=globalThis.__mytvSiteKey;"
+                + "globalThis.Spider=class Spider{constructor(){this.net=__mytvNet;this.local=__mytvLocal;this.dialog=globalThis.dialog;this.siteKey=globalThis.__mytvSiteKey;"
                 + "this.js={eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}};}"
                 + "proxyUrl(params={},local=true){return __mytv_proxy_url(JSON.stringify(params||{}),local);} "
                 + "link(name,target){return globalThis.link(name,target);} page(items,pg,limit,total){return globalThis.page(items,pg,limit,total);}"
@@ -866,7 +868,9 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "globalThis.randomX=(n=16)=>Array.from({length:n},()=>Math.floor(Math.random()*16).toString(16)).join('');"
                 + "globalThis.htmlQuery=(source,plan)=>JSON.parse(__mytv_html_query(source,JSON.stringify(plan)));"
                 + "globalThis.proxyUrl=(params={},local=true)=>__mytv_proxy_url(JSON.stringify(params||{}),local);"
-                + "globalThis.__mytvCatVod={Spider:globalThis.Spider,net:__mytvNet,local:__mytvLocal,proxyUrl:globalThis.proxyUrl,"
+                + "globalThis.dialog=(options,callback)=>{if(typeof callback==='function')return Promise.reject(new Error('MyTV Spider Dialog 暂不支持动态 callback'));"
+                + "return __mytv_dialog(JSON.stringify(options||{})).then(value=>value?JSON.parse(value):null);};"
+                + "globalThis.__mytvCatVod={Spider:globalThis.Spider,net:__mytvNet,local:__mytvLocal,proxyUrl:globalThis.proxyUrl,dialog:globalThis.dialog,"
                 + "js:{eval:async(source,options={})=>{if(options.globals)Object.assign(globalThis,options.globals);return eval(source);}},"
                 + "htmlQuery:globalThis.htmlQuery,link:globalThis.link,page:globalThis.page,aesX:globalThis.aesX,"
                 + "md5X:globalThis.md5X,sha256X:globalThis.sha256X,randomX:globalThis.randomX};";

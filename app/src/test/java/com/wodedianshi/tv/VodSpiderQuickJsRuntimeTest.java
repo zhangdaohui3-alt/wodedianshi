@@ -36,7 +36,7 @@ public class VodSpiderQuickJsRuntimeTest {
 
     @Test public void rejectsUnsupportedCatVodImportsExplicitly() {
         try {
-            VodSpiderQuickJsRuntime.transformSource("import {Spider, dialog} from 'catvod'; export default class Demo {}");
+            VodSpiderQuickJsRuntime.transformSource("import {Spider, qrcode} from 'catvod'; export default class Demo {}");
             fail("unsupported host helpers must fail during import validation");
         } catch (IllegalArgumentException expected) {
             assertTrue(expected.getMessage().contains("尚不支持 catvod 导入项"));
@@ -224,4 +224,15 @@ public class VodSpiderQuickJsRuntimeTest {
             assertTrue(expected.getMessage().contains("export default class"));
         }
     }
+
+    @Test public void exposesCatVodDialogImportAndInstanceHelper() {
+        String transformed = VodSpiderQuickJsRuntime.transformSource(
+                "import {Spider, dialog} from 'catvod'; export default class Demo extends Spider {}");
+        assertTrue(transformed.contains("const {Spider,dialog}=globalThis.__mytvCatVod;"));
+        String prelude = VodSpiderQuickJsRuntime.prelude();
+        assertTrue(prelude.contains("globalThis.dialog=(options,callback)=>"));
+        assertTrue(prelude.contains("this.dialog=globalThis.dialog"));
+        assertTrue(prelude.contains("dialog:globalThis.dialog"));
+    }
+
 }
