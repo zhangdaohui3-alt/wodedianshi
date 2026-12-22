@@ -2872,6 +2872,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               expanded,spiderExpanded,System.currentTimeMillis());
         }
         final boolean depotRecordSaved=depotSaved;
+        final boolean hasDepotUrl=effectiveMultiRepo&&!configBaseUrl.isEmpty();
         final int recognized=expanded.size();
         final int spiderRecognized=spiderExpanded.size();
         final int skipped=rejected+configFailures;
@@ -2882,7 +2883,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             toast("影视源配置无法完整保存，本次导入未确认成功；请检查后重试");
             return;
           }
-          if(effectiveMultiRepo&&!configBaseUrl.isEmpty()&&!depotRecordSaved){
+          if(hasDepotUrl&&!depotRecordSaved){
             toast("站点已导入，但影视仓管理记录保存失败；请重新导入仓库地址");
             return;
           }
