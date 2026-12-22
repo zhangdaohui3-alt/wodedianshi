@@ -108,7 +108,7 @@ public class SourceUpdateWorker extends Worker {
    * thread and owns lifecycle cancellation. All source network work shares
    * the existing process gate; a busy request never waits on that thread. */
   static final class SingleRefreshResult {
-    enum Status { BUSY, DEFERRED, FULL, NO_NEW_SOURCE, SAVED }
+    enum Status { BUSY, DEFERRED, FULL, NO_CAPACITY, NO_NEW_SOURCE, SAVED }
     final Status status;
     final int candidates,checked,validated,added,savedChecked,savedConclusive,savedHealthy;
     final long catalogueVersion;
@@ -249,13 +249,21 @@ public class SourceUpdateWorker extends Worker {
       eligible.remove(SourceSelectionPolicy.endpointKey(row.primaryUrl));
       if(playingUrl!=null&&!playingUrl.isEmpty())
         eligible.remove(SourceSelectionPolicy.endpointKey(playingUrl));
+      int slotsNeeded=SingleChannelRefreshPolicy.candidateSlotsNeeded(
+          existing.size(),MAX_SOURCES_PER_CHANNEL,eligible.size());
+      // A full channel with no independently confirmed failed route has nowhere
+      // safe to publish a replacement. Do not spend up to two minutes scanning
+      // every public feed only to discard all candidates at the capacity gate.
+      if(slotsNeeded==0)
+        return new SingleRefreshResult(SingleRefreshResult.Status.NO_CAPACITY,0,0,0,0,
+            expectedVersion,savedConclusive<existing.size(),Collections.emptyMap(),
+            Collections.emptyMap(),savedChecked,savedConclusive,savedHealthy);
       // Discover from the complete configured public-feed rotation, then keep
       // checking candidates until every free/repairable slot is filled or the
       // bounded recovery deadline is reached (not merely the first eight rows).
       SingleChannelCandidateSearch.SearchResult found=SingleChannelCandidateSearch.searchCached(
           context,channelId,target,existing,SingleChannelCandidateSearch.MAX_CANDIDATES,paused);
       SingleChannelCandidateSearch.tryOnlineFallback(found,target,existing,false,paused);
-      int slotsNeeded=Math.max(0,MAX_SOURCES_PER_CHANNEL-existing.size()+eligible.size());
       final int limit=SingleChannelCandidateSearch.MAX_CANDIDATES;
       int checked=0;
       boolean cachedConclusive=true;

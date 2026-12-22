@@ -8,6 +8,11 @@ import java.util.List;
 /** Conservative bounded refresh plan for an explicit single-station refresh. */
 public final class SingleChannelRefreshPolicy {
     private SingleChannelRefreshPolicy(){}
+    /** Number of candidates worth probing after confirmed failed routes are eligible for replacement. */
+    static int candidateSlotsNeeded(int existingCount,int maximum,int replaceableCount){
+        if(maximum<=0)return 0;
+        return Math.max(0,maximum-Math.max(0,existingCount)+Math.max(0,replaceableCount));
+    }
     /** The same request deadline applies to queue wait, search, probe and commit. */
     static boolean requestExpired(long now,long deadline){return now>=deadline;}
     /** Explicit current-channel refresh is user-requested work, not background discovery.

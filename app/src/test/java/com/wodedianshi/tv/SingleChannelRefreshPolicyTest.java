@@ -6,6 +6,13 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public class SingleChannelRefreshPolicyTest {
+    @Test public void fullChannelWithoutConfirmedFailedRoutesSkipsUnusableCandidateSearch(){
+        assertEquals(0,SingleChannelRefreshPolicy.candidateSlotsNeeded(8,8,0));
+        assertEquals(2,SingleChannelRefreshPolicy.candidateSlotsNeeded(8,8,2));
+        assertEquals(2,SingleChannelRefreshPolicy.candidateSlotsNeeded(6,8,0));
+        assertEquals(0,SingleChannelRefreshPolicy.candidateSlotsNeeded(9,8,0));
+    }
+
     @org.junit.Test public void refreshDeadlineAppliesThroughoutRequest(){
         org.junit.Assert.assertFalse(SingleChannelRefreshPolicy.requestExpired(89999L,90000L));
         org.junit.Assert.assertTrue(SingleChannelRefreshPolicy.requestExpired(90000L,90000L));
