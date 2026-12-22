@@ -99,7 +99,48 @@ public final class VodSpiderRegistryStore {
     public static List<VodSpiderSiteConfig> load(Context context) {
         ArrayList<VodSpiderSiteConfig> result = new ArrayList<>();
         for (Entry entry : loadAll(context)) if (entry.enabled) result.add(entry.site);
+        sortByPlaybackHealth(context, result);
         return result;
+    }
+
+    /**
+     * Keep Spider repositories in proven playback order. API catalogue health and
+     * actual playback-output health are independent circuits, just like CMS/T4.
+     * Never discard an enabled provider: unhealthy entries remain available as fallbacks.
+     */
+    static void sortByPlaybackHealth(Context context, List<VodSpiderSiteConfig> sites) {
+        if (context == null || sites == null || sites.size() < 2) return;
+        final java.util.HashMap<String, VodSourceHealthPolicy.Snapshot> api = new java.util.HashMap<>();
+        final java.util.HashMap<String, VodSourceHealthPolicy.Snapshot> output = new java.util.HashMap<>();
+        for (VodSpiderSiteConfig site : sites) {
+            if (site == null || site.key == null || site.key.trim().isEmpty()) continue;
+            String sourceId = "spider:" + site.key.trim();
+            api.put(sourceId, VodSourceRegistryStore.loadHealth(context, sourceId));
+            output.put(sourceId, VodSourceRegistryStore.loadHealth(context, sourceId,
+                    VodSourceRegistryStore.HealthDimension.PLAYBACK_OUTPUT));
+        }
+        java.util.Collections.sort(sites, (left, right) -> {
+            String leftId = left == null || left.key == null ? "" : "spider:" + left.key.trim();
+            String rightId = right == null || right.key == null ? "" : "spider:" + right.key.trim();
+            VodSourceHealthPolicy.Snapshot leftApi = api.get(leftId);
+            VodSourceHealthPolicy.Snapshot rightApi = api.get(rightId);
+            int compare = Integer.compare(healthRank(leftApi), healthRank(rightApi));
+            if (compare != 0) return compare;
+            compare = Integer.compare(healthRank(output.get(leftId)), healthRank(output.get(rightId)));
+            if (compare != 0) return compare;
+            long leftSuccess = Math.max(leftApi == null ? 0L : leftApi.lastSuccessAtMs,
+                    output.containsKey(leftId) ? output.get(leftId).lastSuccessAtMs : 0L);
+            long rightSuccess = Math.max(rightApi == null ? 0L : rightApi.lastSuccessAtMs,
+                    output.containsKey(rightId) ? output.get(rightId).lastSuccessAtMs : 0L);
+            return Long.compare(rightSuccess, leftSuccess);
+        });
+    }
+
+    private static int healthRank(VodSourceHealthPolicy.Snapshot snapshot) {
+        if (snapshot == null || (snapshot.lastSuccessAtMs == 0L && snapshot.lastFailureAtMs == 0L)) return 1;
+        if (snapshot.state == VodSourceHealthPolicy.State.HEALTHY) return 0;
+        if (snapshot.state == VodSourceHealthPolicy.State.DEGRADED) return 1;
+        return 2;
     }
 
     /** Changes execution eligibility only after an explicit management-screen user action. */

@@ -18,7 +18,7 @@ public final class VodSourceAlternativePolicy {
         if (value.startsWith("cms:")) return value.length() > 4;
         if (value.startsWith("t4:")) return value.length() > 3;
         String[] parts = value.split(":", -1);
-        return parts.length == 3 && "spider".equals(parts[0])
+        return (parts.length == 3 || parts.length == 5) && "spider".equals(parts[0])
                 && !parts[1].trim().isEmpty() && !parts[2].trim().isEmpty();
     }
 
