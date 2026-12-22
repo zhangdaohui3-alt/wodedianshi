@@ -2805,7 +2805,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setPositiveButton("导入",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
       String pastedConfig=input.getText().toString();
-      boolean remoteConfigUrl=pastedConfig.matches("(?is)^https?://\\S+$")\n          &&pastedConfig.matches("(?is).*(/c/|\\\\.json(?:\\\\?.*)?|/dc(?:\\\\?.*)?|config).*");
+      boolean remoteConfigUrl=pastedConfig.matches("(?is)^https?://\\\\S+$")
+          &&(pastedConfig.contains("/c/")||pastedConfig.toLowerCase(java.util.Locale.ROOT).contains(".json")
+              ||pastedConfig.contains("/dc")||pastedConfig.toLowerCase(java.util.Locale.ROOT).contains("config"));
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
       boolean multiRepo=VodMultiRepoConfigLoader.isDepot(pastedConfig);
       if(parsed.sources.isEmpty()&&pastedSpiders.isEmpty()&&!multiRepo&&!remoteConfigUrl){
