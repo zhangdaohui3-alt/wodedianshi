@@ -5268,6 +5268,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final boolean[] configuredSourceBatchComplete={true};
       final int[] configuredSourceCooldownSkipped={0};
       String searchTerm=titleSearch?category.substring("搜索：".length()).trim():"";
+      final String sourceSearchTerm=VodSearchPlan.sourceSearchKeyword(category,searchTerm);
       HashSet<String> submittedIds=new HashSet<>(),foundIds=new HashSet<>(),foundTitleKeys=new HashSet<>();
       try{
 
@@ -5396,7 +5397,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(id.isEmpty()||!submittedIds.add(id))continue;
               final org.json.JSONObject candidate=doc;
               pendingVodChecks.add(completion.submit(()->fetchAuthorizedVod(candidate,
-                  "1080P高清电影".equals(category),"4K超清电影".equals(category))));
+                  VodSearchPlan.is1080pCategory(category)||VodSearchPlan.is1080pCategory(searchTerm),
+                  "4K超清电影".equals(category)||"4K超清电影".equals(searchTerm))));
               submitted++;
             }
           }catch(Exception ignored){}
@@ -5501,6 +5503,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           int enabledSupportedSources=0;
           int eligibleSources=0;
           int enabledSpiderSources=0;
+          if(sourceBackedCatalogue)
+            VodSourceBootstrap.ensureLoaded(getApplicationContext(),url->httpGetFast(url));
           VodSourceRegistryStore.RegistrySnapshot registry=
               sourceBackedCatalogue?VodSourceRegistryStore.readRegistry(this):null;
           if(sourceBackedCatalogue&&!registry.readable){
@@ -5548,7 +5552,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     result=titleSearch?fetchT4VodSource(cmsSource,searchTerm)
                         :fetchT4VodCatalogue(cmsSource,category);
                   }else{
-                    result=titleSearch?fetchCmsVodSource(cmsSource,searchTerm)
+                    result=titleSearch?fetchCmsVodSource(cmsSource,sourceSearchTerm)
                         :fetchCmsVodCatalogue(cmsSource,category);
                   }
                   long sourceElapsed=Math.max(0L,android.os.SystemClock.elapsedRealtime()-sourceStartedAt);
