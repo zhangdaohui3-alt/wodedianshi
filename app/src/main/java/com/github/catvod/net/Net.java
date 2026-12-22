@@ -58,6 +58,9 @@ public final class Net implements AutoCloseable {
     public final Cookies cookies;
     public final String siteKey;
     private final Set<HttpURLConnection> active = ConcurrentHashMap.newKeySet();
+    // Connection registration and Net.close() must be atomic: otherwise close can
+    // sweep active just before a racing request adds its newly-created socket.
+    private final Object connectionLock = new Object();
     private final Set<Net> children = ConcurrentHashMap.newKeySet();
     private final Set<NetSocket> sockets = ConcurrentHashMap.newKeySet();
     private final Set<WebSocket> oneShotSockets = ConcurrentHashMap.newKeySet();
@@ -702,7 +705,7 @@ public final class Net implements AutoCloseable {
             HttpURLConnection connection = null;
             try {
                 connection = (HttpURLConnection) new URL(currentUrl).openConnection();
-                active.add(connection);
+                registerActiveConnection(connection);
                 if (connectionRef != null) {
                     connectionRef.set(connection);
                     if (cancellation.isCancelled()) {
@@ -855,6 +858,17 @@ public final class Net implements AutoCloseable {
         return Collections.unmodifiableMap(result);
     }
 
+    void registerActiveConnection(HttpURLConnection connection) throws IOException {
+        if (connection == null) throw new IllegalArgumentException("connection is required");
+        synchronized (connectionLock) {
+            if (closed) {
+                connection.disconnect();
+                throw new IOException("Spider Net is closed");
+            }
+            active.add(connection);
+        }
+    }
+
     private void release(HttpURLConnection connection) {
         if (connection == null) return;
         active.remove(connection);
@@ -866,16 +880,22 @@ public final class Net implements AutoCloseable {
     }
 
     @Override public void close() {
-        if (closed) return;
-        closed = true;
+        Set<HttpURLConnection> connections;
+        synchronized (connectionLock) {
+            if (closed) return;
+            closed = true;
+            connections = new java.util.HashSet<>(active);
+            active.clear();
+        }
         for (Net child : children) child.close();
         children.clear();
         for (NetSocket socket : sockets) socket.cancel();
         sockets.clear();
         for (WebSocket socket : oneShotSockets) socket.cancel();
         oneShotSockets.clear();
-        for (HttpURLConnection connection : active) release(connection);
-        active.clear();
+        for (HttpURLConnection connection : connections) {
+            if (connection != null) connection.disconnect();
+        }
         if (parent != null) parent.children.remove(this);
     }
 
