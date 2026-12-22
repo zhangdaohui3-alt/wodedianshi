@@ -3,6 +3,7 @@ package com.wodedianshi.tv;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
@@ -210,6 +211,15 @@ public final class VodSpiderDialogBridge {
             hint.setPadding(0, dp(activity, 8), 0, dp(activity, 3));
             parent.addView(hint, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            String helperText = spec.optString("helperText", "");
+            if (!helperText.isEmpty()) {
+                TextView helper = new TextView(activity);
+                helper.setText(helperText);
+                helper.setTextSize(12);
+                helper.setAlpha(0.78f);
+                parent.addView(helper, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
             boolean required = spec.optBoolean("required", false);
             if ("select".equals(type)) {
                 JSONArray options = spec.optJSONArray("options");
@@ -250,6 +260,12 @@ public final class VodSpiderDialogBridge {
                 else if (!"text".equals(type))
                     throw new IllegalArgumentException("不支持的 Dialog 输入类型：" + type);
                 edit.setText(spec.optString("value", ""));
+                if (spec.has("maxLength")) {
+                    int maxLength = spec.optInt("maxLength", -1);
+                    if (maxLength < 1 || maxLength > 65536)
+                        throw new IllegalArgumentException("Dialog maxLength 必须为 1 至 65536");
+                    edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(maxLength)});
+                }
                 edit.setEnabled(spec.optBoolean("enabled", true));
                 parent.addView(edit, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, "textarea".equals(type) ? 88 : 48)));
