@@ -2868,7 +2868,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         int spiderAdded=VodSpiderRegistryStore.merge(this,spiderExpanded);
         boolean depotSaved=true;
         if(effectiveMultiRepo&&!configBaseUrl.isEmpty()&&added>=0&&spiderAdded>=0){
-          depotSaved=VodDepotRegistryStore.recordImport(this,configBaseUrl,configBaseUrl,
+          depotSaved=VodDepotRegistryStore.recordImport(this,"",configBaseUrl,
               expanded,spiderExpanded,System.currentTimeMillis());
         }
         final boolean depotRecordSaved=depotSaved;
@@ -2944,20 +2944,63 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               if(which<0||which>=snapshot.depots.size())return;
               VodDepotRegistryStore.Depot depot=snapshot.depots.get(which);
               String toggle=depot.enabled?"停用此仓库":"启用此仓库";
-              String[] actions={toggle,"移除仓库记录","取消"};
+              String[] actions={toggle,"更新仓库配置","移除仓库记录","取消"};
               new AlertDialog.Builder(this).setTitle(depot.name)
                   .setMessage(depot.url+"\n\n仓库开关会同步调整该仓库导入的站点；共享站点只要仍被其他启用仓库引用，就会继续启用。移除仓库记录不会删除已导入站点。")
                   .setItems(actions,(ad,action)->{
-                    if(action==2)return;
-                    if(action==1){
+                    if(action==3)return;
+                    if(action==2){
                       new AlertDialog.Builder(this).setTitle("移除影视仓")
                           .setMessage("只移除仓库管理记录，保留已经导入的站点，避免误删其他仓库或手动源共用的地址。")
                           .setNegativeButton("取消",null)
                           .setPositiveButton("移除",(cd,cw)->runDepotManagementAction(depot,false,true)).show();
-                    }else runDepotManagementAction(depot,!depot.enabled,false);
+                    }else if(action==1)refreshVodDepotConfig(depot);
+                    else runDepotManagementAction(depot,!depot.enabled,false);
                   }).show();
             }).setNeutralButton("返回来源分类",(d,w)->manageVodSources())
             .setNegativeButton("关闭",null).show();
+      });
+    });
+  }
+
+  /** Re-fetches the saved top-level depot URL and merges its child sites without losing local switches. */
+  private void refreshVodDepotConfig(VodDepotRegistryStore.Depot depot){
+    if(depot==null)return;
+    toast("正在更新影视仓配置…");
+    worker.execute(()->{
+      String failure=null;
+      int sourceCount=0,spiderCount=0,added=0,spiderAdded=0;
+      try{
+        String payload=httpGetFast(depot.url);
+        if(!VodMultiRepoConfigLoader.isDepot(payload))
+          throw new IOException("地址返回的不是 TVBox 多仓配置");
+        VodMultiRepoConfigLoader.Result expanded=VodMultiRepoConfigLoader.load(
+            payload,depot.url,url->httpGetFast(url));
+        sourceCount=expanded.sources.size();
+        spiderCount=expanded.spiders.size();
+        if(sourceCount==0&&spiderCount==0)
+          throw new IOException(expanded.failures.isEmpty()?"仓库没有识别到站点":expanded.failures.get(0));
+        added=VodSourceRegistryStore.merge(getApplicationContext(),expanded.sources);
+        spiderAdded=VodSpiderRegistryStore.merge(getApplicationContext(),expanded.spiders);
+        if(added<0||spiderAdded<0)throw new IOException("子站点保存失败");
+        if(!VodDepotRegistryStore.recordImport(getApplicationContext(),"",depot.url,
+            expanded.sources,expanded.spiders,System.currentTimeMillis()))
+          throw new IOException("仓库管理记录保存失败");
+        if(!depot.enabled)VodDepotRegistryStore.setEnabled(getApplicationContext(),depot.id,false);
+      }catch(Exception error){
+        failure=error.getMessage()==null?"仓库更新失败":error.getMessage();
+      }
+      final String failed=failure;
+      final int finalSourceCount=sourceCount,finalSpiderCount=spiderCount;
+      final int finalAdded=added,finalSpiderAdded=spiderAdded;
+      uiHandler.post(()->{
+        if(isFinishing()||isDestroyed())return;
+        if(failed!=null)toast("影视仓更新失败："+failed);
+        else{
+          toast("仓库更新完成：普通站点 "+finalSourceCount+" 条（新增 "+finalAdded+"），Spider "+finalSpiderCount+" 条（新增 "+finalSpiderAdded+"）");
+          refreshConfiguredVodCatalogueIfVisible();
+        }
+        manageVodDepots();
       });
     });
   }
