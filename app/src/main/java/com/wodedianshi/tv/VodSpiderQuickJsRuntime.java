@@ -836,7 +836,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 + "link(name,target){return globalThis.link(name,target);} page(items,pg,limit,total){return globalThis.page(items,pg,limit,total);}"
                 + "async init(ext){} homeContent(filter){return {class:[]};} homeVideoContent(){return {list:[]};}"
                 + "categoryContent(tid,pg,filter,extend){return {list:[]};} detailContent(ids){return {list:[]};}"
-                + "searchContent(key,quick,pg='1'){return {list:[]};} playerContent(flag,id,vipFlags){return {};} liveContent(url){return "";}"
+                + "searchContent(key,quick,pg='1'){return {list:[]};} playerContent(flag,id,vipFlags){return {};} liveContent(url){return \\"\\";}"
                 + "destroy(){}};"
                 + "globalThis.page=(items,pg,limit,total)=>{pg=Math.max(1,Number(pg));"
                 + "if(!Number.isSafeInteger(pg)||!Number.isSafeInteger(limit)||limit<1)throw new RangeError('Invalid page options');"
