@@ -6605,6 +6605,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void startResolvedSpiderPlayback(VodItem requested,String url,
                                            java.util.Map<String,String> headers,long startPosition,
                                            java.util.List<VodSpiderProtocol.Quality> qualities,
+                                           int selectedQuality,String spiderSourceId,String spiderEpisodeId){
+    startResolvedSpiderPlayback(requested,url,headers,startPosition,qualities,selectedQuality,
+        spiderSourceId,spiderEpisodeId,"",0L);
+  }
+  private void startResolvedSpiderPlayback(VodItem requested,String url,
+                                           java.util.Map<String,String> headers,long startPosition,
+                                           java.util.List<VodSpiderProtocol.Quality> qualities,
                                            int selectedQuality,String spiderSourceId,String spiderEpisodeId,
                                            String mediaFormat,long providerStartPositionMs){
     if(!SourceSelectionPolicy.isHttpUrl(url)){toast("Spider返回的播放地址无效");return;}
