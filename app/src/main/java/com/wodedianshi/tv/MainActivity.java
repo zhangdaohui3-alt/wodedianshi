@@ -6628,7 +6628,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     }).setNegativeButton("取消",null).show();
           }else startResolvedSpiderPlayback(item,mediaUrl,mediaHeaders,startPosition,
               result.qualities,result.selectedQuality,mediaSourceId,episodeId,
-              result.format,result.startPositionMs);
+              result.format,result.startPositionMs,result.subtitles,result.skips);
         });
       });
     }catch(Exception rejected){toast("Spider播放任务暂时无法启动");}
