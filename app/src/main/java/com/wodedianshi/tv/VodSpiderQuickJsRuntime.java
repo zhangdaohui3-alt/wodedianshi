@@ -504,20 +504,6 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                 && (generatorId == null || belongsToGenerator(ownerGenerator, generatorId));
     }
 
-    private void cancelPendingStreamOpens(String sessionId, String generatorId) {
-        synchronized (streamLifecycleLock) {
-            for (Map.Entry<Future<Net.StreamResult>, PendingStreamOpen> entry : pendingStreamOpens.entrySet()) {
-                PendingStreamOpen owner = entry.getValue();
-                if (belongsToPendingStreamOwner(owner.ownerSession, owner.ownerGenerator,
-                        sessionId, generatorId)
-                        && pendingStreamOpens.remove(entry.getKey(), owner)) {
-                    // Interrupt the in-flight request, not just the JavaScript waiter.
-                    entry.getKey().cancel(true);
-                }
-            }
-        }
-    }
-
     private void closeStreamsForSession(String sessionId) {
         synchronized (streamLifecycleLock) {
             closedSessionOwners.add(sessionId);
