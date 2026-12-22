@@ -499,11 +499,40 @@ public final class Net implements AutoCloseable {
         }
     }
 
+    /** CatVod-compatible query encoding: preserve existing query and repeat array keys. */
+    private static HttpUrl buildHttpUrl(String address, NetOptions options) {
+        HttpUrl parsed = HttpUrl.parse(address);
+        if (parsed == null) throw new IllegalArgumentException("Invalid HTTP URL");
+        HttpUrl.Builder builder = parsed.newBuilder();
+        com.google.gson.JsonElement params = options.getParams();
+        if (params == null || params.isJsonNull()) return builder.build();
+        if (!params.isJsonObject()) throw new IllegalArgumentException("params must be an object");
+        for (Map.Entry<String, com.google.gson.JsonElement> entry : params.getAsJsonObject().entrySet()) {
+            com.google.gson.JsonElement value = entry.getValue();
+            if (value == null || value.isJsonNull()) continue;
+            if (value.isJsonArray()) {
+                for (com.google.gson.JsonElement item : value.getAsJsonArray())
+                    addHttpQueryParameter(builder, entry.getKey(), item);
+            } else {
+                addHttpQueryParameter(builder, entry.getKey(), value);
+            }
+        }
+        return builder.build();
+    }
+
+    private static void addHttpQueryParameter(HttpUrl.Builder builder, String key,
+                                               com.google.gson.JsonElement value) {
+        if (value == null || value.isJsonNull()) return;
+        if (!value.isJsonPrimitive()) throw new IllegalArgumentException("Query values must be scalar");
+        builder.addQueryParameter(key, value.getAsString());
+    }
+
     private HttpURLConnection open(String address, NetOptions options) throws Exception {
         ensureOpen();
         if (address == null || !(address.startsWith("http://") || address.startsWith("https://")))
             throw new IllegalArgumentException("Spider HTTP URL must use http or https");
-        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        String requestUrl = buildHttpUrl(address, options).toString();
+        HttpURLConnection connection = (HttpURLConnection) new URL(requestUrl).openConnection();
         active.add(connection);
         connection.setInstanceFollowRedirects(options.isRedirect());
         connection.setConnectTimeout(options.timeoutMs);
