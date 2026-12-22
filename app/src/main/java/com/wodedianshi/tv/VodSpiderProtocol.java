@@ -245,11 +245,15 @@ public final class VodSpiderProtocol {
             if(!isHttpUrl(url))continue;
             String extension=firstNonEmpty(item,"format","ext");
             String mime=subtitleMime(extension);
+            // CatVod permits an omitted format; infer it from the URL path,
+            // excluding query parameters and fragments.
+            if(mime.isEmpty())mime=subtitleMimeFromUrl(url);
             if(mime.isEmpty())continue;
             String name=firstNonEmpty(item,"name");
             String language=firstNonEmpty(item,"lang","language");
+            // Media3 selection flags are bit flags: DEFAULT=1, FORCED=2, AUTOSELECT=4.
             int flag=item.optInt("flag",0);
-            if(flag!=1&&flag!=2)flag=0;
+            if(flag<0||(flag&~7)!=0)flag=0;
             result.add(new Subtitle(url,name,language,mime,flag));
         }
         return result;
@@ -267,6 +271,17 @@ public final class VodSpiderProtocol {
         if(format.equals("ass")||format.equals("ssa")||format.equals("text/x-ssa"))
             return "text/x-ssa";
         return "";
+    }
+
+    private static String subtitleMimeFromUrl(String value) {
+        if(value==null||value.trim().isEmpty())return "";
+        try {
+            String path=URI.create(value.trim()).getPath();
+            if(path==null)return "";
+            int dot=path.lastIndexOf('.');
+            if(dot<0||dot==path.length()-1)return "";
+            return subtitleMime(path.substring(dot+1));
+        } catch(RuntimeException invalid) { return ""; }
     }
 
     private static List<SkipSegment> parseSkips(JSONArray values) {

@@ -70,7 +70,7 @@ public class VodSpiderProtocolPlaybackMetadataTest {
     @Test public void parsesCatVodDanmakuAndDrmMetadataForDirectAndParserResults() throws Exception {
         String payload = "{\"parse\":0,\"url\":\"https://cdn.example/movie.mpd\","
                 + "\"danmaku\":[{\"url\":\"https://cdn.example/comments.xml\",\"name\":\"弹幕\"},"
-                + "{\"url\":\"file:///unsafe.xml\"}],
+                + "{\"url\":\"file:///unsafe.xml\"}],"
                 + "\"drm\":{\"key\":\"0123456789abcdef\",\"type\":\"clearkey\","
                 + "\"header\":{\"Authorization\":\"Bearer token\"},\"forceKey\":true}}";
         VodSpiderProtocol.PlayResult direct = VodSpiderProtocol.parsePlayerContent(payload);
@@ -118,4 +118,20 @@ public class VodSpiderProtocolPlaybackMetadataTest {
                         + "\"position\":-500}");
         assertEquals(0L, result.startPositionMs);
     }
+
+    @Test public void infersCatVodSubtitleFormatAndPreservesAutoselectFlags() throws Exception {
+        VodSpiderProtocol.PlayResult result = VodSpiderProtocol.parsePlayerContent(
+                "{\"parse\":0,\"url\":\"https://cdn.example/movie.m3u8\","
+                        + "\"subs\":["
+                        + "{\"url\":\"https://cdn.example/zh.srt?token=abc\",\"name\":\"简体中文\",\"flag\":4},"
+                        + "{\"url\":\"https://cdn.example/en.vtt#captions\",\"name\":\"English\",\"flag\":5},"
+                        + "{\"url\":\"https://cdn.example/no-extension\",\"flag\":4}]}"
+        );
+        assertEquals(2, result.subtitles.size());
+        assertEquals("application/x-subrip", result.subtitles.get(0).mimeType);
+        assertEquals(4, result.subtitles.get(0).flag);
+        assertEquals("text/vtt", result.subtitles.get(1).mimeType);
+        assertEquals(5, result.subtitles.get(1).flag);
+    }
+
 }
