@@ -383,6 +383,22 @@ public class VodSpiderParserResolverTest {
     }
 
 
+    @Test public void type23ExtendedResultRetainsConfiguredParserHeaders() {
+        java.util.Map<String,String> request=new java.util.LinkedHashMap<>();
+        request.put("User-Agent","Spider-UA");
+        java.util.Map<String,String> configuredParser=new java.util.LinkedHashMap<>();
+        configuredParser.put("Referer","https://jar-parser.example/");
+        configuredParser.put("Cookie","jar=1");
+        java.util.Map<String,String> spiderResult=new java.util.LinkedHashMap<>();
+        spiderResult.put("referer","https://media.example/watch");
+        java.util.Map<String,String> merged=VodSpiderParserResolver.mergeParserResultHeaders(
+                request,configuredParser,spiderResult);
+        assertEquals("Spider-UA",merged.get("User-Agent"));
+        assertEquals("jar=1",merged.get("Cookie"));
+        assertEquals("https://media.example/watch",merged.get("referer"));
+        assertEquals(3,merged.size());
+    }
+
     @Test public void type4JsonResultRetainsParserHeadersAndResponseOverrides() {
         java.util.Map<String,String> request=new java.util.LinkedHashMap<>();
         request.put("User-Agent","Spider-UA");
