@@ -36,7 +36,7 @@ public class VodSpiderQuickJsRuntimeTest {
 
     @Test public void rejectsUnsupportedCatVodImportsExplicitly() {
         try {
-            VodSpiderQuickJsRuntime.transformSource("import {Spider, dialog} from 'catvod'; export default class Demo {}");
+            VodSpiderQuickJsRuntime.transformSource("import {Spider, qrcode} from 'catvod'; export default class Demo {}");
             fail("unsupported host helpers must fail during import validation");
         } catch (IllegalArgumentException expected) {
             assertTrue(expected.getMessage().contains("尚不支持 catvod 导入项"));
