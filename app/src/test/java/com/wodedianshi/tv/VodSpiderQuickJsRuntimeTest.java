@@ -113,7 +113,7 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("const cache=new Map(),loads=new Map(),epochs=new Map()"));
         assertTrue(prelude.contains("return {cached,peek:k=>"));
         assertTrue(prelude.contains("clearCache:k=>{if(k===undefined)"));
-        assertTrue(prelude.contains("cache.clear();loads.clear();__mytv_session_close(id)"));
+        assertTrue(prelude.contains("cache.clear();loads.clear();__mytvGeneratorCloseSession(id);__mytv_session_close(id)"));
     }
 
     @Test public void oneShotWebSocketIsAvailableForSiteAndSession() {
@@ -190,7 +190,7 @@ public class VodSpiderQuickJsRuntimeTest {
         assertTrue(prelude.contains("if(owner)__mytvGeneratorOwners.set(id,owner)"));
         assertTrue(prelude.contains("__mytvGeneratorCloseSession(id)"));
         assertTrue(prelude.contains("const __mytvGeneratorCloseSession=async sid=>"));
-        assertTrue(prelude.contains("__mytvGeneratorOwners.delete(id)"));
+        assertTrue(prelude.contains("__mytvGeneratorOwners.delete(gid)"));
     }
 
     @Test public void generatorCleanupMatchesOnlyItsOwnUpstreamStreams() {
