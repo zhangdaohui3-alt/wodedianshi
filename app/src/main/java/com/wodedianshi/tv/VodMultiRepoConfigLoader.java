@@ -58,9 +58,18 @@ public final class VodMultiRepoConfigLoader {
         ArrayList<DepotEntry> queue=new ArrayList<>();
         try {
             JSONObject root=new JSONObject(text==null?"":text.trim());
+            String message=root.optString("msg","").trim();
+            if(!message.isEmpty()) {
+                result.failures.add("配置服务返回错误："+message);
+                return result;
+            }
             JSONArray urls=root.optJSONArray("urls");
             if(urls==null) {
                 result.failures.add("不是 TVBox 多仓配置");
+                return result;
+            }
+            if(urls.length()==0) {
+                result.failures.add("多仓列表为空");
                 return result;
             }
             appendDepot(urls,"",rootUrl,queue,result.failures);
@@ -80,6 +89,8 @@ public final class VodMultiRepoConfigLoader {
                 if(body==null||body.trim().isEmpty()||body.length()>MAX_CONFIG_BYTES)
                     throw new IllegalArgumentException("配置为空或超过 4 MiB");
                 JSONObject config=new JSONObject(body.trim());
+                String message=config.optString("msg","").trim();
+                if(!message.isEmpty()) throw new IllegalArgumentException("配置服务返回错误："+message);
                 JSONArray nested=config.optJSONArray("urls");
                 if(nested!=null) {
                     appendDepot(nested,entry.name,entry.url,queue,result.failures);
@@ -106,7 +117,6 @@ public final class VodMultiRepoConfigLoader {
                 result.failures.add((entry.name.isEmpty()?entry.url:entry.name)+"："+safeMessage(error));
             }
         }
-        if(queue.size()>MAX_REPOSITORIES) result.failures.add("多仓数量超过上限，已停止展开");
         result.sources.addAll(uniqueSources.values());
         result.spiders.addAll(uniqueSpiders.values());
         return result;
@@ -114,6 +124,8 @@ public final class VodMultiRepoConfigLoader {
 
     private static void appendDepot(JSONArray urls,String parentName,String baseUrl,
                                     List<DepotEntry> output,List<String> failures) {
+        if(output.size()+urls.length()>MAX_REPOSITORIES)
+            failures.add("多仓数量超过 "+MAX_REPOSITORIES+" 个，超出部分未展开");
         for(int i=0;i<urls.length()&&output.size()<MAX_REPOSITORIES;i++) {
             JSONObject item=urls.optJSONObject(i);
             if(item==null) { failures.add("跳过格式错误的多仓项目"); continue; }
