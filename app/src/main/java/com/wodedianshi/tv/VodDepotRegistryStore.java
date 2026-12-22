@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /** Persistent registry for top-level TVBox/FongMi depot configurations. */
 public final class VodDepotRegistryStore {
@@ -155,28 +154,23 @@ public final class VodDepotRegistryStore {
         Snapshot snapshot=read(context);return snapshot.readable?snapshot.depots:Collections.emptyList();
     }
 
-    /** A source remains active while at least one owning depot remains enabled. */
+    /**
+     * Changes only the depot's own state. Child CMS switches may be shared with
+     * manual/other imports, and Spider execution requires separate explicit consent;
+     * a depot toggle must never silently override either child-site decision.
+     */
     public static boolean setEnabled(Context context,String depotId,boolean enabled) {
         if(context==null||clean(depotId).isEmpty())return false;
         synchronized(LOCK){
             Snapshot current=read(context);if(!current.readable)return false;
-            ArrayList<Depot> next=new ArrayList<>();Depot target=null;
+            ArrayList<Depot> next=new ArrayList<>();boolean found=false;
             for(Depot depot:current.depots){
-                Depot updated=depot.id.equals(depotId)?depot.withEnabled(enabled):depot;
-                if(depot.id.equals(depotId))target=updated;
-                next.add(updated);
+                if(depot.id.equals(depotId)){
+                    next.add(depot.withEnabled(enabled));
+                    found=true;
+                }else next.add(depot);
             }
-            if(target==null||!write(context,next))return false;
-            for(String sourceId:allIds(next,false)){
-                boolean shouldEnable=isReferencedByEnabledDepot(next,sourceId,false);
-                VodSourceRegistryStore.setEnabled(context,sourceId,shouldEnable);
-            }
-            for(String identity:allIds(next,true)){
-                boolean shouldEnable=isReferencedByEnabledDepot(next,identity,true);
-                String[] parts=identity.split("\\|",3);
-                if(parts.length==3)VodSpiderRegistryStore.setEnabled(context,parts[0],parts[1],parts[2],shouldEnable);
-            }
-            return true;
+            return found&&write(context,next);
         }
     }
 
@@ -189,20 +183,6 @@ public final class VodDepotRegistryStore {
             for(Depot depot:current.depots){if(depot.id.equals(depotId))removed=true;else next.add(depot);}
             return removed&&write(context,next);
         }
-    }
-
-    private static List<String> allIds(List<Depot> depots,boolean spider) {
-        LinkedHashSet<String> ids=new LinkedHashSet<>();
-        for(Depot depot:depots)ids.addAll(spider?depot.spiderIdentities:depot.sourceIds);
-        return new ArrayList<>(ids);
-    }
-    private static boolean isReferencedByEnabledDepot(List<Depot> depots,String id,boolean spider) {
-        for(Depot depot:depots)if(depot.enabled&&(spider?depot.spiderIdentities:depot.sourceIds).contains(id))return true;
-        return false;
-    }
-    private static boolean isReferencedByAnyDepot(List<Depot> depots,String id,boolean spider) {
-        for(Depot depot:depots)if((spider?depot.spiderIdentities:depot.sourceIds).contains(id))return true;
-        return false;
     }
 
     private static boolean write(Context context,List<Depot> depots) {
