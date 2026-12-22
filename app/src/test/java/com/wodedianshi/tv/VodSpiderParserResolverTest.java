@@ -294,14 +294,14 @@ public class VodSpiderParserResolverTest {
     @Test public void explicitSpiderJxInheritsMatchingConfiguredParserMetadata() throws Exception {
         String endpoint="https://parser.example/jx?url=";
         VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
-                "{\\"parse\\":1,\\"jx\\":\\""+endpoint+"\\","
-                        + "\\"flag\\":\\"qq\\",\\"url\\":\\"https://vip.example/watch\\"}");
+                "{\"parse\":1,\"jx\":\""+endpoint+"\","
+                        + "\"flag\":\"qq\",\"url\":\"https://vip.example/watch\"}");
         java.util.Map<String,String> headers=new java.util.LinkedHashMap<>();
         headers.put("User-Agent","Configured-Parser-UA");
         headers.put("Referer","https://parser.example/");
         VodSpiderSiteConfig.ParserEndpoint configured=new VodSpiderSiteConfig.ParserEndpoint(
                 "Configured JSON",endpoint,1,Collections.singletonList("qq"),headers,
-                "{\\"token\\":\\"site-ext\\"}","configured-click");
+                "{\"token\":\"site-ext\"}","configured-click");
         java.util.List<VodSpiderSiteConfig.ParserEndpoint> selected=
                 VodSpiderParserResolver.selectCandidates(play,Collections.singletonList(configured));
         assertEquals(1,selected.size());
@@ -314,8 +314,8 @@ public class VodSpiderParserResolverTest {
     @Test public void explicitSpiderJxDoesNotInheritMetadataFromWrongFlag() throws Exception {
         String endpoint="https://parser.example/jx?url=";
         VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
-                "{\\"parse\\":1,\\"jx\\":\\""+endpoint+"\\","
-                        + "\\"flag\\":\\"qq\\",\\"url\\":\\"https://vip.example/watch\\"}");
+                "{\"parse\":1,\"jx\":\""+endpoint+"\","
+                        + "\"flag\":\"qq\",\"url\":\"https://vip.example/watch\"}");
         VodSpiderSiteConfig.ParserEndpoint wrongFlag=new VodSpiderSiteConfig.ParserEndpoint(
                 "Wrong flag",endpoint,1,Collections.singletonList("m3u8"),
                 Collections.singletonMap("User-Agent","Wrong-UA"));
