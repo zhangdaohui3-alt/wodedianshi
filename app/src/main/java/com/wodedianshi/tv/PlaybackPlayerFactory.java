@@ -39,9 +39,15 @@ public final class PlaybackPlayerFactory {
         return builder.build();
     }
 
-    /** Builds a MediaItem with validated CatVod external subtitle tracks. */
+    /** Builds a MediaItem with validated CatVod subtitles and optional DRM license metadata. */
     public static MediaItem buildMediaItem(String uri, String mediaId, String formatHint,
                                            java.util.List<VodSpiderProtocol.Subtitle> subtitles) {
+        return buildMediaItem(uri, mediaId, formatHint, subtitles, null);
+    }
+
+    public static MediaItem buildMediaItem(String uri, String mediaId, String formatHint,
+                                           java.util.List<VodSpiderProtocol.Subtitle> subtitles,
+                                           VodSpiderProtocol.DrmInfo drm) {
         MediaItem.Builder builder = new MediaItem.Builder().setUri(uri);
         String mimeType = MediaFormatPolicy.inferMimeType(uri, formatHint);
         if (mimeType != null) builder.setMimeType(mimeType);
@@ -66,7 +72,41 @@ public final class PlaybackPlayerFactory {
             }
             if (!tracks.isEmpty()) builder.setSubtitleConfigurations(tracks);
         }
+        if (drm != null) {
+            MediaItem.DrmConfiguration configuration = buildDrmConfiguration(drm);
+            if (configuration != null) builder.setDrmConfiguration(configuration);
+        }
         return builder.build();
+    }
+
+    /**
+     * CatVod key is a license URL for network DRM. Static ClearKey JSON needs a
+     * LocalMediaDrmCallback and is deliberately rejected here rather than being
+     * misinterpreted as a URL or silently playing encrypted media without keys.
+     */
+    static MediaItem.DrmConfiguration buildDrmConfiguration(VodSpiderProtocol.DrmInfo drm) {
+        if (drm == null) return null;
+        String type = drm.type == null ? "" : drm.type.trim().toLowerCase(java.util.Locale.ROOT);
+        java.util.UUID uuid;
+        if ("widevine".equals(type)) {
+            uuid = androidx.media3.common.C.WIDEVINE_UUID;
+        } else if ("playready".equals(type)) {
+            uuid = androidx.media3.common.C.PLAYREADY_UUID;
+        } else if ("clearkey".equals(type) || "clear_key".equals(type)) {
+            uuid = androidx.media3.common.C.CLEARKEY_UUID;
+        } else {
+            throw new IllegalArgumentException("Unsupported CatVod DRM type: " + type);
+        }
+        String key = drm.key == null ? "" : drm.key.trim();
+        if (!SourceSelectionPolicy.isHttpUrl(key)) {
+            throw new IllegalArgumentException("CatVod DRM requires an HTTP(S) license URL; static ClearKey JSON is not supported yet");
+        }
+        MediaItem.DrmConfiguration.Builder configuration =
+                new MediaItem.DrmConfiguration.Builder(uuid).setLicenseUri(key);
+        if (drm.headers != null && !drm.headers.isEmpty())
+            configuration.setLicenseRequestHeaders(drm.headers);
+        configuration.setForceDefaultLicenseUri(drm.forceKey);
+        return configuration.build();
     }
 
     private static DefaultRenderersFactory renderers(Context context, boolean decoderFallback) {
