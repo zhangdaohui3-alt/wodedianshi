@@ -11,6 +11,12 @@ public interface VodSpiderRuntime extends AutoCloseable {
     String detailContent(List<String> ids) throws Exception;
     String searchContent(String key, boolean quick, String page) throws Exception;
     String playerContent(String flag, String id, List<String> vipFlags) throws Exception;
+    /** CatVod optional action hook used by interactive Spider sources. */
+    default String action(String action) throws Exception { return "{}"; }
+    /** CatVod parser hint: true means the host must manually verify the video URL. */
+    default boolean manualVideoCheck() throws Exception { return false; }
+    /** CatVod media sniffing hook for URLs that do not have reliable extensions. */
+    default boolean isVideoFormat(String url) throws Exception { return false; }
     /** Optional TVBox type-2/3 parser hook; only Java/JAR runtimes can execute it. */
     default String parseExtended(int type, String parserKey, String parserName, String flag,
                                  String webUrl,
