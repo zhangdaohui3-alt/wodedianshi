@@ -235,6 +235,28 @@ public class VodSpiderProtocolTest {
                         result.qualities,result.selectedQuality,result.url));
     }
 
+    @Test public void parserRequiredPagesNeverBecomeDirectMediaFallbacks() throws Exception {
+        org.json.JSONObject root=new org.json.JSONObject();
+        org.json.JSONObject url=new org.json.JSONObject();
+        org.json.JSONArray values=new org.json.JSONArray();
+        values.put(new org.json.JSONObject().put("n","线路一").put("v","https://vip.example/watch"));
+        values.put(new org.json.JSONObject().put("n","线路二").put("v","https://vip.example/watch2"));
+        url.put("values",values).put("position",0);
+        root.put("parse",1).put("jx","https://parser.example/?url=").put("url",url);
+        VodSpiderProtocol.PlayResult parsed=VodSpiderProtocol.parsePlayerContent(root.toString());
+        assertEquals(VodSpiderProtocol.PlayKind.NEEDS_PARSER,parsed.kind);
+        assertTrue(VodSpiderProtocol.directQualityFallbacks(parsed).isEmpty());
+
+        org.json.JSONObject directRoot=new org.json.JSONObject();
+        org.json.JSONObject directUrl=new org.json.JSONObject();
+        org.json.JSONArray directValues=new org.json.JSONArray();
+        directValues.put(new org.json.JSONObject().put("n","720P").put("v","https://cdn.example/720.m3u8"));
+        directUrl.put("values",directValues);
+        directRoot.put("url",directUrl);
+        VodSpiderProtocol.PlayResult direct=VodSpiderProtocol.parsePlayerContent(directRoot.toString());
+        assertEquals(1,VodSpiderProtocol.directQualityFallbacks(direct).size());
+    }
+
     @Test public void preservesCatVodParserRequiredStateWithoutTreatingPageAsMedia() throws Exception {
         VodSpiderProtocol.PlayResult result=VodSpiderProtocol.parsePlayerContent(
                 "{\"parse\":1,\"jx\":\"https://parser.example/?url=\","

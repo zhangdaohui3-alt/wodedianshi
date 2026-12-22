@@ -336,6 +336,15 @@ public final class VodSpiderProtocol {
         return java.util.Collections.unmodifiableList(indexes);
     }
 
+    /** Only direct media qualities may enter the player failover queue.
+     * Parser-required qualities are source webpages, not playable media URLs.
+     */
+    static java.util.List<Quality> directQualityFallbacks(PlayResult play) {
+        if (play == null || play.kind != PlayKind.DIRECT || play.qualities == null
+                || play.qualities.isEmpty()) return java.util.Collections.emptyList();
+        return play.qualities;
+    }
+
     private static MediaValue parseMediaValue(Object raw) {
         ArrayList<Quality> qualities=new ArrayList<>();
         int requested=0;
