@@ -27,8 +27,13 @@ public final class PlaybackPlayerFactory {
      * SmoothStreaming manifests are routed by their explicit MIME hint.
      */
     public static MediaItem buildMediaItem(String uri, String mediaId) {
+        return buildMediaItem(uri, mediaId, null);
+    }
+
+    /** Uses a validated CatVod manifest hint before falling back to URL sniffing. */
+    public static MediaItem buildMediaItem(String uri, String mediaId, String formatHint) {
         MediaItem.Builder builder = new MediaItem.Builder().setUri(uri);
-        String mimeType = MediaFormatPolicy.inferMimeType(uri);
+        String mimeType = MediaFormatPolicy.inferMimeType(uri, formatHint);
         if (mimeType != null) builder.setMimeType(mimeType);
         if (mediaId != null && !mediaId.trim().isEmpty()) builder.setMediaId(mediaId);
         return builder.build();

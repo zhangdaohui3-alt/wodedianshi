@@ -4,6 +4,25 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class MediaFormatPolicyTest {
+    @Test public void catVodFormatHintOverridesOpaqueMediaUrl() {
+        assertEquals(MediaFormatPolicy.HLS,
+                MediaFormatPolicy.inferMimeType("https://cdn.example/play?id=123", "m3u8"));
+        assertEquals(MediaFormatPolicy.DASH,
+                MediaFormatPolicy.inferMimeType("https://cdn.example/play?id=123", "application/dash+xml"));
+        assertEquals(MediaFormatPolicy.SMOOTH_STREAMING,
+                MediaFormatPolicy.inferMimeType("https://cdn.example/play?id=123", "smoothstreaming"));
+        assertEquals(MediaFormatPolicy.MPEG_TS,
+                MediaFormatPolicy.inferMimeType("https://cdn.example/play?id=123", "video/mp2t"));
+    }
+
+    @Test public void unknownAndProgressiveFormatHintsKeepExtractorSniffing() {
+        assertNull(MediaFormatPolicy.inferMimeType("https://cdn.example/movie", "mp4"));
+        assertNull(MediaFormatPolicy.inferMimeType("https://cdn.example/movie", "mkv"));
+        assertNull(MediaFormatPolicy.inferMimeType("https://cdn.example/movie", "unknown"));
+        assertEquals(MediaFormatPolicy.HLS,
+                MediaFormatPolicy.inferMimeType("https://cdn.example/movie.m3u8", "unknown"));
+    }
+
     @Test public void detectsHlsAndIgnoresQueryAndFragment() {
         assertEquals(MediaFormatPolicy.HLS, MediaFormatPolicy.inferMimeType("https://cdn.example/live.m3u8?token=abc#part"));
         assertEquals(MediaFormatPolicy.HLS, MediaFormatPolicy.inferMimeType("https://cdn.example/live?format=m3u8"));
