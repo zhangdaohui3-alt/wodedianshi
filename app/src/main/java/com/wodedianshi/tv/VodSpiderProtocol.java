@@ -313,6 +313,29 @@ public final class VodSpiderProtocol {
         }
     }
 
+    /**
+     * CatVod quality fallback order: try the quality after the selected one first,
+     * wrap once to the beginning, and never retry the selected URL itself.
+     */
+    static java.util.List<Integer> orderedQualityFallbackIndexes(
+            java.util.List<Quality> qualities,int selectedQuality,String selectedUrl) {
+        if(qualities==null||qualities.size()<2)return java.util.Collections.emptyList();
+        int size=qualities.size();
+        int start=selectedQuality>=0&&selectedQuality<size?(selectedQuality+1)%size:0;
+        String selectedKey=SourceSelectionPolicy.endpointKey(selectedUrl);
+        java.util.HashSet<String> seen=new java.util.HashSet<>();
+        seen.add(selectedKey);
+        java.util.ArrayList<Integer> indexes=new java.util.ArrayList<>();
+        for(int offset=0;offset<size;offset++){
+            int index=(start+offset)%size;
+            Quality quality=qualities.get(index);
+            if(quality==null||!SourceSelectionPolicy.isHttpUrl(quality.url))continue;
+            if(!seen.add(SourceSelectionPolicy.endpointKey(quality.url)))continue;
+            indexes.add(index);
+        }
+        return java.util.Collections.unmodifiableList(indexes);
+    }
+
     private static MediaValue parseMediaValue(Object raw) {
         ArrayList<Quality> qualities=new ArrayList<>();
         int requested=0;
