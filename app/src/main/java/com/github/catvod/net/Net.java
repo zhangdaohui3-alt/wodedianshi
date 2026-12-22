@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -512,11 +513,22 @@ public final class Net implements AutoCloseable {
                 if (expected > 0 && total != expected)
                     throw new IOException("Spider download size mismatch: expected "
                             + expected + " bytes, received " + total);
-                if (target.exists() && !target.delete())
-                    throw new IOException("Unable to replace previous download");
-                if (!temporary.renameTo(target))
+                if (future.isCancelled() || closed)
+                    throw new InterruptedIOException("Spider download cancelled before publish");
+                File backup = null;
+                if (target.exists()) {
+                    backup = File.createTempFile(prefix, ".backup", target.getAbsoluteFile().getParentFile());
+                    if (!backup.delete() || !target.renameTo(backup))
+                        throw new IOException("Unable to preserve previous download");
+                }
+                if (!temporary.renameTo(target)) {
+                    if (backup != null && !backup.renameTo(target))
+                        throw new IOException("Unable to publish download or restore previous file");
                     throw new IOException("Unable to publish completed download");
+                }
                 temporary = null;
+                if (backup != null && backup.exists() && !backup.delete())
+                    backup.deleteOnExit();
                 future.complete(target.getAbsolutePath());
             } catch (Exception error) {
                 future.completeExceptionally(error);
