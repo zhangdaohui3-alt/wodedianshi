@@ -78,7 +78,7 @@ public class VodSpiderProtocolTest {
                 "{\"type\":3,\"key\":\"drpy_demo\",\"name\":\"测试 JS Spider\","
                 +"\"api\":\"./lib/drpy2.min.js\",\"ext\":\"./js/demo.js\","
                 +"\"timeout\":45,\"searchable\":1,\"quickSearch\":0,"
-                +"\"header\":{\"User-Agent\":\"MyTV\"}}");
+                +"\"header\":{\"User-Agent\":\"MyTV\"},\"click\":\"site-click-rule\"}");
         assertEquals("drpy_demo",site.key);
         assertEquals("./lib/drpy2.min.js",site.api);
         assertEquals("./js/demo.js",site.ext);
@@ -86,6 +86,8 @@ public class VodSpiderProtocolTest {
         assertTrue(site.searchable);
         assertFalse(site.quickSearch);
         assertEquals("MyTV",site.headers.get("User-Agent"));
+        assertEquals("site-click-rule",site.click);
+        assertEquals("site-click-rule",VodSpiderSiteConfig.parse(site.toJson(true)).click);
     }
 
     @Test public void parsesJarSpiderSiteWithoutLoadingIt() throws Exception {
