@@ -2801,7 +2801,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     wrap.addView(input,new LinearLayout.LayoutParams(-1,dp(150)));
     AlertDialog dialog=new AlertDialog.Builder(this).setTitle("导入影视源")
         .setView(wrap).setNeutralButton("管理已有源",(d,w)->manageVodSources())
-        .setNegativeButton("取消",null).setPositiveButton("导入",null).create();
+        .setNegativeButton("添加手动源",(d,w)->openVodSingleSourceDialog())
+        .setPositiveButton("导入",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
       String pastedConfig=input.getText().toString();
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(pastedConfig);
