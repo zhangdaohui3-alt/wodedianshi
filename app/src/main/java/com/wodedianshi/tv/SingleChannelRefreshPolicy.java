@@ -8,6 +8,8 @@ import java.util.List;
 /** Conservative bounded refresh plan for an explicit single-station refresh. */
 public final class SingleChannelRefreshPolicy {
     private SingleChannelRefreshPolicy(){}
+    /** Four verified recovery slots beyond the former eight-route ceiling. */
+    public static final int MAX_SOURCES_PER_CHANNEL=12;
     /** The same request deadline applies to queue wait, search, probe and commit. */
     static boolean requestExpired(long now,long deadline){return now>=deadline;}
     /** Explicit current-channel refresh is user-requested work, not background discovery.
