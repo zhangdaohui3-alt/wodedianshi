@@ -166,4 +166,19 @@ public class SingleChannelRefreshPolicyTest {
         assertEquals(Arrays.asList(primary,selected,playing,failed,good),old);
     }
 
+    @Test public void formerEightRouteChannelCanAppendFourVerifiedAlternativesWithoutEviction(){
+        java.util.List<String> old=Arrays.asList(
+            "https://a.example/live","https://b.example/live","https://c.example/live","https://d.example/live",
+            "https://e.example/live","https://f.example/live","https://g.example/live","https://h.example/live");
+        java.util.List<String> candidates=Arrays.asList(
+            "https://i.example/live","https://j.example/live","https://k.example/live","https://l.example/live");
+        java.util.List<String> recovered=SingleChannelRefreshPolicy.planRefresh(old,candidates,
+            SingleChannelRefreshPolicy.MAX_SOURCES_PER_CHANNEL,old.get(0),old.get(0),old.get(0),
+            Collections.emptySet(),null);
+        assertEquals(12,SingleChannelRefreshPolicy.MAX_SOURCES_PER_CHANNEL);
+        assertEquals(12,recovered.size());
+        assertEquals(old,recovered.subList(0,8));
+        assertEquals(candidates,recovered.subList(8,12));
+    }
 }
+
