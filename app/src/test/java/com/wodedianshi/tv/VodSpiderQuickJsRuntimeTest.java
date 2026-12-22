@@ -3,9 +3,24 @@ package com.wodedianshi.tv;
 import org.junit.Test;
 
 import java.io.File;
+import java.util.Collections;
 import static org.junit.Assert.*;
 
 public class VodSpiderQuickJsRuntimeTest {
+    @Test public void closedStreamOwnerPredicateRejectsSessionGeneratorAndRuntime() {
+        java.util.Set<String> closedSessions = Collections.singleton("session-7");
+        java.util.Set<String> closedGenerators = Collections.singleton("generator-9");
+
+        assertTrue(VodSpiderQuickJsRuntime.isStreamOwnerClosed(
+                "session-7", "", closedSessions, closedGenerators, false));
+        assertTrue(VodSpiderQuickJsRuntime.isStreamOwnerClosed(
+                "", "generator-9", closedSessions, closedGenerators, false));
+        assertTrue(VodSpiderQuickJsRuntime.isStreamOwnerClosed(
+                "", "", Collections.<String>emptySet(), Collections.<String>emptySet(), true));
+        assertFalse(VodSpiderQuickJsRuntime.isStreamOwnerClosed(
+                "session-8", "generator-10", closedSessions, closedGenerators, false));
+    }
+
     @Test public void recognizesOnlyRemoteJavascriptApis() {
         assertTrue(VodSpiderSessionManager.isQuickJsApi("https://example.invalid/spider.js"));
         assertTrue(VodSpiderSessionManager.isQuickJsApi("https://example.invalid/path/spider.js?v=2"));
