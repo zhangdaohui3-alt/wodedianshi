@@ -352,4 +352,21 @@ public class VodSpiderParserResolverTest {
         assertEquals("https://response.example/",result.headers.get("referer"));
     }
 
+
+    @Test public void selectedParserUsesSiteClickThenResultClickAndFallbackKeepsParserClick() throws Exception {
+        VodSpiderProtocol.PlayResult play=VodSpiderProtocol.parsePlayerContent(
+                "{\\"parse\\":1,\\"click\\":\\"result-click\\","
+                        + "\\"jx\\":\\"https://parser.example/?url=\\","
+                        + "\\"url\\":\\"https://vip.example/watch\\"}");
+        VodSpiderSiteConfig.ParserEndpoint selected=new VodSpiderSiteConfig.ParserEndpoint(
+                "selected","https://parser.example/?url=",0,Collections.emptyList(),
+                Collections.emptyMap(),"","parser-click");
+        VodSpiderSiteConfig.ParserEndpoint fallback=new VodSpiderSiteConfig.ParserEndpoint(
+                "fallback","https://fallback.example/?url=",0,Collections.emptyList(),
+                Collections.emptyMap(),"","fallback-click");
+        assertEquals("site-click",VodSpiderParserResolver.resolveParserClick(play,selected,"site-click",0));
+        assertEquals("result-click",VodSpiderParserResolver.resolveParserClick(play,selected,"",0));
+        assertEquals("fallback-click",VodSpiderParserResolver.resolveParserClick(play,fallback,"site-click",1));
+    }
+
 }
