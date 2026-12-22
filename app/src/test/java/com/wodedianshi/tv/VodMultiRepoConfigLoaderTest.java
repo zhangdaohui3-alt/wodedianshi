@@ -27,6 +27,20 @@ public class VodMultiRepoConfigLoaderTest {
         assertTrue(result.failures.toString(),result.failures.isEmpty());
     }
 
+    @Test public void acceptsLegacyStringAndApiDepotEntries() {
+        Map<String,String> configs=new HashMap<>();
+        String child="{\\"sites\\":[{\\"key\\":\\"legacy\\",\\"name\\":\\"Legacy站\\",\\"type\\":1,\\"api\\":\\"https://legacy.test/api.php/provide/vod\\"}]}";
+        configs.put("https://example.test/string.json",child);
+        configs.put("https://example.test/api.json",child.replace("legacy","api"));
+        String depot="{\\"urls\\":[\\"https://example.test/string.json\\",{\\"name\\":\\"API仓\\",\\"api\\":\\"https://example.test/api.json\\"}]}";
+        VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
+                url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
+        assertEquals(2,result.repositories.size());
+        assertEquals(2,result.sources.size());
+        assertTrue(result.sources.get(0).name.startsWith("https://example.test/string.json · "));
+        assertTrue(result.sources.get(1).name.startsWith("API仓 · "));
+    }
+
     @Test public void expandsNestedDepotsAndStopsUrlLoops() {
         Map<String,String> configs=new HashMap<>();
         configs.put("https://example.test/nested.json",
