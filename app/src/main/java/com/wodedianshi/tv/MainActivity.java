@@ -3106,7 +3106,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           new AlertDialog.Builder(this).setTitle("影视仓管理")
               .setMessage("还没有登记影视仓。请使用“批量导入配置”，输入影视仓提供的仓库配置地址；导入成功后会自动登记。")
               .setPositiveButton("去导入",(d,w)->openVodSourceImportDialog())
-              .setNegativeButton("返回",(d,w)->manageVodSources()).show();
+              .setNegativeButton("关闭",null).show();
           return;
         }
         String[] labels=new String[snapshot.depots.size()];
@@ -3135,7 +3135,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     else if(action==2)manageVodDepotSites(depot);
                     else runDepotManagementAction(depot,!depot.enabled,false);
                   }).show();
-            }).setNeutralButton("返回来源分类",(d,w)->manageVodSources())
+            }).setNeutralButton("关闭",null)
             .setNegativeButton("关闭",null).show();
       });
     });
