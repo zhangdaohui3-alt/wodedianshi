@@ -653,13 +653,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // renders independently; a failed resume must not block manual selection.
         // First installs and empty catalogues have nothing to resume.
         if(restoreSucceeded){
-          // Resolve the last channel before the heavier source-relation hydration.
           // Hydrate the complete source relation graph before auto-resume can
           // acquire a playback owner. Otherwise a slow Room read leaves the
           // primary-only preview in memory for the entire live session.
           scheduleCatalogueSourceHydration();
-          scheduleStartupResumeFromSnapshot();
         }
+        // Load Room app-state and register normal source maintenance even when
+        // snapshot restoration failed. Failed restoration must not suppress future
+        // maintenance, but it must never auto-resume from a partial catalogue.
+        scheduleStartupResumeFromSnapshot(restoreSucceeded);
         // Snapshot is now visible. Run legacy cleanup and crash-history bookkeeping
         // only after the saved catalogue has reached the screen.
         scheduleStartupHousekeeping();
@@ -676,7 +678,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * The persisted channel snapshot owns first paint. Last-channel metadata and
    * auto-resume are secondary: resolve them only after the directory is visible.
    */
-  private void scheduleStartupResumeFromSnapshot(){
+  private void scheduleStartupResumeFromSnapshot(boolean allowAutoResume){
     try{worker.execute(()->{
       try{
         loadRoomAppState();
@@ -686,7 +688,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(isFinishing()||isDestroyed())return;
           startupResumeIndex=index;
           startupResumeChannel=channel;
-          startupAutoResumePending=channel!=null
+          startupAutoResumePending=allowAutoResume&&channel!=null
               &&FullDiscoveryProgressPolicy.hasPublishedInitialSnapshot(roomFullRebuildCompletedAt);
           scheduleStartupAutoResume();
           // Room app-state markers (especially the full-build completion time) are
