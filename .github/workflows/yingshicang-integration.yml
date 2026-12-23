@@ -82,6 +82,13 @@ jobs:
         with:
           path: ~/ysc-media3/repo
           key: ysc-media3-repo-${{ hashFiles('third_party/yingshicang-3.7.8/scripts/media3/**', 'third_party/yingshicang-3.7.8/scripts/build_media3.py') }}
+      - name: Prepare debug signing key
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA256:"
       - name: Build MyTV with embedded YingShiCang
         env:
           PYTHON_BUILD: ${{ steps.python.outputs.python-path }}
