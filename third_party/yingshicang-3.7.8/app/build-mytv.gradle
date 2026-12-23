@@ -23,7 +23,6 @@ android {
     }
 
     buildFeatures { buildConfig = true; viewBinding = true }
-    androidResources { localeFilters += ["zh-rCN", "zh-rTW", "en"] }
 
     sourceSets {
         main.java.setSrcDirs(["$buildDir/generated/source/api28/main", "src/main-mytv/java"])
@@ -67,7 +66,6 @@ android {
         checkDependencies = true
     }
 }
-
 
 def api28Generated = file("$buildDir/generated/source/api28")
 tasks.register('generateApi28CompatSources') {
