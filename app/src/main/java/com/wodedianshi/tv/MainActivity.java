@@ -1694,6 +1694,73 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return false;
     }
   }
+  /** FongMi/TVBox-style grouped settings entry: keep source, playback and system controls discoverable. */
+  private void showSettingsHome(){
+    String[] groups={"影视仓与点播","直播源与频道","播放与画面","EPG与回看","家长控制与诊断"};
+    new AlertDialog.Builder(this).setTitle("设置中心")
+        .setItems(groups,(dialog,which)->showSettingsGroup(which))
+        .setNegativeButton("关闭",null).show();
+  }
+
+  /** Each group is a short, remote-friendly page; existing actions remain unchanged. */
+  private void showSettingsGroup(int group){
+    String[] items;
+    switch(group){
+      case 0:
+        items=new String[]{"进入影视仓","影视仓管理","影视源管理","批量导入配置 / 多仓","手动添加影视源","普通点播首页"};
+        break;
+      case 1:
+        items=new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","停止直播，继续首次抓源"};
+        break;
+      case 2:
+        items=new String[]{"官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭")};
+        break;
+      case 3:
+        items=new String[]{"EPG节目表源设置 / 立即同步","独立回看线路源设置 / 立即同步","回看时间设置 / "+(getSharedPreferences("mytv",0).getString("replay_timezone","Asia/Shanghai").equals("device")?"跟随设备":"北京时间")};
+        break;
+      default:
+        items=new String[]{"儿童锁与时段管理","云端家长锁设置","查看播放诊断记录"};
+        break;
+    }
+    new AlertDialog.Builder(this)
+        .setTitle(new String[]{"影视仓与点播","直播源与频道","播放与画面","EPG与回看","家长控制与诊断"}[Math.max(0,Math.min(4,group))])
+        .setItems(items,(dialog,which)->{
+          if(group==0){
+            if(which==0)openVodDepotHome();
+            else if(which==1)manageVodDepots();
+            else if(which==2)manageVodSources();
+            else if(which==3)openVodSourceImportDialog();
+            else if(which==4)openVodSingleSourceDialog();
+            else if(which==5)vodDialog();
+          }else if(group==1){
+            if(which==0)chooseFile();
+            else if(which==1)urlDialog();
+            else if(which==2)addDialog();
+            else if(which==3)exportFile();
+            else if(which==4)startManualSourceUpdate();
+            else if(which==5)toggleAutomaticSourceUpdates();
+            else if(which==6)showSourceUpdateStatus();
+            else if(which==7)stopLiveForInitialDiscovery();
+          }else if(group==2){
+            if(which==0)officialDialog();
+            else if(which==1)vodDialog();
+            else if(which==2)decoderSettingsDialog();
+            else if(which==3)bufferingSwitchSettingsDialog();
+            else if(which==4)toggleNetworkSpeed();
+          }else if(group==3){
+            if(which==0)configureEpgFeed();
+            else if(which==1)configureReplayRouteFeed();
+            else if(which==2)configureReplayTimeZone();
+          }else{
+            if(which==0)childLockSettingsDialog();
+            else if(which==1)configureRemoteParentLock();
+            else if(which==2)showLiveDiagnostics();
+          }
+        })
+        .setNegativeButton("返回设置中心",(dialog,which)->showSettingsHome())
+        .setNeutralButton("关闭",null).show();
+  }
+
   // Cold start must land on the mainland-China directory, never the mixed global list.
   private String activeCategory="中国";
   private void makeUi(){
@@ -1719,7 +1786,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       showProvinceDialog();return;
     }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(-1,dp(43)));}
     ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
-    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;new AlertDialog.Builder(this).setTitle("设置与管理").setItems(new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","官方平台入口","全球正版电影点播","解码与声音设置","卡顿自动切换备用源","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","右下角显示网速："+(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?"开启":"关闭"),"儿童锁与时段管理","云端家长锁设置","查看播放诊断记录","停止直播，继续首次抓源","EPG节目表源设置 / 立即同步","独立回看线路源设置 / 立即同步","回看时间设置 / "+(getSharedPreferences("mytv",0).getString("replay_timezone","Asia/Shanghai").equals("device")?"跟随设备":"北京时间")},(d,w)->{if(w==0)chooseFile();else if(w==1)urlDialog();else if(w==2)addDialog();else if(w==3)exportFile();else if(w==4)officialDialog();else if(w==5)vodDialog();else if(w==6)decoderSettingsDialog();else if(w==7)bufferingSwitchSettingsDialog();else if(w==8)startManualSourceUpdate();else if(w==9)toggleAutomaticSourceUpdates();else if(w==10)showSourceUpdateStatus();else if(w==11)toggleNetworkSpeed();else if(w==12)childLockSettingsDialog();else if(w==13)configureRemoteParentLock();else if(w==14)showLiveDiagnostics();else if(w==15)stopLiveForInitialDiscovery();else if(w==16)configureEpgFeed();else if(w==17)configureReplayRouteFeed();else if(w==18)configureReplayTimeZone();}).show();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
+    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;showSettingsHome();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
     LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.rgb(19,29,47));
     TextView title=new TextView(this);title.setText("频道列表");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(dp(8),dp(10),0,dp(8));channelPane.addView(title);
     search=new EditText(this);search.setSingleLine(true);search.setTextColor(Color.WHITE);search.setHintTextColor(Color.LTGRAY);search.setHint("搜索频道");search.setEnabled(false);channelPane.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -3714,11 +3781,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     vodBrand.setSingleLine(true);vodBrand.setEllipsize(android.text.TextUtils.TruncateAt.END);
     vodBrand.setPadding(dp(8),0,dp(8),0);
     titleBar.addView(vodBrand,new LinearLayout.LayoutParams(0,dp(38),1));
-    Button backToVodCategories=new Button(this);backToVodCategories.setText("返回分类");backToVodCategories.setAllCaps(false);backToVodCategories.setTextSize(12);backToVodCategories.setMinWidth(0);backToVodCategories.setMinHeight(0);backToVodCategories.setPadding(dp(6),0,dp(6),0);styleTvButton(backToVodCategories,Color.rgb(35,78,112));titleBar.addView(backToVodCategories,new LinearLayout.LayoutParams(dp(88),dp(38)));
-    Button refreshVodButton=new Button(this);refreshVodButton.setText("重新抓取");refreshVodButton.setAllCaps(false);refreshVodButton.setTextSize(12);refreshVodButton.setMinWidth(0);refreshVodButton.setMinHeight(0);refreshVodButton.setPadding(dp(6),0,dp(6),0);styleTvButton(refreshVodButton,Color.rgb(26,100,160));titleBar.addView(refreshVodButton,new LinearLayout.LayoutParams(dp(88),dp(38)));
-    Button sourcesButton=new Button(this);sourcesButton.setText(activeVodDepot==null?"影视源":"仓库管理");sourcesButton.setAllCaps(false);sourcesButton.setTextSize(12);sourcesButton.setMinWidth(0);sourcesButton.setMinHeight(0);sourcesButton.setPadding(dp(6),0,dp(6),0);styleTvButton(sourcesButton,Color.rgb(45,92,112));titleBar.addView(sourcesButton,new LinearLayout.LayoutParams(dp(82),dp(38)));
-    Button depotButton=new Button(this);depotButton.setText(activeVodDepot==null?"影视仓":"退出仓库");depotButton.setAllCaps(false);depotButton.setTextSize(12);depotButton.setMinWidth(0);depotButton.setMinHeight(0);depotButton.setPadding(dp(6),0,dp(6),0);styleTvButton(depotButton,Color.rgb(92,74,130));titleBar.addView(depotButton,new LinearLayout.LayoutParams(dp(112),dp(38)));
-    Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(82),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
+    Button backToVodCategories=new Button(this);backToVodCategories.setText("返回分类");backToVodCategories.setAllCaps(false);backToVodCategories.setTextSize(12);backToVodCategories.setMinWidth(0);backToVodCategories.setMinHeight(0);backToVodCategories.setPadding(dp(6),0,dp(6),0);styleTvButton(backToVodCategories,Color.rgb(35,78,112));titleBar.addView(backToVodCategories,new LinearLayout.LayoutParams(dp(72),dp(38)));
+    Button refreshVodButton=new Button(this);refreshVodButton.setText("重新抓取");refreshVodButton.setAllCaps(false);refreshVodButton.setTextSize(12);refreshVodButton.setMinWidth(0);refreshVodButton.setMinHeight(0);refreshVodButton.setPadding(dp(6),0,dp(6),0);styleTvButton(refreshVodButton,Color.rgb(26,100,160));titleBar.addView(refreshVodButton,new LinearLayout.LayoutParams(dp(72),dp(38)));
+    Button sourcesButton=new Button(this);sourcesButton.setText(activeVodDepot==null?"影视源":"站点管理");sourcesButton.setAllCaps(false);sourcesButton.setTextSize(12);sourcesButton.setMinWidth(0);sourcesButton.setMinHeight(0);sourcesButton.setPadding(dp(6),0,dp(6),0);styleTvButton(sourcesButton,Color.rgb(45,92,112));titleBar.addView(sourcesButton,new LinearLayout.LayoutParams(dp(72),dp(38)));
+    Button depotButton=new Button(this);depotButton.setText(activeVodDepot==null?"影视仓":"退出仓库");depotButton.setAllCaps(false);depotButton.setTextSize(12);depotButton.setMinWidth(0);depotButton.setMinHeight(0);depotButton.setPadding(dp(6),0,dp(6),0);styleTvButton(depotButton,Color.rgb(92,74,130));titleBar.addView(depotButton,new LinearLayout.LayoutParams(dp(86),dp(38)));
+    Button closeButton=new Button(this);closeButton.setText("关闭");closeButton.setAllCaps(false);closeButton.setTextSize(13);closeButton.setMinWidth(0);closeButton.setMinHeight(0);closeButton.setIncludeFontPadding(false);closeButton.setPadding(dp(8),0,dp(8),0);styleTvButton(closeButton,Color.rgb(65,78,96));titleBar.setPadding(dp(4),dp(3),dp(4),dp(3));titleBar.addView(closeButton,new LinearLayout.LayoutParams(dp(66),dp(38)));panel.addView(titleBar,new LinearLayout.LayoutParams(-1,dp(38)));
     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);
     java.util.HashMap<String,Button> categoryButtons=new java.util.HashMap<>();
     String[] categories=activeVodDepot==null
@@ -3743,7 +3810,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       Button b=new Button(this);b.setText(category);b.setTextSize(13);b.setAllCaps(false);styleVodCategoryButton(b);
       vodCategoryHoverTargets.add(b);
       categoryButtons.put(category,b);
-      filters.addView(b,new LinearLayout.LayoutParams(dp(100),dp(40)));
+      filters.addView(b,new LinearLayout.LayoutParams(dp(86),dp(40)));
       b.setOnClickListener(v->{
         // Resolve the clicked view at click time; never reuse a stale hover/focus row.
         Button clicked=(Button)v;String chosen=clicked.getText().toString();
@@ -3787,7 +3854,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     vodCatalogueDialog=dialog;
     dialog.setContentView(panel);
     sourcesButton.setOnClickListener(v->{
-      if(activeVodDepot!=null)manageVodDepots();else openVodSourceImportDialog();
+      if(activeVodDepot!=null){manageVodDepotSites(activeVodDepot);return;}
+      String[] actions={"影视源管理","批量导入配置 / 多仓","手动添加影视源","搜索影视源"};
+      new AlertDialog.Builder(this).setTitle("影视源")
+          .setItems(actions,(sourceDialog,which)->{
+            if(which==0)manageVodSources();
+            else if(which==1)openVodSourceImportDialog();
+            else if(which==2)openVodSingleSourceDialog();
+            else if(which==3)startManualVodGitHubSearch();
+          }).setNegativeButton("关闭",null).show();
     });
     depotButton.setOnClickListener(v->{
       if(activeVodDepot!=null)exitVodDepotHome();
