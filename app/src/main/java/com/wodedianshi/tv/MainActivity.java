@@ -652,12 +652,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Resume the last saved live channel after Room restoration. The directory
         // renders independently; a failed resume must not block manual selection.
         // First installs and empty catalogues have nothing to resume.
-        if(restoreSucceeded){
-          // Hydrate the complete source relation graph before auto-resume can
-          // acquire a playback owner. Otherwise a slow Room read leaves the
-          // primary-only preview in memory for the entire live session.
-          scheduleCatalogueSourceHydration();
-        }
+        // Startup restores one complete snapshot, including every backup route.
+        // Do not issue a second Room read to hydrate source relations here.
         // Load Room app-state and register normal source maintenance even when
         // snapshot restoration failed. Failed restoration must not suppress future
         // maintenance, but it must never auto-resume from a partial catalogue.
@@ -1041,41 +1037,47 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
   }
 
-  /** Read the complete validated channel list without hydrating backup-source relations. */
-  private com.wodedianshi.tv.db.RoomCatalogueReader.ListSnapshot readRoomCatalogueListIntoMemory(){
+  /** Read one complete validated Room snapshot, including all backup routes and metadata. */
+  private com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot readRoomCatalogueListIntoMemory(){
     for(int attempt=0;attempt<3;attempt++){
       final ArrayList<Channel> prepared=new ArrayList<>();
       try{
-        com.wodedianshi.tv.db.RoomCatalogueReader.ListSnapshot snapshot=
-            com.wodedianshi.tv.db.RoomCatalogueReader.readListSnapshot(getApplicationContext(),page->{
-          for(com.wodedianshi.tv.db.ChannelListRow row:page){
-            String identityUrl=row.legacyPrimaryUrl();
-            Channel channel=new Channel(row.name,identityUrl,row.groupName);
-            channel.roomChannelId=row.id;
-            channel.tvgId=row.tvgId==null?"":row.tvgId;
-            channel.tvgName=row.tvgName==null?"":row.tvgName;
+        com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot snapshot=
+            com.wodedianshi.tv.db.RoomCatalogueReader.read(getApplicationContext(),page->{
+          for(com.wodedianshi.tv.db.RoomCatalogueReader.ChannelRecord row:page){
+            Channel channel=new Channel(row.name,row.url,row.group);
+            channel.roomChannelId=row.channelId;
+            channel.tvgId=row.tvgId;
+            channel.tvgName=row.tvgName;
             channel.backups.clear();
-            String firstRoute=row.primaryUrl==null||row.primaryUrl.isEmpty()?identityUrl:row.primaryUrl;
-            if(firstRoute!=null&&!firstRoute.isEmpty())channel.backups.add(firstRoute);
-            channel.activeSource=0;
+            channel.backups.addAll(row.sources);
+            channel.sourceScopes.addAll(row.sourceScopes);
+            for(Map.Entry<String,HashSet<String>> entry:row.backupSourceScopes.entrySet())
+              channel.backupSourceScopes.put(entry.getKey(),new HashSet<>(entry.getValue()));
+            channel.backupSourceReplay.putAll(row.backupSourceReplay);
+            channel.activeSource=Math.max(0,Math.min(row.activeSource,channel.backups.size()-1));
             prepared.add(channel);
           }
         });
         if(snapshot!=null){
           synchronized(channels){channels.clear();channels.addAll(prepared);}
+          int routeCount=0;
+          for(Channel channel:prepared)routeCount+=channel.backups.size();
+          android.util.Log.i("MyTVStartup","room_complete_snapshot_ready channels="
+              +snapshot.channelCount+" routes="+routeCount+" version="+snapshot.catalogueVersion);
         }
         return snapshot;
       }catch(com.wodedianshi.tv.db.RoomCatalogueReader.StaleSnapshotException conflict){
         if(attempt==2)throw conflict;
-        android.util.Log.i("MyTVStartup","room_lightweight_snapshot_retry="+(attempt+1));
+        android.util.Log.i("MyTVStartup","room_complete_snapshot_retry="+(attempt+1));
         try{Thread.sleep(100L*(attempt+1));}
         catch(InterruptedException interrupted){
           Thread.currentThread().interrupt();
-          throw new IllegalStateException("Room lightweight snapshot read interrupted",interrupted);
+          throw new IllegalStateException("Room complete snapshot read interrupted",interrupted);
         }
       }
     }
-    throw new IllegalStateException("Room lightweight snapshot retry exhausted");
+    throw new IllegalStateException("Room complete snapshot retry exhausted");
   }
 
   /**
