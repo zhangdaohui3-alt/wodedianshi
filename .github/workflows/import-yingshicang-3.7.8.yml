@@ -1,0 +1,49 @@
+name: Import YingShiCang 3.7.8 source
+on:
+  push:
+    branches:
+      - migration/yingshicang-3.7.8
+    paths:
+      - .github/workflows/import-yingshicang-3.7.8.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: migration/yingshicang-3.7.8
+          fetch-depth: 0
+      - name: Download the exact upstream source revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          REV=ae135af216f41ce5ed6b49b4d43c2815ecf21cbe
+          curl --fail --location --retry 3 \
+            "https://codeload.github.com/LuckyWDGS/YingShiCang/zip/${REV}" \
+            --output /tmp/yingshicang.zip
+          unzip -q /tmp/yingshicang.zip -d /tmp/yingshicang
+          SRC="/tmp/yingshicang/YingShiCang-${REV}"
+          test -d "$SRC"
+          mkdir -p third_party/yingshicang-3.7.8
+          rsync -a --delete "$SRC/" third_party/yingshicang-3.7.8/
+          printf '%s\n' "$REV" > third_party/yingshicang-3.7.8/UPSTREAM_REVISION
+          test -f third_party/yingshicang-3.7.8/app/build.gradle
+          test -f third_party/yingshicang-3.7.8/LICENSE.md
+          echo "Imported $(find third_party/yingshicang-3.7.8 -type f | wc -l) files"
+      - name: Commit imported source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add third_party/yingshicang-3.7.8
+          if git diff --cached --quiet; then
+            echo "Upstream source already imported."
+            exit 0
+          fi
+          git commit -m "vendor: import YingShiCang 3.7.8 upstream source"
+          git push origin HEAD:migration/yingshicang-3.7.8
