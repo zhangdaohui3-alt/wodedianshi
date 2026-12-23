@@ -3341,7 +3341,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           };
           new AlertDialog.Builder(this).setTitle("影视源分类")
               .setItems(categories,(dialog,which)->{
-                if(which==4)startManualVodGitHubSearch();
+                if(which==3)manageVodDepots();
+                else if(which==4)startManualVodGitHubSearch();
                 else manageVodSources(which);
               })
               .setNegativeButton("取消",null).show();
@@ -3365,7 +3366,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           return;
         }
         // TVBox-style contextual selection: tapping a source enters selection mode.
-        // The bulk-select action only appears after the first source is selected.
+        // Keep bulk-select visible from the start so remote users can select all immediately.
         final boolean[] selected=new boolean[sources.size()+spiderSites.size()];
         final int[] selectedCount={0};
         final boolean[] selectionMode={false};
