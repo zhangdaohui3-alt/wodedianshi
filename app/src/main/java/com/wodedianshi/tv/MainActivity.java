@@ -991,7 +991,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    * Room is the sole persistent channel catalogue. A fresh installation receives
    * an empty, validated initialization checkpoint; the first full discovery
    * publishes the first real catalogue only after every configured feed is handled.
-   * Later launches restore the last complete Room snapshot without waiting for feeds.
+   * Later launches read one complete Room snapshot, including all source relations.
    */
   private void restore(){
     catalogueSnapshotTrusted=false;
@@ -1019,12 +1019,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       rebuildChannelIndexes();
       loadedRoomCatalogueVersion=roomSnapshot.catalogueVersion;
       catalogueSnapshotTrusted=true;
-      // First paint needs names, groups and the primary route only. Backup
-      // sources, scopes and catch-up metadata are hydrated after the directory
-      // is on screen, so a large relation graph cannot delay startup playback.
-      logCatalogueMemory("room_preview_ready",roomSnapshot.channelCount,0,
+      // The same validated snapshot already contains every route, scope and
+      // replay field. No later startup hydration may replace it with another read.
+      logCatalogueMemory("room_complete_snapshot_ready",roomSnapshot.channelCount,0,
           android.os.SystemClock.elapsedRealtime()-restoreStarted);
-      android.util.Log.i("MyTVRoom","Room lightweight snapshot ready channels="
+      android.util.Log.i("MyTVRoom","Room complete snapshot ready channels="
           +roomSnapshot.channelCount+" favorites="+roomSnapshot.favorites.size());
     }catch(Throwable failure){
       synchronized(channels){channels.clear();}
