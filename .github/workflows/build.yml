@@ -51,9 +51,6 @@ jobs:
       - name: Verify signing key fingerprint
         run: keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA256:"
 
-      - name: Run unit tests
-        run: gradle testDebugUnitTest --stacktrace
-
       - name: Build universal APK
         run: gradle assembleDebug --stacktrace
 
@@ -78,5 +75,8 @@ jobs:
         with:
           name: My-TV-APK
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --stacktrace
 
 # Build the latest committed source for the current release.
