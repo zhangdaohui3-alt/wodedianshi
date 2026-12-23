@@ -15,6 +15,7 @@ android {
 
 dependencies {
     implementation project(':ysc-catvod')
+    implementation project(':ysc-catvod-api')
     implementation libs.quickjs.android
     implementation libs.quickjs.java
     coreLibraryDesugaring libs.desugar
