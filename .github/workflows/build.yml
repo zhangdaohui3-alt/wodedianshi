@@ -16,7 +16,6 @@ on:
       - 'architecture/**'
       - 'test/**'
       - 'port/**'
-      - 'migration/**'
   pull_request:
     branches:
       - main
