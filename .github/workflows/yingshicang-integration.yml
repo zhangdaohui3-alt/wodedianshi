@@ -70,14 +70,18 @@ jobs:
           mkdir -p "$MEDIA3_REPO"
           python scripts/build_media3.py --check || python scripts/build_media3.py
           echo "MEDIA3_REPO=$MEDIA3_REPO" >> "$GITHUB_ENV"
-      - name: Save prepared Media3 caches
+      - name: Save prepared Media3 source cache
         if: success()
         uses: actions/cache/save@v4
         with:
-          path: |
-            ~/ysc-media3/media
-            ~/ysc-media3/repo
-          key: ysc-media3-all-${{ hashFiles('third_party/yingshicang-3.7.8/scripts/media3/**', 'third_party/yingshicang-3.7.8/scripts/build_media3.py') }}
+          path: ~/ysc-media3/media
+          key: ysc-media3-source-${{ hashFiles('third_party/yingshicang-3.7.8/scripts/media3/sources.lock.json', 'third_party/yingshicang-3.7.8/scripts/media3/*.patch') }}
+      - name: Save Media3 Maven cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/ysc-media3/repo
+          key: ysc-media3-repo-${{ hashFiles('third_party/yingshicang-3.7.8/scripts/media3/**', 'third_party/yingshicang-3.7.8/scripts/build_media3.py') }}
       - name: Build MyTV with embedded YingShiCang
         env:
           PYTHON_BUILD: ${{ steps.python.outputs.python-path }}
