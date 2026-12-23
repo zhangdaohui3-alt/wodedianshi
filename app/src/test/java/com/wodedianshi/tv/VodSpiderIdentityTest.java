@@ -66,4 +66,19 @@ public class VodSpiderIdentityTest {
                 .replace("+", "%20");
         assertTrue(VodSpiderIdentity.matches(first, legacy));
     }
+
+    @Test public void displayNameAndHeaderObjectOrderDoNotChangeIdentity() throws Exception {
+        JSONObject firstHeaders = new JSONObject().put("Referer", "https://site.example/")
+                .put("User-Agent", "MyTV");
+        JSONObject secondHeaders = new JSONObject().put("User-Agent", "MyTV")
+                .put("Referer", "https://site.example/");
+        JSONObject firstJson = new JSONObject().put("key", "csp_demo").put("name", "Depot A · Demo")
+                .put("type", 3).put("api", "csp_Demo").put("jar", "https://same.example/spider.jar")
+                .put("ext", "token=abc").put("header", firstHeaders);
+        JSONObject secondJson = new JSONObject().put("key", "csp_demo").put("name", "Depot B · Demo")
+                .put("type", 3).put("api", "csp_Demo").put("jar", "https://same.example/spider.jar")
+                .put("ext", "token=abc").put("header", secondHeaders);
+        assertEquals(VodSpiderRegistryStore.identity(VodSpiderSiteConfig.parse(firstJson)),
+                VodSpiderRegistryStore.identity(VodSpiderSiteConfig.parse(secondJson)));
+    }
 }
