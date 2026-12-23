@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'com.wodedianshi.tv'
-    compileSdk 37
+    compileSdk 36
 
     defaultConfig {
         applicationId 'com.wodedianshi.tv'
@@ -37,7 +37,7 @@ android {
     configurations.configureEach {
         resolutionStrategy.eachDependency {
             if (requested.group == 'androidx.media3') useVersion '1.11.1-ysc'
-            if (requested.group == 'com.squareup.okhttp3') useVersion '5.5.1'
+            if (requested.group == 'com.squareup.okhttp3') useVersion '4.12.0'
         }
     }
 
