@@ -283,6 +283,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private volatile String roomVodHistoryJson="[]";
   private volatile long roomSourceUpdateLastSuccessAt=0L;
   private volatile long roomFullRebuildCompletedAt=0L;
+  // Startup scheduling must wait until Room app-state markers are loaded.
+  private volatile boolean startupRoomAppStateReady=false;
   private volatile long roomChinaSupplementLastSuccess=0L;
   private volatile int roomChinaCachedCount=0;
   private volatile boolean roomChinaDirectoryCommitted=false;
@@ -666,13 +668,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           stopInitialDiscoveryProgressTicker();
           initialDiscoveryProgressPanel.setVisibility(View.GONE);
         }
-        // Register periodic source maintenance only after the saved catalogue
-        // has been restored and the home screen is usable. WorkManager performs
-        // refreshes independently; no network discovery is part of app entry.
-        try{scheduleAutomaticSourceUpdates();observeStartupSourceUpdateResults();observeManualSourceUpdateResults();}
-        catch(RuntimeException schedulingFailure){
-          android.util.Log.w("MyTVStartup","background source scheduling deferred",schedulingFailure);
-        }
         android.util.Log.i("MyTVStartup","restore_ms="+restoreElapsed+" channels="+channels.size());
       });
     });
@@ -694,6 +689,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           startupAutoResumePending=channel!=null
               &&FullDiscoveryProgressPolicy.hasPublishedInitialSnapshot(roomFullRebuildCompletedAt);
           scheduleStartupAutoResume();
+          // Room app-state markers (especially the full-build completion time) are
+          // now loaded. Only now may WorkManager decide whether first-run discovery
+          // is needed; scheduling earlier treats every completed install as new.
+          try{
+            scheduleAutomaticSourceUpdates();
+            observeStartupSourceUpdateResults();
+            observeManualSourceUpdateResults();
+          }catch(RuntimeException schedulingFailure){
+            android.util.Log.w("MyTVStartup","background source scheduling deferred",schedulingFailure);
+          }
         });
       }catch(RuntimeException failure){
         android.util.Log.w("MyTVStartup","post-snapshot last-channel lookup deferred",failure);
@@ -1230,6 +1235,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         getApplicationContext(),"china_directory_room_committed","false"));
     roomGlobalSupplementLastSuccess=parseRoomLong("global_supplement_last_success",0L);
     SourceMemoryStore.initialize(getApplicationContext());
+    startupRoomAppStateReady=true;
+    android.util.Log.i("MyTVStartup","room_app_state_ready full_rebuild_completed_at="+roomFullRebuildCompletedAt);
   }
 
   private long parseRoomLong(String key,long fallback){
@@ -1984,6 +1991,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Do not forward every remote-control key to PlayerView.
   // Doing so steals DPAD focus from AlertDialog lists on Android TV.
   private void scheduleAutomaticSourceUpdates(){
+    if(!startupRoomAppStateReady){
+      android.util.Log.w("MyTVStartup","skip source scheduling until Room app-state restore completes");
+      return;
+    }
     WorkManager wm=WorkManager.getInstance(this);
     android.content.SharedPreferences prefs=getSharedPreferences("mytv",0);
     boolean enabled=prefs.getBoolean("auto_source_update",true);
