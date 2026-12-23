@@ -35,9 +35,6 @@ index 90e6de2..4bbefd9 100755
 diff --git a/buildscripts/scripts/mbedtls.sh b/buildscripts/scripts/mbedtls.sh
 --- a/buildscripts/scripts/mbedtls.sh
 +++ b/buildscripts/scripts/mbedtls.sh
-@@ -21,4 +21,4 @@
- # since 3.6.6 mbedTLS defaults to /dev/random, which is known to block unnecessarily
- ./scripts/config.py set MBEDTLS_PLATFORM_DEV_RANDOM '"/dev/urandom"'
- 
+@@ -24 +24 @@
 -make -j$cores no_test
 +make -j$cores no_test CFLAGS="${CFLAGS:-} -fPIC"
