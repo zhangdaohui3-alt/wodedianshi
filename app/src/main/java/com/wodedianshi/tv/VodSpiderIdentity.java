@@ -18,7 +18,7 @@ public final class VodSpiderIdentity {
 
     public static String token(VodSpiderSiteConfig site) {
         if (site == null) throw new IllegalArgumentException("Spider site is required");
-        return PREFIX + encode(VodSpiderRegistryStore.identity(site.key, site.api, site.jar));
+        return PREFIX + encode(VodSpiderRegistryStore.identity(site));
     }
 
     /** New IDs match the complete identity; pre-7.47 key-only IDs remain supported. */
@@ -29,7 +29,8 @@ public final class VodSpiderIdentity {
         }
         String decoded = decode(tokenOrLegacyKey.substring(PREFIX.length()));
         return !decoded.isEmpty()
-                && decoded.equals(VodSpiderRegistryStore.identity(site.key, site.api, site.jar));
+                && (decoded.equals(VodSpiderRegistryStore.identity(site))
+                    || decoded.equals(VodSpiderRegistryStore.identity(site.key, site.api, site.jar)));
     }
 
     private static String encode(String value) {
