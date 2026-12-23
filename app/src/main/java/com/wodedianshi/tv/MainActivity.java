@@ -2008,10 +2008,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     Constraints constraints=new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
-    // Keep every automatic source refresh on the same 30-day cadence.
-    // Startup itself only restores the last complete snapshot and never fetches feeds.
+    // Migu replay URLs may carry short-lived signatures. Refresh only the
+    // narrowly filtered Migu replay routes hourly; this does not rebuild or
+    // replace the live catalogue snapshot. Startup itself never fetches feeds.
     PeriodicWorkRequest miguReplayRefresh=new PeriodicWorkRequest.Builder(
-        SourceUpdateWorker.class,30,TimeUnit.DAYS)
+        SourceUpdateWorker.class,1,TimeUnit.HOURS)
         .setConstraints(constraints)
         .setInputData(new Data.Builder().putBoolean("replay_migu_only",true).build())
         .build();
