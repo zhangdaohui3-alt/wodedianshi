@@ -2305,7 +2305,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               taskStatus="上批网络检测仍在安全释放，保留断点，暂不启动新检测";
             else if(initialRecoveryRequested&&!initialDiscoveryWorkUnfinished)
               taskStatus="已请求自动续抓，保留断点，等待系统调度";
-            else if(unchangedMs>=SourceUpdateSchedulePolicy.INITIAL_STALL_OBSERVATION_MS
+            else if(recoveryNow-initialRecoveryUnchangedSince>=SourceUpdateSchedulePolicy.INITIAL_STALL_OBSERVATION_MS
                 &&initialDiscoveryWorkUnfinished&&!SourceUpdateActivityPolicy.isPlaybackActive())
               taskStatus+=" · 已超过3分钟未见已提交进度（保留现有任务）";
             initialDiscoveryProgressDetail=taskStatus
