@@ -1,0 +1,106 @@
+plugins { id 'com.android.library' }
+
+android {
+    namespace = 'com.fongmi.android.tv'
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 24
+        targetSdk 28
+        consumerProguardFiles 'proguard-rules.pro'
+        buildConfigField "String", "APPLICATION_ID", '"com.wodedianshi.tv"'
+        buildConfigField "String", "VERSION_NAME", '"7.52"'
+        buildConfigField "int", "VERSION_CODE", "752"
+        buildConfigField "String", "UPDATE_MIRROR_URL", '""'
+        buildConfigField "String", "LOG_UPLOAD_URL", '""'
+        buildConfigField "String", "LOG_UPLOAD_R2_URL", '""'
+    }
+
+    flavorDimensions = ["device"]
+    productFlavors {
+        leanback { dimension "device" }
+        mobile { dimension "device" }
+    }
+
+    buildFeatures { buildConfig = true; viewBinding = true }
+    androidResources { localeFilters += ["zh-rCN", "zh-rTW", "en"] }
+
+    sourceSets {
+        leanback { manifest.srcFile 'src/leanback-mytv/AndroidManifest.xml' }
+    }
+
+    packaging {
+        resources { excludes += ["org/bouncycastle/pqc/legacy/picnic/*.properties"] }
+        jniLibs { useLegacyPackaging = true }
+    }
+
+    configurations.configureEach {
+        exclude group: 'stax', module: 'stax-api'
+        exclude group: 'xpp3', module: 'xpp3'
+        exclude group: 'com.android.support'
+        exclude group: 'org.jupnp', module: 'org.jupnp.transport.jetty9'
+        exclude group: 'org.jupnp', module: 'org.jupnp.transport.javax.servlet'
+        resolutionStrategy {
+            force libs.okhttp
+            force "androidx.media3:media3-common:${libs.versions.media3.get()}"
+            eachDependency {
+                if (requested.group == 'androidx.media3') useVersion(libs.versions.media3.get())
+            }
+        }
+    }
+
+    compileOptions {
+        coreLibraryDesugaringEnabled = true
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+
+    lint {
+        disable 'UnsafeOptInUsageError'
+        disable 'ExpiredTargetSdkVersion'
+        fatal 'NewApi'
+        checkDependencies = true
+    }
+}
+
+dependencies {
+    implementation fileTree(dir: "libs", include: ["*.aar"])
+    implementation project(':ysc-catvod')
+    implementation project(':ysc-chaquo')
+    implementation project(':ysc-quickjs')
+    compileOnly project(':ysc-catvod-api')
+    implementation libs.appcompat
+    implementation libs.lifecycle.service
+    implementation libs.bundles.media3
+    implementation libs.palette
+    implementation libs.recyclerview
+    implementation libs.room.runtime
+    implementation libs.splashscreen
+    implementation libs.swiperefreshlayout
+    implementation libs.viewpager2
+    implementation libs.android.gif.drawable
+    implementation libs.bundles.glide
+    implementation libs.bundles.jupnp
+    implementation libs.customactivityoncrash
+    implementation libs.eventbus
+    implementation libs.flexbox
+    implementation libs.rtmp.client
+    implementation libs.lottie
+    implementation libs.material
+    implementation libs.materialdesigncolors
+    implementation libs.nanohttpd
+    implementation libs.newpipeextractor
+    implementation 'org.jsoup:jsoup:1.24.1'
+    implementation libs.permissionx
+    implementation libs.simple.xml
+    implementation libs.textdrawable
+    leanbackImplementation libs.leanback
+    leanbackImplementation libs.androidautosize
+    mobileImplementation libs.biometric
+    mobileImplementation libs.zxing.android.embedded
+    annotationProcessor libs.room.compiler
+    annotationProcessor libs.eventbus.annotation.processor
+    annotationProcessor libs.glide.compiler
+    coreLibraryDesugaring libs.desugar
+    testImplementation 'junit:junit:4.13.2'
+}
