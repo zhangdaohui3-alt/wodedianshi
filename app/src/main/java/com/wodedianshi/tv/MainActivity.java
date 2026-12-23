@@ -63,6 +63,8 @@ public class MainActivity extends Activity {
   private boolean manualSourceSwitch = false;
   private Button hoveredVodCategoryButton;
   private volatile boolean startupDataReady=false;
+  // Do not write a partially restored catalogue back over the user's saved multi-source data.
+  private volatile boolean startupRestoreSafe=true;
   private View hoveredVodCard;
   private LinearLayout list;
   private TextView info;
@@ -161,6 +163,10 @@ public class MainActivity extends Activity {
     });
     uiHandler.postDelayed(()->{
       if(!isFinishing())worker.execute(()->{
+        if(!startupRestoreSafe){
+          android.util.Log.e("MyTVStartup","skip bundled merge/persist: saved channel catalogue was not fully restored");
+          return;
+        }
         loadBundledHdBackups();
         runOnUiThread(()->{if(!isFinishing()){persist();refresh();}});
       });
@@ -363,18 +369,56 @@ public class MainActivity extends Activity {
   private void restore(){
     android.content.SharedPreferences p=getSharedPreferences("mytv",0);
     favorites.addAll(p.getStringSet("fav",new HashSet<>()));
-    try {
-      org.json.JSONArray a=new org.json.JSONArray(p.getString("channels","[]"));
-      for(int i=0;i<a.length();i++){org.json.JSONObject o=a.getJSONObject(i);Channel c=new Channel(o.getString("name"),o.getString("url"),o.optString("group","")); org.json.JSONArray src=o.optJSONArray("sources"); if(src!=null){c.backups.clear();for(int j=0;j<src.length();j++){String u=src.optString(j);if(u.startsWith("http://")||u.startsWith("https://"))c.backups.add(u);}if(c.backups.isEmpty())c.backups.add(c.url);}c.activeSource=Math.max(0,Math.min(o.optInt("activeSource",0),c.backups.size()-1));channels.add(c);}
-    } catch(Exception ignored) {}
+    org.json.JSONArray saved=null;
+    try{
+      saved=new org.json.JSONArray(p.getString("channels","[]"));
+    }catch(Exception e){
+      startupRestoreSafe=false;
+      android.util.Log.e("MyTVStartup","saved channel catalogue JSON is invalid; preserving original storage",e);
+    }
+    if(saved!=null){
+      for(int i=0;i<saved.length();i++){
+        try{
+          org.json.JSONObject o=saved.getJSONObject(i);
+          String name=o.getString("name").trim();
+          String url=o.getString("url").trim();
+          if(name.isEmpty()||(!url.startsWith("http://")&&!url.startsWith("https://")))
+            throw new org.json.JSONException("invalid channel name or primary URL");
+          Channel c=new Channel(name,url,o.optString("group",""));
+          org.json.JSONArray src=o.optJSONArray("sources");
+          if(src!=null){
+            c.backups.clear();
+            for(int j=0;j<src.length();j++){
+              String u=src.optString(j,"").trim();
+              if(u.startsWith("http://")||u.startsWith("https://")){
+                if(!c.backups.contains(u))c.backups.add(u);
+              }
+            }
+            if(c.backups.isEmpty())c.backups.add(c.url);
+          }
+          c.activeSource=Math.max(0,Math.min(o.optInt("activeSource",0),c.backups.size()-1));
+          channels.add(c);
+        }catch(Exception e){
+          // Keep loading valid rows for this session, but never persist this partial view.
+          startupRestoreSafe=false;
+          android.util.Log.e("MyTVStartup","skip invalid saved channel row "+i+"; original catalogue will be preserved",e);
+        }
+      }
+    }
     rebuildChannelIndexes();
+    if(!startupRestoreSafe){
+      android.util.Log.e("MyTVStartup","catalogue restore incomplete; skip default migration and every startup write");
+      return;
+    }
     if(!p.getBoolean("defaults_loaded",false)){
       if(channels.isEmpty()){
         try(InputStream in=getAssets().open("default_channels.m3u")){
           String bundled=read(in);
           parse(bundled);
           persist();
-        } catch(Exception ignored) {}
+        }catch(Exception e){
+          android.util.Log.e("MyTVStartup","default channel bootstrap failed",e);
+        }
       }
       p.edit().putBoolean("defaults_loaded",true).apply();
     }
