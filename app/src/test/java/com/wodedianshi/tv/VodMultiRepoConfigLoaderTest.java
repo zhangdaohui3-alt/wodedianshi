@@ -75,4 +75,35 @@ public class VodMultiRepoConfigLoaderTest {
         assertNotEquals(VodSpiderIdentity.token(result.spiders.get(0)),
                 VodSpiderIdentity.token(result.spiders.get(1)));
     }
+    @Test public void importsYingShiCangStoreHouseEntriesAndRelativeUrls() {
+        Map<String,String> configs=new HashMap<>();
+        configs.put("https://example.test/stores/a.json",
+                "{\"sites\":[{\"key\":\"a\",\"name\":\"A站\",\"type\":1,\"api\":\"https://a.test/api.php/provide/vod\"}]}");
+        configs.put("https://example.test/stores/b.json",
+                "{\"sites\":[{\"key\":\"b\",\"name\":\"B站\",\"type\":1,\"api\":\"https://b.test/api.php/provide/vod\"}]}");
+        String depot="{\"storeHouse\":[{\"sourceName\":\"甲仓\",\"sourceUrl\":\"a.json\"},{\"name\":\"乙仓\",\"url\":\"https://example.test/stores/b.json\"}]}";
+        VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,
+                "https://example.test/stores/index.json",
+                url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
+        assertEquals(2,result.repositories.size());
+        assertEquals(2,result.sources.size());
+        assertTrue(result.sources.get(0).name.startsWith("甲仓 · "));
+        assertTrue(result.sources.get(1).name.startsWith("乙仓 · "));
+        assertTrue(result.failures.toString(),result.failures.isEmpty());
+    }
+
+    @Test public void expandsNestedStoreHouseEntries() {
+        Map<String,String> configs=new HashMap<>();
+        configs.put("https://example.test/nested.json",
+                "{\"storeHouse\":[{\"sourceName\":\"内层仓\",\"sourceUrl\":\"https://example.test/a.json\"}]}");
+        configs.put("https://example.test/a.json",
+                "{\"sites\":[{\"key\":\"a\",\"name\":\"A站\",\"type\":1,\"api\":\"https://a.test/api.php/provide/vod\"}]}");
+        String depot="{\"urls\":[{\"name\":\"外层\",\"url\":\"https://example.test/nested.json\"}]}";
+        VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
+                url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
+        assertEquals(1,result.sources.size());
+        assertEquals(1,result.repositories.size());
+        assertTrue(result.sources.get(0).name.startsWith("外层 / 内层仓 · "));
+    }
+
 }
