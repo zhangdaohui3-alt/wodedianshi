@@ -3124,19 +3124,33 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       int sourceCount=0,spiderCount=0,added=0,spiderAdded=0;
       try{
         String payload=httpGetFast(depot.url);
-        if(!VodMultiRepoConfigLoader.isDepot(payload))
-          throw new IOException("地址返回的不是 TVBox 多仓配置");
-        VodMultiRepoConfigLoader.Result expanded=VodMultiRepoConfigLoader.load(
-            payload,depot.url,url->httpGetFast(url));
-        sourceCount=expanded.sources.size();
-        spiderCount=expanded.spiders.size();
-        if(sourceCount==0&&spiderCount==0)
-          throw new IOException(expanded.failures.isEmpty()?"仓库没有识别到站点":expanded.failures.get(0));
-        added=VodSourceRegistryStore.merge(getApplicationContext(),expanded.sources);
-        spiderAdded=VodSpiderRegistryStore.merge(getApplicationContext(),expanded.spiders);
+        ArrayList<VodSourceDefinition> refreshedSources=new ArrayList<>();
+        ArrayList<VodSpiderSiteConfig> refreshedSpiders=new ArrayList<>();
+        if(VodMultiRepoConfigLoader.isDepot(payload)){
+          VodMultiRepoConfigLoader.Result expanded=VodMultiRepoConfigLoader.load(
+              payload,depot.url,url->httpGetFast(url));
+          refreshedSources.addAll(expanded.sources);
+          refreshedSpiders.addAll(expanded.spiders);
+          if(refreshedSources.isEmpty()&&refreshedSpiders.isEmpty())
+            throw new IOException(expanded.failures.isEmpty()?"仓库没有识别到站点":expanded.failures.get(0));
+        }else{
+          // Single-repository TVBox configs (sites:[...]) are valid depots too.
+          VodSourceImportParser.Result parsed=VodSourceImportParser.parse(payload);
+          refreshedSpiders.addAll(VodSourceImportParser.parseSpiderSites(payload,depot.url));
+          for(VodSourceDefinition source:parsed.sources)
+            if(source.kind!=VodSourceDefinition.Kind.GITHUB_RAW
+                &&source.kind!=VodSourceDefinition.Kind.GITHUB_REPOSITORY)
+              refreshedSources.add(source);
+          if(refreshedSources.isEmpty()&&refreshedSpiders.isEmpty())
+            throw new IOException(parsed.rejected.isEmpty()?"地址返回的不是可识别的 TVBox 影视仓配置":parsed.rejected.get(0));
+        }
+        sourceCount=refreshedSources.size();
+        spiderCount=refreshedSpiders.size();
+        added=VodSourceRegistryStore.merge(getApplicationContext(),refreshedSources);
+        spiderAdded=VodSpiderRegistryStore.merge(getApplicationContext(),refreshedSpiders);
         if(added<0||spiderAdded<0)throw new IOException("子站点保存失败");
         if(!VodDepotRegistryStore.recordImport(getApplicationContext(),"",depot.url,
-            expanded.sources,expanded.spiders,System.currentTimeMillis()))
+            refreshedSources,refreshedSpiders,System.currentTimeMillis()))
           throw new IOException("仓库管理记录保存失败");
         if(!depot.enabled)VodDepotRegistryStore.setEnabled(getApplicationContext(),depot.id,false);
       }catch(Exception error){
@@ -3729,8 +3743,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
     }
     panel.addView(categoryScroll,new LinearLayout.LayoutParams(-1,dp(38)));
-    vodCategoryFocusTarget=categoryButtons.get("电影");
-    updateVodCategoryHighlight(categoryButtons,"电影");
+    String initialCategoryLabel=activeVodDepot==null?"电影":"首页";
+    vodCategoryFocusTarget=categoryButtons.get(initialCategoryLabel);
+    updateVodCategoryHighlight(categoryButtons,initialCategoryLabel);
     query.setSingleLine(true);query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);query.setTextColor(Color.WHITE);query.setHintTextColor(Color.LTGRAY);query.setHint("搜索中国电影、电视剧、综艺、纪录片、动漫");searchRow.addView(query,new LinearLayout.LayoutParams(0,dp(40),1));
     Button searchButton=new Button(this);searchButton.setText("搜索");searchButton.setAllCaps(false);styleTvButton(searchButton,Color.rgb(26,100,160));searchRow.addView(searchButton,new LinearLayout.LayoutParams(dp(84),dp(40)));
     panel.addView(searchRow,new LinearLayout.LayoutParams(-1,dp(42)));searchRow.setVisibility(View.GONE);
