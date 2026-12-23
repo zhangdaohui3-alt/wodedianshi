@@ -3135,8 +3135,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     else if(action==2)manageVodDepotSites(depot);
                     else runDepotManagementAction(depot,!depot.enabled,false);
                   }).show();
-            }).setNeutralButton("关闭",null)
-            .setNegativeButton("关闭",null).show();
+            }).setNegativeButton("关闭",null).show();
       });
     });
   }
