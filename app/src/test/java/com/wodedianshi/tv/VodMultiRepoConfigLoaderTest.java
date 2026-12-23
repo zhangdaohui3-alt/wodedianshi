@@ -54,7 +54,7 @@ public class VodMultiRepoConfigLoaderTest {
                 "{\"urls\":[{\"name\":\"内层仓\",\"url\":\"https://example.test/a.json\"}]}");
         configs.put("https://example.test/a.json",
                 "{\"sites\":[{\"key\":\"a\",\"name\":\"A站\",\"type\":1,\"api\":\"https://a.test/api.php/provide/vod\"}]}");
-        String depot="{\"urls\":[{\"name\":\"外层\",\"url\":\"https://example.test/nested.json\"},{\"name\":\"重复\",\"url\":\"https://example.test/nested.json\"}]}";
+        String depot="{\"storeHouse\":[{\"sourceName\":\"外层\",\"sourceUrl\":\"https://example.test/nested.json\"},{\"sourceName\":\"重复\",\"sourceUrl\":\"https://example.test/nested.json\"}]}";
         VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,
                 "https://example.test/index.json",
                 url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
@@ -113,7 +113,7 @@ public class VodMultiRepoConfigLoaderTest {
                 "{\"storeHouse\":[{\"sourceName\":\"内层仓\",\"sourceUrl\":\"https://example.test/a.json\"}]}");
         configs.put("https://example.test/a.json",
                 "{\"sites\":[{\"key\":\"a\",\"name\":\"A站\",\"type\":1,\"api\":\"https://a.test/api.php/provide/vod\"}]}");
-        String depot="{\"urls\":[{\"name\":\"外层\",\"url\":\"https://example.test/nested.json\"}]}";
+        String depot="{\"storeHouse\":[{\"sourceName\":\"外层\",\"sourceUrl\":\"https://example.test/nested.json\"}]}";
         VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,
                 "https://example.test/index.json",
                 url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
