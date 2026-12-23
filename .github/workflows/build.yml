@@ -27,6 +27,7 @@ on:
       - 'architecture/**'
       - 'test/**'
       - 'port/**'
+      - 'migration/**'
 
 concurrency:
   # Keep builds on separate branches from cancelling each other.
