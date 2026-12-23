@@ -60,6 +60,23 @@ jobs:
           ./include/download-sdk.sh
           ./include/download-deps.sh
 
+      - name: Build shared dependencies as position-independent code
+        working-directory: ${{ runner.temp }}/producer/buildscripts
+        run: |
+          # Mbed TLS is linked statically into libmpv.so. Android ARMv7 requires
+          # every object in those archives to be PIC; upstream's default recipe
+          # currently emits non-PIC mbedTLS objects and lld rejects R_ARM_REL32.
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("scripts/mbedtls.sh")
+          s = p.read_text()
+          needle = "make -j$cores no_test"
+          if needle not in s:
+              raise SystemExit("Pinned mbedTLS build recipe changed; refusing an unsafe patch")
+          s = s.replace(needle, 'CFLAGS="${CFLAGS:-} -fPIC" make -j$cores no_test', 1)
+          p.write_text(s)
+          PY
+
       - name: Build armeabi-v7a
         working-directory: ${{ runner.temp }}/producer/buildscripts
         run: ./buildall.sh --arch armv7l mpv
