@@ -79,10 +79,10 @@ public class VodMultiRepoConfigLoaderTest {
     @Test public void keepsSameKeyApiAndJarWhenRepositoryExtDiffers() {
         Map<String,String> configs=new HashMap<>();
         configs.put("https://example.test/a.json",
-                "{\\\"spider\\\":\\\"https://example.test/shared.jar\\\",\\\"sites\\\":[{\\\"key\\\":\\\"csp_demo\\\",\\\"name\\\":\\\"Demo A\\\",\\\"type\\\":3,\\\"api\\\":\\\"csp_Demo\\\",\\\"ext\\\":\\\"token=a\\\"}]}");
+                "{\"spider\":\"https://example.test/shared.jar\",\"sites\":[{\"key\":\"csp_demo\",\"name\":\"Demo A\",\"type\":3,\"api\":\"csp_Demo\",\"ext\":\"token=a\"}]}");
         configs.put("https://example.test/b.json",
-                "{\\\"spider\\\":\\\"https://example.test/shared.jar\\\",\\\"sites\\\":[{\\\"key\\\":\\\"csp_demo\\\",\\\"name\\\":\\\"Demo B\\\",\\\"type\\\":3,\\\"api\\\":\\\"csp_Demo\\\",\\\"ext\\\":\\\"token=b\\\"}]}");
-        String depot="{\\\"urls\\\":[{\\\"name\\\":\\\"仓库甲\\\",\\\"url\\\":\\\"https://example.test/a.json\\\"},{\\\"name\\\":\\\"仓库乙\\\",\\\"url\\\":\\\"https://example.test/b.json\\\"}]}";
+                "{\"spider\":\"https://example.test/shared.jar\",\"sites\":[{\"key\":\"csp_demo\",\"name\":\"Demo B\",\"type\":3,\"api\":\"csp_Demo\",\"ext\":\"token=b\"}]}");
+        String depot="{\"urls\":[{\"name\":\"仓库甲\",\"url\":\"https://example.test/a.json\"},{\"name\":\"仓库乙\",\"url\":\"https://example.test/b.json\"}]}";
         VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
                 url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
         assertEquals(2,result.spiders.size());
