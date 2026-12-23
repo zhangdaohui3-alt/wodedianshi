@@ -999,7 +999,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     synchronized(channels){channels.clear();}
     synchronized(favorites){favorites.clear();}
     try{
-      com.wodedianshi.tv.db.RoomCatalogueReader.ListSnapshot roomSnapshot=
+      com.wodedianshi.tv.db.RoomCatalogueReader.Snapshot roomSnapshot=
           readRoomCatalogueListIntoMemory();
       if(roomSnapshot==null){
         // A first install starts with a valid empty Room checkpoint, not a tiny
