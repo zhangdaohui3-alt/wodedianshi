@@ -234,6 +234,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Trust the restored Room catalogue only after its complete snapshot and indexes are ready.
   // Incomplete in-memory data must never replace the last committed directory.
   private volatile boolean catalogueSnapshotTrusted=false;
+  // The lightweight first-paint snapshot contains only primary routes. Never persist it
+  // until the complete Room backup-source relation graph has been hydrated.
+  private volatile boolean catalogueSourcesHydrated=false;
   // Invalidates a queued reload when a newer foreground return supersedes it.
   private boolean activityStarted=false;
   private static volatile boolean crashHandlerInstalled=false;
@@ -992,6 +995,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    */
   private void restore(){
     catalogueSnapshotTrusted=false;
+    catalogueSourcesHydrated=false;
     final long restoreStarted=android.os.SystemClock.elapsedRealtime();
     synchronized(channels){channels.clear();}
     synchronized(favorites){favorites.clear();}
@@ -1082,6 +1086,47 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    */
   private boolean catalogueSourceHydrationPending;
   private int catalogueSourceHydrationRetryCount=0;
+
+  /**
+   * A catalogue mutation may race the lightweight-startup source read. In that
+   * case, merge the complete persisted routes into the current channel objects
+   * instead of replacing the user's newer in-memory catalogue with an older read.
+   */
+  private void mergeHydratedSourcesIntoCurrentCatalogue(PreparedRoomCatalogue prepared){
+    HashMap<String,Channel> hydratedByRoomId=new HashMap<>();
+    for(Channel channel:prepared.entries){
+      if(channel.roomChannelId!=null&&!channel.roomChannelId.isEmpty())
+        hydratedByRoomId.put(channel.roomChannelId,channel);
+    }
+    synchronized(channels){
+      for(Channel current:channels){
+        if(current==null||current.roomChannelId==null||current.roomChannelId.isEmpty())continue;
+        Channel hydrated=hydratedByRoomId.get(current.roomChannelId);
+        if(hydrated==null)continue;
+        if(current.backups==null)current.backups=new ArrayList<>();
+        String activeUrl=current.activeSource>=0&&current.activeSource<current.backups.size()
+            ?current.backups.get(current.activeSource):current.url;
+        java.util.LinkedHashSet<String> merged=new java.util.LinkedHashSet<>();
+        if(hydrated.backups!=null)merged.addAll(hydrated.backups);
+        if(current.backups!=null)merged.addAll(current.backups);
+        current.backups.clear();
+        current.backups.addAll(merged);
+        current.sourceScopes.addAll(hydrated.sourceScopes);
+        for(Map.Entry<String,HashSet<String>> entry:hydrated.backupSourceScopes.entrySet()){
+          HashSet<String> scopes=current.backupSourceScopes.get(entry.getKey());
+          if(scopes==null){scopes=new HashSet<>();current.backupSourceScopes.put(entry.getKey(),scopes);}
+          scopes.addAll(entry.getValue());
+        }
+        for(Map.Entry<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> entry:
+            hydrated.backupSourceReplay.entrySet())
+          current.backupSourceReplay.putIfAbsent(entry.getKey(),entry.getValue());
+        int active=activeUrl==null?-1:current.backups.indexOf(activeUrl);
+        current.activeSource=active>=0?active:Math.max(0,Math.min(current.activeSource,current.backups.size()-1));
+        for(String url:current.backups)channelsByUrl.putIfAbsent(url,current);
+      }
+    }
+  }
+
   private void scheduleCatalogueSourceHydration(){
     final long expectedVersion=loadedRoomCatalogueVersion;
     final long expectedMutation=catalogueMutationGeneration;
@@ -1116,8 +1161,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           uiHandler.post(()->{
             if(isFinishing()||isDestroyed()||expectedVersion!=loadedRoomCatalogueVersion)return;
             if(expectedMutation!=catalogueMutationGeneration){
+              // The live catalogue changed while Room was being read. Keep those
+              // channel objects and edits, but fill their persisted backup routes
+              // before allowing any whole-catalogue save.
+              mergeHydratedSourcesIntoCurrentCatalogue(prepared);
+              catalogueSourcesHydrated=true;
+              catalogueSourceHydrationPending=false;
+              catalogueReloadDeferredForPlayback=false;
+              catalogueSourceHydrationRetryCount=0;
+              cachedRemoteChannelOrder=null;
+              refresh();
+              scheduleCatalogueDerivedWarmup();
               android.util.Log.i("MyTVStartup",
-                  "room_source_hydration_skipped_after_catalogue_mutation");
+                  "room_source_hydration_merged_after_catalogue_mutation channels="
+                      +channels.size()+" persisted_sources="+prepared.byUrl.size());
+              persist();
               return;
             }
             // Never replace channel objects while a decoder owns the live session.
@@ -1171,6 +1229,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               }
             }
             cachedRemoteChannelOrder=null;
+            catalogueSourcesHydrated=true;
             catalogueSourceHydrationPending=false;
             catalogueReloadDeferredForPlayback=false;
             catalogueSourceHydrationRetryCount=0;
@@ -1633,9 +1692,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private volatile long loadedRoomCatalogueVersion=-1L;
 
   private boolean persistNow(){
-    if(!catalogueSnapshotTrusted){
-      android.util.Log.e("MyTVCatalogue","Room save blocked because startup catalogue is not trusted");
-      saveLiveDiagnostic("CATALOGUE_PERSIST_BLOCKED","Room startup restore/seed is incomplete");
+    if(!catalogueSnapshotTrusted||!catalogueSourcesHydrated){
+      android.util.Log.e("MyTVCatalogue","Room save blocked because startup catalogue/source hydration is incomplete");
+      saveLiveDiagnostic("CATALOGUE_PERSIST_BLOCKED",!catalogueSnapshotTrusted
+          ?"Room startup restore/seed is incomplete":"Room backup-source hydration is incomplete");
       return false;
     }
     long started=android.os.SystemClock.elapsedRealtime();
@@ -15051,6 +15111,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(requestedPreviewLevel==displayedInitialPreviewLevel&&requestedPreviewMilestone==displayedInitialPreviewMilestone&&requestedPreviewCoreMask==displayedInitialPreviewCoreMask)initialPreviewReloadPending=false;appendedInitialPreviewVersion=-1L;
             catalogueReloadDeferredForPlayback=false;
             catalogueSnapshotTrusted=true;
+            catalogueSourcesHydrated=true;
             android.util.Log.i("MyTVStartup","room_reload_ui_publish_ms="
                 +(android.os.SystemClock.elapsedRealtime()-publishStarted)
                 +" channels="+prepared.entries.size()+" sources="+prepared.byUrl.size());
