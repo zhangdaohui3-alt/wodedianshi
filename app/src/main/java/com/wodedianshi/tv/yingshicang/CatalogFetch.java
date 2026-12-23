@@ -67,7 +67,7 @@ public final class CatalogFetch {
     public static String message(Throwable error) {
         String value = error == null ? null : error.getMessage();
         if (value == null || value.isEmpty()) return "连接失败";
-        value = value.replaceAll("https?://\\\\S+", "").trim();
+        value = value.replaceAll("https?://\\S+", "").trim();
         return value.length() > 80 ? value.substring(0, 80) : value;
     }
 }
