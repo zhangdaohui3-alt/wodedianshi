@@ -15,14 +15,15 @@
 
     <application
 
-        android:allowBackup="true"
+        android:allowBackup="false"
 
         android:label="我的电视"
         android:icon="@drawable/mytv_launcher"
         android:roundIcon="@drawable/mytv_launcher"
         android:banner="@drawable/mytv_banner"
 
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/Theme.App"
+        tools:replace="android:allowBackup,android:banner,android:icon,android:label,android:roundIcon,android:theme"
 
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true">
