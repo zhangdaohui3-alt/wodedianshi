@@ -101,7 +101,7 @@ public final class VodSourceImportParser {
             // Invalid or unsupported config is not executable and is not imported.
         }
         LinkedHashMap<String,VodSpiderSiteConfig> unique = new LinkedHashMap<>();
-        for (VodSpiderSiteConfig site : result) unique.putIfAbsent(site.key + "|" + site.api + "|" + site.jar, site);
+        for (VodSpiderSiteConfig site : result) unique.putIfAbsent(VodSpiderRegistryStore.identity(site), site);
         return new ArrayList<>(unique.values());
     }
 
