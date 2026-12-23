@@ -18,7 +18,7 @@ public class NetOptionsMultipartCompatibilityTest {
     }
 
     @Test public void rawByteArrayBodyRequiresAndPreservesContentType() {
-        NetOptions options = NetOptions.from("{\"method\":\"POST\",\"headers\":{\"Content-Type\":\"application/octet-stream\"},\"body\":[0,127,128,255]}");
+        NetOptions options = NetOptions.from("{\"method\":\"POST\",\"headers\":\"{\\\"Content-Type\\\":\\\"application/octet-stream\\\"}\",\"body\":[1,2]}");
         assertArrayEquals(new byte[]{0,127,(byte)128,(byte)255}, options.bodyBytes(null));
     }
 
@@ -34,7 +34,7 @@ public class NetOptionsMultipartCompatibilityTest {
     }
 
     @Test public void acceptsHeadersEncodedAsJsonString() {
-        NetOptions options = NetOptions.from("{\\"method\\":\\"POST\\",\\"headers\\":\\"{\\\\\\\"Content-Type\\\\\\\":\\\\\\\"application/octet-stream\\\\\\\"}\\",\\"body\\":[1,2]}");
+        NetOptions options = NetOptions.from("{\"method\":\"POST\",\"headers\":\"{\\\"Content-Type\\\":\\\"application/octet-stream\\\"}\",\"body\":[1,2]}");
         assertEquals("application/octet-stream", options.getHeader().get("Content-Type"));
         assertArrayEquals(new byte[]{1,2}, options.bodyBytes(null));
     }
