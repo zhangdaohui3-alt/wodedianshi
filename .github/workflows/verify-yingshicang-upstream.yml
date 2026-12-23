@@ -1,0 +1,74 @@
+name: Verify pinned YingShiCang upstream
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-yingshicang-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-upstream-tv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout pinned upstream source
+        uses: actions/checkout@v7
+        with:
+          repository: LuckyWDGS/YingShiCang
+          ref: 71c98c5e72ded91eead520f30cdbec0ae9fb2491
+          path: yingshicang
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+
+      - name: Install Android SDK packages
+        working-directory: yingshicang
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare hash-locked Media3 source
+        working-directory: yingshicang
+        run: |
+          python scripts/prepare_media.py --destination "$RUNNER_TEMP/ysc-media3"
+          echo "MEDIA3_DIR=$RUNNER_TEMP/ysc-media3" >> "$GITHUB_ENV"
+
+      - name: Mark native engines as CI-unavailable
+        run: |
+          props="$MEDIA3_DIR/libraries/decoder_ffmpeg/src/main/resources/META-INF/androidx.media3.decoder.ffmpeg/native-dependencies.properties"
+          mkdir -p "$(dirname "$props")"
+          printf '%s\n' '# CI compile only: native playback engines are not built in this job.' 'manifest.kind=ci-stub' 'android.ndk.version=30.0.16248370' > "$props"
+
+      - name: Build patched Media3 packages
+        working-directory: yingshicang
+        run: |
+          export MEDIA3_REPO="$RUNNER_TEMP/ysc-media3-repo"
+          echo "MEDIA3_REPO=$MEDIA3_REPO" >> "$GITHUB_ENV"
+          python scripts/build_media3.py
+
+      - name: Assemble original Leanback APKs
+        working-directory: yingshicang
+        run: ./gradlew :app:assembleLeanbackDebug --no-daemon --stacktrace
+
+      - name: Upload compile-only APK artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: yingshicang-upstream-3.7.7-compile-only
+          path: yingshicang/app/build/outputs/apk/leanback/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
