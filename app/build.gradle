@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'com.wodedianshi.tv'
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
         applicationId 'com.wodedianshi.tv'
@@ -13,7 +13,6 @@ android {
         targetSdk 28
         versionCode 752
         versionName '7.52'
-        // Android TV boxes use ARM; retain both 32-bit and 64-bit ARM for older Dangbei models.
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
             annotationProcessorOptions {
@@ -22,8 +21,6 @@ android {
         }
     }
 
-    // Keep a universal APK for unknown/older TV boxes, and produce smaller
-    // per-ABI packages so users can install only the native libraries they need.
     splits {
         abi {
             enable true
@@ -34,9 +31,7 @@ android {
     }
 
     sourceSets {
-        main {
-            java { exclude 'com/github/catvod/net/OkHttp.java' }
-        }
+        main { java { exclude 'com/github/catvod/net/OkHttp.java' } }
     }
 
     configurations.configureEach {
@@ -57,63 +52,43 @@ android {
         }
     }
 
-    buildTypes {
-        debug {
-            signingConfig signingConfigs.debug
-        }
-    }
+    buildTypes { debug { signingConfig signingConfigs.debug } }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-        // Backport Java 8 library APIs (not just language syntax) to minSdk 23.
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
         coreLibraryDesugaringEnabled true
     }
 }
 
 dependencies {
-    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
-    // Installed by the matched QuickJS-NG runtime restore step; absent on API-23-only local builds.
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
     implementation files('libs/quickjs-api.jar')
     implementation project(':domain-core')
-    // Complete upstream YingShiCang app, kept as a separate business library and entry.
     implementation project(':ysc-app')
     implementation "androidx.media3:media3-exoplayer:1.11.1"
     implementation "androidx.media3:media3-exoplayer-hls:1.11.1"
     implementation "androidx.media3:media3-exoplayer-dash:1.11.1"
     implementation "androidx.media3:media3-exoplayer-rtsp:1.11.1"
     implementation "androidx.media3:media3-ui:1.11.1"
-    // Bilibili Apache-2.0 danmaku parser/render engine; Java View path needs no native ABI add-on.
     implementation "com.github.ctiao:dfm:0.9.25"
-    // Independent native playback engine; intentionally separate from Media3 renderers.
     implementation "org.videolan.android:libvlc-all:3.7.7"
     implementation "androidx.work:work-runtime:2.10.1"
     implementation "androidx.activity:activity:1.10.1"
-    // Room 2.x is the stable Java-friendly Room line for this Java Android TV app.
     implementation "androidx.room:room-runtime:2.8.5"
     annotationProcessor "androidx.room:room-compiler:2.8.5"
     testImplementation "androidx.room:room-testing:2.8.5"
     testImplementation "junit:junit:4.13.2"
-    // Loopback streaming bridge for CatVod Java Spider responses.
     implementation "org.nanohttpd:nanohttpd:2.3.1"
-    // Match the published CatVod NetOptions binary API (JsonElement getters).
     implementation "com.google.code.gson:gson:2.13.2"
-    // OkHttp supplies Android-compatible RFC 6455 WebSocket transport for CatVod Spider.
     implementation "com.squareup.okhttp3:okhttp:4.12.0"
-    // CatVod QuickJS htmlQuery contract, implemented with Jsoup's permissive selector engine.
     implementation "org.jsoup:jsoup:1.18.3"
     testImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
     testImplementation "org.json:json:20240303"
-    // Host-side Android 9 / native SQLite integration tests; not packaged in APK.
     testImplementation "org.robolectric:robolectric:4.16.1"
 }
 
-// Surface only numerical detection benchmark results in ordinary CI logs.
-// Do not enable all test stdout (which could include URLs or diagnostics).
 tasks.withType(Test).configureEach {
-    // Robolectric fetches Android SDK images at test runtime, outside Gradle's
-    // dependency resolver. Use the same read-only Maven Central mirror as CI's
-    // QuickJS build to avoid transient direct-central fetch failures.
     systemProperty "robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2"
     systemProperty "robolectric.dependency.repo.id", "google-maven-central-mirror"
     onOutput { descriptor, event ->
