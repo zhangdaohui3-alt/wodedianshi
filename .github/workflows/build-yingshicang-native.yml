@@ -13,9 +13,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: yingshicang-native-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   native:
