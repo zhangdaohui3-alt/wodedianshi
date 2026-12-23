@@ -42,7 +42,7 @@ jobs:
       - name: Install Android SDK packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" "build-tools;36.0.0" >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --channel=3 --install "platforms;android-37" "build-tools;36.0.0" >/dev/null
       - name: Cache prepared Media3 source
         uses: actions/cache@v4
         with:
@@ -87,3 +87,11 @@ jobs:
           PYTHON_BUILD: ${{ steps.python.outputs.python-path }}
         run: |
           gradle :app:assembleDebug :app:testDebugUnitTest --stacktrace --no-daemon
+      - name: Upload embedded APKs
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mytv-yingshicang-7.52-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
