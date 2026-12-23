@@ -60,6 +60,15 @@ public class VodSpiderQuickJsRuntimeTest {
         }
     }
 
+    @Test public void CatVodPrototypeMethodsAreBoundToTheirSpiderInstance() {
+        String binding = VodSpiderQuickJsRuntime.bindSpiderMethodsSource();
+        assertTrue(binding.contains("Object.getPrototypeOf(__mytvBindTarget)"));
+        assertTrue(binding.contains("Object.getOwnPropertyNames(__mytvProto)"));
+        assertTrue(binding.contains("Object.getOwnPropertyDescriptor(__mytvProto,__mytvName)"));
+        assertTrue(binding.contains("__mytvMethod.value.bind(__mytvBindTarget)"));
+        assertTrue(binding.contains("Object.prototype.hasOwnProperty.call(__mytvBindTarget,__mytvName)"));
+    }
+
     @Test public void getAndPostMergePerRequestHeadersWithSiteDefaults() {
         String prelude = VodSpiderQuickJsRuntime.prelude();
         assertTrue(prelude.contains("get:async(u,h={})=>await __mytv_get(u,JSON.stringify(Object.assign({},globalThis.__mytvDefaultHeaders,h||{})))"));
