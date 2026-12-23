@@ -29,7 +29,7 @@ public class VodMultiRepoConfigLoaderTest {
         assertTrue(result.failures.toString(),result.failures.isEmpty());
     }
 
-    @Test public void acceptsLegacyStringAndApiDepotEntries() throws Exception {
+    @Test public void acceptsYingShiCangSourceNameAndSourceUrlAliases() {
         Map<String,String> configs=new HashMap<>();
         String child=new org.json.JSONObject().put("sites",new org.json.JSONArray().put(
                 new org.json.JSONObject().put("key","legacy").put("name","Legacy站")
@@ -37,13 +37,13 @@ public class VodMultiRepoConfigLoaderTest {
         configs.put("https://example.test/string.json",child);
         configs.put("https://example.test/api.json",child.replace("legacy","api"));
         String depot=new org.json.JSONObject().put("urls",new org.json.JSONArray()
-                .put("https://example.test/string.json")
-                .put(new org.json.JSONObject().put("name","API仓").put("api","https://example.test/api.json"))).toString();
+                .put(new org.json.JSONObject().put("sourceName","来源仓").put("sourceUrl","https://example.test/string.json"))
+                .put(new org.json.JSONObject().put("name","API仓").put("url","https://example.test/api.json"))).toString();
         VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
                 url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
         assertEquals(2,result.repositories.size());
         assertEquals(2,result.sources.size());
-        assertTrue(result.sources.get(0).name.startsWith("https://example.test/string.json · "));
+        assertTrue(result.sources.get(0).name.startsWith("来源仓 · "));
         assertTrue(result.sources.get(1).name.startsWith("API仓 · "));
     }
 
