@@ -81,4 +81,28 @@ public class VodSpiderIdentityTest {
         assertEquals(VodSpiderRegistryStore.identity(VodSpiderSiteConfig.parse(firstJson)),
                 VodSpiderRegistryStore.identity(VodSpiderSiteConfig.parse(secondJson)));
     }
+    @Test public void topLevelRulesSurviveRegistryRoundTripAndRemainPartOfIdentity() throws Exception {
+        JSONObject firstJson = new JSONObject().put("key", "csp_demo").put("name", "Demo")
+                .put("type", 3).put("api", "csp_Demo")
+                .put("jar", "https://same.example/spider.jar")
+                .put("rules", new org.json.JSONArray().put(new JSONObject()
+                        .put("host", "https://a.example").put("regex", "a")));
+        JSONObject secondJson = new JSONObject().put("key", "csp_demo").put("name", "Demo")
+                .put("type", 3).put("api", "csp_Demo")
+                .put("jar", "https://same.example/spider.jar")
+                .put("rules", new org.json.JSONArray().put(new JSONObject()
+                        .put("host", "https://b.example").put("regex", "b")));
+        VodSpiderSiteConfig first = VodSpiderSiteConfig.parse(firstJson);
+        VodSpiderSiteConfig second = VodSpiderSiteConfig.parse(secondJson);
+        assertNotEquals(VodSpiderRegistryStore.identity(first), VodSpiderRegistryStore.identity(second));
+        VodSpiderSiteConfig restored = VodSpiderSiteConfig.parse(first.toJson(false));
+        assertEquals(VodSpiderRegistryStore.identity(first), VodSpiderRegistryStore.identity(restored));
+    }
+
+    @Test public void displayNameDoesNotChangeExecutionIdentity() throws Exception {
+        VodSpiderSiteConfig original = site("csp_Demo", "https://same.example/spider.jar");
+        VodSpiderSiteConfig renamed = original.withName("另一个仓库");
+        assertEquals(VodSpiderRegistryStore.identity(original), VodSpiderRegistryStore.identity(renamed));
+    }
+
 }
