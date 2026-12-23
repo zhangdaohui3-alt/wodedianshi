@@ -2019,20 +2019,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .build();
     wm.enqueueUniquePeriodicWork("mytv_periodic_migu_replay_source_update",
         ExistingPeriodicWorkPolicy.UPDATE,miguReplayRefresh);
-    // The one-time full rebuild publishes an entire catalogue before routine
-    // maintenance is eligible. Existing channels remain usable during this build.
+    // App entry is snapshot-only. Never start a network catalogue discovery
+    // merely because the first full build has not completed yet. First discovery
+    // remains an explicit user action; normal periodic maintenance is scheduled
+    // only after a complete catalogue has been published.
     if(SourceUpdateSchedulePolicy.shouldRunInitialDiscovery(
         enabled,roomFullRebuildCompletedAt)){
       wm.cancelUniqueWork("mytv_periodic_source_update");
-      // The first discovery is part of first-run setup, not a routine background
-      // refresh. Let it run while the catalogue screen is open; playback-active
-      // protection inside the Worker still pauses it if the user starts watching.
-      OneTimeWorkRequest startupRefresh=new OneTimeWorkRequest.Builder(SourceUpdateWorker.class)
-          .setConstraints(constraints)
-          .setInputData(new Data.Builder().putBoolean("manual",true).putBoolean("initial_discovery_chain",true).build())
-          .build();
-      wm.enqueueUniqueWork("mytv_startup_source_refresh",ExistingWorkPolicy.KEEP,startupRefresh);
-      return; // Never run a routine refresh concurrently with the first full build.
+      wm.cancelUniqueWork("mytv_startup_source_refresh");
+      return;
     }
     if(!SourceUpdateSchedulePolicy.shouldScheduleRoutineMaintenance(
         enabled,roomFullRebuildCompletedAt))return;
