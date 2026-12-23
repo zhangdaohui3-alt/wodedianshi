@@ -8,7 +8,8 @@ android {
 
     defaultConfig {
         applicationId 'com.wodedianshi.tv'
-        minSdk 23
+        minSdk 24
+        missingDimensionStrategy 'device', 'leanback'
         targetSdk 28
         versionCode 752
         versionName '7.52'
@@ -29,6 +30,19 @@ android {
             reset()
             include 'armeabi-v7a', 'arm64-v8a'
             universalApk true
+        }
+    }
+
+    sourceSets {
+        main {
+            java { exclude 'com/github/catvod/net/OkHttp.java' }
+        }
+    }
+
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == 'androidx.media3') useVersion '1.11.1-ysc'
+            if (requested.group == 'com.squareup.okhttp3') useVersion '5.5.1'
         }
     }
 
@@ -62,6 +76,8 @@ dependencies {
     // Installed by the matched QuickJS-NG runtime restore step; absent on API-23-only local builds.
     implementation files('libs/quickjs-api.jar')
     implementation project(':domain-core')
+    // Complete upstream YingShiCang app, kept as a separate business library and entry.
+    implementation project(':ysc-app')
     implementation "androidx.media3:media3-exoplayer:1.11.1"
     implementation "androidx.media3:media3-exoplayer-hls:1.11.1"
     implementation "androidx.media3:media3-exoplayer-dash:1.11.1"
