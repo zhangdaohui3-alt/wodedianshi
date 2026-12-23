@@ -85,8 +85,18 @@ public final class Net implements AutoCloseable {
         this.cookies = cookies;
         this.siteKey = siteKey;
         this.parent = parent;
-        this.cache = persistentCache && siteKey != null && !siteKey.trim().isEmpty()
-                ? new NetCache(new NetStore(siteKey)) : new NetCache();
+        this.cache = createCache(siteKey, persistentCache);
+    }
+
+    private static NetCache createCache(String siteKey, boolean persistent) {
+        if (!persistent || siteKey == null || siteKey.trim().isEmpty()) return new NetCache();
+        try {
+            return new NetCache(new NetStore(siteKey));
+        } catch (IllegalStateException contextNotReady) {
+            // Host-injection tests and pre-Activity setup may construct Net before
+            // Runtime.setContext; keep in-memory behavior until a site owner exists.
+            return new NetCache();
+        }
     }
 
     public String getCookie(String url) {
