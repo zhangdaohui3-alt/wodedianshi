@@ -40,4 +40,30 @@ public class VodSpiderIdentityTest {
         assertTrue(VodSpiderIdentity.matches(first, "csp_demo"));
         assertTrue(VodSpiderIdentity.matches(second, "csp_demo"));
     }
+
+    @Test public void extAndHeadersArePartOfExecutionIdentity() throws Exception {
+        JSONObject firstJson = new JSONObject().put("key", "csp_demo").put("name", "Demo A")
+                .put("type", 3).put("api", "csp_Demo")
+                .put("jar", "https://same.example/spider.jar")
+                .put("ext", "token=alpha")
+                .put("header", new JSONObject().put("Referer", "https://a.example/"));
+        JSONObject secondJson = new JSONObject().put("key", "csp_demo").put("name", "Demo B")
+                .put("type", 3).put("api", "csp_Demo")
+                .put("jar", "https://same.example/spider.jar")
+                .put("ext", "token=beta")
+                .put("header", new JSONObject().put("Referer", "https://b.example/"));
+        VodSpiderSiteConfig first = VodSpiderSiteConfig.parse(firstJson);
+        VodSpiderSiteConfig second = VodSpiderSiteConfig.parse(secondJson);
+        assertNotEquals(VodSpiderRegistryStore.identity(first), VodSpiderRegistryStore.identity(second));
+        assertNotEquals(VodSpiderIdentity.token(first), VodSpiderIdentity.token(second));
+        assertFalse(VodSpiderIdentity.matches(second, VodSpiderIdentity.token(first)));
+    }
+
+    @Test public void legacyFullTripleTokensRemainReadableAfterIdentityUpgrade() throws Exception {
+        VodSpiderSiteConfig first = site("csp_Demo", "https://a.example/spider.jar");
+        String legacy = "id_" + java.net.URLEncoder.encode(
+                VodSpiderRegistryStore.identity(first.key, first.api, first.jar), "UTF-8")
+                .replace("+", "%20");
+        assertTrue(VodSpiderIdentity.matches(first, legacy));
+    }
 }
