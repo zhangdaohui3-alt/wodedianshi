@@ -978,7 +978,8 @@ public final class Net implements AutoCloseable {
                 }
 
                 if (requestBody != null) {
-                    if (headers.keySet().stream().noneMatch(key -> "Content-Type".equalsIgnoreCase(key)))
+                    if (options.isMultipart()
+                            || headers.keySet().stream().noneMatch(key -> "Content-Type".equalsIgnoreCase(key)))
                         connection.setRequestProperty("Content-Type", options.contentType(boundary));
                     connection.setDoOutput(true);
                     connection.setFixedLengthStreamingMode(requestBody.length);
