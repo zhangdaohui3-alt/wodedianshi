@@ -1,9 +1,9 @@
 package com.wodedianshi.tv;
 
 import org.json.JSONObject;
-import com.google.gson.JsonParser;
 import com.wodedianshi.tv.yingshicang.Catalog;
 import com.wodedianshi.tv.yingshicang.CatalogBook;
+import com.wodedianshi.tv.yingshicang.CatalogFetch;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -67,8 +67,7 @@ public final class VodMultiRepoConfigLoader {
                 result.failures.add("配置服务返回错误："+message);
                 return result;
             }
-            Catalog.Listing listing=Catalog.read(rootUrl,
-                    JsonParser.parseString(root.toString()).getAsJsonObject());
+            Catalog.Listing listing=CatalogFetch.parse(rootUrl,root.toString());
             if(!listing.isCatalog()) {
                 result.failures.add("不是 TVBox 多仓配置");
                 return result;
@@ -99,8 +98,7 @@ public final class VodMultiRepoConfigLoader {
                 JSONObject config=new JSONObject(body.trim());
                 String message=config.optString("msg","").trim();
                 if(!message.isEmpty()) throw new IllegalArgumentException("配置服务返回错误："+message);
-                Catalog.Listing nested=Catalog.read(entry.url,
-                        JsonParser.parseString(config.toString()).getAsJsonObject());
+                Catalog.Listing nested=CatalogFetch.parse(entry.url,config.toString());
                 if(rootUrl!=null&&!rootUrl.trim().isEmpty())
                     result.catalogBook.read(rootUrl,entry.url,nested,null);
                 if(nested.isCatalog()) {
