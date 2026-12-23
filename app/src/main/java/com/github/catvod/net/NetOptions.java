@@ -154,15 +154,15 @@ public class NetOptions {
         if (rawBody.isJsonPrimitive() && rawBody.getAsJsonPrimitive().isString())
             return rawBody.getAsString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         if (!rawBody.isJsonArray()) throw new IllegalArgumentException("Raw body must be text or bytes");
-        org.json.JSONArray values = new org.json.JSONArray(rawBody.toString());
-        byte[] result = new byte[values.length()];
-        for (int i = 0; i < values.length(); i++) {
-            Object item = values.opt(i);
-            if (!(item instanceof Number)) throw new IllegalArgumentException("Raw body bytes must be integers from 0 to 255");
+        com.google.gson.JsonArray values = rawBody.getAsJsonArray();
+        byte[] result = new byte[values.size()];
+        for (int i = 0; i < values.size(); i++) {
+            JsonElement item = values.get(i);
+            if (item == null || !item.isJsonPrimitive() || !item.getAsJsonPrimitive().isNumber())
+                throw new IllegalArgumentException("Raw body bytes must be integers from 0 to 255");
             int value;
             try {
-                java.math.BigDecimal decimal = new java.math.BigDecimal(item.toString());
-                value = decimal.intValueExact();
+                value = item.getAsBigDecimal().intValueExact();
             } catch (ArithmeticException | NumberFormatException invalid) {
                 throw new IllegalArgumentException("Raw body bytes must be integers from 0 to 255", invalid);
             }
