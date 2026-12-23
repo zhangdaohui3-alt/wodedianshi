@@ -3218,11 +3218,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         String payload=httpGetFast(depot.url);
         ArrayList<VodSourceDefinition> refreshedSources=new ArrayList<>();
         ArrayList<VodSpiderSiteConfig> refreshedSpiders=new ArrayList<>();
+        boolean catalogSaved=true;
         if(VodMultiRepoConfigLoader.isDepot(payload)){
           VodMultiRepoConfigLoader.Result expanded=VodMultiRepoConfigLoader.load(
               payload,depot.url,url->httpGetFast(url));
           refreshedSources.addAll(expanded.sources);
           refreshedSpiders.addAll(expanded.spiders);
+          catalogSaved=com.wodedianshi.tv.yingshicang.CatalogStore.save(
+              getApplicationContext(),depot.url,expanded.catalogBook);
+          if(!catalogSaved)throw new IOException("多仓目录状态保存失败");
           if(refreshedSources.isEmpty()&&refreshedSpiders.isEmpty())
             throw new IOException(expanded.failures.isEmpty()?"仓库没有识别到站点":expanded.failures.get(0));
         }else{
