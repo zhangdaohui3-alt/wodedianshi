@@ -54,3 +54,21 @@ The following lock files were read from the fixed upstream commit and must trave
 ## MyTV integration base
 
 This branch starts from MyTV PR #1145 head commit `d83419a9baa28dbf31ed2d2bf071b02757f2ecf0` (7.42 Spider QuickJS instance binding), whose PR base is `feat/7.41-spider-runtime-warning`. The 7.42 change is three commits ahead of that base. Do not treat the default `main` branch as containing the open 7.30–7.42 VOD work.
+
+
+## Application identity and manifest merge findings
+
+The fixed upstream `app/build.gradle` uses namespace `com.fongmi.android.tv` and applicationId `com.yingshicang.player`; MyTV currently uses namespace/applicationId `com.wodedianshi.tv`. A blind manifest or Gradle replacement would therefore change the installed app identity and would not be an in-place MyTV upgrade. The integrated app must retain the MyTV applicationId unless a separately named test build is intentionally produced. Database/preferences migration from MyTV's Room schema into YingShiCang's schema must be explicit; do not assume the two apps can share existing data.
+
+The upstream manifest also adds permissions and components not present in MyTV, including storage-management, install-package, Wi-Fi multicast, media-playback foreground service, notifications, FileProvider, Startup provider, playback service, action receiver and crash activity. Merge only the components the imported feature set actually needs, check authorities after retaining MyTV's applicationId, and keep API-28-safe permission/runtime paths. Do not copy the upstream manifest wholesale.
+
+## Concrete build-system delta
+
+- MyTV currently uses AGP 8.13.2, compileSdk 36, Java 17, targetSdk 28, applicationId `com.wodedianshi.tv`, Media3 1.11.1, LibVLC 3.7.7 and a small two-module application.
+- YingShiCang uses AGP 9.5.3, compileSdk 37, Java 21, targetSdk 36, Gradle 9.9.3, and four Gradle projects. Its Media3 is a patched `1.11.1-ysc` package built from its separately locked AndroidX/FongMi source; this is not binary-identical to MyTV's current Maven Media3 1.11.1.
+- YingShiCang's `:chaquo` module builds Python 3.10 for both ARM ABIs; `:quickjs` and `:catvod` are first-class modules. Its native MPV/FFmpeg engine and patched Media3 must be built/imported as documented. Merely adding the three Gradle modules without their source assets, build scripts and native artifacts is not a complete port.
+- Upstream README documents both `armeabi-v7a` and `arm64-v8a` release packages. This confirms intended ABI coverage, not that the imported tree has yet been built or tested on D6.
+
+## Integration decision
+
+Treat YingShiCang's app, CatVod, QuickJS, Chaquopy, patched Media3 and native engine as one upstream unit. The initial integration should preserve MyTV's package identity and visible product name, but use the upstream application flow and playback stack as the main application path. Keep MyTV's current live implementation available behind a compatibility/fallback route until upstream live channel loading, source switching, EPG and long-playback are proven on API 28 hardware. Do not merge two launcher activities or two competing playback services.
