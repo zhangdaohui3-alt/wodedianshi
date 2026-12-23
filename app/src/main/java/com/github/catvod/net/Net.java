@@ -1,6 +1,10 @@
 package com.github.catvod.net;
 
 import com.github.catvod.Runtime;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -45,6 +49,10 @@ import java.util.concurrent.Executors;
  * HTTP requests and owned streaming responses without bundling upstream SDK code.
  */
 public final class Net implements AutoCloseable {
+    public interface Mapper<T, R> {
+        R apply(T item, int index) throws Exception;
+    }
+
     public interface Cookies {
         String getCookie(String url);
         boolean setCookie(String url, String cookie);
@@ -64,6 +72,7 @@ public final class Net implements AutoCloseable {
     private final Set<Net> children = ConcurrentHashMap.newKeySet();
     private final Set<NetSocket> sockets = ConcurrentHashMap.newKeySet();
     private final Set<WebSocket> oneShotSockets = ConcurrentHashMap.newKeySet();
+    private final Set<NetMap<?, ?>> maps = ConcurrentHashMap.newKeySet();
     private final Net parent;
     private final NetCache cache;
     private volatile boolean closed;
@@ -243,9 +252,142 @@ public final class Net implements AutoCloseable {
         }
     }
 
+    /** FongMi CatVod concurrent map: bounded workers, stable result ordering, cancellation on close. */
+    public <T, R> java.util.List<R> map(java.util.List<T> items, Mapper<T, R> mapper) throws Exception {
+        return map(items, mapper, 4);
+    }
+
+    public <T, R> java.util.List<R> map(java.util.List<T> items, Mapper<T, R> mapper, int limit)
+            throws Exception {
+        if (items == null || mapper == null || limit < 1)
+            throw new IllegalArgumentException("Invalid map options");
+        if (items.isEmpty()) { ensureOpen(); return new java.util.ArrayList<>(); }
+        NetMap<T, R> mapping = createMap(items, mapper, limit);
+        try {
+            return mapping.start().get();
+        } catch (InterruptedException interrupted) {
+            mapping.cancel();
+            Thread.currentThread().interrupt();
+            InterruptedIOException failure = new InterruptedIOException("Spider map interrupted");
+            failure.initCause(interrupted);
+            throw failure;
+        } catch (java.util.concurrent.ExecutionException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw new IllegalStateException(cause);
+        }
+    }
+
+    private <T, R> NetMap<T, R> createMap(java.util.List<T> items, Mapper<T, R> mapper, int limit) {
+        ensureOpen();
+        NetMap<T, R> mapping = new NetMap<>(items, mapper, limit, maps::remove);
+        maps.add(mapping);
+        if (closed) { mapping.cancel(); maps.remove(mapping); }
+        return mapping;
+    }
+
+    public Result[] batch(String requests) throws IOException { return batch(requests, 4); }
+
+    public Result[] batch(String requests, int limit) throws IOException {
+        JsonArray items;
+        try { items = JsonParser.parseString(requests).getAsJsonArray(); }
+        catch (RuntimeException invalid) { throw new IOException("Invalid Spider batch request JSON", invalid); }
+        validateBatch(items, limit);
+        if (items.size() == 0) { ensureOpen(); return new Result[0]; }
+        NetMap<JsonElement, Result> mapping = createMap(items.asList(),
+                (value, index) -> batchRequest(value.getAsJsonObject()), limit);
+        try {
+            java.util.List<Result> results = mapping.start().get();
+            return results.toArray(new Result[0]);
+        } catch (InterruptedException interrupted) {
+            mapping.cancel();
+            Thread.currentThread().interrupt();
+            InterruptedIOException failure = new InterruptedIOException("Spider batch interrupted");
+            failure.initCause(interrupted);
+            throw failure;
+        } catch (java.util.concurrent.ExecutionException failure) {
+            throw new IOException("Spider batch failed", failure.getCause());
+        } finally {
+            mapping.cancel();
+        }
+    }
+
+    private Result batchRequest(JsonObject item) {
+        String url = item.get("url").getAsString();
+        JsonElement options = item.get("options");
+        return request(url, NetOptions.from(options == null || options.isJsonNull() ? null : options.toString()));
+    }
+
+    private static void validateBatch(JsonArray requests, int limit) {
+        if (limit < 1) throw new IllegalArgumentException("Batch limit must be positive");
+        for (JsonElement value : requests) {
+            if (!value.isJsonObject()) throw new IllegalArgumentException("Invalid batch request");
+            JsonObject item = value.getAsJsonObject();
+            JsonElement url = item.get("url"), options = item.get("options");
+            if (url == null || !url.isJsonPrimitive() || !url.getAsJsonPrimitive().isString()
+                    || options != null && !options.isJsonNull() && !options.isJsonObject())
+                throw new IllegalArgumentException("Invalid batch request");
+        }
+    }
+
+    public Object[][] batchParts(String requests, int limit) throws IOException {
+        JsonArray items;
+        try { items = JsonParser.parseString(requests).getAsJsonArray(); }
+        catch (RuntimeException invalid) { throw new IOException("Invalid Spider batch request JSON", invalid); }
+        Result[] results = batch(requests, limit);
+        Object[][] parts = new Object[results.length][];
+        for (int i = 0; i < parts.length; i++) {
+            JsonElement options = items.get(i).getAsJsonObject().get("options");
+            parts[i] = results[i].parts(NetOptions.from(
+                    options == null || options.isJsonNull() ? null : options.toString()));
+        }
+        return parts;
+    }
+
     public Object[] reqParts(String url, String optionsJson) {
         NetOptions actual = NetOptions.from(optionsJson);
         return request(url, actual).parts(actual);
+    }
+
+    /** Async request preserving the streaming client's cancellation and response headers. */
+    public CompletableFuture<Result> requestAsync(String url, NetOptions options) {
+        ensureOpen();
+        NetOptions actual = options == null ? NetOptions.defaults() : options;
+        CompletableFuture<StreamResult> streamFuture = requestStreamAsync(url, actual);
+        CompletableFuture<Result> result = new CompletableFuture<>();
+        result.whenComplete((value, error) -> {
+            if (result.isCancelled()) streamFuture.cancel(true);
+        });
+        streamFuture.whenComplete((stream, error) -> {
+            if (error != null) {
+                result.complete(Result.failure(error));
+                return;
+            }
+            if (stream == null) {
+                result.complete(Result.failure(new IOException("Empty Spider HTTP stream")));
+                return;
+            }
+            try (StreamResult input = stream; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (result.isCancelled()) throw new InterruptedIOException("Spider request cancelled");
+                    output.write(buffer, 0, count);
+                }
+                result.complete(Result.success(input.code, input.headers, output.toByteArray()));
+            } catch (Exception failure) {
+                result.complete(Result.failure(failure));
+            }
+        });
+        return result;
+    }
+
+    public void enqueue(String url, NetOptions options,
+                        java.util.function.Consumer<Result> complete) {
+        if (complete == null) throw new IllegalArgumentException("Request completion callback is required");
+        requestAsync(url, options).whenComplete((value, error) ->
+                complete.accept(error == null ? value : Result.failure(error)));
     }
 
     /** One-shot CatVod WebSocket exchange: return the first complete message and close. */
@@ -267,6 +409,29 @@ public final class Net implements AutoCloseable {
         } catch (Exception failure) {
             return Result.failure(failure).json(actual);
         }
+    }
+
+    /** Asynchronous one-shot WebSocket request; cancellation interrupts and closes its socket. */
+    public CompletableFuture<Result> socketAsync(String url, NetOptions options) {
+        ensureOpen();
+        NetOptions actual = options == null ? NetOptions.defaults() : options;
+        CompletableFuture<Result> result = new CompletableFuture<>();
+        java.util.concurrent.FutureTask<Void> task = new java.util.concurrent.FutureTask<>(() -> {
+            result.complete(webSocketOnce(url, actual));
+            return null;
+        });
+        result.whenComplete((value, error) -> {
+            if (result.isCancelled()) task.cancel(true);
+        });
+        STREAM_EXECUTOR.execute(task);
+        return result;
+    }
+
+    public void webSocket(String url, NetOptions options,
+                          java.util.function.Consumer<Result> complete) {
+        if (complete == null) throw new IllegalArgumentException("WebSocket completion callback is required");
+        socketAsync(url, options).whenComplete((value, error) ->
+                complete.accept(error == null ? value : Result.failure(error)));
     }
 
     /** Persistent CatVod WebSocket connection. The callback may run on a background thread. */
@@ -968,6 +1133,8 @@ public final class Net implements AutoCloseable {
             active.clear();
         }
         cache.close();
+        for (NetMap<?, ?> mapping : maps) mapping.cancel();
+        maps.clear();
         for (Net child : children) child.close();
         children.clear();
         for (NetSocket socket : sockets) socket.cancel();
