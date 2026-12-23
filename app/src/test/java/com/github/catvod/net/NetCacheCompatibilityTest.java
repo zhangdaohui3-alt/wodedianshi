@@ -79,12 +79,14 @@ public class NetCacheCompatibilityTest {
     }
 
     @Test public void closeCancelsInFlightLoaderAndPreventsLateCacheWrite() {
-        NetCache cache = new NetCache();
+        Map<String,String> disk = new HashMap<>();
+        NetCache cache = new NetCache(System::nanoTime, System::currentTimeMillis,
+                disk::get, disk::put, disk::remove);
         CompletableFuture<String> loading = new CompletableFuture<>();
-        CompletableFuture<String> result = cache.cached("x", options("{\"ttl\":1000}"), () -> loading);
+        CompletableFuture<String> result = cache.cached("x", options("{\"ttl\":1000,\"persist\":true}"), () -> loading);
         cache.close();
         assertTrue(result.isCompletedExceptionally());
         assertTrue(loading.isCancelled());
-        assertNull(cache.peekAfterCloseForTest());
+        assertTrue(disk.isEmpty());
     }
 }
