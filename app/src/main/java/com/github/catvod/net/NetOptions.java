@@ -63,7 +63,7 @@ public class NetOptions {
         if (!method.matches("[A-Z]{3,10}")) throw new IllegalArgumentException("Invalid HTTP method");
         Object rawBody = value.opt("body");
         String body = rawBody == null || rawBody == JSONObject.NULL ? null : String.valueOf(rawBody);
-        JSONObject headers = value.optJSONObject("headers");
+        JSONObject headers = parseHeaders(value.opt("headers"));
         int buffer = value.optInt("buffer", 0);
         if (buffer < 0 || buffer > 3) throw new IllegalArgumentException("buffer must be 0..3");
         int redirect = value.optInt("redirect", 1);
@@ -77,16 +77,26 @@ public class NetOptions {
         if (data != null && rawBodyElement != null)
             throw new IllegalArgumentException("data and body are mutually exclusive");
         if (rawBodyElement != null && rawBodyElement.isJsonArray()
-                && (headers == null || !hasContentType(headers)))
+                && !hasContentType(headers))
             throw new IllegalArgumentException("Raw byte body requires Content-Type");
         return new NetOptions(timeout, callTimeout, method, body,
-                headers == null ? new JSONObject() : headers, value.optBoolean("cookie", false),
+                headers, value.optBoolean("cookie", false),
                 buffer, redirect, postType, data, rawBodyElement,
                 asJsonElement(value.opt("params")), Math.max(0, value.optInt("ping", 0)),
                 Math.max(0, value.optInt("idle", 0)), value.optBoolean("reconnect", false),
                 value.has("maxBytes") ? value.optLong("maxBytes", Long.MAX_VALUE) : Long.MAX_VALUE,
                 value.has("size") ? value.optLong("size", -1L) : -1L,
                 Math.max(0, Math.min(4, value.optInt("threads", 0))));
+    }
+
+    private static JSONObject parseHeaders(Object raw) {
+        if (raw == null || raw == JSONObject.NULL) return new JSONObject();
+        if (raw instanceof JSONObject) return (JSONObject) raw;
+        if (raw instanceof String) {
+            try { return new JSONObject((String) raw); }
+            catch (Exception invalid) { throw new IllegalArgumentException("headers must be a JSON object", invalid); }
+        }
+        throw new IllegalArgumentException("headers must be a JSON object");
     }
 
     private static JsonElement asJsonElement(Object value) {
