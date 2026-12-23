@@ -1,6 +1,10 @@
 package com.github.catvod.net;
 
 import com.github.catvod.Runtime;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -45,6 +49,10 @@ import java.util.concurrent.Executors;
  * HTTP requests and owned streaming responses without bundling upstream SDK code.
  */
 public final class Net implements AutoCloseable {
+    public interface Mapper<T, R> {
+        R apply(T item, int index) throws Exception;
+    }
+
     public interface Cookies {
         String getCookie(String url);
         boolean setCookie(String url, String cookie);
@@ -64,6 +72,7 @@ public final class Net implements AutoCloseable {
     private final Set<Net> children = ConcurrentHashMap.newKeySet();
     private final Set<NetSocket> sockets = ConcurrentHashMap.newKeySet();
     private final Set<WebSocket> oneShotSockets = ConcurrentHashMap.newKeySet();
+    private final Set<NetMap<?, ?>> maps = ConcurrentHashMap.newKeySet();
     private final Net parent;
     private final NetCache cache;
     private volatile boolean closed;
@@ -231,6 +240,99 @@ public final class Net implements AutoCloseable {
         } catch (Exception failure) {
             return Result.failure(failure);
         }
+    }
+
+    /** FongMi CatVod concurrent map: bounded workers, stable result ordering, cancellation on close. */
+    public <T, R> java.util.List<R> map(java.util.List<T> items, Mapper<T, R> mapper) throws Exception {
+        return map(items, mapper, 4);
+    }
+
+    public <T, R> java.util.List<R> map(java.util.List<T> items, Mapper<T, R> mapper, int limit)
+            throws Exception {
+        if (items == null || mapper == null || limit < 1)
+            throw new IllegalArgumentException("Invalid map options");
+        if (items.isEmpty()) { ensureOpen(); return new java.util.ArrayList<>(); }
+        NetMap<T, R> mapping = createMap(items, mapper, limit);
+        try {
+            return mapping.start().get();
+        } catch (InterruptedException interrupted) {
+            mapping.cancel();
+            Thread.currentThread().interrupt();
+            InterruptedIOException failure = new InterruptedIOException("Spider map interrupted");
+            failure.initCause(interrupted);
+            throw failure;
+        } catch (java.util.concurrent.ExecutionException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw new IllegalStateException(cause);
+        }
+    }
+
+    private <T, R> NetMap<T, R> createMap(java.util.List<T> items, Mapper<T, R> mapper, int limit) {
+        ensureOpen();
+        NetMap<T, R> mapping = new NetMap<>(items, mapper, limit, maps::remove);
+        maps.add(mapping);
+        if (closed) { mapping.cancel(); maps.remove(mapping); }
+        return mapping;
+    }
+
+    public Result[] batch(String requests) throws IOException { return batch(requests, 4); }
+
+    public Result[] batch(String requests, int limit) throws IOException {
+        JsonArray items;
+        try { items = JsonParser.parseString(requests).getAsJsonArray(); }
+        catch (RuntimeException invalid) { throw new IOException("Invalid Spider batch request JSON", invalid); }
+        validateBatch(items, limit);
+        if (items.size() == 0) { ensureOpen(); return new Result[0]; }
+        NetMap<JsonElement, Result> mapping = createMap(items.asList(),
+                (value, index) -> batchRequest(value.getAsJsonObject()), limit);
+        try {
+            java.util.List<Result> results = mapping.start().get();
+            return results.toArray(new Result[0]);
+        } catch (InterruptedException interrupted) {
+            mapping.cancel();
+            Thread.currentThread().interrupt();
+            InterruptedIOException failure = new InterruptedIOException("Spider batch interrupted");
+            failure.initCause(interrupted);
+            throw failure;
+        } catch (java.util.concurrent.ExecutionException failure) {
+            throw new IOException("Spider batch failed", failure.getCause());
+        } finally {
+            mapping.cancel();
+        }
+    }
+
+    private Result batchRequest(JsonObject item) {
+        String url = item.get("url").getAsString();
+        JsonElement options = item.get("options");
+        return request(url, NetOptions.from(options == null || options.isJsonNull() ? null : options.toString()));
+    }
+
+    private static void validateBatch(JsonArray requests, int limit) {
+        if (limit < 1) throw new IllegalArgumentException("Batch limit must be positive");
+        for (JsonElement value : requests) {
+            if (!value.isJsonObject()) throw new IllegalArgumentException("Invalid batch request");
+            JsonObject item = value.getAsJsonObject();
+            JsonElement url = item.get("url"), options = item.get("options");
+            if (url == null || !url.isJsonPrimitive() || !url.getAsJsonPrimitive().isString()
+                    || options != null && !options.isJsonNull() && !options.isJsonObject())
+                throw new IllegalArgumentException("Invalid batch request");
+        }
+    }
+
+    public Object[][] batchParts(String requests, int limit) throws IOException {
+        JsonArray items;
+        try { items = JsonParser.parseString(requests).getAsJsonArray(); }
+        catch (RuntimeException invalid) { throw new IOException("Invalid Spider batch request JSON", invalid); }
+        Result[] results = batch(requests, limit);
+        Object[][] parts = new Object[results.length][];
+        for (int i = 0; i < parts.length; i++) {
+            JsonElement options = items.get(i).getAsJsonObject().get("options");
+            parts[i] = results[i].parts(NetOptions.from(
+                    options == null || options.isJsonNull() ? null : options.toString()));
+        }
+        return parts;
     }
 
     public Object[] reqParts(String url, String optionsJson) {
@@ -958,6 +1060,8 @@ public final class Net implements AutoCloseable {
             active.clear();
         }
         cache.close();
+        for (NetMap<?, ?> mapping : maps) mapping.cancel();
+        maps.clear();
         for (Net child : children) child.close();
         children.clear();
         for (NetSocket socket : sockets) socket.cancel();
