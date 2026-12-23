@@ -55,11 +55,15 @@ public class VodMultiRepoConfigLoaderTest {
         configs.put("https://example.test/a.json",
                 "{\"sites\":[{\"key\":\"a\",\"name\":\"A站\",\"type\":1,\"api\":\"https://a.test/api.php/provide/vod\"}]}");
         String depot="{\"urls\":[{\"name\":\"外层\",\"url\":\"https://example.test/nested.json\"},{\"name\":\"重复\",\"url\":\"https://example.test/nested.json\"}]}";
-        VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
+        VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,
+                "https://example.test/index.json",
                 url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
         assertEquals(1,result.sources.size());
         assertEquals(1,result.repositories.size());
         assertTrue(result.sources.get(0).name.startsWith("外层 / 内层仓 · "));
+        CatalogBook.Subscription catalog=result.catalogBook.find("https://example.test/index.json");
+        assertNotNull(catalog);
+        assertEquals(1,catalog.store("https://example.test/a.json").lines.size());
         CatalogBook.Subscription catalog=result.catalogBook.find("https://example.test/nested.json");
         assertNotNull(catalog);
         assertEquals(1,catalog.store("https://example.test/a.json").lines.size());
