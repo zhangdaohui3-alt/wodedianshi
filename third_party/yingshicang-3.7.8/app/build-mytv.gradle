@@ -14,6 +14,11 @@ android {
         buildConfigField "String", "UPDATE_MIRROR_URL", '""'
         buildConfigField "String", "LOG_UPLOAD_URL", '""'
         buildConfigField "String", "LOG_UPLOAD_R2_URL", '""'
+        javaCompileOptions {
+            annotationProcessorOptions {
+                arguments = ["room.schemaLocation": "$projectDir/schemas".toString(), "eventBusIndex": "com.fongmi.android.tv.event.EventIndex"]
+            }
+        }
     }
 
     flavorDimensions = ["device"]
