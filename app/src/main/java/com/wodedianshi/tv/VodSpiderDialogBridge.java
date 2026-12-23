@@ -173,6 +173,7 @@ public final class VodSpiderDialogBridge {
                             if (busy[0] || result.isDone() || !spec.enabled) return;
                             try {
                                 JSONObject values = collectValues(fields);
+                                if (values == null) return;
                                 JSONObject event = new JSONObject().put("button", spec.id).put("values", values);
                                 if (callback == null) {
                                     result.complete(event.toString());
@@ -197,9 +198,12 @@ public final class VodSpiderDialogBridge {
                                         boolean invalid = applyPatch(update, fields, finalButtons);
                                         setControlsEnabled(dialog, fields, finalButtons, true);
                                         if (update.optBoolean("close", spec.close) && !invalid) {
-                                            result.complete(new JSONObject().put("button", spec.id)
-                                                    .put("values", collectValues(fields)).toString());
-                                            dialog.dismiss();
+                                            JSONObject finalValues = collectValues(fields);
+                                            if (finalValues != null) {
+                                                result.complete(new JSONObject().put("button", spec.id)
+                                                        .put("values", finalValues).toString());
+                                                dialog.dismiss();
+                                            }
                                         } else {
                                             for (Field field : fields) {
                                                 if (field.enabled && field.edit != null) {
@@ -395,7 +399,7 @@ public final class VodSpiderDialogBridge {
         for (Field field : fields) {
             if (field.enabled && field.required && field.isEmpty()) {
                 field.focus();
-                throw new IllegalArgumentException("必填项未填写：" + field.name);
+                return null;
             }
             values.put(field.name, field.value());
         }
