@@ -2749,7 +2749,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   /** Rebuild the full-screen panel so its navigation and branding match the selected depot. */
   private void restartVodDialogForDepotContext(){
     Dialog previous=vodCatalogueDialog;
-    if(previous!=null&&previous.isShowing())previous.dismiss();
+    if(previous!=null&&previous.isShowing()){
+      // Rebuilding the panel is a UI-context change, not an exit from VOD.
+      // Suppress the normal dismiss-time live resume while preserving its intent
+      // for the replacement panel.
+      boolean resumeAfterFinalExit=resumeLiveAfterVod;
+      resumeLiveAfterVod=false;
+      previous.dismiss();
+      resumeLiveAfterVod=resumeAfterFinalExit;
+    }
     if(currentVodPanel==null&&!isFinishing()&&!isDestroyed())vodDialog();
   }
 
