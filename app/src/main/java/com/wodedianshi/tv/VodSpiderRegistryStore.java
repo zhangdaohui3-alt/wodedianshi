@@ -11,6 +11,7 @@ import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.TreeMap;
 
 /**
  * Separate persistent registry for non-executable TVBox Spider descriptors.
@@ -48,6 +49,7 @@ public final class VodSpiderRegistryStore {
                     if (site.key == null || site.key.trim().isEmpty()
                             || site.api == null || site.api.trim().isEmpty()) continue;
                     String identity = identity(site);
+                    if (identity.isEmpty()) continue;
                     JSONObject previous = indexed.get(identity);
                     if (previous == null) {
                         // Explicit consent is required later; never auto-enable imported remote code.
@@ -266,12 +268,40 @@ public final class VodSpiderRegistryStore {
             JSONObject descriptor = site.toJson(false);
             descriptor.remove("name");
             descriptor.remove("enabled");
+            Object canonical = canonicalize(descriptor);
             byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(descriptor.toString().getBytes(StandardCharsets.UTF_8));
+                    .digest(String.valueOf(canonical).getBytes(StandardCharsets.UTF_8));
             StringBuilder out = new StringBuilder("v2:");
             for (byte value : digest) out.append(String.format(Locale.ROOT, "%02x", value & 0xff));
             return out.toString();
         } catch (Exception invalid) { return ""; }
+    }
+
+    /** Recursively sort object keys while preserving array order for stable config hashes. */
+    private static Object canonicalize(Object value) throws Exception {
+        if (value instanceof JSONObject) {
+            JSONObject source = (JSONObject) value;
+            JSONArray names = source.names();
+            TreeMap<String, Object> sorted = new TreeMap<>();
+            if (names != null) {
+                for (int i = 0; i < names.length(); i++) {
+                    String name = names.optString(i, "");
+                    sorted.put(name, canonicalize(source.get(name)));
+                }
+            }
+            JSONObject result = new JSONObject();
+            for (Map.Entry<String, Object> entry : sorted.entrySet())
+                result.put(entry.getKey(), entry.getValue());
+            return result;
+        }
+        if (value instanceof JSONArray) {
+            JSONArray source = (JSONArray) value;
+            JSONArray result = new JSONArray();
+            for (int i = 0; i < source.length(); i++)
+                result.put(canonicalize(source.get(i)));
+            return result;
+        }
+        return value;
     }
 
     /** True for the new full identity and legacy 7.47 depot records. */
