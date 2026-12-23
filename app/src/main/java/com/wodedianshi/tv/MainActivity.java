@@ -2909,38 +2909,35 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setView(wrap).setNegativeButton("取消",null)
         .setPositiveButton("添加",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-      String url;
-      String sourceName;
+      final String url;
+      final String requestedName=nameInput.getText().toString();
       try{
         url=com.wodedianshi.tv.yingshicang.SourceInput.url(urlInput.getText().toString());
-        sourceName=com.wodedianshi.tv.yingshicang.SourceInput.name(
-            nameInput.getText().toString(),url);
       }catch(IllegalArgumentException invalid){
         toast(invalid.getMessage()==null?"请填写有效的来源地址":invalid.getMessage());
         urlInput.requestFocus();
         return;
       }
-      org.json.JSONObject record=new org.json.JSONObject();
-      try{
-        record.put("api",url);
-        record.put("name",sourceName);
-      }catch(org.json.JSONException invalid){toast("来源信息无效");return;}
-      VodSourceImportParser.Result parsed=VodSourceImportParser.parse(record.toString());
-      if(parsed.sources.isEmpty()){
-        toast("添加失败："+(parsed.rejected.isEmpty()?"不支持的来源地址":parsed.rejected.get(0)));
-        return;
-      }
       dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
       worker.execute(()->{
-        ArrayList<VodSourceDefinition> manualSources=new ArrayList<>();
-        for(VodSourceDefinition source:parsed.sources)
-          manualSources.add(source.withOrigin(VodSourceDefinition.Origin.MANUAL));
-        int added=VodSourceRegistryStore.merge(getApplicationContext(),manualSources);
+        com.wodedianshi.tv.yingshicang.SourceManager.Saved saved=null;
+        Exception failure=null;
+        try{
+          saved=com.wodedianshi.tv.yingshicang.SourceManager.save(
+              getApplicationContext(),requestedName,url,"",null);
+        }catch(Exception error){failure=error;}
+        final com.wodedianshi.tv.yingshicang.SourceManager.Saved result=saved;
+        final Exception saveFailure=failure;
         uiHandler.post(()->{
           if(isFinishing()||isDestroyed())return;
-          if(added<0){toast("保存失败，原有来源未改动");dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);return;}
+          if(result==null){
+            toast("添加失败："+(saveFailure==null?"来源保存失败":
+                (saveFailure.getMessage()==null?"来源保存失败":saveFailure.getMessage())));
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            return;
+          }
           dialog.dismiss();
-          toast(added>0?"已添加来源："+parsed.sources.get(0).name:"该来源已存在，无需重复添加");
+          toast(result.addedCount()>0?"已添加来源："+result.name():"该来源已存在，无需重复添加");
           manageVodSources();
           refreshConfiguredVodCatalogueIfVisible();
         });
