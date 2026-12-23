@@ -6523,7 +6523,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       java.util.HashSet<String> seen=new java.util.HashSet<>();
       for(VodSpiderCatalogueParser.Item record:records){
         if(items.size()>=40||record==null||!seen.add(record.id))continue;
-        String identifier=spiderCatalogueIdentifier(site.key,record.id);
+        String identifier=spiderCatalogueIdentifier(site,record.id);
         VodItem item=new VodItem(record.title,identifier,"","Spider · "+site.name,
             record.poster,record.playFrom,record.playUrl,record.synopsis,record.year,
             record.remarks,site.name);
@@ -7024,15 +7024,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP|android.util.Base64.NO_PADDING),
         java.nio.charset.StandardCharsets.UTF_8);}catch(Exception invalid){return "";}
   }
-  private static String spiderCatalogueIdentifier(String siteKey,String vodId){
-    return "spider:"+siteKey+":"+encodeSpiderPart(vodId);
+  private static String spiderCatalogueIdentifier(VodSpiderSiteConfig site,String vodId){
+    return "spider:"+VodSpiderIdentity.token(site)+":"+encodeSpiderPart(vodId);
   }
-  private static String spiderEpisodeIdentifier(String siteKey,String vodId,String flag,String episodeId){
-    return "spider:"+siteKey+":"+encodeSpiderPart(vodId)+":"+encodeSpiderPart(flag)+":"+encodeSpiderPart(episodeId);
+  private static String spiderEpisodeIdentifier(String siteIdentityToken,String vodId,String flag,String episodeId){
+    return "spider:"+siteIdentityToken+":"+encodeSpiderPart(vodId)+":"+encodeSpiderPart(flag)+":"+encodeSpiderPart(episodeId);
   }
-  private VodSpiderSiteConfig findEnabledSpiderSite(String siteKey){
+  /** Resolves new identity-bound IDs exactly; legacy key-only IDs remain readable. */
+  private VodSpiderSiteConfig findEnabledSpiderSite(String siteIdentityToken){
     for(VodSpiderSiteConfig site:VodSpiderRegistryStore.load(getApplicationContext()))
-      if(site!=null&&site.key.equals(siteKey))return site;
+      if(site!=null&&VodSpiderIdentity.matches(site,siteIdentityToken))return site;
     return null;
   }
   private void loadVodSpiderDetail(VodItem item){
@@ -7045,10 +7046,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     toast("正在读取 Spider 影片详情…");
     try{
       vodSourceWorker.execute(()->{
-        VodItem resolved=null;String failure=null;
+        VodItem resolved=null;String failure=null;String spiderHealthId="";
         try{
           VodSpiderSiteConfig site=findEnabledSpiderSite(siteKey);
           if(site==null)throw new IOException("Spider来源已停用或删除");
+          spiderHealthId="spider:"+site.key;
           if(vodSpiderSessions==null)throw new IOException("Spider运行时未初始化");
           VodSpiderRuntime runtime=vodSpiderSessions.open(site);
           String payload=runtime.detailContent(java.util.Collections.singletonList(vodId));
@@ -7066,9 +7068,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               "spider:"+site.key,true,System.currentTimeMillis());
         }catch(Exception error){
           failure=error.getMessage()==null?"Spider详情读取失败":error.getMessage();
-          if(!siteKey.trim().isEmpty()&&VodSourceFailurePolicy.shouldRecordFailure(false,
+          if(!spiderHealthId.isEmpty()&&VodSourceFailurePolicy.shouldRecordFailure(false,
               Thread.currentThread().isInterrupted(),SourceUpdateActivityPolicy.isPlaybackActive()))
-            VodSourceRegistryStore.recordHealth(getApplicationContext(),"spider:"+siteKey,
+            VodSourceRegistryStore.recordHealth(getApplicationContext(),spiderHealthId,
                 false,System.currentTimeMillis());
         }
         final VodItem result=resolved;final String errorText=failure;
