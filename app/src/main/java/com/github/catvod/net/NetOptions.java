@@ -74,8 +74,8 @@ public class NetOptions {
             throw new IllegalArgumentException("unsupported postType");
         JsonElement data = asJsonElement(value.opt("data"));
         JsonElement rawBodyElement = asJsonElement(rawBody);
-        if (data != null && rawBodyElement != null)
-            throw new IllegalArgumentException("data and body are mutually exclusive");
+        // CatVod request options may carry both legacy body text and structured data.
+        // Preserve both fields for compatibility with upstream request descriptors.
         if (rawBodyElement != null && rawBodyElement.isJsonArray()
                 && !hasContentType(headers))
             throw new IllegalArgumentException("Raw byte body requires Content-Type");
