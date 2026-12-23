@@ -119,6 +119,8 @@ public final class VodSpiderDialogBridge {
         final JSONObject config;
         try {
             config = new JSONObject(options == null ? "{}" : options);
+            if (config.has("image") || config.has("qrcode"))
+                throw new UnsupportedOperationException("当前 Spider Dialog 暂不支持图片或二维码字段");
 
         } catch (Exception invalid) {
             result.completeExceptionally(invalid);
@@ -317,6 +319,10 @@ public final class VodSpiderDialogBridge {
                     labels.add(caption);
                 }
                 if ("multiselect".equals(type)) {
+                    int minItems = spec.optInt("minItems", 0);
+                    int maxItems = spec.optInt("maxItems", Integer.MAX_VALUE);
+                    if (minItems < 0 || maxItems < minItems || maxItems > 65536)
+                        throw new IllegalArgumentException("Dialog minItems/maxItems 无效");
                     ArrayList<String> selected = new ArrayList<>();
                     JSONArray initial = spec.optJSONArray("value");
                     if (initial != null) {
@@ -358,9 +364,13 @@ public final class VodSpiderDialogBridge {
                     });
                     parent.addView(picker, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 48)));
-                    result.add(new Field(name, required, spec.optInt("minItems", 0),
-                            spec.optInt("maxItems", Integer.MAX_VALUE), null, null, picker, values, selected, enabled));
+                    result.add(new Field(name, required, minItems, maxItems,
+                            null, null, picker, values, selected, enabled));
                 } else {
+                    int minLength = spec.optInt("minLength", 0);
+                    int maxLength = spec.optInt("maxLength", Integer.MAX_VALUE);
+                    if (minLength < 0 || maxLength < minLength || maxLength > 65536)
+                        throw new IllegalArgumentException("Dialog minLength/maxLength 无效");
                     int selected = 0;
                     String initial = spec.optString("value", "");
                     if (!initial.isEmpty()) {
@@ -374,9 +384,8 @@ public final class VodSpiderDialogBridge {
                     spinner.setEnabled(enabled);
                     parent.addView(spinner, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 48)));
-                    result.add(new Field(name, required, spec.optInt("minLength", 0),
-                            spec.optInt("maxLength", Integer.MAX_VALUE), null, spinner, null, values,
-                            new ArrayList<>(), enabled));
+                    result.add(new Field(name, required, minLength, maxLength,
+                            null, spinner, null, values, new ArrayList<>(), enabled));
                 }
             } else {
                 EditText edit = new EditText(activity);
@@ -480,6 +489,8 @@ public final class VodSpiderDialogBridge {
 
     private static boolean applyPatch(JSONObject patch, List<Field> fields,
                                       List<ButtonSpec> buttons, TextView message) throws Exception {
+        if (patch.has("image") || patch.has("qrcode"))
+            throw new UnsupportedOperationException("当前 Spider Dialog 暂不支持图片或二维码字段");
         if (patch.has("message")) {
             String text = patch.getString("message");
             message.setText(text);
