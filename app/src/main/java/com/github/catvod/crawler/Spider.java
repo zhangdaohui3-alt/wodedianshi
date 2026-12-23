@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import okhttp3.Dns;
+import okhttp3.OkHttpClient;
 
 public abstract class Spider implements AutoCloseable {
 
@@ -45,6 +46,11 @@ public abstract class Spider implements AutoCloseable {
 
     public static Dns safeDns() {
         return OkHttp.dns();
+    }
+
+    /** Upstream YingShiCang CatVod API compatibility. */
+    public static OkHttpClient client() {
+        return OkHttp.client();
     }
 
     public Activity getActivity() {
