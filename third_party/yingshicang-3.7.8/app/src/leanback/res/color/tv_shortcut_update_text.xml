@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon of Home's 更新 shortcut: the theme's light text colour where the other shortcuts' icons rest at
+     #B8B8B8, so the one button that is only there while a version waits is seen without a fill of its own. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/tv_theme_text"/>
+</selector>

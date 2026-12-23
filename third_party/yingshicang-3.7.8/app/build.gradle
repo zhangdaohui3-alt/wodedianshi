@@ -1,0 +1,183 @@
+import com.android.build.api.artifact.SingleArtifact
+import com.fongmi.gradle.AbiApkPackaging
+
+plugins {
+    alias libs.plugins.android.application
+}
+
+def localProps = new Properties()
+if (rootProject.file('local.properties').exists()) rootProject.file('local.properties').withInputStream {
+    localProps.load(it)
+}
+// The update mirror's local configuration (never committed). The build takes its public address only; the keys
+// in the same file are for service/update_mirror/r2_sync.py and never reach the app.
+def mirrorProps = new Properties()
+if (rootProject.file('r2-mirror.properties').exists()) rootProject.file('r2-mirror.properties').withReader('UTF-8') {
+    mirrorProps.load(it)
+}
+
+android {
+    namespace = 'com.fongmi.android.tv'
+
+    compileSdk libs.versions.compileSdk.get().toInteger()
+
+    defaultConfig {
+        applicationId "com.yingshicang.player"
+        minSdk libs.versions.minSdk.get().toInteger()
+        targetSdk libs.versions.targetSdk.get().toInteger()
+        // Publisher GitHub Releases: check, download, verify and install.
+        versionCode providers.gradleProperty('appVersionCode').getOrElse('134').toInteger()
+        versionName providers.gradleProperty('appVersionName').getOrElse('3.7.8')
+        // Optional copy of the releases asked before GitHub (UpdateMirror); empty means GitHub only.
+        buildConfigField "String", "UPDATE_MIRROR_URL", groovy.json.JsonOutput.toJson(providers.gradleProperty("updateMirrorUrl").getOrElse(mirrorProps.getProperty("r2.publicUrl", "")).trim())
+        buildConfigField "String", "LOG_UPLOAD_URL", groovy.json.JsonOutput.toJson(providers.gradleProperty("logUploadUrl").getOrElse(localProps.getProperty("ysc.logUploadUrl", "")))
+        buildConfigField "String", "LOG_UPLOAD_R2_URL", groovy.json.JsonOutput.toJson(providers.gradleProperty("logUploadR2Url").getOrElse(localProps.getProperty("ysc.logUploadR2Url", "")))
+        javaCompileOptions {
+            annotationProcessorOptions {
+                arguments = ["room.schemaLocation": "$projectDir/schemas".toString(), "eventBusIndex": "com.fongmi.android.tv.event.EventIndex"]
+            }
+        }
+    }
+
+    flavorDimensions = ["device"]
+
+    productFlavors {
+        leanback {
+            dimension "device"
+        }
+        mobile {
+            dimension "device"
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+        viewBinding = true
+    }
+
+    // App strings exist only for default/zh-rCN/zh-rTW; drop the ~86 library locales.
+    androidResources {
+        localeFilters += ["zh-rCN", "zh-rTW", "en"]
+    }
+
+    // bcprov (via smbj) Picnic LowMC tables (~1.2MB); Picnic signatures are unused.
+    packaging {
+        resources {
+            excludes += ["org/bouncycastle/pqc/legacy/picnic/*.properties"]
+        }
+        // Native libraries are compressed inside the package and unpacked by the system at installation
+        // (user 2026-12-05). Stored uncompressed, as AGP does by default from minSdk 23, they were 74.6 MB of
+        // 3.6.11's 99 MB arm64 package; deflated they are about 33 MB, so the download is roughly half. The
+        // price is storage: the device keeps the smaller package and the unpacked libraries, about 30 MB
+        // more than before. -PstoredNativeLibs builds the old way for comparison.
+        jniLibs {
+            useLegacyPackaging = !project.hasProperty('storedNativeLibs')
+        }
+    }
+
+    signingConfigs {
+        release {
+            def keyFile = System.getenv('YSC_KEYSTORE') ?: localProps.getProperty('ysc.storeFile')
+            if (keyFile) {
+                storeFile file(keyFile)
+                keyAlias System.getenv('YSC_KEY_ALIAS') ?: localProps.getProperty('ysc.keyAlias')
+                storePassword System.getenv('YSC_STORE_PASSWORD') ?: localProps.getProperty('ysc.storePassword')
+                keyPassword System.getenv('YSC_KEY_PASSWORD') ?: localProps.getProperty('ysc.keyPassword') ?: storePassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            signingConfig = signingConfigs.release
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-rules-media.pro'
+        }
+    }
+
+    configurations.configureEach {
+        exclude group: 'stax', module: 'stax-api'
+        exclude group: 'xpp3', module: 'xpp3'
+        exclude group: 'com.android.support'
+        // jUPnP's own HTTP client and server (Jetty). The app has its own of both in com.fongmi.android.tv.dlna.
+        exclude group: 'org.jupnp', module: 'org.jupnp.transport.jetty9'
+        exclude group: 'org.jupnp', module: 'org.jupnp.transport.javax.servlet'
+        resolutionStrategy {
+            force libs.okhttp
+            // Whatever version of a Media3 module another library names, the one built here is used, as it
+            // was while Media3 was built from source inside this build.
+            eachDependency {
+                if (requested.group == 'androidx.media3') useVersion(libs.versions.media3.get())
+            }
+        }
+    }
+
+    lint {
+        disable 'UnsafeOptInUsageError'
+        disable 'ExpiredTargetSdkVersion'
+        // A method newer than the device throws NoSuchMethodError on it, and neither the JVM tests nor an Android 14
+        // emulator show it: 3.7.5 and 3.7.6 uploaded no log from Android 12 and older. Fatal, so lintVital, which
+        // every release build runs and scripts/check.py too, stops at one. Each module's own setting decides what
+        // is looked for in it, so catvod, quickjs and chaquo say the same; checkDependencies brings theirs in here.
+        fatal 'NewApi'
+        checkDependencies = true
+    }
+
+    compileOptions {
+        coreLibraryDesugaringEnabled = true
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+AbiApkPackaging.configure(project, SingleArtifact.APK.INSTANCE)
+
+// Native x86 build for emulator regression without ARM instruction translation.
+if (project.hasProperty('testAbi')) {
+    android.splits.abi {
+        reset()
+        include(project.property('testAbi').toString())
+    }
+}
+
+dependencies {
+    implementation fileTree(dir: "libs", include: ["*.aar"])
+    implementation project(':catvod')
+    implementation project(':chaquo')
+    implementation project(':quickjs')
+    implementation libs.appcompat
+    implementation libs.lifecycle.service
+    implementation libs.bundles.media3
+    implementation libs.palette
+    implementation libs.recyclerview
+    implementation libs.room.runtime
+    implementation libs.splashscreen
+    implementation libs.swiperefreshlayout
+    implementation libs.viewpager2
+    implementation libs.android.gif.drawable
+    implementation libs.bundles.glide
+    implementation libs.bundles.jupnp
+    implementation libs.customactivityoncrash
+    implementation libs.eventbus
+    implementation libs.flexbox
+    implementation libs.rtmp.client
+    implementation libs.lottie
+    implementation libs.material
+    implementation libs.materialdesigncolors
+    implementation libs.nanohttpd
+    implementation libs.newpipeextractor
+    implementation 'org.jsoup:jsoup:1.24.1'
+    implementation libs.permissionx
+    implementation libs.simple.xml
+    implementation libs.textdrawable
+    leanbackImplementation libs.leanback
+    leanbackImplementation libs.androidautosize
+    mobileImplementation libs.biometric
+    mobileImplementation libs.zxing.android.embedded
+    annotationProcessor libs.room.compiler
+    annotationProcessor libs.eventbus.annotation.processor
+    annotationProcessor libs.glide.compiler
+    coreLibraryDesugaring libs.desugar
+    testImplementation 'junit:junit:4.13.2'
+}

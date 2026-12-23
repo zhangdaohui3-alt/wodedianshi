@@ -1,0 +1,47 @@
+{
+  "ndk": "30.0.16248370",
+  "androidApi": 24,
+  "abis": [
+    "armeabi-v7a",
+    "arm64-v8a"
+  ],
+  "sources": {
+    "mpv-android": {
+      "repository": "https://github.com/FongMi/mpv-android.git",
+      "commit": "c75c5a74601460d023e140c208fb4731e022de2c",
+      "patchSha256": "4a1262088dc8d1e48c66c9df466cc10094539301d0191e803c6f5c07539d7260"
+    },
+    "mpv": {
+      "repository": "https://github.com/FongMi/mpv.git",
+      "commit": "7f0bd1f327b12db2bbe13c2b1d29e29a5ae5a632",
+      "patchSha256": "167663f258c59c0dbf797075520e0f2520f7a7408f77068dcd50dc78f032ed40"
+    },
+    "ffmpeg": {
+      "repository": "https://github.com/FFmpeg/FFmpeg.git",
+      "commit": "76c070aa057b590b75343e848f8b98b03c496572",
+      "patchSha256": "ac65e41368d529cc3f386b14f505de60ebf7e15ccf5821d378cde493deb92acd"
+    },
+    "libplacebo": {
+      "repository": "https://github.com/FongMi/libplacebo.git",
+      "commit": "558b03542315d532ded3ba5f9183d84d712eeedd",
+      "patchSha256": "45d86b58faa8bf90fa0f6e30610465eb07e0d040e7be0da861633d0516fb51dd"
+    },
+    "uavs3d": {
+      "repository": "https://github.com/uavs3/uavs3d.git",
+      "commit": "0e20d2c291853f196c68922a264bcd8471d75b68",
+      "patchSha256": "c8eff9f1edbdeb5dca739a76c9f20f566ee479b9d0fdb76c2be8fabc5fadcd20"
+    },
+    "dav1d": {
+      "repository": "https://github.com/videolan/dav1d",
+      "commit": "2a0775ca5ea055450bdfbfe81758a3c9e001f58a"
+    },
+    "libass": {
+      "repository": "https://github.com/libass/libass",
+      "commit": "841c52561c39df6767e3948efa8e5307efb11f1f"
+    },
+    "freetype2": {
+      "repository": "https://gitlab.freedesktop.org/freetype/freetype.git",
+      "commit": "d4d00b890aab5970f291338b9de626ceafefbdec"
+    }
+  }
+}

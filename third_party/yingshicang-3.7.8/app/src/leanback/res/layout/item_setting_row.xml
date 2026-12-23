@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A settings row: its name, then what it stands at: a value, a switch, or the arrow of a row that opens something.
+     What the row is for is said in the panel on the right while the remote is on it. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/SettingHomeRow">
+    <TextView android:id="@+id/label" style="@style/SettingHomeLabel"/>
+    <TextView android:id="@+id/value" style="@style/SettingHomeValue"/>
+    <TextView android:id="@+id/tag" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginStart="10dp" android:paddingStart="10dp" android:paddingEnd="12dp" android:gravity="center_vertical" android:background="@drawable/home_update_pill" android:drawablePadding="4dp" android:includeFontPadding="false" android:singleLine="true" android:textColor="#141414" android:textSize="15sp" android:textStyle="bold" android:visibility="gone"/>
+    <View android:id="@+id/toggle" android:layout_width="46dp" android:layout_height="26dp" android:layout_marginStart="12dp" android:background="@drawable/setting_home_switch" android:visibility="gone"/>
+    <ImageView android:id="@+id/arrow" android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="8dp" android:src="@drawable/ic_setting_chevron" android:alpha="0.7" android:importantForAccessibility="no" android:visibility="gone"/>
+</LinearLayout>

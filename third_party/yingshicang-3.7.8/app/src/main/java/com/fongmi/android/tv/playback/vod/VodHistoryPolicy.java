@@ -1,0 +1,121 @@
+package com.fongmi.android.tv.playback.vod;
+
+import android.text.TextUtils;
+
+import androidx.media3.common.C;
+
+import com.fongmi.android.tv.api.config.VodConfig;
+import com.fongmi.android.tv.bean.Episode;
+import com.fongmi.android.tv.bean.Flag;
+import com.fongmi.android.tv.bean.History;
+import com.fongmi.android.tv.bean.Vod;
+import com.fongmi.android.tv.event.RefreshEvent;
+import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.utils.Task;
+
+public class VodHistoryPolicy {
+
+    // The line to keep as the saved one while playback only passes through another for an episode
+    // (VodPlaybackController.homeLine): the title opens on it again, from the history too.
+    private String savedLine;
+
+    public void setSavedLine(String line) {
+        savedLine = line;
+    }
+
+    public String getSavedLine() {
+        return savedLine;
+    }
+
+    /** What is written for this history: the record as it is, on the line that is to stay the saved one. */
+    History forSave(History copy) {
+        if (savedLine != null && !savedLine.isEmpty()) copy.setVodFlag(savedLine);
+        return copy;
+    }
+
+    public History findOrCreate(String key, String mark, Vod item) {
+        History history = History.find(key);
+        history = history == null ? create(key, item) : history;
+        if (!TextUtils.isEmpty(mark)) history.setVodRemarks(mark);
+        if (Setting.isIncognito()) history.delete();
+        history.setVodName(item.getName());
+        return history;
+    }
+
+    private History create(String key, Vod item) {
+        History history = new History();
+        history.setKey(key);
+        history.setCid(VodConfig.getCid());
+        history.setVodName(item.getName());
+        history.findEpisode(item.getFlags());
+        return history;
+    }
+
+    public void save(History history) {
+        save(history, false);
+    }
+
+    public void save(History history, boolean exit) {
+        if (history == null || !history.canSave() || Setting.isIncognito()) return;
+        History copy = copyForSave(history);
+        Task.executeSerial(() -> {
+            copy.merge().save();
+            if (exit) RefreshEvent.history();
+        });
+    }
+
+    public void saveProgress(History history, boolean exit, long time, long position, long duration) {
+        applyProgress(history, time, position, duration);
+        save(history, exit);
+    }
+
+    public void saveVisit(History history, boolean exit, long time) {
+        if (history == null || Setting.isIncognito()) return;
+        history.setCreateTime(time);
+        history.setPosition(C.TIME_UNSET);
+        history.setDuration(C.TIME_UNSET);
+        History copy = copyForSave(history);
+        Task.executeSerial(() -> {
+            copy.save();
+            if (exit) RefreshEvent.history();
+        });
+    }
+
+    public void saveCurrent(History history) {
+        if (history == null || Setting.isIncognito()) return;
+        History copy = copyForSave(history);
+        Task.executeSerial(copy::save);
+    }
+
+    public void updateEpisode(History history, Flag flag, Episode episode) {
+        if (history == null || flag == null || episode == null) return;
+        boolean match = episode.matchesName(history.getEpisode());
+        if (!match) history.setPosition(C.TIME_UNSET);
+        if (!match) history.setDuration(C.TIME_UNSET);
+        history.setVodFlag(flag.getFlag());
+        history.setVodRemarks(episode.getName());
+        history.setEpisodeUrl(episode.getUrl());
+    }
+
+    public void updateProgress(History history, long time, long position, long duration) {
+        applyProgress(history, time, position, duration);
+        if (history != null && history.canSave() && history.canScheduleSave()) saveCurrent(history);
+    }
+
+    private void applyProgress(History history, long time, long position, long duration) {
+        if (history == null || position < 0 || duration <= 0) return;
+        history.setCreateTime(time);
+        history.setPosition(position);
+        history.setDuration(duration);
+    }
+
+    private History copyForSave(History history) {
+        history.markSaveScheduled();
+        return forSave(history.copy());
+    }
+
+    public long startPositionMs(History history) {
+        if (history == null) return C.TIME_UNSET;
+        return VodSkipPolicy.startPosition(history.getPosition(), history.getLineOpening(), history.getLineEnding(), history.getDuration());
+    }
+}
