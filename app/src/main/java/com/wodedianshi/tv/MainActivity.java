@@ -171,7 +171,7 @@ public class MainActivity extends Activity {
         runOnUiThread(()->{if(!isFinishing()){persist();refresh();}});
       });
     },900L);
-    uiHandler.postDelayed(()->{if(!isFinishing())scheduleAutomaticSourceUpdates();},1600L);
+    uiHandler.postDelayed(()->{if(!isFinishing()&&startupRestoreSafe)scheduleAutomaticSourceUpdates();else if(!startupRestoreSafe)android.util.Log.e("MyTVStartup","skip automatic update scheduling: saved channel catalogue was not fully restored");},1600L);
   }
   // Apply newly bundled, explicitly identified 1080p sources once on upgrade,
   // including for users whose channel list was already saved by an older build.
@@ -561,6 +561,10 @@ public class MainActivity extends Activity {
     play(found);
   }
   private void persist(){
+    if(!startupRestoreSafe){
+      android.util.Log.e("MyTVStartup","skip channel persistence: saved catalogue restore was incomplete");
+      return;
+    }
     try {
       org.json.JSONArray a=new org.json.JSONArray();
       for(Channel c:channels){org.json.JSONObject o=new org.json.JSONObject();o.put("name",c.name);o.put("url",c.url);o.put("group",c.group);o.put("activeSource",c.activeSource);org.json.JSONArray src=new org.json.JSONArray();for(String u:c.backups)src.put(u);o.put("sources",src);a.put(o);}
