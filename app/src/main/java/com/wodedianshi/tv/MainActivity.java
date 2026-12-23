@@ -386,13 +386,18 @@ public class MainActivity extends Activity {
             throw new org.json.JSONException("invalid channel name or primary URL");
           Channel c=new Channel(name,url,o.optString("group",""));
           org.json.JSONArray src=o.optJSONArray("sources");
+          if(o.has("sources")&&!o.isNull("sources")&&src==null)
+            throw new org.json.JSONException("invalid channel sources array");
           if(src!=null){
             c.backups.clear();
             for(int j=0;j<src.length();j++){
-              String u=src.optString(j,"").trim();
-              if(u.startsWith("http://")||u.startsWith("https://")){
-                if(!c.backups.contains(u))c.backups.add(u);
-              }
+              Object raw=src.get(j);
+              if(!(raw instanceof String))
+                throw new org.json.JSONException("invalid source entry at "+j);
+              String u=((String)raw).trim();
+              if(!u.startsWith("http://")&&!u.startsWith("https://"))
+                throw new org.json.JSONException("invalid source URL at "+j);
+              if(!c.backups.contains(u))c.backups.add(u);
             }
             if(c.backups.isEmpty())c.backups.add(c.url);
           }
