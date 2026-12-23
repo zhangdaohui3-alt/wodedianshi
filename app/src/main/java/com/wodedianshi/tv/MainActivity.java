@@ -2739,12 +2739,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   private void enterVodDepot(VodDepotRegistryStore.Depot depot){
     if(depot==null)return;
-    if(!depot.enabled){toast("请先启用这个影视仓");return;}
+    if(!depot.enabled){toast("请先启用这个影视仓");manageVodDepots();return;}
     activeVodDepot=depot;
     activeVodCategory="我的影视源";activeVodQuery="";
-    if(currentVodPanel==null){vodDialog();return;}
-    loadVodCatalogue("我的影视源",currentVodPanel,currentVodStatus,currentVodResults,true);
+    restartVodDialogForDepotContext();
     toast("已进入影视仓："+depot.name);
+  }
+
+  /** Rebuild the full-screen panel so its navigation and branding match the selected depot. */
+  private void restartVodDialogForDepotContext(){
+    Dialog previous=vodCatalogueDialog;
+    if(previous!=null&&previous.isShowing())previous.dismiss();
+    if(currentVodPanel==null&&!isFinishing()&&!isDestroyed())vodDialog();
+  }
+
+  private void exitVodDepotHome(){
+    activeVodDepot=null;
+    activeVodCategory="电影";activeVodQuery="";
+    restartVodDialogForDepotContext();
+    toast("已退出影视仓，恢复全部已启用来源");
   }
 
   /** Open the selected TVBox/FongMi depot as a dedicated VOD home, not as a source-category dialog. */
@@ -3769,14 +3782,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(activeVodDepot!=null)manageVodDepots();else openVodSourceImportDialog();
     });
     depotButton.setOnClickListener(v->{
-      if(activeVodDepot!=null){
-        activeVodDepot=null;
-        vodBrand.setText("我的电视 · 点播");
-        sourcesButton.setText("影视源");
-        depotButton.setText("影视仓");
-        loadVodCatalogue(activeVodCategory,currentVodPanel,currentVodStatus,currentVodResults,true);
-        toast("已退出影视仓，恢复全部已启用来源");
-      }else openVodDepotHome();
+      if(activeVodDepot!=null)exitVodDepotHome();
+      else openVodDepotHome();
     });
     closeButton.setOnClickListener(v->dialog.dismiss());
     backToVodCategories.setOnClickListener(v->{
