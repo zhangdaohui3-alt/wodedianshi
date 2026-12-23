@@ -16,6 +16,7 @@ on:
       - 'architecture/**'
       - 'test/**'
       - 'port/**'
+      - 'migration/**'
   pull_request:
     branches:
       - main
@@ -43,7 +44,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - name: Restore matched optional QuickJS-NG runtime
         env:
           GH_TOKEN: ${{ github.token }}
