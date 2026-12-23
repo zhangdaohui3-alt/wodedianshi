@@ -2793,9 +2793,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         &&activeVodDepot.sourceIds.contains(source.id));
   }
   private boolean isSpiderInActiveVodDepot(VodSpiderSiteConfig site){
-    return activeVodDepot==null||(site!=null&&activeVodDepot.enabled
-        &&activeVodDepot.spiderIdentities.contains(
-            VodSpiderRegistryStore.identity(site)));
+    if(activeVodDepot==null)return true;
+    if(site==null||!activeVodDepot.enabled)return false;
+    for(String identity:activeVodDepot.spiderIdentities)
+      if(VodSpiderRegistryStore.matchesIdentity(site,identity))return true;
+    return false;
+  }
+  private boolean depotContainsSpider(VodDepotRegistryStore.Depot depot,VodSpiderSiteConfig site){
+    if(depot==null||site==null)return false;
+    for(String identity:depot.spiderIdentities)
+      if(VodSpiderRegistryStore.matchesIdentity(site,identity))return true;
+    return false;
   }
   private void reloadActiveVodDepotRecord(){
     if(activeVodDepot==null)return;
@@ -3159,8 +3167,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
       }
       for(VodSpiderRegistryStore.Entry entry:VodSpiderRegistryStore.loadAll(getApplicationContext())){
-        if(entry!=null&&entry.site!=null&&depot.spiderIdentities.contains(
-            VodSpiderRegistryStore.identity(entry.site))){
+        if(entry!=null&&entry.site!=null&&depotContainsSpider(depot,entry.site)){
           entries.add(entry);
           labels.add((entry.enabled?"[✓] ":"[○] ")+entry.site.name+" · Spider");
         }
