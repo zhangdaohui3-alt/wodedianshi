@@ -161,6 +161,7 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
                     + prelude() + "\n" + transformed, Math.min(15000, site.timeoutSeconds * 1000L), api.toString());
             evaluate("if(typeof globalThis.__MyTVSpiderClass!=='function')throw new Error('脚本必须 default export 一个 Spider 子类');"
                     + "globalThis.__mytvSpider=new globalThis.__MyTVSpiderClass();"
+                    + bindSpiderMethodsSource()
                     + "globalThis.__mytvCall=async function(name,argsJson){var args=JSON.parse(argsJson);"
                     + "if(name==='__mytvGeneratorRead'){var id=String(args[0]),g=__mytvGenerators.get(id);if(!g)return JSON.stringify({eof:true});"
                     + "__mytvActiveGeneratorId=id;try{var step=await g.next();if(step.done){__mytvGenerators.delete(id);__mytvGeneratorOwners.delete(id);return JSON.stringify({eof:true});}"
@@ -834,6 +835,18 @@ public final class VodSpiderQuickJsRuntime implements VodSpiderRuntime {
         if (!transformed.contains("__MyTVSpiderClass"))
             throw new IllegalArgumentException("QuickJS Spider 必须使用 export default class");
         return transformed;
+    }
+
+    /** Mirrors CatVod QuickJS: prototype methods are bound to the Spider instance. */
+    static String bindSpiderMethodsSource() {
+        return "var __mytvBindTarget=globalThis.__mytvSpider;"
+                + "for(var __mytvProto=Object.getPrototypeOf(__mytvBindTarget);__mytvProto&&__mytvProto!==Object.prototype;__mytvProto=Object.getPrototypeOf(__mytvProto)){"
+                + "var __mytvNames=Object.getOwnPropertyNames(__mytvProto);"
+                + "for(var __mytvIndex=0;__mytvIndex<__mytvNames.length;__mytvIndex++){var __mytvName=__mytvNames[__mytvIndex];"
+                + "if(__mytvName==='constructor'||Object.prototype.hasOwnProperty.call(__mytvBindTarget,__mytvName))continue;"
+                + "var __mytvMethod=Object.getOwnPropertyDescriptor(__mytvProto,__mytvName);"
+                + "if(__mytvMethod&&typeof __mytvMethod.value==='function')Object.defineProperty(__mytvBindTarget,__mytvName,"
+                + "{value:__mytvMethod.value.bind(__mytvBindTarget),writable:true,configurable:true,enumerable:!!__mytvMethod.enumerable});}}";
     }
 
     static String prelude() {
