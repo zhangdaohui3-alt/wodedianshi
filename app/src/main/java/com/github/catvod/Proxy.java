@@ -18,8 +18,9 @@ public final class Proxy {
         return VodSpiderJavaRuntime.getProxyBaseUrl(siteKey, local);
     }
 
-    /** Compatibility entry point for legacy extensions with a single active site. */
+    /** Original YingShiCang global proxy endpoint used by QuickJS and Python Spiders. */
     public static String getUrl(boolean local) {
-        return VodSpiderJavaRuntime.getDefaultProxyBaseUrl(local);
+        return "http://" + (local ? "127.0.0.1" : com.github.catvod.utils.Util.getIp())
+                + ":" + getPort() + "/proxy";
     }
 }
