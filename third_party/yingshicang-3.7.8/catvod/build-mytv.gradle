@@ -4,7 +4,7 @@ android {
     namespace = 'com.github.catvod.crawler'
     compileSdk 36
     defaultConfig { minSdk 24; targetSdk 28 }
-    sourceSets.main.java.exclude 'com/github/catvod/Proxy.java', 'com/github/catvod/crawler/Spider.java'
+    sourceSets.main.java.exclude 'com/github/catvod/Proxy.java'
     compileOptions {
         coreLibraryDesugaringEnabled = true
         sourceCompatibility JavaVersion.VERSION_21
@@ -15,8 +15,6 @@ android {
 }
 
 dependencies {
-    // Spider API lives in the separate API module; compile against it rather than excluding its base class.
-    compileOnly project(':ysc-catvod-api')
     api libs.annotation
     api libs.brotli
     api libs.bundles.okhttp
