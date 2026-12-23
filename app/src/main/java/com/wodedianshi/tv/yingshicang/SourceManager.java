@@ -23,7 +23,7 @@ public final class SourceManager {
         String read(String url) throws Exception;
     }
 
-    public record Saved(String name, String url, String sourceId) {}
+    public record Saved(String name, String url, String sourceId, int addedCount) {}
 
     private SourceManager() {}
 
@@ -56,6 +56,6 @@ public final class SourceManager {
                 .withOrigin(VodSourceDefinition.Origin.MANUAL);
         int added = VodSourceRegistryStore.merge(context, Collections.singletonList(item));
         if (added < 0) throw new IllegalStateException("影视源保存失败");
-        return new Saved(label, url, item.id);
+        return new Saved(label, url, item.id, added);
     }
 }
