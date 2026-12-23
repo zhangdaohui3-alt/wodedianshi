@@ -29,7 +29,7 @@ public class VodMultiRepoConfigLoaderTest {
         assertTrue(result.failures.toString(),result.failures.isEmpty());
     }
 
-    @Test public void acceptsYingShiCangSourceNameAndSourceUrlAliases() {
+    @Test public void acceptsYingShiCangSourceNameAndSourceUrlAliases() throws Exception {
         Map<String,String> configs=new HashMap<>();
         String child=new org.json.JSONObject().put("sites",new org.json.JSONArray().put(
                 new org.json.JSONObject().put("key","legacy").put("name","Legacy站")
@@ -75,7 +75,7 @@ public class VodMultiRepoConfigLoaderTest {
         assertNotEquals(VodSpiderIdentity.token(result.spiders.get(0)),
                 VodSpiderIdentity.token(result.spiders.get(1)));
     }
-    @Test public void importsYingShiCangStoreHouseEntriesAndRelativeUrls() {
+    @Test public void importsYingShiCangStoreHouseEntriesAndRelativeUrls() throws Exception {
         Map<String,String> configs=new HashMap<>();
         configs.put("https://example.test/stores/a.json",
                 "{\"sites\":[{\"key\":\"a\",\"name\":\"A站\",\"type\":1,\"api\":\"https://a.test/api.php/provide/vod\"}]}");
@@ -92,7 +92,7 @@ public class VodMultiRepoConfigLoaderTest {
         assertTrue(result.failures.toString(),result.failures.isEmpty());
     }
 
-    @Test public void expandsNestedStoreHouseEntries() {
+    @Test public void expandsNestedStoreHouseEntries() throws Exception {
         Map<String,String> configs=new HashMap<>();
         configs.put("https://example.test/nested.json",
                 "{\"storeHouse\":[{\"sourceName\":\"内层仓\",\"sourceUrl\":\"https://example.test/a.json\"}]}");
