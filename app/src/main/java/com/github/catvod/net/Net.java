@@ -938,7 +938,11 @@ public final class Net implements AutoCloseable {
 
         String currentUrl = buildHttpUrl(address, options).toString();
         String method = options.method;
-        String requestBody = options.message();
+        String boundary = options.isMultipart()
+                ? "MyTV-" + java.util.UUID.randomUUID().toString().replace("-", "") : null;
+        byte[] requestBody = options.bodyBytes(boundary);
+        if (requestBody != null && !allowsBody(method))
+            throw new IllegalArgumentException("HTTP method does not accept a request body");
         Map<String, String> headers = new LinkedHashMap<>(options.getHeader());
 
         // Handle redirects one hop at a time so each response's Set-Cookie is
@@ -973,19 +977,13 @@ public final class Net implements AutoCloseable {
                     if (!cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
                 }
 
-                if (requestBody != null && allowsBody(method)) {
-                    if (headers.keySet().stream().noneMatch(key -> "Content-Type".equalsIgnoreCase(key))) {
-                        String contentType = "form".equalsIgnoreCase(options.getPostType())
-                                ? "application/x-www-form-urlencoded; charset=utf-8"
-                                : "text".equalsIgnoreCase(options.getPostType())
-                                ? "text/plain; charset=utf-8" : "application/json; charset=utf-8";
-                        connection.setRequestProperty("Content-Type", contentType);
-                    }
+                if (requestBody != null) {
+                    if (headers.keySet().stream().noneMatch(key -> "Content-Type".equalsIgnoreCase(key)))
+                        connection.setRequestProperty("Content-Type", options.contentType(boundary));
                     connection.setDoOutput(true);
-                    byte[] bytes = requestBody.getBytes(StandardCharsets.UTF_8);
-                    connection.setFixedLengthStreamingMode(bytes.length);
+                    connection.setFixedLengthStreamingMode(requestBody.length);
                     try (OutputStream output = connection.getOutputStream()) {
-                        output.write(bytes);
+                        output.write(requestBody);
                     }
                 }
 
