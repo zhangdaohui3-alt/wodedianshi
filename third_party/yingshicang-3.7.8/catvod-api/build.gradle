@@ -12,6 +12,8 @@ android {
 }
 
 dependencies {
+    // Spider references CatVod's shared OkHttp client; keep the API compile-only edge one-way.
+    compileOnly project(':ysc-catvod')
     compileOnly 'com.squareup.okhttp3:okhttp:5.5.1'
     coreLibraryDesugaring libs.desugar
 }
