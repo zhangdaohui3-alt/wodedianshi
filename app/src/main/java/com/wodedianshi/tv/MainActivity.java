@@ -2008,12 +2008,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return;
     }
     Constraints constraints=new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
-    // Migu live URLs carry short-lived signatures, unlike ordinary static M3U
-    // routes. Refresh only that filtered feed hourly so replay candidates are
-    // less likely to retain an expired live signature; this is not a guarantee
-    // of token validity, so playback must still handle provider rejection.
+    // Keep every automatic source refresh on the same 30-day cadence.
+    // Startup itself only restores the last complete snapshot and never fetches feeds.
     PeriodicWorkRequest miguReplayRefresh=new PeriodicWorkRequest.Builder(
-        SourceUpdateWorker.class,1,TimeUnit.HOURS)
+        SourceUpdateWorker.class,30,TimeUnit.DAYS)
         .setConstraints(constraints)
         .setInputData(new Data.Builder().putBoolean("replay_migu_only",true).build())
         .build();
