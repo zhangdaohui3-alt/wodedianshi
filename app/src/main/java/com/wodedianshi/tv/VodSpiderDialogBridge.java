@@ -28,10 +28,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 /**
- * Small native host bridge for CatVod interactive Spider dialogs.
- * It intentionally supports the common text/select form path without pulling
- * another UI toolkit into the TV app. Unsupported callback/image/QR flows fail
- * explicitly rather than returning fabricated form results.
+ * Native CatVod dialog host with asynchronous callback patches, validation,
+ * selectable fields and remote-friendly focus handling. Kept on platform UI
+ * primitives to avoid adding a second UI toolkit to the TV app.
  */
 public final class VodSpiderDialogBridge {
     private VodSpiderDialogBridge() {}
@@ -44,7 +43,7 @@ public final class VodSpiderDialogBridge {
         final TextView multi;
         final List<String> choices;
         final List<String> selected;
-        final boolean enabled;
+        boolean enabled;
 
         Field(String name, boolean required, EditText edit, Spinner spinner, TextView multi,
               List<String> choices, List<String> selected, boolean enabled) {
@@ -82,17 +81,16 @@ public final class VodSpiderDialogBridge {
     private static final class ButtonSpec {
         final String id;
         final String label;
-        ButtonSpec(String id, String label) { this.id = id; this.label = label; }
+        final boolean close;
+        boolean enabled;
+        ButtonSpec(String id, String label, boolean close, boolean enabled) {
+            this.id = id; this.label = label; this.close = close; this.enabled = enabled;
+        }
     }
 
     public static CompletableFuture<String> show(
             String options, Function<String, CompletableFuture<String>> callback) {
         CompletableFuture<String> result = new CompletableFuture<>();
-        if (callback != null) {
-            result.completeExceptionally(new UnsupportedOperationException(
-                    "MyTV Spider Dialog 暂不支持动态 callback；普通表单可直接使用"));
-            return result;
-        }
         final JSONObject config;
         try {
             config = new JSONObject(options == null ? "{}" : options);
@@ -144,8 +142,8 @@ public final class VodSpiderDialogBridge {
                     builder.setPositiveButton(android.R.string.ok, null)
                             .setNegativeButton(android.R.string.cancel, null);
                     buttons = new ArrayList<>();
-                    buttons.add(new ButtonSpec("ok", activity.getString(android.R.string.ok)));
-                    buttons.add(new ButtonSpec("cancel", activity.getString(android.R.string.cancel)));
+                    buttons.add(new ButtonSpec("ok", activity.getString(android.R.string.ok), true, true));
+                    buttons.add(new ButtonSpec("cancel", activity.getString(android.R.string.cancel), true, true));
                 } else {
                     int[] which = {DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEGATIVE,
                             DialogInterface.BUTTON_NEUTRAL};
@@ -167,32 +165,67 @@ public final class VodSpiderDialogBridge {
                 dialog.setOnShowListener(ignored -> {
                     int[] which = {DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEGATIVE,
                             DialogInterface.BUTTON_NEUTRAL};
+                    final boolean[] busy = {false};
                     for (int i = 0; i < finalButtons.size(); i++) {
-                        final int index = i;
+                        ButtonSpec spec = finalButtons.get(i);
+                        dialog.getButton(which[i]).setEnabled(spec.enabled);
                         dialog.getButton(which[i]).setOnClickListener(view -> {
+                            if (busy[0] || result.isDone() || !spec.enabled) return;
                             try {
-                                JSONObject values = new JSONObject();
-                                for (Field field : fields) {
-                                    Object value = field.value();
-                                    if (field.enabled && field.required && field.isEmpty()) {
-                                        field.focus();
+                                JSONObject values = collectValues(fields);
+                                if (values == null) return;
+                                JSONObject event = new JSONObject().put("button", spec.id).put("values", values);
+                                if (callback == null) {
+                                    result.complete(event.toString());
+                                    dialog.dismiss();
+                                    return;
+                                }
+                                busy[0] = true;
+                                setControlsEnabled(dialog, fields, finalButtons, false);
+                                CompletableFuture<String> action = callback.apply(event.toString());
+                                if (action == null) throw new IllegalStateException("Spider Dialog callback returned null");
+                                action.whenComplete((patch, error) -> activity.runOnUiThread(() -> {
+                                    if (result.isDone()) return;
+                                    busy[0] = false;
+                                    if (error != null) {
+                                        result.completeExceptionally(error);
+                                        dialog.dismiss();
                                         return;
                                     }
-                                    values.put(field.name, value);
-                                }
-                                JSONObject response = new JSONObject()
-                                        .put("button", finalButtons.get(index).id)
-                                        .put("values", values);
-                                result.complete(response.toString());
-                                dialog.dismiss();
+                                    try {
+                                        JSONObject update = patch == null || patch.trim().isEmpty()
+                                                ? new JSONObject() : new JSONObject(patch);
+                                        boolean invalid = applyPatch(update, fields, finalButtons);
+                                        setControlsEnabled(dialog, fields, finalButtons, true);
+                                        if (update.optBoolean("close", spec.close) && !invalid) {
+                                            JSONObject finalValues = collectValues(fields);
+                                            if (finalValues != null) {
+                                                result.complete(new JSONObject().put("button", spec.id)
+                                                        .put("values", finalValues).toString());
+                                                dialog.dismiss();
+                                            }
+                                        } else {
+                                            for (Field field : fields) {
+                                                if (field.enabled && field.edit != null) {
+                                                    field.edit.requestFocus();
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                    } catch (Exception failure) {
+                                        result.completeExceptionally(failure);
+                                        dialog.dismiss();
+                                    }
+                                }));
                             } catch (Exception failure) {
+                                busy[0] = false;
                                 result.completeExceptionally(failure);
                                 dialog.dismiss();
                             }
                         });
                     }
                     for (Field field : fields) {
-                        if (field.edit != null && field.edit.isEnabled()) {
+                        if (field.enabled && field.edit != null && field.edit.isEnabled()) {
                             field.edit.requestFocus();
                             break;
                         }
@@ -355,11 +388,110 @@ public final class VodSpiderDialogBridge {
             String label = item.optString("label", "").trim();
             if (id.isEmpty() || label.isEmpty() || !ids.add(id))
                 throw new IllegalArgumentException("Dialog 按钮 id 和 label 必须唯一且非空");
-            if (!item.optBoolean("close", true))
-                throw new UnsupportedOperationException("当前 Spider Dialog 不支持非关闭型 callback 按钮");
-            result.add(new ButtonSpec(id, label));
+            result.add(new ButtonSpec(id, label, item.optBoolean("close", true),
+                    item.optBoolean("enabled", true)));
         }
         return result;
+    }
+
+    private static JSONObject collectValues(List<Field> fields) throws Exception {
+        JSONObject values = new JSONObject();
+        for (Field field : fields) {
+            if (field.enabled && field.required && field.isEmpty()) {
+                field.focus();
+                return null;
+            }
+            values.put(field.name, field.value());
+        }
+        return values;
+    }
+
+    private static void setControlsEnabled(AlertDialog dialog, List<Field> fields,
+                                           List<ButtonSpec> buttons, boolean busy) {
+        int[] which = {DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEGATIVE,
+                DialogInterface.BUTTON_NEUTRAL};
+        for (int i = 0; i < buttons.size(); i++) {
+            ButtonSpec button = buttons.get(i);
+            dialog.getButton(which[i]).setEnabled(!busy && button.enabled);
+        }
+        for (Field field : fields) {
+            if (field.edit != null) field.edit.setEnabled(!busy && field.enabled);
+            if (field.spinner != null) field.spinner.setEnabled(!busy && field.enabled);
+            if (field.multi != null) field.multi.setEnabled(!busy && field.enabled);
+        }
+    }
+
+    private static boolean applyPatch(JSONObject patch, List<Field> fields,
+                                      List<ButtonSpec> buttons) throws Exception {
+        if (patch.has("values")) {
+            JSONObject values = patch.getJSONObject("values");
+            java.util.Iterator<String> names = values.keys();
+            while (names.hasNext()) {
+                String name = names.next();
+                Field field = fields.stream().filter(item -> item.name.equals(name)).findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("未知 Spider Dialog 输入项：" + name));
+                Object value = values.get(name);
+                if (field.multi != null) {
+                    if (!(value instanceof JSONArray)) throw new IllegalArgumentException("多选值必须是数组");
+                    JSONArray selected = (JSONArray) value;
+                    field.selected.clear();
+                    for (int i = 0; i < selected.length(); i++) {
+                        String item = selected.getString(i);
+                        if (!field.choices.contains(item) || field.selected.contains(item))
+                            throw new IllegalArgumentException("多选值不在候选项中或重复");
+                        field.selected.add(item);
+                    }
+                    field.multi.setText(String.join("、", field.selected));
+                } else {
+                    if (!(value instanceof String)) throw new IllegalArgumentException("输入值必须是字符串");
+                    String text = (String) value;
+                    if (field.spinner != null) {
+                        int index = field.choices.indexOf(text);
+                        if (!text.isEmpty() && index < 0) throw new IllegalArgumentException("下拉值不存在");
+                        field.spinner.setSelection(Math.max(0, index));
+                    } else {
+                        field.edit.setText(text);
+                    }
+                }
+            }
+        }
+        if (patch.has("inputs")) {
+            JSONArray updates = patch.getJSONArray("inputs");
+            for (int i = 0; i < updates.length(); i++) {
+                JSONObject item = updates.getJSONObject(i);
+                String name = item.getString("name");
+                Field field = fields.stream().filter(value -> value.name.equals(name)).findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("未知 Spider Dialog 输入项：" + name));
+                field.enabled = item.optBoolean("enabled", field.enabled);
+            }
+        }
+        if (patch.has("buttons")) {
+            JSONArray updates = patch.getJSONArray("buttons");
+            for (int i = 0; i < updates.length(); i++) {
+                JSONObject item = updates.getJSONObject(i);
+                String id = item.getString("id");
+                ButtonSpec button = buttons.stream().filter(value -> value.id.equals(id)).findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("未知 Spider Dialog 按钮：" + id));
+                button.enabled = item.optBoolean("enabled", button.enabled);
+            }
+        }
+        boolean invalid = false;
+        if (patch.has("errors")) {
+            JSONObject errors = patch.getJSONObject("errors");
+            java.util.Iterator<String> names = errors.keys();
+            while (names.hasNext()) {
+                String name = names.next();
+                Field field = fields.stream().filter(item -> item.name.equals(name)).findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("未知 Spider Dialog 错误字段：" + name));
+                String error = errors.isNull(name) ? null : errors.getString(name);
+                if (field.edit != null) field.edit.setError(error);
+                if (error != null && !error.isEmpty()) {
+                    invalid = true;
+                    field.focus();
+                }
+            }
+        }
+        return invalid;
     }
 
     private static int dp(Activity activity, int value) {
