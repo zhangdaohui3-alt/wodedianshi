@@ -108,7 +108,7 @@ public final class VodMultiRepoConfigLoader {
                 List<VodSpiderSiteConfig> spiders=VodSourceImportParser.parseSpiderSites(body,entry.url);
                 for(VodSpiderSiteConfig spider:spiders) {
                     VodSpiderSiteConfig labelled=spider.withName(repoName);
-                    uniqueSpiders.putIfAbsent(labelled.key+"|"+labelled.api+"|"+labelled.jar,labelled);
+                    uniqueSpiders.putIfAbsent(VodSpiderRegistryStore.identity(labelled),labelled);
                 }
                 result.repositories.add(repoName);
                 for(String rejected:parsed.rejected) {
