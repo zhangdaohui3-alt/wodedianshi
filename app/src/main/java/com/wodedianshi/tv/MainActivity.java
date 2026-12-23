@@ -234,6 +234,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Trust the restored Room catalogue only after its complete snapshot and indexes are ready.
   // Incomplete in-memory data must never replace the last committed directory.
   private volatile boolean catalogueSnapshotTrusted=false;
+  // The lightweight first-paint snapshot contains only primary routes. Never persist it
+  // until the complete Room backup-source relation graph has been hydrated.
+  private volatile boolean catalogueSourcesHydrated=false;
   // Invalidates a queued reload when a newer foreground return supersedes it.
   private boolean activityStarted=false;
   private static volatile boolean crashHandlerInstalled=false;
@@ -992,6 +995,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    */
   private void restore(){
     catalogueSnapshotTrusted=false;
+    catalogueSourcesHydrated=false;
     final long restoreStarted=android.os.SystemClock.elapsedRealtime();
     synchronized(channels){channels.clear();}
     synchronized(favorites){favorites.clear();}
@@ -1171,6 +1175,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               }
             }
             cachedRemoteChannelOrder=null;
+            catalogueSourcesHydrated=true;
             catalogueSourceHydrationPending=false;
             catalogueReloadDeferredForPlayback=false;
             catalogueSourceHydrationRetryCount=0;
@@ -1633,9 +1638,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private volatile long loadedRoomCatalogueVersion=-1L;
 
   private boolean persistNow(){
-    if(!catalogueSnapshotTrusted){
-      android.util.Log.e("MyTVCatalogue","Room save blocked because startup catalogue is not trusted");
-      saveLiveDiagnostic("CATALOGUE_PERSIST_BLOCKED","Room startup restore/seed is incomplete");
+    if(!catalogueSnapshotTrusted||!catalogueSourcesHydrated){
+      android.util.Log.e("MyTVCatalogue","Room save blocked because startup catalogue/source hydration is incomplete");
+      saveLiveDiagnostic("CATALOGUE_PERSIST_BLOCKED",!catalogueSnapshotTrusted
+          ?"Room startup restore/seed is incomplete":"Room backup-source hydration is incomplete");
       return false;
     }
     long started=android.os.SystemClock.elapsedRealtime();
@@ -15051,6 +15057,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(requestedPreviewLevel==displayedInitialPreviewLevel&&requestedPreviewMilestone==displayedInitialPreviewMilestone&&requestedPreviewCoreMask==displayedInitialPreviewCoreMask)initialPreviewReloadPending=false;appendedInitialPreviewVersion=-1L;
             catalogueReloadDeferredForPlayback=false;
             catalogueSnapshotTrusted=true;
+            catalogueSourcesHydrated=true;
             android.util.Log.i("MyTVStartup","room_reload_ui_publish_ms="
                 +(android.os.SystemClock.elapsedRealtime()-publishStarted)
                 +" channels="+prepared.entries.size()+" sources="+prepared.byUrl.size());
