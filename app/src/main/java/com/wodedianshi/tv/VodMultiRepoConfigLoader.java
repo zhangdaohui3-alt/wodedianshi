@@ -39,7 +39,8 @@ public final class VodMultiRepoConfigLoader {
     private static final class DepotEntry {
         final String name;
         final String url;
-        DepotEntry(String name,String url){this.name=name;this.url=url;}
+        final int depth;
+        DepotEntry(String name,String url,int depth){this.name=name;this.url=url;this.depth=depth;}
     }
 
     private VodMultiRepoConfigLoader() {}
@@ -74,8 +75,8 @@ public final class VodMultiRepoConfigLoader {
             }
             if(rootUrl!=null&&!rootUrl.trim().isEmpty())
                 result.catalogBook.register(rootUrl,"",listing,System.currentTimeMillis());
-            appendEntries(listing.lines(),"",queue,result.failures);
-            appendEntries(listing.stores(),"",queue,result.failures);
+            appendEntries(listing.lines(),"",0,queue,result.failures);
+            appendEntries(listing.stores(),"",0,queue,result.failures);
             if(queue.isEmpty()) {
                 result.failures.add("多仓列表为空或没有有效地址");
                 return result;
@@ -100,11 +101,15 @@ public final class VodMultiRepoConfigLoader {
                 if(!message.isEmpty()) throw new IllegalArgumentException("配置服务返回错误："+message);
                 Catalog.Listing nested=Catalog.read(entry.url,
                         JsonParser.parseString(config.toString()).getAsJsonObject());
+                if(rootUrl!=null&&!rootUrl.trim().isEmpty())
+                    result.catalogBook.read(rootUrl,entry.url,nested,null);
                 if(nested.isCatalog()) {
-                    if(rootUrl!=null&&!rootUrl.trim().isEmpty())
-                        result.catalogBook.read(rootUrl,entry.url,nested,null);
-                    appendEntries(nested.lines(),entry.name,queue,result.failures);
-                    appendEntries(nested.stores(),entry.name,queue,result.failures);
+                    if(entry.depth>=CatalogBook.MAX_DEPTH&&!nested.stores().isEmpty()) {
+                        result.failures.add(entry.name+"：仓库嵌套深度超过上限");
+                        continue;
+                    }
+                    appendEntries(nested.lines(),entry.name,entry.depth+1,queue,result.failures);
+                    appendEntries(nested.stores(),entry.name,entry.depth+1,queue,result.failures);
                     continue;
                 }
                 String repoName=entry.name.isEmpty()?"仓库 "+(result.repositories.size()+1):entry.name;
@@ -141,7 +146,7 @@ public final class VodMultiRepoConfigLoader {
     }
 
     /** Uses YingShiCang catalog entries and relative-address resolution. */
-    private static void appendEntries(List<Catalog.Entry> entries,String parentName,
+    private static void appendEntries(List<Catalog.Entry> entries,String parentName,int depth,
                                       List<DepotEntry> output,List<String> failures) {
         for(Catalog.Entry item:entries) {
             if(output.size()>=MAX_REPOSITORIES) {
@@ -150,7 +155,7 @@ public final class VodMultiRepoConfigLoader {
             }
             String name=item.name();
             if(parentName!=null&&!parentName.isEmpty()) name=parentName+" / "+name;
-            output.add(new DepotEntry(name,item.url()));
+            output.add(new DepotEntry(name,item.url(),depth));
         }
     }
     private static String safeMessage(Exception error) {
