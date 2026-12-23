@@ -12,7 +12,6 @@ android {
 }
 
 dependencies {
-    compileOnly project(':ysc-catvod')
-    compileOnly 'com.squareup.okhttp3:okhttp:4.12.0'
+    compileOnly 'com.squareup.okhttp3:okhttp:5.5.1'
     coreLibraryDesugaring libs.desugar
 }
