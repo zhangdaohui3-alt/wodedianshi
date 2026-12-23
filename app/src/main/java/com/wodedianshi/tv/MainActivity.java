@@ -3013,11 +3013,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // ordinary one-repository imports appeared as "影视仓管理（0）".
         boolean recognizedDepotConfig=remoteConfigUrl&&!configBaseUrl.isEmpty()
             &&recognizedPayload&&(effectiveMultiRepo||!resolvedParsed.sources.isEmpty()||!spiderExpanded.isEmpty());
+        boolean catalogBookSaved=true;
         if(effectiveMultiRepo){
           VodMultiRepoConfigLoader.Result depot=VodMultiRepoConfigLoader.load(
               configPayload,configBaseUrl,url->httpGetFast(url));
           expanded.addAll(depot.sources);
           spiderExpanded.addAll(depot.spiders);
+          catalogBookSaved=com.wodedianshi.tv.yingshicang.CatalogStore.save(
+              getApplicationContext(),configBaseUrl,depot.catalogBook);
           configFailures+=depot.failures.size();
         }else{
           configFailures+=resolvedParsed.rejected.size();
@@ -3044,7 +3047,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         int spiderAdded=VodSpiderRegistryStore.merge(this,spiderExpanded);
         boolean depotSaved=true;
         if(recognizedDepotConfig&&added>=0&&spiderAdded>=0){
-          depotSaved=VodDepotRegistryStore.recordImport(this,"",configBaseUrl,
+          depotSaved=catalogBookSaved&&VodDepotRegistryStore.recordImport(this,"",configBaseUrl,
               expanded,spiderExpanded,System.currentTimeMillis());
         }
         final boolean depotRecordSaved=depotSaved;
