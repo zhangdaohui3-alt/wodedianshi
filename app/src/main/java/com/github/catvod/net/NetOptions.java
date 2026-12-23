@@ -174,18 +174,18 @@ public class NetOptions {
                 writePart(output, boundary, entry.getKey(), raw);
             }
         }
-        writeUtf8(output, "--" + boundary + "--\\r\\n");
+        writeUtf8(output, "--" + boundary + "--\r\n");
         return output.toByteArray();
     }
 
     private static void writePart(java.io.ByteArrayOutputStream output, String boundary,
                                   String name, JsonElement raw) {
-        String safeName = name.replace("\\", "_").replace("\"", "_").replace("\\r", "").replace("\\n", "");
+        String safeName = name.replace("\\", "_").replace("\"", "_").replace("\r", "").replace("\n", "");
         String value = raw == null || raw.isJsonNull() ? ""
                 : raw.isJsonPrimitive() ? raw.getAsString() : raw.toString();
-        writeUtf8(output, "--" + boundary + "\\r\\n");
-        writeUtf8(output, "Content-Disposition: form-data; name=\"" + safeName + "\"\\r\\n\\r\\n");
-        writeUtf8(output, value + "\\r\\n");
+        writeUtf8(output, "--" + boundary + "\r\n");
+        writeUtf8(output, "Content-Disposition: form-data; name=\"" + safeName + "\"\r\n\r\n");
+        writeUtf8(output, value + "\r\n");
     }
 
     private static void writeUtf8(java.io.ByteArrayOutputStream output, String value) {
