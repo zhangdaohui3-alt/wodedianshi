@@ -1,6 +1,7 @@
 package com.wodedianshi.tv;
 
 import org.junit.Test;
+import com.wodedianshi.tv.yingshicang.CatalogBook;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -59,6 +60,9 @@ public class VodMultiRepoConfigLoaderTest {
         assertEquals(1,result.sources.size());
         assertEquals(1,result.repositories.size());
         assertTrue(result.sources.get(0).name.startsWith("外层 / 内层仓 · "));
+        CatalogBook.Subscription catalog=result.catalogBook.find("https://example.test/nested.json");
+        assertNotNull(catalog);
+        assertEquals(1,catalog.store("https://example.test/a.json").lines.size());
     }
 
     @Test public void keepsSameSpiderKeyFromDifferentRepositoriesAsDistinctProviders() {
@@ -89,6 +93,10 @@ public class VodMultiRepoConfigLoaderTest {
         assertEquals(2,result.sources.size());
         assertTrue(result.sources.get(0).name.startsWith("甲仓 · "));
         assertTrue(result.sources.get(1).name.startsWith("乙仓 · "));
+        CatalogBook.Subscription catalog=result.catalogBook.find("https://example.test/stores/index.json");
+        assertNotNull(catalog);
+        assertEquals(1,catalog.store("https://example.test/stores/a.json").lines.size());
+        assertEquals(1,catalog.store("https://example.test/stores/b.json").lines.size());
         assertTrue(result.failures.toString(),result.failures.isEmpty());
     }
 
