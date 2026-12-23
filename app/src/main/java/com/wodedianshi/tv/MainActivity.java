@@ -1086,6 +1086,46 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    */
   private boolean catalogueSourceHydrationPending;
   private int catalogueSourceHydrationRetryCount=0;
+
+  /**
+   * A catalogue mutation may race the lightweight-startup source read. In that
+   * case, merge the complete persisted routes into the current channel objects
+   * instead of replacing the user's newer in-memory catalogue with an older read.
+   */
+  private void mergeHydratedSourcesIntoCurrentCatalogue(PreparedRoomCatalogue prepared){
+    HashMap<String,Channel> hydratedByRoomId=new HashMap<>();
+    for(Channel channel:prepared.entries){
+      if(channel.roomChannelId!=null&&!channel.roomChannelId.isEmpty())
+        hydratedByRoomId.put(channel.roomChannelId,channel);
+    }
+    synchronized(channels){
+      for(Channel current:channels){
+        if(current==null||current.roomChannelId==null||current.roomChannelId.isEmpty())continue;
+        Channel hydrated=hydratedByRoomId.get(current.roomChannelId);
+        if(hydrated==null)continue;
+        String activeUrl=current.activeSource>=0&&current.activeSource<current.backups.size()
+            ?current.backups.get(current.activeSource):current.url;
+        java.util.LinkedHashSet<String> merged=new java.util.LinkedHashSet<>();
+        if(hydrated.backups!=null)merged.addAll(hydrated.backups);
+        if(current.backups!=null)merged.addAll(current.backups);
+        current.backups.clear();
+        current.backups.addAll(merged);
+        current.sourceScopes.addAll(hydrated.sourceScopes);
+        for(Map.Entry<String,HashSet<String>> entry:hydrated.backupSourceScopes.entrySet()){
+          HashSet<String> scopes=current.backupSourceScopes.get(entry.getKey());
+          if(scopes==null){scopes=new HashSet<>();current.backupSourceScopes.put(entry.getKey(),scopes);}
+          scopes.addAll(entry.getValue());
+        }
+        for(Map.Entry<String,com.wodedianshi.tv.db.RoomCatalogueWriter.SourceReplayMetadata> entry:
+            hydrated.backupSourceReplay.entrySet())
+          current.backupSourceReplay.putIfAbsent(entry.getKey(),entry.getValue());
+        int active=activeUrl==null?-1:current.backups.indexOf(activeUrl);
+        current.activeSource=active>=0?active:Math.max(0,Math.min(current.activeSource,current.backups.size()-1));
+        for(String url:current.backups)channelsByUrl.putIfAbsent(url,current);
+      }
+    }
+  }
+
   private void scheduleCatalogueSourceHydration(){
     final long expectedVersion=loadedRoomCatalogueVersion;
     final long expectedMutation=catalogueMutationGeneration;
@@ -1120,8 +1160,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           uiHandler.post(()->{
             if(isFinishing()||isDestroyed()||expectedVersion!=loadedRoomCatalogueVersion)return;
             if(expectedMutation!=catalogueMutationGeneration){
+              // The live catalogue changed while Room was being read. Keep those
+              // channel objects and edits, but fill their persisted backup routes
+              // before allowing any whole-catalogue save.
+              mergeHydratedSourcesIntoCurrentCatalogue(prepared);
+              catalogueSourcesHydrated=true;
+              catalogueSourceHydrationPending=false;
+              catalogueReloadDeferredForPlayback=false;
+              catalogueSourceHydrationRetryCount=0;
+              cachedRemoteChannelOrder=null;
+              refresh();
+              scheduleCatalogueDerivedWarmup();
               android.util.Log.i("MyTVStartup",
-                  "room_source_hydration_skipped_after_catalogue_mutation");
+                  "room_source_hydration_merged_after_catalogue_mutation channels="
+                      +channels.size()+" persisted_sources="+prepared.byUrl.size());
+              persist();
               return;
             }
             // Never replace channel objects while a decoder owns the live session.
