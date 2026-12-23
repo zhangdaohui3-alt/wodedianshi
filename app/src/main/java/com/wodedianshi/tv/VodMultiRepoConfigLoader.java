@@ -1,7 +1,9 @@
 package com.wodedianshi.tv;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
+import com.wodedianshi.tv.yingshicang.Catalog;
+import com.wodedianshi.tv.yingshicang.CatalogBook;
+import com.wodedianshi.tv.yingshicang.CatalogFetch;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -14,9 +16,9 @@ import java.util.Set;
  * model and VodConfig.parseDepot flow, with all-repository expansion informed
  * by bkhq/tvbox client config loading (both GPL-3.0).
  *
- * Loads every {name,url} entry in the top-level "urls" array, not merely
- * the first repository. Spider entries remain inert descriptors; this class
- * never downloads or executes remote JAR/JS code.
+ * Uses YingShiCang's catalog parser and catalog-book model to expand both
+ * "urls" and "storeHouse" entries, including nested stores. Spider entries
+ * remain inert descriptors; this class never executes remote JAR/JS code.
  */
 public final class VodMultiRepoConfigLoader {
     private static final int MAX_REPOSITORIES = 32;
@@ -31,12 +33,14 @@ public final class VodMultiRepoConfigLoader {
         public final List<VodSpiderSiteConfig> spiders = new ArrayList<>();
         public final List<String> repositories = new ArrayList<>();
         public final List<String> failures = new ArrayList<>();
+        public CatalogBook catalogBook = CatalogBook.empty();
     }
 
     private static final class DepotEntry {
         final String name;
         final String url;
-        DepotEntry(String name,String url){this.name=name;this.url=url;}
+        final int depth;
+        DepotEntry(String name,String url,int depth){this.name=name;this.url=url;this.depth=depth;}
     }
 
     private VodMultiRepoConfigLoader() {}
@@ -44,8 +48,7 @@ public final class VodMultiRepoConfigLoader {
     public static boolean isDepot(String text) {
         try {
             JSONObject root=new JSONObject(text==null?"":text.trim());
-            JSONArray urls=root.optJSONArray("urls");
-            return urls!=null;
+            return root.optJSONArray("urls")!=null || root.optJSONArray("storeHouse")!=null;
         } catch(Exception ignored) { return false; }
     }
 
@@ -64,16 +67,19 @@ public final class VodMultiRepoConfigLoader {
                 result.failures.add("配置服务返回错误："+message);
                 return result;
             }
-            JSONArray urls=root.optJSONArray("urls");
-            if(urls==null) {
+            Catalog.Listing listing=CatalogFetch.parse(rootUrl,root.toString());
+            if(!listing.isCatalog()) {
                 result.failures.add("不是 TVBox 多仓配置");
                 return result;
             }
-            if(urls.length()==0) {
-                result.failures.add("多仓列表为空");
+            if(rootUrl!=null&&!rootUrl.trim().isEmpty())
+                result.catalogBook.register(rootUrl,"",listing,System.currentTimeMillis());
+            appendEntries(listing.lines(),"",0,queue,result.failures);
+            appendEntries(listing.stores(),"",0,queue,result.failures);
+            if(queue.isEmpty()) {
+                result.failures.add("多仓列表为空或没有有效地址");
                 return result;
             }
-            appendDepot(urls,"",rootUrl,queue,result.failures);
         } catch(Exception invalid) {
             result.failures.add("多仓索引 JSON 无法解析");
             return result;
@@ -92,9 +98,16 @@ public final class VodMultiRepoConfigLoader {
                 JSONObject config=new JSONObject(body.trim());
                 String message=config.optString("msg","").trim();
                 if(!message.isEmpty()) throw new IllegalArgumentException("配置服务返回错误："+message);
-                JSONArray nested=config.optJSONArray("urls");
-                if(nested!=null) {
-                    appendDepot(nested,entry.name,entry.url,queue,result.failures);
+                Catalog.Listing nested=CatalogFetch.parse(entry.url,config.toString());
+                if(rootUrl!=null&&!rootUrl.trim().isEmpty())
+                    result.catalogBook.read(rootUrl,entry.url,nested,null);
+                if(nested.isCatalog()) {
+                    if(entry.depth>=CatalogBook.MAX_DEPTH&&!nested.stores().isEmpty()) {
+                        result.failures.add(entry.name+"：仓库嵌套深度超过上限");
+                        continue;
+                    }
+                    appendEntries(nested.lines(),entry.name,entry.depth+1,queue,result.failures);
+                    appendEntries(nested.stores(),entry.name,entry.depth+1,queue,result.failures);
                     continue;
                 }
                 String repoName=entry.name.isEmpty()?"仓库 "+(result.repositories.size()+1):entry.name;
@@ -120,6 +133,8 @@ public final class VodMultiRepoConfigLoader {
                 if(parsed.sources.isEmpty()&&spiders.isEmpty())
                     result.failures.add(repoName+"：未识别到受支持的影视站点");
             } catch(Exception error) {
+                if(rootUrl!=null&&!rootUrl.trim().isEmpty())
+                    result.catalogBook.read(rootUrl,entry.url,null,safeMessage(error));
                 result.failures.add((entry.name.isEmpty()?entry.url:entry.name)+"："+safeMessage(error));
             }
         }
@@ -128,51 +143,19 @@ public final class VodMultiRepoConfigLoader {
         return result;
     }
 
-    private static void appendDepot(JSONArray urls,String parentName,String baseUrl,
-                                    List<DepotEntry> output,List<String> failures) {
-        if(output.size()+urls.length()>MAX_REPOSITORIES)
-            failures.add("多仓数量超过 "+MAX_REPOSITORIES+" 个，超出部分未展开");
-        for(int i=0;i<urls.length()&&output.size()<MAX_REPOSITORIES;i++) {
-            // FongMi's Depot bean uses {name,url}; TVBox ecosystems also contain
-            // legacy bare strings and {name,api}. Preserve all three wire formats.
-            JSONObject item=urls.optJSONObject(i);
-            String name="";
-            String url="";
-            if(item!=null) {
-                name=item.optString("name","").trim();
-                url=item.optString("url","").trim();
-                if(url.isEmpty()) url=item.optString("api","").trim();
-            } else {
-                Object raw=urls.opt(i);
-                if(raw instanceof String) url=((String)raw).trim();
+    /** Uses YingShiCang catalog entries and relative-address resolution. */
+    private static void appendEntries(List<Catalog.Entry> entries,String parentName,int depth,
+                                      List<DepotEntry> output,List<String> failures) {
+        for(Catalog.Entry item:entries) {
+            if(output.size()>=MAX_REPOSITORIES) {
+                failures.add("多仓数量超过 "+MAX_REPOSITORIES+" 个，超出部分未展开");
+                return;
             }
-            if(url.isEmpty()) { failures.add("跳过没有地址的仓库："+name); continue; }
-            try {
-                url=resolveUrl(url,baseUrl);
-                if(parentName!=null&&!parentName.isEmpty()) {
-                    name=name.isEmpty()?parentName:parentName+" / "+name;
-                }
-                if(name.isEmpty()) name=url;
-                output.add(new DepotEntry(name,url));
-            } catch(Exception invalid) {
-                failures.add("跳过无效仓库地址："+name);
-            }
+            String name=item.name();
+            if(parentName!=null&&!parentName.isEmpty()) name=parentName+" / "+name;
+            output.add(new DepotEntry(name,item.url(),depth));
         }
     }
-
-    private static String resolveUrl(String value,String base) {
-        java.net.URI uri=java.net.URI.create(value);
-        if(!uri.isAbsolute()) {
-            if(base==null||base.trim().isEmpty()) throw new IllegalArgumentException("relative depot URL without base");
-            uri=java.net.URI.create(base).resolve(uri);
-        }
-        String scheme=uri.getScheme();
-        if(uri.getHost()==null||uri.getUserInfo()!=null
-                ||!("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme)))
-            throw new IllegalArgumentException("only HTTP(S) repository URLs are accepted");
-        return uri.normalize().toString();
-    }
-
     private static String safeMessage(Exception error) {
         String message=error.getMessage();
         return message==null||message.trim().isEmpty()?"读取失败":message;

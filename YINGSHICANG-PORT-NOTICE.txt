@@ -1,0 +1,24 @@
+YingShiCang source port notice
+
+Upstream project: https://github.com/LuckyWDGS/YingShiCang
+Upstream source branch: main
+Upstream license: GNU General Public License version 3.0 (GPL-3.0)
+Upstream license text: licenses/YingShiCang-GPL-3.0.txt
+
+Ported and adapted on 2026-12-23. The following source files are from the upstream project; package names were changed to MyTV's isolated namespace:
+- app/src/main/java/com/wodedianshi/tv/yingshicang/Catalog.java
+  Upstream: app/src/main/java/com/fongmi/android/tv/source/Catalog.java
+- app/src/main/java/com/wodedianshi/tv/yingshicang/CatalogBook.java
+  Upstream: app/src/main/java/com/fongmi/android/tv/source/CatalogBook.java
+- app/src/main/java/com/wodedianshi/tv/yingshicang/SourceInput.java
+  Upstream: app/src/main/java/com/fongmi/android/tv/source/SourceInput.java
+- app/src/main/java/com/wodedianshi/tv/yingshicang/SourceNames.java
+  Upstream: app/src/main/java/com/fongmi/android/tv/source/SourceNames.java
+- Matching upstream unit tests were ported to app/src/test/java/com/wodedianshi/tv/yingshicang/.
+
+Adapted upstream integration:
+- CatalogFetch.java retains upstream catalog parsing, refusal handling, store-read state update and message sanitization; MyTV's existing bounded HTTP fetcher supplies transport.
+- CatalogStore.java replaces upstream Prefers/EventBus persistence with MyTV's existing Room app-state store.
+- VodMultiRepoConfigLoader.java uses the ported catalog parser and records each read store, including nested stores and configurations.
+
+The ported source remains subject to GPL-3.0. Preserve this notice, the full license text and applicable corresponding-source obligations when conveying covered binaries or source.
