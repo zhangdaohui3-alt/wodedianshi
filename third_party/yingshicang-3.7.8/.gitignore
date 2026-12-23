@@ -1,0 +1,56 @@
+# Local state and credentials
+.codex/session/
+.dependencies/
+*.download
+.gradle/
+**/build/
+local.properties
+log-reader.properties
+r2-mirror.properties
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example
+.idea/
+*.iml
+Release/
+*.apk
+.externalNativeBuild/
+.cxx/
+**/.cxx/
+
+__pycache__/
+*.pyc
+
+# Browser QA local snapshots
+.playwright-cli/
+
+# Local design candidates, verification output and repository maintenance tools
+/generated-images/
+/output/
+/other/tools/
+*.log
+
+# Local Android/device QA artifacts kept outside the repository history
+/.gradle-user/
+/apkcheck-new/
+/tmp-release-audit*/
+/*.png
+/*.xml
+/*.txt
+/*.tar
+/*.dex
+/*.jar
+/*.py
+
+# Private hosting/signing setup notes remain local
+/docs/云效与密钥配置.md
+
+# Dated design/QA reports stay local; only build and deployment guides are published
+/docs/*
+!/docs/build.md
+!/docs/日志上传-阿里云OSS部署.md
+!/docs/日志上传-R2部署.md
+!/docs/开发记录.md
+!/docs/images/

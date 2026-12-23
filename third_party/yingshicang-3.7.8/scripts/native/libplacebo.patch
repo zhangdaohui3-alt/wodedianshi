@@ -1,0 +1,167 @@
+diff --git a/src/cache.c b/src/cache.c
+index 7f530c4..52be554 100644
+--- a/src/cache.c
++++ b/src/cache.c
+@@ -484,15 +484,13 @@ void pl_cache_set_file(void *priv, pl_cache_obj obj)
+     // Check if file exists
+     FILE *fp = fopen(path, "rb");
+     if (fp) {
+-        pl_free(path);
+         fclose(fp);
+-        return; // Ignore already existing files; will be validated on next use
++        goto done; // Ignore already existing files; will be validated on next use
+     }
+ 
+     fp = fopen(path, "wb");
+-    pl_free(path);
+     if (!fp)
+-        return;
++        goto done;
+ 
+     // Generate a single entry cache file
+     const struct cache_header header = {
+@@ -512,13 +510,15 @@ void pl_cache_set_file(void *priv, pl_cache_obj obj)
+     {
+         fclose(fp);
+         remove(path);
+-        return;
++        goto done;
+     }
+ 
+     size_t written = fwrite(obj.data, 1, obj.size, fp);
+     fclose(fp);
+     if (written != obj.size)
+         remove(path);
++done:
++    pl_free(path);
+ }
+ 
+ pl_cache_obj pl_cache_get_file(void *priv, uint64_t key)
+diff --git a/src/gpu.c b/src/gpu.c
+index b2a24e1..e5a320e 100644
+--- a/src/gpu.c
++++ b/src/gpu.c
+@@ -430,10 +430,10 @@ void pl_tex_blit(pl_gpu gpu, const struct pl_tex_blit_params *params)
+     return;
+ 
+ error:
+-    if (src->params.debug_tag || dst->params.debug_tag) {
++    if ((src && src->params.debug_tag) || (dst && dst->params.debug_tag)) {
+         PL_ERR(gpu, "  for textures: src %s, dst %s",
+-               PL_DEF(src->params.debug_tag, "(unknown)"),
+-               PL_DEF(dst->params.debug_tag, "(unknown)"));
++               PL_DEF(src ? src->params.debug_tag : NULL, "(unknown)"),
++               PL_DEF(dst ? dst->params.debug_tag : NULL, "(unknown)"));
+     }
+ }
+ 
+diff --git a/src/opengl/gpu.h b/src/opengl/gpu.h
+index 3681f30..5ddd5e1 100644
+--- a/src/opengl/gpu.h
++++ b/src/opengl/gpu.h
+@@ -43,6 +43,9 @@ struct pl_gl {
+     // Sync objects and associated callbacks
+     PL_ARRAY(struct gl_cb) callbacks;
+ 
++    // Formats of wrapped framebuffers
++    PL_ARRAY(pl_fmt) fb_formats;
++
+ 
+     // Incrementing counters to keep track of object uniqueness
+     int buf_id;
+diff --git a/src/opengl/gpu_tex.c b/src/opengl/gpu_tex.c
+index de7288e..cdd7d12 100644
+--- a/src/opengl/gpu_tex.c
++++ b/src/opengl/gpu_tex.c
+@@ -616,6 +616,35 @@ static bool gl_fb_query(pl_gpu gpu, int fbo, struct pl_fmt_t *fmt,
+     return true;
+ }
+ 
++static pl_fmt gl_fb_format(pl_gpu gpu, const struct pl_fmt_t *fb_fmt,
++                           const struct gl_format *fb_glfmt)
++{
++    struct pl_gl *p = PL_PRIV(gpu);
++    for (int i = 0; i < p->fb_formats.num; i++) {
++        pl_fmt fmt = p->fb_formats.elem[i];
++        if (fmt->type == fb_fmt->type && fmt->caps == fb_fmt->caps &&
++            fmt->opaque == fb_fmt->opaque &&
++            fmt->num_components == fb_fmt->num_components &&
++            fmt->internal_size == fb_fmt->internal_size &&
++            fmt->texel_size == fb_fmt->texel_size &&
++            !memcmp(fmt->component_depth, fb_fmt->component_depth,
++                    sizeof(fmt->component_depth)) &&
++            !memcmp(fmt->host_bits, fb_fmt->host_bits, sizeof(fmt->host_bits)))
++        {
++            return fmt;
++        }
++    }
++
++    struct pl_fmt_t *fmt = pl_alloc_obj((void *) gpu, fmt, const struct gl_format *);
++    struct gl_format *glfmt = pl_alloc_ptr(fmt, glfmt);
++    const struct gl_format **glfmtp = PL_PRIV(fmt);
++    *fmt = *fb_fmt;
++    *glfmt = *fb_glfmt;
++    *glfmtp = glfmt;
++    PL_ARRAY_APPEND((void *) gpu, p->fb_formats, fmt);
++    return fmt;
++}
++
+ pl_tex pl_opengl_wrap(pl_gpu gpu, const struct pl_opengl_wrap_params *params)
+ {
+     const gl_funcs *gl = gl_funcs_get(gpu);
+@@ -663,19 +692,17 @@ pl_tex pl_opengl_wrap(pl_gpu gpu, const struct pl_opengl_wrap_params *params)
+             goto error;
+         }
+     } else {
+-        // Wrapping framebuffer: Allocate/infer generic FBO format
+-        fmt = pl_alloc_obj((void *) gpu, fmt, const struct gl_format *);
+-        glfmt = pl_alloc_ptr((void *) fmt, glfmt);
+-        const struct gl_format **glfmtp = PL_PRIV(fmt);
+-        *glfmtp = glfmt;
+-        if (!gl_fb_query(gpu, params->framebuffer,
+-                         (struct pl_fmt_t *) fmt,
+-                         (struct gl_format *) glfmt))
+-        {
++        // Wrapping framebuffer: Infer generic FBO format
++        struct pl_fmt_t fb_fmt;
++        struct gl_format fb_glfmt;
++        if (!gl_fb_query(gpu, params->framebuffer, &fb_fmt, &fb_glfmt)) {
+             PL_ERR(gpu, "Failed querying framebuffer specifics!");
+-            pl_free((void *) fmt);
+             goto error;
+         }
++
++        fmt = gl_fb_format(gpu, &fb_fmt, &fb_glfmt);
++        const struct gl_format **glfmtp = PL_PRIV(fmt);
++        glfmt = *glfmtp;
+     }
+ 
+     *tex_gl = (struct pl_tex_gl) {
+diff --git a/src/utils/frame_queue.c b/src/utils/frame_queue.c
+index 7e82c16..9cdd961 100644
+--- a/src/utils/frame_queue.c
++++ b/src/utils/frame_queue.c
+@@ -122,6 +122,9 @@ pl_queue pl_queue_create(pl_gpu gpu)
+     int ret = pl_cond_init(&p->wakeup);
+     if (ret) {
+         PL_ERR(p, "Failed to init conditional variable: %d", ret);
++        pl_mutex_destroy(&p->lock_weak);
++        pl_mutex_destroy(&p->lock_strong);
++        pl_free(p);
+         return NULL;
+     }
+     return p;
+diff --git a/src/vulkan/command.c b/src/vulkan/command.c
+index 44e983d..1c8ea55 100644
+--- a/src/vulkan/command.c
++++ b/src/vulkan/command.c
+@@ -70,7 +70,8 @@ static void vk_cmd_destroy(struct vk_cmd *cmd)
+         return;
+ 
+     struct vk_ctx *vk = cmd->pool->vk;
+-    vk_cmd_poll(cmd, UINT64_MAX);
++    if (cmd->sync.sem || cmd->fence)
++        vk_cmd_poll(cmd, UINT64_MAX);
+     vk_cmd_reset(cmd);
+     vk->DestroyFence(vk->dev, cmd->fence, PL_VK_ALLOC);
+     vk->FreeCommandBuffers(vk->dev, cmd->pool->pool, 1, &cmd->buf);
