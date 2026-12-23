@@ -3534,8 +3534,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(entry==null||entry.site==null)return;
     String[] actions={entry.enabled?"停用此 Spider":"启用此 Spider",
         "立即运行并检查目录","删除此 Spider","取消"};
-    String warning="Java/JAR Spider 会在本应用进程内执行，可能访问网络和本机数据。"
-        +"启用后直接运行，不再要求逐源授权；只导入你信任的 JAR。JS 运行时仍在接入中。";
+    boolean quickJs=VodSpiderSessionManager.isQuickJsApi(entry.site.api);
+    String warning=quickJs
+        ?"QuickJS JavaScript Spider 会在本应用进程内执行，可能访问网络和本机数据。启用后直接运行；只导入你信任的脚本来源。"
+        :"Java/JAR Spider 会在本应用进程内执行，可能访问网络和本机数据。启用后直接运行；只导入你信任的 JAR。";
     new AlertDialog.Builder(this).setTitle(entry.site.name)
         .setMessage(warning)
         .setItems(actions,(dialog,which)->{
