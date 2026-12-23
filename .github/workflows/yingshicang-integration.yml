@@ -59,15 +59,14 @@ jobs:
           key: ysc-media3-repo-${{ hashFiles('third_party/yingshicang-3.7.8/scripts/media3/**', 'third_party/yingshicang-3.7.8/scripts/build_media3.py') }}
       - name: Build Media3 Maven packages
         working-directory: third_party/yingshicang-3.7.8
-        env:
-          MEDIA3_DIR: ${{ runner.temp }}/../ysc-media3/media
-          MEDIA3_REPO: ${{ runner.temp }}/../ysc-media3/repo
         run: |
+          export MEDIA3_DIR="$HOME/ysc-media3/media"
+          export MEDIA3_REPO="$HOME/ysc-media3/repo"
           mkdir -p "$MEDIA3_REPO"
           python scripts/build_media3.py --check || python scripts/build_media3.py
+          echo "MEDIA3_REPO=$MEDIA3_REPO" >> "$GITHUB_ENV"
       - name: Build MyTV with embedded YingShiCang
         env:
-          MEDIA3_REPO: ${{ runner.temp }}/../ysc-media3/repo
           PYTHON_BUILD: ${{ steps.python.outputs.python-path }}
         run: |
           ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace --no-daemon
