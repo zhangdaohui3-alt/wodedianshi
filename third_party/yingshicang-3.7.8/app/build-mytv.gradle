@@ -26,7 +26,12 @@ android {
     androidResources { localeFilters += ["zh-rCN", "zh-rTW", "en"] }
 
     sourceSets {
-        leanback { manifest.srcFile 'src/leanback-mytv/AndroidManifest.xml' }
+        main.java.setSrcDirs(["$buildDir/generated/source/api28/main", "src/main-mytv/java"])
+        leanback {
+            java.setSrcDirs(["$buildDir/generated/source/api28/leanback"])
+            manifest.srcFile 'src/leanback-mytv/AndroidManifest.xml'
+        }
+        mobile.java.setSrcDirs(["$buildDir/generated/source/api28/mobile"])
     }
 
     packaging {
@@ -62,6 +67,30 @@ android {
         checkDependencies = true
     }
 }
+
+
+def api28Generated = file("$buildDir/generated/source/api28")
+tasks.register('generateApi28CompatSources') {
+    inputs.files(fileTree('src/main/java') { include '**/*.java' },
+            fileTree('src/leanback/java') { include '**/*.java' },
+            fileTree('src/mobile/java') { include '**/*.java' })
+    outputs.dir(api28Generated)
+    doLast {
+        delete(api28Generated)
+        ['main', 'leanback', 'mobile'].each { sourceSetName ->
+            File sourceRoot = file("src/${sourceSetName}/java")
+            if (!sourceRoot.isDirectory()) return
+            fileTree(sourceRoot).matching { include '**/*.java' }.each { sourceFile ->
+                String relative = sourceRoot.toPath().relativize(sourceFile.toPath()).toString()
+                File output = new File(api28Generated, "${sourceSetName}/${relative}")
+                output.parentFile.mkdirs()
+                String source = sourceFile.getText('UTF-8')
+                output.setText(source.replace('Math.clamp(', 'com.fongmi.android.tv.utils.MathCompat.clamp('), 'UTF-8')
+            }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn('generateApi28CompatSources') }
 
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.aar"])
