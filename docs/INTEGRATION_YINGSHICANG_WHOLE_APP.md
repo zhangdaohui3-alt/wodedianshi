@@ -72,3 +72,8 @@ The upstream manifest also adds permissions and components not present in MyTV, 
 ## Integration decision
 
 Treat YingShiCang's app, CatVod, QuickJS, Chaquopy, patched Media3 and native engine as one upstream unit. The initial integration should preserve MyTV's package identity and visible product name, but use the upstream application flow and playback stack as the main application path. Keep MyTV's current live implementation available behind a compatibility/fallback route until upstream live channel loading, source switching, EPG and long-playback are proven on API 28 hardware. Do not merge two launcher activities or two competing playback services.
+
+
+## CI run continuity
+
+Both upstream verification and native-engine workflows use `cancel-in-progress: false`. Later documentation or workflow commits must not cancel an active build. Build completion is required before treating the import as runnable; a compile-only APK without the real MPV/FFmpeg native artifacts is not a playback-ready package.
