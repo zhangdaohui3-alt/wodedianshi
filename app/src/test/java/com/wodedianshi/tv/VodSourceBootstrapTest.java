@@ -26,6 +26,24 @@ public class VodSourceBootstrapTest {
         assertEquals(VodSourceDefinition.Kind.CMS_XML, sources.get(1).kind);
     }
 
+    @Test public void curatedFongMiAggregateImportsCmsAndRegistersSpiderMetadataSeparately() {
+        String config = "{\"spider\":\"https://cdn.example/spider.jar;md5;abc123\","
+                + "\"sites\":["
+                + "{\"key\":\"cms\",\"name\":\"国内 CMS\",\"type\":1,"
+                + "\"api\":\"https://cms.example/api.php/provide/vod\",\"searchable\":1},"
+                + "{\"key\":\"spider_demo\",\"name\":\"Spider 站\",\"type\":3,"
+                + "\"api\":\"csp_Demo\",\"searchable\":1}]}";
+
+        List<VodSourceDefinition> cms = VodSourceBootstrap.parseSupportedSources(config);
+        List<VodSpiderSiteConfig> spiders = VodSourceImportParser.parseSpiderSites(
+                config, VodSourceBootstrap.CURATED_TVBOX_FEED);
+
+        assertEquals(1, cms.size());
+        assertEquals("国内 CMS", cms.get(0).name);
+        assertEquals(1, spiders.size());
+        assertEquals("https://cdn.example/spider.jar;md5;abc123", spiders.get(0).jar);
+    }
+
     @Test public void duplicateProviderAddressesAreCollapsed() {
         String config = "{\"sites\":["
                 + "{\"key\":\"one\",\"name\":\"源一\",\"type\":1,"

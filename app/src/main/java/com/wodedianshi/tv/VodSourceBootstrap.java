@@ -9,8 +9,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Seeds script-free domestic CMS catalogue providers from maintained public
- * TVBox source indexes. Remote Spider/JAR/JS entries are deliberately ignored.
+ * Seeds searchable CMS providers and non-executable Spider descriptors from
+ * maintained public TVBox indexes. Remote Spider/JAR/JS entries are registered
+ * disabled and require an explicit enable action before code can execute.
  */
 public final class VodSourceBootstrap {
     private static final Object LOCK = new Object();
@@ -19,8 +20,11 @@ public final class VodSourceBootstrap {
     private static final String LAST_CHANGE_KEY = "vod_builtin_sources_last_change";
     private static final long RETRY_INTERVAL_MS = 12L * 60L * 60L * 1000L;
     private static final int MAX_CANDIDATES = 32;
+    static final String CURATED_TVBOX_FEED =
+            "https://cdn.jsdelivr.net/gh/jiusanzhou/tvbox@main/tvbox.json";
 
     private static final String[] FEEDS = {
+            CURATED_TVBOX_FEED,
             "https://raw.githubusercontent.com/JianghaoPi/my-tvbox-sources/main/output/aggregate.json",
             "https://fastly.jsdelivr.net/gh/fswws/tvbox-source@main/vod/dom_1.json"
     };
@@ -44,6 +48,7 @@ public final class VodSourceBootstrap {
             prefs.edit().putLong(LAST_ATTEMPT_KEY, now).apply();
 
             LinkedHashMap<String, VodSourceDefinition> candidates = new LinkedHashMap<>();
+            LinkedHashMap<String, VodSpiderSiteConfig> spiderCandidates = new LinkedHashMap<>();
             for (String feed : FEEDS) {
                 if (candidates.size() >= MAX_CANDIDATES) break;
                 try {
@@ -52,15 +57,24 @@ public final class VodSourceBootstrap {
                         if (source == null || candidates.size() >= MAX_CANDIDATES) continue;
                         candidates.putIfAbsent(source.id, source);
                     }
+                    if (CURATED_TVBOX_FEED.equals(feed)) {
+                        for (VodSpiderSiteConfig site : VodSourceImportParser.parseSpiderSites(payload, feed)) {
+                            if (site != null) spiderCandidates.putIfAbsent(
+                                    VodSpiderRegistryStore.identity(site.key, site.api, site.jar), site);
+                        }
+                    }
                 } catch (Exception ignored) {
                     // One community index failing must not block the remaining fallback.
                 }
             }
-            if (candidates.isEmpty()) return 0;
-            int added = VodSourceRegistryStore.merge(app, new ArrayList<>(candidates.values()));
-            if (added >= 0 && (added > 0 || prefs.getLong(LAST_CHANGE_KEY, 0L) == 0L))
+            int added = candidates.isEmpty() ? 0
+                    : VodSourceRegistryStore.merge(app, new ArrayList<>(candidates.values()));
+            int spiderAdded = spiderCandidates.isEmpty() ? 0
+                    : VodSpiderRegistryStore.merge(app, new ArrayList<>(spiderCandidates.values()));
+            if (added >= 0 && spiderAdded >= 0
+                    && (added > 0 || spiderAdded > 0 || prefs.getLong(LAST_CHANGE_KEY, 0L) == 0L))
                 prefs.edit().putLong(LAST_CHANGE_KEY, now).apply();
-            return Math.max(0, added);
+            return Math.max(0, added) + Math.max(0, spiderAdded);
         }
     }
 
