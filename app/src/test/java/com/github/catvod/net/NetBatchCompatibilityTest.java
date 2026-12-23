@@ -1,15 +1,20 @@
 package com.github.catvod.net;
 
+import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class NetBatchCompatibilityTest {
     @Test public void batchRunsRequestsConcurrentlyAndKeepsRequestOrder() throws Exception {
         try (MockWebServer server = new MockWebServer(); Net net = new Net()) {
-            server.enqueue(new MockResponse().setBody("first"));
-            server.enqueue(new MockResponse().setBody("second"));
+            server.setDispatcher(new Dispatcher() {
+                @Override public MockResponse dispatch(RecordedRequest request) {
+                    return new MockResponse().setBody(request.getPath().contains("/one") ? "first" : "second");
+                }
+            });
             server.start();
             String requests = "["
                     + "{\"url\":\"" + server.url("/one") + "\",\"options\":{\"method\":\"GET\"}},"
