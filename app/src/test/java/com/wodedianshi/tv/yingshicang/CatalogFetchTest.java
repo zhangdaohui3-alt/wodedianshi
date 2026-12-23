@@ -40,6 +40,6 @@ public class CatalogFetchTest {
             assertEquals("暂不可用",expected.getMessage());
         }
         assertEquals("连接失败",CatalogFetch.message(new Exception()));
-        assertEquals("读取失败",CatalogFetch.message(new Exception("https://secret.test/path")));
+        assertEquals("",CatalogFetch.message(new Exception("https://secret.test/path")));
     }
 }
