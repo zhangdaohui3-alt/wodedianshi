@@ -16,9 +16,9 @@ import java.util.Set;
  * model and VodConfig.parseDepot flow, with all-repository expansion informed
  * by bkhq/tvbox client config loading (both GPL-3.0).
  *
- * Loads every {name,url} entry in the top-level "urls" array, not merely
- * the first repository. Spider entries remain inert descriptors; this class
- * never downloads or executes remote JAR/JS code.
+ * Uses YingShiCang's catalog parser and catalog-book model to expand both
+ * "urls" and "storeHouse" entries, including nested stores. Spider entries
+ * remain inert descriptors; this class never executes remote JAR/JS code.
  */
 public final class VodMultiRepoConfigLoader {
     private static final int MAX_REPOSITORIES = 32;
