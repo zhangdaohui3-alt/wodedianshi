@@ -2277,29 +2277,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               initialRecoveryUnchangedSince=recoveryNow;
               initialRecoveryRequested=false;
             }
-            long unchangedMs=recoveryNow-initialRecoveryUnchangedSince;
-            boolean autoEnabled=getSharedPreferences("mytv",0).getBoolean("auto_source_update",true);
-            if(startupDataReady&&!initialResumeRequestPending&&!isAnyPlaybackLockActive()
-                &&currentVodPanel==null&&SourceUpdateSchedulePolicy.mayRecoverMissingInitialChain(
-                    unchangedMs,initialDiscoveryWorkObserved,initialDiscoveryWorkUnfinished,
-                    SourceUpdateWorker.isSourceWorkActive(),SourceUpdateActivityPolicy.isPlaybackActive(),
-                    autoEnabled,buildActive,initialRecoveryRequested)){
-              initialRecoveryRequested=true;
-              // KEEP handles a concurrent enqueue without cancelling it.
-              // The worker rechecks the durable completion marker before doing work.
-              try{
-                OneTimeWorkRequest recovery=new OneTimeWorkRequest.Builder(SourceUpdateWorker.class)
-                    .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR,30L,TimeUnit.SECONDS)
-                    .setInputData(new Data.Builder().putBoolean("manual",true)
-                        .putBoolean("initial_discovery_chain",true).build()).build();
-                WorkManager.getInstance(this).enqueueUniqueWork("mytv_startup_source_refresh",
-                    ExistingWorkPolicy.KEEP,recovery);
-                android.util.Log.i("MyTVSourceDiscovery","missing_initial_chain_recovery_requested unchanged_ms="+unchangedMs);
-              }catch(RuntimeException failure){
-                android.util.Log.w("MyTVSourceDiscovery","missing_initial_chain_recovery_failed",failure);
-              }
-            }
+            // Startup is snapshot-only. A missing first-run discovery chain is
+            // never recreated automatically on app entry; the user can start it
+            // explicitly from the source-update control when desired.
             initialDiscoveryProgressPanel.setVisibility(View.VISIBLE);
             initialDiscoveryProgressBar.setProgress(Math.max(0,Math.min(9999,basisPoints)));
             int bootstrapLimit=FullDiscoveryProgressPolicy.bootstrapIndexLimit(SourceDiscoveryFeedCatalog.MAINLAND_FEED_COUNT);
