@@ -18,6 +18,7 @@ public class NetOptions {
     private final int redirect;
     private final String postType;
     private final JsonElement data;
+    private final JsonElement rawBody;
     private final JsonElement params;
     private final int ping;
     private final int idle;
@@ -26,11 +27,11 @@ public class NetOptions {
     private final long size;
     private final int threads;
 
-    public NetOptions() { this(15000, 15000, "GET", null, new JSONObject(), false, 0, 1, "json", null, null, 0, 0, false, Long.MAX_VALUE, -1L, 0); }
+    public NetOptions() { this(15000, 15000, "GET", null, new JSONObject(), false, 0, 1, "json", null, null, null, 0, 0, false, Long.MAX_VALUE, -1L, 0); }
 
     private NetOptions(int timeoutMs, int callTimeoutMs, String method,
                        String body, JSONObject headers, boolean useCookies,
-                       int buffer, int redirect, String postType, JsonElement data, JsonElement params,
+                       int buffer, int redirect, String postType, JsonElement data, JsonElement rawBody, JsonElement params,
                        int ping, int idle, boolean reconnect, long maxBytes, long size, int threads) {
         this.timeoutMs = timeoutMs;
         this.callTimeoutMs = callTimeoutMs;
@@ -42,6 +43,7 @@ public class NetOptions {
         this.redirect = redirect;
         this.postType = postType;
         this.data = data;
+        this.rawBody = rawBody;
         this.params = params;
         this.ping = ping;
         this.idle = idle;
@@ -68,11 +70,18 @@ public class NetOptions {
         if (redirect != 0 && redirect != 1) throw new IllegalArgumentException("redirect must be 0 or 1");
         String postType = value.optString("postType", "json");
         if (!"json".equalsIgnoreCase(postType) && !"form".equalsIgnoreCase(postType)
-                && !"text".equalsIgnoreCase(postType))
+                && !"form-data".equalsIgnoreCase(postType) && !"text".equalsIgnoreCase(postType))
             throw new IllegalArgumentException("unsupported postType");
+        JsonElement data = asJsonElement(value.opt("data"));
+        JsonElement rawBodyElement = asJsonElement(rawBody);
+        if (data != null && rawBodyElement != null)
+            throw new IllegalArgumentException("data and body are mutually exclusive");
+        if (rawBodyElement != null && rawBodyElement.isJsonArray()
+                && (headers == null || !hasContentType(headers)))
+            throw new IllegalArgumentException("Raw byte body requires Content-Type");
         return new NetOptions(timeout, callTimeout, method, body,
                 headers == null ? new JSONObject() : headers, value.optBoolean("cookie", false),
-                buffer, redirect, postType, asJsonElement(value.opt("data")),
+                buffer, redirect, postType, data, rawBodyElement,
                 asJsonElement(value.opt("params")), Math.max(0, value.optInt("ping", 0)),
                 Math.max(0, value.optInt("idle", 0)), value.optBoolean("reconnect", false),
                 value.has("maxBytes") ? value.optLong("maxBytes", Long.MAX_VALUE) : Long.MAX_VALUE,
@@ -109,6 +118,80 @@ public class NetOptions {
     public boolean isCookie() { return useCookies; }
     public JsonElement getData() { return data; }
     public JsonElement getParams() { return params; }
+
+    private static boolean hasContentType(JSONObject headers) {
+        for (java.util.Iterator<String> keys = headers.keys(); keys.hasNext();) {
+            if ("content-type".equalsIgnoreCase(keys.next())) return true;
+        }
+        return false;
+    }
+
+    boolean isMultipart() { return "form-data".equalsIgnoreCase(postType); }
+
+    String contentType(String boundary) {
+        if (isMultipart()) return "multipart/form-data; boundary=" + boundary;
+        if ("form".equalsIgnoreCase(postType)) return "application/x-www-form-urlencoded; charset=utf-8";
+        if ("text".equalsIgnoreCase(postType)) return "text/plain; charset=utf-8";
+        return "application/json; charset=utf-8";
+    }
+
+    byte[] bodyBytes(String boundary) {
+        if (data != null) {
+            if (isMultipart()) return multipartBytes(data, boundary);
+            return message().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+        if (rawBody == null) return body == null ? null : body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (rawBody.isJsonPrimitive() && rawBody.getAsJsonPrimitive().isString())
+            return rawBody.getAsString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (!rawBody.isJsonArray()) throw new IllegalArgumentException("Raw body must be text or bytes");
+        org.json.JSONArray values = new org.json.JSONArray(rawBody.toString());
+        byte[] result = new byte[values.length()];
+        for (int i = 0; i < values.length(); i++) {
+            Object item = values.opt(i);
+            if (!(item instanceof Number)) throw new IllegalArgumentException("Raw body bytes must be integers from 0 to 255");
+            int value;
+            try {
+                java.math.BigDecimal decimal = new java.math.BigDecimal(item.toString());
+                value = decimal.intValueExact();
+            } catch (ArithmeticException | NumberFormatException invalid) {
+                throw new IllegalArgumentException("Raw body bytes must be integers from 0 to 255", invalid);
+            }
+            if (value < 0 || value > 255) throw new IllegalArgumentException("Raw body bytes must be integers from 0 to 255");
+            result[i] = (byte) value;
+        }
+        return result;
+    }
+
+    private static byte[] multipartBytes(JsonElement data, String boundary) {
+        if (boundary == null || boundary.isEmpty() || !data.isJsonObject())
+            throw new IllegalArgumentException("form-data requires an object and a multipart boundary");
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+        for (java.util.Map.Entry<String, JsonElement> entry : data.getAsJsonObject().entrySet()) {
+            JsonElement raw = entry.getValue();
+            if (raw != null && raw.isJsonArray()) {
+                for (JsonElement value : raw.getAsJsonArray()) writePart(output, boundary, entry.getKey(), value);
+            } else {
+                writePart(output, boundary, entry.getKey(), raw);
+            }
+        }
+        writeUtf8(output, "--" + boundary + "--\\r\\n");
+        return output.toByteArray();
+    }
+
+    private static void writePart(java.io.ByteArrayOutputStream output, String boundary,
+                                  String name, JsonElement raw) {
+        String safeName = name.replace("\\", "_").replace("\"", "_").replace("\\r", "").replace("\\n", "");
+        String value = raw == null || raw.isJsonNull() ? ""
+                : raw.isJsonPrimitive() ? raw.getAsString() : raw.toString();
+        writeUtf8(output, "--" + boundary + "\\r\\n");
+        writeUtf8(output, "Content-Disposition: form-data; name=\"" + safeName + "\"\\r\\n\\r\\n");
+        writeUtf8(output, value + "\\r\\n");
+    }
+
+    private static void writeUtf8(java.io.ByteArrayOutputStream output, String value) {
+        try { output.write(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+        catch (java.io.IOException impossible) { throw new IllegalStateException(impossible); }
+    }
 
     String message() {
         if (data == null) return body;
