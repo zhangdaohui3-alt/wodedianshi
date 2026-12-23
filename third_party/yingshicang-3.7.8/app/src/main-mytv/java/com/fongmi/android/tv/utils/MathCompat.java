@@ -18,6 +18,12 @@ public final class MathCompat {
         return Math.max(min, Math.min(value, max));
     }
 
+    /** Keeps upstream Math.clamp(long, int, int) expressions assignable to int. */
+    public static int clamp(long value, int min, int max) {
+        if (min > max) throw new IllegalArgumentException("min > max");
+        return (int) Math.max((long) min, Math.min(value, (long) max));
+    }
+
     public static float clamp(float value, float min, float max) {
         if (min > max) throw new IllegalArgumentException("min > max");
         return Math.max(min, Math.min(value, max));
