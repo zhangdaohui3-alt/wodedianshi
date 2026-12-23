@@ -1103,6 +1103,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(current==null||current.roomChannelId==null||current.roomChannelId.isEmpty())continue;
         Channel hydrated=hydratedByRoomId.get(current.roomChannelId);
         if(hydrated==null)continue;
+        if(current.backups==null)current.backups=new ArrayList<>();
         String activeUrl=current.activeSource>=0&&current.activeSource<current.backups.size()
             ?current.backups.get(current.activeSource):current.url;
         java.util.LinkedHashSet<String> merged=new java.util.LinkedHashSet<>();
