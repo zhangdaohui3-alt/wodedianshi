@@ -146,7 +146,7 @@ public final class PlaybackPlayerFactory {
         // Media3 applies setUserAgent() after default request properties. When a
         // Spider supplied its own User-Agent, do not let this fallback overwrite it.
         String userAgent = VodRequestHeaders.containsHeader(requestHeaders, "User-Agent")
-                ? null : "Mozilla/5.0 MyTV/1.17";
+                ? null : "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 MyTV/1.3";
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
                 .setUserAgent(userAgent)
                 .setAllowCrossProtocolRedirects(true)
