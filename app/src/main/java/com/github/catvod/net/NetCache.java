@@ -108,7 +108,7 @@ final class NetCache implements AutoCloseable {
     private void update(Flight f,String value,Throwable error) {
         if(f.entry==null)return; f.entry.flight=null;
         if(error!=null){if(f.entry.value==null)entries.remove(f.key);return;}
-        if(f.persist)write.accept(f.key,"{\\\"time\\\":"+wallClock.getAsLong()+",\\\"value\\\":"+value+"}");
+        if(f.persist)write.accept(f.key,"{\"time\":"+wallClock.getAsLong()+",\"value\":"+value+"}");
         f.entry.value=value; f.entry.loadedAt=clock.getAsLong(); f.entry.age=0; trim();
     }
     private void trim() {
