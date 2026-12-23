@@ -3280,15 +3280,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
 
   private void manageVodSources(int category){
-    if(category==3){manageVodDepots();return;}
     vodSourceManagementWorker.execute(()->{
       VodSourceRegistryStore.RegistrySnapshot snapshot=
           VodSourceRegistryStore.readRegistry(getApplicationContext());
       ArrayList<VodSourceDefinition> sources=new ArrayList<>(snapshot.sources);
       ArrayList<VodSpiderRegistryStore.Entry> spiderSites=
           new ArrayList<>(VodSpiderRegistryStore.loadAll(getApplicationContext()));
-      ArrayList<VodDepotRegistryStore.Depot> depots=
-          new ArrayList<>(VodDepotRegistryStore.load(getApplicationContext()));
       final java.util.HashMap<String,VodSourceRegistryStore.CatalogueStats> catalogueStats=
           VodSourceRegistryStore.loadCatalogueStatsSnapshot(getApplicationContext(),sources);
       if(snapshot.readable)
@@ -3302,7 +3299,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               .setPositiveButton("知道了",null).show();
           return;
         }
-        if(sources.isEmpty()&&spiderSites.isEmpty()&&depots.isEmpty()){
+        if(sources.isEmpty()&&spiderSites.isEmpty()){
           String discoveryStatus=getSharedPreferences("mytv",0)
               .getString("vod_source_registry_status","尚未执行影视源搜索。");
           String autoStatus=getSharedPreferences("mytv",0)
@@ -3336,13 +3333,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               "自动 / 导入源（"+automaticCount+"）",
               "手动源（"+manualCount+"）",
               "Spider源（"+spiderSites.size()+"）",
-              "影视仓管理（"+depots.size()+"）",
               "搜索影视源"
           };
           new AlertDialog.Builder(this).setTitle("影视源分类")
               .setItems(categories,(dialog,which)->{
-                if(which==3)manageVodDepots();
-                else if(which==4)startManualVodGitHubSearch();
+                if(which==3)startManualVodGitHubSearch();
                 else manageVodSources(which);
               })
               .setNegativeButton("取消",null).show();
