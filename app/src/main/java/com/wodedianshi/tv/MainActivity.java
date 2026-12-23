@@ -3019,8 +3019,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               configPayload,configBaseUrl,url->httpGetFast(url));
           expanded.addAll(depot.sources);
           spiderExpanded.addAll(depot.spiders);
-          catalogBookSaved=com.wodedianshi.tv.yingshicang.CatalogStore.save(
-              getApplicationContext(),configBaseUrl,depot.catalogBook);
+          catalogBookSaved=configBaseUrl.isEmpty()
+              ||com.wodedianshi.tv.yingshicang.CatalogStore.save(
+                  getApplicationContext(),configBaseUrl,depot.catalogBook);
           configFailures+=depot.failures.size();
         }else{
           configFailures+=resolvedParsed.rejected.size();
