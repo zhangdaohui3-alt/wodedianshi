@@ -34,6 +34,10 @@ jobs:
         id: python
         with:
           python-version: '3.10'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
       - name: Install Android SDK packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
@@ -69,4 +73,4 @@ jobs:
         env:
           PYTHON_BUILD: ${{ steps.python.outputs.python-path }}
         run: |
-          ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace --no-daemon
+          gradle :app:assembleDebug :app:testDebugUnitTest --stacktrace --no-daemon
