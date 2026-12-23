@@ -371,7 +371,7 @@ public final class VodSpiderDialogBridge {
                     int maxLength = spec.optInt("maxLength", Integer.MAX_VALUE);
                     if (minLength < 0 || maxLength < minLength || maxLength > 65536)
                         throw new IllegalArgumentException("Dialog minLength/maxLength 无效");
-                    int selected = 0;
+                    int selected = -1;
                     String initial = spec.optString("value", "");
                     if (!initial.isEmpty()) {
                         selected = values.indexOf(initial);
@@ -524,7 +524,7 @@ public final class VodSpiderDialogBridge {
                     if (field.spinner != null) {
                         int index = field.choices.indexOf(text);
                         if (!text.isEmpty() && index < 0) throw new IllegalArgumentException("下拉值不存在");
-                        field.spinner.setSelection(Math.max(0, index));
+                        field.spinner.setSelection(index);
                     } else {
                         field.edit.setText(text);
                         field.edit.setError(null);
