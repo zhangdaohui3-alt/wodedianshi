@@ -1,0 +1,18 @@
+plugins { id 'com.android.library' }
+
+android {
+    namespace = 'com.yingshicang.catvod.api'
+    compileSdk 36
+    defaultConfig { minSdk 24; targetSdk 28 }
+    compileOptions {
+        coreLibraryDesugaringEnabled = true
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+dependencies {
+    compileOnly project(':ysc-catvod')
+    compileOnly 'com.squareup.okhttp3:okhttp:5.5.1'
+    coreLibraryDesugaring libs.desugar
+}
