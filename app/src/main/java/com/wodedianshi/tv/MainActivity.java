@@ -2909,12 +2909,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         .setView(wrap).setNegativeButton("取消",null)
         .setPositiveButton("添加",null).create();
     dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-      String url=urlInput.getText().toString().trim();
-      if(url.isEmpty()){toast("请先填写来源地址");urlInput.requestFocus();return;}
+      String url;
+      String sourceName;
+      try{
+        url=com.wodedianshi.tv.yingshicang.SourceInput.url(urlInput.getText().toString());
+        sourceName=com.wodedianshi.tv.yingshicang.SourceInput.name(
+            nameInput.getText().toString(),url);
+      }catch(IllegalArgumentException invalid){
+        toast(invalid.getMessage()==null?"请填写有效的来源地址":invalid.getMessage());
+        urlInput.requestFocus();
+        return;
+      }
       org.json.JSONObject record=new org.json.JSONObject();
       try{
         record.put("api",url);
-        record.put("name",nameInput.getText().toString().trim());
+        record.put("name",sourceName);
       }catch(org.json.JSONException invalid){toast("来源信息无效");return;}
       VodSourceImportParser.Result parsed=VodSourceImportParser.parse(record.toString());
       if(parsed.sources.isEmpty()){
