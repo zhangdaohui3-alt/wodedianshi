@@ -1707,7 +1707,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String[] items;
     switch(group){
       case 0:
-        items=new String[]{"进入影视仓","影视仓管理","影视源管理","批量导入配置 / 多仓","手动添加影视源","普通点播首页"};
+        items=new String[]{"进入影视仓","影视仓管理","影视源管理","批量导入配置 / 多仓","手动添加影视源","搜索影视源","普通点播首页"};
         break;
       case 1:
         items=new String[]{"导入 M3U 文件","导入播放列表网址","手动添加频道","导出 M3U 配置","立即更新频道源","后台自动更新："+(getSharedPreferences("mytv",0).getBoolean("auto_source_update",true)?"开启":"关闭"),"查看更新状态","停止直播，继续首次抓源"};
@@ -1731,7 +1731,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             else if(which==2)manageVodSources();
             else if(which==3)openVodSourceImportDialog();
             else if(which==4)openVodSingleSourceDialog();
-            else if(which==5)vodDialog();
+            else if(which==5)startManualVodGitHubSearch();
+            else if(which==6)vodDialog();
           }else if(group==1){
             if(which==0)chooseFile();
             else if(which==1)urlDialog();
@@ -3335,10 +3336,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               "自动 / 导入源（"+automaticCount+"）",
               "手动源（"+manualCount+"）",
               "Spider源（"+spiderSites.size()+"）",
-              "影视仓管理（"+depots.size()+"）"
+              "影视仓管理（"+depots.size()+"）",
+              "搜索影视源"
           };
           new AlertDialog.Builder(this).setTitle("影视源分类")
-              .setItems(categories,(dialog,which)->manageVodSources(which))
+              .setItems(categories,(dialog,which)->{
+                if(which==4)startManualVodGitHubSearch();
+                else manageVodSources(which);
+              })
               .setNegativeButton("取消",null).show();
           return;
         }
