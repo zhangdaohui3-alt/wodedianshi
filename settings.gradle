@@ -6,20 +6,38 @@ pluginManagement {
     }
 }
 
+def yscRoot = 'third_party/yingshicang-3.7.8'
+def media3Repo = file(System.getenv('MEDIA3_REPO') ?: '.dependencies/media3-repo')
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        exclusiveContent {
+            forRepository { maven { url = media3Repo.toURI() } }
+            filter { includeGroup 'androidx.media3' }
+        }
         google()
-        // Maven Central is intermittently rate-limited on hosted CI (HTTP 429).
-        // Use Google's read-only Central mirror first; retain canonical Central
-        // as fallback for artifacts not yet synchronized to the mirror.
         maven {
             name = "GoogleMavenCentralMirror"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
         }
         mavenCentral()
+        maven { url = uri("https://jitpack.io") }
+        flatDir { dirs "$rootDir/${yscRoot}/app/libs" }
     }
 }
 
 rootProject.name = '我的电视'
 include ':app', ':domain-core'
+include ':ysc-catvod', ':ysc-chaquo', ':ysc-quickjs', ':ysc-app', ':ysc-catvod-api'
+
+project(':ysc-catvod').projectDir = file("${yscRoot}/catvod")
+project(':ysc-catvod').buildFileName = 'build-mytv.gradle'
+project(':ysc-chaquo').projectDir = file("${yscRoot}/chaquo")
+project(':ysc-chaquo').buildFileName = 'build-mytv.gradle'
+project(':ysc-quickjs').projectDir = file("${yscRoot}/quickjs")
+project(':ysc-quickjs').buildFileName = 'build-mytv.gradle'
+project(':ysc-app').projectDir = file("${yscRoot}/app")
+project(':ysc-app').buildFileName = 'build-mytv.gradle'
+project(':ysc-catvod-api').projectDir = file("${yscRoot}/catvod-api")
+project(':ysc-catvod-api').buildFileName = 'build.gradle'
