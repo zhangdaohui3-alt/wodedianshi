@@ -63,8 +63,12 @@ public class VodMultiRepoConfigLoaderTest {
         assertTrue(result.sources.get(0).name.startsWith("外层 / 内层仓 · "));
         CatalogBook.Subscription rootCatalog=result.catalogBook.find("https://example.test/index.json");
         assertNotNull(rootCatalog);
-        assertNotNull(rootCatalog.store("https://example.test/nested.json"));
-        assertEquals(1,rootCatalog.store("https://example.test/a.json").lines.size());
+        CatalogBook.Store nestedStore=rootCatalog.store("https://example.test/nested.json");
+        assertNotNull(nestedStore);
+        // The nested depot's "urls" are lines inside that store, not sibling stores
+        // in the root catalog. CatalogBook deliberately preserves this hierarchy.
+        assertEquals(1,nestedStore.lines.size());
+        assertEquals("https://example.test/a.json",nestedStore.lines.get(0).url);
     }
 
     @Test public void keepsSameSpiderKeyFromDifferentRepositoriesAsDistinctProviders() {
@@ -81,6 +85,7 @@ public class VodMultiRepoConfigLoaderTest {
         assertNotEquals(VodSpiderIdentity.token(result.spiders.get(0)),
                 VodSpiderIdentity.token(result.spiders.get(1)));
     }
+
     @Test public void importsYingShiCangStoreHouseEntriesAndRelativeUrls() throws Exception {
         Map<String,String> configs=new HashMap<>();
         configs.put("https://example.test/stores/a.json",
@@ -115,6 +120,10 @@ public class VodMultiRepoConfigLoaderTest {
         assertEquals(1,result.sources.size());
         assertEquals(1,result.repositories.size());
         assertTrue(result.sources.get(0).name.startsWith("外层 / 内层仓 · "));
+        CatalogBook.Subscription catalog=result.catalogBook.find("https://example.test/index.json");
+        assertNotNull(catalog);
+        assertNotNull(catalog.store("https://example.test/nested.json"));
+        assertNotNull(catalog.store("https://example.test/a.json"));
+        assertEquals(1,catalog.store("https://example.test/a.json").lines.size());
     }
-
 }
