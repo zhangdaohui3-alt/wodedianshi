@@ -3405,7 +3405,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             0,android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,1f));
         android.widget.Button selectAllButton=new android.widget.Button(this);
         selectAllButton.setText("全选");
-        selectAllButton.setVisibility(android.view.View.GONE);
+        selectAllButton.setVisibility(android.view.View.VISIBLE);
         titleBar.addView(titleText);
         titleBar.addView(selectAllButton);
         AlertDialog manager=new AlertDialog.Builder(this)
@@ -3416,7 +3416,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
               selected[which]=isChecked;
               selectedCount[0]=0;
               for(boolean value:selected)if(value)selectedCount[0]++;
-              selectAllButton.setVisibility(android.view.View.VISIBLE);
               boolean allSelected=selected.length>0&&selectedCount[0]==selected.length;
               selectAllButton.setText(allSelected?"取消全选":"全选");
               titleText.setText("已选 "+selectedCount[0]+" 条来源");
