@@ -5582,7 +5582,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     purgeCancelledTasks(vodWorker);
     final int request=++vodRequestId;
     final String requestRegion=activeVodRegion;
-    final String cacheKey=VodCachePolicy.cacheKey(category,requestRegion);
+    final String baseCacheKey=VodCachePolicy.cacheKey(category,requestRegion);
+    // Catalogue cache must be scoped to the selected depot; otherwise entering
+    // another repository briefly shows titles cached from the previous depot.
+    final String cacheKey=activeVodDepot==null?baseCacheKey
+        :baseCacheKey+"_depot_"+activeVodDepot.id.replace(':','_');
     // Room may contain a large VOD cache. Read and parse it
     // away from the UI thread; only publish the resulting list on the main thread.
     activeVodCatalogueTask=vodWorker.submit(()->{
