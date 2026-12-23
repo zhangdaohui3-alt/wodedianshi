@@ -72,7 +72,8 @@ public final class VodMultiRepoConfigLoader {
                 result.failures.add("不是 TVBox 多仓配置");
                 return result;
             }
-            result.catalogBook.register(rootUrl,"",listing,System.currentTimeMillis());
+            if(rootUrl!=null&&!rootUrl.trim().isEmpty())
+                result.catalogBook.register(rootUrl,"",listing,System.currentTimeMillis());
             appendEntries(listing.lines(),"",queue,result.failures);
             appendEntries(listing.stores(),"",queue,result.failures);
             if(queue.isEmpty()) {
@@ -100,7 +101,8 @@ public final class VodMultiRepoConfigLoader {
                 Catalog.Listing nested=Catalog.read(entry.url,
                         JsonParser.parseString(config.toString()).getAsJsonObject());
                 if(nested.isCatalog()) {
-                    result.catalogBook.read(rootUrl,entry.url,nested,null);
+                    if(rootUrl!=null&&!rootUrl.trim().isEmpty())
+                        result.catalogBook.read(rootUrl,entry.url,nested,null);
                     appendEntries(nested.lines(),entry.name,queue,result.failures);
                     appendEntries(nested.stores(),entry.name,queue,result.failures);
                     continue;
@@ -128,7 +130,8 @@ public final class VodMultiRepoConfigLoader {
                 if(parsed.sources.isEmpty()&&spiders.isEmpty())
                     result.failures.add(repoName+"：未识别到受支持的影视站点");
             } catch(Exception error) {
-                result.catalogBook.read(rootUrl,entry.url,null,safeMessage(error));
+                if(rootUrl!=null&&!rootUrl.trim().isEmpty())
+                    result.catalogBook.read(rootUrl,entry.url,null,safeMessage(error));
                 result.failures.add((entry.name.isEmpty()?entry.url:entry.name)+"："+safeMessage(error));
             }
         }
