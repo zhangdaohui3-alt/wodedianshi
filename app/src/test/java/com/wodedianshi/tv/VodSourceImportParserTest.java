@@ -280,4 +280,29 @@ public class VodSourceImportParserTest {
     }
 
 
+    @Test public void keepsSameKeyApiAndJarWhenExecutionMetadataDiffers() {
+        String json = "{\"sites\":["
+                + "{\"type\":3,\"key\":\"demo\",\"name\":\"Demo A\","
+                + "\"api\":\"csp_Demo\",\"jar\":\"https://same.example/spider.jar\","
+                + "\"ext\":\"token=alpha\",\"header\":{\"Referer\":\"https://a.example/\"}},"
+                + "{\"type\":3,\"key\":\"demo\",\"name\":\"Demo B\","
+                + "\"api\":\"csp_Demo\",\"jar\":\"https://same.example/spider.jar\","
+                + "\"ext\":\"token=beta\",\"header\":{\"Referer\":\"https://b.example/\"}}"
+                + "]}";
+        java.util.List<VodSpiderSiteConfig> sites = VodSourceImportParser.parseSpiderSites(json);
+        assertEquals(2, sites.size());
+        assertNotEquals(VodSpiderRegistryStore.identity(sites.get(0)),
+                VodSpiderRegistryStore.identity(sites.get(1)));
+    }
+
+    @Test public void sameExecutionDescriptorWithDifferentDisplayNamesIsImportedOnce() {
+        String json = "{\"sites\":["
+                + "{\"type\":3,\"key\":\"demo\",\"name\":\"仓库甲 · Demo\","
+                + "\"api\":\"csp_Demo\",\"jar\":\"https://same.example/spider.jar\"},"
+                + "{\"type\":3,\"key\":\"demo\",\"name\":\"仓库乙 · Demo\","
+                + "\"api\":\"csp_Demo\",\"jar\":\"https://same.example/spider.jar\"}"
+                + "]}";
+        assertEquals(1, VodSourceImportParser.parseSpiderSites(json).size());
+    }
+
 }
