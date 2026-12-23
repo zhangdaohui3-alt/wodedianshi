@@ -9,7 +9,7 @@
     "mpv-android": {
       "repository": "https://github.com/FongMi/mpv-android.git",
       "commit": "c75c5a74601460d023e140c208fb4731e022de2c",
-      "patchSha256": "7317102309f463a214e9744fcc143936d6119d0a47c6a4709977ec0c7b4da6c2"
+      "patchSha256": "19adebf6ae7b269f1d0084756f85cba9ba9a7984e576983c576f95d0b87b4458"
     },
     "mpv": {
       "repository": "https://github.com/FongMi/mpv.git",
