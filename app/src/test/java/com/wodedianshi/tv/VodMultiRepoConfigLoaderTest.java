@@ -75,4 +75,21 @@ public class VodMultiRepoConfigLoaderTest {
         assertNotEquals(VodSpiderIdentity.token(result.spiders.get(0)),
                 VodSpiderIdentity.token(result.spiders.get(1)));
     }
+
+    @Test public void keepsSameKeyApiAndJarWhenRepositoryExtDiffers() {
+        Map<String,String> configs=new HashMap<>();
+        configs.put("https://example.test/a.json",
+                "{\"spider\":\"https://example.test/shared.jar\",\"sites\":[{\"key\":\"csp_demo\",\"name\":\"Demo A\",\"type\":3,\"api\":\"csp_Demo\",\"ext\":\"token=a\"}]}");
+        configs.put("https://example.test/b.json",
+                "{\"spider\":\"https://example.test/shared.jar\",\"sites\":[{\"key\":\"csp_demo\",\"name\":\"Demo B\",\"type\":3,\"api\":\"csp_Demo\",\"ext\":\"token=b\"}]}");
+        String depot="{\"urls\":[{\"name\":\"仓库甲\",\"url\":\"https://example.test/a.json\"},{\"name\":\"仓库乙\",\"url\":\"https://example.test/b.json\"}]}";
+        VodMultiRepoConfigLoader.Result result=VodMultiRepoConfigLoader.load(depot,"",
+                url->{String value=configs.get(url);if(value==null)throw new IllegalArgumentException("missing");return value;});
+        assertEquals(2,result.spiders.size());
+        assertEquals(result.spiders.get(0).key,result.spiders.get(1).key);
+        assertEquals(result.spiders.get(0).api,result.spiders.get(1).api);
+        assertEquals(result.spiders.get(0).jar,result.spiders.get(1).jar);
+        assertNotEquals(VodSpiderRegistryStore.identity(result.spiders.get(0)),
+                VodSpiderRegistryStore.identity(result.spiders.get(1)));
+    }
 }

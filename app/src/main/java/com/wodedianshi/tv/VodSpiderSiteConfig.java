@@ -120,7 +120,8 @@ public final class VodSpiderSiteConfig {
         String click=clean(site.optString("click",""));
         return new VodSpiderSiteConfig(key,name,api,jar,ext,timeout,searchable,quick,changeable,click,
                 parseHeaders(site.opt("header")),parseParsers(site.optJSONArray("parses")),
-                topLevelRules==null?"":topLevelRules.toString());
+                (topLevelRules==null?site.optJSONArray("rules"):topLevelRules)==null?"":
+                        (topLevelRules==null?site.optJSONArray("rules"):topLevelRules).toString());
     }
 
     /** Ordered parser candidates from TVBox config.json; only HTTP(S) endpoints are retained. */

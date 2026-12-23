@@ -23,7 +23,6 @@ public final class VodSpiderSessionManager implements AutoCloseable {
     private static final long JAR_REVALIDATE_INTERVAL_MS = 15L * 60L * 1000L;
     private final Context appContext;
     private final Map<String, VodSpiderRuntime> sessions = new ConcurrentHashMap<>();
-    private final Map<String, String> siteKeysBySource = new ConcurrentHashMap<>();
     private final Map<String, String> sessionFingerprints = new ConcurrentHashMap<>();
     private final Map<String, String> sessionJarDigests = new ConcurrentHashMap<>();
     private final Map<String, Long> sessionJarCheckedAtMs = new ConcurrentHashMap<>();
@@ -86,14 +85,13 @@ public final class VodSpiderSessionManager implements AutoCloseable {
 
         if (isQuickJsApi(site.api)) {
             // Build the replacement before retiring the last working script session.
-            VodSpiderQuickJsRuntime replacement = VodSpiderQuickJsRuntime.open(appContext, site);
+            VodSpiderQuickJsRuntime replacement = VodSpiderQuickJsRuntime.open(appContext, site, runtimeSiteKey(site));
             synchronized (this) {
                 if (closed || openGeneration != lifecycleGeneration) {
                     replacement.close();
                     throw new IllegalStateException("Spider sessions changed while QuickJS was opening");
                 }
                 sessions.put(sourceId, replacement);
-                siteKeysBySource.put(sourceId, site.key);
                 sessionFingerprints.put(sourceId, fingerprint);
                 sessionJarDigests.put(sourceId, "quickjs");
                 sessionJarCheckedAtMs.put(sourceId, now);
@@ -149,27 +147,16 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         Long previousCheckedAt = sessionJarCheckedAtMs.get(sourceId);
         if (existing != null) {
             sessions.remove(sourceId);
-            siteKeysBySource.remove(sourceId);
             sessionFingerprints.remove(sourceId);
             existing.close();
         }
-        // CatVod siteKey is a shared Net/Local/proxy namespace. Evict a prior
-        // identity only after the replacement JAR is safely available locally.
-        for (Map.Entry<String, String> row : siteKeysBySource.entrySet()) {
-            if (site.key.equals(row.getValue()) && !sourceId.equals(row.getKey())) {
-                VodSpiderRuntime previous = sessions.remove(row.getKey());
-                if (previous != null) previous.close();
-                sessionFingerprints.remove(row.getKey());
-                sessionJarDigests.remove(row.getKey());
-                sessionJarCheckedAtMs.remove(row.getKey());
-                siteKeysBySource.remove(row.getKey(), row.getValue());
-            }
-        }
+        // Every full descriptor receives a private CatVod host namespace.
+        // Sibling depots with the same public key can keep independent sessions.
 
         final VodSpiderJavaRuntime runtime;
         try {
             runtime = VodSpiderJavaRuntime.open(
-                    appContext, sourceId, site.key, jar, className, site.ext, site.headers);
+                    appContext, sourceId, runtimeSiteKey(site), jar, className, site.ext, site.headers);
         } catch (Exception replacementFailure) {
             // A syntactically valid JAR can still contain an incompatible Spider
             // class or throw from init(). Restore the last known-good revision
@@ -178,14 +165,13 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                     && previousJarFile != null && previousJarFile.isFile()) {
                 try {
                     VodSpiderJavaRuntime restored = VodSpiderJavaRuntime.open(
-                            appContext, sourceId, previousSite.key, previousJarFile,
+                            appContext, sourceId, runtimeSiteKey(previousSite), previousJarFile,
                             previousSite.api, previousSite.ext, previousSite.headers);
                     synchronized (this) {
                         if (closed || openGeneration != lifecycleGeneration) {
                             restored.close();
                         } else {
                             sessions.put(sourceId, restored);
-                            siteKeysBySource.put(sourceId, previousSite.key);
                             sessionFingerprints.put(sourceId, runtimeConfigFingerprint(previousSite));
                             if (previousJarDigest != null) sessionJarDigests.put(sourceId, previousJarDigest);
                             if (previousCheckedAt != null) sessionJarCheckedAtMs.put(sourceId, previousCheckedAt);
@@ -208,7 +194,6 @@ public final class VodSpiderSessionManager implements AutoCloseable {
                 throw new IllegalStateException("Spider sessions changed while this source was opening");
             }
             sessions.put(sourceId, runtime);
-            siteKeysBySource.put(sourceId, site.key);
             sessionFingerprints.put(sourceId, fingerprint);
             sessionJarDigests.put(sourceId, downloadedJarDigest);
             sessionJarCheckedAtMs.put(sourceId, now);
@@ -269,7 +254,6 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         synchronized (sourceLock) {
             synchronized (this) {
                 VodSpiderRuntime runtime = sessions.remove(sourceId);
-                siteKeysBySource.remove(sourceId);
                 sessionFingerprints.remove(sourceId);
                 sessionJarDigests.remove(sourceId);
                 sessionJarCheckedAtMs.remove(sourceId);
@@ -286,7 +270,6 @@ public final class VodSpiderSessionManager implements AutoCloseable {
             try { runtime.close(); } catch (RuntimeException ignored) { }
         }
         sessions.clear();
-        siteKeysBySource.clear();
         sessionFingerprints.clear();
         sessionJarDigests.clear();
         sessionJarCheckedAtMs.clear();
@@ -354,7 +337,18 @@ public final class VodSpiderSessionManager implements AutoCloseable {
         digest.update(bytes);
     }
     public static String sourceId(VodSpiderSiteConfig site) {
-        return "spider:" + sha256(site.key + "|" + site.api + "|" + site.jar);
+        if (site == null) throw new IllegalArgumentException("Spider site is required");
+        String identity = VodSpiderRegistryStore.identity(site);
+        if (identity.isEmpty()) throw new IllegalArgumentException("Spider identity is unavailable");
+        return "spider:" + identity;
+    }
+
+    /** Private CatVod Net/Local/proxy namespace for one full depot descriptor. */
+    static String runtimeSiteKey(VodSpiderSiteConfig site) {
+        if (site == null) throw new IllegalArgumentException("Spider site is required");
+        String identity = VodSpiderRegistryStore.identity(site);
+        if (identity.isEmpty()) throw new IllegalArgumentException("Spider identity is unavailable");
+        return "mytv_" + identity.substring(identity.indexOf(':') + 1);
     }
 
     static String jarFileName(byte[] bytes) {

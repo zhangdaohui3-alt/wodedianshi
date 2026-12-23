@@ -9,7 +9,7 @@ import java.net.URLEncoder;
  *
  * TVBox depots may contain the same site key in different repositories. A key
  * alone is therefore not enough to recover the provider that produced a VOD
- * item. Include the full key/API/JAR tuple in new item identifiers.
+ * item. Include the complete execution descriptor in new item identifiers.
  */
 public final class VodSpiderIdentity {
     private static final String PREFIX = "id_";
@@ -18,7 +18,9 @@ public final class VodSpiderIdentity {
 
     public static String token(VodSpiderSiteConfig site) {
         if (site == null) throw new IllegalArgumentException("Spider site is required");
-        return PREFIX + encode(VodSpiderRegistryStore.identity(site.key, site.api, site.jar));
+        String identity = VodSpiderRegistryStore.identity(site);
+        if (identity.isEmpty()) throw new IllegalArgumentException("Spider identity could not be encoded");
+        return PREFIX + encode(identity);
     }
 
     /** New IDs match the complete identity; pre-7.47 key-only IDs remain supported. */
@@ -29,7 +31,8 @@ public final class VodSpiderIdentity {
         }
         String decoded = decode(tokenOrLegacyKey.substring(PREFIX.length()));
         return !decoded.isEmpty()
-                && decoded.equals(VodSpiderRegistryStore.identity(site.key, site.api, site.jar));
+                && (decoded.equals(VodSpiderRegistryStore.identity(site))
+                    || decoded.equals(VodSpiderRegistryStore.identity(site.key, site.api, site.jar)));
     }
 
     private static String encode(String value) {
