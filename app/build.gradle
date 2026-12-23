@@ -63,7 +63,6 @@ android {
 
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
-    implementation files('libs/quickjs-api.jar')
     implementation project(':domain-core')
     implementation project(':ysc-app')
     implementation "androidx.media3:media3-exoplayer:1.11.1"
