@@ -382,7 +382,7 @@ public class MainActivity extends Activity {
           org.json.JSONObject o=saved.getJSONObject(i);
           String name=o.getString("name").trim();
           String url=o.getString("url").trim();
-          if(name.isEmpty()||(!url.startsWith("http://")&&!url.startsWith("https://")))
+          if(name.isEmpty()||url.isEmpty())
             throw new org.json.JSONException("invalid channel name or primary URL");
           Channel c=new Channel(name,url,o.optString("group",""));
           org.json.JSONArray src=o.optJSONArray("sources");
@@ -395,9 +395,11 @@ public class MainActivity extends Activity {
               if(!(raw instanceof String))
                 throw new org.json.JSONException("invalid source entry at "+j);
               String u=((String)raw).trim();
-              if(!u.startsWith("http://")&&!u.startsWith("https://"))
-                throw new org.json.JSONException("invalid source URL at "+j);
-              if(!c.backups.contains(u))c.backups.add(u);
+              if(u.isEmpty())
+                throw new org.json.JSONException("empty source URL at "+j);
+              // Keep every saved route in its original order; do not deduplicate or
+              // restrict schemes supported by the playback engines.
+              c.backups.add(u);
             }
             if(c.backups.isEmpty())c.backups.add(c.url);
           }
