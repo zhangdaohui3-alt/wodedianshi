@@ -1,0 +1,22 @@
+plugins { id 'com.android.library' }
+
+android {
+    namespace = 'com.fongmi.android.tv.quickjs'
+    compileSdk 36
+    defaultConfig { minSdk 24; targetSdk 28 }
+    compileOptions {
+        coreLibraryDesugaringEnabled = true
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    buildFeatures { buildConfig = true }
+    lint { fatal 'NewApi' }
+}
+
+dependencies {
+    implementation project(':ysc-catvod')
+    implementation libs.quickjs.android
+    implementation libs.quickjs.java
+    coreLibraryDesugaring libs.desugar
+    testImplementation libs.junit
+}
