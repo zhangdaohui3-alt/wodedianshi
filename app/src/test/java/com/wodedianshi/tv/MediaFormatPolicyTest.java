@@ -62,6 +62,11 @@ public class MediaFormatPolicyTest {
         assertNull(MediaFormatPolicy.inferMimeType("https://cdn.example/movie?token=movie.mpd"));
     }
 
+    @Test public void directMp4ProgressiveUrlRemainsExtractorSniffed() {
+        assertNull(MediaFormatPolicy.inferMimeType(
+                "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"));
+    }
+
     @Test public void handlesInvalidAddresses() {
         assertNull(MediaFormatPolicy.inferMimeType(null));
         assertNull(MediaFormatPolicy.inferMimeType(""));
