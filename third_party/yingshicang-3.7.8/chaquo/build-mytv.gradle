@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.library'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace = 'com.fongmi.chaquo'
+    compileSdk 36
+    defaultConfig {
+        minSdk 24
+        targetSdk 28
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+        python {
+            version = "3.10"
+            def local = new Properties()
+            def config = rootProject.file('local.properties')
+            if (config.exists()) config.withInputStream { local.load(it) }
+            def executable = System.getenv('PYTHON_BUILD') ?: local.getProperty('python.build')
+            if (executable) buildPython(executable)
+            pip { install("-r", "requirements.txt") }
+        }
+    }
+    sourceSets.main.python.srcDirs = ["src/main/python"]
+    compileOptions {
+        coreLibraryDesugaringEnabled = true
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    buildFeatures { buildConfig = true }
+    lint { fatal 'NewApi' }
+}
+
+dependencies {
+    implementation project(':ysc-catvod')
+    coreLibraryDesugaring libs.desugar
+}
