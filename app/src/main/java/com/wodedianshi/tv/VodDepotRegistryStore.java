@@ -129,7 +129,7 @@ public final class VodDepotRegistryStore {
             if(sources!=null)for(VodSourceDefinition source:sources)if(source!=null)sourceIds.add(source.id);
             ArrayList<String> spiderIds=new ArrayList<>();
             if(spiders!=null)for(VodSpiderSiteConfig site:spiders)if(site!=null)
-                spiderIds.add(VodSpiderRegistryStore.identity(site.key,site.api,site.jar));
+                spiderIds.add(VodSpiderRegistryStore.identity(site));
             String display=clean(name);
             if(display.isEmpty())display=URI.create(normalized).getHost();
             Depot incoming=new Depot(stableId(normalized),display,normalized,true,
