@@ -65,16 +65,19 @@ public final class Net implements AutoCloseable {
     private final Set<NetSocket> sockets = ConcurrentHashMap.newKeySet();
     private final Set<WebSocket> oneShotSockets = ConcurrentHashMap.newKeySet();
     private final Net parent;
+    private final NetCache cache;
     private volatile boolean closed;
 
-    public Net() { this(null, null, null); }
-    public Net(Cookies cookies) { this(cookies, null, null); }
-    public Net(Cookies cookies, String siteKey) { this(cookies, siteKey, null); }
+    public Net() { this(null, null, null, false); }
+    public Net(Cookies cookies) { this(cookies, null, null, false); }
+    public Net(Cookies cookies, String siteKey) { this(cookies, siteKey, null, true); }
 
-    private Net(Cookies cookies, String siteKey, Net parent) {
+    private Net(Cookies cookies, String siteKey, Net parent, boolean persistentCache) {
         this.cookies = cookies;
         this.siteKey = siteKey;
         this.parent = parent;
+        this.cache = persistentCache && siteKey != null && !siteKey.trim().isEmpty()
+                ? new NetCache(new NetStore(siteKey)) : new NetCache();
     }
 
     public String getCookie(String url) {
@@ -86,6 +89,73 @@ public final class Net implements AutoCloseable {
     public boolean setCookie(String url, String cookie) {
         ensureOpen();
         return cookies != null && cookies.setCookie(url, cookie);
+    }
+
+    /** Cached JSON response with CatVod stale-while-revalidate semantics. */
+    public String cached(String key, String optionsJson, java.util.concurrent.Callable<String> loader)
+            throws Exception {
+        if (loader == null) throw new IllegalArgumentException("Cache loader is required");
+        try {
+            return cache.cached(key, CacheOptions.from(optionsJson), () -> loadCached(loader)).get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            InterruptedIOException failure = new InterruptedIOException("Thread interrupted");
+            failure.initCause(interrupted);
+            throw failure;
+        } catch (java.util.concurrent.ExecutionException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw new IllegalStateException(cause);
+        }
+    }
+
+    public CompletableFuture<String> cachedAsync(String key, String optionsJson,
+            java.util.function.Supplier<CompletableFuture<String>> loader) {
+        ensureOpen();
+        return cache.cached(key, CacheOptions.from(optionsJson), loader);
+    }
+
+    public String peek(String key) {
+        ensureOpen();
+        return cache.peek(key);
+    }
+
+    public void refresh(String key, String optionsJson, java.util.concurrent.Callable<String> loader) {
+        if (loader == null) throw new IllegalArgumentException("Cache loader is required");
+        ensureOpen();
+        CacheOptions options = CacheOptions.from(optionsJson);
+        cache.cached(key, new CacheOptions(options.ttl, false, options.persist),
+                () -> loadCached(loader)).whenComplete((value, error) -> { });
+    }
+
+    public void clearCache(String key) {
+        ensureOpen();
+        cache.clear(key);
+    }
+
+    public boolean invalidateCache(String key, String expected) {
+        ensureOpen();
+        return cache.invalidate(key, expected);
+    }
+
+    public void clearCache() {
+        clearCache(null);
+    }
+
+    private CompletableFuture<String> loadCached(java.util.concurrent.Callable<String> loader) {
+        CompletableFuture<String> result = new CompletableFuture<>();
+        java.util.concurrent.FutureTask<Void> task = new java.util.concurrent.FutureTask<>(() -> {
+            try { result.complete(loader.call()); }
+            catch (Throwable failure) {
+                if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+                result.completeExceptionally(failure);
+            }
+            return null;
+        });
+        result.whenComplete((value, error) -> { if (result.isCancelled()) task.cancel(true); });
+        STREAM_EXECUTOR.execute(task);
+        return result;
     }
 
     public String getUserAgent() { return "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 MyTV"; }
@@ -592,7 +662,7 @@ public final class Net implements AutoCloseable {
         // Match browser/OkHttp cookie semantics: scope cookies by host, path,
         // secure flag and expiry instead of the exact URL string. Each Spider
         // session still owns an independent jar and is closed with its parent.
-        Net child = new Net(new SessionCookies(), siteKey, this);
+        Net child = new Net(new SessionCookies(), siteKey, this, false);
         children.add(child);
         return child;
     }
@@ -887,6 +957,7 @@ public final class Net implements AutoCloseable {
             connections = new java.util.HashSet<>(active);
             active.clear();
         }
+        cache.close();
         for (Net child : children) child.close();
         children.clear();
         for (NetSocket socket : sockets) socket.cancel();
