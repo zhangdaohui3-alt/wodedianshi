@@ -88,7 +88,16 @@ tasks.register('generateApi28CompatSources') {
                 File output = new File(api28Generated, "${sourceSetName}/${relative}")
                 output.parentFile.mkdirs()
                 String source = sourceFile.getText('UTF-8')
-                output.setText(source.replace('Math.clamp(', 'com.fongmi.android.tv.utils.MathCompat.clamp('), 'UTF-8')
+                // API 28 host shims: keep upstream sources untouched and adapt only generated copies.
+                source = source.replace('Math.clamp(', 'com.fongmi.android.tv.utils.MathCompat.clamp(')
+                source = source.replace(
+                        'if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) builder.setRequestPromotedOngoing(true);',
+                        'try { builder.getClass().getMethod("setRequestPromotedOngoing", boolean.class).invoke(builder, true); } catch (ReflectiveOperationException ignored) {}')
+                source = source.replace('Files.readString(marker.toPath())',
+                        'new String(Files.readAllBytes(marker.toPath()), java.nio.charset.StandardCharsets.UTF_8)')
+                source = source.replace('Files.writeString(marker.toPath(), now + "\\n" + hash(target, "SHA-256") + "\\n" + identity)',
+                        'Files.write(marker.toPath(), (now + "\\n" + hash(target, "SHA-256") + "\\n" + identity).getBytes(java.nio.charset.StandardCharsets.UTF_8))')
+                output.setText(source, 'UTF-8')
             }
         }
     }
