@@ -2795,7 +2795,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private boolean isSpiderInActiveVodDepot(VodSpiderSiteConfig site){
     return activeVodDepot==null||(site!=null&&activeVodDepot.enabled
         &&activeVodDepot.spiderIdentities.contains(
-            VodSpiderRegistryStore.identity(site.key,site.api,site.jar)));
+            VodSpiderRegistryStore.identity(site)));
   }
   private void reloadActiveVodDepotRecord(){
     if(activeVodDepot==null)return;
@@ -3160,7 +3160,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
       for(VodSpiderRegistryStore.Entry entry:VodSpiderRegistryStore.loadAll(getApplicationContext())){
         if(entry!=null&&entry.site!=null&&depot.spiderIdentities.contains(
-            VodSpiderRegistryStore.identity(entry.site.key,entry.site.api,entry.site.jar))){
+            VodSpiderRegistryStore.identity(entry.site))){
           entries.add(entry);
           labels.add((entry.enabled?"[✓] ":"[○] ")+entry.site.name+" · Spider");
         }
@@ -3188,7 +3188,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                   VodSpiderRegistryStore.Entry entry=(VodSpiderRegistryStore.Entry)selected;
                   VodSpiderSiteConfig site=entry.site;
                   changed=VodSpiderRegistryStore.setEnabled(getApplicationContext(),
-                      site.key,site.api,site.jar,!entry.enabled);
+                      site,!entry.enabled);
                 }
                 uiHandler.post(()->{
                   if(isFinishing()||isDestroyed())return;
@@ -3506,10 +3506,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           VodSpiderRegistryStore.Entry entry=spiderSites.get(spiderIndex);
           if(action==2){
             if(vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
-            ok=VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api,entry.site.jar);
+            ok=VodSpiderRegistryStore.remove(this,entry.site);
           }else{
             boolean enable=action==0;
-            ok=VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,entry.site.jar,enable);
+            ok=VodSpiderRegistryStore.setEnabled(this,entry.site,enable);
             if(ok&&!enable&&vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
           }
         }
@@ -3540,7 +3540,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(which==0){
             worker.execute(()->{
               boolean enable=!entry.enabled;
-              boolean changed=VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,entry.site.jar,enable);
+              boolean changed=VodSpiderRegistryStore.setEnabled(this,entry.site,enable);
               if(!enable&&vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
               uiHandler.post(()->{
                 if(isFinishing()||isDestroyed())return;
@@ -3553,7 +3553,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           if(which==2){
             worker.execute(()->{
               if(vodSpiderSessions!=null)vodSpiderSessions.close(entry.site);
-              boolean removed=VodSpiderRegistryStore.remove(this,entry.site.key,entry.site.api,entry.site.jar);
+              boolean removed=VodSpiderRegistryStore.remove(this,entry.site);
               uiHandler.post(()->{
                 if(isFinishing()||isDestroyed())return;
                 toast(removed?"Spider配置已删除":"Spider删除未成功");
@@ -3566,7 +3566,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             String resultText=null;
             String failure=null;
             try{
-              if(!entry.enabled&&!VodSpiderRegistryStore.setEnabled(this,entry.site.key,entry.site.api,entry.site.jar,true))
+              if(!entry.enabled&&!VodSpiderRegistryStore.setEnabled(this,entry.site,true))
                 throw new IOException("无法启用 Spider 配置");
               if(vodSpiderSessions==null)throw new IOException("Spider 运行时尚未初始化");
               VodSpiderRuntime runtime=vodSpiderSessions.open(entry.site);
