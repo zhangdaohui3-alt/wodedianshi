@@ -60,6 +60,22 @@ jobs:
           sudo apt-get install -y autoconf pkgconf libtool ninja-build cmake gperf nasm patch unzip wget
           python -m pip install meson
 
+      - name: Diagnose locked patch bytes
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, json
+          recipe = Path('scripts/native')
+          patch = recipe / 'mpv-android.patch'
+          lock = json.loads((recipe / 'sources.lock.json').read_text())
+          actual = hashlib.sha256(patch.read_bytes()).hexdigest()
+          expected = lock['sources']['mpv-android']['patchSha256']
+          print(f'patch.bytes={patch.stat().st_size}')
+          print(f'patch.sha256.actual={actual}')
+          print(f'patch.sha256.lock={expected}')
+          print(f'patch.sha256.matches={actual == expected}')
+          PY
+
       - name: Prepare locked sources
         run: python scripts/native/prepare.py --destination "$RUNNER_TEMP/producer"
 
