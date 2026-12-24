@@ -190,6 +190,11 @@ public class HomeActivity extends EntryActivity implements NavigationBarView.OnI
             change(1);
         } else if (mManager.isVisible(1)) {
             change(0);
+        } else if (mBinding.navigation.getSelectedItemId() == R.id.setting) {
+            // A restored/hidden settings fragment can report isVisible(false) on
+            // some phone lifecycle paths. Back from the settings tab must still
+            // return to the VOD home instead of appearing to do nothing.
+            change(0);
         } else if (mManager.canBack(0)) {
             if (PlaybackService.isRunning()) Util.moveToBackground(this);
             else super.onBackInvoked();
