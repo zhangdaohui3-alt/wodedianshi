@@ -2,7 +2,7 @@ diff --git a/buildscripts/include/depinfo.sh b/buildscripts/include/depinfo.sh
 index d7e7369..0bbdf50 100755
 --- a/buildscripts/include/depinfo.sh
 +++ b/buildscripts/include/depinfo.sh
-@@ -67,9 +67,9 @@ dep_mpv_android=(mpv)
+@@ -67,8 +67,8 @@ dep_mpv_android=(mpv)
 
  # CI resolves these movable branches to immutable commits before selecting a cache.
  v_ci_ffmpeg=release-9.0-fongmi
@@ -15,7 +15,7 @@ diff --git a/buildscripts/scripts/ffmpeg.sh b/buildscripts/scripts/ffmpeg.sh
 index 90e6de2..4bbefd9 100755
 --- a/buildscripts/scripts/ffmpeg.sh
 +++ b/buildscripts/scripts/ffmpeg.sh
-@@ -45,7 +45,14 @@ if [ ! -f "$av3a_source/CMakeLists.txt" ]; then
+@@ -45,7 +45,10 @@ if [ ! -f "$av3a_source/CMakeLists.txt" ]; then
 	echo "FFmpeg source does not contain dependency/avs3a. Update the pinned FFmpeg branch." >&2
 	exit 1
  fi
