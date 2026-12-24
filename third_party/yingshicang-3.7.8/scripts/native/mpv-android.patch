@@ -2,7 +2,7 @@ diff --git a/buildscripts/include/depinfo.sh b/buildscripts/include/depinfo.sh
 index d7e7369..0bbdf50 100755
 --- a/buildscripts/include/depinfo.sh
 +++ b/buildscripts/include/depinfo.sh
-@@ -67,7 +67,7 @@ dep_mpv_android=(mpv)
+@@ -67,8 +67,8 @@ dep_mpv_android=(mpv)
  
  # CI resolves these movable branches to immutable commits before selecting a cache.
  v_ci_ffmpeg=release-9.0-fongmi
