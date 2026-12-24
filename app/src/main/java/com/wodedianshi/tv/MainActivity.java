@@ -1919,6 +1919,29 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     initialDiscoveryProgressPanel.setContentDescription("抓源进度，点击查看详情");
     initialDiscoveryProgressPanel.setOnClickListener(v->{
       if(!activityStarted||isFinishing()||isDestroyed())return;
+      if(getResources().getConfiguration().smallestScreenWidthDp>=600){
+        // Keep the established TV dialog and its remote behavior unchanged.
+        AlertDialog.Builder tvDetails=new AlertDialog.Builder(this)
+            .setTitle(initialDiscoveryProgressTitle.getText())
+            .setMessage(initialDiscoveryProgressDetail)
+            .setPositiveButton("关闭",null);
+        if(roomFullRebuildCompletedAt<=0L){
+          if(SourceUpdateActivityPolicy.isPlaybackActive())
+            tvDetails.setNeutralButton("停止直播，继续抓源",(d,w)->stopLiveForInitialDiscovery());
+          else tvDetails.setNeutralButton("立即续抓（保留进度）",(d,w)->resumeIdleInitialDiscovery());
+        }
+        AlertDialog tvDialog=tvDetails.create();
+        initialDiscoveryDetailsDialog=tvDialog;
+        tvDialog.setOnKeyListener((d,key,event)->{
+          if(event.getAction()==KeyEvent.ACTION_DOWN)pauseStableDiscovery();
+          return false;
+        });
+        tvDialog.setOnDismissListener(d->{if(initialDiscoveryDetailsDialog==tvDialog){
+          initialDiscoveryDetailsDialog=null;pauseStableDiscovery();
+        }});
+        tvDialog.show();
+        return;
+      }
       LinearLayout detailsRoot=new LinearLayout(this);
       detailsRoot.setOrientation(1);
       detailsRoot.setPadding(dp(12),dp(6),dp(12),dp(8));
@@ -1972,16 +1995,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }});
       dialog.show();
       if(dialog.getWindow()!=null){
-        boolean phoneDialog=getResources().getConfiguration().smallestScreenWidthDp<600;
-        if(phoneDialog){
-          int screenWidth=getResources().getDisplayMetrics().widthPixels;
-          int screenHeight=getResources().getDisplayMetrics().heightPixels;
-          dialog.getWindow().setLayout((int)(screenWidth*0.94f),
-              Math.max(dp(300),(int)(screenHeight*0.82f)));
-        }else{
-          // Preserve the existing TV dialog sizing and remote presentation.
-          dialog.getWindow().setLayout(-2,-2);
-        }
+        int screenWidth=getResources().getDisplayMetrics().widthPixels;
+        int screenHeight=getResources().getDisplayMetrics().heightPixels;
+        dialog.getWindow().setLayout((int)(screenWidth*0.94f),
+            Math.max(dp(300),(int)(screenHeight*0.82f)));
       }
       closeDetails.setOnClickListener(v->dialog.dismiss());
       closeDetails.setNextFocusRightId(continueDetails==null?closeDetails.getId():continueDetails.getId());
