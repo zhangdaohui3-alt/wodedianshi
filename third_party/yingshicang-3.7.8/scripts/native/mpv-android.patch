@@ -2,7 +2,7 @@ diff --git a/buildscripts/include/depinfo.sh b/buildscripts/include/depinfo.sh
 index d7e7369..0bbdf50 100755
 --- a/buildscripts/include/depinfo.sh
 +++ b/buildscripts/include/depinfo.sh
-@@ -68,7 +68,7 @@
+@@ -68,6 +68,6 @@
  # CI resolves these movable branches to immutable commits before selecting a cache.
  v_ci_ffmpeg=release-9.0-fongmi
 -v_ci_uavs3d=e72f7c34be2f4de725c1ae498e8c4f3559e99b5b
