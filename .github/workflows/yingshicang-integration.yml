@@ -55,7 +55,7 @@ jobs:
           props="$HOME/ysc-media3/media/libraries/decoder_ffmpeg/src/main/resources/META-INF/androidx.media3.decoder.ffmpeg/native-dependencies.properties"
           if [ ! -f "$props" ]; then
             mkdir -p "$(dirname "$props")"
-            printf '%s\n' '# CI compile-only stub; native playback libraries are built separately.' 'manifest.kind=ci-stub' 'android.ndk.version=30.0.16248370' > "$props"
+            printf '%s\\n' '# CI compile-only stub; native playback libraries are built separately.' 'manifest.kind=ci-stub' 'android.ndk.version=30.0.16248370' > "$props"
           fi
       - name: Cache Media3 Maven packages
         uses: actions/cache@v4
@@ -82,6 +82,13 @@ jobs:
         with:
           path: ~/ysc-media3/repo
           key: ysc-media3-repo-${{ hashFiles('third_party/yingshicang-3.7.8/scripts/media3/**', 'third_party/yingshicang-3.7.8/scripts/build_media3.py') }}
+      # Keep one signing identity across CI runs so users can install later APKs
+      # as updates instead of repeatedly uninstalling the previous build.
+      - name: Restore stable debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: mytv-debug-signing-v1-${{ runner.os }}
       - name: Prepare debug signing key
         run: |
           mkdir -p ~/.android
