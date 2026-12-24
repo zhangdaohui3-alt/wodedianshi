@@ -1775,14 +1775,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   // Cold start must land on the mainland-China directory, never the mixed global list.
   private String activeCategory="中国";
   private void makeUi(){
-    LinearLayout root=new LinearLayout(this);rootLayout=root;root.setOrientation(0);root.setPadding(dp(10),dp(8),dp(10),dp(8));root.setBackgroundColor(Color.rgb(8,13,24));
-    LinearLayout cats=new LinearLayout(this);categoryPane=cats;cats.setOrientation(1);cats.setBackgroundColor(Color.argb(78,16,24,40));
-    TextView logo=new TextView(this);logo.setText("我的\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(-1,dp(64)));
+    // Phones use a stacked layout: horizontal category strip, full-width channel list,
+    // then the player. The fixed 88dp + 220dp TV columns crushed portrait screens.
+    final boolean phoneLayout=getResources().getConfiguration().screenWidthDp<600;
+    LinearLayout root=new LinearLayout(this);rootLayout=root;root.setOrientation(phoneLayout?1:0);root.setPadding(dp(phoneLayout?4:10),dp(phoneLayout?4:8),dp(phoneLayout?4:10),dp(phoneLayout?4:8));root.setBackgroundColor(Color.rgb(8,13,24));
+    LinearLayout cats=new LinearLayout(this);categoryPane=cats;cats.setOrientation(phoneLayout?0:1);cats.setGravity(Gravity.CENTER_VERTICAL);cats.setBackgroundColor(Color.argb(78,16,24,40));
+    TextView logo=new TextView(this);logo.setText(phoneLayout?"我的电视":"我的\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(phoneLayout?16:21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(phoneLayout?dp(64):-1,phoneLayout?dp(48):dp(64)));
     // China is the default home directory; CCTV, satellite and local areas remain
     // available as focused subcategories, while HK/Macau/Taiwan and global stay separate.
     String[] names={"中国","收藏","点播","影视仓","HD","央视","卫视","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
-    LinearLayout catItems=new LinearLayout(this);categoryMenuItems=catItems;catItems.setOrientation(1);
-    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(getResources().getConfiguration().smallestScreenWidthDp<600?19:15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleCategoryMenuButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;if(name.equals("点播")){vodDialog();return;}if(name.equals("影视仓")){openYingShiCangHome();return;}activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeCategoryMenuBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}if(name.equals("国家地区")){
+    LinearLayout catItems=new LinearLayout(this);categoryMenuItems=catItems;catItems.setOrientation(phoneLayout?0:1);
+    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(phoneLayout?16:15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setMinWidth(phoneLayout?dp(68):0);x.setMinimumWidth(phoneLayout?dp(68):0);x.setPadding(dp(phoneLayout?9:4),0,dp(phoneLayout?9:4),0);styleCategoryMenuButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;if(name.equals("点播")){vodDialog();return;}if(name.equals("影视仓")){openYingShiCangHome();return;}activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeCategoryMenuBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}if(name.equals("国家地区")){
       // "国家地区" opens a picker rather than being a channel category; showing
       // the unmatched label as a filter made the entire saved list appear empty.
       activeCategory="全球频道";refresh();
@@ -1795,9 +1798,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       refresh();
       info.setText("正在显示保存的地方台；可继续选择全部地方台、省份或城市。");
       showProvinceDialog();return;
-    }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(-1,dp(43)));}
-    ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
-    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;showSettingsHome();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
+    }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(phoneLayout?dp(76):-1,phoneLayout?dp(48):dp(43)));}
+    if(phoneLayout){android.widget.HorizontalScrollView catScroll=new android.widget.HorizontalScrollView(this);catScroll.setHorizontalScrollBarEnabled(false);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(0,-1,1));}
+    else{ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));}
+    Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);settings.setTextSize(phoneLayout?15:14);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;showSettingsHome();});cats.addView(settings,new LinearLayout.LayoutParams(phoneLayout?dp(68):-1,dp(48)));
     LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.rgb(19,29,47));
     TextView title=new TextView(this);title.setText("频道列表");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(dp(8),dp(10),0,dp(8));channelPane.addView(title);
     search=new EditText(this);search.setSingleLine(true);search.setTextColor(Color.WHITE);search.setHintTextColor(Color.LTGRAY);search.setHint("搜索频道");search.setEnabled(false);channelPane.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -1981,7 +1985,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     actionsParams.leftMargin=dp(8);actionsParams.bottomMargin=dp(8);
     liveStage.addView(fullscreenActionsButton,actionsParams);fullscreenActionsButton.setVisibility(View.GONE);
     networkSpeedOverlay=new TextView(this);networkSpeedOverlay.setElevation(dp(2));networkSpeedOverlay.setTextColor(Color.WHITE);networkSpeedOverlay.setTextSize(13);networkSpeedOverlay.setTypeface(null,android.graphics.Typeface.BOLD);networkSpeedOverlay.setPadding(dp(10),dp(6),dp(10),dp(6));GradientDrawable speedBg=new GradientDrawable();speedBg.setColor(0x99000000);speedBg.setCornerRadius(dp(7));networkSpeedOverlay.setBackground(speedBg);networkSpeedOverlay.setText("接收 0 KB/s");networkSpeedOverlay.setVisibility(getSharedPreferences("mytv",0).getBoolean("show_network_speed",false)?View.VISIBLE:View.GONE);FrameLayout.LayoutParams speedParams=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);speedParams.rightMargin=dp(12);speedParams.bottomMargin=dp(12);liveStage.addView(networkSpeedOverlay,speedParams);main.addView(liveStage,new LinearLayout.LayoutParams(-1,0,1));
-    root.addView(cats,new LinearLayout.LayoutParams(dp(88),-1));root.addView(channelPane,new LinearLayout.LayoutParams(dp(220),-1));root.addView(main,new LinearLayout.LayoutParams(0,-1,1));setContentView(root);normalizeFrameLayoutChildren(root);
+    if(phoneLayout){root.addView(cats,new LinearLayout.LayoutParams(-1,dp(52)));root.addView(channelPane,new LinearLayout.LayoutParams(-1,0,0.46f));root.addView(main,new LinearLayout.LayoutParams(-1,0,0.54f));}
+    else{root.addView(cats,new LinearLayout.LayoutParams(dp(88),-1));root.addView(channelPane,new LinearLayout.LayoutParams(dp(220),-1));root.addView(main,new LinearLayout.LayoutParams(0,-1,1));}
+    setContentView(root);normalizeFrameLayoutChildren(root);
     search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int after){}public void onTextChanged(CharSequence s,int st,int before,int count){clearPendingRemoteZap();livePageIndex=0;if(pendingSearchRefresh!=null)uiHandler.removeCallbacks(pendingSearchRefresh);pendingSearchRefresh=()->refresh();uiHandler.postDelayed(pendingSearchRefresh,220);}public void afterTextChanged(android.text.Editable e){}});
     refresh();
     root.post(()->{if(!fullScreenPlayback&&root.findFocus()==null&&catItems.getChildCount()>0)catItems.getChildAt(0).requestFocus();});
@@ -9046,7 +9052,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       Button b=new Button(this);b.setTag(currentIndex);b.setTag(R.id.tag_channel_key,channelKey);
       b.setText((channelKey.equals(selectedKey)?"▶ ":"")+(favoriteSnapshot.contains(channelKey)?"★ ":"")+title+group);
       b.setContentDescription(channelKey.equals(selectedKey)?"当前正在播放："+title:title);
-      b.setTextSize(16);b.setMinHeight(dp(52));styleLiveChannelButton(b,Color.rgb(35,45,62));
+      b.setTextSize(getResources().getConfiguration().screenWidthDp<600?17:16);b.setMinHeight(dp(getResources().getConfiguration().screenWidthDp<600?48:52));styleLiveChannelButton(b,Color.rgb(35,45,62));
       b.setOnClickListener(v->playChannelByKey(channelKey,currentIndex));
       // Channel-list Right opens replay for the currently playing row.
       // Source selection remains on long-press and in the dedicated fullscreen source picker.
