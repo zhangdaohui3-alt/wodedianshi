@@ -1704,15 +1704,73 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       return false;
     }
   }
-  /** FongMi/TVBox-style grouped settings entry: keep source, playback and system controls discoverable. */
-  private void showSettingsHome(){
-    String[] groups={"影视仓与点播","直播源与频道","播放与画面","EPG与回看","家长控制与诊断"};
-    new AlertDialog.Builder(this).setTitle("设置中心")
-        .setItems(groups,(dialog,which)->showSettingsGroup(which))
-        .setNegativeButton("关闭",null).show();
+  /** Keep settings actions at the top so TV remotes and mouse users never have to reach a clipped footer. */
+  private LinearLayout settingsDialogHeader(String title, Button[] actions){
+    LinearLayout header=new LinearLayout(this);
+    header.setOrientation(1);
+    header.setPadding(dp(18),dp(8),dp(18),dp(4));
+    TextView heading=new TextView(this);
+    heading.setText(title);
+    heading.setTextColor(Color.WHITE);
+    heading.setTextSize(20);
+    heading.setTypeface(null,android.graphics.Typeface.BOLD);
+    heading.setGravity(Gravity.CENTER_VERTICAL);
+    header.addView(heading,new LinearLayout.LayoutParams(-1,dp(42)));
+    LinearLayout row=new LinearLayout(this);
+    row.setOrientation(0);
+    Button first=new Button(this);
+    first.setAllCaps(false);
+    first.setText(actions.length>2?"返回设置中心":"关闭");
+    first.setTextColor(Color.WHITE);
+    first.setTextSize(14);
+    first.setFocusable(true);
+    first.setMinHeight(dp(44));
+    first.setMinimumHeight(dp(44));
+    styleTvButton(first,Color.rgb(35,55,78));
+    row.addView(first,new LinearLayout.LayoutParams(0,dp(46),1));
+    Button second=null;
+    if(actions.length>2){
+      second=new Button(this);
+      second.setAllCaps(false);
+      second.setText("关闭");
+      second.setTextColor(Color.WHITE);
+      second.setTextSize(14);
+      second.setFocusable(true);
+      second.setMinHeight(dp(44));
+      second.setMinimumHeight(dp(44));
+      styleTvButton(second,Color.rgb(35,55,78));
+      LinearLayout.LayoutParams secondParams=new LinearLayout.LayoutParams(0,dp(46),1);
+      secondParams.leftMargin=dp(8);
+      row.addView(second,secondParams);
+      first.setNextFocusRightId(second.getId());
+      second.setNextFocusLeftId(first.getId());
+    }
+    header.addView(row,new LinearLayout.LayoutParams(-1,dp(48)));
+    actions[0]=first;
+    if(actions.length>1)actions[1]=second;
+    return header;
   }
 
-  /** Each group is a short, remote-friendly page; existing actions remain unchanged. */
+  private void showSettingsHome(){
+    String[] groups={"影视仓与点播","直播源与频道","播放与画面","EPG与回看","家长控制与诊断"};
+    Button[] actions=new Button[2];
+    LinearLayout header=settingsDialogHeader("设置中心",actions);
+    AlertDialog dialog=new AlertDialog.Builder(this).setCustomTitle(header)
+        .setItems(groups,(d,which)->showSettingsGroup(which)).create();
+    actions[0].setOnClickListener(v->dialog.dismiss());
+    dialog.setOnShowListener(d->{
+      android.widget.ListView listView=dialog.getListView();
+      if(listView!=null){
+        if(listView.getId()==View.NO_ID)listView.setId(View.generateViewId());
+        actions[0].setNextFocusDownId(listView.getId());
+        listView.setNextFocusUpId(actions[0].getId());
+      }
+      actions[0].requestFocus();
+    });
+    dialog.show();
+  }
+
+  /** Each group is a short, remote-friendly page; navigation actions stay visible above the scrollable list. */
   private void showSettingsGroup(int group){
     String[] items;
     switch(group){
@@ -1732,9 +1790,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         items=new String[]{"儿童锁与时段管理","云端家长锁设置","查看播放诊断记录"};
         break;
     }
-    new AlertDialog.Builder(this)
-        .setTitle(new String[]{"影视仓与点播","直播源与频道","播放与画面","EPG与回看","家长控制与诊断"}[Math.max(0,Math.min(4,group))])
-        .setItems(items,(dialog,which)->{
+    String title=new String[]{"影视仓与点播","直播源与频道","播放与画面","EPG与回看","家长控制与诊断"}[Math.max(0,Math.min(4,group))];
+    Button[] actions=new Button[2];
+    LinearLayout header=settingsDialogHeader(title,actions);
+    AlertDialog dialog=new AlertDialog.Builder(this).setCustomTitle(header)
+        .setItems(items,(d,which)->{
           if(group==0){
             if(which==0)openYingShiCangHome();
             else if(which==1)manageVodDepots();
@@ -1767,9 +1827,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             else if(which==1)configureRemoteParentLock();
             else if(which==2)showLiveDiagnostics();
           }
-        })
-        .setNegativeButton("返回设置中心",(dialog,which)->showSettingsHome())
-        .setNeutralButton("关闭",null).show();
+        }).create();
+    actions[0].setOnClickListener(v->{dialog.dismiss();showSettingsHome();});
+    actions[1].setOnClickListener(v->dialog.dismiss());
+    dialog.setOnShowListener(d->{
+      android.widget.ListView listView=dialog.getListView();
+      if(listView!=null){
+        if(listView.getId()==View.NO_ID)listView.setId(View.generateViewId());
+        actions[0].setNextFocusDownId(listView.getId());
+        actions[1].setNextFocusDownId(listView.getId());
+        listView.setNextFocusUpId(actions[0].getId());
+      }
+      actions[0].requestFocus();
+    });
+    dialog.show();
   }
 
   // Cold start must land on the mainland-China directory, never the mixed global list.
