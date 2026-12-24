@@ -100,20 +100,21 @@ jobs:
           apks = sorted(Path("app/build/outputs/apk/debug").glob("*.apk"))
           if not apks:
               raise SystemExit("No debug APKs were produced")
-          required = (
-              "lib/armeabi-v7a/",
-              "lib/arm64-v8a/",
-          )
           for apk in apks:
+              if "arm64-v8a" in apk.name:
+                  abis = ["arm64-v8a"]
+              elif "armeabi-v7a" in apk.name:
+                  abis = ["armeabi-v7a"]
+              else:
+                  abis = ["armeabi-v7a", "arm64-v8a"]
               with ZipFile(apk) as z:
-                  names = z.namelist()
-                  for abi in required:
-                      if not any(name.startswith(abi) for name in names):
-                          continue
-                  native = [name for name in names if name.endswith(".so") and ("/libmpv" in name or "/libavcodec" in name or "/libavformat" in name or "/libavutil" in name)]
-                  if not native:
-                      raise SystemExit(f"{apk.name}: MPV/FFmpeg native libraries are absent")
-                  print(f"{apk.name}: {apk.stat().st_size} bytes; {len(native)} MPV/FFmpeg native libraries")
+                  names = set(z.namelist())
+                  for abi in abis:
+                      required = [f"lib/{abi}/libffmpeg.so", f"lib/{abi}/libmpv.so", f"lib/{abi}/libplayer.so"]
+                      missing = [name for name in required if name not in names]
+                      if missing:
+                          raise SystemExit(f"{apk.name}: missing native playback libraries: {missing}")
+                  print(f"{apk.name}: {apk.stat().st_size} bytes; verified ABIs: {', '.join(abis)}; MPV + FFmpeg + JNI present")
           PY
       - uses: actions/upload-artifact@v4
         with:
