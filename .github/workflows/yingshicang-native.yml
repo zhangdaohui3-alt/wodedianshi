@@ -12,6 +12,7 @@ on:
       - migration/yingshicang-3.7.8
     paths:
       - 'third_party/yingshicang-3.7.8/scripts/native/**'
+      - 'third_party/yingshicang-3.7.8/scripts/native/sources.lock.json'
       - 'third_party/yingshicang-3.7.8/scripts/media3/**'
       - 'third_party/yingshicang-3.7.8/scripts/prepare_media.py'
       - 'third_party/yingshicang-3.7.8/scripts/sync_media3_native.py'
@@ -120,7 +121,7 @@ jobs:
             cp -a "$RUNNER_TEMP/media/libraries/$path" "$out/libraries/$path"
           done
           cp "$RUNNER_TEMP/native-build.json" "$out/"
-          grep -E '\.commit=|\.patch\.sha256=|\.dirty=' "$out/libraries/decoder_ffmpeg/src/main/resources/META-INF/androidx.media3.decoder.ffmpeg/native-dependencies.properties" \
+          grep -E '\\.commit=|\\.patch\\.sha256=|\\.dirty=' "$out/libraries/decoder_ffmpeg/src/main/resources/META-INF/androidx.media3.decoder.ffmpeg/native-dependencies.properties" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
