@@ -1919,15 +1919,46 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     initialDiscoveryProgressPanel.setContentDescription("抓源进度，点击查看详情");
     initialDiscoveryProgressPanel.setOnClickListener(v->{
       if(!activityStarted||isFinishing()||isDestroyed())return;
-      AlertDialog.Builder details=new AlertDialog.Builder(this).setTitle(initialDiscoveryProgressTitle.getText())
-          .setMessage(initialDiscoveryProgressDetail)
-          .setPositiveButton("关闭",null);
+      LinearLayout detailsRoot=new LinearLayout(this);
+      detailsRoot.setOrientation(1);
+      detailsRoot.setPadding(dp(12),dp(6),dp(12),dp(8));
+      ScrollView detailsScroll=new ScrollView(this);
+      detailsScroll.setFillViewport(false);
+      detailsScroll.setFocusable(true);
+      detailsScroll.setFocusableInTouchMode(true);
+      TextView detailsText=new TextView(this);
+      detailsText.setText(initialDiscoveryProgressDetail);
+      detailsText.setTextSize(14);
+      detailsText.setTextColor(Color.WHITE);
+      detailsText.setLineSpacing(dp(2),1.0f);
+      detailsText.setPadding(dp(2),dp(4),dp(2),dp(12));
+      detailsScroll.addView(detailsText,new ScrollView.LayoutParams(-1,-2));
+      detailsRoot.addView(detailsScroll,new LinearLayout.LayoutParams(-1,0,1f));
+      LinearLayout actionRow=new LinearLayout(this);
+      actionRow.setOrientation(0);
+      actionRow.setGravity(Gravity.CENTER_VERTICAL);
+      actionRow.setPadding(0,dp(8),0,0);
+      Button closeDetails=new Button(this);
+      closeDetails.setText("关闭");
+      closeDetails.setAllCaps(false);
+      closeDetails.setTextSize(14);
+      styleTvButton(closeDetails,Color.rgb(65,78,96));
+      actionRow.addView(closeDetails,new LinearLayout.LayoutParams(0,dp(46),1f));
+      Button continueDetails=null;
       if(roomFullRebuildCompletedAt<=0L){
-        if(SourceUpdateActivityPolicy.isPlaybackActive())
-          details.setNeutralButton("停止直播，继续抓源",(d,w)->stopLiveForInitialDiscovery());
-        else details.setNeutralButton("立即续抓（保留进度）",(d,w)->resumeIdleInitialDiscovery());
+        continueDetails=new Button(this);
+        continueDetails.setText(SourceUpdateActivityPolicy.isPlaybackActive()
+            ?"停止直播，继续抓源":"立即续抓（保留进度）");
+        continueDetails.setAllCaps(false);
+        continueDetails.setTextSize(13);
+        styleTvButton(continueDetails,Color.rgb(26,100,160));
+        LinearLayout.LayoutParams continueParams=new LinearLayout.LayoutParams(0,dp(46),1f);
+        continueParams.leftMargin=dp(8);
+        actionRow.addView(continueDetails,continueParams);
       }
-      AlertDialog dialog=details.create();
+      detailsRoot.addView(actionRow,new LinearLayout.LayoutParams(-1,dp(54)));
+      AlertDialog dialog=new AlertDialog.Builder(this).setTitle(initialDiscoveryProgressTitle.getText())
+          .setView(detailsRoot).create();
       initialDiscoveryDetailsDialog=dialog;
       dialog.setOnKeyListener((d,key,event)->{
         if(event.getAction()==KeyEvent.ACTION_DOWN)pauseStableDiscovery();
@@ -1937,11 +1968,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         initialDiscoveryDetailsDialog=null;pauseStableDiscovery();
       }});
       dialog.show();
-      View messageView=dialog.findViewById(android.R.id.message);
-      if(messageView!=null)messageView.setOnTouchListener((messageTarget,event)->{
-        if(event.getActionMasked()==MotionEvent.ACTION_DOWN)pauseStableDiscovery();
-        return false;
-      });
+      if(dialog.getWindow()!=null){
+        int screenHeight=getResources().getDisplayMetrics().heightPixels;
+        dialog.getWindow().setLayout(-1,Math.max(dp(300),(int)(screenHeight*0.82f)));
+      }
+      closeDetails.setOnClickListener(v->dialog.dismiss());
+      closeDetails.setNextFocusRightId(continueDetails==null?closeDetails.getId():continueDetails.getId());
+      if(continueDetails!=null){
+        Button action=continueDetails;
+        action.setOnClickListener(v->{
+          dialog.dismiss();
+          if(SourceUpdateActivityPolicy.isPlaybackActive())stopLiveForInitialDiscovery();
+          else resumeIdleInitialDiscovery();
+        });
+        action.setNextFocusLeftId(closeDetails.getId());
+        closeDetails.setNextFocusRightId(action.getId());
+      }
+      detailsScroll.setNextFocusDownId(closeDetails.getId());
+      closeDetails.setNextFocusUpId(detailsScroll.getId());
+      if(continueDetails!=null)continueDetails.setNextFocusUpId(detailsScroll.getId());
+      closeDetails.requestFocus();
     });
     // The entire progress card is one remote/touch target; neither the title
     // nor the progress bar should take focus away from its click action.
