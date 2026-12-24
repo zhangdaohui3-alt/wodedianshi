@@ -2000,11 +2000,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         dialog.getWindow().setLayout((int)(screenWidth*0.94f),
             Math.max(dp(300),(int)(screenHeight*0.82f)));
       }
-      closeDetails.setOnClickListener(v->dialog.dismiss());
+      closeDetails.setOnClickListener(clickedView->dialog.dismiss());
       closeDetails.setNextFocusRightId(continueDetails==null?closeDetails.getId():continueDetails.getId());
       if(continueDetails!=null){
         Button action=continueDetails;
-        action.setOnClickListener(v->{
+        action.setOnClickListener(clickedView->{
           dialog.dismiss();
           if(SourceUpdateActivityPolicy.isPlaybackActive())stopLiveForInitialDiscovery();
           else resumeIdleInitialDiscovery();
