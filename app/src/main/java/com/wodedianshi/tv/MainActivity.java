@@ -1972,8 +1972,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }});
       dialog.show();
       if(dialog.getWindow()!=null){
-        int screenHeight=getResources().getDisplayMetrics().heightPixels;
-        dialog.getWindow().setLayout(-1,Math.max(dp(300),(int)(screenHeight*0.82f)));
+        boolean phoneDialog=getResources().getConfiguration().smallestScreenWidthDp<600;
+        if(phoneDialog){
+          int screenWidth=getResources().getDisplayMetrics().widthPixels;
+          int screenHeight=getResources().getDisplayMetrics().heightPixels;
+          dialog.getWindow().setLayout((int)(screenWidth*0.94f),
+              Math.max(dp(300),(int)(screenHeight*0.82f)));
+        }else{
+          // Preserve the existing TV dialog sizing and remote presentation.
+          dialog.getWindow().setLayout(-2,-2);
+        }
       }
       closeDetails.setOnClickListener(v->dialog.dismiss());
       closeDetails.setNextFocusRightId(continueDetails==null?closeDetails.getId():continueDetails.getId());
