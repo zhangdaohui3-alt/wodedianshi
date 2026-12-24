@@ -59,6 +59,14 @@ android {
         targetCompatibility JavaVersion.VERSION_21
         coreLibraryDesugaringEnabled true
     }
+    // Media3 MPV and LibVLC both ship the Android C++ shared runtime.
+    // Package one shared runtime per ABI to avoid duplicate libc++_shared.so entries.
+    packaging {
+        jniLibs {
+            pickFirsts += ['**/libc++_shared.so']
+        }
+    }
+
 }
 
 dependencies {
