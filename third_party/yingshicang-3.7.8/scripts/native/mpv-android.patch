@@ -3,7 +3,7 @@ index d7e7369..0bbdf50 100755
 --- a/buildscripts/include/depinfo.sh
 +++ b/buildscripts/include/depinfo.sh
 @@ -67,8 +67,8 @@ dep_mpv_android=(mpv)
-
+ 
  # CI resolves these movable branches to immutable commits before selecting a cache.
  v_ci_ffmpeg=release-9.0-fongmi
 -v_ci_uavs3d=e72f7c34be2f4de725c1ae498e8c4f3559e99b5b
@@ -31,13 +31,12 @@ index 90e6de2..4bbefd9 100755
 +android_cmake_setup "$av3a_source" "$av3a_build" -DBUILD_SHARED_LIBS=OFF "${av3a_extra[@]}"
  android_cmake_build "$av3a_build"
  android_cmake_install "$av3a_build"
-
 diff --git a/buildscripts/scripts/mbedtls.sh b/buildscripts/scripts/mbedtls.sh
 --- a/buildscripts/scripts/mbedtls.sh
 +++ b/buildscripts/scripts/mbedtls.sh
 @@ -21,4 +21,4 @@
  # since 3.6.6 mbedTLS defaults to /dev/random, which is known to block unnecessarily
  ./scripts/config.py set MBEDTLS_PLATFORM_DEV_RANDOM '"/dev/urandom"'
-
+ 
 -make -j$cores no_test
 +make -j$cores no_test CFLAGS="${CFLAGS:-} -fPIC"
