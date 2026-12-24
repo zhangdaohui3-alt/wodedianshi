@@ -1926,6 +1926,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       detailsScroll.setFillViewport(false);
       detailsScroll.setFocusable(true);
       detailsScroll.setFocusableInTouchMode(true);
+      detailsScroll.setId(View.generateViewId());
       TextView detailsText=new TextView(this);
       detailsText.setText(initialDiscoveryProgressDetail);
       detailsText.setTextSize(14);
@@ -1940,6 +1941,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       actionRow.setPadding(0,dp(8),0,0);
       Button closeDetails=new Button(this);
       closeDetails.setText("关闭");
+      closeDetails.setId(View.generateViewId());
       closeDetails.setAllCaps(false);
       closeDetails.setTextSize(14);
       styleTvButton(closeDetails,Color.rgb(65,78,96));
@@ -1947,6 +1949,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       Button continueDetails=null;
       if(roomFullRebuildCompletedAt<=0L){
         continueDetails=new Button(this);
+        continueDetails.setId(View.generateViewId());
         continueDetails.setText(SourceUpdateActivityPolicy.isPlaybackActive()
             ?"停止直播，继续抓源":"立即续抓（保留进度）");
         continueDetails.setAllCaps(false);
