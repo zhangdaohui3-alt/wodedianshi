@@ -1720,22 +1720,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     row.setOrientation(0);
     Button first=new Button(this);
     first.setAllCaps(false);
-    first.setText(actions.length>2?"返回设置中心":"关闭");
+    first.setText(actions.length>1?"返回设置中心":"关闭");
     first.setTextColor(Color.WHITE);
     first.setTextSize(14);
     first.setFocusable(true);
+    first.setId(View.generateViewId());
     first.setMinHeight(dp(44));
     first.setMinimumHeight(dp(44));
     styleTvButton(first,Color.rgb(35,55,78));
     row.addView(first,new LinearLayout.LayoutParams(0,dp(46),1));
     Button second=null;
-    if(actions.length>2){
+    if(actions.length>1){
       second=new Button(this);
       second.setAllCaps(false);
       second.setText("关闭");
       second.setTextColor(Color.WHITE);
       second.setTextSize(14);
       second.setFocusable(true);
+      second.setId(View.generateViewId());
       second.setMinHeight(dp(44));
       second.setMinimumHeight(dp(44));
       styleTvButton(second,Color.rgb(35,55,78));
@@ -1753,7 +1755,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
   private void showSettingsHome(){
     String[] groups={"影视仓与点播","直播源与频道","播放与画面","EPG与回看","家长控制与诊断"};
-    Button[] actions=new Button[2];
+    Button[] actions=new Button[1];
     LinearLayout header=settingsDialogHeader("设置中心",actions);
     AlertDialog dialog=new AlertDialog.Builder(this).setCustomTitle(header)
         .setItems(groups,(d,which)->showSettingsGroup(which)).create();
