@@ -35,7 +35,6 @@ index 90e6de2..4bbefd9 100755
 diff --git a/buildscripts/scripts/mbedtls.sh b/buildscripts/scripts/mbedtls.sh
 --- a/buildscripts/scripts/mbedtls.sh
 +++ b/buildscripts/scripts/mbedtls.sh
-+++ b/buildscripts/scripts/mbedtls.sh
 @@ -19,6 +19,6 @@
  fi
  
