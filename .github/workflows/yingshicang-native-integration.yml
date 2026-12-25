@@ -110,7 +110,7 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
-          apks = sorted(Path("app/build/outputs/apk/debug").glob("*.apk"))
+          apks = sorted(Path("app/build/outputs/apk").rglob("*.apk"))
           if not apks:
               raise SystemExit("No debug APKs were produced")
           for apk in apks:
