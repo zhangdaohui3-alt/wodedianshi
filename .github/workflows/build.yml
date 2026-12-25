@@ -181,7 +181,7 @@ jobs:
             done
           }
           # Run the pure-Java domain suite explicitly; testDebugUnitTest only covers the Android app module.
-          run_gradle_with_transient_retry :domain-core:test testDebugUnitTest assembleDebug
+          run_gradle_with_transient_retry -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" :domain-core:test testDebugUnitTest assembleDebug
 
       - name: Validate universal and ABI APKs
         id: validate_apks
