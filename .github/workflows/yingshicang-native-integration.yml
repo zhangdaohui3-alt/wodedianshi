@@ -119,7 +119,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: mytv-yingshicang-7.52-native-debug
+          name: mytv-yingshicang-7.53-native-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
