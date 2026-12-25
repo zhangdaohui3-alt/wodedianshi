@@ -19,6 +19,7 @@ on:
       - 'third_party/yingshicang-3.7.8/.github/workflows/native.yml'
       - '.github/workflows/yingshicang-native.yml'
       - '.github/workflows/yingshicang-native-integration.yml'
+      - 'app/build.gradle'
   workflow_dispatch:
 
 permissions:
