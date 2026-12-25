@@ -87,6 +87,8 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
     @Override
     protected void initView() {
         EventBus.getDefault().register(this);
+        mBinding.toolbar.setNavigationIcon(R.drawable.ic_control_back);
+        mBinding.toolbar.setNavigationOnClickListener(v -> getRoot().change(0));
         mBinding.vodUrl.setText(VodConfig.getDesc());
         mBinding.liveUrl.setText(LiveConfig.getDesc());
         mBinding.wallUrl.setText(WallConfig.getDesc());
