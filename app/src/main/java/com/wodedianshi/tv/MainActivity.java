@@ -2981,6 +2981,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   /** Launch the complete embedded YingShiCang 3.7.8 TV interface as its own business branch. */
   private void openYingShiCangHome(){
     try{
+      // Prefer the separately installed YingShiCang app so its updates never replace MyTV.
+      Intent standalone=getPackageManager().getLaunchIntentForPackage("com.wodedianshi.yingshicang");
+      if(standalone!=null){
+        standalone.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(standalone);
+        return;
+      }
+      // Keep the embedded copy as a safe first-install fallback until the standalone app is installed.
       Intent intent=new Intent();
       intent.setClassName(this,"com.fongmi.android.tv.ui.activity.HomeActivity");
       startActivity(intent);
