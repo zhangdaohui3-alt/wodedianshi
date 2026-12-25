@@ -736,16 +736,30 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
     }
 
     /**
-     * The rows no longer fit one screen everywhere (50dp each since 2026-12-07), and the scroll container brings in
-     * only the row that took the focus: coming back up, the group's heading above it, or the top of the page above
-     * the first row, stayed cut off. Brings that in too; the row is right under it and stays on screen.
+     * Keep the focused row and its group heading visible in both directions.
+     * The old implementation only corrected upward movement; on long source/settings pages
+     * the D-pad could move focus down while the lower options remained outside the viewport.
      */
     private void showHeading(Page item, View row) {
         if (!row.isFocused() || item.group == null) return;
         int index = item.group.indexOfChild(row);
         View above = index > 0 ? item.group.getChildAt(index - 1) : null;
-        int top = index <= 0 ? 0 : above != null && !above.isFocusable() && above.getVisibility() == View.VISIBLE ? item.group.getTop() + above.getTop() : -1;
-        if (top >= 0 && top < mBinding.sectionScroll.getScrollY()) mBinding.sectionScroll.smoothScrollTo(0, top);
+        int headingTop = index <= 0 ? 0 : above != null && !above.isFocusable() && above.getVisibility() == View.VISIBLE
+                ? item.group.getTop() + above.getTop() : -1;
+        int rowTop = item.group.getTop() + row.getTop();
+        int rowBottom = rowTop + row.getHeight();
+        int scrollY = mBinding.sectionScroll.getScrollY();
+        int viewportBottom = scrollY + mBinding.sectionScroll.getHeight();
+        int target = scrollY;
+        if (rowTop < scrollY) {
+            target = headingTop >= 0 ? headingTop : rowTop;
+        } else if (rowBottom > viewportBottom) {
+            target = rowBottom - mBinding.sectionScroll.getHeight() + ResUtil.dp2px(12);
+            if (headingTop >= 0 && headingTop > target) target = headingTop;
+        }
+        View content = mBinding.sectionScroll.getChildAt(0);
+        if (content != null) target = Math.max(0, Math.min(target, content.getHeight() - mBinding.sectionScroll.getHeight()));
+        if (target != scrollY) mBinding.sectionScroll.smoothScrollTo(0, target);
     }
 
     private void fitShortScreen() {
