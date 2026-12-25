@@ -12,6 +12,7 @@ android {
         targetSdk 28
         versionCode 800
         versionName '8.00'
+        // First post-7.x device-test release; keep the 7.52 baseline untouched.
         // Android TV boxes use ARM; retain both 32-bit and 64-bit ARM for older Dangbei models.
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
