@@ -1767,9 +1767,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private void makeUi(){
     // Phone layout changes only the live home shell; Leanback TV retains the original 7.52 geometry.
     final boolean phoneLayout=!getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK);
-    LinearLayout root=new LinearLayout(this);rootLayout=root;root.setOrientation(phoneLayout?1:0);root.setPadding(dp(phoneLayout?4:10),dp(phoneLayout?4:8),dp(phoneLayout?4:10),dp(phoneLayout?4:10));root.setBackgroundColor(Color.rgb(8,13,24));
+    LinearLayout root=new LinearLayout(this);rootLayout=root;root.setOrientation(phoneLayout?1:0);root.setPadding(dp(phoneLayout?4:10),dp(phoneLayout?4:8),dp(phoneLayout?4:10),dp(phoneLayout?4:8));root.setBackgroundColor(Color.rgb(8,13,24));
     LinearLayout cats=new LinearLayout(this);categoryPane=cats;cats.setOrientation(phoneLayout?0:1);cats.setGravity(Gravity.CENTER_VERTICAL);cats.setBackgroundColor(Color.argb(78,16,24,40));
-    TextView logo=new TextView(this);logo.setText(phoneLayout?"我的电视":"我的\\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(phoneLayout?16:21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(phoneLayout?dp(64):-1,phoneLayout?dp(48):dp(64)));
+    TextView logo=new TextView(this);logo.setText(phoneLayout?"我的电视":"我的\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(phoneLayout?16:21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(phoneLayout?dp(64):-1,phoneLayout?dp(48):dp(64)));
     // China is the default home directory; CCTV, satellite and local areas remain
     // available as focused subcategories, while HK/Macau/Taiwan and global stay separate.
     String[] names={"中国","收藏","点播","影视仓","HD","央视","卫视","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
