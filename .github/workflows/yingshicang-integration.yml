@@ -1,4 +1,5 @@
 name: YingShiCang embedded integration check
+# Final phone/TV dual-flavor build after wiring the upstream mobile manifest and navigation.
 on:
   push:
     branches:
