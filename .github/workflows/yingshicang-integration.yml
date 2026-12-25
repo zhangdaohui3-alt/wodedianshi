@@ -101,11 +101,30 @@ jobs:
           PYTHON_BUILD: ${{ steps.python.outputs.python-path }}
         run: |
           gradle :app:assembleLeanbackDebug :app:assembleMobileDebug :app:testLeanbackDebugUnitTest :app:testMobileDebugUnitTest --stacktrace --no-daemon
+      - name: Name phone and TV APKs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+          source = Path("app/build/outputs/apk")
+          output = Path("dist")
+          output.mkdir(exist_ok=True)
+          apks = sorted(source.rglob("*.apk"))
+          if not apks:
+              raise SystemExit("No APKs found for phone/TV variants")
+          for apk in apks:
+              flavor = "phone" if "mobile" in apk.parts else "tv"
+              name = apk.name.lower()
+              abi = "armv7" if "armeabi-v7a" in name else "arm64" if "arm64-v8a" in name else "universal"
+              target = output / f"7.56-{flavor}-{abi}.apk"
+              shutil.copy2(apk, target)
+              print(f"{target}: {target.stat().st_size} bytes")
+          PY
       - name: Upload embedded APKs
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: mytv-yingshicang-7.56-phone-tv-debug
-          path: app/build/outputs/apk/**/*.apk
+          path: dist/*.apk
           if-no-files-found: error
           retention-days: 14
