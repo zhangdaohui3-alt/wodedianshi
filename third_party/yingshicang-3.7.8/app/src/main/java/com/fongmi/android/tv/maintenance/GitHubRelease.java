@@ -21,11 +21,11 @@ import java.util.Set;
 
 /** The public, published release and its existing multi-ABI publication manifest. */
 public final class GitHubRelease {
-    public static final String API_URL = "https://api.github.com/repos/LuckyWDGS/YingShiCang/releases/latest";
+    public static final String API_URL = "https://api.github.com/repos/zhangdaohui3-alt/wodedianshi/releases/tags/ysc-latest";
     public static final int MAX_RELEASE_BYTES = 1_048_576;
     public static final int MAX_MANIFEST_BYTES = 262_144;
     private static final long MAX_APK_BYTES = 300_000_000;
-    private static final String WEB_ROOT = "https://github.com/LuckyWDGS/YingShiCang/releases/";
+    private static final String WEB_ROOT = "https://github.com/zhangdaohui3-alt/wodedianshi/releases/";
     private static final String API_ROOT = "https://api.github.com/repos/LuckyWDGS/YingShiCang/releases/";
     private static final String MANIFEST = "release-manifest.json";
     private static final String NO_NOTES = "此版本未提供更新说明。";
@@ -112,8 +112,9 @@ public final class GitHubRelease {
                 throw new IOException("不支持此版本清单格式");
             if (!string(value, "versionName").equals(versionName))
                 throw new IOException("更新清单版本与发布标签不符");
+            String manifestFlavor = string(value, "flavor");
             if (appId == null || flavor == null || !string(value, "applicationId").equals(appId)
-                    || !string(value, "flavor").equals(flavor))
+                    || !(manifestFlavor.equals(flavor) || manifestFlavor.equals("multi")))
                 throw new IOException("更新不属于当前应用或设备版本");
             if (value.has("releaseUrl") && !string(value, "releaseUrl").equals(WEB_ROOT + "tag/" + tag))
                 throw new IOException("版本清单不属于当前正式版本");
@@ -129,6 +130,9 @@ public final class GitHubRelease {
                 JsonObject item = element.getAsJsonObject();
                 String abi = string(item, "abi");
                 if (!knownAbi(abi)) throw new IOException("版本清单包含未知处理器架构");
+                String packageFlavor = item.has("flavor") ? string(item, "flavor") : manifestFlavor;
+                if (!packageFlavor.equals("leanback") && !packageFlavor.equals("mobile"))
+                    throw new IOException("版本清单包含未知设备版本");
                 String file = string(item, "file");
                 if (!safeFile(file) || !file.endsWith(".apk")) throw new IOException("安装包文件名无效");
                 Asset asset = assets.get(file);
@@ -138,11 +142,12 @@ public final class GitHubRelease {
                 if (!sha.matches("[a-fA-F0-9]{64}")) throw new IOException("安装包 SHA-256 格式错误");
                 if (size != asset.size || asset.sha256 != null && !asset.sha256.equalsIgnoreCase(sha))
                     throw new IOException("安装包大小或 SHA-256 与 GitHub 附件不符");
-                if (!files.add(file) || available.containsKey(abi)) throw new IOException("版本清单包含重复的安装包或处理器架构");
+                String packageKey = packageFlavor + "|" + abi;
+                if (!files.add(file) || available.containsKey(packageKey)) throw new IOException("版本清单包含重复的安装包或处理器架构");
                 UpdateManifest update = new UpdateManifest();
                 update.schemaVersion = 1;
                 update.packageName = appId;
-                update.flavor = flavor;
+                update.flavor = packageFlavor;
                 update.versionCode = code;
                 update.versionName = versionName;
                 update.minSdk = minSdk;
@@ -151,10 +156,10 @@ public final class GitHubRelease {
                 update.sha256 = sha.toLowerCase(Locale.ROOT);
                 update.abis = new String[]{abi};
                 update.notes = notes;
-                available.put(abi, update);
+                available.put(packageKey, update);
             }
             if (supportedAbis != null) for (String abi : supportedAbis) {
-                UpdateManifest update = available.get(abi);
+                UpdateManifest update = available.get(flavor + "|" + abi);
                 if (update != null) return update;
             }
             throw new IOException("该正式版本没有适合当前处理器的安装包");
