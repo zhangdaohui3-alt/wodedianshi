@@ -120,7 +120,7 @@ public final class PlaybackPlayerFactory {
 
     public static ExoPlayer createLivePlayer(Context context, boolean decoderFallback) {
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
-                .setUserAgent("Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 MyTV/1.3")
+                .setUserAgent("Mozilla/5.0 MyTV/1.17")
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(15000)
                 .setReadTimeoutMs(20000);
