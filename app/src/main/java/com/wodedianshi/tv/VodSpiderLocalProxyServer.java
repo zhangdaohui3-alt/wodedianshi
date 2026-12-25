@@ -229,7 +229,7 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
         for (Map.Entry<String, String> header : upstream.getHeaders().entrySet()) {
             String name = header.getKey();
             if (!isHopByHop(name) && !nominated.contains(name.toLowerCase(Locale.ROOT))
-                    && (body instanceof ByteArrayInputStream || !("content-length".equalsIgnoreCase(name)))) {
+                    && !(body instanceof ByteArrayInputStream && "content-length".equalsIgnoreCase(name))) {
                 response.addHeader(name, "location".equalsIgnoreCase(name)
                         && redirectLocation != null ? redirectLocation : header.getValue());
             }
