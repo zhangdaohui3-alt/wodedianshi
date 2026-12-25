@@ -129,6 +129,34 @@ jobs:
                           raise SystemExit(f"{apk.name}: missing native playback libraries: {missing}")
                   print(f"{apk.name}: {apk.stat().st_size} bytes; verified ABIs: {', '.join(abis)}; MPV + FFmpeg + JNI present")
           PY
+      - name: Verify Android compatibility and APK release identity
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import subprocess
+          build_tools = sorted(Path.home().parent.glob("nonexistent"))
+          sdk = Path.home() / "Android" / "Sdk"
+          candidates = sorted(Path("/usr/local/lib/android/sdk/build-tools").glob("*/aapt"))
+          if not candidates:
+              candidates = sorted(Path("/opt/hostedtoolcache").glob("**/aapt"))
+          if not candidates:
+              raise SystemExit("Android aapt was not found")
+          aapt = str(candidates[-1])
+          apks = sorted(Path("app/build/outputs/apk").rglob("*.apk"))
+          if not apks:
+              raise SystemExit("No APKs found")
+          for apk in apks:
+              badging = subprocess.check_output([aapt, "dump", "badging", str(apk)], text=True)
+              required = [
+                  "package: name='com.wodedianshi.tv' versionCode='756' versionName='7.56'",
+                  "sdkVersion:'24'",
+                  "targetSdkVersion:'28'",
+              ]
+              for value in required:
+                  if value not in badging:
+                      raise SystemExit(f"{apk.name}: missing expected metadata: {value}")
+              print(f"{apk.name}: package/version/API metadata verified ({apk.stat().st_size} bytes)")
+          PY
       - name: Name phone and TV APKs
         run: |
           python - <<'PY'
