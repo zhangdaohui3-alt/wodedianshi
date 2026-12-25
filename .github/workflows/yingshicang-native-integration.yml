@@ -88,6 +88,12 @@ jobs:
           mkdir -p "$MEDIA3_REPO"
           python scripts/build_media3.py
           echo "MEDIA3_REPO=$MEDIA3_REPO" >> "$GITHUB_ENV"
+      # Reuse the same cached debug keystore as the regular embedded APK pipeline.
+      - name: Restore stable debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: mytv-debug-signing-v1-${{ runner.os }}
       - name: Prepare debug signing key
         run: |
           mkdir -p ~/.android
@@ -125,7 +131,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: mytv-yingshicang-7.53-native-debug
+          name: mytv-yingshicang-7.54-native-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
