@@ -161,14 +161,15 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
             requestParams.putAll(copyRequestHeaders(session.getHeaders()));
             VodSpiderProxyResponse upstream = handler.open(Collections.unmodifiableMap(requestParams));
             if (upstream == null) return textResponse(Response.Status.INTERNAL_ERROR, "empty Spider response");
-            return adapt(upstream, session.getMethod() == Method.HEAD, requestParams);
+            String proxyBaseUrl = "http://127.0.0.1:" + getListeningPort() + PATH_PREFIX + token;
+            return adapt(upstream, session.getMethod() == Method.HEAD, requestParams, proxyBaseUrl);
         } catch (Exception failure) {
             return textResponse(statusFor(502), "Spider proxy request failed");
         }
     }
 
     private static Response adapt(VodSpiderProxyResponse upstream, boolean head,
-                                  Map<String, String> requestParams) throws IOException {
+                                  Map<String, String> requestParams, String proxyBaseUrl) throws IOException {
         Response.IStatus status = statusFor(upstream.getStatusCode());
         if (status == null) {
             upstream.close();
@@ -177,6 +178,24 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
 
         InputStream body = upstream.getBody();
         long contentLength = parseContentLength(upstream.getHeaders());
+        boolean manifestRewritten = false;
+        String mediaUrl = findParameter(requestParams, "url");
+        String contentEncoding = findHeader(upstream.getHeaders(), "Content-Encoding");
+        if (!head && upstream.getStatusCode() >= 200 && upstream.getStatusCode() < 300
+                && (contentEncoding == null || contentEncoding.trim().isEmpty()
+                    || "identity".equalsIgnoreCase(contentEncoding.trim()))
+                && HlsProxyManifestPolicy.isManifest(upstream.getContentType(), mediaUrl)) {
+            byte[] prefix = readPrefix(body, HlsProxyManifestPolicy.MAX_MANIFEST_BYTES);
+            if (prefix.length <= HlsProxyManifestPolicy.MAX_MANIFEST_BYTES) {
+                byte[] rewritten = HlsProxyManifestPolicy.rewrite(prefix, mediaUrl, proxyBaseUrl);
+                upstream.close();
+                body = new ByteArrayInputStream(rewritten);
+                contentLength = rewritten.length;
+                manifestRewritten = !java.util.Arrays.equals(prefix, rewritten);
+            } else {
+                body = new java.io.SequenceInputStream(new ByteArrayInputStream(prefix), body);
+            }
+        }
         Response response;
         if (head) {
             upstream.close();
@@ -192,9 +211,13 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
                     upstream.close();
                 }
             };
-            response = contentLength >= 0
-                    ? newFixedLengthResponse(status, upstream.getContentType(), owned, contentLength)
-                    : newChunkedResponse(status, upstream.getContentType(), owned);
+            if (body instanceof ByteArrayInputStream) {
+                response = newFixedLengthResponse(status, upstream.getContentType(), body, contentLength);
+            } else {
+                response = contentLength >= 0
+                        ? newFixedLengthResponse(status, upstream.getContentType(), owned, contentLength)
+                        : newChunkedResponse(status, upstream.getContentType(), owned);
+            }
         }
 
         // Apply RFC 9110 hop-by-hop filtering symmetrically to upstream
@@ -205,12 +228,28 @@ public final class VodSpiderLocalProxyServer extends NanoHTTPD implements AutoCl
                 findParameter(requestParams, "url"));
         for (Map.Entry<String, String> header : upstream.getHeaders().entrySet()) {
             String name = header.getKey();
-            if (!isHopByHop(name) && !nominated.contains(name.toLowerCase(Locale.ROOT))) {
+            if (!isHopByHop(name) && !nominated.contains(name.toLowerCase(Locale.ROOT))
+                    && (body instanceof ByteArrayInputStream || !("content-length".equalsIgnoreCase(name)))) {
                 response.addHeader(name, "location".equalsIgnoreCase(name)
                         && redirectLocation != null ? redirectLocation : header.getValue());
             }
         }
+        if (body instanceof ByteArrayInputStream) response.addHeader("Content-Length", Long.toString(contentLength));
         return response;
+    }
+
+    /** Reads at most limit+1 bytes so oversized manifests pass through unchanged. */
+    private static byte[] readPrefix(InputStream input, int limit) throws IOException {
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream(Math.min(limit, 8192));
+        byte[] buffer = new byte[8192];
+        int count;
+        while (output.size() <= limit) {
+            count = input.read(buffer, 0, Math.min(buffer.length, limit + 1 - output.size()));
+            if (count < 0) break;
+            if (count == 0) continue;
+            output.write(buffer, 0, count);
+        }
+        return output.toByteArray();
     }
 
     /**
