@@ -77,6 +77,63 @@ jobs:
         with:
           gradle-version: '8.13'
 
+      - name: Cache prepared Media3 source
+        uses: actions/cache@v4
+        with:
+          path: ~/ysc-media3/media
+          key: ysc-media3-source-${{ hashFiles('third_party/yingshicang-3.7.8/scripts/media3/sources.lock.json', 'third_party/yingshicang-3.7.8/scripts/media3/*.patch') }}
+      - name: Prepare Media3 source
+        working-directory: third_party/yingshicang-3.7.8
+        run: |
+          python scripts/prepare_media.py --destination "$HOME/ysc-media3/media"
+      - name: Download verified MPV and FFmpeg native libraries
+        uses: actions/download-artifact@v4
+        with:
+          name: media3-native
+          repository: ${{ github.repository }}
+          run-id: 51773752268
+          github-token: ${{ github.token }}
+          path: native-import
+      - name: Import native libraries into Media3 source
+        run: |
+          set -euo pipefail
+          test -s native-import/native-build.json
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+          source = Path("native-import/libraries")
+          target = Path.home() / "ysc-media3/media/libraries"
+          required = [
+              "decoder_ffmpeg/src/main/jniLibs/armeabi-v7a",
+              "decoder_ffmpeg/src/main/jniLibs/arm64-v8a",
+              "mpvplayer/src/main/jniLibs/armeabi-v7a",
+              "mpvplayer/src/main/jniLibs/arm64-v8a",
+          ]
+          for relative in required:
+              folder = source / relative
+              if not folder.is_dir() or not list(folder.glob("*.so")):
+                  raise SystemExit(f"Missing native ABI output: {folder}")
+          shutil.copytree(source, target, dirs_exist_ok=True)
+          manifest = target / "decoder_ffmpeg/src/main/resources/META-INF/androidx.media3.decoder.ffmpeg/native-dependencies.properties"
+          manifest_text = manifest.read_text()
+          if "manifest.kind=ci-stub" in manifest_text or "manifest.kind=none" in manifest_text:
+              raise SystemExit("Refusing to package a compile-only Media3 stub")
+          print("Imported verified MPV/FFmpeg native libraries for both ARM ABIs.")
+          PY
+      - name: Cache Media3 Maven packages
+        uses: actions/cache@v4
+        with:
+          path: ~/ysc-media3/repo
+          key: ysc-media3-repo-${{ hashFiles('third_party/yingshicang-3.7.8/scripts/media3/**', 'third_party/yingshicang-3.7.8/scripts/build_media3.py') }}
+      - name: Build Media3 Maven packages
+        working-directory: third_party/yingshicang-3.7.8
+        run: |
+          export MEDIA3_DIR="$HOME/ysc-media3/media"
+          export MEDIA3_REPO="$HOME/ysc-media3/repo"
+          mkdir -p "$MEDIA3_REPO"
+          python scripts/build_media3.py --check || python scripts/build_media3.py
+          echo "MEDIA3_REPO=$MEDIA3_REPO" >> "$GITHUB_ENV"
+
       - name: Restore stable debug signing key
         uses: actions/cache@v4
         with:
