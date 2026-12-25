@@ -11,8 +11,8 @@ android {
         minSdk 24
         missingDimensionStrategy 'device', 'leanback'
         targetSdk 28
-        versionCode 752
-        versionName '7.52'
+        versionCode 753
+        versionName '7.53'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
             annotationProcessorOptions {
