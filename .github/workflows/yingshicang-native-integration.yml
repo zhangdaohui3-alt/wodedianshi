@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   native-apk:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
