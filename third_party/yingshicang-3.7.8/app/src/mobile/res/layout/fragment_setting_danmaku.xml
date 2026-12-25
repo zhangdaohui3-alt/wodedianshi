@@ -50,7 +50,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="開" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -71,7 +71,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/danmaku_api"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/danmakuApiText"
@@ -81,7 +81,7 @@
                     android:gravity="end"
                     android:singleLine="true"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="https://" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -102,7 +102,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/danmaku_auto_load"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/danmakuAutoText"
@@ -110,7 +110,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="關" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -131,7 +131,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/danmaku_spider_first"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/danmakuSpiderText"
@@ -139,7 +139,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="關" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
