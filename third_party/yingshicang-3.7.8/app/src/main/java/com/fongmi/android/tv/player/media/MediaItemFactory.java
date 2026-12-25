@@ -70,16 +70,42 @@ public final class MediaItemFactory {
     }
 
     private static MediaItem.Builder buildUpon(PlaySpec spec) {
-        return new MediaItem.Builder().setUri(spec.getUri())
+        MediaItem.Builder builder = new MediaItem.Builder().setUri(spec.getUri())
                 .setTag(spec)
                 .setSubtitleConfigurations(buildSubtitleConfigs(spec.getSubs()))
                 .setDrmConfiguration(buildDrmConfig(spec.getDrm()))
                 .setRequestMetadata(buildRequestMetadata(spec))
                 .setMediaMetadata(spec.getMetadata())
                 .setAdblock(Setting.isAdblock())
-                .setMimeType(spec.getFormat())
                 .setImageDurationMs(IMAGE_DURATION_MS)
                 .setMediaId(spec.getKey());
+        String mimeType = normalizeMimeType(spec.getFormat());
+        if (mimeType != null) builder.setMimeType(mimeType);
+        return builder;
+    }
+
+    /**
+     * Spider implementations commonly return either a MIME type or a short format label
+     * such as "mp4"/"m3u8". Media3 requires a MIME type here; passing "mp4" verbatim
+     * prevents the progressive extractor from being selected. Unknown labels are left
+     * unset so Media3 can sniff the response instead of being forced into a wrong parser.
+     */
+    static String normalizeMimeType(String format) {
+        if (TextUtils.isEmpty(format)) return null;
+        String value = format.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (value) {
+            case "mp4", "m4v", "video/mp4" -> "video/mp4";
+            case "m3u8", "hls", "application/x-mpegurl", "application/vnd.apple.mpegurl" -> "application/x-mpegURL";
+            case "mpd", "dash", "application/dash+xml" -> "application/dash+xml";
+            case "ts", "m2ts", "mpegts", "mpeg-ts", "video/mp2t" -> "video/mp2t";
+            case "mkv", "matroska", "video/x-matroska" -> "video/x-matroska";
+            case "webm", "video/webm" -> "video/webm";
+            case "flv", "video/x-flv" -> "video/x-flv";
+            case "mov", "quicktime", "video/quicktime" -> "video/quicktime";
+            case "mp3", "audio/mpeg" -> "audio/mpeg";
+            case "aac", "audio/aac" -> "audio/aac";
+            default -> value.contains("/") ? format.trim() : null;
+        };
     }
 
     private static MediaItem.RequestMetadata buildRequestMetadata(PlaySpec spec) {
