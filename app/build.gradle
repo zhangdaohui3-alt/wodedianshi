@@ -110,3 +110,5 @@ tasks.withType(Test).configureEach {
         }
     }
 }
+
+// Version 7.53: trigger the native-verified APK pipeline after version bump.
