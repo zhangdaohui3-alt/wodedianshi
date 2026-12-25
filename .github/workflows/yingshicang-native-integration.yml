@@ -174,6 +174,15 @@ jobs:
               target = output / f"7.57-{flavor}-{abi}.apk"
               shutil.copy2(apk, target)
               print(f"{target}: {target.stat().st_size} bytes")
+          ysc_source = Path("third_party/yingshicang-3.7.8/standalone-app/build/outputs/apk")
+          ysc_apks = [p for p in ysc_source.rglob("*.apk") if "universal" in p.name.lower()]
+          if len(ysc_apks) != 2:
+              raise SystemExit(f"Expected two standalone YingShiCang universal APKs, found {len(ysc_apks)}")
+          for apk in ysc_apks:
+              flavor = "phone" if "mobile" in apk.parts else "tv"
+              target = output / f"7.57-yingshicang-{flavor}.apk"
+              shutil.copy2(apk, target)
+              print(f"{target}: {target.stat().st_size} bytes")
           PY
       - uses: actions/upload-artifact@v4
         with:
