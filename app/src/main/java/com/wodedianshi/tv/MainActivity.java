@@ -1766,7 +1766,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String activeCategory="中国";
   private void makeUi(){
     // Phone layout changes only the live home shell; Leanback TV retains the original 7.52 geometry.
-    final boolean phoneLayout=!getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK);
+    final boolean phoneLayout=!getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)&&getResources().getConfiguration().smallestScreenWidthDp<600;
     LinearLayout root=new LinearLayout(this);rootLayout=root;root.setOrientation(phoneLayout?1:0);root.setPadding(dp(phoneLayout?4:10),dp(phoneLayout?4:8),dp(phoneLayout?4:10),dp(phoneLayout?4:8));root.setBackgroundColor(Color.rgb(8,13,24));
     LinearLayout cats=new LinearLayout(this);categoryPane=cats;cats.setOrientation(phoneLayout?0:1);cats.setGravity(Gravity.CENTER_VERTICAL);cats.setBackgroundColor(Color.argb(78,16,24,40));
     TextView logo=new TextView(this);logo.setText(phoneLayout?"我的电视":"我的\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(phoneLayout?16:21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(phoneLayout?dp(64):-1,phoneLayout?dp(48):dp(64)));
