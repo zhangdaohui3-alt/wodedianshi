@@ -33,7 +33,7 @@ dependencyResolutionManagement {
 
 rootProject.name = '我的电视'
 include ':app', ':domain-core'
-include ':ysc-catvod', ':ysc-chaquo', ':ysc-quickjs', ':ysc-app', ':ysc-catvod-api'
+include ':ysc-catvod', ':ysc-chaquo', ':ysc-quickjs', ':ysc-app', ':ysc-catvod-api', ':ysc-standalone-app'
 
 project(':ysc-catvod').projectDir = file("${yscRoot}/catvod")
 project(':ysc-catvod').buildFileName = 'build-mytv.gradle'
@@ -45,3 +45,5 @@ project(':ysc-app').projectDir = file("${yscRoot}/app")
 project(':ysc-app').buildFileName = 'build-mytv.gradle'
 project(':ysc-catvod-api').projectDir = file("${yscRoot}/catvod-api")
 project(':ysc-catvod-api').buildFileName = 'build.gradle'
+
+project(':ysc-standalone-app').projectDir = file("${yscRoot}/standalone-app")
