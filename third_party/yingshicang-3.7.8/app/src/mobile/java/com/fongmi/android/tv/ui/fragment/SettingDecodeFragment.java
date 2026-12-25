@@ -32,6 +32,8 @@ public class SettingDecodeFragment extends BaseFragment {
 
     @Override
     protected void initView() {
+        mBinding.toolbar.setNavigationIcon(R.drawable.ic_control_back);
+        mBinding.toolbar.setNavigationOnClickListener(v -> ((HomeActivity) requireActivity()).change(1));
         setVisible();
         refresh();
     }
