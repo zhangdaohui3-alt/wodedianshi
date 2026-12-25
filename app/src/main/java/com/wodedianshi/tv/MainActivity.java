@@ -10433,8 +10433,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(remoteParentLockManager!=null&&remoteParentLockManager.isLocked())return true;
     // On phones, Back restores the normal category + channel lists.
     // TV remotes keep their existing Back-to-channel-menu behavior below.
-    if(isTouchDevice()&&fullScreenPlayback&&!fullscreenRemoteDialogOpen
-        &&(fullscreenMenuPopup==null||!fullscreenMenuPopup.isShowing())){
+    if(event.getKeyCode()==KeyEvent.KEYCODE_BACK
+        &&isTouchDevice()&&fullScreenPlayback&&!fullscreenRemoteDialogOpen){
+      // A phone Back gesture always returns to the normal category + channel
+      // layout, even when the fullscreen channel popup is currently open.
+      // exitFullScreenPlayback() dismisses that popup and restores the lists.
       if(event.getAction()==KeyEvent.ACTION_DOWN){
         if(event.getRepeatCount()==0)exitFullScreenPlayback();
         return true;
@@ -11015,8 +11018,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Gesture navigation may reach onBackPressed without KEYCODE_BACK.
     // Match phone Back behavior: leave fullscreen and restore channel lists.
     if(isTouchDevice()&&fullScreenPlayback){
-      if(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing())closeFullscreenChannelMenu();
-      else exitFullScreenPlayback();
+      // Match hardware Back and Android gesture Back: leave fullscreen in one
+      // action, whether the channel popup is open or not.
+      exitFullScreenPlayback();
       return;
     }
     View focused=rootLayout==null?null:rootLayout.findFocus();
