@@ -159,6 +159,32 @@ jobs:
                       raise SystemExit(f"{apk.name}: missing expected metadata: {value}")
               print(f"{apk.name}: package/version/API metadata verified ({apk.stat().st_size} bytes)")
           PY
+      - name: Verify standalone YingShiCang phone and TV APKs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import os, subprocess
+          tools = sorted((Path(os.environ["ANDROID_HOME"]) / "build-tools").glob("*/aapt"))
+          if not tools:
+              raise SystemExit("Android aapt was not found")
+          source = Path("third_party/yingshicang-3.7.8/standalone-app/build/outputs/apk")
+          apks = [p for p in source.rglob("*.apk") if "universal" in p.name.lower()]
+          if len(apks) != 2:
+              raise SystemExit(f"Expected two standalone universal APKs, found {len(apks)}")
+          for apk in apks:
+              info = subprocess.check_output([str(tools[-1]), "dump", "badging", str(apk)], text=True)
+              for expected in ("package: name='com.wodedianshi.yingshicang' versionCode='757' versionName='7.57'", "sdkVersion:'24'", "targetSdkVersion:'28'"):
+                  if expected not in info:
+                      raise SystemExit(f"{apk.name}: missing {expected}")
+              with ZipFile(apk) as archive:
+                  entries = set(archive.namelist())
+                  for abi in ("armeabi-v7a", "arm64-v8a"):
+                      for lib in ("libffmpeg.so", "libmpv.so", "libplayer.so"):
+                          if f"lib/{abi}/{lib}" not in entries:
+                              raise SystemExit(f"{apk.name}: missing {abi}/{lib}")
+              print(f"{apk.name}: package, API 28 floor, both ABIs and playback libraries verified")
+          PY
       - name: Name phone and TV APKs
         run: |
           python - <<'PY'
