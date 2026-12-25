@@ -50,7 +50,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="EXO" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -69,7 +69,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/player_decode_setting"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
 
@@ -87,7 +87,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/player_adblock"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/adblockText"
@@ -95,7 +95,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="開" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -114,7 +114,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/player_mpv_conf"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
 
@@ -132,7 +132,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/player_mpv_gpu_next"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/mpvGpuNextText"
@@ -140,7 +140,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="Off" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -159,7 +159,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/player_mpv_vulkan"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/mpvVulkanText"
@@ -167,7 +167,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="Off" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -186,7 +186,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/player_render"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/renderText"
@@ -194,7 +194,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="Surface" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -213,7 +213,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/player_scale"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/scaleText"
@@ -221,7 +221,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="預設" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -240,7 +240,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/player_background"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/backgroundText"
@@ -248,7 +248,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="畫中畫" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -267,7 +267,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/player_buffer"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/bufferText"
@@ -276,7 +276,7 @@
                     android:layout_weight="1"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="1" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -285,7 +285,7 @@
                     android:layout_marginStart="4dp"
                     android:text="@string/times"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
 
@@ -303,7 +303,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/player_preload_setting"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
 
@@ -321,7 +321,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/player_ua"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
         </androidx.appcompat.widget.LinearLayoutCompat>
