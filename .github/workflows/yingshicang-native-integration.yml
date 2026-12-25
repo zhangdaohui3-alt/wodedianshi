@@ -5,6 +5,8 @@ on:
       - migration/yingshicang-3.7.8
     paths:
       - 'app/build.gradle'
+      - 'settings.gradle'
+      - 'third_party/yingshicang-3.7.8/standalone-app/**'
       - '.github/workflows/yingshicang-native-integration.yml'
   workflow_run:
     workflows:
