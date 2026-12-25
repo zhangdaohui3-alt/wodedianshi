@@ -3724,8 +3724,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(!startupDataReady||!activityStarted||isFinishing()||isDestroyed())return;
     if(isChildLockCurrentlyActive()){enforceChildLock();return;}
     if(isRemotePlaybackLockActive())return;
+    // A dismissed full-screen Dialog can leave stale Java references on some
+    // Android 9 phone/TV window implementations. Never let those references
+    // permanently block the next entry from the live directory.
+    Dialog previousVodDialog=vodCatalogueDialog;
+    boolean previousVodShowing=previousVodDialog!=null&&previousVodDialog.isShowing();
+    if(previousVodShowing)return;
+    if(previousVodDialog!=null||currentVodPanel!=null){
+      vodCatalogueDialog=null;
+      currentVodPanel=null;
+      currentVodStatus=null;
+      currentVodResults=null;
+      cancelActiveVodCatalogue();
+      invalidateVodPosterSession();
+      clearVodMouseHover();
+      setVodCategoryHover(null);
+      resumeLiveAfterVod=false;
+    }
     // 点播期间暂停直播，避免目录和电影播放时主频道仍在后台发声/占用解码器。
-    if(currentVodPanel!=null||vodCatalogueDialog!=null)return;
     activeVodCategory=activeVodDepot==null?"电影":"我的影视源";activeVodQuery="";currentVodRenderedCategory="";
     resumeLiveAfterVod=(player!=null&&player.getPlayWhenReady())||libVlcEngine!=null
         ||liveVlcReleaseContinuation!=null;
