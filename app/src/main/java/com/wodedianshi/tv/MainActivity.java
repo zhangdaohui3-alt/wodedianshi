@@ -810,9 +810,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     b.setOnHoverListener((v,event)->{
       int action=event.getActionMasked();
       if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
-        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.rgb(32,78,118));
-        hover.setCornerRadius(dp(7));hover.setStroke(dp(2),Color.rgb(105,185,245));
-        b.setBackground(hover);b.setScaleX(1.04f);b.setScaleY(1.04f);b.setElevation(dp(8));
+        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.rgb(255,196,0));
+        hover.setCornerRadius(dp(7));hover.setStroke(dp(3),Color.WHITE);
+        b.setBackground(hover);b.setTextColor(Color.BLACK);b.setScaleX(1.04f);b.setScaleY(1.04f);b.setElevation(dp(8));
         if(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing())refreshFullscreenChannelPaneSurface();
       }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
         applyLiveChannelRowStyle(b,normalColor);
@@ -902,9 +902,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       int action=event.getActionMasked();
       if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
         categoryPointerHovered=true;
-        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.argb(190,35,91,139));
-        hover.setCornerRadius(dp(7));hover.setStroke(dp(2),Color.rgb(105,185,245));
-        b.setBackground(hover);b.setScaleX(1.025f);b.setScaleY(1.025f);b.setElevation(dp(6));
+        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.rgb(255,196,0));
+        hover.setCornerRadius(dp(7));hover.setStroke(dp(3),Color.WHITE);
+        b.setBackground(hover);b.setTextColor(Color.BLACK);b.setScaleX(1.025f);b.setScaleY(1.025f);b.setElevation(dp(6));
       }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
         categoryPointerHovered=false;
         boolean focused=b.hasFocus();b.setBackground(makeCategoryMenuBg(normalColor,focused));
@@ -925,9 +925,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       int action=event.getActionMasked();
       if(action==android.view.MotionEvent.ACTION_HOVER_ENTER||action==android.view.MotionEvent.ACTION_HOVER_MOVE){
 
-        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.rgb(35,91,139));
-        hover.setCornerRadius(dp(7));hover.setStroke(dp(2),Color.rgb(105,185,245));
-        b.setBackground(hover);b.setScaleX(1.025f);b.setScaleY(1.025f);b.setElevation(dp(6));
+        GradientDrawable hover=new GradientDrawable();hover.setColor(Color.rgb(255,196,0));
+        hover.setCornerRadius(dp(7));hover.setStroke(dp(3),Color.WHITE);
+        b.setBackground(hover);b.setTextColor(Color.BLACK);b.setScaleX(1.025f);b.setScaleY(1.025f);b.setElevation(dp(6));
       }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
         boolean focused=b.hasFocus();b.setBackground(makeButtonBg(normalColor,focused));
         b.setScaleX(focused?1.025f:1f);b.setScaleY(focused?1.025f:1f);b.setElevation(focused?dp(6):0);
@@ -4461,16 +4461,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // background looks gray/unchanged. Draw a foreground ring above the poster
     // and tint the text bands; this is a true whole-card mouse indicator.
     GradientDrawable hoverBg=new GradientDrawable();
-    hoverBg.setColor(Color.rgb(0,88,112));hoverBg.setCornerRadius(dp(7));
+    hoverBg.setColor(Color.rgb(255,196,0));hoverBg.setCornerRadius(dp(7));
     card.setBackground(hoverBg);
     GradientDrawable ring=new GradientDrawable();
     ring.setColor(Color.TRANSPARENT);ring.setCornerRadius(dp(7));
-    ring.setStroke(dp(4),Color.rgb(0,238,220));
+    ring.setStroke(dp(4),Color.WHITE);
     card.setForeground(ring);
     Object tag=card.getTag();
     if(tag instanceof VodCardHolder){
       VodCardHolder h=(VodCardHolder)tag;
-      h.title.setBackgroundColor(Color.rgb(0,112,132));
+      h.title.setBackgroundColor(Color.rgb(224,155,0));
       h.meta.setBackgroundColor(Color.rgb(0,82,101));
       h.title.setTextColor(Color.WHITE);
       h.meta.setTextColor(Color.WHITE);
