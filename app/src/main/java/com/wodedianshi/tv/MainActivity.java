@@ -1778,7 +1778,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Phones use the proven 7.30 stacked layout; TV keeps its three-column layout.
     // Classify by Android TV capability, not current width: phones in landscape can exceed 600dp.
     final boolean isAndroidTv=getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK);
-    final boolean phoneLayout=!isAndroidTv||getResources().getConfiguration().smallestScreenWidthDp<600;
+    final boolean phoneLayout=!isAndroidTv;
     LinearLayout root=new LinearLayout(this);rootLayout=root;root.setOrientation(phoneLayout?1:0);root.setPadding(dp(phoneLayout?4:10),dp(phoneLayout?4:8),dp(phoneLayout?4:10),dp(phoneLayout?4:8));root.setBackgroundColor(Color.rgb(8,13,24));
     LinearLayout cats=new LinearLayout(this);categoryPane=cats;cats.setOrientation(phoneLayout?0:1);cats.setGravity(Gravity.CENTER_VERTICAL);cats.setBackgroundColor(Color.argb(78,16,24,40));
     TextView logo=new TextView(this);logo.setText(phoneLayout?"我的电视":"我的\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(phoneLayout?16:21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(phoneLayout?dp(64):-1,phoneLayout?dp(48):dp(64)));
