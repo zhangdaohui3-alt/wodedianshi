@@ -82,6 +82,8 @@ public class VodActivity extends BaseActivity implements TypeAdapter.OnClickList
 
     @Override
     protected void initEvent() {
+        // Keep an obvious on-screen Back control for phone touch users and TV remotes.
+        mBinding.back.setOnClickListener(v -> onBackInvoked());
         mBinding.pager.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
             @Override
             public void onPageSelected(int position) {
