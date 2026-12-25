@@ -907,7 +907,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         b.setBackground(hover);b.setTextColor(Color.BLACK);b.setScaleX(1.025f);b.setScaleY(1.025f);b.setElevation(dp(6));
       }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
         categoryPointerHovered=false;
-        boolean focused=b.hasFocus();b.setBackground(makeCategoryMenuBg(normalColor,focused));
+        boolean focused=b.hasFocus();b.setBackground(makeCategoryMenuBg(normalColor,focused));b.setTextColor(Color.WHITE);
         b.setScaleX(focused?1.025f:1f);b.setScaleY(focused?1.025f:1f);b.setElevation(focused?dp(6):0);
       }
       return false;
@@ -929,7 +929,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         hover.setCornerRadius(dp(7));hover.setStroke(dp(3),Color.WHITE);
         b.setBackground(hover);b.setTextColor(Color.BLACK);b.setScaleX(1.025f);b.setScaleY(1.025f);b.setElevation(dp(6));
       }else if(action==android.view.MotionEvent.ACTION_HOVER_EXIT){
-        boolean focused=b.hasFocus();b.setBackground(makeButtonBg(normalColor,focused));
+        boolean focused=b.hasFocus();b.setBackground(makeButtonBg(normalColor,focused));b.setTextColor(Color.WHITE);
         b.setScaleX(focused?1.025f:1f);b.setScaleY(focused?1.025f:1f);b.setElevation(focused?dp(6):0);
       }
       return false;
@@ -4447,6 +4447,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         VodCardHolder h=(VodCardHolder)tag;
         h.title.setBackgroundColor(Color.TRANSPARENT);
         h.meta.setBackgroundColor(Color.TRANSPARENT);
+        h.title.setTextColor(Color.WHITE);
         h.meta.setTextColor(Color.rgb(154,190,220));
       }
       old.setBackground(makeButtonBg(Color.rgb(25,39,59),old.hasFocus()));
@@ -4471,8 +4472,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     if(tag instanceof VodCardHolder){
       VodCardHolder h=(VodCardHolder)tag;
       h.title.setBackgroundColor(Color.rgb(224,155,0));
-      h.meta.setBackgroundColor(Color.rgb(0,82,101));
-      h.title.setTextColor(Color.WHITE);
+      h.meta.setBackgroundColor(Color.rgb(224,155,0));
+      h.title.setTextColor(Color.BLACK);
       h.meta.setTextColor(Color.WHITE);
     }
     // Keep the fixed GridView cell geometry from 2.8; no scaling/reflow.
