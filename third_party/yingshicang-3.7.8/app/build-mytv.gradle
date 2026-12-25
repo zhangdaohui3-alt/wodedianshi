@@ -9,8 +9,9 @@ android {
         targetSdk 28
         consumerProguardFiles 'proguard-rules.pro'
         buildConfigField "String", "APPLICATION_ID", '"com.wodedianshi.tv"'
-        buildConfigField "String", "VERSION_NAME", '"7.56"'
-        buildConfigField "int", "VERSION_CODE", "756"
+        buildConfigField "String", "UPDATE_APPLICATION_ID", '"com.wodedianshi.yingshicang"'
+        buildConfigField "String", "VERSION_NAME", '"7.57"'
+        buildConfigField "int", "VERSION_CODE", "757"
         buildConfigField "String", "UPDATE_MIRROR_URL", '""'
         buildConfigField "String", "LOG_UPLOAD_URL", '""'
         buildConfigField "String", "LOG_UPLOAD_R2_URL", '""'
