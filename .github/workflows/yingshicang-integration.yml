@@ -100,12 +100,12 @@ jobs:
         env:
           PYTHON_BUILD: ${{ steps.python.outputs.python-path }}
         run: |
-          gradle :app:assembleDebug :app:testDebugUnitTest --stacktrace --no-daemon
+          gradle :app:assembleLeanbackDebug :app:assembleMobileDebug :app:testLeanbackDebugUnitTest :app:testMobileDebugUnitTest --stacktrace --no-daemon
       - name: Upload embedded APKs
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: mytv-yingshicang-7.52-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: mytv-yingshicang-7.56-phone-tv-debug
+          path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
