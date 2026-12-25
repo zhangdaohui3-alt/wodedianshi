@@ -133,12 +133,9 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          import os
           import subprocess
-          build_tools = sorted(Path.home().parent.glob("nonexistent"))
-          sdk = Path.home() / "Android" / "Sdk"
-          candidates = sorted(Path("/usr/local/lib/android/sdk/build-tools").glob("*/aapt"))
-          if not candidates:
-              candidates = sorted(Path("/opt/hostedtoolcache").glob("**/aapt"))
+          candidates = sorted((Path(os.environ["ANDROID_HOME"]) / "build-tools").glob("*/aapt"))
           if not candidates:
               raise SystemExit("Android aapt was not found")
           aapt = str(candidates[-1])
