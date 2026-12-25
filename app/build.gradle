@@ -6,13 +6,19 @@ android {
     namespace 'com.wodedianshi.tv'
     compileSdk 36
 
+    flavorDimensions 'device'
+    productFlavors {
+        leanback { dimension 'device' }
+        mobile { dimension 'device' }
+    }
+
     defaultConfig {
         applicationId 'com.wodedianshi.tv'
         minSdk 24
-        missingDimensionStrategy 'device', 'leanback'
+        
         targetSdk 28
-        versionCode 755
-        versionName '7.55'
+        versionCode 756
+        versionName '7.56'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
             annotationProcessorOptions {
