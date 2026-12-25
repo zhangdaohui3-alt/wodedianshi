@@ -59,7 +59,7 @@
                         android:gravity="end"
                         android:singleLine="true"
                         android:textColor="@color/white"
-                        android:textSize="16sp"
+                        android:textSize="18sp"
                         tools:text="https://" />
 
                 </androidx.appcompat.widget.LinearLayoutCompat>
@@ -105,7 +105,7 @@
                         android:layout_marginEnd="16dp"
                         android:text="@string/setting_live"
                         android:textColor="@color/white"
-                        android:textSize="16sp" />
+                        android:textSize="18sp" />
 
                     <com.google.android.material.textview.MaterialTextView
                         android:id="@+id/liveUrl"
@@ -115,7 +115,7 @@
                         android:gravity="end"
                         android:singleLine="true"
                         android:textColor="@color/white"
-                        android:textSize="16sp"
+                        android:textSize="18sp"
                         tools:text="https://" />
 
                 </androidx.appcompat.widget.LinearLayoutCompat>
@@ -161,7 +161,7 @@
                         android:layout_marginEnd="16dp"
                         android:text="@string/setting_wall"
                         android:textColor="@color/white"
-                        android:textSize="16sp" />
+                        android:textSize="18sp" />
 
                     <com.google.android.material.textview.MaterialTextView
                         android:id="@+id/wallUrl"
@@ -171,7 +171,7 @@
                         android:gravity="end"
                         android:singleLine="true"
                         android:textColor="@color/white"
-                        android:textSize="16sp"
+                        android:textSize="18sp"
                         tools:text="https://" />
 
                 </androidx.appcompat.widget.LinearLayoutCompat>
@@ -208,7 +208,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/setting_player"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
 
@@ -225,7 +225,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/setting_danmaku"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
 
@@ -243,7 +243,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/setting_incognito"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/incognitoText"
@@ -251,7 +251,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="Off" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -270,7 +270,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/setting_chapter_marker"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/chapterMarkerText"
@@ -278,7 +278,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="Off" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -297,7 +297,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/setting_size"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/sizeText"
@@ -305,7 +305,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="Medium" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -324,7 +324,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/setting_theme_color"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/themeColorText"
@@ -332,7 +332,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="Auto" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -351,7 +351,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/setting_doh"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/dohText"
@@ -359,7 +359,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="Google" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -378,7 +378,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/setting_cache"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/cacheText"
@@ -386,7 +386,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="1.0 MB" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
@@ -411,7 +411,7 @@
                     android:paddingBottom="8dp"
                     android:text="@string/setting_backup"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/restore"
@@ -426,7 +426,7 @@
                     android:paddingBottom="8dp"
                     android:text="@string/setting_restore"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
 
@@ -444,7 +444,7 @@
                     android:layout_marginEnd="16dp"
                     android:text="@string/setting_version"
                     android:textColor="@color/white"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/versionText"
@@ -452,7 +452,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     tools:text="1.2.1" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
