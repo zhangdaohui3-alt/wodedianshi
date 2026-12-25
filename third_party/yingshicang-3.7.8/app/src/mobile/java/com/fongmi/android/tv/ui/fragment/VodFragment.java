@@ -101,6 +101,8 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
         mBinding.title.setOnClickListener(this::onSite);
         mBinding.filter.setOnClickListener(this::onFilter);
         mBinding.filter.setOnLongClickListener(this::onLink);
+        mBinding.toolbar.setNavigationIcon(R.drawable.ic_control_back);
+        mBinding.toolbar.setNavigationOnClickListener(v -> requireActivity().onBackPressedDispatcher.onBackPressed());
         mBinding.toolbar.setOnMenuItemClickListener(this::onMenuItemClick);
         mBinding.appBar.addOnOffsetChangedListener((appBarLayout, verticalOffset) -> {
             float factor = Math.abs(verticalOffset * 1f / appBarLayout.getTotalScrollRange());
