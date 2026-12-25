@@ -36,6 +36,7 @@ android {
             manifest.srcFile 'src/leanback-mytv/AndroidManifest.xml'
         }
         mobile.java.setSrcDirs(["$buildDir/generated/source/api28/mobile"])
+            mobile.manifest.srcFile 'src/mobile-mytv/AndroidManifest.xml'
     }
 
     packaging {
