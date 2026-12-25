@@ -200,7 +200,17 @@ public class Updater implements UpdateListener {
     }
 
     private static UpdateManifest select(GitHubRelease current, String json) throws IOException {
-        return current.select(json, BuildConfig.APPLICATION_ID, BuildConfig.FLAVOR, Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS);
+        return current.select(json, BuildConfig.UPDATE_APPLICATION_ID, BuildConfig.FLAVOR, Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS);
+    }
+
+    /** Version of the separately installed YingShiCang app; zero means the embedded copy is the only one. */
+    private static int installedUpdateVersionCode() {
+        try {
+            return App.get().getPackageManager()
+                    .getPackageInfo(BuildConfig.UPDATE_APPLICATION_ID, 0).versionCode;
+        } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+            return 0;
+        }
     }
 
     private void check() {
@@ -211,7 +221,7 @@ public class Updater implements UpdateListener {
                 if (System.currentTimeMillis() - item.lastModified() > 86_400_000L) item.delete();
             checking("正在获取版本信息…");
             GitHubRelease latest = latestRelease();
-            if (!UpdateNotice.isNewer(latest.versionName())) {
+            if (!UpdateNotice.isNewer(latest.versionName()) && installedUpdateVersionCode() > 0) {
                 UpdateNotice.clear();
                 result("当前已是最新版本（本机 " + BuildConfig.VERSION_NAME + "）", false);
                 return;
@@ -250,7 +260,7 @@ public class Updater implements UpdateListener {
             }
             MaintenanceHttp.validate(manifest.url);
             if (canceled) return;
-            if (manifest.versionCode <= BuildConfig.VERSION_CODE) {
+            if (manifest.versionCode <= installedUpdateVersionCode()) {
                 UpdateNotice.clear();
                 result("当前已是最新版本（本机 " + BuildConfig.VERSION_NAME + "）", false);
                 return;
