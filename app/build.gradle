@@ -54,6 +54,14 @@ android {
 
     buildTypes { debug { signingConfig signingConfigs.debug } }
 
+    // MPV and LibVLC both package the shared Android C++ runtime.
+    // Keep one copy per ABI when merging native libraries into the APK.
+    packaging {
+        jniLibs {
+            pickFirsts += ['**/libc++_shared.so']
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
