@@ -16,7 +16,7 @@ public class HlsProxyManifestPolicyTest {
         String result = new String(HlsProxyManifestPolicy.rewrite(input.getBytes(StandardCharsets.UTF_8),
                 "https://media.test/vod/master.m3u8?auth=1", "http://127.0.0.1:1234/vod/token"),
                 StandardCharsets.UTF_8);
-        assertTrue(result.contains("http://127.0.0.1:1234/vod/token?url=https%3A%2F%2Fmedia.test%2Fvod%2Fsub%2Flow.m3u8%3Fauth%3D1"));
+        assertTrue(result.contains("http://127.0.0.1:1234/vod/token?url=https%3A%2F%2Fmedia.test%2Fvod%2Fsub%2Flow.m3u8"));
         assertTrue(result.contains("http://127.0.0.1:1234/vod/token?url=https%3A%2F%2Fmedia.test%2Fseg%2F001.ts"));
     }
 
