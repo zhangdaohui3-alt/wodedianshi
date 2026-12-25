@@ -36,6 +36,8 @@ public class SettingDanmakuFragment extends BaseFragment implements DanmakuListe
 
     @Override
     protected void initView() {
+        mBinding.toolbar.setNavigationIcon(R.drawable.ic_control_back);
+        mBinding.toolbar.setNavigationOnClickListener(v -> ((HomeActivity) requireActivity()).change(1));
         mBinding.danmakuApiText.setText(getApiStatus());
         mBinding.danmakuAutoText.setText(Setting.getSwitch(DanmakuSetting.isAuto()));
         mBinding.danmakuLoadText.setText(Setting.getSwitch(DanmakuSetting.isLoad()));
