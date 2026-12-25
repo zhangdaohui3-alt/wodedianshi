@@ -11039,13 +11039,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       exitFullScreenPlayback();
       return;
     }
-    View focused=rootLayout==null?null:rootLayout.findFocus();
     boolean liveAvailable=activityStarted&&!isFinishing()&&!isDestroyed()
         &&currentVodPanel==null&&vodPlayer==null&&vodFallbackBackend==null
         &&!DECODER_OWNERSHIP.isQuarantined()&&selected>=0&&selected<channels.size()
         &&(player!=null||libVlcEngine!=null||liveVlcReleaseContinuation!=null);
     switch(LiveBackPolicy.choose(fullscreenMenuPopup!=null&&fullscreenMenuPopup.isShowing(),
-        fullScreenPlayback,categoryPane!=null,(isInsideView(focused,categoryPane)||categoryPointerHovered),liveAvailable)){
+        fullScreenPlayback,categoryPane!=null,categoryPointerHovered,liveAvailable)){
       case CLOSE_MENU: closeFullscreenChannelMenu();return;
       case EXIT_FULLSCREEN: exitFullScreenPlayback();return;
       // Only restore the layout; keep the current live engine and source.
