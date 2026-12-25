@@ -106,7 +106,7 @@ jobs:
       - name: Build APK and run unit tests
         env:
           PYTHON_BUILD: ${{ steps.python.outputs.python-path }}
-        run: gradle :app:assembleLeanbackDebug :app:assembleMobileDebug :app:testLeanbackDebugUnitTest :app:testMobileDebugUnitTest --stacktrace --no-daemon
+        run: gradle :app:assembleLeanbackDebug :app:assembleMobileDebug :ysc-standalone-app:assembleLeanbackDebug :ysc-standalone-app:assembleMobileDebug :app:testLeanbackDebugUnitTest :app:testMobileDebugUnitTest --stacktrace --no-daemon
       - name: Verify packaged MPV and FFmpeg native libraries
         run: |
           python - <<'PY'
