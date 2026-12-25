@@ -6,6 +6,8 @@ android {
     namespace 'com.wodedianshi.tv'
     compileSdk 36
 
+    // Match YingShiCang's own device flavor so the phone APK uses its real mobile UI
+    // and the TV APK keeps the leanback remote-first UI.
     flavorDimensions 'device'
     productFlavors {
         leanback { dimension 'device' }
