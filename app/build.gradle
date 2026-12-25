@@ -20,8 +20,8 @@ android {
         applicationId 'com.wodedianshi.tv'
         minSdk 24
         targetSdk 28
-        versionCode 756
-        versionName '7.56'
+        versionCode 757
+        versionName '7.57'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
             annotationProcessorOptions {
