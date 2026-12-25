@@ -9937,14 +9937,29 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Keep the display-awake lease until playback really leaves the Activity.
     setLivePlaybackScreenAwake(player!=null||libVlcEngine!=null);
     clearLiveOverlayCallbacks();
-    if(categoryPane.getParent()!=rootLayout)rootLayout.addView(categoryPane,0,new LinearLayout.LayoutParams(dp(104),-1));
-    if(channelPane.getParent()!=rootLayout)rootLayout.addView(channelPane,1,new LinearLayout.LayoutParams(dp(250),-1));
+    final boolean phoneLayout=getResources().getConfiguration().screenWidthDp<600;
+    if(phoneLayout){
+      // Restore the same stacked proportions used by makeUi(); TV column widths
+      // (104dp/250dp) collapse the phone layout after leaving fullscreen.
+      if(categoryPane.getParent()!=rootLayout)
+        rootLayout.addView(categoryPane,0,new LinearLayout.LayoutParams(-1,dp(52)));
+      if(channelPane.getParent()!=rootLayout)
+        rootLayout.addView(channelPane,1,new LinearLayout.LayoutParams(-1,0,0.46f));
+      rootLayout.setPadding(dp(4),dp(4),dp(4),dp(4));
+      mainPane.setPadding(dp(10),0,0,0);
+      mainPane.setLayoutParams(new LinearLayout.LayoutParams(-1,0,0.54f));
+    }else{
+      if(categoryPane.getParent()!=rootLayout)
+        rootLayout.addView(categoryPane,0,new LinearLayout.LayoutParams(dp(104),-1));
+      if(channelPane.getParent()!=rootLayout)
+        rootLayout.addView(channelPane,1,new LinearLayout.LayoutParams(dp(250),-1));
+      rootLayout.setPadding(dp(10),dp(8),dp(10),dp(8));
+      mainPane.setPadding(dp(10),0,0,0);
+      mainPane.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
+    }
     categoryPane.setVisibility(View.VISIBLE);
     channelPane.setVisibility(View.VISIBLE);
     playbackInfo.setVisibility(View.VISIBLE);
-    rootLayout.setPadding(dp(10),dp(8),dp(10),dp(8));
-    mainPane.setPadding(dp(10),0,0,0);
-    mainPane.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
     // Restore the PlayerView using its actual parent type, not LinearLayout params.
     video.setLayoutParams(new FrameLayout.LayoutParams(-1,-1));
     getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
