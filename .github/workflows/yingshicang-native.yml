@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - migration/yingshicang-3.7.8
+      - fix/8.00-live-layout-7.52-native
     paths:
       - 'third_party/yingshicang-3.7.8/scripts/native/**'
       - 'third_party/yingshicang-3.7.8/scripts/native/sources.lock.json'
