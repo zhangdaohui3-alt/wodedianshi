@@ -1783,7 +1783,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     TextView logo=new TextView(this);logo.setText(phoneLayout?"我的电视":"我的\n电视");logo.setTextColor(Color.WHITE);logo.setTextSize(phoneLayout?16:21);logo.setGravity(Gravity.CENTER);cats.addView(logo,new LinearLayout.LayoutParams(phoneLayout?dp(64):-1,phoneLayout?dp(48):dp(64)));
     // China is the default home directory; CCTV, satellite and local areas remain
     // available as focused subcategories, while HK/Macau/Taiwan and global stay separate.
-    String[] names={"中国","收藏","点播","影视仓","HD","央视","卫视","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
+    String[] names={"中国","收藏","点播","HD","央视","卫视","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
     LinearLayout catItems=new LinearLayout(this);categoryMenuItems=catItems;catItems.setOrientation(1);
     for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);if(phoneLayout){x.setMinWidth(dp(68));x.setMinimumWidth(dp(68));}x.setPadding(dp(phoneLayout?9:4),0,dp(phoneLayout?9:4),0);styleCategoryMenuButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;if(name.equals("点播")){vodDialog();return;}if(name.equals("影视仓")){openYingShiCangHome();return;}activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeCategoryMenuBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}if(name.equals("国家地区")){
       // "国家地区" opens a picker rather than being a channel category; showing
@@ -1798,7 +1798,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       refresh();
       info.setText("正在显示保存的地方台；可继续选择全部地方台、省份或城市。");
       showProvinceDialog();return;
-    }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(phoneLayout?dp(76):-1,phoneLayout?dp(48):dp(43)));}
+    }if(name.equals("全球频道"))loadGlobalChannels();if(name.equals("娱乐频道"))loadEntertainmentChannels();if(name.equals("港澳台")||name.equals("香港")||name.equals("澳门")||name.equals("台湾"))loadRegionChannels();if(name.equals("央视")||name.equals("卫视"))loadChinaChannels();v.requestFocus();refresh();});catItems.addView(x,new LinearLayout.LayoutParams(phoneLayout?dp(76):-1,phoneLayout?dp(48):dp(43)));
+      if(name.equals("点播")){
+        // Keep YingShiCang as its own app branch, not a live-channel category.
+        // Match the existing phone and TV category geometry exactly.
+        Button depotEntry=new Button(this);
+        depotEntry.setText("影视仓");
+        depotEntry.setTextColor(Color.WHITE);
+        depotEntry.setTextSize(15);
+        depotEntry.setMinHeight(dp(0));
+        depotEntry.setMinimumHeight(0);
+        if(phoneLayout){depotEntry.setMinWidth(dp(68));depotEntry.setMinimumWidth(dp(68));}
+        depotEntry.setPadding(dp(phoneLayout?9:4),0,dp(phoneLayout?9:4),0);
+        styleCategoryMenuButton(depotEntry,Color.rgb(16,24,40));
+        depotEntry.setOnClickListener(v->{
+          android.util.Log.i("MyTVDirectory","depot_entry_click startupReady="+startupDataReady);
+          if(!startupDataReady){pendingStartupCategory="影视仓";return;}
+          pendingStartupCategory=null;
+          openYingShiCangHome();
+        });
+        catItems.addView(depotEntry,new LinearLayout.LayoutParams(phoneLayout?dp(76):-1,phoneLayout?dp(48):dp(43)));
+      }
+    }
     ScrollView catScroll=new ScrollView(this);catScroll.setFillViewport(false);catScroll.addView(catItems);cats.addView(catScroll,new LinearLayout.LayoutParams(-1,0,1));
     Button settings=new Button(this);settings.setText("设置");settings.setTextColor(Color.WHITE);styleTvButton(settings,Color.rgb(35,45,62));settings.setOnClickListener(v->{if(!startupDataReady)return;showSettingsHome();});cats.addView(settings,new LinearLayout.LayoutParams(-1,dp(48)));
     LinearLayout channelPane=new LinearLayout(this);this.channelPane=channelPane;channelPane.setOrientation(1);channelPane.setPadding(dp(8),0,dp(8),0);channelPane.setBackgroundColor(Color.rgb(19,29,47));
