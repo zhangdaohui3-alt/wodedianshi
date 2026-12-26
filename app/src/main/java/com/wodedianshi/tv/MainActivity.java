@@ -6319,6 +6319,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int request=++vodRequestId;
     final VodDepotRegistryStore.Depot requestDepot=currentVodPanelDepot;
     final String requestRegion=activeVodRegion;
+    // Cursor values are part of this page request just like its depot and cache.
+    // Never let a worker read cursors that a later context switch may reset.
+    final String sourceCursorSnapshot=vodSourceCatalogueNextSourceId;
+    final String spiderCursorSnapshot=vodSpiderCatalogueNextSourceKey;
     final String cacheKey=vodCatalogueCacheKey(category,requestRegion,requestDepot);
     final ArrayList<String> sourceOrderSnapshot=new ArrayList<>(vodSourceCatalogueSourceOrder);
     final ArrayList<VodItem> accumulated=new ArrayList<>(currentVodSourceCatalogueItems);
@@ -6357,7 +6361,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           eligibleSpiderKeys.add(spiderSite.key);
         }
         int spiderStart=VodSourceCursorPolicy.startIndex(
-            eligibleSpiderKeys,vodSpiderCatalogueNextSourceKey);
+            eligibleSpiderKeys,spiderCursorSnapshot);
         int spiderEnd=Math.min(allEligibleSpiderSites.size(),
             spiderStart+MAX_VOD_SPIDER_CATALOGUE_SOURCES);
         spiderEndHolder[0]=spiderEnd;
@@ -6381,7 +6385,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         eligibleSourceIds.clear();
         for(VodSourceDefinition source:eligibleSources)eligibleSourceIds.add(source.id);
         int sourceStart=VodSourceCursorPolicy.startIndex(
-            eligibleSourceIds,vodSourceCatalogueNextSourceId);
+            eligibleSourceIds,sourceCursorSnapshot);
         // Once the CMS cursor has wrapped but Spider still has unseen providers,
         // don't waste another batch re-fetching the already-covered CMS page.
         boolean spiderBatchInProgress=spiderStart>0;
