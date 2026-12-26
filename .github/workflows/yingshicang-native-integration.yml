@@ -2,7 +2,7 @@ name: YingShiCang native-verified embedded APK
 on:
   push:
     branches:
-      - fix/8.00-live-layout-7.52-native
+      - fix/8.01-live-layout-7.52-native
     paths:
       - 'app/**'
       - 'settings.gradle'
@@ -94,14 +94,14 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: mytv-debug-signing-v1
-      - name: Verify available signing key (8.00 requires reinstall)
+      - name: Verify available signing key (8.01 requires reinstall)
         run: |
           set -euo pipefail
           KEY="$HOME/.android/debug.keystore"
           test -s "$KEY" || { echo "No signing key restored; refusing to create an untracked replacement."; exit 1; }
           KEY_CERT="$(keytool -exportcert -keystore "$KEY" -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
-          echo "8.00 test-build signing certificate SHA-256: $KEY_CERT"
-          echo "This certificate differs from 7.52; uninstall the old app before installing 8.00."
+          echo "8.01 test-build signing certificate SHA-256: $KEY_CERT"
+          echo "This certificate differs from 7.52; uninstall the old app before installing 8.01."
 # Keep this workflow path-triggered with the native recipe so a packaging fix is tested against a fresh native artifact.
       - name: Build APK and run unit tests
         env:
@@ -131,7 +131,7 @@ jobs:
                           raise SystemExit(f"{apk.name}: missing native playback libraries: {missing}")
                   print(f"{apk.name}: {apk.stat().st_size} bytes; verified ABIs: {', '.join(abis)}; MPV + FFmpeg + JNI present")
           PY
-      - name: Validate 8.00 packages and stable signature
+      - name: Validate 8.01 packages and stable signature
         shell: bash
         run: |
           set -euo pipefail
@@ -145,13 +145,13 @@ jobs:
           EXPECTED_CERT="$(keytool -exportcert -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
           for ABI in armeabi-v7a arm64-v8a universal; do
             case "$ABI" in
-              armeabi-v7a) APK="$OUT/app-armeabi-v7a-debug.apk"; NAME="8.00-armv7.apk"; ABIS="armeabi-v7a" ;;
-              arm64-v8a) APK="$OUT/app-arm64-v8a-debug.apk"; NAME="8.00-arm64.apk"; ABIS="arm64-v8a" ;;
-              universal) APK="$OUT/app-universal-debug.apk"; NAME="8.00-universal.apk"; ABIS="armeabi-v7a arm64-v8a" ;;
+              armeabi-v7a) APK="$OUT/app-armeabi-v7a-debug.apk"; NAME="8.01-armv7.apk"; ABIS="armeabi-v7a" ;;
+              arm64-v8a) APK="$OUT/app-arm64-v8a-debug.apk"; NAME="8.01-arm64.apk"; ABIS="arm64-v8a" ;;
+              universal) APK="$OUT/app-universal-debug.apk"; NAME="8.01-universal.apk"; ABIS="armeabi-v7a arm64-v8a" ;;
             esac
             test -s "$APK"
             BADGING="$("$AAPT" dump badging "$APK")"
-            echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv' versionCode='800' versionName='8.00'"
+            echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv' versionCode='800' versionName='8.01'"
             echo "$BADGING" | grep -F "sdkVersion:'24'"
             echo "$BADGING" | grep -F "targetSdkVersion:'28'"
             SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
@@ -169,10 +169,10 @@ jobs:
             echo "$NAME size_bytes=$(stat -c%s "$APK")"
             sha256sum "$VERSIONED/$NAME"
           done
-          echo "8.00 version, API level, internally consistent v2 signature, Python/QuickJS, MPV/FFmpeg and LibVLC checks passed. This is a reinstall-only test build; it cannot update 7.52 in place."
+          echo "8.01 version, API level, internally consistent v2 signature, Python/QuickJS, MPV/FFmpeg and LibVLC checks passed. This is a reinstall-only test build; it cannot update 7.52 in place."
       - uses: actions/upload-artifact@v4
         with:
-          name: mytv-yingshicang-8.00-native-debug
+          name: mytv-yingshicang-8.01-native-debug
           path: app/build/outputs/versioned/*.apk
           if-no-files-found: error
           retention-days: 14
