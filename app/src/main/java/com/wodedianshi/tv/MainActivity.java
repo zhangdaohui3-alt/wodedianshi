@@ -1732,7 +1732,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             else if(which==3)openVodSourceImportDialog();
             else if(which==4)openVodSingleSourceDialog();
             else if(which==5)startManualVodGitHubSearch();
-            else if(which==6)vodDialog();
+            else if(which==6)openRegularVodHome();
           }else if(group==1){
             if(which==0)chooseFile();
             else if(which==1)urlDialog();
@@ -1744,7 +1744,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             else if(which==7)stopLiveForInitialDiscovery();
           }else if(group==2){
             if(which==0)officialDialog();
-            else if(which==1)vodDialog();
+            else if(which==1)openRegularVodHome();
             else if(which==2)decoderSettingsDialog();
             else if(which==3)bufferingSwitchSettingsDialog();
             else if(which==4)toggleNetworkSpeed();
@@ -1772,7 +1772,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // available as focused subcategories, while HK/Macau/Taiwan and global stay separate.
     String[] names={"中国","收藏","点播","影视仓","HD","央视","卫视","地方","港澳台","全部","全球频道","国家地区","娱乐频道","国际新闻","体育","天气","教育","自建频道"};
     LinearLayout catItems=new LinearLayout(this);categoryMenuItems=catItems;catItems.setOrientation(1);
-    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleCategoryMenuButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;if(name.equals("点播")){vodDialog();return;}if(name.equals("影视仓")){openVodDepotHome();return;}activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeCategoryMenuBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}if(name.equals("国家地区")){
+    for(String name:names){Button x=new Button(this);x.setText(name);x.setTextColor(Color.WHITE);x.setTextSize(15);x.setMinHeight(dp(0));x.setMinimumHeight(0);x.setPadding(dp(4),0,dp(4),0);styleCategoryMenuButton(x,name.equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40));x.setOnClickListener(v->{android.util.Log.i("MyTVDirectory","category_click name="+name+" startupReady="+startupDataReady+" channels="+channels.size());if(!startupDataReady){pendingStartupCategory=name;return;}pendingStartupCategory=null;if(name.equals("点播")){openRegularVodHome();return;}if(name.equals("影视仓")){openVodDepotHome();return;}activeGeoScope=null;activeGeoCountry="";activeGeoLabel="";localRegionFilterActive=false;activeLocalProvince=null;activeLocalCity=null;livePageIndex=0;activeCategory=name;favoriteMode=name.equals("收藏");for(int i=0;i<catItems.getChildCount();i++){View z=catItems.getChildAt(i);if(z instanceof Button)((Button)z).setBackground(makeCategoryMenuBg(((Button)z).getText().toString().equals(activeCategory)?Color.rgb(26,112,190):Color.rgb(16,24,40),z.hasFocus()));}if(name.equals("国家地区")){
       // "国家地区" opens a picker rather than being a channel category; showing
       // the unmatched label as a filter made the entire saved list appear empty.
       activeCategory="全球频道";refresh();
@@ -2790,14 +2790,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private View vodPageBarFocusTarget;
   /** Non-null only while browsing a selected top-level depot; null means all enabled sources. */
   private VodDepotRegistryStore.Depot activeVodDepot;
-  private boolean isSourceInActiveVodDepot(VodSourceDefinition source){
-    return activeVodDepot==null||(source!=null&&activeVodDepot.enabled
-        &&activeVodDepot.sourceIds.contains(source.id));
+  // Immutable context captured by the currently displayed catalogue panel.
+  private VodDepotRegistryStore.Depot currentVodPanelDepot;
+  private static boolean isSourceInVodDepot(VodDepotRegistryStore.Depot depot,VodSourceDefinition source){
+    return depot==null||(source!=null&&depot.enabled&&depot.sourceIds.contains(source.id));
   }
-  private boolean isSpiderInActiveVodDepot(VodSpiderSiteConfig site){
-    return activeVodDepot==null||(site!=null&&activeVodDepot.enabled
-        &&activeVodDepot.spiderIdentities.contains(
-            VodSpiderRegistryStore.identity(site.key,site.api,site.jar)));
+  private static boolean isSpiderInVodDepot(VodDepotRegistryStore.Depot depot,VodSpiderSiteConfig site){
+    return depot==null||(site!=null&&depot.enabled&&depot.spiderIdentities.contains(
+        VodSpiderRegistryStore.identity(site.key,site.api,site.jar)));
+  }
+  private static String vodCatalogueCacheKey(String category,String region,VodDepotRegistryStore.Depot depot){
+    String key=VodCachePolicy.cacheKey(category,region);
+    return depot==null?key:key+"_depot_"+depot.id.replace(':','_');
+  }
+  private void resetVodSourceCataloguePagination(){
+    vodSourceCataloguePage=1;vodSourceCatalogueNextSourceId="";vodSpiderCatalogueNextSourceKey="";
+    vodSourceCataloguePageInProgress=false;vodSourceCataloguePageHadIncompleteBatch=false;
+    vodSourceCataloguePageStartCount=0;vodSourceCatalogueSourceOrder=new ArrayList<>();
+    vodSourceCatalogueLoadingMore=false;vodSourceCatalogueHasMore=false;
+    currentVodSourceCatalogueItems=new ArrayList<>();
   }
   private void reloadActiveVodDepotRecord(){
     if(activeVodDepot==null)return;
@@ -2816,8 +2827,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     toast("已进入影视仓："+depot.name);
   }
 
+  /** Explicitly enter the ordinary VOD branch, independent of the last depot visited. */
+  private void openRegularVodHome(){
+    activeVodDepot=null;
+    activeVodCategory="电影";activeVodQuery="";
+    resetVodSourceCataloguePagination();
+    vodDialog();
+  }
+
   /** Rebuild the full-screen panel so its navigation and branding match the selected depot. */
   private void restartVodDialogForDepotContext(){
+    resetVodSourceCataloguePagination();
     Dialog previous=vodCatalogueDialog;
     boolean resumeAfterFinalExit=resumeLiveAfterVod;
     if(previous!=null&&previous.isShowing()){
@@ -2834,6 +2854,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       // harmless because vodCatalogueDialog no longer points to that Dialog.
       vodCatalogueDialog=null;
       currentVodPanel=null;
+      currentVodPanelDepot=null;
       currentVodStatus=null;
       currentVodResults=null;
       cancelActiveVodCatalogue();
@@ -3766,6 +3787,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(!preserveResumeLiveAfterVod)resumeLiveAfterVod=false;
     }
     // 点播期间暂停直播，避免目录和电影播放时主频道仍在后台发声/占用解码器。
+    currentVodPanelDepot=activeVodDepot;
     activeVodCategory=activeVodDepot==null?"电影":"我的影视源";activeVodQuery="";currentVodRenderedCategory="";
     if(!preserveResumeLiveAfterVod){
       resumeLiveAfterVod=(player!=null&&player.getPlayWhenReady())||libVlcEngine!=null
@@ -3998,7 +4020,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           &&selected>=0&&selected<channels.size()&&!isAnyPlaybackLockActive();
       // Release the VOD catalogue ownership before attempting to resume live.
       // The asynchronous VLC release continuation also checks this owner.
-      if(currentVodPanel==panel){currentVodPanel=null;currentVodStatus=null;currentVodResults=null;}
+      if(currentVodPanel==panel){
+        currentVodPanel=null;currentVodPanelDepot=null;
+        currentVodStatus=null;currentVodResults=null;
+      }
       if(shouldResumeLive){
         // Recreate the live player only after VOD releases its decoder resources.
         // startCurrentSource() sets the playback-active lease before async decoder
@@ -5716,11 +5741,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     purgeCancelledTasks(vodWorker);
     final int request=++vodRequestId;
     final String requestRegion=activeVodRegion;
-    final String baseCacheKey=VodCachePolicy.cacheKey(category,requestRegion);
-    // Catalogue cache must be scoped to the selected depot; otherwise entering
-    // another repository briefly shows titles cached from the previous depot.
-    final String cacheKey=activeVodDepot==null?baseCacheKey
-        :baseCacheKey+"_depot_"+activeVodDepot.id.replace(':','_');
+    final VodDepotRegistryStore.Depot requestDepot=currentVodPanelDepot;
+    // Every depot owns a separate cache namespace, including subsequent pages.
+    final String cacheKey=vodCatalogueCacheKey(category,requestRegion,requestDepot);
     // Room may contain a large VOD cache. Read and parse it
     // away from the UI thread; only publish the resulting list on the main thread.
     activeVodCatalogueTask=vodWorker.submit(()->{
@@ -5750,11 +5773,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           return;
         }
         if(forceRefresh)invalidateVodCacheFreshness(cacheKey);
-        startVodCatalogueSearch(category,panel,status,results,forceRefresh,request,requestRegion,cacheKey,cached);
+        startVodCatalogueSearch(category,panel,status,results,forceRefresh,request,requestRegion,
+            cacheKey,requestDepot,cached);
       });
     });
   }
-  private void startVodCatalogueSearch(String category,LinearLayout panel,TextView status,LinearLayout results,boolean forceRefresh,int request,String requestRegion,String cacheKey,ArrayList<VodItem> cached){
+  private void startVodCatalogueSearch(String category,LinearLayout panel,TextView status,
+      LinearLayout results,boolean forceRefresh,int request,String requestRegion,String cacheKey,
+      VodDepotRegistryStore.Depot requestDepot,ArrayList<VodItem> cached){
     activeVodCatalogueTask=vodWorker.submit(()->{
       ArrayList<VodItem> found=new ArrayList<>();String error=null;
       ArrayList<Future<VodItem>> pendingVodChecks=new ArrayList<>();
@@ -6013,7 +6039,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           }else{
             ArrayList<VodSourceDefinition> configuredSources=new ArrayList<>(sourceBackedCatalogue
                 ?registry.sources:VodSourceRegistryStore.load(this));
-            if(activeVodDepot!=null)configuredSources.removeIf(source->!isSourceInActiveVodDepot(source));
+            if(requestDepot!=null)configuredSources.removeIf(source->!isSourceInVodDepot(requestDepot,source));
             // Rank the entire enabled-source queue before taking the first 32 entries.
             VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),configuredSources);
             if(sourceBackedCatalogue)for(VodSourceDefinition ordered:configuredSources)
@@ -6074,7 +6100,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // Enabled Java Spider sources share the same VOD catalogue pipeline.
             if((titleSearch&&!searchTerm.isEmpty())||sourceBackedCatalogue){
               for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
-                if(spiderSite==null||!isSpiderInActiveVodDepot(spiderSite))continue;
+                if(spiderSite==null||!isSpiderInVodDepot(requestDepot,spiderSite))continue;
                 enabledSpiderSources++;
                 if(sourceBackedCatalogue&&enabledSpiderSources==1)
                   configuredSpiderFirstKey[0]=spiderSite.key;
@@ -6289,6 +6315,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final int pageCursor=vodSourceCataloguePage;
     final int page=pageCursor+1;
     final int request=++vodRequestId;
+    final VodDepotRegistryStore.Depot requestDepot=currentVodPanelDepot;
+    final String requestRegion=activeVodRegion;
+    final String cacheKey=vodCatalogueCacheKey(category,requestRegion,requestDepot);
     final ArrayList<VodItem> accumulated=new ArrayList<>(currentVodSourceCatalogueItems);
     if(pageCursor>=1&&!vodSourceCataloguePageInProgress){
       vodSourceCataloguePageStartCount=accumulated.size();
@@ -6320,7 +6349,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(!registry.readable)throw new IOException("影视源配置暂时无法读取");
         ArrayList<VodSpiderSiteConfig> allEligibleSpiderSites=new ArrayList<>();
         for(VodSpiderSiteConfig spiderSite:VodSpiderRegistryStore.load(getApplicationContext())){
-          if(spiderSite==null||!isSpiderInActiveVodDepot(spiderSite))continue;
+          if(spiderSite==null||!isSpiderInVodDepot(requestDepot,spiderSite))continue;
           allEligibleSpiderSites.add(spiderSite);
           eligibleSpiderKeys.add(spiderSite.key);
         }
@@ -6335,7 +6364,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         hasEligibleSpiderSites[0]=!eligibleSpiderSites.isEmpty();
         ArrayList<VodSourceDefinition> eligibleSources=new ArrayList<>();
         for(VodSourceDefinition source:registry.sources){
-          if(source==null||!isSourceInActiveVodDepot(source)||!source.enabled
+          if(source==null||!isSourceInVodDepot(requestDepot,source)||!source.enabled
               ||(source.kind!=VodSourceDefinition.Kind.CMS_JSON
                   &&source.kind!=VodSourceDefinition.Kind.CMS_XML
                   &&source.kind!=VodSourceDefinition.Kind.T4_HTTP
@@ -6462,11 +6491,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         boolean sourceScanComplete=pageCycleComplete&&lastSourceBatchHolder[0]
             &&cooldownSkippedHolder[0]==0;
         if(sourceScanComplete&&merged.size()<=accumulated.size())
-          writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),accumulated,true);
+          writeVodCache(cacheKey,accumulated,true);
         if(merged.size()>accumulated.size()){
           currentVodSourceCatalogueItems=new ArrayList<>(merged);
           vodSourceCatalogueHasMore=true;
-          writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),merged,sourceScanComplete);
+          writeVodCache(cacheKey,merged,sourceScanComplete);
           renderVodItems(category,merged,status,results,false);
           status.setText(!pageCycleComplete
               ?"部分影视源暂时无响应，已保留新结果；正在继续检查其他来源，未完成批次稍后重试。"
@@ -6479,7 +6508,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }else if(pageCycleComplete&&lastSourceBatchHolder[0]&&pageCursor>=1
             &&merged.size()<=roundStartCount){
           if(sourceScanComplete)
-            writeVodCache(VodCachePolicy.cacheKey(category,activeVodRegion),accumulated,true);
+            writeVodCache(cacheKey,accumulated,true);
           vodSourceCatalogueHasMore=false;
           renderVodItems(category,accumulated,status,results,false);
           status.setText(cooldownSkippedHolder[0]>0
@@ -10128,7 +10157,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           else if("decoder".equals(id))decoderSettingsDialog();
           else if("refresh_channel".equals(id)){if(!vodMode)requestSingleChannelRefresh();}
           else if("refresh".equals(id))startManualSourceUpdate();
-          else if("vod_catalogue".equals(id)){if(vodMode&&backVodToCatalogueAction!=null)backVodToCatalogueAction.run();else vodDialog();}
+          else if("vod_catalogue".equals(id)){if(vodMode&&backVodToCatalogueAction!=null)backVodToCatalogueAction.run();else openRegularVodHome();}
           else if("vod_controls".equals(id)){if(revealVodControlsAction!=null)revealVodControlsAction.run();else toast("点播控制暂不可用");}
           else toast("此快捷项目尚未绑定操作："+item.title);
         });
