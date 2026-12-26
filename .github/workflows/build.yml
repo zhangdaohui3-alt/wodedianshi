@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref != 'refs/heads/fix/8.00-live-layout-7.52-native'
+    if: github.ref != 'refs/heads/fix/8.00-live-layout-7.52-native' && github.ref != 'refs/heads/fix/8.02-mobile-yingshicang-variant'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
