@@ -34,6 +34,13 @@ dependencyResolutionManagement {
 rootProject.name = '我的电视'
 include ':app', ':domain-core'
 include ':ysc-catvod', ':ysc-chaquo', ':ysc-quickjs', ':ysc-app', ':ysc-catvod-api'
+include ':ysc-aar-hook', ':ysc-aar-thunder', ':ysc-aar-jianpian', ':ysc-aar-tvbus', ':ysc-aar-forcetech'
+def yscAarRoot = "${yscRoot}/app/aar-modules"
+project(':ysc-aar-hook').projectDir = file("${yscAarRoot}/hook")
+project(':ysc-aar-thunder').projectDir = file("${yscAarRoot}/thunder")
+project(':ysc-aar-jianpian').projectDir = file("${yscAarRoot}/jianpian")
+project(':ysc-aar-tvbus').projectDir = file("${yscAarRoot}/tvbus")
+project(':ysc-aar-forcetech').projectDir = file("${yscAarRoot}/forcetech")
 
 project(':ysc-catvod').projectDir = file("${yscRoot}/catvod")
 project(':ysc-catvod').buildFileName = 'build-mytv.gradle'
