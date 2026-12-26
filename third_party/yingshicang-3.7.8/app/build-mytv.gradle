@@ -105,7 +105,13 @@ tasks.register('generateApi28CompatSources') {
 tasks.named('preBuild').configure { dependsOn('generateApi28CompatSources') }
 
 dependencies {
-    implementation fileTree(dir: "libs", include: ["*.aar"])
+    // Local vendor AARs are exposed as Gradle project artifacts so this Android
+    // library can be bundled without AGP's unsupported direct-local-AAR dependency.
+    implementation project(':ysc-aar-hook')
+    implementation project(':ysc-aar-thunder')
+    implementation project(':ysc-aar-jianpian')
+    implementation project(':ysc-aar-tvbus')
+    implementation project(':ysc-aar-forcetech')
     implementation project(':ysc-catvod')
     implementation project(':ysc-chaquo')
     implementation project(':ysc-quickjs')
