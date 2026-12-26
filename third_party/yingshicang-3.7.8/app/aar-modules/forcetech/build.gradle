@@ -1,0 +1,3 @@
+// Thin Gradle artifact project for the original YingShiCang vendor AAR.
+configurations.maybeCreate("default")
+artifacts.add("default", file("../../libs/forcetech-release.aar"))
