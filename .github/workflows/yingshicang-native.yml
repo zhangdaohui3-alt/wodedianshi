@@ -5,6 +5,7 @@
 # local WSL build in scripts/native/README.md is the usual path; a run takes one to two hours). Patch lock is synchronized to the latest CI byte diagnostics. Corrected MPV unified-diff hunk counts are validated in the native job. Nothing is
 # published and no device is involved, so this proves the build, not playback.
 # The 8.00 host branch is based on the full 7.52 YingShiCang source and keeps the same native recipe.
+# Re-run native validation after the final TV-preservation pass in the host UI.
 name: YingShiCang original MPV FFmpeg native build
 
 on:
