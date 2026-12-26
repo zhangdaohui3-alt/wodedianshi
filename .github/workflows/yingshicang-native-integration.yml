@@ -138,7 +138,10 @@ jobs:
           mkdir -p "$VERSIONED"
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           APKSIGNER="$(dirname "$AAPT")/apksigner"
+          test -x "$AAPT"
+          test -x "$APKSIGNER"
           EXPECTED_CERT="$(keytool -exportcert -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
+          BASELINE_CERT="bfbf2ac2fdbcd7cadadf9a074003643ebbbca1e0d9e740950076355d20f094ca"
           for ABI in armeabi-v7a arm64-v8a universal; do
             case "$ABI" in
               armeabi-v7a) APK="$OUT/app-armeabi-v7a-debug.apk"; NAME="8.00-armv7.apk"; ABIS="armeabi-v7a" ;;
@@ -151,26 +154,13 @@ jobs:
             echo "$BADGING" | grep -F "sdkVersion:'24'"
             echo "$BADGING" | grep -F "targetSdkVersion:'28'"
             SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
-            printf '%s\\n' "$SIGNATURE"
-            echo "$SIGNATURE" | grep -E '^Verified using v2 scheme .*: true            for ABI_NAME in $ABIS; do
-              for LIB in libmpv.so libffmpeg.so libplayer.so libchaquopy_java.so libpython3.10.so libquickjs-android-wrapper.so libvlc.so libvlcjni.so; do
-                unzip -Z1 "$APK" | grep -Fx "lib/$ABI_NAME/$LIB" >/dev/null
-              done
-            done
-            cp "$APK" "$VERSIONED/$NAME"
-            echo "$NAME size_bytes=$(stat -c%s "$APK")"
-            sha256sum "$VERSIONED/$NAME"
-          done
-          echo "8.00 version, API level, stable signature, Python/QuickJS, MPV/FFmpeg and LibVLC checks passed."
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mytv-yingshicang-8.00-native-debug
-          path: app/build/outputs/versioned/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-            ACTUAL_CERT="$(echo "$SIGNATURE" | awk -F': ' '/certificate SHA-256 digest/ {print tolower($2); exit}')"
+            printf '%s\n' "$SIGNATURE"
+            echo "$SIGNATURE" | grep -F "Verified using v2 scheme (APK Signature Scheme v2): true"
+            ACTUAL_CERT="$(echo "$SIGNATURE" | awk -F': ' '/certificate SHA-256 digest:/ {print tolower($2); exit}')"
             test -n "$ACTUAL_CERT"
+            echo "Expected build-key SHA-256: $EXPECTED_CERT"
+            echo "Actual APK signer SHA-256: $ACTUAL_CERT"
+            echo "Original 7.52 signer SHA-256: $BASELINE_CERT"
             test "$ACTUAL_CERT" = "$EXPECTED_CERT"
             unzip -p "$APK" assets/chaquopy/bootstrap.imy >/dev/null
             for ABI_NAME in $ABIS; do
@@ -182,49 +172,7 @@ jobs:
             echo "$NAME size_bytes=$(stat -c%s "$APK")"
             sha256sum "$VERSIONED/$NAME"
           done
-          echo "8.00 version, API level, stable signature, Python/QuickJS, MPV/FFmpeg and LibVLC checks passed."
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mytv-yingshicang-8.00-native-debug
-          path: app/build/outputs/versioned/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-            ACTUAL_CERT="$(echo "$SIGNATURE" | awk -F': ' '/certificate SHA-256 digest/ {print tolower($2); exit}')"
-            test -n "$ACTUAL_CERT"
-            test "$ACTUAL_CERT" = "$EXPECTED_CERT"
-            unzip -p "$APK" assets/chaquopy/bootstrap.imy >/dev/null
-            for ABI_NAME in $ABIS; do
-              for LIB in libmpv.so libffmpeg.so libplayer.so libchaquopy_java.so libpython3.10.so libquickjs-android-wrapper.so libvlc.so libvlcjni.so; do
-                unzip -Z1 "$APK" | grep -Fx "lib/$ABI_NAME/$LIB" >/dev/null
-              done
-            done
-            cp "$APK" "$VERSIONED/$NAME"
-            echo "$NAME size_bytes=$(stat -c%s "$APK")"
-            sha256sum "$VERSIONED/$NAME"
-          done
-          echo "8.00 version, API level, stable signature, Python/QuickJS, MPV/FFmpeg and LibVLC checks passed."
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mytv-yingshicang-8.00-native-debug
-          path: app/build/outputs/versioned/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-            ACTUAL_CERT="$(echo "$SIGNATURE" | awk -F': ' '/certificate SHA-256 digest/ {print tolower($2); exit}')"
-            test -n "$ACTUAL_CERT"
-            test "$ACTUAL_CERT" = "$EXPECTED_CERT"
-            unzip -p "$APK" assets/chaquopy/bootstrap.imy >/dev/null
-            for ABI_NAME in $ABIS; do
-              for LIB in libmpv.so libffmpeg.so libplayer.so libchaquopy_java.so libpython3.10.so libquickjs-android-wrapper.so libvlc.so libvlcjni.so; do
-                unzip -Z1 "$APK" | grep -Fx "lib/$ABI_NAME/$LIB" >/dev/null
-              done
-            done
-            cp "$APK" "$VERSIONED/$NAME"
-            echo "$NAME size_bytes=$(stat -c%s "$APK")"
-            sha256sum "$VERSIONED/$NAME"
-          done
-          echo "8.00 version, API level, stable signature, Python/QuickJS, MPV/FFmpeg and LibVLC checks passed."
+          echo "8.00 version, API level, v2 signature, Python/QuickJS, MPV/FFmpeg and LibVLC checks passed."
       - uses: actions/upload-artifact@v4
         with:
           name: mytv-yingshicang-8.00-native-debug
