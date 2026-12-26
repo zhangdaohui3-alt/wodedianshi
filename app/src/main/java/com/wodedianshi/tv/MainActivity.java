@@ -2783,6 +2783,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private Runnable vodSameSourceRetryTask;
   private Runnable vodProgressSaver;
   private boolean resumeLiveAfterVod=false;
+  // Context-only panel rebuilds must retain the original live-resume intent.
+  private boolean preserveResumeLiveAfterVod=false;
   private View vodCategoryFocusTarget;
   /** Enabled page-bar action reached by pressing UP from the first poster row. */
   private View vodPageBarFocusTarget;
@@ -2817,16 +2819,38 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   /** Rebuild the full-screen panel so its navigation and branding match the selected depot. */
   private void restartVodDialogForDepotContext(){
     Dialog previous=vodCatalogueDialog;
+    boolean resumeAfterFinalExit=resumeLiveAfterVod;
     if(previous!=null&&previous.isShowing()){
-      // Rebuilding the panel is a UI-context change, not an exit from VOD.
-      // Suppress the normal dismiss-time live resume while preserving its intent
-      // for the replacement panel.
-      boolean resumeAfterFinalExit=resumeLiveAfterVod;
+      // This is a context switch, not the user's final exit from VOD.
+      // The dismiss listener must not resume live between the two panels.
       resumeLiveAfterVod=false;
       previous.dismiss();
+      // Dialog dismissal is delivered on the UI thread; restore the intent
+      // after its listener has completed.
+      resumeLiveAfterVod=resumeAfterFinalExit;
+    }else if(previous!=null||currentVodPanel!=null){
+      // A non-showing Dialog may still leave stale view-model references.
+      // Retire the old generation explicitly; its late dismiss callback is
+      // harmless because vodCatalogueDialog no longer points to that Dialog.
+      vodCatalogueDialog=null;
+      currentVodPanel=null;
+      currentVodStatus=null;
+      currentVodResults=null;
+      cancelActiveVodCatalogue();
+      invalidateVodPosterSession();
+      clearVodMouseHover();
+      setVodCategoryHover(null);
       resumeLiveAfterVod=resumeAfterFinalExit;
     }
-    if(currentVodPanel==null&&!isFinishing()&&!isDestroyed())vodDialog();
+    if(!isFinishing()&&!isDestroyed()&&activityStarted){
+      preserveResumeLiveAfterVod=true;
+      try{
+        vodDialog();
+      }finally{
+        preserveResumeLiveAfterVod=false;
+        resumeLiveAfterVod=resumeAfterFinalExit;
+      }
+    }
   }
 
   private void exitVodDepotHome(){
@@ -2841,7 +2865,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     vodSourceManagementWorker.execute(()->{
       VodDepotRegistryStore.Snapshot snapshot=VodDepotRegistryStore.read(getApplicationContext());
       uiHandler.post(()->{
-        if(isFinishing()||isDestroyed())return;
+        if(!activityStarted||isFinishing()||isDestroyed())return;
         if(!snapshot.readable){
           new AlertDialog.Builder(this).setTitle("影视仓")
               .setMessage("影视仓记录暂时无法读取，请稍后重试。")
@@ -3739,12 +3763,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       invalidateVodPosterSession();
       clearVodMouseHover();
       setVodCategoryHover(null);
-      resumeLiveAfterVod=false;
+      if(!preserveResumeLiveAfterVod)resumeLiveAfterVod=false;
     }
     // 点播期间暂停直播，避免目录和电影播放时主频道仍在后台发声/占用解码器。
     activeVodCategory=activeVodDepot==null?"电影":"我的影视源";activeVodQuery="";currentVodRenderedCategory="";
-    resumeLiveAfterVod=(player!=null&&player.getPlayWhenReady())||libVlcEngine!=null
-        ||liveVlcReleaseContinuation!=null;
+    if(!preserveResumeLiveAfterVod){
+      resumeLiveAfterVod=(player!=null&&player.getPlayWhenReady())||libVlcEngine!=null
+          ||liveVlcReleaseContinuation!=null;
+    }
     // Revoke the live item BEFORE pause: synchronous or queued old Media3
     // callbacks must not recover the live edge, play(), or start another source.
     currentMediaId="";
