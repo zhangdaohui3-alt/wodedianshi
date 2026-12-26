@@ -4,15 +4,12 @@
 # writes, to be copied over the local Media3 checkout (docs/build.md). Run by hand from the Actions page (the
 # local WSL build in scripts/native/README.md is the usual path; a run takes one to two hours). Patch lock is synchronized to the latest CI byte diagnostics. Corrected MPV unified-diff hunk counts are validated in the native job. Nothing is
 # published and no device is involved, so this proves the build, not playback.
-# The 8.00 host branch is based on the full 7.52 YingShiCang source and keeps the same native recipe.
-# Re-run native validation after the final TV-preservation pass in the host UI.
 name: YingShiCang original MPV FFmpeg native build
 
 on:
   push:
     branches:
       - migration/yingshicang-3.7.8
-      - fix/8.00-live-layout-7.52-native
     paths:
       - 'third_party/yingshicang-3.7.8/scripts/native/**'
       - 'third_party/yingshicang-3.7.8/scripts/native/sources.lock.json'
