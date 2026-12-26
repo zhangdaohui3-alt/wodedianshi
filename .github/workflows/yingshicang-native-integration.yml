@@ -151,7 +151,7 @@ jobs:
             esac
             test -s "$APK"
             BADGING="$("$AAPT" dump badging "$APK")"
-            echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv' versionCode='800' versionName='8.01'"
+            echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv' versionCode='801' versionName='8.01'"
             echo "$BADGING" | grep -F "sdkVersion:'24'"
             echo "$BADGING" | grep -F "targetSdkVersion:'28'"
             SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
