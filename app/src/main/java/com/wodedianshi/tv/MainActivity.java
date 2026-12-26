@@ -3144,6 +3144,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       loadVodCatalogue(activeVodCategory,currentVodPanel,currentVodStatus,currentVodResults,true);
   }
 
+  /** A refreshed depot has a new immutable source-membership snapshot; rebuild its panel. */
+  private boolean rebuildVisibleActiveVodDepotPanel(){
+    if(activeVodDepot==null||currentVodPanel==null||currentVodPanelDepot==null
+        ||!activeVodDepot.id.equals(currentVodPanelDepot.id))return false;
+    restartVodDialogForDepotContext();
+    return true;
+  }
+
   private void manageVodSources(){manageVodSources(-1);}
 
   /** TVBox/FongMi-style top-level depot management, separate from child site management. */
@@ -3313,7 +3321,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         else{
           reloadActiveVodDepotRecord();
           toast("仓库更新完成：普通站点 "+finalSourceCount+" 条（新增 "+finalAdded+"），Spider "+finalSpiderCount+" 条（新增 "+finalSpiderAdded+"）");
-          refreshConfiguredVodCatalogueIfVisible();
+          if(!rebuildVisibleActiveVodDepotPanel())refreshConfiguredVodCatalogueIfVisible();
         }
         manageVodDepots();
       });
@@ -3327,12 +3335,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           :VodDepotRegistryStore.setEnabled(getApplicationContext(),depot.id,enabled);
       uiHandler.post(()->{
         if(isFinishing()||isDestroyed())return;
+        boolean activeDepotContextExited=false;
         if(changed&&activeVodDepot!=null&&activeVodDepot.id.equals(depot.id)){
-          if(remove||!enabled)activeVodDepot=null;
-          else reloadActiveVodDepotRecord();
+          if(remove||!enabled){
+            activeVodDepot=null;
+            activeVodCategory="电影";activeVodQuery="";
+            if(currentVodPanel!=null&&currentVodPanelDepot!=null
+                &&depot.id.equals(currentVodPanelDepot.id)){
+              restartVodDialogForDepotContext();
+              activeDepotContextExited=true;
+            }
+          }else reloadActiveVodDepotRecord();
         }
         toast(!changed?"影视仓操作未成功":remove?"已移除仓库记录":enabled?"影视仓已启用":"影视仓已停用");
-        refreshConfiguredVodCatalogueIfVisible();
+        if(!activeDepotContextExited&&!rebuildVisibleActiveVodDepotPanel())
+          refreshConfiguredVodCatalogueIfVisible();
         manageVodDepots();
       });
     });
