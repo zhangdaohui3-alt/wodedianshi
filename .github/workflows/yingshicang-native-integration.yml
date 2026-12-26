@@ -2,7 +2,7 @@ name: YingShiCang native-verified embedded APK
 on:
   push:
     branches:
-      - fix/8.00-live-layout-7.52-native
+      - fix/8.02-mobile-yingshicang-variant
     paths:
       - 'app/**'
       - 'settings.gradle'
@@ -94,34 +94,36 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: mytv-debug-signing-v1
-      - name: Verify available signing key (8.01 requires reinstall)
+      - name: Verify stable 8.02 signing key
         run: |
           set -euo pipefail
           KEY="$HOME/.android/debug.keystore"
           test -s "$KEY" || { echo "No signing key restored; refusing to create an untracked replacement."; exit 1; }
           KEY_CERT="$(keytool -exportcert -keystore "$KEY" -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
-          echo "8.01 test-build signing certificate SHA-256: $KEY_CERT"
-          echo "This certificate differs from 7.52; uninstall the old app before installing 8.01."
+          echo "8.02 test-build signing certificate SHA-256: $KEY_CERT"
+          echo "8.02 uses the stable test certificate; a 7.52 install with a different certificate must be uninstalled first."
 # Keep this workflow path-triggered with the native recipe so a packaging fix is tested against a fresh native artifact.
       - name: Build APK and run unit tests
         env:
           PYTHON_BUILD: ${{ steps.python.outputs.python-path }}
-        run: gradle :app:assembleDebug :app:testDebugUnitTest --stacktrace --no-daemon
-      - name: Verify packaged MPV and FFmpeg native libraries
+        run: gradle :app:assembleMobileDebug :app:assembleLeanbackDebug :app:testMobileDebugUnitTest :app:testLeanbackDebugUnitTest --stacktrace --no-daemon
+      - name: Verify packaged MPV and FFmpeg native libraries for both device variants
         run: |
           python - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
-          apks = sorted(Path("app/build/outputs/apk/debug").glob("*.apk"))
-          if not apks:
-              raise SystemExit("No debug APKs were produced")
+          apks = sorted(Path("app/build/outputs/apk").glob("*/*/*.apk"))
+          if len(apks) != 6:
+              raise SystemExit(f"Expected 6 APKs (mobile + leanback, 3 ABI outputs each); found {len(apks)}")
           for apk in apks:
               if "arm64-v8a" in apk.name:
                   abis = ["arm64-v8a"]
               elif "armeabi-v7a" in apk.name:
                   abis = ["armeabi-v7a"]
-              else:
+              elif "universal" in apk.name:
                   abis = ["armeabi-v7a", "arm64-v8a"]
+              else:
+                  raise SystemExit(f"Unrecognized ABI output: {apk}")
               with ZipFile(apk) as z:
                   names = set(z.namelist())
                   for abi in abis:
@@ -129,13 +131,12 @@ jobs:
                       missing = [name for name in required if name not in names]
                       if missing:
                           raise SystemExit(f"{apk.name}: missing native playback libraries: {missing}")
-                  print(f"{apk.name}: {apk.stat().st_size} bytes; verified ABIs: {', '.join(abis)}; MPV + FFmpeg + JNI present")
+              print(f"{apk}: {apk.stat().st_size} bytes; verified {', '.join(abis)}")
           PY
-      - name: Validate 8.01 packages and stable signature
+      - name: Validate 8.02 mobile and TV APKs, versions, ABI libraries and signatures
         shell: bash
         run: |
           set -euo pipefail
-          OUT="app/build/outputs/apk/debug"
           VERSIONED="app/build/outputs/versioned"
           mkdir -p "$VERSIONED"
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
@@ -143,36 +144,40 @@ jobs:
           test -x "$AAPT"
           test -x "$APKSIGNER"
           EXPECTED_CERT="$(keytool -exportcert -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
-          for ABI in armeabi-v7a arm64-v8a universal; do
-            case "$ABI" in
-              armeabi-v7a) APK="$OUT/app-armeabi-v7a-debug.apk"; NAME="8.01-armv7.apk"; ABIS="armeabi-v7a" ;;
-              arm64-v8a) APK="$OUT/app-arm64-v8a-debug.apk"; NAME="8.01-arm64.apk"; ABIS="arm64-v8a" ;;
-              universal) APK="$OUT/app-universal-debug.apk"; NAME="8.01-universal.apk"; ABIS="armeabi-v7a arm64-v8a" ;;
-            esac
-            test -s "$APK"
-            BADGING="$("$AAPT" dump badging "$APK")"
-            echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv' versionCode='801' versionName='8.01'"
-            echo "$BADGING" | grep -F "sdkVersion:'24'"
-            echo "$BADGING" | grep -F "targetSdkVersion:'28'"
-            SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
-            echo "$SIGNATURE"
-            echo "$SIGNATURE" | grep -E "Verified using v2 scheme .*: true"
-            ACTUAL_CERT="$(echo "$SIGNATURE" | grep 'certificate SHA-256 digest' | head -n 1 | sed 's/.*: //' | tr '[:upper:]' '[:lower:]')"
-            test "$ACTUAL_CERT" = "$EXPECTED_CERT"
-            unzip -p "$APK" assets/chaquopy/bootstrap.imy >/dev/null
-            for ABI_NAME in $ABIS; do
-              for LIB in libmpv.so libffmpeg.so libplayer.so libchaquopy_java.so libpython3.10.so libquickjs-android-wrapper.so libvlc.so libvlcjni.so; do
-                unzip -Z1 "$APK" | grep -Fx "lib/$ABI_NAME/$LIB" >/dev/null
+          for FLAVOR in mobile leanback; do
+            if [ "$FLAVOR" = mobile ]; then DEVICE="mobile"; else DEVICE="tv"; fi
+            OUT="app/build/outputs/apk/$FLAVOR/debug"
+            for ABI in armeabi-v7a arm64-v8a universal; do
+              case "$ABI" in
+                armeabi-v7a) APK="$OUT/app-$FLAVOR-armeabi-v7a-debug.apk"; SUFFIX="armv7"; ABIS="armeabi-v7a" ;;
+                arm64-v8a) APK="$OUT/app-$FLAVOR-arm64-v8a-debug.apk"; SUFFIX="arm64"; ABIS="arm64-v8a" ;;
+                universal) APK="$OUT/app-$FLAVOR-universal-debug.apk"; SUFFIX="universal"; ABIS="armeabi-v7a arm64-v8a" ;;
+              esac
+              test -s "$APK"
+              BADGING="$("$AAPT" dump badging "$APK")"
+              echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv' versionCode='802' versionName='8.02'"
+              echo "$BADGING" | grep -F "sdkVersion:'24'"
+              echo "$BADGING" | grep -F "targetSdkVersion:'28'"
+              SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+              echo "$SIGNATURE" | grep -E "Verified using v2 scheme .*: true"
+              ACTUAL_CERT="$(echo "$SIGNATURE" | grep 'certificate SHA-256 digest' | head -n 1 | sed 's/.*: //' | tr '[:upper:]' '[:lower:]')"
+              test "$ACTUAL_CERT" = "$EXPECTED_CERT"
+              unzip -p "$APK" assets/chaquopy/bootstrap.imy >/dev/null
+              for ABI_NAME in $ABIS; do
+                for LIB in libmpv.so libffmpeg.so libplayer.so libchaquopy_java.so libpython3.10.so libquickjs-android-wrapper.so libvlc.so libvlcjni.so; do
+                  unzip -Z1 "$APK" | grep -Fx "lib/$ABI_NAME/$LIB" >/dev/null
+                done
               done
+              NAME="8.02-$DEVICE-$SUFFIX.apk"
+              cp "$APK" "$VERSIONED/$NAME"
+              echo "$NAME size_bytes=$(stat -c%s "$APK")"
+              sha256sum "$VERSIONED/$NAME"
             done
-            cp "$APK" "$VERSIONED/$NAME"
-            echo "$NAME size_bytes=$(stat -c%s "$APK")"
-            sha256sum "$VERSIONED/$NAME"
           done
-          echo "8.01 version, API level, internally consistent v2 signature, Python/QuickJS, MPV/FFmpeg and LibVLC checks passed. This is a reinstall-only test build; it cannot update 7.52 in place."
+          echo "8.02 mobile + TV variants, version/API, stable v2 signature, Python/QuickJS, MPV/FFmpeg and LibVLC checks passed."
       - uses: actions/upload-artifact@v4
         with:
-          name: mytv-yingshicang-8.01-native-debug
+          name: mytv-yingshicang-8.02-dual-device-debug
           path: app/build/outputs/versioned/*.apk
           if-no-files-found: error
           retention-days: 14
