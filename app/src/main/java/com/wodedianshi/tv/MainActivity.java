@@ -10182,7 +10182,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           else if("decoder".equals(id))decoderSettingsDialog();
           else if("refresh_channel".equals(id)){if(!vodMode)requestSingleChannelRefresh();}
           else if("refresh".equals(id))startManualSourceUpdate();
-          else if("vod_catalogue".equals(id)){if(vodMode&&backVodToCatalogueAction!=null)backVodToCatalogueAction.run();else openRegularVodHome();}
+          else if("vod_catalogue".equals(id)){if(vodMode&&backVodToCatalogueAction!=null)backVodToCatalogueAction.run();else vodDialog();}
           else if("vod_controls".equals(id)){if(revealVodControlsAction!=null)revealVodControlsAction.run();else toast("点播控制暂不可用");}
           else toast("此快捷项目尚未绑定操作："+item.title);
         });
