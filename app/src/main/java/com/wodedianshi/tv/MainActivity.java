@@ -2804,6 +2804,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     return depot==null?key:key+"_depot_"+depot.id.replace(':','_');
   }
   private void resetVodSourceCataloguePagination(){
+    clearVodPaginationPendingUiState();
     vodSourceCataloguePage=1;vodSourceCatalogueNextSourceId="";vodSpiderCatalogueNextSourceKey="";
     vodSourceCataloguePageInProgress=false;vodSourceCataloguePageHadIncompleteBatch=false;
     vodSourceCataloguePageStartCount=0;vodSourceCatalogueSourceOrder=new ArrayList<>();
@@ -6287,23 +6288,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     });
   }
   /** Loads the next source-owned page and appends it without replacing prior results. */
-  private void reorderVodSourcesForCurrentCatalogue(ArrayList<VodSourceDefinition> sources){
+  private void reorderVodSourcesForCurrentCatalogue(ArrayList<VodSourceDefinition> sources,
+      ArrayList<String> sourceOrder){
     if(sources==null||sources.size()<2)return;
-    if(vodSourceCatalogueSourceOrder.isEmpty()){
+    if(sourceOrder.isEmpty()){
       VodSourceRegistryStore.sortByCatalogueStats(getApplicationContext(),sources);
-      for(VodSourceDefinition source:sources)if(source!=null)vodSourceCatalogueSourceOrder.add(source.id);
+      for(VodSourceDefinition source:sources)if(source!=null)sourceOrder.add(source.id);
       return;
     }
     java.util.HashMap<String,VodSourceDefinition> byId=new java.util.HashMap<>();
     for(VodSourceDefinition source:sources)if(source!=null)byId.put(source.id,source);
     ArrayList<VodSourceDefinition> ordered=new ArrayList<>(sources.size());
-    for(String id:vodSourceCatalogueSourceOrder){
+    for(String id:sourceOrder){
       VodSourceDefinition source=byId.remove(id);
       if(source!=null)ordered.add(source);
     }
     // New providers join the tail so they cannot shift an active pagination cursor.
     for(VodSourceDefinition source:sources)if(source!=null&&byId.containsKey(source.id)){
-      ordered.add(source);byId.remove(source.id);vodSourceCatalogueSourceOrder.add(source.id);
+      ordered.add(source);byId.remove(source.id);sourceOrder.add(source.id);
     }
     sources.clear();sources.addAll(ordered);
   }
@@ -6318,6 +6320,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final VodDepotRegistryStore.Depot requestDepot=currentVodPanelDepot;
     final String requestRegion=activeVodRegion;
     final String cacheKey=vodCatalogueCacheKey(category,requestRegion,requestDepot);
+    final ArrayList<String> sourceOrderSnapshot=new ArrayList<>(vodSourceCatalogueSourceOrder);
     final ArrayList<VodItem> accumulated=new ArrayList<>(currentVodSourceCatalogueItems);
     if(pageCursor>=1&&!vodSourceCataloguePageInProgress){
       vodSourceCataloguePageStartCount=accumulated.size();
@@ -6374,7 +6377,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           eligibleSourceIds.add(source.id);
         }
         // Quality-first queue: proven healthy and responsive sources are tried first.
-        reorderVodSourcesForCurrentCatalogue(eligibleSources);
+        reorderVodSourcesForCurrentCatalogue(eligibleSources,sourceOrderSnapshot);
         eligibleSourceIds.clear();
         for(VodSourceDefinition source:eligibleSources)eligibleSourceIds.add(source.id);
         int sourceStart=VodSourceCursorPolicy.startIndex(
@@ -6450,6 +6453,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       final boolean pageComplete=allRequestsSucceeded;
       uiHandler.post(()->{
         if(isFinishing()||request!=vodRequestId||currentVodPanel==null)return;
+        vodSourceCatalogueSourceOrder=new ArrayList<>(sourceOrderSnapshot);
         vodSourceCatalogueLoadingMore=false;
         if(eligibleSourceIds.isEmpty()&&!hasEligibleSpiderSites[0]){
           vodSourceCatalogueHasMore=false;
