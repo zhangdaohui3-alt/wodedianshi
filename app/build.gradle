@@ -9,16 +9,23 @@ android {
     defaultConfig {
         applicationId 'com.wodedianshi.tv'
         minSdk 24
-        missingDimensionStrategy 'device', 'leanback'
         targetSdk 28
-        versionCode 801
-        versionName '8.01'
+        versionCode 802
+        versionName '8.02'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
             annotationProcessorOptions {
                 arguments += ["room.schemaLocation": "$projectDir/schemas".toString()]
             }
         }
+    }
+
+    // Match the embedded YingShiCang device flavor to the host APK.
+    // A single forced leanback fallback made phone builds load the TV HomeActivity.
+    flavorDimensions += 'device'
+    productFlavors {
+        leanback { dimension 'device' }
+        mobile { dimension 'device' }
     }
 
     splits {
