@@ -154,13 +154,9 @@ jobs:
             echo "$BADGING" | grep -F "sdkVersion:'24'"
             echo "$BADGING" | grep -F "targetSdkVersion:'28'"
             SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
-            printf '%s\n' "$SIGNATURE"
-            echo "$SIGNATURE" | grep -F "Verified using v2 scheme (APK Signature Scheme v2): true"
-            ACTUAL_CERT="$(echo "$SIGNATURE" | awk -F': ' '/certificate SHA-256 digest:/ {print tolower($2); exit}')"
-            test -n "$ACTUAL_CERT"
-            echo "Expected build-key SHA-256: $EXPECTED_CERT"
-            echo "Actual APK signer SHA-256: $ACTUAL_CERT"
-            echo "Original 7.52 signer SHA-256: $BASELINE_CERT"
+            echo "$SIGNATURE"
+            echo "$SIGNATURE" | grep -E "Verified using v2 scheme .*: true"
+            ACTUAL_CERT="$(echo "$SIGNATURE" | grep 'certificate SHA-256 digest' | head -n 1 | sed 's/.*: //' | tr '[:upper:]' '[:lower:]')"
             test "$ACTUAL_CERT" = "$EXPECTED_CERT"
             unzip -p "$APK" assets/chaquopy/bootstrap.imy >/dev/null
             for ABI_NAME in $ABIS; do
