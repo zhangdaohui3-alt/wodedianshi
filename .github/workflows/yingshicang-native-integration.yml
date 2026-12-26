@@ -2,7 +2,7 @@ name: YingShiCang native-verified embedded APK
 on:
   push:
     branches:
-      - fix/8.01-live-layout-7.52-native
+      - fix/8.00-live-layout-7.52-native
     paths:
       - 'app/**'
       - 'settings.gradle'
