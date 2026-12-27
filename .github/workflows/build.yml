@@ -186,8 +186,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName ['\\"]([^'\\"]+)['\\"].*/\1/p" app/build.gradle | head -n 1)"
-          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p' app/build.gradle | head -n 1)"
+          VERSION_NAME="$(awk -F"\047" '/versionName / {print $2; exit}' app/build.gradle)"
+          VERSION_CODE="$(awk '/versionCode / {print $2; exit}' app/build.gradle)"
           test -n "$VERSION_NAME"
           test -n "$VERSION_CODE"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
@@ -223,7 +223,7 @@ jobs:
               echo "$SIGNATURE" | grep -Fx "Verified using v1 scheme (JAR signing): true"
               echo "$SIGNATURE" | grep -Fx "Verified using v2 scheme (APK Signature Scheme v2): true"
               echo "$SIGNATURE" | grep -Fx "Number of signers: 1"
-              ACTUAL_CERT="$(echo "$SIGNATURE" | sed -nE 's/^(Signer #1|V[12] Signer):? certificate SHA-256 digest: ([[:xdigit:]]{64})$/\2/p' | tr '[:upper:]' '[:lower:]' | sort -u)"
+              ACTUAL_CERT="$(echo "$SIGNATURE" | grep "certificate SHA-256 digest" | head -n 1 | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')"
               test "$ACTUAL_CERT" = "$EXPECTED_CERT"
               unzip -p "$APK" assets/chaquopy/bootstrap.imy >/dev/null
               for ABI_NAME in $ABIS; do
