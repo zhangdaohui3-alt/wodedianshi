@@ -9802,7 +9802,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // Keep the display-awake lease until playback really leaves the Activity.
     setLivePlaybackScreenAwake(player!=null||libVlcEngine!=null);
     clearLiveOverlayCallbacks();
-    final boolean isAndroidTv=getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK);
+    // Match makeUi(): choose the layout from the APK flavor, not device feature flags.
+    // Some Android phones and TV boxes report Leanback inconsistently.
+    final boolean isAndroidTv=BuildConfig.FLAVOR.equals("leanback");
     if(!isAndroidTv){
       if(categoryPane.getParent()!=rootLayout)rootLayout.addView(categoryPane,0,new LinearLayout.LayoutParams(0,-1,0.22f));
       if(channelPane.getParent()!=rootLayout)rootLayout.addView(channelPane,1,new LinearLayout.LayoutParams(0,-1,0.34f));
