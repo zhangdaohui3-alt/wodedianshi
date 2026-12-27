@@ -178,78 +178,74 @@ jobs:
               attempt=$((attempt + 1))
             done
           }
-          # Run the pure-Java domain suite explicitly; testDebugUnitTest only covers the Android app module.
-          run_gradle_with_transient_retry :domain-core:test testDebugUnitTest assembleDebug
+          # Build both device flavors explicitly; there is no single unflavored APK.
+          run_gradle_with_transient_retry :domain-core:test :app:testMobileDebugUnitTest :app:testLeanbackDebugUnitTest :app:assembleMobileDebug :app:assembleLeanbackDebug
 
-      - name: Validate universal and ABI APKs
+      - name: Validate mobile and TV APKs, versions, ABI libraries and signatures
         id: validate_apks
         shell: bash
         run: |
           set -euo pipefail
-          OUT="app/build/outputs/apk/debug"
-          VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName ['\"]([^'\"]+)['\"].*/\1/p" app/build.gradle | head -n 1)"
-          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p' app/build.gradle | head -n 1)"
+          VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName ['\\"]([^'\\"]+)['\\"].*/\\1/p" app/build.gradle | head -n 1)"
+          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\\1/p' app/build.gradle | head -n 1)"
           test -n "$VERSION_NAME"
           test -n "$VERSION_CODE"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          UNIVERSAL="$OUT/app-universal-debug.apk"
-          ARM64="$OUT/app-arm64-v8a-debug.apk"
-          ARMV7="$OUT/app-armeabi-v7a-debug.apk"
           VERSIONED="app/build/outputs/versioned"
           mkdir -p "$VERSIONED"
-          cp "$UNIVERSAL" "$VERSIONED/MyTV-$VERSION_NAME-universal-debug.apk"
-          cp "$ARM64" "$VERSIONED/MyTV-$VERSION_NAME-arm64-v8a-debug.apk"
-          cp "$ARMV7" "$VERSIONED/MyTV-$VERSION_NAME-armeabi-v7a-debug.apk"
-          for APK in "$UNIVERSAL" "$ARM64" "$ARMV7"; do
-            test -s "$APK"
-            test "$(stat -c%s "$APK")" -gt 1000000
-            unzip -t "$APK" >/dev/null
-          done
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
-          test -x "$AAPT"
           APKSIGNER="$(dirname "$AAPT")/apksigner"
+          test -x "$AAPT"
           test -x "$APKSIGNER"
           EXPECTED_CERT="$(keytool -exportcert -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
           test "${#EXPECTED_CERT}" -eq 64
-          for APK in "$UNIVERSAL" "$ARM64" "$ARMV7"; do
-            BADGING="$("$AAPT" dump badging "$APK")"
-            echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv'"
-            echo "$BADGING" | grep -F "versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
-            echo "$BADGING" | grep -F "sdkVersion:'23'"
-            echo "$BADGING" | grep -F "targetSdkVersion:'28'"
-            # Check the packaged branding, not just the source manifest.
-            echo "$BADGING" | grep -E "^application-icon-[0-9]+:'.*mytv_launcher\\.webp'"
-            unzip -p "$APK" res/drawable-nodpi-v4/mytv_launcher.webp | cmp - app/src/main/res/drawable-nodpi/mytv_launcher.webp
-            unzip -p "$APK" res/drawable-nodpi-v4/mytv_banner.webp | cmp - app/src/main/res/drawable-nodpi/mytv_banner.webp
-            SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
-            echo "$SIGNATURE"
-            echo "$SIGNATURE" | grep -Fx "Verified using v1 scheme (JAR signing): true"
-            echo "$SIGNATURE" | grep -Fx "Verified using v2 scheme (APK Signature Scheme v2): true"
-            echo "$SIGNATURE" | grep -Fx "Number of signers: 1"
-            # Build-tools versions use either the numbered or scheme-specific signer label.
-            ACTUAL_CERT="$(echo "$SIGNATURE" | sed -nE 's/^(Signer #1|V[12] Signer):? certificate SHA-256 digest: ([[:xdigit:]]{64})$/\2/p' | tr '[:upper:]' '[:lower:]' | sort -u)"
-            test "$ACTUAL_CERT" = "$EXPECTED_CERT"
-            echo "$(basename "$APK") size_bytes=$(stat -c%s "$APK")"
-            sha256sum "$APK"
+          COUNT=0
+          for FLAVOR in mobile leanback; do
+            if [ "$FLAVOR" = mobile ]; then DEVICE="mobile"; else DEVICE="tv"; fi
+            OUT="app/build/outputs/apk/$FLAVOR/debug"
+            for ABI in armeabi-v7a arm64-v8a universal; do
+              case "$ABI" in
+                armeabi-v7a) APK="$OUT/app-$FLAVOR-armeabi-v7a-debug.apk"; SUFFIX="armv7"; ABIS="armeabi-v7a" ;;
+                arm64-v8a) APK="$OUT/app-$FLAVOR-arm64-v8a-debug.apk"; SUFFIX="arm64"; ABIS="arm64-v8a" ;;
+                universal) APK="$OUT/app-$FLAVOR-universal-debug.apk"; SUFFIX="universal"; ABIS="armeabi-v7a arm64-v8a" ;;
+              esac
+              test -s "$APK"
+              test "$(stat -c%s "$APK")" -gt 1000000
+              unzip -t "$APK" >/dev/null
+              BADGING="$("$AAPT" dump badging "$APK")"
+              echo "$BADGING" | grep -F "package: name='com.wodedianshi.tv' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
+              echo "$BADGING" | grep -F "sdkVersion:'24'"
+              echo "$BADGING" | grep -F "targetSdkVersion:'28'"
+              echo "$BADGING" | grep -E "^application-icon-[0-9]+:'.*mytv_launcher\\.webp'"
+              unzip -p "$APK" res/drawable-nodpi-v4/mytv_launcher.webp | cmp - app/src/main/res/drawable-nodpi/mytv_launcher.webp
+              unzip -p "$APK" res/drawable-nodpi-v4/mytv_banner.webp | cmp - app/src/main/res/drawable-nodpi/mytv_banner.webp
+              SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+              echo "$SIGNATURE" | grep -Fx "Verified using v1 scheme (JAR signing): true"
+              echo "$SIGNATURE" | grep -Fx "Verified using v2 scheme (APK Signature Scheme v2): true"
+              echo "$SIGNATURE" | grep -Fx "Number of signers: 1"
+              ACTUAL_CERT="$(echo "$SIGNATURE" | sed -nE 's/^(Signer #1|V[12] Signer):? certificate SHA-256 digest: ([[:xdigit:]]{64})$/\\2/p' | tr '[:upper:]' '[:lower:]' | sort -u)"
+              test "$ACTUAL_CERT" = "$EXPECTED_CERT"
+              unzip -p "$APK" assets/chaquopy/bootstrap.imy >/dev/null
+              for ABI_NAME in $ABIS; do
+                for LIB in libmpv.so libffmpeg.so libplayer.so libchaquopy_java.so libpython3.10.so libquickjs-android-wrapper.so libvlc.so libvlcjni.so; do
+                  unzip -Z1 "$APK" | grep -Fx "lib/$ABI_NAME/$LIB" >/dev/null
+                done
+              done
+              NAME="$VERSION_NAME-$DEVICE-$SUFFIX.apk"
+              cp "$APK" "$VERSIONED/$NAME"
+              echo "$NAME size_bytes=$(stat -c%s "$APK")"
+              sha256sum "$VERSIONED/$NAME"
+              COUNT=$((COUNT+1))
+            done
           done
-          echo "Universal and both ARM APK archives passed package checks."
-
-      - name: Upload universal APK
+          test "$COUNT" -eq 6
+          echo "Both flavors: matching version $VERSION_NAME (code $VERSION_CODE), all 3 ABI outputs, native playback libraries and signatures passed."
+      - name: Upload all six mobile and TV APKs
         uses: actions/upload-artifact@v4
         with:
-          name: MyTV-${{ steps.validate_apks.outputs.version_name }}-universal-debug
-          path: app/build/outputs/versioned/MyTV-${{ steps.validate_apks.outputs.version_name }}-universal-debug.apk
+          name: MyTV-${{ steps.validate_apks.outputs.version_name }}-mobile-tv-debug
+          path: app/build/outputs/versioned/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
-      - name: Upload arm64 APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MyTV-${{ steps.validate_apks.outputs.version_name }}-arm64-v8a-debug
-          path: app/build/outputs/versioned/MyTV-${{ steps.validate_apks.outputs.version_name }}-arm64-v8a-debug.apk
-
-      - name: Upload armv7 APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MyTV-${{ steps.validate_apks.outputs.version_name }}-armeabi-v7a-debug
-          path: app/build/outputs/versioned/MyTV-${{ steps.validate_apks.outputs.version_name }}-armeabi-v7a-debug.apk
-
-# Build the latest committed source for the current release.
+# Both device flavors inherit the same versionCode/versionName from app/build.gradle.
