@@ -109,7 +109,24 @@ jobs:
           cp -a "$SOURCE/." "$TARGET/"
           MANIFEST="$TARGET/decoder_ffmpeg/src/main/resources/META-INF/androidx.media3.decoder.ffmpeg/native-dependencies.properties"
           test -s "$MANIFEST"
-          ! grep -Eq '^manifest\.kind=(ci-stub|none)
+          ! grep -Fq 'manifest.kind=ci-stub' "$MANIFEST"
+          grep -Fx 'manifest.kind=decoder-ffmpeg-consumer' "$MANIFEST"
+          echo "Verified native MPV/FFmpeg libraries imported for both ARM ABIs."
+
+      - name: Build version-locked Media3 Maven repository
+        working-directory: third_party/yingshicang-3.7.8
+        env:
+          MEDIA3_DIR: ${{ runner.temp }}/ysc-media3/media
+          MEDIA3_REPO: ${{ runner.temp }}/ysc-media3/repo
+        run: |
+          set -euo pipefail
+          mkdir -p "$MEDIA3_REPO"
+          python scripts/build_media3.py
+          test -s "$MEDIA3_REPO/androidx/media3/media3-exoplayer/1.11.1-ysc/media3-exoplayer-1.11.1-ysc.pom"
+          test -s "$MEDIA3_REPO/androidx/media3/media3-mpvplayer/1.11.1-ysc/media3-mpvplayer-1.11.1-ysc.aar"
+          echo "MEDIA3_REPO=$MEDIA3_REPO" >> "$GITHUB_ENV"
+
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
