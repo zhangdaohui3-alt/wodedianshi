@@ -80,7 +80,7 @@ jobs:
 
       - name: Prepare hash-locked YingShiCang Media3 source
         working-directory: third_party/yingshicang-3.7.8
-        run: python scripts/prepare_media.py --destination "$HOME/ysc-media3/media"
+        run: python scripts/prepare_media.py --destination "$RUNNER_TEMP/ysc-media3/media"
 
       - name: Download verified Media3 native libraries
         uses: actions/download-artifact@v4
@@ -96,7 +96,7 @@ jobs:
           set -euo pipefail
           test -s native-import/native-build.json
           SOURCE="native-import/libraries"
-          TARGET="$HOME/ysc-media3/media/libraries"
+          TARGET="$RUNNER_TEMP/ysc-media3/media/libraries"
           for RELATIVE in \
             decoder_ffmpeg/src/main/jniLibs/armeabi-v7a \
             decoder_ffmpeg/src/main/jniLibs/arm64-v8a \
