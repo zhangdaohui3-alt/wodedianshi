@@ -219,9 +219,9 @@ jobs:
               echo "$BADGING" | grep -E "^application-icon-[0-9]+:'.*mytv_launcher\.webp'"
               # Verify packaged launcher/banner resources exist; Android resource packaging may transform bytes.
               unzip -Z1 "$APK" | grep -Fx "res/drawable-nodpi-v4/mytv_launcher.webp" >/dev/null
-              unzip -p "$APK" res/drawable-nodpi-v4/mytv_launcher.webp | test -s /dev/stdin
+              test "$(unzip -p "$APK" res/drawable-nodpi-v4/mytv_launcher.webp | wc -c)" -gt 0
               unzip -Z1 "$APK" | grep -Fx "res/drawable-nodpi-v4/mytv_banner.webp" >/dev/null
-              unzip -p "$APK" res/drawable-nodpi-v4/mytv_banner.webp | test -s /dev/stdin
+              test "$(unzip -p "$APK" res/drawable-nodpi-v4/mytv_banner.webp | wc -c)" -gt 0
               SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
               echo "$SIGNATURE" | grep -Fx "Verified using v1 scheme (JAR signing): true"
               echo "$SIGNATURE" | grep -Fx "Verified using v2 scheme (APK Signature Scheme v2): true"
