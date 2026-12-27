@@ -1776,7 +1776,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   private String activeCategory="中国";
   private void makeUi(){
     // Phone: category and channel directories stay vertical; TV keeps its remote-first sizing.
-    final boolean isAndroidTv=BuildConfig.FLAVOR.equals("leanback");
+    final boolean isAndroidTv=getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK);
     final boolean phoneLayout=!isAndroidTv;
     LinearLayout root=new LinearLayout(this);rootLayout=root;root.setOrientation(0);root.setPadding(dp(phoneLayout?4:10),dp(phoneLayout?4:8),dp(phoneLayout?4:10),dp(phoneLayout?4:8));root.setBackgroundColor(Color.rgb(8,13,24));
     LinearLayout cats=new LinearLayout(this);categoryPane=cats;cats.setOrientation(1);cats.setGravity(Gravity.CENTER_VERTICAL);cats.setBackgroundColor(Color.argb(78,16,24,40));
@@ -9804,7 +9804,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     clearLiveOverlayCallbacks();
     // Match makeUi(): choose the layout from the APK flavor, not device feature flags.
     // Some Android phones and TV boxes report Leanback inconsistently.
-    final boolean isAndroidTv=BuildConfig.FLAVOR.equals("leanback");
+    final boolean isAndroidTv=getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK);
     if(!isAndroidTv){
       if(categoryPane.getParent()!=rootLayout)rootLayout.addView(categoryPane,0,new LinearLayout.LayoutParams(0,-1,0.22f));
       if(channelPane.getParent()!=rootLayout)rootLayout.addView(channelPane,1,new LinearLayout.LayoutParams(0,-1,0.34f));
