@@ -22,6 +22,7 @@ import org.greenrobot.eventbus.EventBus;
 import org.greenrobot.eventbus.Subscribe;
 import org.greenrobot.eventbus.ThreadMode;
 
+import me.jessyan.autosize.AutoSize;
 import me.jessyan.autosize.AutoSizeCompat;
 
 public abstract class BaseActivity extends AppCompatActivity {
@@ -143,6 +144,46 @@ public abstract class BaseActivity extends AppCompatActivity {
 
     protected void onBackInvoked() {
         finish();
+    }
+
+    /**
+     * AndroidAutoSize 1.2.1 writes adapted metrics to both this Activity and the
+     * process Application Resources. This app embeds the TV module in the same
+     * process as the host UI, so leaving an adapted Activity must restore the
+     * process-wide metrics before the host becomes visible again. The next
+     * YSC Activity is adapted again by AndroidAutoSize on start / by
+     * hackResources() before its views are inflated.
+     */
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!AutoSize.checkInit()) return;
+        try {
+            Resources resources = super.getResources();
+            String before = describeMetrics(App.get().getResources());
+            AutoSize.cancelAdapt(resources);
+            DiagnosticLog.write(this, "autosize_host_restore",
+                    "activity=" + getClass().getSimpleName()
+                            + " appBefore={" + before + "}"
+                            + " appAfter={" + describeMetrics(App.get().getResources()) + "}");
+            convertedDensity = 0;
+            convertedScaledDensity = 0;
+            convertedDensityDpi = 0;
+        } catch (RuntimeException error) {
+            DiagnosticLog.write(this, "autosize_host_restore_failed",
+                    "activity=" + getClass().getSimpleName()
+                            + " error=" + error.getClass().getSimpleName());
+        }
+    }
+
+    private static String describeMetrics(Resources resources) {
+        DisplayMetrics metrics = resources.getDisplayMetrics();
+        Configuration config = resources.getConfiguration();
+        return "density=" + metrics.density
+                + ",scaledDensity=" + metrics.scaledDensity
+                + ",densityDpi=" + metrics.densityDpi
+                + ",xdpi=" + metrics.xdpi
+                + ",screenDp=" + config.screenWidthDp + "x" + config.screenHeightDp;
     }
 
     @Override
