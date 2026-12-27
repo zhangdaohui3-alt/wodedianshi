@@ -29,13 +29,6 @@ public abstract class BaseActivity extends AppCompatActivity {
     private float convertedDensity;
     private float convertedScaledDensity;
     private int convertedDensityDpi;
-    // Keep AutoSize's converted metrics inside this Activity. AutoSizeCompat also
-    // rewrites Application Resources, which would otherwise resize the host app.
-    private Resources isolatedResources;
-    private Resources sourceResources;
-    private float sourceDensity;
-    private float sourceScaledDensity;
-    private int sourceDensityDpi;
 
     protected abstract ViewBinding getBinding();
 
@@ -108,47 +101,23 @@ public abstract class BaseActivity extends AppCompatActivity {
     }
 
     private Resources hackResources(Resources resources) {
+        // getResources() runs constantly (inflation, colors, text); AutoSize only needs to run again when
+        // something (e.g. WebView, a configuration change) has reset the activity or application metrics.
+        // It refuses to run off the main thread anyway, throwing an exception each time.
         if (Looper.myLooper() != Looper.getMainLooper()) return resources;
-
-        DisplayMetrics sourceMetrics = resources.getDisplayMetrics();
-        if (isolatedResources == null || sourceResources != resources
-                || sourceDensity != sourceMetrics.density
-                || sourceScaledDensity != sourceMetrics.scaledDensity
-                || sourceDensityDpi != sourceMetrics.densityDpi) {
-            DisplayMetrics copy = new DisplayMetrics();
-            copy.setTo(sourceMetrics);
-            isolatedResources = new Resources(resources.getAssets(), copy,
-                    new Configuration(resources.getConfiguration()));
-            sourceResources = resources;
-            sourceDensity = sourceMetrics.density;
-            sourceScaledDensity = sourceMetrics.scaledDensity;
-            sourceDensityDpi = sourceMetrics.densityDpi;
-            convertedDensity = 0;
-        }
-
-        DisplayMetrics metrics = isolatedResources.getDisplayMetrics();
-        if (convertedDensity != 0 && metrics.density == convertedDensity
-                && metrics.scaledDensity == convertedScaledDensity
-                && metrics.densityDpi == convertedDensityDpi) return isolatedResources;
-
-        // AutoSizeCompat writes both the supplied Resources and Application Resources.
-        // Run it on an Activity-owned Resources copy, then restore the Application metrics
-        // and Configuration so the embedded TV app cannot shrink the host's UI.
-        Resources appResources = App.get().getResources();
-        DisplayMetrics appMetrics = new DisplayMetrics();
-        appMetrics.setTo(appResources.getDisplayMetrics());
-        Configuration appConfiguration = new Configuration(appResources.getConfiguration());
+        DisplayMetrics metrics = resources.getDisplayMetrics();
+        DisplayMetrics app = App.get().getResources().getDisplayMetrics();
+        if (convertedDensity != 0 && metrics.density == convertedDensity && metrics.scaledDensity == convertedScaledDensity
+                && metrics.densityDpi == convertedDensityDpi && app.density == convertedDensity) return resources;
         try {
-            AutoSizeCompat.autoConvertDensityOfGlobal(isolatedResources);
-        } finally {
-            appResources.getDisplayMetrics().setTo(appMetrics);
-            appResources.getConfiguration().setTo(appConfiguration);
+            AutoSizeCompat.autoConvertDensityOfGlobal(resources);
+        } catch (Exception ignored) {
+            return resources;
         }
-
         convertedDensity = metrics.density;
         convertedScaledDensity = metrics.scaledDensity;
         convertedDensityDpi = metrics.densityDpi;
-        return isolatedResources;
+        return resources;
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -163,9 +132,6 @@ public abstract class BaseActivity extends AppCompatActivity {
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        isolatedResources = null;
-        sourceResources = null;
-        convertedDensity = 0;
         Util.hideSystemUI(this);
     }
 
