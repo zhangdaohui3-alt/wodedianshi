@@ -1,0 +1,49 @@
+name: Package existing 8.02 APKs for direct download
+
+on:
+  push:
+    branches:
+      - 'artifact-extract/**'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the already validated 8.02 build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/8.02-source"
+          OUT="$RUNNER_TEMP/8.02-delivery"
+          mkdir -p "$SRC" "$OUT"
+          gh run download 51918703828 --repo "$GITHUB_REPOSITORY" --name mytv-yingshicang-8.02-dual-device-debug --dir "$SRC"
+          TV="$(find "$SRC" -type f -name '8.02-tv-armv7.apk' -print -quit)"
+          MOBILE="$(find "$SRC" -type f -name '8.02-mobile-arm64.apk' -print -quit)"
+          test -s "$TV"
+          test -s "$MOBILE"
+          cp "$TV" "$OUT/8.02-tv-armv7.apk"
+          cp "$MOBILE" "$OUT/8.02-mobile-arm64.apk"
+          sha256sum "$OUT"/*.apk
+          stat -c '%n %s bytes' "$OUT"/*.apk
+
+      - name: Upload D6 ARMv7 TV APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 8.02-tv-armv7
+          path: ${{ runner.temp }}/8.02-delivery/8.02-tv-armv7.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload mobile ARM64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 8.02-mobile-arm64
+          path: ${{ runner.temp }}/8.02-delivery/8.02-mobile-arm64.apk
+          if-no-files-found: error
+          retention-days: 14
