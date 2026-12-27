@@ -162,7 +162,7 @@ public abstract class BaseActivity extends AppCompatActivity {
         try {
             Resources resources = super.getResources();
             String before = describeMetrics(App.get().getResources());
-            AutoSize.cancelAdapt(resources);
+            AutoSizeCompat.cancelAdapt(resources);
             DiagnosticLog.write(this, "autosize_host_restore",
                     "activity=" + getClass().getSimpleName()
                             + " appBefore={" + before + "}"
