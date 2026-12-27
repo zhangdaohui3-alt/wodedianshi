@@ -6,6 +6,7 @@ import org.junit.rules.TemporaryFolder;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
@@ -22,7 +23,7 @@ public class JarArtifactTest {
         }
     }
     private File target(){ return new File(temp.getRoot(),"source.jar"); }
-    private JarArtifact.Fetcher offline(){return f->{Files.writeString(f.toPath(),"partial");throw new IOException("connection closed");};}
+    private JarArtifact.Fetcher offline(){return f->{Files.write(f.toPath(),"partial".getBytes(StandardCharsets.UTF_8));throw new IOException("connection closed");};}
     private void seed(File target)throws Exception{JarArtifact.load(target,"identity","",100,this::jar,f->{});}
 
     @Test public void aStartFromTheSavedConfigurationLoadsTheVerifiedCopyWithoutFetching()throws Exception{
@@ -34,7 +35,7 @@ public class JarArtifactTest {
         // Another package address, a day old, or a file that is no longer the verified one: the network is asked first.
         assertNull(JarArtifact.cachedHash(target,"other",200));
         assertNull(JarArtifact.cachedHash(target,"identity",100+24*60*60*1000L));
-        Files.writeString(target.toPath(),"tampered");
+        Files.write(target.toPath(),"tampered".getBytes(StandardCharsets.UTF_8));
         assertNull(JarArtifact.cachedHash(target,"identity",200));
     }
     @Test public void theRefreshAfterwardsRenewsTheSameCopyAndSavesAnotherForTheNextStart()throws Exception{
@@ -69,9 +70,9 @@ public class JarArtifactTest {
     @Test public void expiredCorruptAndTamperedCacheCannotLoad()throws Exception{
         File target=target();seed(target);
         assertThrows(IOException.class,()->JarArtifact.load(target,"identity","",100+86400000,offline(),f->fail()));
-        Files.writeString(target.toPath(),"bad");
+        Files.write(target.toPath(),"bad".getBytes(StandardCharsets.UTF_8));
         assertThrows(IOException.class,()->JarArtifact.load(target,"identity","",200,offline(),f->fail()));
-        Files.writeString(new File(target+".verified").toPath(),"200");
+        Files.write(new File(target+".verified").toPath(),"200".getBytes(StandardCharsets.UTF_8));
         assertThrows(IOException.class,()->JarArtifact.load(target,"identity","",200,offline(),f->fail()));
     }
     @Test public void failedInitializationRollsBackAndCannotCreateSuccessMarker()throws Exception{
@@ -81,7 +82,7 @@ public class JarArtifactTest {
         JarArtifact.load(target,"identity","",300,offline(),f->{});
     }
     @Test public void htmlOrWrongChecksumNeverLoads()throws Exception{
-        assertThrows(IOException.class,()->JarArtifact.load(target(),"identity","",100,f->Files.writeString(f.toPath(),"<html>error</html>"),f->fail()));
+        assertThrows(IOException.class,()->JarArtifact.load(target(),"identity","",100,f->Files.write(f.toPath(),"<html>error</html>".getBytes(StandardCharsets.UTF_8)),f->fail()));
         assertThrows(IOException.class,()->JarArtifact.load(target(),"identity","00000000000000000000000000000000",100,this::jar,f->fail()));
         assertFalse(target().exists());
     }
@@ -93,7 +94,7 @@ public class JarArtifactTest {
         finally {Thread.interrupted();}
     }
     @Test public void fallbackDoesNotExtendItsOwnFreshness()throws Exception{
-        File target=target();seed(target);String marker=Files.readString(new File(target+".verified").toPath());
+        File target=target();seed(target);String marker=new String(Files.readAllBytes(new File(target+".verified").toPath()),StandardCharsets.UTF_8);
         JarArtifact.load(target,"identity","",200,offline(),f->{});
         assertEquals(marker,Files.readString(new File(target+".verified").toPath()));
     }
