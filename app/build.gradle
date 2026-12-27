@@ -10,8 +10,8 @@ android {
         applicationId 'com.wodedianshi.tv'
         minSdk 24
         targetSdk 28
-        versionCode 802
-        versionName '8.02'
+        versionCode 803
+        versionName '8.03'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         javaCompileOptions {
             annotationProcessorOptions {
